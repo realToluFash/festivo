@@ -73,6 +73,11 @@ export function landOnNotice(el: HTMLElement): HTMLElement {
   return markLanding(el, 'data-notice-landing');
 }
 
+/** Marks a control as where focus lands for a notice, ringed as Tab rings it rather than with the notice outline (sc-134292). */
+export function landOnControl(el: HTMLElement): HTMLElement {
+  return markLanding(el, 'data-control-landing');
+}
+
 /** Marks `el` with `attribute` until focus leaves it for somewhere else on the page; a control keeps its place in the Tab order. */
 export function markLanding(el: HTMLElement, attribute: string): HTMLElement {
   if (el.tabIndex < 0) el.tabIndex = -1;

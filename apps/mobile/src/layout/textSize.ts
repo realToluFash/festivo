@@ -156,9 +156,46 @@ export function wholePixelRoom(slot: number, pixelRatio: number): number {
   return slot > 0 ? Math.max(0, Math.floor(slot * pixelRatio) - 1) / pixelRatio : slot;
 }
 
+/** The room a text's drawn `lines` prove it had when one of them cut a word, the widest line, or null when every word was kept whole. A line ending after a hyphen the text has keeps its word whole, as the AC allows that break on every platform (sc-131074). */
+export function cutRoom(lines: readonly { text: string; width: number }[]): number | null {
+  const cut = lines.some(
+    (line, at) =>
+      at < lines.length - 1 &&
+      /[\p{L}\p{N}\p{M}]$/u.test(line.text) &&
+      /^[\p{L}\p{N}\p{M}]/u.test(lines[at + 1]?.text ?? ''),
+  );
+
+  return cut ? Math.max(...lines.map((line) => line.width)) : null;
+}
+
 /** Whether Android draws a text of `size × scale` smaller than that: from Android 14 its font sizes above 100% grow large text less than small (its non-linear font scaling), and React Native draws the smaller of the two (sc-131074). */
 export function drawsBelowScale(os: PlatformOSType, fontScale: number): boolean {
   return os === 'android' && fontScale > 1;
+}
+
+/** How a text of `size` stepped to `drawn` from `start` is drawn. One Android steps down below its start is drawn unscaled at the size it fitted, as Android grows a scaled line height on its own curve, past the cap its size keeps (sc-131078). */
+export function wholeWordsDrawing(
+  os: PlatformOSType,
+  fontScale: number,
+  size: number,
+  drawn: number,
+  start: number,
+  line = LABEL_LINE,
+):
+  | { size: number; allowFontScaling: false; lineHeight: number }
+  | { size: number; maxFontSizeMultiplier: number; lineHeight: number } {
+  if (drawsBelowScale(os, fontScale) && drawn < start)
+    return {
+      size: drawn,
+      allowFontScaling: false,
+      lineHeight: wholeLineHeight(drawn, drawn, line),
+    };
+
+  return {
+    size,
+    maxFontSizeMultiplier: drawn / size,
+    lineHeight: wholeLineHeight(size, drawn, line),
+  };
 }
 
 /** As `fitWidest`, for a text drawn smaller than its start: it keeps `start` while its widest piece fits as `drawn`; otherwise it steps down from that piece's width at exactly `start`, so the size it asks for is one the platform draws (sc-131074). */

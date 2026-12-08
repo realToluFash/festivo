@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 
 import { Text } from '../../components/Text.tsx';
+import { titleSize } from '../../layout/textSize.ts';
 import type { WeightName } from '../../theme/fonts.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { wordsOf } from '../nextTray/wordBreaks.ts';
@@ -28,6 +29,7 @@ import {
   tabSlot,
   wholeSize,
 } from './undoDockRules.ts';
+import { TITLE_SIZE, wholeTitleSize } from './wholeWordsRules.ts';
 
 const BAND_PAD = tokens.spaceMd;
 const BAND_GAP = tokens.spaceSm;
@@ -98,6 +100,37 @@ export function WholeText({
         onWidth={setWidest}
       />
       <Text size={drawn} weight={weight} allowFontScaling={false} style={style}>
+        {words}
+      </Text>
+    </View>
+  );
+}
+
+/** A screen's title at iOS's Title 1 for the text size, on one line while its widest word fits, stepping down until it does, never under 30 (sc-13496, sc-135108). */
+export function WholeTitle({
+  words,
+  scale,
+  room,
+  testID,
+}: {
+  words: string;
+  scale: number;
+  room: number;
+  testID?: string;
+}) {
+  const [widest, setWidest] = useState(0);
+  const start = titleSize(TITLE_SIZE, scale);
+
+  return (
+    <View>
+      <Probe lines={wordsOf(words, Platform.OS)} size={start} weight="bold" onWidth={setWidest} />
+      <Text
+        size={wholeTitleSize(scale, widest, room)}
+        weight="bold"
+        allowFontScaling={false}
+        accessibilityRole="header"
+        testID={testID}
+      >
         {words}
       </Text>
     </View>

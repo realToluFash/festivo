@@ -186,8 +186,11 @@ import {
   asStaffLinkWindow,
   asStaffPlan,
   asStaffRoster,
+  asBriefingTextSent,
   asStaffTextCheck,
   asStaffTextResult,
+  type BriefingTextScope,
+  type BriefingTextSent,
   type StaffTextCheck,
   type StaffTextResult,
 } from './staff.ts';
@@ -261,7 +264,12 @@ import {
   asCalibration,
   asSourcePreview,
 } from './budgetSources.ts';
-import { type BudgetLineTyped, type EventBudget, asEventBudget } from './budget.ts';
+import {
+  type BudgetCeilingTyped,
+  type BudgetLineTyped,
+  type EventBudget,
+  asEventBudget,
+} from './budget.ts';
 import { type StaffRateTyped, type StaffRates, asStaffRates } from './staffRates.ts';
 import { type BudgetMargin, type LineCharge, asBudgetMargin } from './margin.ts';
 import {
@@ -272,6 +280,8 @@ import {
   type ShareOpening,
   asShareLink,
   asShareLinkMade,
+  asPayerSent,
+  type PayerSent,
   asShareLinks,
   asShareOpening,
 } from './budgetShares.ts';
@@ -4176,6 +4186,49 @@ export class ApiClient {
     ).staff;
   }
 
+  /** sc-3931's check before Send the briefing to {n} (`unsent`) or Send to {n} changed (`changed`), sc-95657: `people` is its {n}; refused 409 `event_concluded` once the event is Finished. */
+  async checkBriefingTexts(eventId: string, scope: BriefingTextScope): Promise<StaffTextCheck> {
+    return this.staffTextCheckOf(
+      await this.post<unknown>(`/api/events/${encodeURIComponent(eventId)}/briefing/texts/check`, {
+        scope,
+      }),
+    );
+  }
+
+  /** Texts the briefing to everyone in the scope as the press finds them, answered with the whole roster and the people held for credits. */
+  async sendBriefingTexts(
+    eventId: string,
+    scope: BriefingTextScope,
+  ): Promise<BriefingTextSent & { staff: StaffEntry[] }> {
+    const body = await this.post<unknown>(
+      `/api/events/${encodeURIComponent(eventId)}/briefing/texts`,
+      { scope },
+    );
+
+    return { ...this.briefingTextSentOf(body), staff: this.staffRosterOf(body) };
+  }
+
+  /** Send again's check; refused 409 `conflict` where Send again would not show on their row. */
+  async checkBriefingTextAgain(eventId: string, staffId: string): Promise<StaffTextCheck> {
+    return this.staffTextCheckOf(
+      await this.post<unknown>(
+        `${this.staffPath(eventId)}/${encodeURIComponent(staffId)}/briefing/text/check`,
+      ),
+    );
+  }
+
+  /** Send again on a changed row; refused 409 `conflict` where it would not show. */
+  async sendBriefingTextAgain(
+    eventId: string,
+    staffId: string,
+  ): Promise<BriefingTextSent & { staff: StaffEntry }> {
+    const body = await this.post<{ staff?: unknown }>(
+      `${this.staffPath(eventId)}/${encodeURIComponent(staffId)}/briefing/text`,
+    );
+
+    return { ...this.briefingTextSentOf(body), staff: this.staffAnswerOf(body).staff };
+  }
+
   /** Blank clears them; refused `validation_failed` on `rules` past STAFF_RULES_MAXIMUM code points. */
   async saveHouseRules(eventId: string, rules: string): Promise<string | null> {
     const body = await this.put<{ rules?: unknown }>(
@@ -4407,6 +4460,18 @@ export class ApiClient {
     }
 
     return check;
+  }
+
+  private briefingTextSentOf(body: unknown): BriefingTextSent {
+    const sent = asBriefingTextSent(body);
+
+    if (sent == null) {
+      throw new Error(
+        'The API answered a briefing send in a shape this client does not know. Check BriefingController in services/api.',
+      );
+    }
+
+    return sent;
   }
 
   private staffTextResultOf(body: unknown): StaffTextResult {
@@ -4826,6 +4891,15 @@ export class ApiClient {
     );
   }
 
+  /** The countdown is on the host's screen (sc-134137): the ten seconds run from now, never past the time it was due; answers when it now goes. 409 once it has gone, 404 once it has been cancelled. */
+  async startGuestMessageCountdown(eventId: string, messageId: string): Promise<string> {
+    const body = await this.post<{ sendsAt: string }>(
+      `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/countdown`,
+    );
+
+    return body.sendsAt;
+  }
+
   /** Cancel in the ten seconds (sc-3963): nothing goes; 409 once it has. */
   async stopGuestMessageCountdown(eventId: string, messageId: string): Promise<void> {
     await this.delete<unknown>(
@@ -4847,7 +4921,7 @@ export class ApiClient {
     );
   }
 
-  /** Send now on a Scheduled message: into its ten seconds, which end at the time answered. */
+  /** Send now on a Scheduled message: into its ten seconds, which start when its countdown shows, and it goes by the time answered all the same. */
   /** `without` is a Send without on its check (sc-114844): ticked paid channels left out, put back if the ten seconds are cancelled. */
   async sendGuestMessageNow(
     eventId: string,
@@ -6159,6 +6233,11 @@ export class ApiClient {
     return asEventBudget(await this.get<unknown>(this.budgetPath(eventId)));
   }
 
+  /** Every ceiling at once (sc-90), answered with the budget as `budget` reads it. Refused 422 `validation_failed` naming each field, 403 without budget.manage. */
+  async setBudgetCeiling(eventId: string, typed: BudgetCeilingTyped): Promise<EventBudget> {
+    return asEventBudget(await this.put<unknown>(`${this.budgetPath(eventId)}/ceiling`, typed));
+  }
+
   /** Planned against committed and paid (sc-89); without `vendors` only the count of costs not priced yet. 403 without budget.read. */
   async againstPlan(eventId: string): Promise<AgainstPlan> {
     return asAgainstPlan(await this.get<unknown>(`${this.budgetPath(eventId)}/against-plan`));
@@ -6289,6 +6368,11 @@ export class ApiClient {
       ),
       (raw) => asEventCover(raw) ?? null,
     );
+  }
+
+  /** Send to a payer (sc-1300): 201 with a link just made, 200 with their live link; 404 once the payer is removed, 403 without budget.manage. */
+  async sendToPayer(eventId: string, payerId: string): Promise<PayerSent> {
+    return asPayerSent(await this.post<unknown>(`${this.payerPath(eventId, payerId)}/send`, {}));
   }
 
   /** Who is paying (sc-91): each payer's share, Paid and Still to come, and every cost with its split; 403 without budget.read. */

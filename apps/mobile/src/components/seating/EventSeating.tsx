@@ -23,7 +23,7 @@ import {
   toggledUnusable,
   undoRefusal,
 } from '../../kit/seatingActs.ts';
-import { tapOutcome } from '../../kit/seatingTap.ts';
+import { type SeatingOpens, seatingOpening, tapOutcome } from '../../kit/seatingTap.ts';
 import {
   type ListRow,
   type ListTab,
@@ -59,10 +59,6 @@ import { SeatingRoomCard } from './SeatingRoomCard.tsx';
 import { SeatingSegments } from './SeatingSegments.tsx';
 import { SeatingTablet } from './SeatingTablet.tsx';
 import { SeatingTray } from './SeatingTray.tsx';
-
-/** What a guest's Seat card opens Seating on: their chair in its table's sheet, or them picked. */
-export type SeatingOpens =
-  { kind: 'chair'; placeId: string; seat: number } | { kind: 'pick'; guestId: string };
 
 type Load =
   | { kind: 'loading' }
@@ -120,17 +116,14 @@ export function EventSeating({
   const manages = event.permissions.includes('seating.manage');
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
-  const [picked, setPicked] = useState<string | null>(
-    opens?.kind === 'pick' && manages ? opens.guestId : null,
-  );
-  const [open, setOpen] = useState<Open | null>(
-    opens?.kind === 'chair' ? { kind: 'place', id: opens.placeId } : null,
-  );
-  const [chair, setChair] = useState<number | null>(opens?.kind === 'chair' ? opens.seat : null);
+  const [start] = useState(() => seatingOpening(opens, manages));
+  const [picked, setPicked] = useState<string | null>(start.picked);
+  const [open, setOpen] = useState<Open | null>(start.sheet);
+  const [chair, setChair] = useState<number | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
   const [message, setMessage] = useState<Message | null>(null);
   const [tab, setTab] = useState<ListTab | null>(null);
-  const [trayOpen, setTrayOpen] = useState(false);
+  const [trayOpen, setTrayOpen] = useState(start.trayOpen);
   const [filter, setFilter] = useState<TrayFilter>(NO_FILTER);
   const opener = useRef<ViewInstance>(null);
   const sending = useRef(false);
@@ -399,11 +392,14 @@ export function EventSeating({
   };
 
   const tap = (row: ListRow, seat: number | null) => {
+    const there = plan == null || seat == null ? null : seatedAt(plan, row.id, seat);
+
+    if (party != null && there?.id === party.lead.id) return;
     const outcome = tapOutcome({
       builds: false,
       picking: party != null,
       editable,
-      taken: plan != null && seat != null && seatedAt(plan, row.id, seat) != null,
+      taken: there != null,
     });
 
     if (outcome === 'seat') seatAt(row, seat);

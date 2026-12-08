@@ -14,11 +14,15 @@ import { pageTitle, usePageTitle } from '../../pageTitle.ts';
 import { money } from '../app/settings/planAndBilling.ts';
 import { LIMITS, amountWords } from '../app/settings/planChange.ts';
 import {
+  FEATURES_BEFORE_LOAD,
+  FOUNDING_OFFER,
   PRICES_WAIT_MS,
   SUPPORT,
+  TAX_ADDED_IN,
   countryName,
   countryOptions,
   lastStartWords,
+  offerShowsIn,
   startCountry,
   talkHref,
 } from './pricing.ts';
@@ -26,8 +30,7 @@ import './pricing.css';
 
 const COMPARE = 'planAndBilling.compare';
 const AMOUNT = '⁣';
-/** Rows a plan shows before any has loaded: the catalogue's seven limits and fifteen features. */
-const ROWS_BEFORE_LOAD = LIMITS.length + 15;
+const GAP = '\u00a0';
 
 type Load = { kind: 'loading' } | { kind: 'failed' } | { kind: 'ok'; pricing: PublicPricing };
 
@@ -38,7 +41,8 @@ export function Pricing() {
     startCountry(navigator.languages.length > 0 ? navigator.languages : [navigator.language]),
   );
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
-  const [rows, setRows] = useState(ROWS_BEFORE_LOAD);
+  const [features, setFeatures] = useState<readonly string[]>(FEATURES_BEFORE_LOAD);
+  const [today] = useState(() => Date.now());
   usePageTitle(pageTitle(t, [t('pricing.title')]));
 
   useEffect(() => {
@@ -51,7 +55,7 @@ export function Pricing() {
       .then((pricing) => {
         if (!live) return;
         setLoad({ kind: 'ok', pricing });
-        setRows(LIMITS.length + pricing.features.length);
+        setFeatures(pricing.features);
       })
       .catch(() => {
         if (live) setLoad({ kind: 'failed' });
@@ -95,8 +99,8 @@ export function Pricing() {
             <p className="visually-hidden" role="status">
               {t('pricing.loading')}
             </p>
-            <LoadingPlan rows={rows} />
-            <LoadingPlan rows={rows} />
+            <LoadingPlan plan="free" country={country} today={today} features={features} />
+            <LoadingPlan plan="enterprise" country={country} today={today} features={features} />
           </div>
         )}
         {load.kind === 'ok' && (
@@ -394,23 +398,137 @@ function Plan({ plan, pricing }: { plan: PricedPlan; pricing: PublicPricing }) {
   );
 }
 
-/** The plan's shape while the prices load: a bar the height of the name, each price line, the button and each row. */
-function LoadingPlan({ rows }: { rows: number }) {
+/** Words the plan will show, as a grey bar of their own size, so each line wraps and stands as it will. */
+function Bar({ text = GAP, className = '' }: { text?: string; className?: string }) {
+  return <span className={`pr-ghost ${className}`}>{text}</span>;
+}
+
+/** A price line's words as bars, its amount a bar of an amount's width. */
+function BarWritten({ text, amountClass }: { text: string; amountClass: string }) {
+  const [before = '', ...after] = text.split(AMOUNT);
+  const rest = after.join('');
+
   return (
-    <div className="pr-plan pr-plan-loading" aria-hidden="true">
-      <span className="pr-bar pr-bar-name" />
+    <>
+      {before !== '' && <Bar text={before} />}
+      <Bar className={amountClass} />
+      {rest !== '' && <Bar text={rest} />}
+    </>
+  );
+}
+
+/** The plan while the prices load: its own lines, as the chosen country will show them, each as a bar, so nothing moves when the prices come. */
+function LoadingPlan({
+  plan,
+  country,
+  today,
+  features,
+}: {
+  plan: 'free' | 'enterprise';
+  country: string;
+  today: number;
+  features: readonly string[];
+}) {
+  const { t } = useTranslation();
+  const locale = dateLocale();
+  const enterprise = plan === 'enterprise';
+  const plus = enterprise ? TAX_ADDED_IN[country] : undefined;
+  const frame =
+    plus == null
+      ? AMOUNT
+      : t(`${COMPARE}.plusTax`, { price: AMOUNT, tax: t(`planAndBilling.taxNames.${plus}`) });
+  const month = t(`${COMPARE}.perMonth`, { price: frame });
+  const year = t(`${COMPARE}.orYear`, { price: frame });
+
+  return (
+    <div className={`pr-plan pr-plan-${plan} pr-plan-loading`} aria-hidden="true">
+      <p className="pr-plan-name">
+        <Bar text={t(`planAndBilling.planName.${plan}`)} />
+      </p>
       <div className="pr-price">
-        <span className="pr-bar pr-bar-month" />
-        <span className="pr-bar pr-bar-line" />
+        <p className="pr-month">
+          <BarWritten text={month} amountClass="pr-amount pr-ghost-amount" />
+        </p>
+        {enterprise && (
+          <>
+            <p className="pr-year">
+              <BarWritten text={year} amountClass="pr-ghost-year" />
+            </p>
+            <p className="pr-contract">
+              <Bar text={t(`${COMPARE}.soldByContract`)} />
+            </p>
+            {plus == null && (
+              <p className="pr-tax">
+                <Bar className="pr-ghost-tax" />
+              </p>
+            )}
+          </>
+        )}
       </div>
-      <span className="pr-bar pr-bar-go" />
-      <div className="pr-rows">
-        {Array.from({ length: rows }, (_, index) => (
-          <div key={index} className="pr-row">
-            <span className="pr-bar pr-bar-row" />
+      {enterprise && offerShowsIn(country, today) && (
+        <div className="pr-offer">
+          <p className="pr-offer-title">
+            <Bar
+              text={t('pricing.offerTitle', {
+                off: numberFormat(locale, { style: 'percent' }).format(
+                  FOUNDING_OFFER.discountBasisPoints / 10000,
+                ),
+              })}
+            />
+          </p>
+          <div className="pr-offer-price">
+            <p>
+              <BarWritten text={month} amountClass="pr-ghost-year" />
+            </p>
+            <p>
+              <BarWritten text={year} amountClass="pr-ghost-year" />
+            </p>
+          </div>
+          <p>
+            <Bar
+              text={t('pricing.offerTerm', {
+                months: numberFormat(locale).format(FOUNDING_OFFER.months),
+                date: lastStartWords(FOUNDING_OFFER.lastStart, locale),
+              })}
+            />
+          </p>
+        </div>
+      )}
+      {enterprise ? (
+        <div className="pr-talk">
+          <span className="pr-bar pr-bar-go" />
+          <p className="pr-support">
+            <Bar text={SUPPORT} />
+          </p>
+        </div>
+      ) : (
+        <span className="pr-bar pr-bar-go" />
+      )}
+      <dl className="pr-rows">
+        {LIMITS.map((key) => (
+          <div key={key} className="pr-row">
+            <dt>
+              <Bar text={t(`${COMPARE}.limits.${key}`)} />
+            </dt>
+            <dd>
+              <Bar className="pr-ghost-limit" />
+            </dd>
           </div>
         ))}
-      </div>
+        {features.map((feature) => (
+          <div key={feature} className="pr-row">
+            <dt>
+              <Bar text={t(`${COMPARE}.features.${feature}`)} />
+            </dt>
+            <dd>
+              <span className="pr-mark">
+                <span className="pr-ghost pr-ghost-glyph" />
+                <Bar className="pr-ghost-feature" />
+              </span>
+            </dd>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }

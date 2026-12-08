@@ -118,7 +118,7 @@ final readonly class BillingAccountMoves
     {
         $leaving = $move->getSubscription();
 
-        if ($move->getChosenFrom()->getId()->equals($leaving->getOrganisation()->getId())) {
+        if (self::chosenItself($move)) {
             return $this->manages($user, $leaving->getOrganisation());
         }
 
@@ -325,7 +325,9 @@ final readonly class BillingAccountMoves
         }
 
         if (!$this->mayKeep($move, $user)) {
-            throw new ApiException(ErrorCode::BillingManageRequired, 'billing.account.billing_manage_required');
+            $chosenBy = self::chosenItself($move) ? 'itself' : 'another';
+
+            throw new ApiException(ErrorCode::BillingManageRequired, 'billing.account.billing_manage_required', members: ['chosenBy' => $chosenBy]);
         }
 
         $leaving = $move->getSubscription();
@@ -585,6 +587,11 @@ final readonly class BillingAccountMoves
             ],
             $organisations,
         );
+    }
+
+    private static function chosenItself(BillingAccountMove $move): bool
+    {
+        return $move->getChosenFrom()->getId()->equals($move->getSubscription()->getOrganisation()->getId());
     }
 
     private static function joinsNow(Subscription $subscription): bool

@@ -145,10 +145,12 @@ const config: ExpoConfig = {
     apiUrl: process.env.EXPO_PUBLIC_API_URL,
     environment: process.env.EXPO_PUBLIC_ENVIRONMENT ?? 'development',
     mercureUrl: process.env.EXPO_PUBLIC_MERCURE_URL,
-    // Google's endpoints and the app's client id; absent, src/config.ts uses the local sandbox.
+    // Google's endpoints and the iOS client's id; absent, src/config.ts uses the local sandbox.
     googleAuthorizeUrl: process.env.EXPO_PUBLIC_GOOGLE_AUTHORIZE_URL,
     googleTokenUrl: process.env.EXPO_PUBLIC_GOOGLE_TOKEN_URL,
-    googleClientId: process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID,
+    googleIosClientId: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID,
+    // Android's account chooser asks for a token whose audience is the web client (sc-554); absent, Android keeps the sandbox.
+    googleWebClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
     appleAuthorizeUrl: process.env.EXPO_PUBLIC_APPLE_AUTHORIZE_URL,
     appleTokenUrl: process.env.EXPO_PUBLIC_APPLE_TOKEN_URL,
     // The Expo push token is issued per EAS project (sc-19684); absent, the app registers no push.

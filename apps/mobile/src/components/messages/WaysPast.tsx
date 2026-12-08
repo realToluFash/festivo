@@ -21,6 +21,7 @@ export function WaysPast({
   billing,
   onWithout,
   busy = false,
+  off = false,
 }: {
   check: Pick<GuestMessageCheck, 'textsHeld' | 'whatsAppHeld'>;
   channels: readonly GuestMessageChannel[];
@@ -29,6 +30,8 @@ export function WaysPast({
   onWithout: (without: GuestMessageChannel[]) => void;
   /** Held with Send while the figures for a tick are counted. */
   busy?: boolean | undefined;
+  /** Greyed with Send while Soirely answers it (sc-134695). */
+  off?: boolean;
 }) {
   const { t } = useTranslation();
   const held =
@@ -41,7 +44,7 @@ export function WaysPast({
   const without = way != null && (
     <Pill
       label={t(`eventMessages.${way.key}`)}
-      kind="secondary"
+      kind={off ? 'off' : 'secondary'}
       height={tokens.sizeHit}
       full={false}
       busy={busy}

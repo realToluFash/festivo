@@ -129,6 +129,8 @@ final class AuditTypeTest extends TestCase
         'budget_line.payers_chosen',
         'budget_markup.set',
         'budget_markup.cleared',
+        'budget_ceiling.set',
+        'budget_ceiling.cleared',
         'quote.revised',
         'quote.corrected',
         'scheduled_payment.amended',

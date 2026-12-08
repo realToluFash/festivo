@@ -100,6 +100,8 @@ import {
   runBudgetMs,
   startHelper,
   membershipChanges,
+  colleagueOnPlan,
+  COLLEAGUE_BEAT_MS,
   keptOwner,
   madeAccount,
   domainPause,
@@ -158,6 +160,11 @@ import {
   withAvdRam,
   parseTarget,
   hardwareKeyboardOff,
+  hardwareKeyboardCommand,
+  keysRequest,
+  KEYS_USAGE,
+  usesDeviceHub,
+  onScreenKeysSteps,
   expoGoLinkApproval,
   expoGoLinkApproved,
   passwordAutoFillFiles,
@@ -451,6 +458,10 @@ describe('the stack a person tests on', () => {
         expect(issuers).toContain(`${address('OIDC_PORT')}/${provider}`);
         expect(issuers).toContain(`http://oidc:8080/${provider}`);
       }
+      // Android's account chooser signs in with the real Google on every QA stack (sc-554).
+      expect(overrides.OAUTH_GOOGLE_ISSUERS.split(',')).toEqual(
+        expect.arrayContaining(['https://accounts.google.com', 'accounts.google.com']),
+      );
 
       expect(urls.api).toBe(address('API_PORT'));
       expect(overrides.STORAGE_PUBLIC_ENDPOINT).toBe(address('STORAGE_PORT'));
@@ -468,7 +479,7 @@ describe('the stack a person tests on', () => {
       expect(Object.values(overrides).join(' ')).not.toContain('localhost');
       expect(browser.api).toBe(qaConfig(tester).urls.api);
       expect(overrides.OAUTH_GOOGLE_ISSUERS).toBe(
-        `http://127.0.0.1:${qaConfig(tester).ports.OIDC_PORT}/google,http://oidc:8080/google`,
+        `http://127.0.0.1:${qaConfig(tester).ports.OIDC_PORT}/google,http://oidc:8080/google,https://accounts.google.com,accounts.google.com`,
       );
     }
   });
@@ -1403,6 +1414,91 @@ describe('a release build', () => {
     ]);
   });
 
+  it('switches the keyboard of one simulator by its UDID, writing no Mac-wide setting', () => {
+    const [command, args] = hardwareKeyboardCommand('A-1', true, '/Xcode/Developer');
+    expect(command).toBe('osascript');
+    expect(args.slice(-3)).toEqual(['A-1', 'on', '/Xcode/Developer']);
+    expect(hardwareKeyboardCommand('A-1', false, '/d')[1].at(-2)).toBe('off');
+    expect(args.join(' ')).not.toMatch(/defaults|com\.apple\.(dt\.Devices|iphonesimulator)/);
+  });
+
+  it.each([
+    ['Xcode 27.2\nBuild version 27B52', true],
+    ['Xcode 26.4\nBuild version 17E192', false],
+    [null, false],
+  ])('takes %j for DeviceHub: %s', (version, expected) => {
+    expect(usesDeviceHub(version)).toBe(expected);
+  });
+});
+
+describe('on-screen keys after setup and ios', () => {
+  const own = [
+    { key: 'phone', name: 'Soirely QA iPhone', udid: 'PHONE-1', state: 'Booted' },
+    { key: 'ipad', name: 'Soirely QA iPad', udid: 'IPAD-1', state: 'Shutdown' },
+    { key: 'se', name: 'Soirely QA iPhone SE', udid: 'SE-1', state: 'Booted' },
+  ];
+
+  it('on Xcode 27 switches each booted simulator itself, writing no Mac-wide setting', () => {
+    const steps = onScreenKeysSteps('Xcode 27.2\nBuild version 27B52', own, '/d');
+    expect(steps.map((step) => step.device.udid)).toEqual(['PHONE-1', 'SE-1']);
+    expect(steps.map((step) => step.command)).toEqual([
+      hardwareKeyboardCommand('PHONE-1', false, '/d'),
+      hardwareKeyboardCommand('SE-1', false, '/d'),
+    ]);
+    expect(steps.some((step) => 'simulatorPreferences' in step)).toBe(false);
+    expect(JSON.stringify(steps)).not.toMatch(/defaults|com\.apple\.iphonesimulator/);
+  });
+
+  it("before Xcode 27 writes Simulator.app's preferences for every own simulator", () => {
+    expect(onScreenKeysSteps('Xcode 26.4\nBuild version 17E192', own, '/d')).toEqual([
+      { simulatorPreferences: ['PHONE-1', 'IPAD-1', 'SE-1'] },
+    ]);
+  });
+});
+
+describe('keys off and keys on', () => {
+  const own = [
+    { key: 'phone', name: 'Soirely QA iPhone', udid: 'PHONE-1', state: 'Booted' },
+    { key: 'ipad', name: 'Soirely QA iPad', udid: 'IPAD-1', state: 'Shutdown' },
+    { key: 'se', name: 'Soirely QA iPhone SE', udid: 'SE-1', state: 'Booted' },
+  ];
+
+  it.each([
+    [['off', '--se'], 'SE-1', true],
+    [['on', '--se'], 'SE-1', false],
+    [['off'], 'PHONE-1', true],
+    [['on', 'se-1'], 'SE-1', false],
+    [['off', 'PHONE-1'], 'PHONE-1', true],
+  ])('%j switches %s', (args, udid, connected) => {
+    const asked = keysRequest(args, own);
+    expect(asked.device.udid).toBe(udid);
+    expect(asked.connected).toBe(connected);
+  });
+
+  it.each([
+    [['off', 'NOT-MINE']],
+    [['on', '--android']],
+    [['off', '--phone']],
+    [['off', '--se', 'SE-1']],
+  ])("refuses %j with this tester's simulators listed", (args) => {
+    const { refused, device } = keysRequest(args, own);
+    expect(device).toBeUndefined();
+    expect(refused).toContain("not one of this tester's iOS simulators");
+    for (const { udid } of own) expect(refused).toContain(udid);
+  });
+
+  it('refuses a simulator that is not booted, naming its ios flag', () => {
+    expect(keysRequest(['off', '--ipad'], own).refused).toBe(
+      'Soirely QA iPad is not booted. Run qa-env ios --ipad first.',
+    );
+  });
+
+  it.each([[[]], [['toggle']], [['--se']]])('prints its usage for %j', (args) => {
+    expect(keysRequest(args, own)).toEqual({ refused: KEYS_USAGE });
+  });
+});
+
+describe('an iOS release', () => {
   it('keeps a release recorded on one simulator when the other is cleared', () => {
     const root = mkdtempSync(join(tmpdir(), 'qa-'));
     const recorded = join(root, '.qa/release/ios-release-on');
@@ -2869,6 +2965,97 @@ describe('landscapeRotation', () => {
   });
 });
 
+describe('colleagueOnPlan', () => {
+  const event = '0b0e6f43-6c8a-4a43-9d8f-3a2f1c1e7a10';
+  const org = '7f1d2c3b-4a5e-4f60-8a71-92b3c4d5e6f7';
+  const double = ({ already = false } = {}) => {
+    const asked = [];
+    let members = already ? [{ id: 'm-colleague', user: { email: 'col@qa.test' } }] : [];
+    const member = async (path, { method = 'POST', body } = {}) => {
+      asked.push(`member ${method} ${path}`);
+      if (path === `/api/events/${event}`) return { event: { organisationId: org } };
+      if (path === `/api/orgs/${org}/members` && method === 'GET') return { members };
+      if (path.endsWith('/roles'))
+        return {
+          roles: [
+            { id: 'r-viewer', seededAs: 'viewer' },
+            { id: 'r-admin', seededAs: 'administrator' },
+          ],
+        };
+      if (path.endsWith('/members/invite')) {
+        expect(body).toEqual({ email: 'col@qa.test', roleId: 'r-admin' });
+        return { invitation: { id: 'inv-1' } };
+      }
+      if (method === 'DELETE') members = [];
+      return {};
+    };
+    const session = async (path) => {
+      asked.push(`colleague ${path}`);
+      if (path === '/api/invitations/inv-1/accept')
+        members = [{ id: 'm-colleague', user: { email: 'col@qa.test' } }];
+      if (path === '/api/auth/me') return { id: 'u-colleague' };
+      return path.endsWith('/subscriptions') ? { token: 'hub-token' } : {};
+    };
+    const lines = [];
+    const beats = [];
+    const colleague = colleagueOnPlan({
+      member,
+      colleague: async () => ({ email: 'col@qa.test', session }),
+      hub: 'http://hub.test/.well-known/mercure',
+      open: (url, token) => {
+        const line = { url, token, open: true };
+        lines.push(line);
+        return () => (line.open = false);
+      },
+      every: (ms, tick) => {
+        const beat = { ms, tick, running: true };
+        beats.push(beat);
+        return () => (beat.running = false);
+      },
+    });
+    return { colleague, asked, lines, beats };
+  };
+
+  it('makes the colleague a member, opens their line on the plan and beats until gone', async () => {
+    const { colleague, asked, lines, beats } = double();
+    expect(await colleague.here(event)).toEqual({
+      colleague: 'col@qa.test',
+      userId: 'u-colleague',
+    });
+    expect(asked).toContain(`member POST /api/orgs/${org}/members/invite`);
+    expect(asked).toContain('colleague /api/invitations/inv-1/accept');
+    expect(lines).toEqual([
+      {
+        url: `http://hub.test/.well-known/mercure?topic=${encodeURIComponent(`events/${event}/seating`)}`,
+        token: 'hub-token',
+        open: true,
+      },
+    ]);
+    expect(asked.filter((line) => line.endsWith('/seating-plan/here'))).toHaveLength(1);
+    expect(beats.map(({ ms, running }) => [ms, running])).toEqual([[COLLEAGUE_BEAT_MS, true]]);
+
+    expect(await colleague.gone()).toEqual({ colleague: 'gone' });
+    expect(lines[0].open).toBe(false);
+    expect(beats[0].running).toBe(false);
+    expect(asked).toContain(`member DELETE /api/orgs/${org}/members/m-colleague`);
+  });
+
+  it('invites no one already a member, and gone with nobody here does nothing', async () => {
+    const { colleague, asked } = double({ already: true });
+    expect(await colleague.gone()).toEqual({ colleague: 'gone' });
+    expect(asked).toEqual([]);
+    await colleague.here(event);
+    expect(asked.some((line) => line.includes('/members/invite'))).toBe(false);
+  });
+
+  it('refuses an event that is not an id', async () => {
+    const { colleague } = double();
+    await expect(colleague.here('../auth')).rejects.toThrow(
+      'on whose plan? /colleague?event=<id> gave ../auth',
+    );
+  });
+});
+
 describe('the batch helper', () => {
   const helperFor = async (container, open, options = {}) => {
     const { control, ran } = dockerDouble(container);
@@ -3067,6 +3254,25 @@ describe('the batch helper', () => {
       expect(await ask('/schedule?event=..%2Fauth')).toEqual({
         error: 'whose schedule? /schedule?event=<id> gave ../auth',
       });
+    } finally {
+      server.close();
+    }
+  });
+
+  it('puts a colleague on a plan and takes them off, with the API up', async () => {
+    const said = [];
+    const colleague = {
+      here: async (event) => said.push(`here ${event}`) && { colleague: 'col@qa.test' },
+      gone: async () => said.push('gone') && { colleague: 'gone' },
+    };
+    const { server, ask } = await helperFor('running', undefined, { colleague });
+    try {
+      expect(await ask('/colleague?event=e-1&to=here')).toEqual({ colleague: 'col@qa.test' });
+      expect(await ask('/colleague?to=gone')).toEqual({ colleague: 'gone' });
+      expect(await ask('/colleague?to=away')).toEqual({
+        error: 'no colleague change away: here, gone',
+      });
+      expect(said).toEqual(['here e-1', 'gone']);
     } finally {
       server.close();
     }

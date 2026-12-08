@@ -391,6 +391,22 @@ final class GuestMessagesTest extends ApiTestCase
     }
 
     #[Test]
+    public function aSendWhoseOnlyQueuedTextsWaitForCreditsHasSettled(): void
+    {
+        [$nigerian, $british] = $this->textedGuests(['Emeka Nwosu' => '+2348031234567', 'Oliver Grant' => '+447700900123']);
+        $this->setCredits($this->textCost($british, 9) + 1);
+        self::assertGreaterThan($this->textCost($british, 9) + 1, $this->textCost($nigerian, 62));
+
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']])['id']);
+        $this->work();
+
+        $shown = Type\dict(Type\string(), Type\mixed())->coerce($this->as($this->owner, 'GET', $this->messages() . '/' . $id)['message'] ?? null);
+        $listed = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->as($this->owner, 'GET', $this->messages())['messages']);
+        self::assertSame([['Emeka Nwosu', 'queued', null], ['Oliver Grant', 'sent', null]], $this->states($id));
+        self::assertSame([false, false, 1, 2], [$shown['sending'], $listed[0]['sending'], $listed[0]['reached'], $listed[0]['deliveries']]);
+    }
+
+    #[Test]
     public function theOrderNotThePriceDecidesWhichTextsGo(): void
     {
         [$british, $first, $second] = $this->textedGuests(['Oliver Grant' => '+447700900123', 'Rita Sousa' => '+351912345678', 'Joao Silva' => '+351912345679']);

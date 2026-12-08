@@ -10,6 +10,7 @@ import {
   drawnLine,
   drawnSize,
   drawsBelowScale,
+  cutRoom,
   fitAsDrawn,
   wholePixelRoom,
   besideGlyph,
@@ -36,6 +37,7 @@ import {
   wordsSlot,
   titleOnOneLine,
   wholeLineHeight,
+  wholeWordsDrawing,
 } from './textSize.ts';
 
 const AX1 = 1.786;
@@ -291,12 +293,88 @@ describe('wholePixelRoom, Notificações on a 320 dp Android phone at 200% (sc-1
   });
 });
 
+describe('cutRoom, Notificações drawn on two lines on Android at 200% (sc-131074)', () => {
+  const cut = [
+    { text: 'Notificaçõe', width: 176.3 },
+    { text: 's', width: 14.1 },
+  ];
+
+  it('gives the widest line when a line ends inside a word', () => {
+    expect(cutRoom(cut)).toBe(176.3);
+  });
+
+  it('steps a word the lines cut down to the size it fits whole in the lines it was drawn in', () => {
+    expect(fitAsDrawn(16, 32, 190, 216, wholePixelRoom(200.2, 3.375))).toBe(32);
+    expect(fitAsDrawn(16, 32, 190, 216, wholePixelRoom(176.3, 3.375))).toBe(26);
+  });
+
+  it('is null when every line ends between words', () => {
+    expect(
+      cutRoom([
+        { text: 'Push e e-mail, para cada ', width: 190 },
+        { text: 'tipo de notificação', width: 150 },
+      ]),
+    ).toBeNull();
+    expect(cutRoom([{ text: 'Notificações', width: 190 }])).toBeNull();
+  });
+
+  it('keeps a word whole when its line ends after a hyphen it already has', () => {
+    expect(
+      cutRoom([
+        { text: 'Palavra-', width: 120 },
+        { text: 'passe', width: 80 },
+      ]),
+    ).toBeNull();
+    expect(
+      cutRoom([
+        { text: 'Password, ways to sign in, two-', width: 196 },
+        { text: 'factor, signed-', width: 120 },
+        { text: 'in devices', width: 90 },
+      ]),
+    ).toBeNull();
+  });
+
+  it('counts only the cut word when a hyphen break follows it', () => {
+    expect(
+      cutRoom([
+        { text: 'Notificaçõe', width: 176.3 },
+        { text: 's Palavra-', width: 150 },
+        { text: 'passe', width: 80 },
+      ]),
+    ).toBe(176.3);
+  });
+});
+
 describe('drawsBelowScale (sc-131074)', () => {
   it('holds on Android above 100% only', () => {
     expect(drawsBelowScale('android', 2)).toBe(true);
     expect(drawsBelowScale('android', 1.8)).toBe(true);
     expect(drawsBelowScale('android', 1)).toBe(false);
     expect(drawsBelowScale('ios', 2)).toBe(false);
+  });
+});
+
+describe('wholeWordsDrawing (sc-131078)', () => {
+  it("draws a host's name stepped down to 16 at 200% on Android unscaled, its lines 20 apart", () => {
+    expect(wholeWordsDrawing('android', 2, 16, 16, 32)).toEqual({
+      size: 16,
+      allowFontScaling: false,
+      lineHeight: 20,
+    });
+  });
+
+  it('keeps the scale, and its line height, for a text drawn at its start, at 100%, and on iOS', () => {
+    for (const [os, fontScale, drawn] of [
+      ['android', 2, 32],
+      ['android', 1, 16],
+      ['ios', 2, 16],
+    ] as const) {
+      expect(wholeWordsDrawing(os, fontScale, 16, drawn, 32)).toEqual({
+        size: 16,
+        maxFontSizeMultiplier: drawn / 16,
+        lineHeight: wholeLineHeight(16, drawn),
+      });
+    }
   });
 });
 

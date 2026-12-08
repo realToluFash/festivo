@@ -2010,7 +2010,7 @@
     "unverified": "Unverified",
     "primary": "Primary",
     "primaryPhone": "Primary",
-    "sendCode": "Send a code",
+    "verify": "Verify…",
     "makePrimary": "Make primary",
     "makePrimaryPhone": "Make primary",
     "remove": "Remove",
@@ -4772,6 +4772,27 @@
     "cantMakeIt": "Can’t make their {{job}} shift, {{start}} to {{end}}."
   },
   "briefing": {
+    "sendAll_one": "Send the briefing to {{count, number}}",
+    "sendAll_other": "Send the briefing to {{count, number}}",
+    "sendChanged_one": "Send to {{count, number}} changed",
+    "sendChanged_other": "Send to {{count, number}} changed",
+    "sendAgain": "Send again",
+    "sendAgainFor": "Send again: {{name}}",
+    "held": "Held: no credits",
+    "people_one": "{{count, number}} person",
+    "people_other": "{{count, number}} people",
+    "smsLine_one": "{{count, number}} SMS message",
+    "smsLine_other": "{{count, number}} SMS messages",
+    "credits_one": "{{count, number}} credit",
+    "credits_other": "{{count, number}} credits",
+    "total_one": "In total · {{count, number}} credit",
+    "total_other": "In total · {{count, number}} credits",
+    "working": "Working out the cost…",
+    "costFailed": "The cost did not load, so nothing was sent.",
+    "tryAgain": "Try again",
+    "sentTo_one": "Sent to {{count, number}}.",
+    "sentTo_other": "Sent to {{count, number}}.",
+    "sendFailed": "Not sent. Nothing went, and no credits were used. Try again in a moment.",
     "card": "Briefing",
     "refused": "You cannot see this event’s staff.",
     "backToEvent": "Back to the event",
@@ -6362,6 +6383,69 @@
         "countedAgainst": "{{cost}} counted against the margin",
         "counted": "Counted at its quote, {{quoted}}, as only {{scheduled}} is scheduled. If the final figure is lower, revise the quote."
       }
+    },
+    "ceiling": {
+      "title": "Ceiling",
+      "set": "Set a ceiling",
+      "change": "Change the ceiling",
+      "none": "No ceiling yet. Set one for the whole event, a category, or both.",
+      "row": "{{name}} · {{amount}}",
+      "whole": "Whole event",
+      "wholeHelp": "Optional. 0 is allowed.",
+      "eachCategory": "Each category, optional",
+      "save": "Save the ceiling",
+      "saved": "Ceiling saved.",
+      "notSaved_one": "One field needs fixing, so nothing was saved.",
+      "notSaved_other": "{{count, number}} fields need fixing, so nothing was saved.",
+      "negative": "The ceiling cannot be below 0. Enter 0 or more.",
+      "wrongCurrency": "Enter the ceiling in {{currency}}, the currency this event uses.",
+      "decimals": "That has too many decimal places for this event’s currency. Enter the ceiling like {{example}}.",
+      "number": "Enter the ceiling as a number, like {{example}}.",
+      "state": {
+        "within": "Within",
+        "close": "Close",
+        "over_if_all_come": "Over if all come",
+        "over": "Over"
+      },
+      "sentence": {
+        "over": "Settled, it is {{settled}} against {{ceiling}}.",
+        "overIfAll": "Settled, it is {{settled}}. If everyone comes, it would be {{ifAll}} against {{ceiling}}.",
+        "ifAll": "If everyone comes, it would be {{ifAll}} against {{ceiling}}.",
+        "nothingYet": "Nothing is costed here yet.",
+        "nothingAllowed": "Nothing is costed here; one amount puts it over."
+      },
+      "difference": {
+        "less": "The category ceilings come to {{amount}}, {{difference}} less than the event’s ceiling.",
+        "more": "The category ceilings come to {{amount}}, {{difference}} more than the event’s ceiling."
+      },
+      "crossing": {
+        "event": "This would take the event over its ceiling.",
+        "category": "This would take {{category}} over its ceiling."
+      },
+      "figure": {
+        "settled": "Settled, it would be {{amount}} against {{ceiling}}.",
+        "ifAll": "If everyone comes, it would be {{amount}} against {{ceiling}}."
+      },
+      "rate": {
+        "event": "{{rate}} takes the event over its ceiling.",
+        "category": "{{rate}} takes {{category}} over its ceiling.",
+        "settled": "Settled, it would be {{amount}} against {{ceiling}}. You can still save it.",
+        "ifAll": "If everyone comes, it would be {{amount}} against {{ceiling}}. You can still save it."
+      },
+      "live": {
+        "whole": {
+          "set": "The ceiling for the whole event was set in another tab at {{amount}}.",
+          "changed": "The ceiling for the whole event was changed in another tab to {{amount}}.",
+          "cleared": "The ceiling for the whole event was cleared in another tab."
+        },
+        "category": {
+          "set": "The ceiling for {{category}} was set in another tab at {{amount}}.",
+          "changed": "The ceiling for {{category}} was changed in another tab to {{amount}}.",
+          "cleared": "The ceiling for {{category}} was cleared in another tab."
+        },
+        "changed": "The ceilings were changed in another tab.",
+        "cleared": "The ceilings were cleared in another tab."
+      }
     }
   },
   "payers": {
@@ -6452,7 +6536,18 @@
     "amountWrong": "Enter an amount above 0, like {{example}}.",
     "tooMuch": "The fixed amounts come to {{sum}}, more than {{least}}, the least this can cost. Lower them so they fit.",
     "leave": "Leave with no payer",
-    "stale": "Something changed while this was open, so nothing was saved. The costs are shown as they are now."
+    "stale": "Something changed while this was open, so nothing was saved. The costs are shown as they are now.",
+    "sendTo": "Send to {{name}}",
+    "sendAgain": "Send again",
+    "sendAgainTo": "Send again to {{name}}",
+    "sending": "Sending…",
+    "notSent": "Not sent yet.",
+    "sentNotOpened": "Sent, not opened yet.",
+    "opened_one": "Opened once. Last on {{day}} at {{time}}.",
+    "opened_other": "Opened {{count, number}} times. Last on {{day}} at {{time}}.",
+    "asksPassphrase": "{{line}} Asks for a passphrase.",
+    "notCreated": "The link was not created, so nothing has been sent. Try again.",
+    "message": "Your share of {{event}}, kept up to date."
   },
   "staffRates": {
     "title": "Staff rates",
@@ -7592,6 +7687,9 @@
     },
     "sendingIn": "Sending in {{count, number}}…",
     "cancelledBack": "Cancelled. Nothing was sent; your message is back in the box.",
+    "notCancelledOffline": "Not cancelled. Check your connection and try again.",
+    "notCancelledRetry": "Not cancelled. Try again in a moment.",
+    "notCancelledWent": "Not cancelled. It went before your Cancel reached Soirely.",
     "goesAt": "Goes {{when}}. Who gets it and the credits are worked out again when it goes.",
     "sendNow": "Send now",
     "cancelEllipsis": "Cancel…",
@@ -7684,10 +7782,6 @@
       "lineWhatsApp": "WhatsApp · {{count, number}}",
       "lineBoth": "SMS · {{sms, number}}, WhatsApp · {{whatsapp, number}}",
       "fromAutomatic": "Automatic · {{name}}",
-      "sms_one": "{{count, number}} SMS message is waiting for credits. The email was sent.",
-      "sms_other": "{{count, number}} SMS messages are waiting for credits. The emails were sent.",
-      "whatsApp_one": "{{count, number}} WhatsApp message is waiting for credits. The email was sent.",
-      "whatsApp_other": "{{count, number}} WhatsApp messages are waiting for credits. The emails were sent.",
       "smsAlone_one": "{{count, number}} SMS message is waiting for credits.",
       "smsAlone_other": "{{count, number}} SMS messages are waiting for credits.",
       "whatsAppAlone_one": "{{count, number}} WhatsApp message is waiting for credits.",
@@ -8632,7 +8726,7 @@
       "payAskName": "Pay separately for {{organisation}}…",
       "payCancelName": "Pay separately: {{organisation}} won’t join",
       "keep": "Keep it on this account",
-      "keepName": "Keep {{organisation}} on this account",
+      "keepName": "Keep it on this account: {{organisation}}",
       "said": {
         "cancelled": "{{organisation}} won’t join this account. Nothing was charged.",
         "added": "{{organisation}} joins this account on {{date}}.",
@@ -8682,6 +8776,7 @@
       "refused": {
         "add403": "Only someone who manages billing in both organisations can add {{organisation}} here. Nothing has changed.",
         "add409": "{{organisation}} is already on or joining a billing account. Nothing has changed.",
+        "add409Contract": "{{organisation}} is now paid by invoice under a contract, so it cannot join this account. Nothing has changed.",
         "leave403": "Only someone who manages billing in {{organisation}} or in an organisation on this account can do this. Nothing has changed.",
         "leave409": "{{organisation}} is the only organisation on this account now, so it has no other to pay separately from. Nothing has changed."
       },
@@ -9214,7 +9309,7 @@
       "nothing_paid": "At its planned rate: nothing was paid against it.",
       "no_quote": "At its planned rate: it had no quote.",
       "never_priced": "At its planned rate: it was never priced.",
-      "no_quantity": "At its planned rate: it counted 0.",
+      "no_quantity": "At its planned rate: its count is 0.",
       "staff_time": "Its cost comes from Staff rates, so it takes no rate here."
     },
     "otherCurrency": "Priced in {{currency}} on {{source}}. Enter a price in {{own}}.",
@@ -9257,7 +9352,7 @@
     "save": {
       "title": "Save as template",
       "name": "Name",
-      "line_one": "It keeps the {{count, number}} cost and its rate, in {{currency}}, never a count. Editing it later changes no event made from it.",
+      "line_one": "It keeps {{count, number}} cost and its rate, in {{currency}}, never a count. Editing it later changes no event made from it.",
       "line_other": "It keeps the {{count, number}} costs and their rates, in {{currency}}, never a count. Editing it later changes no event made from it.",
       "blank": "Enter a name for the template.",
       "long": "Shorten the name to {{max, number}} characters or fewer.",
@@ -9307,6 +9402,7 @@
     "payersShare": "{{name}}’s share",
     "payersShareInSentence": "{{name}}’s share",
     "payerGone": "A removed payer’s share",
+    "payerGoneInSentence": "a removed payer’s share",
     "category": "Category",
     "chooseCategory": "Choose a category",
     "payer": "Payer",
@@ -9339,7 +9435,8 @@
     "sharedBy": "Shared by {{organisation}} · Updated {{day}} at {{time}}",
     "yourShare": "Your share",
     "willCost": "{{category}} will cost",
-    "between": "Between {{low}} and {{high}}, depending on how many of the {{count, number}} people still to reply say yes.",
+    "between_one": "Between {{low}} and {{high}}, depending on whether the one person still to reply says yes.",
+    "between_other": "Between {{low}} and {{high}}, depending on how many of the {{count, number}} people still to reply say yes.",
     "range": "{{low}} to {{high}}",
     "repliesDoNot": "Replies do not change this.",
     "notPricedYet_one": "{{count, number}} cost not priced yet.",
@@ -9357,6 +9454,8 @@
     "whatItCovers": "What it covers",
     "whatItIsMadeOf": "What it is made of",
     "forEachGuest": "for each guest who says yes",
+    "forEachDay_one": "for the one day",
+    "forEachDay_other": "for each of the {{count, number}} days",
     "nothingYet": "Nothing yet",
     "notPriced": "Not priced yet",
     "print": "Print",

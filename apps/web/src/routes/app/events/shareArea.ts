@@ -111,14 +111,17 @@ export function titleInSentence(
   link: Pick<ShareLink, 'scope' | 'category' | 'payer'>,
 ): string {
   if (link.scope === 'whole') return t('shareLinks.scopeWholeInSentence');
-  if (link.scope === 'payer' && link.payer != null)
-    return t('shareLinks.payersShareInSentence', { name: link.payer.name });
+  if (link.scope === 'payer')
+    return link.payer == null
+      ? t('shareLinks.payerGoneInSentence')
+      : t('shareLinks.payersShareInSentence', { name: link.payer.name });
 
   return titleOf(t, link);
 }
 
 export function shortDay(day: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, {
+    weekday: 'short',
     day: 'numeric',
     month: 'short',
     timeZone: 'UTC',
@@ -156,8 +159,4 @@ export function linkLine(
   ];
 
   return parts.filter((part) => part != null).join(' · ');
-}
-
-export function zoneCity(timeZone: string): string {
-  return (timeZone.split('/').at(-1) ?? timeZone).replaceAll('_', ' ');
 }

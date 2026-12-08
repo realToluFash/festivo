@@ -1,4 +1,3 @@
-import { markedMilestones } from '@soirely/domain';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
@@ -15,12 +14,12 @@ import { useLayout } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
 import { BellRow, EventFrame } from '../events/EventFrame.tsx';
-import { clockOf, eventStateOf, shownEvent } from '../events/EventsModel.ts';
 import { type AreaKey, DINER } from '../events/EventsSample.ts';
 import { EventsShell } from '../events/Route.tsx';
 import { NW } from '../night/nightModel.ts';
+import { allDatesOf } from './AllDatesModel.ts';
 
-/** /demo/all-dates: Overview's All dates on the Diner sample, pushed inside the event's frame with the night's top (sc-129079); ?state= is the event page's, for its clock. */
+/** /demo/all-dates: Overview's All dates on the Diner sample, pushed inside the event's frame with the night's top (sc-129079); ?state= is the event page's, for its clock and its run of show. */
 export function AllDatesRoute() {
   const params = useLocalSearchParams<{ state?: string }>();
 
@@ -36,9 +35,7 @@ function AllDatesBody({ state }: { state: string | undefined }) {
   const insets = useSafeAreaInsets();
   const { kind } = useLayout();
   const [more, setMore] = useState(false);
-  const now = clockOf(eventStateOf(state));
-  const shown = shownEvent(DINER, now);
-  const rows = markedMilestones(shown.milestones ?? [], now, shown.status === 'ended');
+  const { now, shown, rows } = allDatesOf(state);
   const phone = kind === 'phone';
   const bottom = phone
     ? Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg) + PHONE_TAB_BAR + tokens.space4xl

@@ -298,7 +298,7 @@ export function AccountDesk() {
               <RowOffers line={t('contacts.removeBody')}>
                 {offers.verify && (
                   <TextAction
-                    label={t('contacts.sendCode')}
+                    label={t('contacts.verify')}
                     onClick={() => setDialog({ kind: 'verify', contact: kind, id: row.id })}
                   />
                 )}
@@ -363,7 +363,7 @@ export function AccountDesk() {
             waiting == null
               ? null
               : {
-                  label: t('contacts.sendCode'),
+                  label: t('contacts.verify'),
                   onClick: () =>
                     setDialog({ kind: 'verify', contact: waiting.kind, id: waiting.row.id }),
                 }

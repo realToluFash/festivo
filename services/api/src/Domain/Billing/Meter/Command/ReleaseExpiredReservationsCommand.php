@@ -28,13 +28,14 @@ final readonly class ReleaseExpiredReservationsCommand
     {
         $released = $this->usageMeter->releaseExpired();
 
-        foreach ($released as $reservationId) {
+        foreach ($released->stopped as $reservationId) {
             foreach ($this->stoppers as $stopper) {
                 $stopper->stopReleased($reservationId);
             }
         }
 
-        $io->writeln(Str\format('Released %d usage reservations whose messages were not handed off.', Iter\count($released)));
+        $io->writeln(Str\format('Released %d usage reservations whose messages were not handed off within 24 hours; their messages are not sent.', Iter\count($released->stopped)));
+        $io->writeln(Str\format('Released %d usage reservations handed off 30 days ago with no report from their channel.', Iter\count($released->unreported)));
 
         return Command::SUCCESS;
     }

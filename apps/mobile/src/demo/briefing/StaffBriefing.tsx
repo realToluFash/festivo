@@ -1044,9 +1044,6 @@ function CheckPanel({
               {BW.quiet(costs.quiet, QUIET_ENDS)}
             </Text>
           )}
-          <Text size={14} style={styles.secondary}>
-            {BW.usage}
-          </Text>
           {failed && (
             <Text size={15} weight="semibold" style={styles.broken}>
               {BW.sendFailed}
