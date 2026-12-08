@@ -128,7 +128,6 @@ export function payersNews(
   };
 }
 
-/** Budget's pages in the app (sc-30200): the tab, Who is paying, and one payer. */
 export type BudgetPage =
   { kind: 'tab' } | { kind: 'payers' } | { kind: 'payer'; id: string; name: string };
 
@@ -149,7 +148,6 @@ export function pageAfter(
   return { page: { ...page, name: open.name }, removed: null };
 }
 
-/** sc-93's No costs line, from the tab's own two keys. */
 export function noCostsLine(t: TFunction): string {
   return t('eventBudget.payers.noCosts', {
     noCosts: t('eventBudget.noCosts'),
