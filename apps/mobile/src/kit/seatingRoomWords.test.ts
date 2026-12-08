@@ -108,9 +108,9 @@ describe('the room words below 50%', () => {
   });
 
   it('fall back to the names alone, no count and no bar, when two tables words meet', () => {
-    const { labels, bars } = keysOf([tableRow('a', 300, 300), tableRow('b', 340, 300)], 0.2);
+    const { labels, bars } = keysOf([tableRow('a', 300, 300), tableRow('b', 420, 300)], 0.2);
 
-    expect(labels.every((one) => one.key.endsWith('.name'))).toBe(true);
+    expect(labels.map((one) => one.key)).toEqual(['a.name', 'b.name']);
     expect(bars).toEqual([]);
   });
 });
