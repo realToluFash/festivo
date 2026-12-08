@@ -1,0 +1,16 @@
+# sc-123847: Events' Replies in tile and the event's Guests count card, on a tablet held ${ORIENT}, in the account's language.
+# Needs ${METRO_URL}, ${ORIENT} (a Maestro orientation) and ${EVENT}, a live event of the signed-in account holding a guest "Adaeze Okafor".
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events
+- extendedWaitUntil: { visible: { id: 'events.guests.replied' }, timeout: 20000 }
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'events.guests.replied' }, timeout: 5000 }
+- takeScreenshot: tiles
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=guests
+- extendedWaitUntil: { visible: '.*Adaeze Okafor.*', timeout: 30000 }
+- extendedWaitUntil: { notVisible: { id: 'events.page.refreshing' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: guests-count
