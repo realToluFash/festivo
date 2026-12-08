@@ -17,7 +17,18 @@ import { RadioMark } from '../../components/RadioMark.tsx';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import type { Action } from './SeatingActs.ts';
-import { CHAIR_R, chairPoints, detailOf, extent, free, turn } from './SeatingGeometry.ts';
+import {
+  CARD_RING_STEP,
+  CHAIR_R,
+  PILL_H,
+  PILL_W,
+  cardPillLeft,
+  chairPoints,
+  detailOf,
+  extent,
+  free,
+  turn,
+} from './SeatingGeometry.ts';
 import {
   type Choice,
   DOCS,
@@ -190,16 +201,12 @@ function TableCard({
   );
 }
 
-const RING_STEP = 5;
-const RING_ROOM = RING_STEP * 3;
-const PILL_W = 30;
-const PILL_H = 22;
-const PILL_STEP = 44;
+const RING_ROOM = CARD_RING_STEP * 3;
 const CARD_RADIUS = tokens.spaceXxl;
 
 /** A colleague's ring about a card (sc-60717): 2 px of the card's white, then 3 px of their colour, each later chooser 5 px further out, their initials on a pill at the ring's top left, stepped right so no pill covers another. */
 function CardRing({ k, who }: { k: number; who: Choice['who'] }) {
-  const out = RING_STEP * (k + 1);
+  const out = CARD_RING_STEP * (k + 1);
   return (
     <>
       <View
@@ -238,7 +245,7 @@ function CardRing({ k, who }: { k: number; who: Choice['who'] }) {
         at={{
           position: 'absolute',
           top: 1.5 - out - PILL_H / 2,
-          left: 14 + PILL_STEP * k - out,
+          left: cardPillLeft(k),
         }}
       />
     </>
@@ -282,7 +289,7 @@ function SeatRings({
     const k = seated.filter(
       (other, j) => other.seat === one.seat && j < seated.indexOf(one),
     ).length;
-    return { one, x: w / 2 + p.x * s, y: h / 2 + p.y * s, rr: r + 2 + RING_STEP * k, k };
+    return { one, x: w / 2 + p.x * s, y: h / 2 + p.y * s, rr: r + 2 + CARD_RING_STEP * k, k };
   });
   return (
     <>

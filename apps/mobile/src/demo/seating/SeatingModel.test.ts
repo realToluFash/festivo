@@ -4,6 +4,8 @@ import { type Action, reduce, tight, readRoom } from './SeatingActs.ts';
 import {
   CHAIR_HIT,
   CHAIR_R,
+  PILL_W,
+  cardPillLeft,
   HANDLE_HIT,
   bounds,
   cardNames,
@@ -1478,5 +1480,13 @@ describe('a guest’s Seat card opens Seating with the guest picked (sc-4027)', 
       seated: false,
     });
     expect(m).toMatchObject({ guest: null, picked: 'marta', sheet: null, trayOpen: true });
+  });
+});
+
+describe('a colleague’s pill on an iPad card (sc-60717)', () => {
+  it('starts at or after the previous pill’s right edge, for the four rings a card holds', () => {
+    for (const k of [0, 1, 2]) {
+      expect(cardPillLeft(k + 1)).toBeGreaterThanOrEqual(cardPillLeft(k) + PILL_W);
+    }
   });
 });
