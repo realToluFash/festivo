@@ -7,6 +7,9 @@ import { capInDisc, titleSize } from '../layout/textSize.ts';
 const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
 const service = read('./ServiceTab.tsx');
 const floor = read('./FloorScreen.tsx');
+const title = read('./Title.tsx');
+const requests = read('./FloorRequests.tsx');
+const buttons = read('./Buttons.tsx');
 const block = (name: string) =>
   new RegExp(`\\nfunction ${name}\\([\\s\\S]*?\\n\\}\\n`, 'u').exec(floor)?.[0] ?? '';
 const seat = block('Seat');
@@ -32,26 +35,26 @@ describe("a table's seats at the accessibility sizes (sc-135108)", () => {
     expect(seat).toMatch(/onLayout=\{\(event\) => setRoom\(event\.nativeEvent\.layout\.width\)\}/u);
     expect(seat).toMatch(/<GuestWords\s+guest=\{guest\}\s+room=\{room\}\s+dishSize=\{15\}/u);
     expect(guestWords).toMatch(
-      /<SeatWords size=\{16\} weight="bold" room=\{room\}>\s*\{seatName\(t, guest\)\}/u,
+      /<GrownWords size=\{16\} weight="bold" room=\{room\}>\s*\{seatName\(t, guest\)\}/u,
     );
     expect(guestWords).toMatch(
-      /<SeatWords size=\{14\} weight="medium" style=\{styles\.secondary\} room=\{room\}>/u,
+      /<GrownWords size=\{14\} weight="medium" style=\{styles\.secondary\} room=\{room\}>/u,
     );
     expect(guestWords).toMatch(
-      /<SeatWords size=\{dishSize\} weight="medium" room=\{room\}>\s*\{itemsOf\(guest\.order, t\)\}/u,
+      /<GrownWords size=\{dishSize\} weight="medium" room=\{room\}>\s*\{itemsOf\(guest\.order, t\)\}/u,
     );
     expect(seat).toMatch(
-      /<SeatWords size=\{14\} weight="medium" room=\{Math\.max\(0, room - OWED_INSET\)\}>/u,
+      /<GrownWords size=\{14\} weight="medium" room=\{Math\.max\(0, room - OWED_INSET\)\}>/u,
     );
     expect(seat.match(/<SeatStage/gu)).toHaveLength(1);
     expect(guestWords.match(/<SeatStage/gu)).toHaveLength(1);
   });
 
   it('draws a seat text as before under AX1, and from AX1 at its size × the text size, stepping down only for a word', () => {
-    expect(floor).toMatch(
-      /if \(!atAccessibilitySizes\(fontScale\)\) \{\s*return \(\s*<Text size=\{size\}/u,
+    expect(title).toMatch(
+      /if \(!atAccessibilitySizes\(fontScale\)\) \{\s*return \(\s*<Text size=\{size\} \{\.\.\.rest\}>/u,
     );
-    expect(floor).toMatch(/<ScaledWords size=\{size\} scale=\{fontScale\}/u);
+    expect(title).toMatch(/<ScaledWords size=\{size\} scale=\{fontScale\} room=\{room\}/u);
   });
 
   it("keeps the seat's number in its 36 pt disc, at most 18 pt", () => {
@@ -69,5 +72,32 @@ describe("a table's flagged guests at the accessibility sizes (sc-136118)", () =
     expect(flagged).toMatch(
       /<GuestWords guest=\{guest\} room=\{room\} dishSize=\{14\} waits=\{false\} \/>/u,
     );
+  });
+});
+
+describe("a table's Requests at the accessibility sizes (sc-137720)", () => {
+  it("fits the heading, the count and Add request whole in the head's own room, on a row that wraps", () => {
+    expect(requests).toMatch(
+      /onLayout=\{\(event\) => setHeadRoom\(event\.nativeEvent\.layout\.width\)\}/u,
+    );
+    expect(requests).toMatch(
+      /<GrownWords size=\{20\} weight="bold" accessibilityRole="header" room=\{headRoom\}>\s*\{t\('service\.floor\.requests\.title'\)\}/u,
+    );
+    expect(requests).toMatch(/<OpenChip count=\{open\.length\} room=\{headRoom\} \/>/u);
+    expect(requests).toMatch(
+      /label=\{t\('service\.floor\.requests\.add'\)\}\s*tall=\{phone\}\s*room=\{headRoom\}/u,
+    );
+  });
+
+  it('lets the count chip grow with its words, with no one-line limit', () => {
+    const chip = /\nfunction OpenChip\([\s\S]*?\n\}\n/u.exec(requests)?.[0] ?? '';
+    expect(chip).not.toMatch(/numberOfLines/u);
+    expect(chip).toMatch(/<GrownWords\s+size=\{13\}/u);
+    expect(requests).toMatch(/chip: \{\s*minHeight: 26,/u);
+  });
+
+  it('wraps a secondary button given a room between words, keeping its press, state and focus', () => {
+    expect(buttons).toMatch(/room != null && styles\.shrinks/u);
+    expect(buttons).toMatch(/<GrownWords\s+size=\{tokens\.typeButton\.size\}/u);
   });
 });

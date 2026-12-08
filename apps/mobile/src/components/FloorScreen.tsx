@@ -39,9 +39,7 @@ import { useTranslation } from 'react-i18next';
 import {
   Pressable,
   ScrollView,
-  type StyleProp,
   StyleSheet,
-  type TextStyle,
   View,
   type ViewInstance,
   useWindowDimensions,
@@ -63,7 +61,7 @@ import { scrollInsets } from '../kit/keyboard.ts';
 import { type QuickWords } from '../kit/quickWords.ts';
 import { floorTitle } from '../kit/serviceTabs.ts';
 import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
-import { atAccessibilitySizes, capInDisc } from '../layout/textSize.ts';
+import { capInDisc } from '../layout/textSize.ts';
 import { undoDocks } from '../layout/undoBand.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
@@ -77,7 +75,7 @@ import { ScreenScroll, useScreenScrollView } from './Screen.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { SHEET_GRABBER_STRIP, Sheet, SheetActions, SheetScrollView } from './Sheet.tsx';
 import { Text } from './Text.tsx';
-import { ScaledWords } from './Title.tsx';
+import { GrownWords } from './Title.tsx';
 import { UndoBand, useBandFoot } from './UndoBand.tsx';
 import { useSystemBack } from './useSystemBack.ts';
 
@@ -1294,20 +1292,20 @@ function GuestWords({
   return (
     <>
       <View style={styles.wrap}>
-        <SeatWords size={16} weight="bold" room={room}>
+        <GrownWords size={16} weight="bold" room={room}>
           {seatName(t, guest)}
-        </SeatWords>
+        </GrownWords>
         {guest.name != null && (
-          <SeatWords size={14} weight="medium" style={styles.secondary} room={room}>
+          <GrownWords size={14} weight="medium" style={styles.secondary} room={room}>
             {t('service.floor.seat', { seat: guest.seat })}
-          </SeatWords>
+          </GrownWords>
         )}
       </View>
       <FlagWords guest={guest} />
       {guest.order != null && (
-        <SeatWords size={dishSize} weight="medium" room={room}>
+        <GrownWords size={dishSize} weight="medium" room={room}>
           {itemsOf(guest.order, t)}
-        </SeatWords>
+        </GrownWords>
       )}
       <SeatStage {...stageSaid(t, guest)} waits={waits} />
     </>
@@ -1420,7 +1418,7 @@ function Seat({
         )}
         {guest.owed.map((plate) => (
           <View key={plate.id} style={styles.owed}>
-            <SeatWords size={14} weight="medium" room={Math.max(0, room - OWED_INSET)}>
+            <GrownWords size={14} weight="medium" room={Math.max(0, room - OWED_INSET)}>
               {[
                 ...(plate.courseId === table.courseId ? [] : [courseOf(plate.courseId)]),
                 t(`service.owed.${plate.owedReason ?? 'toFollow'}`),
@@ -1429,7 +1427,7 @@ function Seat({
                   : []),
                 itemsOf(plate, t),
               ].join(' · ')}
-            </SeatWords>
+            </GrownWords>
             <SeatStage
               shape={SHAPE_OF_STAGE[plate.stage]}
               said={t(`service.stage.${plate.stage}`)}
@@ -1454,37 +1452,6 @@ function Seat({
   );
 }
 
-/** A seat's text: as it was below the accessibility sizes; from AX1 at its size × the text size, wrapping between words, stepping down alone while its widest word is wider than `room`, never under its size (sc-92315, sc-135108). */
-function SeatWords({
-  size,
-  weight,
-  style,
-  room,
-  children,
-}: {
-  size: number;
-  weight: 'medium' | 'semibold' | 'bold';
-  style?: StyleProp<TextStyle>;
-  room: number;
-  children: string;
-}) {
-  const { fontScale } = useWindowDimensions();
-
-  if (!atAccessibilitySizes(fontScale)) {
-    return (
-      <Text size={size} weight={weight} style={style}>
-        {children}
-      </Text>
-    );
-  }
-
-  return (
-    <ScaledWords size={size} scale={fontScale} weight={weight} style={style} room={room}>
-      {children}
-    </ScaledWords>
-  );
-}
-
 /** A seat's stage: its shape, its word as a seat's text in the room beside the shape, and Waiting to send after them while it waits. */
 function SeatStage({ shape, said, waits }: { shape: Shape; said: string; waits: boolean }) {
   const { t } = useTranslation();
@@ -1497,9 +1464,9 @@ function SeatStage({ shape, said, waits }: { shape: Shape; said: string; waits: 
         style={waits ? styles.shrinks : styles.grow}
         onLayout={(event) => setRoom(event.nativeEvent.layout.width)}
       >
-        <SeatWords size={14} weight="semibold" room={room}>
+        <GrownWords size={14} weight="semibold" room={room}>
           {said}
-        </SeatWords>
+        </GrownWords>
       </View>
       {waits && (
         <Text size={13} weight="semibold" style={styles.chip}>
