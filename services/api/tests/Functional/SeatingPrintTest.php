@@ -992,6 +992,25 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
+    public function twoHundredFortyCentimetreTablesCloseTogetherInAHundredAndFiftyByAHundredMetresAreRefusedOnlyAfterNinePartsWithinTenSeconds(): void
+    {
+        $this->startPlan(15000, 10000);
+        $this->addFortyCentimetreTables(200);
+        self::service(ScriptedRenderMaker::class)->real();
+
+        foreach (['', '&format=png'] as $format) {
+            self::service(ScriptedRenderMaker::class)->html = null;
+            $started = \microtime(true);
+            $body = $this->as($this->owner, 'POST', $this->path('floor-plan') . '?paper=a4' . $format);
+
+            self::assertLessThan(self::PRINT_TIME_LIMIT, \microtime(true) - $started, 'pdf' . $format);
+            self::assertSame(409, $this->statusCode(), 'pdf' . $format);
+            self::assertSame('https://soirely.com/errors/seating_plan_too_dense', $body['type'] ?? null, 'pdf' . $format);
+            self::assertNull(self::service(ScriptedRenderMaker::class)->html, 'nothing is sent to be made' . $format);
+        }
+    }
+
+    #[Test]
     public function tablesStackedOnOneSpotAreRefusedEvenAcrossNinePartsWithNothingMadeWithinTenSeconds(): void
     {
         $this->startPlan(2400, 1800);
