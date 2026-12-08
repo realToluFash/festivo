@@ -116,7 +116,8 @@ loading state: 15000 leaves room for a slow tap on the iPad. Where no pull to re
 `--drop '<METHOD> <path regex>'` closes each matching request unanswered, so the screen goes
 stale with its rows, and Try again then starts the held reload: `--path '^/api/notifications$'
 --delay 15000 --drop '^POST /api/notifications/read-all$'` reaches the bell panel's refreshing row
-through Mark all read.
+through Mark all read. `--method '*' --path . --delay 2000` holds every request for two seconds, for a bullet
+that delays the whole network: `adb emu network delay` misses the app, which reaches the API through adb reverse.
 
 Expo Go fetches the bundle from Metro and draws its own splash, so a bullet about the app
 offline from first launch, or its own splash screen, needs the app itself.
