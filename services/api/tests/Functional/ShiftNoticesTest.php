@@ -698,9 +698,10 @@ final class ShiftNoticesTest extends ApiTestCase
         $this->setCredits(0);
         $this->briefed($this->ada);
         $bisi = $this->texted('Bisi Ola', '0803 111 0010');
+        $this->at('2027-03-01T10:05:00Z');
         $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/end');
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
-        $this->at('2027-03-01T10:00:00Z');
+        $this->at('2027-03-01T10:05:00Z');
 
         self::assertSame([], $this->texts());
         self::assertCount(1, $this->pushes());
