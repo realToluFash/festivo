@@ -1,0 +1,25 @@
+# sc-610: Test sign-on in the app on Android, through Chrome Custom Tabs, against the stack's provider (an Owner at the domain); its claims carry no name.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/sign-in-rules/single-sign-on
+- extendedWaitUntil:
+    visible:
+      id: sso.step
+    timeout: 30000
+- tapOn:
+    id: sso.step
+- extendedWaitUntil:
+    visible:
+      text: '.*signed in as.*'
+    timeout: 20000
+- takeScreenshot: system-browser
+- tapOn:
+    point: 65%,16%
+- inputText: ${EMAIL}
+- pressKey: Enter
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: sso.testAgain
+    timeout: 30000
+- takeScreenshot: test-worked
