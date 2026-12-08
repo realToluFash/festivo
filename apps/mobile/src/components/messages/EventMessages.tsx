@@ -45,6 +45,7 @@ import {
   useContext,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -116,6 +117,7 @@ import {
   unsent,
   writtenOf,
 } from '../../kit/scheduledMessages.ts';
+import { draggedAfter, settleTo } from '../../kit/checkSettle.ts';
 import { hiddenAtFoot } from '../../kit/keyboard.ts';
 import { meshFor } from '../../kit/today.ts';
 import { useServerNow, useServerNowAt } from '../../kit/serverNow.ts';
@@ -2799,18 +2801,21 @@ function NewPage({
   const dragged = useRef(false);
   const settle = useCallback(() => {
     const { content, height, checkAt } = view.current;
-    if (heldAtTop && dragged.current) return;
-    if (!heldAtTop || checkAt == null || height === 0)
-      stream.current?.scrollToEnd({ animated: false });
-    else
+    const to = settleTo({
+      heldAtTop,
+      dragged: dragged.current,
+      measured: checkAt != null && height > 0,
+    });
+    if (to === 'end') stream.current?.scrollToEnd({ animated: false });
+    else if (to === 'checkTop' && checkAt != null)
       stream.current?.scrollTo({
         y: Math.min(checkAt, Math.max(content - height, 0)),
         animated: false,
       });
   }, [heldAtTop]);
 
-  useEffect(() => {
-    if (!heldAtTop) dragged.current = false;
+  useLayoutEffect(() => {
+    dragged.current = draggedAfter({ kind: 'holdChanged' });
   }, [heldAtTop]);
 
   // The check's last row scrolls whole above whatever reaches into the conversation from below, the keys as well as
@@ -2915,7 +2920,7 @@ function NewPage({
         ]}
         keyboardShouldPersistTaps="handled"
         onScrollBeginDrag={() => {
-          dragged.current = true;
+          dragged.current = draggedAfter({ kind: 'drag', heldAtTop });
         }}
         onLayout={(event) => {
           view.current.height = event.nativeEvent.layout.height;

@@ -1,4 +1,5 @@
 # sc-137714: on a phone, New message's check opened with the keys still up scrolls its last action (Change it, messages.check.change) whole above the composer and the keys, and a tap on it reaches it. Needs EV, a live event with guests who agreed to WhatsApp. Run with --lang pt, where the card is tallest, on the iPhone SE and the Android phone.
+# Maestro counts a view as visible even when the composer or the keys cover it, so the asserts here prove only that Change it is reached and the tap lands on it. That its row is whole above the composer and the keys is read from the screenshot check-change-reached-keys-up.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${EV}?area=messages
