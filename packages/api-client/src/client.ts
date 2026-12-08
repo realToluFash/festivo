@@ -4100,10 +4100,10 @@ export class ApiClient {
     chosen: { kind: 'table' | 'row' | 'seat'; id: string; chair?: number | null } | null,
     since: string | null = null,
   ): Promise<{ since: string | null }> {
-    const body = await this.put<{ since?: unknown }>(`${this.seatingPath(eventId)}/chosen`, {
-      chosen,
-      since,
-    });
+    const body = await this.put<{ since?: unknown }>(
+      `${this.seatingPath(eventId)}/chosen`,
+      since == null ? { chosen } : { chosen, since },
+    );
 
     return { since: typeof body?.since === 'string' ? body.since : null };
   }

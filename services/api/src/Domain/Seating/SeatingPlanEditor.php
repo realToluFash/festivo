@@ -1401,7 +1401,11 @@ final readonly class SeatingPlanEditor
         }
 
         $now = DateTimeImmutable::createFromInterface($this->clock->now());
-        $since = null === $item || null === $chosen ? null : (null !== $since && $since < $now ? $since : $now);
+        if (null === $item || null === $chosen) {
+            $since = null;
+        } elseif (null === $since || $since > $now) {
+            $since = $now;
+        }
 
         $this->realtimePublisher->publish(RealtimeTopic::EventSeatingChoices, $event->getId()->toRfc4122(), [
             'userId' => $user->getId()->toRfc4122(),
