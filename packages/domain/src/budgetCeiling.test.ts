@@ -4,9 +4,9 @@ import { ceilingDifference, ceilingSentence, crossingWords } from './budgetCeili
 
 const words: Record<string, string> = {
   'ceiling.difference.less':
-    'The category ceilings come to {{total}}, {{difference}} less than the event’s ceiling.',
+    'The category ceilings come to {{amount}}, {{difference}} less than the event’s ceiling.',
   'ceiling.difference.more':
-    'The category ceilings come to {{total}}, {{difference}} more than the event’s ceiling.',
+    'The category ceilings come to {{amount}}, {{difference}} more than the event’s ceiling.',
   'ceiling.sentence.over': 'Settled, it is {{settled}} against {{ceiling}}.',
   'ceiling.sentence.overIfAll':
     'Settled, it is {{settled}}. If everyone comes, it would be {{ifAll}} against {{ceiling}}.',
@@ -15,8 +15,8 @@ const words: Record<string, string> = {
   'ceiling.sentence.nothingAllowed': 'Nothing is costed here; one amount puts it over.',
   'ceiling.crossing.event': 'This would take the event over its ceiling.',
   'ceiling.crossing.category': 'This would take {{category}} over its ceiling.',
-  'ceiling.figure.settled': 'Settled, it would be {{total}} against {{ceiling}}.',
-  'ceiling.figure.ifAll': 'If everyone comes, it would be {{total}} against {{ceiling}}.',
+  'ceiling.figure.settled': 'Settled, it would be {{amount}} against {{ceiling}}.',
+  'ceiling.figure.ifAll': 'If everyone comes, it would be {{amount}} against {{ceiling}}.',
 };
 
 const t = (key: string, values: Record<string, string | number> = {}) =>

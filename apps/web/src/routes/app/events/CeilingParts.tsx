@@ -161,7 +161,7 @@ export function RateWarning({
   const locale = dateLocale();
   const values = {
     rate: wholeMoney(rate, currency, locale),
-    total: wholeMoney(crossing.total, currency, locale),
+    amount: wholeMoney(crossing.total, currency, locale),
     ceiling: wholeMoney(crossing.ceiling, currency, locale),
   };
 

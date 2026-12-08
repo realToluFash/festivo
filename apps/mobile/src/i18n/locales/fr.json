@@ -5646,6 +5646,23 @@
       "needsConnection": "Marking paid needs a connection. It comes back once these payments are up to date.",
       "reconnecting": "Getting the latest payments…",
       "asOf": "No connection. Payments as of {{time}}, {{age}}."
+    },
+    "ceiling": {
+      "title": "Ceiling",
+      "row": "Whole event · {{amount}}",
+      "state": {
+        "within": "Within",
+        "close": "Close",
+        "over_if_all_come": "Over if all come",
+        "over": "Over"
+      },
+      "sentence": {
+        "over": "Settled, it is {{settled}} against {{ceiling}}.",
+        "overIfAll": "Settled, it is {{settled}}. If everyone comes, it would be {{ifAll}} against {{ceiling}}.",
+        "ifAll": "If everyone comes, it would be {{ifAll}} against {{ceiling}}.",
+        "nothingYet": "Nothing is costed here yet.",
+        "nothingAllowed": "Nothing is costed here; one amount puts it over."
+      }
     }
   },
   "sso": {

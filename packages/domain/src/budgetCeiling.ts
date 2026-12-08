@@ -65,7 +65,7 @@ export function ceilingDifference(
     (gap < unit ? minorMoney : wholeMoney)(amountOfMinor(minor, currency), currency, locale);
 
   return t(sum < wholeMinor ? 'ceiling.difference.less' : 'ceiling.difference.more', {
-    total: said(sum),
+    amount: said(sum),
     difference: said(gap),
   });
 }
@@ -78,7 +78,7 @@ export function crossingWords(
   locale: string,
 ): [string, string] {
   const values = {
-    total: wholeMoney(crossing.total, currency, locale),
+    amount: wholeMoney(crossing.total, currency, locale),
     ceiling: wholeMoney(crossing.ceiling, currency, locale),
   };
 
