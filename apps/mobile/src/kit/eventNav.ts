@@ -17,6 +17,9 @@ export const EVENT_AREA = 'area';
 /** The route param Messages opens one conversation from: the Invitation conversation after Make live's Send them (sc-3971). */
 export const EVENT_MESSAGE = 'message';
 
+/** The route param Budget opens Who is paying from, as `payers` (sc-30200). */
+export const BUDGET_OPENS = 'budget';
+
 /** The route param Guests opens its filter menu's choice from (sc-3786). */
 export const GUESTS_FILTER = 'filter';
 
