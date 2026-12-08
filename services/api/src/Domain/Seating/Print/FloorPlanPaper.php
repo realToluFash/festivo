@@ -363,7 +363,7 @@ final readonly class FloorPlanPaper
                 if ($marked) {
                     $placeAt = static fn (float $pt, Sheet $sheet): array => new FeatureChips(
                         $marksAt($pt),
-                        Vec\map($labels, static fn (Label $label): Box => $label->words($pt)),
+                        [],
                         Vec\map($solids, static fn (Solid $solid): Solid => $solid->scaled($pt)),
                         $sheet,
                         spaces: Vec\map($spaces, static fn (Box $space): Box => $space->scaled($pt)),
