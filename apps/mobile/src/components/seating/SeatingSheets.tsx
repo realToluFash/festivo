@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { dateLocale } from '../../i18n/index.ts';
 import type { ListRow } from '../../kit/seatingList.ts';
+import { chairOffer } from '../../kit/seatingListOpen.ts';
 import { sayChosen } from '../../kit/seatingPresence.ts';
 import { moveTargets, sheetChairs } from '../../kit/seatingActs.ts';
 import { freeWords, kindWords, placeName, sectionWords } from '../../kit/seatingWords.ts';
@@ -107,7 +108,14 @@ export function PlaceSheet({
           seat,
         );
         const choosers = rings.filter((ring) => ring.chair === seat);
-        const picks = party != null && !readOnly && (state === 'empty' || state === 'taken');
+        const offer = chairOffer({
+          state,
+          guestId: guest?.id ?? null,
+          party,
+          editable: !readOnly,
+          chosen: open,
+        });
+        const pill = offer.pill === 'beingMoved' ? null : offer.pill;
 
         return (
           <View key={seat}>
@@ -127,40 +135,40 @@ export function PlaceSheet({
               selected={open}
               pad={6}
               trail={
-                picks && guest?.id !== party.lead.id ? (
+                pill == null ? undefined : (
                   <Pill
-                    label={t(state === 'empty' ? 'seating.seatHere' : 'seating.swap')}
-                    kind={state === 'empty' ? 'primary' : 'secondary'}
+                    label={t(pill === 'seat' ? 'seating.seatHere' : 'seating.swap')}
+                    kind={pill === 'seat' ? 'primary' : 'secondary'}
                     full={false}
                     height={tokens.sizeHitPhonePrimary}
                     grows
-                    accessibilityLabel={`${t(state === 'empty' ? 'seating.seatHere' : 'seating.swap')}, ${label}`}
-                    onPress={() => onAct(state === 'empty' ? 'seat' : 'swap', seat)}
-                    testID={`seating.sheet.${state === 'empty' ? 'seatHere' : 'swap'}.${seat}`}
+                    accessibilityLabel={`${t(pill === 'seat' ? 'seating.seatHere' : 'seating.swap')}, ${label}`}
+                    onPress={() => onAct(pill, seat)}
+                    testID={`seating.sheet.${pill === 'seat' ? 'seatHere' : 'swap'}.${seat}`}
                   />
-                ) : undefined
+                )
               }
-              {...(party == null && !readOnly
+              {...(offer.choosable
                 ? {
                     onPress: () => onChair(open ? null : seat),
                     accessibilityLabel: label,
                     accessibilityState: { expanded: open },
                   }
-                : picks
+                : offer.pill != null
                   ? {}
                   : { accessibilityLabel: label })}
               testID={`seating.chair.${seat}`}
             />
-            {open && !readOnly && (
+            {offer.acts.length > 0 && (
               <View style={styles.actions}>
-                {state === 'taken' && (
+                {offer.acts.includes('unseat') && (
                   <TextAction
                     label={t('seating.unseat')}
                     onPress={() => onAct('unseat', seat)}
                     testID="seating.sheet.unseat"
                   />
                 )}
-                {state === 'taken' && (
+                {offer.acts.includes('move') && (
                   <TextAction
                     label={t('seating.moveTo')}
                     onPress={() => onAct('move', seat)}
