@@ -554,6 +554,13 @@ describe('the stack a person tests on', () => {
     expect(Object.keys(android.app).filter((k) => k.startsWith('EXPO_PUBLIC_'))).toHaveLength(6);
   });
 
+  it('accepts a token the sandbox signed at the Android line address', () => {
+    const { android, overrides } = qaConfig(LAN, '192.168.1.40');
+
+    expect(overrides.OAUTH_GOOGLE_ISSUERS.split(',')).toContain(`${android.urls.oidc}/google`);
+    expect(overrides.OAUTH_APPLE_ISSUERS.split(',')).toContain(`${android.urls.oidc}/apple`);
+  });
+
   it('has no Android route on the agent stacks', () => {
     expect(qaConfig(2).android).toBeNull();
   });

@@ -2258,9 +2258,9 @@ export function bundlerSpawnOptions(root, env, log) {
 }
 
 // Not inherited: a bundler writing to a terminal that closed dies on the first line it prints.
-export function bundlerLog(root) {
+export function bundlerLog(root, suffix = '') {
   mkdirSync(join(root, '.qa'), { recursive: true });
-  return openSync(join(root, '.qa/metro.log'), 'a');
+  return openSync(join(root, `.qa/metro${suffix}.log`), 'a');
 }
 
 async function startBundler(root, env = process.env, args = []) {
@@ -2498,7 +2498,7 @@ async function serveBundler(root, npx, env, port, suffix) {
         if (error.code !== 'ESRCH') throw error;
       }
     }
-    const log = openSync(join(root, `.qa/metro${suffix}.log`), 'a');
+    const log = bundlerLog(root, suffix);
     const metro = spawn(
       npx,
       ['expo', 'start', '--port', String(port)],
