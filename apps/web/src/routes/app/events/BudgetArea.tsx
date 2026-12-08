@@ -311,21 +311,20 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
   }, [event.id, attempt, answeredAgain]);
   useKeptAsShown(keptKeys.budget(event.id), load.kind === 'loaded' ? load.budget : null);
 
-  const empty = load.kind === 'loaded' && load.budget.lines.length === 0;
-  const startable = empty && canOn(event, 'budget.manage');
+  const sourcesReader = canOn(event, 'budget.manage');
 
   useEffect(() => {
-    if (!startable) return;
+    if (!sourcesReader) return;
     let current = true;
     api.budgetSources(event.id).then(
       (read) => current && setSourcesFound(read.groups.length > 0),
-      () => current && setSourcesFound(false),
+      () => undefined,
     );
 
     return () => {
       current = false;
     };
-  }, [event.id, startable]);
+  }, [event.id, sourcesReader, attempt, answeredAgain]);
 
   /** Refused plan_required on a plan without margin: then nothing says it is missing (sc-92). */
   const readMargin = useCallback(() => {

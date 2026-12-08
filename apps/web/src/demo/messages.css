@@ -2448,9 +2448,3 @@
   flex: none;
   padding: 22px var(--spaceXxl) 0;
 }
-
-.mg-refused {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}

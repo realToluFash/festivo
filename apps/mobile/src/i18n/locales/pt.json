@@ -855,7 +855,7 @@
     "capFullEmails": "Já tem {{most, number}}, o máximo que uma conta pode ter. Remova um para adicionar outro.",
     "capFullPhones": "Já tem {{most, number}}, o máximo que uma conta pode ter. Remova um para adicionar outro.",
     "unverified": "Não verificado",
-    "sendCode": "Enviar um código",
+    "verify": "Verify…",
     "makePrimary": "Tornar principal",
     "makePrimaryPhone": "Tornar principal",
     "remove": "Remover",
@@ -5492,10 +5492,12 @@
     "failed": "The budget did not load.",
     "failedLine": "Check your connection and try again.",
     "asOf": "No connection. Figures as of {{time}}, {{age}}.",
+    "notUpdated": "The budget did not update. Figures as of {{time}}, {{age}}.",
     "reconnecting": "Getting the latest figures…",
     "noCosts": "No costs yet",
     "costsOnComputer": "Costs are added on a computer and show here as soon as they are.",
     "markingNeedsConnection": "Marking paid needs a connection. It comes back once the figures are up to date.",
+    "markingWhenCurrent": "Marking paid comes back once the figures are up to date.",
     "markPaid": "Mark paid",
     "mark": {
       "about": "{{vendor}} · {{what}} · {{event}}",
@@ -5644,8 +5646,10 @@
       "goneLine": "{{what}} · {{event}}",
       "changedLine": "{{line}} · {{changed}}",
       "needsConnection": "Marking paid needs a connection. It comes back once these payments are up to date.",
+      "whenCurrent": "Marking paid comes back once these payments are up to date.",
       "reconnecting": "Getting the latest payments…",
-      "asOf": "No connection. Payments as of {{time}}, {{age}}."
+      "asOf": "No connection. Payments as of {{time}}, {{age}}.",
+      "notUpdated": "The payments did not update. Payments as of {{time}}, {{age}}."
     },
     "ceiling": {
       "title": "Ceiling",

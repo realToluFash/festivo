@@ -14,6 +14,7 @@ import { MessageGlyph } from './MessageMarks.tsx';
 import { type Draft, dayWords, shownCheckOf } from './MessagesModel.ts';
 import { RESEND, formatCount, BALANCE, MOBILES } from './MessagesSample.ts';
 import type { ResendView } from './Reach.ts';
+import { QuietLine } from './QuietLine.tsx';
 import { quietLineOf } from './Sms.ts';
 import { ChannelReach, InsteadLine } from './WhatsAppParts.tsx';
 import { CHANNEL_WORD, type ChannelKey, W, say } from './MessagesWords.ts';
@@ -226,16 +227,7 @@ export function CheckCard({
           off={answering}
         />
       )}
-      {quiet != null && (
-        <View style={styles.quiet} testID="messages.check.quiet">
-          <View style={styles.quietMark}>
-            <Glyph name="clock" size={15} ink={tokens.colorInkSecondary} weight={2.2} />
-          </View>
-          <Text size={13.5} weight="semibold" style={[styles.small, styles.grow]}>
-            {quiet}
-          </Text>
-        </View>
-      )}
+      {quiet != null && <QuietLine line={quiet} testID="messages.check.quiet" />}
       <View style={styles.actions}>
         <BigButton
           ref={goRef}
@@ -458,9 +450,6 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorInset,
   },
   cant: { gap: 3 },
-  quiet: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
-  quietMark: { paddingTop: 2 },
-  grow: { flex: 1 },
   ask: {
     width: '100%',
     maxWidth: 520,

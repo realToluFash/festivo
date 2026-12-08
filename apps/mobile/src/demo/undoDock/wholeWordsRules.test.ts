@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  flagIn,
+  flaggedTitleIn,
   seatLabelIn,
   seatNumberSize,
   seatWordIn,
@@ -47,5 +49,14 @@ describe('a seat', () => {
     expect(seatLabelIn(4, 'fr')).toBe('Place 4');
     expect(seatLabelIn(4, 'en')).toBe('Seat 4');
     expect(seatsTitleIn('fr')).toBe('Places');
+  });
+});
+
+describe('a flagged guest (sc-136118)', () => {
+  it('reads in French with ?lang=fr', () => {
+    expect(flaggedTitleIn('fr')).toBe('Invités signalés');
+    expect(flaggedTitleIn('en')).toBe('Flagged guests');
+    expect(flagIn('Peanut allergy', 'fr')).toBe('Allergie à l’arachide');
+    expect(flagIn('Peanut allergy', 'en')).toBe('Peanut allergy');
   });
 });

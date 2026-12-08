@@ -2010,7 +2010,7 @@
     "unverified": "Unverified",
     "primary": "Primary",
     "primaryPhone": "Primary",
-    "sendCode": "Send a code",
+    "verify": "Verify…",
     "makePrimary": "Make primary",
     "makePrimaryPhone": "Make primary",
     "remove": "Remove",
@@ -8705,7 +8705,7 @@
       "payAskName": "Pay separately for {{organisation}}…",
       "payCancelName": "Pay separately: {{organisation}} won’t join",
       "keep": "Keep it on this account",
-      "keepName": "Keep {{organisation}} on this account",
+      "keepName": "Keep it on this account: {{organisation}}",
       "said": {
         "cancelled": "{{organisation}} won’t join this account. Nothing was charged.",
         "added": "{{organisation}} joins this account on {{date}}.",
@@ -8755,6 +8755,7 @@
       "refused": {
         "add403": "Only someone who manages billing in both organisations can add {{organisation}} here. Nothing has changed.",
         "add409": "{{organisation}} is already on or joining a billing account. Nothing has changed.",
+        "add409Contract": "{{organisation}} is now paid by invoice under a contract, so it cannot join this account. Nothing has changed.",
         "leave403": "Only someone who manages billing in {{organisation}} or in an organisation on this account can do this. Nothing has changed.",
         "leave409": "{{organisation}} is the only organisation on this account now, so it has no other to pay separately from. Nothing has changed."
       },
@@ -9330,7 +9331,7 @@
     "save": {
       "title": "Save as template",
       "name": "Name",
-      "line_one": "It keeps the {{count, number}} cost and its rate, in {{currency}}, never a count. Editing it later changes no event made from it.",
+      "line_one": "It keeps {{count, number}} cost and its rate, in {{currency}}, never a count. Editing it later changes no event made from it.",
       "line_other": "It keeps the {{count, number}} costs and their rates, in {{currency}}, never a count. Editing it later changes no event made from it.",
       "blank": "Enter a name for the template.",
       "long": "Shorten the name to {{max, number}} characters or fewer.",
@@ -9380,6 +9381,7 @@
     "payersShare": "{{name}}’s share",
     "payersShareInSentence": "{{name}}’s share",
     "payerGone": "A removed payer’s share",
+    "payerGoneInSentence": "a removed payer’s share",
     "category": "Category",
     "chooseCategory": "Choose a category",
     "payer": "Payer",

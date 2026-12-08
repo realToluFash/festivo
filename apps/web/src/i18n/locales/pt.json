@@ -2074,7 +2074,7 @@
     "unverified": "Não verificado",
     "primary": "Principal",
     "primaryPhone": "Principal",
-    "sendCode": "Enviar um código",
+    "verify": "Verify…",
     "makePrimary": "Tornar principal",
     "makePrimaryPhone": "Tornar principal",
     "remove": "Remover",
@@ -9257,7 +9257,7 @@
       "payAskName": "Fazer {{organisation}} pagar em separado…",
       "payCancelName": "Pagar em separado: {{organisation}} não se juntará",
       "keep": "Manter nesta conta",
-      "keepName": "Manter {{organisation}} nesta conta",
+      "keepName": "Manter nesta conta: {{organisation}}",
       "said": {
         "cancelled": "{{organisation}} não se vai juntar a esta conta. Nada foi cobrado.",
         "added": "{{organisation}} junta-se a esta conta a {{date}}.",
@@ -9307,6 +9307,7 @@
       "refused": {
         "add403": "Só quem gere a faturação nas duas organizações pode adicionar {{organisation}} aqui. Nada foi alterado.",
         "add409": "{{organisation}} já está numa conta de faturação ou prestes a juntar-se a uma. Nada foi alterado.",
+        "add409Contract": "{{organisation}} paga agora por fatura, ao abrigo de um contrato, por isso não pode juntar-se a esta conta. Nada foi alterado.",
         "leave403": "Só quem gere a faturação em {{organisation}} ou numa organização desta conta o pode fazer. Nada foi alterado.",
         "leave409": "{{organisation}} é agora a única organização desta conta, por isso não há outra de que se separar para pagar. Nada foi alterado."
       },
@@ -9990,6 +9991,7 @@
     "payersShare": "Parte de {{name}}",
     "payersShareInSentence": "parte de {{name}}",
     "payerGone": "Parte de um pagador removido",
+    "payerGoneInSentence": "parte de um pagador removido",
     "category": "Categoria",
     "chooseCategory": "Escolha uma categoria",
     "payer": "Pagador",

@@ -189,6 +189,7 @@ final class BillingAccountMovesTest extends ApiTestCase
         self::assertNull($this->row($this->acme, 'Acme Events')[1], 'nothing to press from the other side');
         $this->keep($this->acme, $this->acme);
         self::assertSame([403, 'billing_manage_required'], $this->refusal());
+        self::assertSame('another', $this->answer()['chosenBy'], 'so the leaving side is told to ask the account');
 
         $this->signIn($this->owner);
         $this->keep($this->ire, $this->acme);
@@ -201,6 +202,11 @@ final class BillingAccountMovesTest extends ApiTestCase
         $this->paySeparately($this->acme, $this->acme);
         self::assertResponseIsSuccessful();
         self::assertSame('keep', $this->row($this->acme, 'Acme Events')[1], 'it asked for itself, so it may keep itself');
+
+        $this->signIn($this->ownerOf($this->ire, 'kemi@ire.events'));
+        $this->keep($this->ire, $this->acme);
+        self::assertSame([403, 'billing_manage_required'], $this->refusal());
+        self::assertSame('itself', $this->answer()['chosenBy'], 'so the account is told only Acme may keep it');
 
         self::mockTime(new DateTimeImmutable('2026-12-14T09:00:00Z'));
         self::assertSame(1, $this->carryOut());
@@ -234,6 +240,7 @@ final class BillingAccountMovesTest extends ApiTestCase
         $this->signIn($acmeOnly);
         $this->keep($this->acme, $this->acme);
         self::assertSame([403, 'billing_manage_required'], $this->refusal(), 'Acme’s managers never asked for it');
+        self::assertSame('another', $this->answer()['chosenBy']);
 
         $this->signIn($both);
         $this->keep($this->ire, $this->acme);

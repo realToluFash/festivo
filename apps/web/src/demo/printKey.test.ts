@@ -15,6 +15,7 @@ import {
   printedRoom,
   rightOf,
   segmentsOf,
+  spacedRoom,
   spacesOf,
   wallsOf,
 } from './printFeatures.ts';
@@ -86,9 +87,9 @@ function keyed(make: () => Plan, size: readonly [number, number]) {
 }
 
 describe('the crowded floor plan: references and a key (sc-111738)', () => {
-  it('leaves the sample plan, whose names fit, exactly as sc-5032 and sc-110753 drew it', () => {
+  it('leaves the spaced sample room, whose names fit, exactly as sc-5032 and sc-110753 drew it', () => {
     for (const size of [A4, LETTER]) {
-      const plan = samplePlan();
+      const plan = spacedRoom();
       const plain = printLayout(plan, size);
       const layout = sheetLayout(plan, size);
 

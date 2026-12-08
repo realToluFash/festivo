@@ -1,3 +1,4 @@
+import { semiBold } from './instrumentSans.ts';
 import { letterEm } from './letterEm.ts';
 import {
   type Feature,
@@ -63,13 +64,21 @@ export function floorFit(room: Room, size: readonly [number, number]): Fit {
   return { s, ox: (w - room.w * s) / 2, oy: TOP, w, h };
 }
 
-/** Instrument Sans 600 at 12 pt, near enough to keep labels apart; the server measures the embedded font. */
+/** letterEm's estimate, for the key and the parts sheet; a name, a chip or the scale on the plan is measured with semiBold, the build's one table. */
 export function textWidth(text: string, px = 12): number {
   let em = 0;
 
   for (const one of text) em += letterEm(one);
   return em * px;
 }
+
+/** The build's spacing, which stands (pm, sc-126590 'Decided, 6 Dec 2026'): a name 1.6 mm under its chairs, a section's line 13.8 pt under it. */
+export const NAME_GAP = (1.6 / 25.4) * 72;
+export const SECTION_PITCH = 13.8;
+
+/** The build's single seat (FloorPlanPaper::besideOf): its name starts 6 cm past the chair's edge, and its first line sets 14 cm above the seat's middle. */
+const BESIDE_GAP = 6;
+const BESIDE_HALF = 14;
 
 export interface Label {
   id: string;
@@ -98,11 +107,12 @@ export function labelsOf(plan: Plan, fit: Fit): Label[] {
               2 +
               50) *
               fit.s +
-            9;
-    const x = single ? cx + 8 : cx;
-    const y = cy + below;
-    const section = item.sec ? { text: sectionName(plan, item), y: y + 13 } : undefined;
-    const wide = Math.max(textWidth(text), section ? textWidth(section.text) : 0);
+            7 +
+            NAME_GAP;
+    const x = single ? cx + (CHAIR_R + BESIDE_GAP) * fit.s : cx;
+    const y = single ? cy - BESIDE_HALF * fit.s + SECTION_PITCH / 2 : cy + below;
+    const section = item.sec ? { text: sectionName(plan, item), y: y + SECTION_PITCH } : undefined;
+    const wide = Math.max(semiBold(text), section ? semiBold(section.text) : 0);
     const x0 = single ? x : x - wide / 2;
 
     return {
@@ -236,7 +246,7 @@ export function chipLines(words: string, most = CHIP_MOST): string[] {
   for (const word of words.split(' ')) {
     const last = lines.at(-1);
 
-    if (last != null && textWidth(`${last} ${word}`) <= most)
+    if (last != null && semiBold(`${last} ${word}`) <= most)
       lines[lines.length - 1] = `${last} ${word}`;
     else lines.push(word);
   }
@@ -304,7 +314,7 @@ export function segmentsOf(leader: readonly Point[] | null): Segment[] {
 function sized(feature: Feature): Pick<Chip, 'lines' | 'w' | 'h'> {
   const exit = feature.kind === 'exit';
   const lines = exit ? [FW.exit] : chipLines(nameOf(feature));
-  const text = Math.max(...lines.map((line) => textWidth(line)));
+  const text = Math.max(...lines.map((line) => semiBold(line)));
 
   return {
     lines,
@@ -533,7 +543,7 @@ export function scaleBar(fit: Fit, walls: Box): ScaleBar {
   return {
     bar: { x: fit.ox, y, w, h: 5 },
     label,
-    box: { x0: fit.ox, y0: y - 5, x1: label.x + textWidth(label.text), y1: y + 10 },
+    box: { x0: fit.ox, y0: y - 5, x1: label.x + semiBold(label.text), y1: y + 10 },
   };
 }
 
@@ -807,11 +817,20 @@ export function overrun(chips: readonly Chip[], fit: Fit): number {
   );
 }
 
+/** The build's wall, which a keyed plan's move keeps on the paper as it does a name (KeyedSheet::over). */
+const WALL_PT = 3;
+
 /** sc-111738: beside a key the plan moves away from the side a margin name runs over, and draws smaller only by what still does not fit; drawing smaller never frees a name the references hem in, so it stops there. */
 function besideKey(fit: Fit, chips: readonly Chip[], roomW: number): Fit | null {
-  const left = Math.max(...chips.map((one) => PRINTABLE - (one.x - one.w / 2)));
-  const right = Math.max(...chips.map((one) => one.x + one.w / 2 - rightOf(fit)));
   const wide = roomW * fit.s;
+  const left = Math.max(
+    PRINTABLE - (fit.ox - WALL_PT),
+    ...chips.map((one) => PRINTABLE - (one.x - one.w / 2)),
+  );
+  const right = Math.max(
+    fit.ox + wide + WALL_PT - rightOf(fit),
+    ...chips.map((one) => one.x + one.w / 2 - rightOf(fit)),
+  );
 
   if (left <= 0 && right <= 0) return null;
   if (left + right < 0) {
