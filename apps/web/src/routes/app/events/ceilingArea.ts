@@ -116,7 +116,7 @@ export interface RateCrossing {
   ceiling: string;
 }
 
-/** The rate-edit warning's rule (sc-90, decided 18 Oct): an upward edit only; the event's ceiling first, settled before if all come. */
+/** The rate-edit warning's rule (sc-90, decided 18 Oct): an upward edit only, a first price included (8 Dec); the event's ceiling first, settled before if all come. */
 export function rateCrossing(
   budget: EventBudget,
   line: BudgetLine,
@@ -124,7 +124,8 @@ export function rateCrossing(
 ): RateCrossing | null {
   const currency = budget.currency;
   const price = line.rate ?? line.amount;
-  if (price == null || minorOf(rate, currency) <= minorOf(price, currency)) return null;
+  const priceNow = price == null ? 0 : minorOf(price, currency);
+  if (minorOf(rate, currency) <= priceNow) return null;
   const confirmedNow = minorOf(line.cost.confirmed, currency);
   const potentialNow = minorOf(line.cost.potential, currency);
   const heads = line.basis === 'per_head' ? budget.perHead.potential.heads : line.quantity.count;

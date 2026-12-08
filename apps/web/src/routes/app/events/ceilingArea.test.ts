@@ -141,6 +141,49 @@ describe('the rate-edit warning (sc-90, decided 18 Oct)', () => {
     ).toEqual({ category: 'catering', settled: false, total: '6120.00', ceiling: '6000.00' });
   });
 
+  describe('a first price (decided 8 Dec)', () => {
+    const flowers: BudgetLine = {
+      id: 'flowers',
+      label: 'Flowers',
+      category: 'flowers',
+      basis: 'fixed',
+      rate: null,
+      amount: null,
+      currency: 'GBP',
+      note: null,
+      notPriced: true,
+      quantity: { count: 1, source: 'fixed', reason: null },
+      cost: { confirmed: '0.00', potential: '0.00' },
+    };
+    const flowersHeld = (amount: string) => ({
+      category: 'flowers' as const,
+      amount,
+      state: 'within' as const,
+      confirmed: '0.00',
+      potential: '0.00',
+    });
+
+    it('warns when it takes the line’s category over its ceiling', () => {
+      expect(
+        rateCrossing(
+          budget({ whole: null, categories: [flowersHeld('4000.00')] }),
+          flowers,
+          '5000.00',
+        ),
+      ).toEqual({ category: 'flowers', settled: true, total: '5000.00', ceiling: '4000.00' });
+    });
+
+    it('says nothing when it stays inside every ceiling', () => {
+      expect(
+        rateCrossing(
+          budget({ whole: held('50000.00'), categories: [flowersHeld('6000.00')] }),
+          flowers,
+          '5000.00',
+        ),
+      ).toBeNull();
+    });
+  });
+
   it('says nothing for a downward edit, even while over', () => {
     expect(
       rateCrossing(budget({ whole: held('100.00'), categories: [] }), dinner, '40.00'),
