@@ -5,8 +5,8 @@ export const COUNTDOWN_SECONDS = 10;
 /** A message in its ten seconds, as both clients hold it: Soirely's time for it, which moves sooner once its countdown shows (sc-134137). */
 export type Counting = { id: string; sendsAt: string | null };
 
-/** Each countdown this page has shown: when its ten seconds end, and Soirely's time for it when it showed. */
-const shownHere = new Map<string, { until: number; from: number }>();
+/** Each countdown this page has shown: when its ten seconds end, Soirely's time for it when it showed, and the clock's offset then, which it keeps so a later measure of the clock never moves it. */
+const shownHere = new Map<string, { until: number; from: number; offset: number }>();
 
 /** The second a Cancel on its way holds a countdown at, and Soirely's time for it then, by message. */
 const heldHere = new Map<string, { at: number; upTo: number }>();
@@ -29,6 +29,7 @@ export function countdownShows(message: Counting): void {
   shownHere.set(message.id, {
     until: Math.min(from, serverClock.now().getTime() + COUNTDOWN_SECONDS * 1000),
     from,
+    offset: serverClock.offset(),
   });
 }
 
@@ -60,10 +61,20 @@ export function countdownLeft(until: string, now: number, lowest = 0): number {
   return Math.min(COUNTDOWN_SECONDS, Math.max(lowest, left));
 }
 
+/** `now` is Soirely's time as the clock now reads it; a countdown already showing runs on the device's seconds from there (sc-134137). */
 export function countdownReads(message: Counting, now: number, { lowest = 0 } = {}): number {
-  const until = countdownDeadline(message);
+  const held = countdownHeld(message);
+  if (held != null) return held;
 
-  return countdownHeld(message) ?? (until == null ? lowest : countdownLeft(until, now, lowest));
+  const shown = shownOf(message);
+  if (shown != null)
+    return countdownLeft(
+      new Date(shown.until).toISOString(),
+      now - serverClock.offset() + shown.offset,
+      lowest,
+    );
+
+  return message.sendsAt == null ? lowest : countdownLeft(message.sendsAt, now, lowest);
 }
 
 export function forgetCountdowns(): void {

@@ -9,11 +9,13 @@ import {
   forgetCountdowns,
   holdCountdown,
 } from './messageCountdown.ts';
+import { serverClock } from './serverClock.ts';
 
 const at = (ms: number) => new Date(ms).toISOString();
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
   forgetCountdowns();
 });
 
@@ -96,6 +98,31 @@ describe('what a countdown reads, on the web and in the app (sc-134137)', () => 
 
     holdCountdown(message, null);
     expect(countdownReads(message, at('2026-12-01T10:00:06Z'))).toBe(4);
+  });
+
+  it('goes down a second at a time and never back up, however the clock is measured again while it counts', () => {
+    vi.useFakeTimers({ now: at('2026-12-01T12:00:00Z') });
+    const message = { id: 'm_steady', sendsAt: '2026-12-01T12:00:20Z' };
+    const offset = vi.spyOn(serverClock, 'offset').mockReturnValue(0);
+    countdownShows(message);
+    const readAt = (device: number, measured: number) => {
+      offset.mockReturnValue(measured);
+
+      return countdownReads(message, at('2026-12-01T12:00:00Z') + device + measured);
+    };
+
+    const read = [
+      readAt(0, 0),
+      readAt(1_000, 1_800),
+      readAt(2_000, -900),
+      readAt(3_000, 2_400),
+      readAt(4_000, 0),
+      readAt(9_100, -1_700),
+      readAt(9_900, 1_200),
+      readAt(10_000, 900),
+    ];
+
+    expect(read).toEqual([10, 9, 8, 7, 6, 1, 1, 0]);
   });
 
   it('reads its end once it has run out, or with no time to count to: 0 on the web, 1 in the app', () => {
