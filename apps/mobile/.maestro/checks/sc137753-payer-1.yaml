@@ -1,4 +1,4 @@
-# sc-137753: one payer's detail on a phone (or card on a tablet): the state line and the Send action, for payer ${P1}.
+# sc-137753: one payer's detail on a phone (or card on a tablet): the state line and the Send action, for payer ${P1}. Needs ${METRO_URL}, ${EV}, ${P1}.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${EV}?area=budget&budget=payers

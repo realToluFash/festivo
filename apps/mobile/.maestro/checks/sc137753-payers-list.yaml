@@ -1,4 +1,4 @@
-# sc-137753: Who is paying, each row's link state line, in the account's language.
+# sc-137753: Who is paying, each row's link state line, in the account's language. Needs ${METRO_URL}, ${EV}.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${EV}?area=budget&budget=payers

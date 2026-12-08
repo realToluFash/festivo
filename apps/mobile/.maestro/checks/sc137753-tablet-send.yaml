@@ -1,4 +1,4 @@
-# sc-137753: on a tablet, Send to payer ${PAYER} from the foot of their card: Sending…, then the system share sheet carrying the message and the link.
+# sc-137753: on a tablet, Send to payer ${PAYER} from the foot of their card: Sending…, then the system share sheet carrying the message and the link. Needs ${METRO_URL}, ${EV}, ${PAYER}.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${EV}?area=budget&budget=payers

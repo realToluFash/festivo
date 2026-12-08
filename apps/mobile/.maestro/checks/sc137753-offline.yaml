@@ -1,4 +1,4 @@
-# sc-137753: with the API stopped, a payer's detail says Sending a link needs a connection.
+# sc-137753: with the API stopped, a payer's detail says Sending a link needs a connection. Needs ${METRO_URL}, ${EV}, ${P1}, ${HELPER_URL}. Brings the API back in onFlowComplete.
 appId: host.exp.Exponent
 onFlowComplete:
   - runScript: { file: ../batch/helper.js, env: { ASK: /api?to=up } }
@@ -14,4 +14,5 @@ onFlowComplete:
 - takeScreenshot: offline-top
 - scroll
 - assertVisible: { id: 'budget\.payer.*' }
+- assertNotVisible: { id: 'budget.send.${P1}' }
 - takeScreenshot: offline-foot
