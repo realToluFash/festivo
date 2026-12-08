@@ -723,7 +723,7 @@ final class SeatingPrintTest extends ApiTestCase
         $html = $this->print('floor-plan', '?paper=a4');
 
         self::assertStringContainsString('<span class="file">' . $name . ' – Floor plan.pdf</span><span class="number">Page 1 of 1</span>', $html);
-        self::assertStringContainsString('.foot .file { flex: 1; min-width: 0; }', $html, 'the file name wraps whole beside the page number');
+        self::assertStringContainsString('.foot .file { flex: 1; min-width: 0; overflow-wrap: anywhere; }', $html, 'the file name wraps beside the page number');
         self::assertStringContainsString('.foot .number { white-space: nowrap; }', $html, '"Page 1 of 1" stays on one line');
         self::assertStringContainsString('<footer class="legend" style="bottom: 39.60pt;">', $html, 'the legend sits above the foot\'s second line');
         self::assertSame(120, Str\length($name));
