@@ -178,11 +178,6 @@ export const say = {
   due: (date: string) => `Due ${date}`,
   rateChanged: (who: string, cost: string, rate: string, amount: string, up: boolean) =>
     `${who} changed ${cost} to ${rate}, so the settled total went ${up ? 'up' : 'down'} by ${amount}.`,
-  ceilingSet: (who: string, amount: string) =>
-    `${who} set a ceiling of ${amount} for the whole event.`,
-  ceilingChanged: (who: string, amount: string, state: CeilingState) =>
-    `${who} changed the whole event’s ceiling to ${amount}, so it is now ${STATE_WORD[state]}.`,
-  ceilingsCleared: (who: string) => `${who} cleared the ceilings.`,
   whoPaysChanged: (who: string, cost: string) => `${who} changed who pays for ${cost}.`,
   reminderOverdue: (count: number, event: string) =>
     `${count === 1 ? '1 payment' : `${count} payments`} overdue on ${event}`,

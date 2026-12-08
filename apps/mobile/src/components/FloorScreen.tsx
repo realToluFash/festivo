@@ -1203,29 +1203,7 @@ function TableView({
       {flagged.length > 0 && (
         <Part title={t('service.floor.flaggedGuests')}>
           {flagged.map((guest) => (
-            <View
-              key={guest.id}
-              style={styles.flagged}
-              testID={`floor.flagged.${String(guest.seat)}`}
-            >
-              <View style={styles.wrap}>
-                <Text size={16} weight="bold">
-                  {seatName(t, guest)}
-                </Text>
-                {guest.name != null && (
-                  <Text size={14} weight="medium" style={styles.secondary}>
-                    {t('service.floor.seat', { seat: guest.seat })}
-                  </Text>
-                )}
-              </View>
-              <FlagWords guest={guest} />
-              {guest.order != null && (
-                <Text size={14} weight="medium">
-                  {itemsOf(guest.order, t)}
-                </Text>
-              )}
-              <WordLine {...stageSaid(t, guest)} size={14} />
-            </View>
+            <Flagged key={guest.id} guest={guest} />
           ))}
         </Part>
       )}
@@ -1283,6 +1261,59 @@ function TableView({
   );
 }
 
+/** A flagged guest's name, seat, dish and stage keep every word whole as a seat's do, measured against the box's own line (sc-136118). */
+function Flagged({ guest }: { guest: FloorGuest }) {
+  const [room, setRoom] = useState(0);
+
+  return (
+    <View style={styles.flagged} testID={`floor.flagged.${String(guest.seat)}`}>
+      <View
+        style={styles.flaggedText}
+        onLayout={(event) => setRoom(event.nativeEvent.layout.width)}
+      >
+        <GuestWords guest={guest} room={room} dishSize={14} waits={false} />
+      </View>
+    </View>
+  );
+}
+
+/** A guest's name, seat, flags, dish and stage: one rule for a seat's row and a flagged guest's, each at its own dish size (sc-135108, sc-136118). */
+function GuestWords({
+  guest,
+  room,
+  dishSize,
+  waits,
+}: {
+  guest: FloorGuest;
+  room: number;
+  dishSize: number;
+  waits: boolean;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <>
+      <View style={styles.wrap}>
+        <SeatWords size={16} weight="bold" room={room}>
+          {seatName(t, guest)}
+        </SeatWords>
+        {guest.name != null && (
+          <SeatWords size={14} weight="medium" style={styles.secondary} room={room}>
+            {t('service.floor.seat', { seat: guest.seat })}
+          </SeatWords>
+        )}
+      </View>
+      <FlagWords guest={guest} />
+      {guest.order != null && (
+        <SeatWords size={dishSize} weight="medium" room={room}>
+          {itemsOf(guest.order, t)}
+        </SeatWords>
+      )}
+      <SeatStage {...stageSaid(t, guest)} waits={waits} />
+    </>
+  );
+}
+
 function Seat({
   guest,
   table,
@@ -1329,23 +1360,7 @@ function Seat({
         style={[styles.grow, styles.seatText]}
         onLayout={(event) => setRoom(event.nativeEvent.layout.width)}
       >
-        <View style={styles.wrap}>
-          <SeatWords size={16} weight="bold" room={room}>
-            {name}
-          </SeatWords>
-          {guest.name != null && (
-            <SeatWords size={14} weight="medium" style={styles.secondary} room={room}>
-              {t('service.floor.seat', { seat: guest.seat })}
-            </SeatWords>
-          )}
-        </View>
-        <FlagWords guest={guest} />
-        {order != null && (
-          <SeatWords size={15} weight="medium" room={room}>
-            {itemsOf(order, t)}
-          </SeatWords>
-        )}
-        <SeatStage {...stageSaid(t, guest)} waits={orderWaits(guest, keptOn)} />
+        <GuestWords guest={guest} room={room} dishSize={15} waits={orderWaits(guest, keptOn)} />
         {held != null && (
           <View style={styles.held}>
             <Text size={14} weight="medium" style={styles.secondary}>
@@ -1691,12 +1706,12 @@ const styles = StyleSheet.create({
   flagText: { color: tokens.colorBrokenText },
   part: { gap: tokens.spaceSm },
   flagged: {
-    gap: 4,
     paddingVertical: tokens.spaceLg,
     paddingHorizontal: 14,
     borderRadius: 16,
     backgroundColor: tokens.colorBrokenTint,
   },
+  flaggedText: { gap: 4 },
   tray: {
     flexDirection: 'row',
     flexWrap: 'wrap',

@@ -330,7 +330,7 @@ describe('On this account (sc-3944)', () => {
     [
       409,
       'on_contract',
-      'Oduduwa Weddings is now paid by invoice under a contract, so it can’t join this account. Nothing has changed.',
+      'Oduduwa Weddings is now paid by invoice under a contract, so it cannot join this account. Nothing has changed.',
     ],
     [409, 'no_payment_method', 'Add a payment method to pay for other organisations here.'],
     [409, 'open_payment', 'Settle this account’s open payment to add an organisation.'],

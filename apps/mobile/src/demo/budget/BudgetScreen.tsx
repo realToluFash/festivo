@@ -33,11 +33,10 @@ import {
   owed,
   reduce,
   startOf,
-  totalsOf,
   withRate,
 } from './BudgetModel.ts';
 import { COLLEAGUE, LINES, REMOVED_PAYER, TODAY, type PayerKey } from './BudgetSample.ts';
-import { BudgetHome, ceilingNews, liveWords } from './BudgetHome.tsx';
+import { BudgetHome, liveWords } from './BudgetHome.tsx';
 import { DueNow } from './DueNow.tsx';
 import { MarkPaid } from './MarkPaid.tsx';
 import { PayerPage, PayersList, PayersPad, SendAction } from './Payers.tsx';
@@ -110,13 +109,11 @@ export function BudgetScreen({
   }, [live, locale]);
 
   const ceilingLive = m.ceilingLive;
-  const startLines = m.lines;
   useEffect(() => {
     if (ceilingLive == null) return undefined;
-    const words = ceilingNews(ceilingLive, locale, totalsOf(startLines));
-    const timer = setTimeout(() => go({ type: 'ceilingChanged', words }), LIVE_MS);
+    const timer = setTimeout(() => go({ type: 'ceilingChanged' }), LIVE_MS);
     return () => clearTimeout(timer);
-  }, [ceilingLive, startLines, locale]);
+  }, [ceilingLive]);
 
   const payersLive = state === 'payers_live';
   useEffect(() => {
