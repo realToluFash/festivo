@@ -5899,7 +5899,7 @@
     "rowOf_other": "Rangée de {{count, number}} places",
     "rowOf_many": "Rangée de {{count, number}} de places",
     "listShortLine": "{{short}}. {{party}}",
-    "beingMoved": "Being moved",
+    "beingMoved": "Déplacement en cours",
     "listFull": "Complètes",
     "listTab": "{{word}} · {{n, number}}",
     "listWithSpace": "Avec de la place",
