@@ -934,11 +934,11 @@
     "audit.what.organisation.billing_account_leave_withdrawn": "A gardé une autre organisation sur le compte de facturation de {target}",
     "audit.what.organisation.billing_left": "{target} a commencé à payer séparément à son renouvellement",
     "audit.what.organisation.billing_account_left": "Une autre organisation a commencé à payer séparément du compte de facturation de {target} à son renouvellement",
-    "audit.what.guest.data_exported": "Exported a guest’s data",
-    "audit.what.guest.data_downloaded": "Downloaded a guest’s data",
-    "audit.what.guest.erased": "Erased a guest",
-    "audit.field.guestRecords": "Guest records",
-    "audit.field.eventsCovered": "Events",
+    "audit.what.guest.data_exported": "A exporté les données d’un invité",
+    "audit.what.guest.data_downloaded": "A téléchargé les données d’un invité",
+    "audit.what.guest.erased": "A effacé les données d’un invité",
+    "audit.field.guestRecords": "Fiches d’invités",
+    "audit.field.eventsCovered": "Événements",
     "budget_share_card.title": "Votre part pour {event}",
     "budget_share_card.description": "Toujours à jour. Ouvrez pour voir les derniers montants."
 }
