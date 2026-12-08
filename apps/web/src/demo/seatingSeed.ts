@@ -126,6 +126,21 @@ import {
   withMoved,
 } from './selection.ts';
 
+const NGOZI: Person = { name: 'Ngozi Eze', initials: 'NE', tone: 1, viewer: false };
+/** Four colleagues on Table 3, beside the five on Table 4 at a desk, and four on Table 6, below it, so full cards meet side by side and row above row (sc-138508). */
+const NEXT_FOUR: readonly Person[] = [
+  { name: 'Diego Ruiz', initials: 'DR', tone: 5, viewer: false },
+  { name: 'Bea Costa', initials: 'BC', tone: 3, viewer: false },
+  { name: 'Marc Laurent', initials: 'ML', tone: 0, viewer: false },
+  { name: 'Hana Ito', initials: 'HI', tone: 4, viewer: false },
+];
+const BELOW_FOUR: readonly Person[] = [
+  { name: 'Lena Fischer', initials: 'LF', tone: 3, viewer: false },
+  { name: 'Sofia Rossi', initials: 'SR', tone: 5, viewer: false },
+  { name: 'Yuki Tanaka', initials: 'YT', tone: 2, viewer: false },
+  { name: 'Amir Haddad', initials: 'AH', tone: 0, viewer: false },
+];
+
 /** sc-124567: the grid pitch at which tables set out over the whole hall print on 6 parts. */
 const SIX_PITCH = 190;
 
@@ -1115,6 +1130,24 @@ export function seedOf(state: SeatingState | null): Ui {
         ...(state === 'presenceTwoTables'
           ? { view: 'tables' as const }
           : { view: 'list' as const, listTab: 'all' as const }),
+      };
+    case 'presenceFiveTables':
+      return {
+        ...ui,
+        view: 'tables',
+        people: [...SIX, NGOZI, ...NEXT_FOUR, ...BELOW_FOUR],
+        presence: 'overflow',
+        rings: {
+          t4: [
+            { who: PRIYA },
+            { who: SIX[2]! },
+            { who: SIX[3]! },
+            { who: SIX[5]! },
+            { who: NGOZI },
+          ],
+          t3: NEXT_FOUR.map((who) => ({ who })),
+          t6: BELOW_FOUR.map((who) => ({ who })),
+        },
       };
     case 'presenceBothTables':
       return {

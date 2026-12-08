@@ -1,3 +1,4 @@
+import { tokens } from '../../theme/tokens.ts';
 import type { Chair, Item } from './SeatingSample.ts';
 
 /** A chair is 44 cm across; its centre sits 28 cm beyond a table's edge, a cocktail table's places 24 (seating-a-spec §2). */
@@ -9,7 +10,24 @@ export const CARD_RING_STEP = 5;
 export const RING_BORDER = 3;
 export const PILL_W = 30;
 export const PILL_H = 22;
-const PILL_STEP = 44;
+export const PILL_STEP = 44;
+
+/** A Tables card rings four colleagues; from the fifth they are a +n on the fourth ring (sc-138508). */
+export const CARD_RINGS = 4;
+/** The room about a card: four rings deep, and half a pill more above for the pills on the fourth ring. */
+export const CARD_ROOM = CARD_RING_STEP * CARD_RINGS;
+export const CARD_ROOM_TOP = CARD_ROOM + PILL_H / 2;
+export const CARD_GAP = tokens.spaceXs;
+
+/** How far the k-th ring's outer edge reaches beyond the card. */
+export function cardRingReach(k: number): number {
+  return CARD_RING_STEP * (k + 1);
+}
+
+/** Card-relative top of the k-th ring's pill, centred on the ring's border. */
+export function cardPillTop(k: number): number {
+  return RING_BORDER / 2 - cardRingReach(k) - PILL_H / 2;
+}
 
 /** Card-relative left of the k-th colleague's pill, 14 px from inside the ring's border as the web's `.st-card-ring .st-who` measures it. */
 export function cardPillLeft(k: number): number {

@@ -20,11 +20,17 @@ import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { type Action, LIST_EMPTY } from './SeatingActs.ts';
 import {
+  CARD_GAP,
   CARD_RING_STEP,
+  CARD_ROOM,
+  CARD_ROOM_TOP,
   CHAIR_R,
   PILL_H,
+  PILL_STEP,
   PILL_W,
   cardPillLeft,
+  cardPillTop,
+  cardRingReach,
   chairPoints,
   detailOf,
   extent,
@@ -38,6 +44,7 @@ import {
   type ListTab,
   type Seating,
   accName,
+  cardMarks,
   chairChosenWords,
   chairWord,
   choicesOn,
@@ -161,6 +168,7 @@ function TableCard({
   const s = Math.min((w - 16) / (2 * e.x), 120 / (2 * e.y), 0.45);
   const sec = sectionOf(m, it.sec);
   const choices = choicesOn(m, it.id);
+  const marks = cardMarks(choices);
   return (
     <View style={styles.cardRoom}>
       <Pressable
@@ -199,19 +207,23 @@ function TableCard({
           {detailOf(s) !== 'out' && <SeatRings it={it} s={s} w={w} h={h} choices={choices} />}
         </View>
       </Pressable>
-      {choices.map((one, k) => (
-        <CardRing key={k} k={k} who={one.who} />
+      {marks.rings.map((one, k) => (
+        <CardRing
+          key={k}
+          k={k}
+          who={one.who}
+          more={k === marks.rings.length - 1 ? marks.more : 0}
+        />
       ))}
     </View>
   );
 }
 
-const RING_ROOM = CARD_RING_STEP * 3;
 const CARD_RADIUS = tokens.spaceXxl;
 
 /** A colleague's ring about a card (sc-60717): 2 px of the card's white, then 3 px of their colour, each later chooser 5 px further out, their initials on a pill at the ring's top left, stepped right so no pill covers another. */
-function CardRing({ k, who }: { k: number; who: Choice['who'] }) {
-  const out = CARD_RING_STEP * (k + 1);
+function CardRing({ k, who, more }: { k: number; who: Choice['who']; more: number }) {
+  const out = cardRingReach(k);
   return (
     <>
       <View
@@ -249,10 +261,30 @@ function CardRing({ k, who }: { k: number; who: Choice['who'] }) {
         who={who}
         at={{
           position: 'absolute',
-          top: 1.5 - out - PILL_H / 2,
+          top: cardPillTop(k),
           left: cardPillLeft(k),
         }}
       />
+      {more > 0 && (
+        <View
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={[
+            styles.initials,
+            styles.more,
+            {
+              position: 'absolute',
+              top: cardPillTop(k),
+              left: cardPillLeft(k) + PILL_STEP,
+            },
+          ]}
+        >
+          <Text size={12} weight="bold" accessible={false}>
+            {`+${more}`}
+          </Text>
+        </View>
+      )}
     </>
   );
 }
@@ -785,8 +817,8 @@ const styles = StyleSheet.create({
     borderColor: tokens.colorBorder,
   },
   chipOn: { backgroundColor: tokens.colorInk, borderColor: tokens.colorInk },
-  cards: { flexDirection: 'row', flexWrap: 'wrap' },
-  cardRoom: { margin: RING_ROOM, marginTop: RING_ROOM + PILL_H / 2 },
+  cards: { flexDirection: 'row', flexWrap: 'wrap', gap: CARD_GAP },
+  cardRoom: { margin: CARD_ROOM, marginTop: CARD_ROOM_TOP },
   card: {
     width: 212,
     padding: tokens.spaceLg,
@@ -799,6 +831,7 @@ const styles = StyleSheet.create({
   cardLit: { backgroundColor: tokens.colorAccentTint },
   ring: { position: 'absolute', borderWidth: 3 },
   gap: { position: 'absolute', borderWidth: 2, borderColor: tokens.colorCard },
+  more: { backgroundColor: tokens.colorInset },
   initials: {
     width: PILL_W,
     height: PILL_H,
