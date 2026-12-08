@@ -4,7 +4,7 @@ import type { TFunction } from 'i18next';
 
 export const CARD_LINES = 10;
 
-/** What a line is, in the reader's language; a refund adds when support credits back use and takes away when a pack's payment is refunded. */
+/** What a line is, in the reader's language; a refund adds when support credits back use and takes away when a pack's payment is refunded; a move adds on the account the credits arrive at and takes away on the one they leave. */
 export function lineWords(line: CreditLine, t: TFunction): string {
   switch (line.kind) {
     case 'used':
@@ -14,6 +14,8 @@ export function lineWords(line: CreditLine, t: TFunction): string {
       );
     case 'refunded':
       return t(`planAndBilling.entries.${line.credits > 0 ? 'returned' : 'packRefunded'}`);
+    case 'moved':
+      return t(`planAndBilling.entries.${line.credits > 0 ? 'movedIn' : 'movedOut'}`);
     default:
       return t(`planAndBilling.entries.${line.kind}`);
   }

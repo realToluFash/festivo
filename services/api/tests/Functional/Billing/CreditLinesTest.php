@@ -63,6 +63,9 @@ final class CreditLinesTest extends ApiTestCase
         $this->used('whatsapp', 40, 0, -120, '2026-11-24T09:00:00Z');
         $this->used('email', 1, 0, -1, '2026-11-24T10:00:00Z');
         $this->ledger(CreditLedgerKind::Lapsed, 0, '2026-11-01T07:00:00Z');
+        $this->ledger(CreditLedgerKind::Moved, 300, '2026-11-20T09:00:00Z');
+        $this->ledger(CreditLedgerKind::Moved, 40, '2026-11-20T09:00:01Z');
+        $this->ledger(CreditLedgerKind::Moved, -25, '2026-11-02T09:00:00Z');
         $this->signIn($this->owner);
 
         $credits = $this->read('');
@@ -73,8 +76,11 @@ final class CreditLinesTest extends ApiTestCase
             ['used:ai_request:2026-11-25', 'used', -4, '2026-11-25T09:00:00+00:00', 'ai_request', 2],
             ['used:whatsapp:2026-11-25', 'used', -240, '2026-11-24T23:30:00+00:00', 'whatsapp', 80],
             ['used:whatsapp:2026-11-24', 'used', -120, '2026-11-24T09:00:00+00:00', 'whatsapp', 40],
+            [null, 'moved', 40, '2026-11-20T09:00:01+00:00', null, null],
+            [null, 'moved', 300, '2026-11-20T09:00:00+00:00', null, null],
+            [null, 'moved', -25, '2026-11-02T09:00:00+00:00', null, null],
             [null, 'granted', 10_000, '2026-11-01T08:00:00+00:00', null, null],
-        ], self::lines($credits['lines']), 'the 23:30 UTC sends are 25 Nov in Lagos; email and the 0-credit lapse make no line');
+        ], self::lines($credits['lines']), 'the 23:30 UTC sends are 25 Nov in Lagos; email and the 0-credit lapse make no line; each move is its own line, in and out');
         self::assertFalse($credits['more']);
     }
 

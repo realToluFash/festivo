@@ -645,6 +645,35 @@ describe('Recent credit entries on the Credits card (sc-99054)', () => {
     ).toBe('/app/settings/plan-and-billing/credits');
   });
 
+  it('says credits moved in with a plus and moved out with a minus, each entry its own line', async () => {
+    signedIn();
+    answering({
+      credits: () =>
+        json({
+          ...CREDITS,
+          timeZone: 'UTC',
+          lines: [
+            line('m1', '2026-11-20T09:00:01+00:00', 40, { kind: 'moved' }),
+            line('m2', '2026-11-20T09:00:00+00:00', 300, { kind: 'moved' }),
+            line('m3', '2026-11-02T09:00:00+00:00', -25, { kind: 'moved' }),
+          ],
+          more: false,
+        }),
+    });
+    open();
+
+    const card = await screen.findByRole('region', { name: 'Credits' });
+    expect(
+      within(card)
+        .getAllByRole('listitem')
+        .map((row) => row.textContent),
+    ).toEqual([
+      'Nov 20, 2026Credits moved from another billing account+40',
+      'Nov 20, 2026Credits moved from another billing account+300',
+      'Nov 2, 2026Credits moved to another billing account−25',
+    ]);
+  });
+
   it('shows no heading, list or link with no entry, and no link with 10 lines or fewer', async () => {
     signedIn();
     let lines: unknown[] = [];

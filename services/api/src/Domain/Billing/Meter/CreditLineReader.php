@@ -39,7 +39,7 @@ final readonly class CreditLineReader
                 WITH lines AS (
                     SELECT e.id::text AS line_key, e.kind, e.credits::bigint AS credits, e.occurred_at AS written_at, NULL::text AS channel, NULL::bigint AS units
                     FROM credit_ledger_entries e
-                    WHERE e.billing_account_id = :account AND e.kind IN ('bought', 'included', 'lapsed', 'refunded', 'granted')
+                    WHERE e.billing_account_id = :account AND e.kind IN ('bought', 'included', 'lapsed', 'refunded', 'granted', 'moved')
                     UNION ALL
                     SELECT 'used:' || u.kind || ':' || day.local::text, 'used', SUM(e.credits), MAX(e.occurred_at), u.kind, SUM(u.quantity - u.included_quantity)
                     FROM credit_ledger_entries e

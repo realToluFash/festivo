@@ -8793,6 +8793,8 @@
       "returned": "Credits returned for failed messages",
       "packRefunded": "Credit pack refunded",
       "granted": "Added by Soirely support",
+      "movedIn": "Credits moved from another billing account",
+      "movedOut": "Credits moved to another billing account",
       "whatsapp_one": "WhatsApp · {{count, number}} message",
       "whatsapp_other": "WhatsApp · {{count, number}} messages",
       "sms_one": "SMS · {{count, number}} part",
