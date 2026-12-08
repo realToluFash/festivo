@@ -6,8 +6,11 @@ import { CONTROL_TEXT_SIZE } from './Field.tsx';
 import { controlTaken } from './focusedField.ts';
 import { useOneHeight } from './OneHeight.tsx';
 import { Text } from './Text.tsx';
+import { GrownWords } from './Title.tsx';
 
 const PressFade = Animated.createAnimatedComponent(Pressable);
+
+const SECONDARY_SIDES = 2 * tokens.spaceXl + 2;
 
 /** A pressed button drops to `opacityPressed` and comes back, in `motionFast`, on the native driver. */
 function usePressFade() {
@@ -98,6 +101,7 @@ export function SecondaryButton({
   grow = false,
   tall = false,
   link = false,
+  room,
   accessibilityLabel,
   ref,
   testID,
@@ -115,6 +119,8 @@ export function SecondaryButton({
   grow?: boolean;
   /** At the phone primary's height, keeping its own width and label. */
   tall?: boolean;
+  /** The row's width: the label wraps between words within it, its lines at the left, and from AX1 a word too wide steps down (sc-137720). */
+  room?: number | undefined;
   /** When the visible label leans on its row, as "Unlink" does beside "Google". */
   accessibilityLabel?: string;
   ref?: Ref<ViewInstance> | undefined;
@@ -131,6 +137,7 @@ export function SecondaryButton({
         paired && styles.inRow,
         grow && styles.grow,
         tall && styles.secondaryTall,
+        room != null && styles.shrinks,
         off && styles.secondaryOff,
         { opacity: fade.opacity },
       ]}
@@ -144,13 +151,24 @@ export function SecondaryButton({
       onFocus={controlTaken}
       testID={testID}
     >
-      <Text
-        size={paired ? tokens.typeBodyPhone.size : tokens.typeButton.size}
-        weight="semibold"
-        style={[styles.label, off ? styles.secondaryInk : styles.ink]}
-      >
-        {label}
-      </Text>
+      {room == null ? (
+        <Text
+          size={paired ? tokens.typeBodyPhone.size : tokens.typeButton.size}
+          weight="semibold"
+          style={[styles.label, off ? styles.secondaryInk : styles.ink]}
+        >
+          {label}
+        </Text>
+      ) : (
+        <GrownWords
+          size={tokens.typeButton.size}
+          weight="semibold"
+          style={off ? styles.secondaryInk : styles.ink}
+          room={Math.max(0, room - SECONDARY_SIDES)}
+        >
+          {label}
+        </GrownWords>
+      )}
     </PressFade>
   );
 }
@@ -366,6 +384,7 @@ const styles = StyleSheet.create({
     borderRadius: tokens.sizeHitPhonePrimary / 2,
   },
   grow: { flexGrow: 1 },
+  shrinks: { flexShrink: 1 },
   secondaryOff: { backgroundColor: tokens.colorInset, borderColor: tokens.colorBorder },
   quiet: { minHeight: tokens.sizeHit, alignItems: 'center', justifyContent: 'center' },
   quietInset: { paddingHorizontal: tokens.spaceLg },

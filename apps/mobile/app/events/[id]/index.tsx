@@ -5,6 +5,7 @@ import { COPIED_FROM, DUPLICATING } from '../../../src/kit/eventDuplicate.ts';
 import { choiceOf } from '@soirely/domain';
 
 import {
+  BUDGET_OPENS,
   EVENT_AREA,
   EVENT_MESSAGE,
   FROM_HAPPENING_NOW,
@@ -25,6 +26,7 @@ export default function EventPage() {
     [COPIED_FROM]: from,
     [EVENT_AREA]: area,
     [EVENT_MESSAGE]: message,
+    [BUDGET_OPENS]: budgetOpens,
     [FROM_HAPPENING_NOW]: now,
     [GUESTS_FILTER]: filter,
     [GUESTS_SINCE]: since,
@@ -40,6 +42,7 @@ export default function EventPage() {
     [COPIED_FROM]?: string;
     [EVENT_AREA]?: string;
     [EVENT_MESSAGE]?: string;
+    [BUDGET_OPENS]?: string;
     [FROM_HAPPENING_NOW]?: string;
     [GUESTS_FILTER]?: string;
     [GUESTS_SINCE]?: string;
@@ -58,6 +61,7 @@ export default function EventPage() {
       eventId={id}
       area={areaOf(area)}
       opensMessage={message}
+      opensPayers={budgetOpens === 'payers'}
       filter={filter === CHANGED ? 'all' : choiceOf(filter ?? null)}
       changedSince={filter === CHANGED ? (since ?? 'all') : undefined}
       copiedFrom={from}

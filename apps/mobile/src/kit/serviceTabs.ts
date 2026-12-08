@@ -1,9 +1,7 @@
 export type ServiceTabId = 'next' | 'floor' | 'service';
 
-/** The service's tabs (sc-4009): Next (sc-1361), then Floor, for anyone who works the floor, and Service after them for service.manage; Team (sc-36034) joins when its story lands. */
-export function serviceTabs(manage: boolean): readonly ServiceTabId[] {
-  return manage ? ['next', 'floor', 'service'] : ['next', 'floor'];
-}
+/** The service's tabs for anyone who works the floor: Next (sc-1361), Floor, and Service, which has no controls without service.manage (sc-4026); Team (sc-36034) joins when its story lands. */
+export const SERVICE_TABS: readonly ServiceTabId[] = ['next', 'floor', 'service'];
 
 /** Floor's way in (sc-98893) opens the service on Floor; an audit log entry of Service (sc-114856) names Service in this route param. */
 export const OPENS_ON: ServiceTabId = 'floor';

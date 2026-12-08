@@ -16,6 +16,8 @@ use App\Entity\EventChange;
 use App\Entity\EventMute;
 use App\Entity\EventPerson;
 use App\Entity\Guest;
+use App\Entity\GuestDataExport;
+use App\Entity\GuestErasure;
 use App\Entity\GuestImport;
 use App\Entity\GuestMessage;
 use App\Entity\GuestReplyLook;
@@ -111,6 +113,8 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         Guest::class . '::arrivedBy' => self::HISTORY,
         Guest::class . '::invitedBy' => self::HISTORY,
         Guest::class . '::removedBy' => self::HISTORY,
+        GuestDataExport::class . '::askedBy' => self::REQUEST,
+        GuestErasure::class . '::askedBy' => self::REQUEST,
         GuestImport::class . '::importedBy' => self::HISTORY,
         GuestMessage::class . '::cancelledBy' => self::HISTORY,
         GuestMessage::class . '::createdBy' => self::HISTORY,

@@ -29,6 +29,18 @@ describe('the pre-flight', () => {
     },
   );
 
+  it('passes OAUTH_GOOGLE_APP_CLIENT_ID left empty in production, and no other Google key', () => {
+    const keys = readFileSync('deploy/env.example', 'utf8').match(/^OAUTH_GOOGLE_[A-Z_]+(?==)/gm);
+    const lines = preflight(keys.map((key) => `${key}=\n`).join(''));
+
+    expect(keys).toContain('OAUTH_GOOGLE_APP_CLIENT_ID');
+    expect(lines.filter((line) => /^FAIL {2}OAUTH_GOOGLE_\w+ is not empty$/.test(line))).toEqual(
+      keys
+        .filter((key) => key !== 'OAUTH_GOOGLE_APP_CLIENT_ID')
+        .map((key) => `FAIL  ${key} is not empty`),
+    );
+  });
+
   it('fails a required key left empty', () => {
     expect(preflight('APP_HOST=\n')).toContain('FAIL  APP_HOST is not empty');
   });

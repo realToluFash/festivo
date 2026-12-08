@@ -66,6 +66,10 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **8 Dec 2026. Shift changes by text** (sc-138485 for sc-96965, `web|mobile:notices.unreachable*|quiet|toldByText|failed|reason.*|cost*|short*|addCredits|footnote`, `messagesCounts:staff.shift_text.*`). The English is kept as built. The reasons after "Not delivered:" are lower case and use the words of Who it reached. A text's `{date}` carries its weekday, so a language whose weekday has a letter outside GSM-7 sends that day's texts as UCS-2.
+- **8 Dec 2026. The credit entries** (sc-138093 for sc-99054, `web:planAndBilling.entries.*`, `messages:billing.credit_entries_before_invalid`). Kept as built. A line of the ledger is a **credit entry**; es, fr and pt use their bank-statement word, a movement of credits (movimiento, mouvement, movimento).
+- **8 Dec 2026. Sending a payer their share** (sc-137753 for sc-1300, `web:payers.send*|opened*|…`, `mobile:eventBudget.payers.*`, `messages:budget_share_card.*`). Kept as built. The state line is about the link and ends in a full stop, so the passphrase sentence can follow it. The message and the preview speak to the payer: "Your share of {event}".
+- **8 Dec 2026. Who is paying in the app** (sc-137287 for sc-30200, `mobile:eventBudget.payers.*`). Kept as built, in the web’s words (`web:payers.*`). The app only reads, so what is changed elsewhere is said as done **on a computer** ("Who pays is chosen on a computer."). A payer removed while open "is no longer a payer on this event".
 - **8 Dec 2026. A contract’s refused join and Keep’s spoken name on the billing account** (sc-137036 for sc-3944, `web:planAndBilling.account.keepName|refused.add409Contract`). Kept as built. `keepName` is the visible **Keep it on this account**, a colon, then the name, so it starts with what is seen (WCAG 2.5.3). `add409Contract` should say "cannot", being a refusal; it keeps "can’t" until a [dev] change moves `BillingAccountCard.test.tsx`, which pins it.
 - **7 Dec 2026. No possessive on an organisation’s name in the billing history** (sc-133587, qa2 #136203 on sc-3944, the API’s `audit.what.organisation.billing_account_*`). A name can end in s ("Ire Events’s"), so the six lines say "the billing account of {target}". The two renewal lines open with "At its renewal", so that "its" is not read as {target}’s: it is the other organisation’s renewal.
 
@@ -881,8 +885,9 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
   "20,000.500" for KWD). Not a number: "Enter the ceiling as a number, like {{example}}."
   Below 0: "The ceiling cannot be below 0. Enter 0 or more." Another currency: "Enter the
   ceiling in {{currency}}, the currency this event uses." (sc-88's shape). Announced on Save:
-  "One field needs fixing, so nothing was sent." / "{{count}} fields need fixing, so nothing
-  was sent." (plural keys). Saved: "Ceiling saved." The rate-edit warning names the ceiling:
+  "One field needs fixing, so nothing was saved." / "{{count}} fields need fixing, so nothing
+  was saved." (plural keys; "saved" since 8 Dec 2026, sc-30720, because the same line shows
+  after the server refuses a Save that was sent). Saved: "Ceiling saved." The rate-edit warning names the ceiling:
   "{{rate}} takes the event over its ceiling." or "{{rate}} takes {{category}} over its
   ceiling.", then "Settled, it would be {{total}} against {{ceiling}}. You can still save it."
   or "If everyone comes, it would be {{total}} against {{ceiling}}. You can still save it."

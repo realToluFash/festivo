@@ -130,6 +130,11 @@ export const SEATING_STATES = [
   'tablesPicked',
   'list',
   'listOpen',
+  'listSwap',
+  'listChair',
+  'listRefused',
+  'listReadOnly',
+  'listShort',
   'print',
   'printPreparing',
   'printDone',
@@ -275,6 +280,8 @@ export interface Seating {
   snap: boolean;
   listTab: ListTab;
   listOpen: string | null;
+  /** Where a screen reader goes once the open row leaves its tab: the next row, the one before, or the tab's empty line (sc-138425). */
+  listFocus: { to: string; n: number } | null;
   tableFilter: string | null;
   trayOpen: boolean;
   search: string;

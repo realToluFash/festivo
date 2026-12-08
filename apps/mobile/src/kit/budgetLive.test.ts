@@ -1,9 +1,11 @@
-import type {
-  AgainstPlan,
-  BudgetLine,
-  DuePayment,
-  EventBudget,
-  EventQuotes,
+import {
+  type AgainstPlan,
+  type BudgetCeiling,
+  type BudgetLine,
+  type DuePayment,
+  type EventBudget,
+  type EventQuotes,
+  asEventPayers,
 } from '@soirely/api-client';
 import { liveWords } from '@soirely/domain';
 import { createInstance } from 'i18next';
@@ -51,6 +53,7 @@ const budget = (over: Partial<EventBudget> = {}): EventBudget =>
     },
     notPriced: 0,
     lines: [line()],
+    ceiling: { whole: null, categories: [] },
     ...over,
   }) as EventBudget;
 
@@ -81,6 +84,7 @@ const figures = (
   budget: over.budget ?? budget(),
   plan: plan(over.paid ?? '0.00'),
   quotes: { currency: 'GBP', timeZone: 'Europe/London', due: over.due ?? [due()] } as EventQuotes,
+  payers: asEventPayers({ currency: 'GBP' }),
   at: '2026-12-07T09:32:00Z',
 });
 
@@ -184,6 +188,59 @@ describe('what washes: only what moved', () => {
     const moved = movedOf(figures(), figures());
 
     expect(moved.lines.size).toBe(0);
-    expect(moved).toMatchObject({ perHead: false, plan: false, due: false, range: false });
+    expect(moved.categories.size).toBe(0);
+    expect(moved).toMatchObject({
+      perHead: false,
+      plan: false,
+      due: false,
+      range: false,
+      ceiling: false,
+    });
+  });
+});
+
+describe('what washes when a ceiling moves elsewhere (sc-90, Live): no sentence, the band and the category heads', () => {
+  const held = (amount: string, state: 'within' | 'close' = 'within') => ({
+    amount,
+    state,
+    confirmed: '6528.00',
+    potential: '9656.00',
+  });
+  const holding = (ceiling: BudgetCeiling) => figures({ budget: budget({ ceiling }) });
+  const none = holding({ whole: null, categories: [] });
+
+  it('washes the band when the whole event’s ceiling is set, changed or its state flips', () => {
+    const set = holding({ whole: held('22000.00'), categories: [] });
+    const closer = holding({ whole: held('22000.00', 'close'), categories: [] });
+
+    expect(movedOf(none, set).ceiling).toBe(true);
+    expect(movedOf(set, closer).ceiling).toBe(true);
+    expect(movedOf(set, none).ceiling).toBe(true);
+    expect(movedOf(set, set).ceiling).toBe(false);
+    expect(liveWords(t, none.budget, set.budget, 'en-GB')).toBeNull();
+  });
+
+  it('washes only the category heads whose ceiling or state moved, not the rest', () => {
+    const was = holding({
+      whole: null,
+      categories: [
+        { category: 'flowers', ...held('1000.00') },
+        { category: 'venue', ...held('8000.00') },
+      ],
+    });
+    const now = holding({
+      whole: null,
+      categories: [
+        { category: 'flowers', ...held('1000.00', 'close') },
+        { category: 'venue', ...held('8000.00') },
+        { category: 'catering', ...held('7000.00') },
+      ],
+    });
+    const moved = movedOf(was, now);
+
+    expect([...moved.categories].sort()).toEqual(['catering', 'flowers']);
+    expect(moved.ceiling).toBe(false);
+    expect(moved.lines.size).toBe(0);
+    expect([...movedOf(now, none).categories].sort()).toEqual(['catering', 'flowers', 'venue']);
   });
 });

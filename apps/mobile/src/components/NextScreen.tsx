@@ -29,7 +29,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
 import { blockName } from '../kit/blockName.ts';
-import { type RequestLine, refusalWords } from '../kit/floorRequestWords.ts';
+import { type RequestLine, cardActions, refusalWords } from '../kit/floorRequestWords.ts';
 import { type UndoKept, keptSubjects, undoLasts } from '../kit/nextUndo.ts';
 import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
 import { undoDocks } from '../layout/undoBand.ts';
@@ -866,6 +866,8 @@ function RequestCard({
   const mine = request.takenBy?.you === true;
   const opened = clock(new Date(request.openedAt));
   const refusal = refusalWords(t, request, line, dateLocale());
+  const actions = cardActions(request, line);
+  const press = mine ? 'done' : 'take';
 
   return (
     <View style={styles.card} testID={`next.request.${request.id}`}>
@@ -933,18 +935,22 @@ function RequestCard({
         </View>
       ) : (
         <View style={styles.choices}>
-          <PrimaryButton
-            label={mine ? t('service.floor.requests.done') : t('service.floor.requests.take')}
-            paired
-            onPress={() => (mine ? onDone(request) : onTake(request))}
-            testID={`next.request.${request.id}.${mine ? 'done' : 'take'}`}
-          />
-          <SecondaryButton
-            label={t('service.floor.requests.decline')}
-            paired
-            onPress={() => setDeclining(true)}
-            testID={`next.request.${request.id}.decline`}
-          />
+          {actions.includes(press) && (
+            <PrimaryButton
+              label={t(`service.floor.requests.${press}`)}
+              paired
+              onPress={() => (mine ? onDone(request) : onTake(request))}
+              testID={`next.request.${request.id}.${press}`}
+            />
+          )}
+          {actions.includes('decline') && (
+            <SecondaryButton
+              label={t('service.floor.requests.decline')}
+              paired
+              onPress={() => setDeclining(true)}
+              testID={`next.request.${request.id}.decline`}
+            />
+          )}
         </View>
       )}
     </View>

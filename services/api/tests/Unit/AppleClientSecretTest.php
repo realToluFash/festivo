@@ -180,14 +180,49 @@ final class AppleClientSecretTest extends TestCase
         self::assertSame(self::GOOGLE_WEB_CLIENT_CREDENTIAL, $sent['client_secret'] ?? null);
     }
 
+    #[Test]
+    public function androidsGoogleReturnRedeemsWithTheClientTheAppAskedAndTheWebSecret(): void
+    {
+        $sent = [];
+        $url = null;
+        $client = new MockHttpClient(static function (string $method, string $called, array $options) use (&$sent, &$url): MockResponse {
+            $url = $called;
+            \parse_str(Type\string()->coerce($options['body']), $sent);
+
+            return new MockResponse(Json\encode(['id_token' => self::GOOGLE_ANSWER]));
+        });
+
+        $idToken = self::redeemer($client, self::secret(''))->redeemAppReturn(IdentityProvider::Google, 'code', 'verifier', 'http://localhost:8080/api/auth/oauth/google/return');
+
+        self::assertSame(self::GOOGLE_ANSWER, $idToken);
+        self::assertSame('https://accounts.google.test/token', $url);
+        self::assertSame(['google-testing-web', self::GOOGLE_WEB_CLIENT_CREDENTIAL, 'http://localhost:8080/api/auth/oauth/google/return'], [$sent['client_id'] ?? null, $sent['client_secret'] ?? null, $sent['redirect_uri'] ?? null]);
+    }
+
+    #[Test]
+    public function withoutItsOwnClientAndroidsGoogleReturnRedeemsWithTheWebClient(): void
+    {
+        $sent = [];
+        $client = new MockHttpClient(static function (string $method, string $called, array $options) use (&$sent): MockResponse {
+            \parse_str(Type\string()->coerce($options['body']), $sent);
+
+            return new MockResponse(Json\encode(['id_token' => self::GOOGLE_ANSWER]));
+        });
+
+        $idToken = self::redeemer($client, self::secret(''), appClientId: '')->redeemAppReturn(IdentityProvider::Google, 'code', 'verifier', 'https://api.soirely.test/api/auth/oauth/google/return');
+
+        self::assertSame(self::GOOGLE_ANSWER, $idToken);
+        self::assertSame(['google-web', self::GOOGLE_WEB_CLIENT_CREDENTIAL], [$sent['client_id'] ?? null, $sent['client_secret'] ?? null]);
+    }
+
     private static function secret(#[SensitiveParameter] string $privateKey, ?MockClock $clock = null, ?LoggerInterface $logger = null): AppleClientSecret
     {
         return new AppleClientSecret($privateKey, 'KEY123', 'TEAM123', 'soirely-web.test', $clock ?? new MockClock(self::NOW), $logger ?? new NullLogger());
     }
 
-    private static function redeemer(MockHttpClient $client, #[SensitiveParameter] AppleClientSecret $secret): HttpCodeRedeemer
+    private static function redeemer(MockHttpClient $client, #[SensitiveParameter] AppleClientSecret $secret, string $appClientId = 'google-testing-web'): HttpCodeRedeemer
     {
-        return new HttpCodeRedeemer($client, 'https://google.test/token', 'google-web', self::GOOGLE_WEB_CLIENT_CREDENTIAL, 'https://appleid.apple.test/token', 'soirely-web.test', $secret);
+        return new HttpCodeRedeemer($client, 'https://google.test/token', 'google-web', self::GOOGLE_WEB_CLIENT_CREDENTIAL, 'https://accounts.google.test/token', $appClientId, 'https://appleid.apple.test/token', 'soirely-web.test', $secret);
     }
 
     private static function parse(string $jwt): UnencryptedToken

@@ -46,6 +46,12 @@ export interface ShareLinkMade {
   token: string;
 }
 
+/** Send to a payer (sc-1300): the payer's live link, or one just made when `made`. */
+export interface PayerSent extends ShareLinkMade {
+  url: string;
+  made: boolean;
+}
+
 export interface SharePair {
   confirmed: string;
   potential: string;
@@ -167,6 +173,12 @@ export function asShareLinkMade(value: unknown): ShareLinkMade {
   const body = record(value);
 
   return { link: asShareLink(body.link), token: text(body.token) };
+}
+
+export function asPayerSent(value: unknown): PayerSent {
+  const body = record(value);
+
+  return { ...asShareLinkMade(body), url: text(body.url), made: body.made === true };
 }
 
 function asLine(value: unknown): SharedLine | null {

@@ -12,6 +12,7 @@ use App\Entity\Event;
 use App\Entity\User;
 use App\Enum\ErrorCode;
 use App\Enum\Permission;
+use App\Enum\PlanFeature;
 use App\Http\Access\InThisEvent;
 use App\Http\Access\Policy\InEvent;
 use App\Http\Exception\ApiException;
@@ -52,7 +53,7 @@ final readonly class BudgetLinesController
 
     /** `rate` on a per-something line, `amount` on a fixed one, neither on a staff-time line; with either, `currency` is the event's. Refused `validation_failed` on each field at once. */
     #[Route('/api/events/{eventId}/budget/lines', name: 'budget_lines_add', methods: ['POST'])]
-    #[InEvent(Permission::BudgetManage)]
+    #[InEvent(Permission::BudgetManage, feature: PlanFeature::Budget)]
     public function add(Request $request, string $eventId): JsonResponse
     {
         $line = $this->budgetEditor->add($this->event($eventId), Input::body($request, LineRules::sent()), $this->user());
@@ -62,7 +63,7 @@ final readonly class BudgetLinesController
 
     /** The whole line, checked as Add checks it. */
     #[Route('/api/events/{eventId}/budget/lines/{lineId}', name: 'budget_lines_change', methods: ['PUT'])]
-    #[InEvent(Permission::BudgetManage)]
+    #[InEvent(Permission::BudgetManage, feature: PlanFeature::Budget)]
     public function change(Request $request, #[InThisEvent('lineId')] BudgetLine $line): JsonResponse
     {
         $changed = $this->budgetEditor->change($line, Input::body($request, LineRules::sent()), $this->user());
@@ -72,7 +73,7 @@ final readonly class BudgetLinesController
 
     /** Off the budget and every figure at once, kept a day for `removal`'s Undo. */
     #[Route('/api/events/{eventId}/budget/lines/{lineId}', name: 'budget_lines_remove', methods: ['DELETE'])]
-    #[InEvent(Permission::BudgetManage)]
+    #[InEvent(Permission::BudgetManage, feature: PlanFeature::Budget)]
     public function remove(#[InThisEvent('lineId')] BudgetLine $line): Response
     {
         $this->budgetEditor->remove($line, $this->user());
@@ -82,7 +83,7 @@ final readonly class BudgetLinesController
 
     /** Undo: the removed line back as it was. 404 once erased, as for a line never on this event; 410 once the event's currency changed. */
     #[Route('/api/events/{eventId}/budget/lines/{lineId}/removal', name: 'budget_lines_put_back', methods: ['DELETE'])]
-    #[InEvent(Permission::BudgetManage)]
+    #[InEvent(Permission::BudgetManage, feature: PlanFeature::Budget)]
     public function putBack(string $eventId, string $lineId): JsonResponse
     {
         $line = $this->budgetEditor->putBack($this->event($eventId), $lineId, $this->user());

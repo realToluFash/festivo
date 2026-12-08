@@ -29,8 +29,6 @@ function sheetsLeadingWithRs(): string[] {
     .map((path) => relative(WEB_SRC, path));
 }
 
-const IRE = membership({ id: 'org_1', name: 'Ìrè Events' });
-
 const EVENT = {
   id: 'ev_1',
   organisationId: 'org_1',
@@ -67,7 +65,12 @@ const EVENT = {
   permissions: OWNER_PERMISSIONS,
 };
 
-function signedIn(): void {
+function signedIn(permissions: readonly string[] = OWNER_PERMISSIONS): void {
+  const organisation = membership({
+    id: 'org_1',
+    name: 'Ìrè Events',
+    permissions: [...permissions],
+  });
   const session: Session = {
     name: 'Folake Adeyemi',
     email: 'folake@ire.events',
@@ -78,8 +81,8 @@ function signedIn(): void {
     userId: 'u_folake',
     needsOrganisation: false,
     hasPassword: true,
-    organisation: IRE,
-    organisations: [IRE],
+    organisation,
+    organisations: [organisation],
     organisationCountry: null,
     timezone: null,
     waitingFor: null,
@@ -1597,6 +1600,131 @@ describe('Shift notices and the reminder on the Roster (sc-4333)', () => {
       ),
     ).toContain('display: none;');
     expect(cssRule('.rs .bf-fact .rs-link-acts', docked)).toContain('display: flex;');
+  });
+});
+
+describe('Shift notices by text on the Roster (sc-96965)', () => {
+  const SHIFT = {
+    id: 'sh_1',
+    startsAt: '2026-11-07T15:00:00+01:00',
+    endsAt: '2026-11-07T23:00:00+01:00',
+    cantMakeIt: false,
+  };
+  const REMINDER = {
+    on: true,
+    time: '10:00',
+    next: { date: '2026-11-06', count: 3 },
+    notBriefed: 0,
+    unreachable: 1,
+    sent: null,
+    concluded: null,
+    texts: { count: 2, credits: 124, short: 0 },
+  };
+  const roster = (staff: unknown[]) => () =>
+    json({ staff, jobs: [], shifts: [], stations: NO_STATIONS, rules: null });
+  const text = { inApp: false, noticeReach: 'text', mobile: '+2348031110009', shifts: [SHIFT] };
+
+  it('shows held for quiet hours, told by text, not delivered, Can’t be reached and the footnote', async () => {
+    signedIn();
+    await onRoster({
+      'GET /api/events/ev_1/staff': roster([
+        entry('st_1', 'Amaka Eze', {
+          ...text,
+          briefing: 'changed',
+          notice: { state: 'quiet', goesAt: '2026-11-02T09:00:00+01:00' },
+        }),
+        entry('st_2', 'Bayo Ade', {
+          ...text,
+          briefing: 'sent',
+          notice: { state: 'told', at: '2026-11-01T11:15:00+01:00', channel: 'text', ending: null },
+        }),
+        entry('st_3', 'Chidi Obi', {
+          ...text,
+          briefing: 'changed',
+          notice: { state: 'failed', reason: 'no_credits', code: null },
+        }),
+        entry('st_4', 'Dayo Bello', {
+          inApp: false,
+          noticeReach: 'none',
+          briefing: 'sent',
+          shifts: [SHIFT],
+        }),
+      ]),
+      'GET /api/events/ev_1/staff/reminder': () => json(REMINDER),
+    });
+
+    expect(await screen.findByText('Held for quiet hours. Goes Monday at 09:00.')).toBeDefined();
+    expect(screen.getByText(/^Told on .* at 11:15, by text\.$/)).toBeDefined();
+    expect(screen.getByText('Not delivered: no credits left.')).toBeDefined();
+    expect(screen.getByText('Can’t be reached')).toBeDefined();
+    expect(
+      screen.getByText('Can’t be reached: no push notifications and no mobile number.'),
+    ).toBeDefined();
+    expect(
+      screen.getByText(
+        'Once a person’s briefing has gone, changes to their shifts are sent to them automatically.',
+      ),
+    ).toBeDefined();
+    expect(
+      await screen.findByText('2 by text or WhatsApp, using 124 of your credits.'),
+    ).toBeDefined();
+  });
+
+  it('warns of a shortfall in place of the cost line, with Add credits for billing.manage', async () => {
+    signedIn();
+    await onRoster({
+      'GET /api/events/ev_1/staff': roster([entry('st_1', 'Amaka Eze', { ...text })]),
+      'GET /api/events/ev_1/staff/reminder': () =>
+        json({ ...REMINDER, texts: { count: 2, credits: 62, short: 1 } }),
+    });
+
+    expect(
+      await screen.findByText(
+        '1 person will not get the reminder by text or WhatsApp: not enough credits. If they have the app, they still get it by push.',
+      ),
+    ).toBeDefined();
+    expect(screen.queryByText(/using .* of your credits/)).toBeNull();
+    expect(screen.getByRole('link', { name: 'Add credits' }).getAttribute('href')).toBe(
+      '/app/settings/plan-and-billing',
+    );
+    expect(screen.queryByRole('button', { name: 'Ask an owner' })).toBeNull();
+  });
+
+  it('offers Ask an owner to anyone without billing.manage, and says the owners were asked', async () => {
+    signedIn(OWNER_PERMISSIONS.filter((one) => one !== 'billing.manage'));
+    const sent = await onRoster({
+      'GET /api/events/ev_1/staff': roster([entry('st_1', 'Amaka Eze', { ...text })]),
+      'GET /api/events/ev_1/staff/reminder': () =>
+        json({ ...REMINDER, texts: { count: 2, credits: 0, short: 2 } }),
+      'POST /api/orgs/org_1/credit-asks': () => json({ owners: 2 }),
+    });
+
+    expect(
+      await screen.findByText(
+        '2 people will not get the reminder by text or WhatsApp: not enough credits. If they have the app, they still get it by push.',
+      ),
+    ).toBeDefined();
+    expect(screen.queryByRole('link', { name: 'Add credits' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Ask an owner' }));
+    await waitFor(() =>
+      expect(sent.map((one) => one.line)).toContain('POST /api/orgs/org_1/credit-asks'),
+    );
+  });
+
+  it('shows no footnote once the event is Finished', async () => {
+    signedIn();
+    await onRoster(
+      {
+        'GET /api/events/ev_1/staff': roster([entry('st_1', 'Amaka Eze', { ...text })]),
+        'GET /api/events/ev_1/staff/reminder': () =>
+          json({ ...REMINDER, next: null, concluded: 'ended' }),
+      },
+      OWNER_PERMISSIONS,
+      'finished',
+    );
+
+    expect(await screen.findByText('No reminder will be sent: the event has ended.')).toBeDefined();
+    expect(screen.queryByText(/changes to their shifts are sent to them automatically/)).toBeNull();
   });
 });
 

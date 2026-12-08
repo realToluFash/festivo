@@ -1,4 +1,13 @@
-import { Fragment, type ReactNode, useEffect, useMemo, useRef } from 'react';
+import {
+  Fragment,
+  type ReactNode,
+  type Ref as ElementRef,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Link } from 'react-router';
 
 import { Icon } from './SeatingGlyph.tsx';
@@ -7,19 +16,14 @@ import {
   type Party,
   type Plan,
   CHAIR_R,
-  EVENT_DAY,
   MADE_AT,
   asOf,
-  eventDay,
   readerLocale,
   countryName,
   usualPaper,
-  EVENT_NAME,
   ORGANISATION,
   SEATING_AT,
   SW,
-  VENUE,
-  CITY,
   chairsOf,
   filled,
   isTable,
@@ -37,6 +41,8 @@ import {
   hasMarks,
   labelsOf,
   scaleBar,
+  PLAN_FOOT,
+  TOP,
   spacesOf,
   wallsOf,
 } from './printFeatures.ts';
@@ -54,6 +60,15 @@ import { DOT_R } from './printLines.ts';
 import { A4, LETTER } from './printParts.ts';
 import { PartsDocument } from './SeatingPrintParts.tsx';
 import { WhoDocument } from './SeatingWho.tsx';
+import {
+  LONG_TABLE_NAME,
+  LONG_WORD_EVENT,
+  PaperEventContext,
+  SAMPLE_PAPER_EVENT,
+  footLineOf,
+  headLineOf,
+  usePaperEvent,
+} from './paperEvent.ts';
 import { FW } from './roomFeatures.ts';
 import { useSeating } from './seatingContext.ts';
 import type { Doc, Paper } from './seatingSeed.ts';
@@ -164,7 +179,7 @@ export function PrintPanel({ onClose }: { onClose: () => void }) {
           const failed = one.files.find((file) => docs[file.key] === 'failed');
           const refused = one.files.some((file) => docs[file.key] === 'refused');
           const ext = done?.key === 'floorPng' && ui.print.parts ? 'zip' : (done?.ext ?? 'pdf');
-          const name = `${EVENT_NAME} – ${one.name}.${ext}`;
+          const name = footLineOf(SAMPLE_PAPER_EVENT, one.name, ext);
 
           return (
             <li key={one.doc} className="st-doc">
@@ -229,18 +244,22 @@ export function PrintPanel({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function PaperHead({ doc, count }: { doc: string; count?: string }) {
+export function PaperHead({
+  doc,
+  count,
+  at,
+}: {
+  doc: string;
+  count?: string;
+  at?: ElementRef<HTMLElement>;
+}) {
+  const event = usePaperEvent();
+
   return (
-    <header className="sp-head">
+    <header ref={at} className="sp-head">
       <div>
         <h1>{doc}</h1>
-        <p>
-          {say(SW.paperHead, {
-            event: EVENT_NAME,
-            date: eventDay(EVENT_DAY, readerLocale()),
-            venue: `${VENUE}, ${CITY}`,
-          })}
-        </p>
+        <p>{headLineOf(event)}</p>
       </div>
       <p className="sp-as-of">
         {say(SW.asOf, { when: asOf(MADE_AT, readerLocale()) })}
@@ -256,11 +275,11 @@ export function PaperHead({ doc, count }: { doc: string; count?: string }) {
 }
 
 export function PaperFoot({ doc, page, ext = 'pdf' }: { doc: string; page: string; ext?: string }) {
+  const event = usePaperEvent();
+
   return (
     <footer className="sp-foot">
-      <span className="sp-file">
-        {say(SW.paperFile, { event: EVENT_NAME, document: doc, ext })}
-      </span>
+      <span className="sp-file">{footLineOf(event, doc, ext)}</span>
       <span>{page}</span>
     </footer>
   );
@@ -470,7 +489,17 @@ export function RefMarks({ refs }: { refs: readonly Ref[] }) {
 }
 
 /** sc-111738: the key on the same sheet (ISO 6433), in columns right of the plan: the reference, the name as typed and wrapping whole, taken of seats; grouped by section. */
-export function KeyTable({ keyed, w, h }: { keyed: Key; w: number; h: number }) {
+export function KeyTable({
+  keyed,
+  w,
+  h,
+  shift = 0,
+}: {
+  keyed: Key;
+  w: number;
+  h: number;
+  shift?: number;
+}) {
   const { px, lead, refW, colW } = keyed;
   const nameX = refW + 3;
 
@@ -479,7 +508,7 @@ export function KeyTable({ keyed, w, h }: { keyed: Key; w: number; h: number }) 
       className="sp-art"
       width={w}
       height={h - 60}
-      viewBox={`0 0 ${w} ${h - 60}`}
+      viewBox={`0 ${-shift} ${w} ${h - 60}`}
       role="table"
       aria-label={keyed.heading.text}
     >
@@ -636,6 +665,46 @@ function shapesOf(item: Item, fit: Fit): ReactNode[] {
   return marks;
 }
 
+/** The plan's top sits this far under the head's rule, and its foot this far over the legend's top, as on the sample's sheet. */
+const PLAN_UNDER_HEAD = 9;
+const PLAN_OVER_LEGEND = 28;
+
+/** sc-137985: how far a head taller than the sample's pushes the plan down, and how far a legend that wraps taller beside the key lifts its foot, measured from the drawn sheet. */
+function useSheetRoom(
+  head: { current: HTMLElement | null },
+  legend: { current: HTMLElement | null },
+  h: number,
+): { shift: number; cut: number } {
+  const [room, setRoom] = useState({ shift: 0, cut: 0 });
+
+  useLayoutEffect(() => {
+    const drawnHead = head.current;
+    const drawnLegend = legend.current;
+
+    if (drawnHead == null || drawnLegend == null || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      const sheet = drawnLegend.closest('.sp-sheet')!.getBoundingClientRect().top;
+      const over = drawnLegend.getBoundingClientRect().top - sheet - (h - PLAN_FOOT);
+      const shift = Math.max(
+        0,
+        Math.round(drawnHead.offsetTop + drawnHead.offsetHeight + PLAN_UNDER_HEAD - TOP),
+      );
+
+      setRoom((now) => {
+        const cut = Math.max(now.cut, Math.round(PLAN_OVER_LEGEND - over));
+
+        return now.shift === shift && now.cut === cut ? now : { shift, cut };
+      });
+    };
+    const watch = new ResizeObserver(measure);
+
+    watch.observe(drawnHead);
+    watch.observe(drawnLegend);
+    return () => watch.disconnect();
+  }, [head, legend, h]);
+  return room;
+}
+
 /** sc-5032's floor plan on one page on its side: names with taken of seats, each item's section named under it, the seats' states in words, a 5 m bar; with sc-110753's features and wheelchair spaces when the room has any; and sc-111738's references and key when the names can't all sit clear. */
 export function FloorSheet({
   plan,
@@ -648,7 +717,14 @@ export function FloorSheet({
 }) {
   const [w, h] = size;
   const room = plan.room!;
-  const { fit, chips, refs, key } = useMemo(() => sheetLayout(plan, [w, h]), [plan, w, h]);
+  const head = useRef<HTMLElement>(null);
+  const legend = useRef<HTMLDivElement>(null);
+  const { shift, cut } = useSheetRoom(head, legend, h);
+  const { fit, chips, refs, key } = useMemo(
+    () => sheetLayout(plan, [w, h - shift - cut]),
+    [plan, w, h, shift, cut],
+  );
+
   const { s, ox, oy } = fit;
   const bar = scaleBar(fit, wallsOf(room, fit));
   const marked = hasMarks(plan);
@@ -694,12 +770,12 @@ export function FloorSheet({
 
   return (
     <Sheet size={size} label={`${SW.floorPlan}, ${size[0] === 842 ? SW.a4 : SW.letter}`}>
-      <PaperHead doc={SW.floorPlan} />
+      <PaperHead doc={SW.floorPlan} at={head} />
       <svg
         className={key == null ? 'sp-art' : 'sp-art is-keyed'}
         width={w}
         height={h - 60}
-        viewBox={`0 0 ${w} ${h - 60}`}
+        viewBox={`0 ${-shift} ${w} ${h - 60}`}
         role="img"
         aria-label={`${SW.floorPlan}, ${room.name}`}
       >
@@ -714,9 +790,11 @@ export function FloorSheet({
           {bar.label.text}
         </text>
       </svg>
-      {key != null && <KeyTable keyed={key} w={w} h={h} />}
-      <SheetLegend plan={plan} keyed={key} spaced={spaces.length > 0} />
-      <PaperFoot doc={SW.floorPlan} page={say(SW.page, { n: 1, m: 1 })} ext={ext} />
+      {key != null && <KeyTable keyed={key} w={w} h={h} shift={shift} />}
+      <div className="sp-base">
+        <SheetLegend plan={plan} keyed={key} spaced={spaces.length > 0} at={legend} />
+        <PaperFoot doc={SW.floorPlan} page={say(SW.page, { n: 1, m: 1 })} ext={ext} />
+      </div>
     </Sheet>
   );
 }
@@ -726,13 +804,16 @@ export function SheetLegend({
   plan,
   keyed,
   spaced,
+  at,
 }: {
   plan: Plan;
   keyed: Key | null;
   spaced: boolean;
+  at?: ElementRef<HTMLDivElement>;
 }) {
   return (
     <div
+      ref={at}
       className={
         keyed == null
           ? 'sp-legend'
@@ -845,68 +926,83 @@ function ListsSheet({
 
   return (
     <Sheet size={A4} label={`${SW.tableLists}, ${page}`}>
-      <PaperHead doc={SW.tableLists} />
-      <div className="sp-columns">
-        {nobody ? (
-          <p className="sp-nobody">{SW.nobodySeated}</p>
-        ) : (
-          keys.map((key) => {
-            const item = plan.items.find((one) => one.id === key);
+      <div className="sp-flow">
+        <PaperHead doc={SW.tableLists} />
+        <div className="sp-columns">
+          {nobody ? (
+            <p className="sp-nobody">{SW.nobodySeated}</p>
+          ) : (
+            keys.map((key) => {
+              const item = plan.items.find((one) => one.id === key);
 
-            if (item == null) return null;
-            if (item.kind !== 'single') return <ListBlock key={key} plan={plan} item={item} />;
-            return (
-              <section key={key} className="sp-block">
-                <h2>
-                  <span className="sp-block-name">{SW.singleSeats}</span>
-                  <span className="sp-meta">
-                    {singles.reduce((sum, one) => sum + filled(one), 0)}/
-                    {singles.reduce((sum, one) => sum + usable(one), 0)}
-                  </span>
-                </h2>
-                <ol>
-                  {singles.map((one) => (
-                    <li key={one.id}>
-                      <span className="sp-seat-name">{one.name}</span>
-                      {one.chairs[0]?.state === 'taken' ? (
-                        <span>{one.chairs[0].who}</span>
-                      ) : (
-                        <i>{SW.empty}</i>
-                      )}
-                    </li>
-                  ))}
-                </ol>
-              </section>
-            );
-          })
-        )}
+              if (item == null) return null;
+              if (item.kind !== 'single') return <ListBlock key={key} plan={plan} item={item} />;
+              return (
+                <section key={key} className="sp-block">
+                  <h2>
+                    <span className="sp-block-name">{SW.singleSeats}</span>
+                    <span className="sp-meta">
+                      {singles.reduce((sum, one) => sum + filled(one), 0)}/
+                      {singles.reduce((sum, one) => sum + usable(one), 0)}
+                    </span>
+                  </h2>
+                  <ol>
+                    {singles.map((one) => (
+                      <li key={one.id}>
+                        <span className="sp-seat-name">{one.name}</span>
+                        {one.chairs[0]?.state === 'taken' ? (
+                          <span>{one.chairs[0].who}</span>
+                        ) : (
+                          <i>{SW.empty}</i>
+                        )}
+                      </li>
+                    ))}
+                  </ol>
+                </section>
+              );
+            })
+          )}
+        </div>
       </div>
-      <p className="sp-note">{SW.numbering}</p>
-      <PaperFoot doc={SW.tableLists} page={page} />
+      <div className="sp-base">
+        <p className="sp-note">{SW.numbering}</p>
+        <PaperFoot doc={SW.tableLists} page={page} />
+      </div>
     </Sheet>
   );
 }
 
-/** sc-4024's table card: one A4 folded once, the name at 99 pt on both halves, the top one upside down. */
-function CardSheet({ name, page }: { name: string; page: string }) {
+/** sc-4024's table card: one sheet folded once, the name on both halves, the top one upside down; a name over 14 characters at 72 pt (sc-138040). */
+function CardSheet({
+  name,
+  page,
+  size = A4,
+}: {
+  name: string;
+  page: string;
+  size?: readonly [number, number];
+}) {
+  const event = usePaperEvent();
+  const nameClass = name.length > 14 ? 'sp-card-name is-long' : 'sp-card-name';
+
   return (
-    <Sheet size={A4} label={`${SW.tableCards}, ${name}`}>
+    <Sheet size={size} label={`${SW.tableCards}, ${name}, ${size === A4 ? 'A4' : 'US Letter'}`}>
       <h1 className="sp-unseen">{SW.tableCards}</h1>
       <div className="sp-half is-top">
-        <p className="sp-card-name">{name}</p>
+        <p className={nameClass}>{name}</p>
       </div>
       <div className="sp-half">
-        <p className="sp-card-name">{name}</p>
+        <p className={nameClass}>{name}</p>
       </div>
       <div className="sp-fold" aria-hidden="true">
         <span className="sp-fold-word">{SW.fold}</span>
       </div>
       <footer className="sp-foot is-card">
         <span className="sp-file">
-          {say(SW.paperFile, { event: EVENT_NAME, document: SW.tableCards, ext: 'pdf' })} ·{' '}
+          {footLineOf(event, SW.tableCards)} ·{' '}
           {say(SW.asOf, { when: asOf(MADE_AT, readerLocale()) })}
         </span>
-        <span>{page}</span>
+        <span className="sp-card-page">{page}</span>
       </footer>
     </Sheet>
   );
@@ -927,9 +1023,11 @@ export function PaperPage({
 
   switch (paper) {
     case 'floor':
+    case 'floorLongWord':
       sheet = <FloorSheet plan={plan} size={[A4[1], A4[0]]} ext="pdf" />;
       break;
     case 'floorLetter':
+    case 'floorLongWordLetter':
       sheet = <FloorSheet plan={plan} size={[LETTER[1], LETTER[0]]} ext="pdf" />;
       break;
     case 'floorImage':
@@ -945,6 +1043,7 @@ export function PaperPage({
       sheet = <PartsDocument plan={plan} paper="A4" ext="png" />;
       break;
     case 'lists':
+    case 'listsLongWord':
       sheet = (
         <ListsSheet
           plan={plan}
@@ -971,6 +1070,26 @@ export function PaperPage({
     case 'cardTop':
       sheet = <CardSheet name="Top table" page={say(SW.page, { n: tables, m: tables })} />;
       break;
+    case 'cardLongWord':
+    case 'cardLongWordLetter':
+      sheet = (
+        <CardSheet
+          name="Table 12"
+          page={say(SW.page, { n: 12, m: tables })}
+          size={paper === 'cardLongWord' ? A4 : LETTER}
+        />
+      );
+      break;
+    case 'cardLongWordName':
+    case 'cardLongWordNameLetter':
+      sheet = (
+        <CardSheet
+          name={LONG_TABLE_NAME}
+          page={say(SW.page, { n: tables, m: tables })}
+          size={paper === 'cardLongWordName' ? A4 : LETTER}
+        />
+      );
+      break;
     case 'who':
     case 'whoLetter':
     case 'whoEnd':
@@ -979,17 +1098,23 @@ export function PaperPage({
     case 'whoNobodyLetter':
     case 'whoGuests':
     case 'whoGuestsLetter':
+    case 'whoLongWord':
+    case 'whoLongWordLetter':
+    case 'whoLongWordEnd':
+    case 'whoLongWordEndLetter':
       sheet = <WhoDocument plan={plan} tray={tray} paper={paper} />;
       break;
   }
 
   return (
-    <main id="content" className="sp-page">
-      <Link className="sp-back" to={SEATING_AT}>
-        <Icon name="back" size={17} weight={2.4} />
-        {SW.area}
-      </Link>
-      {sheet}
-    </main>
+    <PaperEventContext value={paper.includes('LongWord') ? LONG_WORD_EVENT : SAMPLE_PAPER_EVENT}>
+      <main id="content" className="sp-page">
+        <Link className="sp-back" to={SEATING_AT}>
+          <Icon name="back" size={17} weight={2.4} />
+          {SW.area}
+        </Link>
+        {sheet}
+      </main>
+    </PaperEventContext>
   );
 }

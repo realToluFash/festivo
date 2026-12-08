@@ -11,6 +11,7 @@ import type { ReactNode } from 'react';
 import { Circle, G, Path, Rect } from 'react-native-svg';
 
 import { chairPlaces, rotationOf, turn } from '../../kit/seatingRoom.ts';
+import type { ShapeLabel } from '../../kit/seatingRoomWords.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { SECTION_INK } from './SeatingMarks.tsx';
 
@@ -19,7 +20,7 @@ const LIT_CORNER = 12;
 const TAB_WIDTH = 24;
 const TAB_CORNER = 6;
 const MIN_TAB = 20;
-const CHAIRS_FROM = 0.25;
+export const CHAIRS_FROM = 0.25;
 const NEAR_FROM = 0.75;
 const RING = 3;
 const GAP = 4;
@@ -28,13 +29,6 @@ export const hidden = {
   accessibilityElementsHidden: true,
   importantForAccessibility: 'no-hide-descendants',
 } as const;
-
-export interface ShapeLabel {
-  key: string;
-  x: number;
-  y: number;
-  words: string;
-}
 
 export interface ShapeLook {
   lit?: boolean;

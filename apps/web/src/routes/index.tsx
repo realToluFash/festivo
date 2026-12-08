@@ -37,9 +37,11 @@ import { DataAndControl } from './app/settings/DataAndControl.tsx';
 import { EmailDomains } from './app/settings/EmailDomains.tsx';
 import { ExportAllData } from './app/settings/ExportAllData.tsx';
 import { General } from './app/settings/General.tsx';
+import { GuestRequest } from './app/settings/GuestRequest.tsx';
 import { Members } from './app/settings/Members.tsx';
 import { PaymentReminders } from './app/settings/PaymentReminders.tsx';
 import { PlanAndBilling } from './app/settings/PlanAndBilling.tsx';
+import { CreditEntries } from './app/settings/CreditEntries.tsx';
 import { SignInRules } from './app/settings/SignInRules.tsx';
 import { SingleSignOn } from './app/settings/SingleSignOn.tsx';
 import { Vendors } from './app/settings/Vendors.tsx';
@@ -124,6 +126,7 @@ const appPages: RouteObject[] = [
       { path: 'settings/members', element: <Members /> },
       { path: 'settings/sign-in-rules', element: <SignInRules /> },
       { path: 'settings/plan-and-billing', element: <PlanAndBilling /> },
+      { path: 'settings/plan-and-billing/credits', element: <CreditEntries /> },
       { path: 'settings/sign-in-rules/single-sign-on', element: <SingleSignOn /> },
       { path: 'settings/vendors', element: <Vendors /> },
       { path: 'settings/vendors/payment-reminders', element: <PaymentReminders /> },
@@ -131,6 +134,7 @@ const appPages: RouteObject[] = [
       { path: 'settings/data-and-control/export', element: <ExportAllData /> },
       { path: 'settings/data-and-control/email-domains', element: <EmailDomains /> },
       { path: 'settings/data-and-control/audit-log', element: <AuditLog /> },
+      { path: 'settings/data-and-control/guest-request', element: <GuestRequest /> },
     ],
   },
 ];

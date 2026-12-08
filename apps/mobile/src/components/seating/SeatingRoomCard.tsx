@@ -10,7 +10,8 @@ import type { ListRow } from '../../kit/seatingList.ts';
 import { placeName } from '../../kit/seatingWords.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Text } from '../Text.tsx';
-import { type ShapeLabel, hidden, placeShape } from './SeatingShapes.tsx';
+import { hidden, placeShape } from './SeatingShapes.tsx';
+import type { ShapeLabel } from '../../kit/seatingRoomWords.ts';
 
 const EDGE = 6;
 const FIRST_WIDTH = 362;

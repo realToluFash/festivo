@@ -175,6 +175,7 @@ function Pop({ m, go, out }: { m: Seating; go: Go; out: boolean }) {
   const pop = m.pop;
   const v = m.shown;
   if (pop == null || v == null || m.size == null) return null;
+  if (pop.kind === 'short' && m.view === 'List') return null;
   if (pop.kind === 'addMenu')
     return (
       <View style={[styles.menu, styles.addMenu, out && styles.addMenuOut]}>

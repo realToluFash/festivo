@@ -533,7 +533,7 @@ export function NotCancelledLine({ line }: { line: keyof typeof NOT_CANCELLED })
         <View style={styles.markTop}>
           <Glyph name="alert" size={15} ink={tokens.colorAttention} weight={2.2} />
         </View>
-        <Text size={14} weight="medium" style={[styles.body14, styles.rightText, styles.shrink]}>
+        <Text size={14} weight="medium" style={[styles.body14, styles.shrink]}>
           {words}
         </Text>
       </ReadOut>

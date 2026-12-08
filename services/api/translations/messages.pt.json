@@ -273,6 +273,10 @@
     "validation.budget_rate_too_many_decimals": "Tem demasiadas casas decimais para a moeda deste evento. Introduza a tarifa assim: {example}.",
     "validation.budget_amount_too_many_decimals": "Tem demasiadas casas decimais para a moeda deste evento. Introduza o montante assim: {example}.",
     "validation.budget_rate_invalid": "Introduza a tarifa como um número, por exemplo {example}.",
+    "validation.ceiling_negative": "O teto não pode ser inferior a 0. Introduza 0 ou mais.",
+    "validation.ceiling_wrong_currency": "Introduza o teto em {currency}, a moeda deste evento.",
+    "validation.ceiling_too_many_decimals": "Tem demasiadas casas decimais para a moeda deste evento. Introduza o teto assim: {example}.",
+    "validation.ceiling_invalid": "Introduza o teto em algarismos, por exemplo {example}.",
     "validation.budget_amount_invalid": "Introduza o montante como um número, por exemplo {example}.",
     "validation.budget_currency_required": "Indique a moeda. Os custos deste evento são em {currency}.",
     "validation.budget_currency_mismatch": "Introduza o preço em {currency}, a moeda deste evento.",
@@ -595,6 +599,7 @@
     "billing.plan_not_priced": "Este plano não tem preço na sua moeda de faturação.",
     "billing.pack_not_priced": "Este pacote de créditos não tem preço na sua moeda de faturação.",
     "billing.packs_not_sold_here": "Os créditos ainda não estão disponíveis no seu país.",
+    "billing.credit_entries_before_invalid": "Não é possível ler os movimentos de créditos a partir desse ponto. Recarregue a página.",
     "billing.nothing_paid_through_provider": "Não há nenhum método de pagamento a atualizar até um plano ser pago.",
     "billing.plan_on_contract": "Esta organização tem um contrato. Para o alterar ou renovar, fale connosco.",
     "billing.plan_change_scheduled": "Já há uma alteração de plano agendada. Mantenha primeiro o plano atual.",
@@ -732,5 +737,11 @@
     "validation.enquiry_note_too_long": "Keep it to 5,000 characters.",
     "validation.enquiry_note_required": "Write the note first.",
     "validation.enquiry_lost_line_too_long": "Keep it to 200 characters.",
-    "validation.enquiry_assignee_invalid": "Choose someone in your team."
+    "validation.enquiry_assignee_invalid": "Choose someone in your team.",
+    "their_data.contact_required": "Introduza o endereço de e-mail ou o número de telemóvel.",
+    "their_data.contact_invalid": "Introduza um endereço de e-mail, ou um número de telemóvel com o indicativo do país.",
+    "their_data.covered_records_changed": "Os registos abrangidos mudaram. Verifique-os e volte a pedir.",
+    "their_data.guest_erased": "Os dados deste convidado foram apagados, por isso já nada pode ser alterado.",
+    "their_data.export_used": "Esta transferência já foi usada ou expirou.",
+    "guest.erased_name": "Convidado apagado"
 }

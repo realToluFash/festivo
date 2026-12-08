@@ -1587,7 +1587,7 @@ textarea.mg-field::placeholder {
   margin: 0;
   color: var(--colorInk);
   font: 500 14px/1.45 var(--fontFamily);
-  text-align: right;
+  text-align: start;
   overflow-wrap: anywhere;
 }
 

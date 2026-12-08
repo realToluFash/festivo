@@ -343,6 +343,8 @@ export interface RowProps {
   below?: ReactNode;
   lead?: ReactNode;
   tag?: RowTag | null | undefined;
+  /** Beside the title where a tag would sit, when the row has none. */
+  beside?: ReactNode;
   opens?: boolean;
   value?: string | undefined;
   trail?: ReactNode;
@@ -372,6 +374,7 @@ export function Row({
   below,
   lead,
   tag,
+  beside,
   opens = false,
   value,
   trail,
@@ -433,8 +436,10 @@ export function Row({
             )
           }
           tag={
-            tag != null && (
+            tag != null ? (
               <Tag kind={tag.kind} word={tag.word} turning={tag.turning} wraps={tag.wraps} />
+            ) : (
+              beside
             )
           }
         />

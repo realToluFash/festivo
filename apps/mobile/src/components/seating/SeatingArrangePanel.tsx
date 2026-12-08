@@ -9,7 +9,14 @@ import {
   TABLE_SHAPES,
   type TableShape,
 } from '@soirely/api-client';
-import { type FloorItem, footprintOf, isRoundShape, overlapping, sidesOf } from '@soirely/domain';
+import {
+  type ChairState,
+  type FloorItem,
+  footprintOf,
+  isRoundShape,
+  overlapping,
+  sidesOf,
+} from '@soirely/domain';
 import { type ReactNode, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
@@ -30,7 +37,7 @@ import { Sheet, SheetScrollView } from '../Sheet.tsx';
 import { TextAction } from '../SummaryRows.tsx';
 import { Text } from '../Text.tsx';
 import { ChairPanel, RowSeats, SingleSeatState } from './SeatingChairPanel.tsx';
-import { SECTION_INK } from './SeatingMarks.tsx';
+import { ChairMark, SECTION_INK } from './SeatingMarks.tsx';
 import { ColleagueNote } from './SeatingPresence.tsx';
 import type { SeatingArrange } from './useSeatingArrange.ts';
 
@@ -170,7 +177,8 @@ export function SeatingArrangePanel({
           </Text>
           {editable && plan.sections.length < SEATING_LIMITS.sectionsMaximum && (
             <TextAction
-              label={t('seating.addSection')}
+              label={t('seating.addASection')}
+              glyph="plus"
               onPress={() => arrange.setShows({ kind: 'sectionAdd' })}
               testID="seating.addSection"
             />
@@ -216,28 +224,19 @@ export function SeatingArrangePanel({
 
 function Legend() {
   const { t } = useTranslation();
-  const marks: [string, string, string][] = [
-    ['taken', tokens.seatTaken, t('seating.taken')],
-    ['held', tokens.colorCard, t('seating.held')],
-    ['empty', tokens.colorCard, t('seating.empty')],
-    ['unusable', tokens.seatUnusable, t('seating.unusable')],
+  const states: [ChairState, string][] = [
+    ['taken', t('seating.taken')],
+    ['held', t('seating.held')],
+    ['empty', t('seating.empty')],
+    ['unusable', t('seating.unusable')],
   ];
 
   return (
-    <View style={styles.gapSmall}>
-      <Text size={15} weight="bold" accessibilityRole="header">
-        {t('seating.legend')}
-      </Text>
-      {marks.map(([key, fill, words]) => (
-        <View key={key} style={styles.legendRow}>
-          <View
-            style={[
-              styles.legendMark,
-              { backgroundColor: fill },
-              key === 'held' && styles.legendHeld,
-            ]}
-          />
-          <Text size={14} weight="medium">
+    <View style={styles.legend}>
+      {states.map(([state, words]) => (
+        <View key={state} style={styles.legendItem}>
+          <ChairMark state={state} side={16} />
+          <Text size={13} weight="medium" style={styles.secondary}>
             {words}
           </Text>
         </View>
@@ -1108,7 +1107,7 @@ function SectionForm({
 
   return (
     <View style={styles.gap}>
-      <BackHead title={editing == null ? t('seating.addSection') : editing.name} onBack={back} />
+      <BackHead title={editing == null ? t('seating.addASection') : editing.name} onBack={back} />
       <Field label={t('seating.name')} error={arrange.refusals.section}>
         <TextField
           value={name}
@@ -1235,15 +1234,8 @@ const styles = StyleSheet.create({
   },
   swatch: { width: SWATCH, height: SWATCH, borderRadius: 4 },
   swatchNone: { borderWidth: 1.5, borderColor: tokens.seatEdge },
-  legendRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
-  legendMark: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    borderWidth: 1.5,
-    borderColor: tokens.seatEdge,
-  },
-  legendHeld: { borderColor: tokens.seatTaken, borderLeftWidth: 9 },
+  legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: tokens.spaceSm },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs },
   two: { flexDirection: 'row', gap: tokens.spaceMd },
   half: { flex: 1, minWidth: 0 },
   select: {

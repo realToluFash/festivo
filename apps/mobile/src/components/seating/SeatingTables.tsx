@@ -1,22 +1,37 @@
-import type { SeatingPlan } from '@soirely/api-client';
-import { boxOf } from '@soirely/domain';
+import { type ColleagueRing, type SeatingPlan, chosenBy } from '@soirely/api-client';
+import { CHAIR_RADIUS_CM, boxOf } from '@soirely/domain';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import Svg from 'react-native-svg';
+import { Pressable, ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
+import Svg, { Circle } from 'react-native-svg';
 
+import { dateLocale } from '../../i18n/index.ts';
 import type { ListRow } from '../../kit/seatingList.ts';
+import {
+  PILL_HEIGHT,
+  PILL_WIDTH,
+  RING_STEP,
+  cardRingAt,
+  sayChosen,
+  seatRingsAt,
+} from '../../kit/seatingPresence.ts';
+import { chairPlaces, rotationOf, turn } from '../../kit/seatingRoom.ts';
 import { placeName, sectionWords } from '../../kit/seatingWords.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Text } from '../Text.tsx';
-import { SECTION_INK } from './SeatingMarks.tsx';
-import { type ShapeLabel, hidden, placeShape } from './SeatingShapes.tsx';
+import { SECTION_INK, presenceInk } from './SeatingMarks.tsx';
+import { CHAIRS_FROM, hidden, placeShape } from './SeatingShapes.tsx';
+import type { ShapeLabel } from '../../kit/seatingRoomWords.ts';
 
 const CARD_WIDTH = 212;
 const DRAW_WIDTH = 188;
 const DRAW_HEIGHT = 132;
 const DRAW_MOST = 0.45;
 const SWATCH = 12;
+const CARD_RADIUS = tokens.spaceXxl;
+/** Every card keeps the room for three colleagues' rings and their pills, so a choice arriving live only paints (sc-60717). */
+const RING_ROOM = RING_STEP * 3;
+const NO_RINGS: readonly ColleagueRing[] = [];
 
 function sectionOrder(plan: SeatingPlan, row: ListRow): number {
   const at = plan.sections.findIndex((one) => one.id === row.item.one.sectionId);
@@ -30,12 +45,14 @@ export function SeatingTables({
   rows,
   lit,
   top,
+  rings,
   onTap,
 }: {
   plan: SeatingPlan;
   rows: readonly ListRow[];
   lit: readonly string[];
   top: number;
+  rings: Readonly<Record<string, readonly ColleagueRing[]>>;
   onTap: (row: ListRow) => void;
 }) {
   const { t } = useTranslation();
@@ -77,6 +94,7 @@ export function SeatingTables({
             plan={plan}
             row={row}
             lit={lit.includes(row.id)}
+            rings={rings[row.id] ?? NO_RINGS}
             onPress={() => onTap(row)}
           />
         ))}
@@ -119,11 +137,13 @@ function TableCard({
   plan,
   row,
   lit,
+  rings,
   onPress,
 }: {
   plan: SeatingPlan;
   row: ListRow;
   lit: boolean;
+  rings: readonly ColleagueRing[];
   onPress: () => void;
 }) {
   const { t } = useTranslation();
@@ -141,41 +161,164 @@ function TableCard({
   const name = placeName(t, row);
   const section = plan.sections.find((one) => one.id === row.item.one.sectionId);
   const count = t('seating.listCount', { taken: row.taken, seats: row.seats });
+  const said = t('seating.placeSaid', { name, taken: row.taken, seats: row.seats });
 
   return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [styles.card, lit && styles.cardLit, pressed && styles.pressed]}
-      accessibilityRole="button"
-      accessibilityState={{ selected: lit }}
-      accessibilityLabel={t('seating.placeSaid', { name, taken: row.taken, seats: row.seats })}
-      testID={`seating.card.${row.id}`}
-    >
-      <View style={styles.cardHead}>
-        <Text size={16} weight="bold" accessible={false} style={styles.grow}>
-          {name}
-        </Text>
-        <Text size={14} weight="semibold" accessible={false} style={styles.figures}>
-          {count}
-        </Text>
-      </View>
-      <View style={styles.cardSection}>
-        <View
-          style={[
-            styles.swatch,
-            section == null ? styles.swatchNone : { backgroundColor: SECTION_INK[section.colour] },
-          ]}
+    <View style={styles.cardRoom}>
+      <Pressable
+        onPress={onPress}
+        style={({ pressed }) => [styles.card, lit && styles.cardLit, pressed && styles.pressed]}
+        accessibilityRole="button"
+        accessibilityState={{ selected: lit }}
+        accessibilityLabel={chosenBy(sayChosen(t), dateLocale(), said, rings)}
+        testID={`seating.card.${row.id}`}
+      >
+        <View style={styles.cardHead}>
+          <Text size={16} weight="bold" accessible={false} style={styles.grow}>
+            {name}
+          </Text>
+          <Text size={14} weight="semibold" accessible={false} style={styles.figures}>
+            {count}
+          </Text>
+        </View>
+        <View style={styles.cardSection}>
+          <View
+            style={[
+              styles.swatch,
+              section == null
+                ? styles.swatchNone
+                : { backgroundColor: SECTION_INK[section.colour] },
+            ]}
+          />
+          <Text size={13} weight="semibold" accessible={false}>
+            {sectionWords(t, plan, row)}
+          </Text>
+        </View>
+        <View style={styles.drawing} {...hidden}>
+          <Svg width={DRAW_WIDTH} height={DRAW_HEIGHT}>
+            {shape}
+          </Svg>
+          {s >= CHAIRS_FROM && <SeatRings row={row} v={v} rings={rings} />}
+        </View>
+      </Pressable>
+      {rings.map((ring, k) => (
+        <CardRing key={ring.userId} k={k} ring={ring} />
+      ))}
+    </View>
+  );
+}
+
+const unheard = {
+  pointerEvents: 'none',
+  accessibilityElementsHidden: true,
+  importantForAccessibility: 'no-hide-descendants',
+} as const;
+
+/** A colleague's ring about a card (sc-60717): 2 px of the card's white, then 3 px of their colour, their initials on a pill at its top edge. */
+function CardRing({ k, ring }: { k: number; ring: ColleagueRing }) {
+  const { out, pillTop, pillLeft } = cardRingAt(k);
+
+  return (
+    <>
+      <View
+        {...unheard}
+        style={[
+          styles.ring,
+          {
+            top: -out,
+            left: -out,
+            right: -out,
+            bottom: -out,
+            borderRadius: CARD_RADIUS + out,
+            borderColor: presenceInk(ring.tone),
+          },
+        ]}
+      />
+      <View
+        {...unheard}
+        style={[
+          styles.gap,
+          {
+            top: 3 - out,
+            left: 3 - out,
+            right: 3 - out,
+            bottom: 3 - out,
+            borderRadius: CARD_RADIUS + out - 3,
+          },
+        ]}
+      />
+      <WhoPill ring={ring} at={{ position: 'absolute', top: pillTop, left: pillLeft }} />
+    </>
+  );
+}
+
+/** A colleague's initials on their colour, the pill every ring carries. */
+export function WhoPill({ ring, at }: { ring: ColleagueRing; at?: ViewStyle }) {
+  return (
+    <View {...unheard} style={[styles.initials, { backgroundColor: presenceInk(ring.tone) }, at]}>
+      <Text size={12} weight="bold" accessible={false} style={styles.onDark}>
+        {ring.initials}
+      </Text>
+    </View>
+  );
+}
+
+/** A chosen seat on the card's drawing: its chair ringed as the room rings it, with the pill. */
+function SeatRings({
+  row,
+  v,
+  rings,
+}: {
+  row: ListRow;
+  v: { s: number; ox: number; oy: number };
+  rings: readonly ColleagueRing[];
+}) {
+  const item = row.item;
+  const cx = v.ox + item.one.xCm * v.s;
+  const cy = v.oy + item.one.yCm * v.s;
+  const chairs = chairPlaces(item).map((place) => {
+    const [px, py] = turn([place.x, place.y], rotationOf(item));
+
+    return { seat: place.seat, x: cx + px * v.s, y: cy + py * v.s };
+  });
+  const at = seatRingsAt(rings, chairs, CHAIR_RADIUS_CM * v.s);
+
+  if (at.length === 0) return null;
+
+  return (
+    <>
+      <Svg width={DRAW_WIDTH} height={DRAW_HEIGHT} style={StyleSheet.absoluteFill} {...unheard}>
+        {at.map(({ ring, x, y, rr }) => (
+          <Circle
+            key={`gap${ring.userId}`}
+            cx={x}
+            cy={y}
+            r={rr}
+            fill="none"
+            stroke={tokens.colorCard}
+            strokeWidth={4}
+          />
+        ))}
+        {at.map(({ ring, x, y, rr }) => (
+          <Circle
+            key={`ring${ring.userId}`}
+            cx={x}
+            cy={y}
+            r={rr + 1.5}
+            fill="none"
+            stroke={presenceInk(ring.tone)}
+            strokeWidth={3}
+          />
+        ))}
+      </Svg>
+      {at.map(({ ring, pillLeft, pillTop }) => (
+        <WhoPill
+          key={ring.userId}
+          ring={ring}
+          at={{ position: 'absolute', left: pillLeft, top: pillTop }}
         />
-        <Text size={13} weight="semibold" accessible={false}>
-          {sectionWords(t, plan, row)}
-        </Text>
-      </View>
-      <View style={styles.drawing} {...hidden}>
-        <Svg width={DRAW_WIDTH} height={DRAW_HEIGHT}>
-          {shape}
-        </Svg>
-      </View>
-    </Pressable>
+      ))}
+    </>
   );
 }
 
@@ -200,7 +343,17 @@ const styles = StyleSheet.create({
   chipOn: { backgroundColor: tokens.colorInk, borderColor: tokens.colorInk },
   swatch: { width: SWATCH, height: SWATCH, borderRadius: 3 },
   swatchNone: { borderWidth: 1.5, borderColor: tokens.seatEdge },
-  cards: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceLg },
+  cards: { flexDirection: 'row', flexWrap: 'wrap' },
+  cardRoom: { margin: RING_ROOM, marginTop: RING_ROOM + PILL_HEIGHT / 2 },
+  ring: { position: 'absolute', borderWidth: 3 },
+  gap: { position: 'absolute', borderWidth: 2, borderColor: tokens.colorCard },
+  initials: {
+    width: PILL_WIDTH,
+    height: PILL_HEIGHT,
+    borderRadius: PILL_HEIGHT / 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   card: {
     width: CARD_WIDTH,
     padding: tokens.spaceLg,

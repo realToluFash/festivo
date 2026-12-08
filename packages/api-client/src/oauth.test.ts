@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import {
   ProviderCancelled,
   ProviderFailed,
-  appleAppLinkOutcome,
+  appLinkOutcome,
   appleName,
   authorizationUrl,
   base64Url,
@@ -129,20 +129,41 @@ describe('the provider flow', () => {
 
 describe("the App Link Apple's form_post comes back by", () => {
   test('carries the one-time handle', () => {
-    expect(appleAppLinkOutcome('https://soirely.com/oauth/apple/app?handle=abc123')).toEqual({
+    expect(appLinkOutcome('https://soirely.com/oauth/apple/app?handle=abc123')).toEqual({
       handle: 'abc123',
     });
   });
 
   test('says when the person cancelled at Apple', () => {
-    expect(appleAppLinkOutcome('https://soirely.com/oauth/apple/app?error=cancelled')).toEqual({
+    expect(appLinkOutcome('https://soirely.com/oauth/apple/app?error=cancelled')).toEqual({
       cancelled: true,
     });
   });
 
   test('is nothing else', () => {
-    expect(appleAppLinkOutcome('https://soirely.com/oauth/apple/app')).toBeNull();
-    expect(appleAppLinkOutcome('https://soirely.com/oauth/apple/app?error=expired')).toBeNull();
+    expect(appLinkOutcome('https://soirely.com/oauth/apple/app')).toBeNull();
+    expect(appLinkOutcome('https://soirely.com/oauth/apple/app?error=expired')).toBeNull();
+  });
+});
+
+describe("the App Link Google's Confirm it's you on Android comes back by (sc-135116)", () => {
+  test('carries the one-time handle, on the https link or the scheme a test build uses', () => {
+    expect(appLinkOutcome('https://soirely.com/oauth/google/app?handle=abc123')).toEqual({
+      handle: 'abc123',
+    });
+    expect(appLinkOutcome('soirely://oauth/google/app?handle=abc123')).toEqual({
+      handle: 'abc123',
+    });
+  });
+
+  test("says Google's Cancel was a cancel", () => {
+    expect(appLinkOutcome('https://soirely.com/oauth/google/app?error=cancelled')).toEqual({
+      cancelled: true,
+    });
+  });
+
+  test('is a failure when the attempt had expired', () => {
+    expect(appLinkOutcome('https://soirely.com/oauth/google/app?error=expired')).toBeNull();
   });
 });
 

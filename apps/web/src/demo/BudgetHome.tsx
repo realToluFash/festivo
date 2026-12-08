@@ -172,9 +172,12 @@ function dialogOf(state: string): Dialog {
 }
 
 function openedOf(state: string): string | null {
-  if (state.startsWith('rate_') && state !== 'rate_saved' && state !== 'rate_failed')
+  if (
+    state.startsWith('rate_') &&
+    !['rate_saved', 'rate_failed', 'rate_first_price'].includes(state)
+  )
     return 'dinner';
-  if (state === 'add_price') return 'arch';
+  if (state === 'add_price' || state === 'rate_first_price') return 'arch';
   if (state === 'margin') return 'dj';
 
   return null;
@@ -1029,6 +1032,7 @@ const UNIT: Record<CostLine['basis'], string | undefined> = {
 };
 
 function startRate(first: string, line: CostLine): string {
+  if (first === 'rate_first_price' && line.id === 'arch') return '1000';
   if (line.id !== 'dinner') return line.rate == null ? '' : (line.rate / 100).toFixed(2);
 
   return (
@@ -1211,9 +1215,9 @@ function warningOf(
   heads: Heads,
   ceilings: Partial<Record<CeilingKey, number>>,
 ): readonly [string, string] | null {
-  if (rateProblem(typed) != null || line.rate == null) return null;
+  if (rateProblem(typed) != null) return null;
   const rate = minorOf(typed);
-  if (rate <= line.rate) return null;
+  if (rate <= (line.rate ?? 0)) return null;
   const changed = lines.map((one) => (one.id === line.id ? { ...one, rate } : one));
   const said = whole(rate);
   const over = (what: string, ceiling: number | undefined, mine: readonly CostLine[]) => {

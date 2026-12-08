@@ -299,6 +299,7 @@ export function served(book: Book, payments: readonly Payment[], paidShown: bool
           ? pair([Math.max(0, share[0] - paidMinor), Math.max(0, share[1] - paidMinor)])
           : null,
         covers: theirs,
+        sending: null,
       };
     }),
     lines: ordered.map((line): PayerLine => ({

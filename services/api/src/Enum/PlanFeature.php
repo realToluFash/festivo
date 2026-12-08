@@ -23,4 +23,13 @@ enum PlanFeature: string
     case Branding = 'branding';
     case Api = 'api';
     case Enquiries = 'enquiries';
+
+    /** Tracking spend or selling the event on presumes planning it, so no plan grants either without `budget` (sc-97). */
+    public function requires(): ?self
+    {
+        return match ($this) {
+            self::Vendors, self::Margin => self::Budget,
+            default => null,
+        };
+    }
 }

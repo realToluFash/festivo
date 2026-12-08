@@ -11,6 +11,7 @@ use App\Enum\PlanFeature;
 use App\Http\Access\Interfaces\EventDirectoryInterface;
 use App\Http\Access\Interfaces\MembershipDirectoryInterface;
 use App\Http\Access\Interfaces\OnboardingGateInterface;
+use App\Http\Access\Interfaces\PlanFeaturesInterface;
 use App\Http\Access\Interfaces\SupportDirectoryInterface;
 use App\Http\Access\Policy\Authenticated;
 use App\Http\Access\Policy\InEvent;
@@ -42,6 +43,7 @@ final readonly class AccessListener
         private EventDirectoryInterface $eventDirectory,
         private TranslatorInterface $translator,
         private SupportDirectoryInterface $supportDirectory,
+        private PlanFeaturesInterface $planFeatures,
     ) {
     }
 
@@ -94,7 +96,14 @@ final readonly class AccessListener
             return;
         }
 
-        $this->require($request, $user, $organisationId, $policy->permission, $policy->feature, $policy->featureLocksReading);
+        // Not a member reads as not found: a 403 would confirm the organisation exists.
+        $grants = $this->membershipDirectory->grantsIn($user, $organisationId) ?? throw self::notFound();
+
+        if ($policy->featureHeldByLiveEvents && null !== $policy->feature && $this->planFeatures->heldByALiveEvent($organisationId, $policy->feature)) {
+            $grants = $grants->alsoUnlocking($policy->feature);
+        }
+
+        $this->check($request, $grants, $policy->permission, $policy->feature, $policy->featureLocksReading);
     }
 
     /** The event is found first, then the caller's grants on it: a Member with no role on it gets the same 404 as an event that does not exist (sc-29912). */
@@ -115,12 +124,6 @@ final readonly class AccessListener
         return null !== $policy->endedLink && $this->membershipDirectory->linkEndedWithTheEvent($user, $eventId)
             ? new ApiException(ErrorCode::EventConcluded, $this->translator->trans($policy->endedLink))
             : self::notFound();
-    }
-
-    /** Not a member reads as not found: a 403 would confirm the organisation exists. */
-    private function require(Request $request, User $user, Uuid $organisationId, ?Permission $permission, ?PlanFeature $feature = null, bool $featureLocksReading = false): void
-    {
-        $this->check($request, $this->membershipDirectory->grantsIn($user, $organisationId) ?? throw self::notFound(), $permission, $feature, $featureLocksReading);
     }
 
     private function check(Request $request, Grants $grants, ?Permission $permission, ?PlanFeature $feature = null, bool $featureLocksReading = false): void
