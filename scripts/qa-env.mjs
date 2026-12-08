@@ -743,6 +743,44 @@ export function releaseBuildUnit(project, sha) {
   return `soirely-release-${project}-${sha.slice(0, 12)}`;
 }
 
+// A unit starts with the user manager's environment, not the caller's.
+const BUILD_ENV =
+  /^(PATH|HOME|LANG|NODE_OPTIONS|EAS_PROJECT_ID|(ANDROID|JAVA|GRADLE|SOIRELY|EXPO_PUBLIC)_\w+)$/;
+
+export function releaseUnitArgs({ unit, log, root, sha, env, node, script, tester }) {
+  return [
+    '--user',
+    '--quiet',
+    '--collect',
+    `--unit=${unit}`,
+    '-p',
+    'MemoryMax=10G',
+    '-p',
+    `StandardOutput=append:${log}`,
+    '-p',
+    `StandardError=append:${log}`,
+    '--working-directory',
+    root,
+    ...Object.entries(env)
+      .filter(([name]) => BUILD_ENV.test(name))
+      .map(([name, value]) => `--setenv=${name}=${value}`),
+    node,
+    script,
+    '--tester',
+    String(tester),
+    'release-build',
+    sha,
+    root,
+  ];
+}
+
+// A log left without its apk reads as a failed build, so it goes when the apk does.
+export function staleLogs(builds) {
+  return builds
+    .filter((name) => name.endsWith('.apk'))
+    .map((name) => name.replace(/^soirely-(.*)\.apk$/, 'build-$1.log'));
+}
+
 // What this run does about a release build of one commit.
 export function releaseDecision({ apk, rebuild, running, log }) {
   if (running) return 'wait';
@@ -3271,7 +3309,10 @@ function buildRelease(tools, root, apk, { inUnit = false } = {}) {
   mkdirSync(dirname(apk), { recursive: true });
   copyFileSync(join(mobile, 'android/app/build/outputs/apk/release/app-release.apk'), apk);
   rmSync(join(mobile, 'android'), { recursive: true, force: true });
-  for (const name of staleBuilds(readdirSync(dirname(apk)), apk)) rmSync(join(dirname(apk), name));
+  const stale = staleBuilds(readdirSync(dirname(apk)), apk);
+  for (const name of [...stale, ...staleLogs(stale)]) {
+    rmSync(join(dirname(apk), name), { force: true });
+  }
 }
 
 function unitRunning(unit) {
@@ -3279,40 +3320,27 @@ function unitRunning(unit) {
 }
 
 // Its own unit, so the worker run that started it can end without ending the build.
-function startReleaseUnit(root, sha) {
+function startReleaseUnit(tools, root, sha) {
   const unit = releaseBuildUnit(CONFIG.project, sha);
   const log = releaseBuildLog(root, sha);
   mkdirSync(dirname(log), { recursive: true });
   writeFileSync(log, '');
-  run('systemd-run', [
-    '--user',
-    '--quiet',
-    '--collect',
-    `--unit=${unit}`,
-    '-p',
-    'MemoryMax=10G',
-    '-p',
-    `StandardOutput=append:${log}`,
-    '-p',
-    `StandardError=append:${log}`,
-    '--working-directory',
-    root,
-    '--setenv',
-    `PATH=${process.env.PATH}`,
-    '--setenv',
-    `HOME=${process.env.HOME}`,
-    process.execPath,
-    process.argv[1],
-    '--tester',
-    String(CONFIG.tester),
-    'release-build',
-    sha,
-  ]);
-  return unit;
+  run(
+    'systemd-run',
+    releaseUnitArgs({
+      unit,
+      log,
+      root,
+      sha,
+      env: tools.env,
+      node: process.execPath,
+      script: process.argv[1],
+      tester: CONFIG.tester,
+    }),
+  );
 }
 
-async function releaseBuildInUnit([sha]) {
-  const root = qaWorktree();
+async function releaseBuildInUnit([sha, root]) {
   buildRelease(androidTools(), root, releaseApk(root, sha), { inUnit: true });
 }
 
@@ -3340,7 +3368,7 @@ async function buildReleaseApk(tools, root, sha, apk, rebuild) {
     console.log(`  a build of ${sha.slice(0, 12)} is under way: ${unit}, log ${log}`);
   } else {
     rmSync(apk, { force: true });
-    startReleaseUnit(root, sha);
+    startReleaseUnit(tools, root, sha);
     console.log(`  building in ${unit}, log ${log}`);
   }
   while (unitRunning(unit)) await pause(5000);

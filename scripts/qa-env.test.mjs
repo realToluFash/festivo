@@ -210,12 +210,14 @@ import {
   releaseApp,
   releaseDecision,
   releaseBuildUnit,
+  releaseUnitArgs,
   releasePlatform,
   releaseLink,
   bootCommands,
   shutCommands,
   simulatorArch,
   staleBuilds,
+  staleLogs,
   iosBuildEnv,
   iosReleaseBuildArgs,
   xcodeWorkspace,
@@ -5956,5 +5958,50 @@ describe('releaseDecision', () => {
   });
   it('names the unit by project and commit', () => {
     expect(releaseBuildUnit('qa2', 'a'.repeat(40))).toBe('soirely-release-qa2-aaaaaaaaaaaa');
+  });
+});
+
+describe('releaseUnitArgs', () => {
+  const args = releaseUnitArgs({
+    unit: 'soirely-release-qa2-aaaaaaaaaaaa',
+    log: '/qa/.qa/release/build-aaaaaaaaaaaa.log',
+    root: '/elsewhere/qa',
+    sha: 'a'.repeat(40),
+    env: {
+      PATH: '/sdk/platform-tools:/usr/bin',
+      HOME: '/home/t',
+      ANDROID_HOME: '/sdk',
+      ANDROID_SDK_ROOT: '/sdk',
+      JAVA_HOME: '/jdk',
+      SOIRELY_QA_WORKTREE: '/elsewhere/qa',
+      SSH_AUTH_SOCK: '/run/agent',
+    },
+    node: '/usr/bin/node',
+    script: '/qa/scripts/qa-env.mjs',
+    tester: 2,
+  });
+
+  it('hands the unit the environment the build reads, and no more', () => {
+    expect(args.filter((arg) => arg.startsWith('--setenv='))).toEqual([
+      '--setenv=PATH=/sdk/platform-tools:/usr/bin',
+      '--setenv=HOME=/home/t',
+      '--setenv=ANDROID_HOME=/sdk',
+      '--setenv=ANDROID_SDK_ROOT=/sdk',
+      '--setenv=JAVA_HOME=/jdk',
+      '--setenv=SOIRELY_QA_WORKTREE=/elsewhere/qa',
+    ]);
+  });
+
+  it('has the unit build in the root its caller waits on, capped at 10 GB', () => {
+    expect(args.slice(-3)).toEqual(['release-build', 'a'.repeat(40), '/elsewhere/qa']);
+    expect(args).toContain('MemoryMax=10G');
+  });
+});
+
+describe('staleLogs', () => {
+  it('takes the log of each apk that goes, and no log for an app', () => {
+    expect(staleLogs(['soirely-0123456789ab.apk', 'soirely-c8646738ce14.app'])).toEqual([
+      'build-0123456789ab.log',
+    ]);
   });
 });
