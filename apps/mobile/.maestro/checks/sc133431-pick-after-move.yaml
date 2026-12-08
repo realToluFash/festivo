@@ -1,4 +1,4 @@
-# sc-133431: after an area link moved the account into B, Today's pick of A stays in A, and the link's event then reads not available. Pass EVENT, ORIENT.
+# sc-133431: after an area link moved the account into B, Today's pick of A stays in A, and the link's event then reads not available. Pass ORG_A, EVENT, ORIENT.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
@@ -15,7 +15,7 @@ appId: host.exp.Exponent
 - tapOn:
     id: 'home.switchOrganisation'
 - tapOn:
-    text: '.*rè Events.*'
+    text: '${ORG_A}'
     index: 0
 - waitForAnimationToEnd
 - openLink: ${METRO_URL}/--/events/${EVENT}?area=guests
@@ -36,7 +36,7 @@ appId: host.exp.Exponent
 - tapOn:
     id: 'home.switchOrganisation'
 - tapOn:
-    text: '.*rè Events.*'
+    text: '${ORG_A}'
     index: 0
 - waitForAnimationToEnd
 - extendedWaitUntil:

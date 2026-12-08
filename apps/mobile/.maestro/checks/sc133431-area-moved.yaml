@@ -1,4 +1,4 @@
-# sc-133431: working in A, B's event link to an area (AREA) moves into B and opens that area with the notice; then the top's ‹ (Today or Events). Pass EVENT, AREA, ORIENT.
+# sc-133431: working in A, B's event link to an area (AREA) moves into B and opens that area with the notice; then the top's ‹ (Today or Events). Pass ORG_A, EVENT, AREA, ORIENT.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
@@ -11,7 +11,7 @@ appId: host.exp.Exponent
 - tapOn:
     id: 'home.switchOrganisation'
 - tapOn:
-    text: '.*rè Events.*'
+    text: '${ORG_A}'
     index: 0
 - waitForAnimationToEnd
 - extendedWaitUntil:
@@ -27,7 +27,7 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - takeScreenshot: moved
 - tapOn:
-    point: '10%,4%'
+    id: 'frame.back'
 - waitForAnimationToEnd
 - extendedWaitUntil:
     visible:
