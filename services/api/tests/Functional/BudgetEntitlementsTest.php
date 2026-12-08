@@ -120,10 +120,13 @@ final class BudgetEntitlementsTest extends ApiTestCase
         $this->refusedForThePlan('POST', $this->budget('/payments/' . $draftPayment . '/paid', $draft), ['amount' => '1000', 'currency' => 'GBP', 'paidOn' => '2027-06-12'], 'vendors');
         $this->as('POST', $this->vendors(), ['name' => 'Late Blooms', 'category' => 'flowers']);
         self::assertSame(201, $this->statusCode(), 'the directory a live event quotes from stays open: ' . Json\encode($this->last()));
+        $this->as('PUT', $this->paymentReminders(), ['days' => 5]);
+        self::assertSame(200, $this->statusCode(), 'the reminder day a live event sends by stays open: ' . Json\encode($this->last()));
 
         self::mockTime(new DateTimeImmutable('2027-06-13T00:30:00Z'));
         $this->refusedForThePlan('DELETE', $this->budget('/payments/' . $payment . '/paid'), null, 'vendors');
         $this->refusedForThePlan('POST', $this->vendors(), ['name' => 'After Hours', 'category' => 'flowers'], 'vendors');
+        $this->refusedForThePlan('PUT', $this->paymentReminders(), ['days' => 7], 'vendors');
     }
 
     #[Test]
@@ -231,6 +234,11 @@ final class BudgetEntitlementsTest extends ApiTestCase
     private function vendors(): string
     {
         return '/api/orgs/' . $this->organisation->getId()->toRfc4122() . '/vendors';
+    }
+
+    private function paymentReminders(): string
+    {
+        return '/api/orgs/' . $this->organisation->getId()->toRfc4122() . '/payment-reminders';
     }
 
     /** @return non-empty-string */
