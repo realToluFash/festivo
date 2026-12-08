@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Budget;
 
-use App\Domain\Billing\Entitlements;
+use App\Domain\Billing\EventEntitlements;
 use App\Domain\Budget\Http\BudgetSerialiser;
 use App\Domain\Budget\Http\MarginSerialiser;
 use App\Entity\Event;
@@ -19,7 +19,7 @@ final readonly class BudgetPublisher
         private RealtimePublisher $realtimePublisher,
         private BudgetSerialiser $budgetSerialiser,
         private MarginSerialiser $marginSerialiser,
-        private Entitlements $entitlements,
+        private EventEntitlements $eventEntitlements,
     ) {
     }
 
@@ -32,7 +32,7 @@ final readonly class BudgetPublisher
     /** Alone after a quote or payment change, which moves the margin after payments (sc-31468) and nothing on the budget topic. */
     public function publishMargin(Event $event): void
     {
-        if ($this->entitlements->of($event->getOrganisation()->getId())->unlocks(PlanFeature::Margin)) {
+        if ($this->eventEntitlements->unlocks($event, PlanFeature::Margin)) {
             $this->realtimePublisher->publish(RealtimeTopic::EventBudgetMargin, $event->getId()->toRfc4122(), $this->marginSerialiser->margin($event));
         }
     }
