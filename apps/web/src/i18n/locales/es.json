@@ -9023,12 +9023,12 @@
     "emailIncluded": "Incluido · Enviados: {{sent, number}}",
     "noneIncluded": "No incluido · Enviados con créditos: {{sent, number}}",
     "usageLines": {
-      "guests": "Messages to guests",
-      "reminders": "Reminders to answer",
-      "cues": "Cue links",
-      "staffLink": "Staff link",
-      "briefing": "Staff briefing",
-      "other": "Other"
+      "guests": "Mensajes a invitados",
+      "reminders": "Recordatorios de respuesta",
+      "cues": "Enlaces de indicaciones",
+      "staffLink": "Enlace del personal",
+      "briefing": "Briefing del personal",
+      "other": "Otros"
     },
     "draftsOf_one": "Borradores del asistente: {{used, number}} de {{count, number}}",
     "draftsOf_other": "Borradores del asistente: {{used, number}} de {{count, number}}",
