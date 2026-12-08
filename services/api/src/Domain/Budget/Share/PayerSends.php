@@ -87,11 +87,7 @@ final readonly class PayerSends
         return ['state' => 'never', 'opens' => 0, 'lastOpenedAt' => null, 'passphrase' => false];
     }
 
-    /**
-     * A link made before links kept their seed cannot be shared again, so it is not the payer's live link in either the state or Send.
-     *
-     * @param list<BudgetShareLink> $links newest first
-     */
+    /** @param list<BudgetShareLink> $links newest first; one with no seed cannot be shared again, so it is never live */
     private static function live(array $links, string $today): ?BudgetShareLink
     {
         return Iter\first(Vec\filter($links, static fn (BudgetShareLink $link): bool => null !== $link->getSeed() && ShareLinkRules::opens($link, $today)));

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Budget\Share;
 
-use App\Domain\Guest\Link\LinkCard;
 use App\Enum\ShareScope;
+use App\Http\LinkHead;
 use App\Http\LinkTokens;
 use App\Repository\BudgetShareLinkRepository;
 use Psl\Html;
@@ -18,8 +18,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  */
 final readonly class ShareCard
 {
-    /** The same "never existed" answer a guest's link gives (sc-89272). */
-    public const string NOTHING = LinkCard::NOTHING;
+    public const string NOTHING = LinkHead::NOTHING;
 
     public function __construct(
         private BudgetShareLinkRepository $budgetShareLinkRepository,
