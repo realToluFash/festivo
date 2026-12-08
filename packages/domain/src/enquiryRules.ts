@@ -2,8 +2,6 @@ import { emailProblem } from './forms.ts';
 import { phoneE164, phoneLengthProblem } from './phone.ts';
 import { CURRENCY_CODES } from './regions.ts';
 
-/** What New enquiry and an enquiry's page check before they send (sc-31226). Each client words a refusal from its key; the server's `EnquiryRules` is the rule, and a field it refuses comes back as a 422 on the same field. */
-
 export const ENQUIRY_NAME_MOST = 100;
 export const ENQUIRY_NOTE_MOST = 5000;
 export const ENQUIRY_WHERE_MOST = 200;
@@ -20,7 +18,6 @@ export interface EnquiryTyped {
   country: string;
   phone: string;
   email: string;
-  /** What they have in mind: New enquiry only. */
   mind: string;
   date: string;
   guests: string;
@@ -131,7 +128,6 @@ function amountProblem(typed: string, currency: string): EnquiryProblem | null {
   return (found[2] ?? '').length > places ? { field: 'amount', key: 'decimals', places } : null;
 }
 
-/** A whole number from 1 to 100,000; null when blank or refused. */
 export function enquiryGuests(typed: string): number | null {
   const plain = typed.trim().replace(/,(?=\d{3}(?:,|$))/gu, '');
   if (!/^\d+$/u.test(plain)) return null;
@@ -145,10 +141,7 @@ export function enquiryToday(zone: string | null, now: Date = new Date()): strin
   return new Intl.DateTimeFormat('en-CA', { timeZone: zone ?? 'UTC' }).format(now);
 }
 
-/**
- * Every refusal Save would meet, in focus order. Only a date set or changed is checked against
- * `today`, so an enquiry whose date has gone by still takes other edits.
- */
+/** Every refusal Save would meet, in focus order; only a date set or changed is checked against `today`. */
 export function enquiryProblems(
   typed: EnquiryTyped,
   today: string,
@@ -192,14 +185,12 @@ export function enquiryProblems(
   return found.filter((problem): problem is EnquiryProblem => problem != null);
 }
 
-/** A note to add or edit: blank saves nothing, and a note keeps to a note's limit. */
 export function enquiryNoteProblem(text: string): 'blank' | 'long' | null {
   if (text.trim() === '') return 'blank';
 
   return enquiryLength(text) > ENQUIRY_NOTE_MOST ? 'long' : null;
 }
 
-/** Close as lost's line: blank or only spaces is no line. */
 export function enquiryLostLine(typed: string): string | null {
   return typed.trim() === '' ? null : typed.trim();
 }

@@ -16,17 +16,20 @@ import {
   type EnquiryTyped,
   type EventType,
   ENQUIRY_FIELDS,
+  ENQUIRY_GUESTS_MOST,
+  ENQUIRY_NAME_MOST,
+  ENQUIRY_NOTE_MOST,
+  ENQUIRY_WHERE_MOST,
   enquiryAmount,
   enquiryFieldOf,
   enquiryGuests,
   enquiryPhone,
   isEventType,
   minorUnits,
+  numberFormat,
   phoneFields,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-
-/** Enquiries (sc-31226) as the app shows them: who sees the way in, what a row and the page say, and what the form sends. */
 
 export const ENQUIRIES_HREF = '/enquiries';
 
@@ -43,7 +46,6 @@ export const ENQUIRY_TABS = ['open', 'won', 'lost'] as const;
 
 const DAY = 86_400_000;
 
-/** "Wedding · Saturday, Jun 12", the year shown only when it is not this one; No date yet when it has none. */
 export function whatLine(
   row: Pick<EnquiryRow, 'eventType' | 'date'>,
   typeWord: (type: EventType) => string,
@@ -70,7 +72,6 @@ export function dayWords(date: string, now: Date, locale: string): string {
   }).format(day);
 }
 
-/** When a row last changed, as Events' rows say it: "5 minutes ago", "Yesterday", "2 weeks ago". */
 export function changedWords(changedAt: string, now: Date, locale: string): string {
   const ago = Math.max(0, now.getTime() - Date.parse(changedAt));
   const words = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
@@ -88,7 +89,6 @@ export function changedWords(changedAt: string, now: Date, locale: string): stri
   return said.charAt(0).toLocaleUpperCase(locale) + said.slice(1);
 }
 
-/** When a note was written: minutes, hours, then days. */
 export function noteWhen(at: string, now: Date, locale: string): string {
   const ago = Math.max(0, now.getTime() - Date.parse(at));
   const words = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
@@ -104,11 +104,10 @@ export function personWords(person: EnquiryPerson | null, t: TFunction, marksYou
   return marksYou && person.you ? t('enquiries.you', { name: person.name }) : person.name;
 }
 
-/** Money in its own currency, its minor unit shown only when the amount has one. */
 export function moneyWords(budget: { amount: string; currency: string }, locale: string): string {
   const digits = minorUnits(budget.currency);
 
-  return new Intl.NumberFormat(locale, {
+  return numberFormat(locale, {
     style: 'currency',
     currency: budget.currency,
     minimumFractionDigits: budget.amount.includes('.') ? digits : 0,
@@ -142,7 +141,6 @@ export const REASON_KEYS: Record<EnquiryLostReason, string> = {
   other: 'enquiries.reasons.other',
 };
 
-/** Everything the form holds: the checked text fields, and the choices that need no check. */
 export interface EnquiryForm extends EnquiryTyped {
   bestWay: EnquiryReach | null;
   eventType: EventType | null;
@@ -173,7 +171,6 @@ export function blankForm(
   };
 }
 
-/** The enquiry's own values as Edit opens them; its notes stay in Notes. */
 export function formOf(
   enquiry: Enquiry,
   organisation: { countryCode: string; currency: string },
@@ -222,7 +219,6 @@ function fieldsOf(form: EnquiryForm) {
   };
 }
 
-/** New enquiry's body: What they have in mind as its first note, and who it is for only from someone who assigns. */
 export function newEnquiryInput(form: EnquiryForm, assigns: boolean): NewEnquiryInput {
   return {
     ...fieldsOf(form),
@@ -266,9 +262,9 @@ export function refusalWords(
 ): string {
   switch (problem.field) {
     case 'clientName':
-      return t(
-        problem.key === 'blank' ? 'enquiries.refusal.nameBlank' : 'enquiries.refusal.nameLong',
-      );
+      return problem.key === 'blank'
+        ? t('enquiries.refusal.nameBlank')
+        : t('enquiries.refusal.nameLong', { most: ENQUIRY_NAME_MOST });
     case 'phone':
       switch (problem.key) {
         case 'contactMissing':
@@ -283,13 +279,13 @@ export function refusalWords(
     case 'email':
       return t('enquiries.refusal.email');
     case 'mind':
-      return t('enquiries.refusal.noteLong');
+      return t('enquiries.refusal.noteLong', { most: ENQUIRY_NOTE_MOST });
     case 'date':
       return t('enquiries.refusal.datePassed');
     case 'guests':
-      return t('enquiries.refusal.guests');
+      return t('enquiries.refusal.guests', { most: ENQUIRY_GUESTS_MOST });
     case 'where':
-      return t('enquiries.refusal.whereLong');
+      return t('enquiries.refusal.whereLong', { most: ENQUIRY_WHERE_MOST });
     case 'amount':
       return problem.key === 'low'
         ? t('enquiries.refusal.amountLow')
@@ -327,7 +323,6 @@ export function apiRefusals(error: unknown): Refusals | null {
   return Object.keys(found).length === 0 ? null : found;
 }
 
-/** The same client, as the form says it under the field that matched; null when there is no match to say. */
 export function sameClientWords(match: SameClientMatch | null, t: TFunction): string | null {
   if (match == null) return null;
   const by = match.by === 'phone' ? 'Phone' : 'Email';
@@ -357,7 +352,6 @@ export function sameClientAsked(
     : { phoneNumber: null, phoneCountryCode: null, email: form.email.trim() };
 }
 
-/** WhatsApp's own link to a chat with the number, from its E.164 form. */
 export function whatsAppUrl(e164: string): string {
   return `https://wa.me/${e164.replace(/^\+/u, '')}`;
 }

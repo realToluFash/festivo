@@ -153,7 +153,7 @@ describe('the form', () => {
     expect(refusals).toEqual({
       clientName: 'enquiries.refusal.nameBlank',
       phone: 'enquiries.refusal.contactMissing',
-      guests: 'enquiries.refusal.guests',
+      guests: 'enquiries.refusal.guests {"most":100000}',
     });
     expect(firstRefused(refusals)).toBe('clientName');
   });

@@ -8,6 +8,7 @@ import {
   type Membership,
 } from '@soirely/api-client';
 import {
+  ENQUIRY_LOST_LINE_MOST,
   ENQUIRY_NOTE_MOST,
   enquiryLength,
   enquiryLostLine,
@@ -568,7 +569,9 @@ function Notes({
   const words = (problem: 'blank' | 'long' | null) =>
     problem == null
       ? null
-      : t(problem === 'blank' ? 'enquiries.refusal.noteBlank' : 'enquiries.refusal.noteLong');
+      : problem === 'blank'
+        ? t('enquiries.refusal.noteBlank')
+        : t('enquiries.refusal.noteLong', { most: ENQUIRY_NOTE_MOST });
   const addProblem = refused ?? (tried ? words(enquiryNoteProblem(typed)) : null);
   const editProblem =
     editing == null
@@ -745,7 +748,10 @@ function CloseAsLost({
   const [refused, setRefused] = useState<string | null>(null);
   const reasonProblem = tried && reason == null ? t('enquiries.refusal.reason') : null;
   const lineProblem =
-    refused ?? (tried && enquiryLostLineTooLong(line) ? t('enquiries.refusal.lineLong') : null);
+    refused ??
+    (tried && enquiryLostLineTooLong(line)
+      ? t('enquiries.refusal.lineLong', { most: ENQUIRY_LOST_LINE_MOST })
+      : null);
   const confirm = () => {
     setTried(true);
     if (busy || reason == null || enquiryLostLineTooLong(line)) return;

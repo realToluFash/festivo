@@ -7,6 +7,7 @@ import {
   type EnquiryProblem,
   countryChoices,
   formatPhone,
+  numberFormat,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
@@ -81,7 +82,7 @@ export function dayWords(date: string, locale: string): string {
 export function moneyWords(budget: NonNullable<Enquiry['budget']>, locale: string): string {
   const amount = Number(budget.amount);
 
-  return new Intl.NumberFormat(locale, {
+  return numberFormat(locale, {
     style: 'currency',
     currency: budget.currency,
     ...(Number.isInteger(amount) ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } : {}),

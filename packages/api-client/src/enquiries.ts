@@ -1,13 +1,9 @@
-/** Enquiries, as the API answers them (sc-31226): `EnquirySerialiser` in services/api. What the viewer may do travels with each answer. */
-
 export const ENQUIRY_STATUSES = ['open', 'won', 'lost'] as const;
 export type EnquiryStatus = (typeof ENQUIRY_STATUSES)[number];
 
-/** Best way to reach them, in the form's order. */
 export const ENQUIRY_REACHES = ['phone_call', 'whatsapp', 'text_message', 'email'] as const;
 export type EnquiryReach = (typeof ENQUIRY_REACHES)[number];
 
-/** How they found you, in the form's order. */
 export const ENQUIRY_SOURCES = [
   'phone_call',
   'whatsapp',
@@ -19,7 +15,6 @@ export const ENQUIRY_SOURCES = [
 ] as const;
 export type EnquirySource = (typeof ENQUIRY_SOURCES)[number];
 
-/** Why it was lost, in Close as lost's order. */
 export const ENQUIRY_LOST_REASONS = [
   'chose_someone_else',
   'budget',
@@ -41,7 +36,6 @@ export interface EnquiryRow {
   id: string;
   status: EnquiryStatus;
   clientName: string;
-  /** One of New event's types, as `EventType` in @soirely/domain. */
   eventType: string | null;
   /** YYYY-MM-DD. */
   date: string | null;
@@ -61,7 +55,6 @@ export interface EnquiryList {
 export interface EnquiryNote {
   id: string;
   text: string;
-  /** Null once its author's account is gone. */
   author: { name: string; you: boolean } | null;
   writtenAt: string;
   editedAt: string | null;
@@ -79,7 +72,6 @@ export interface Enquiry extends EnquiryRow {
   foundVia: EnquirySource | null;
   lost: { reason: EnquiryLostReason; line: string | null } | null;
   createdAt: string;
-  /** Newest first. */
   notes: EnquiryNote[];
   may: { edit: boolean; assign: boolean };
 }
@@ -101,7 +93,6 @@ export interface EnquiryFieldsInput {
 }
 
 export interface NewEnquiryInput extends EnquiryFieldsInput {
-  /** What they have in mind: saved as the first note unless blank. */
   note: string | null;
   /** A membership id; an Owner or an Admin only, a Member's own is always theirs. */
   assignedTo: string | null;
@@ -112,7 +103,6 @@ export type EnquiryEdit = Partial<EnquiryFieldsInput> & { assignedTo?: string | 
 /** The same client's Open enquiry, before Save. `enquiry` is null when the viewer may not see it: then it is named to nobody. */
 export interface SameClientMatch {
   by: 'phone' | 'email';
-  /** `assignedTo` is the assignee's name, null when nobody has it. */
   enquiry: { id: string; clientName: string; assignedTo: string | null } | null;
 }
 
@@ -120,6 +110,5 @@ export interface SameClientQuery {
   phoneNumber: string | null;
   phoneCountryCode: string | null;
   email: string | null;
-  /** The enquiry being edited, which is never its own match. */
   except: string | null;
 }
