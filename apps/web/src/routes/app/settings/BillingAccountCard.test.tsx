@@ -96,10 +96,11 @@ function answering(read: Answer, more: Record<string, Answer> = {}) {
   return sent;
 }
 
-function show() {
+function showing() {
   const host = document.createElement('div');
   document.body.append(host);
   const counted = vi.fn();
+  const alone = vi.fn();
   render(
     <LayersContext.Provider value={{ stack: [], push() {}, pop() {}, host }}>
       <BillingAccountCard
@@ -107,12 +108,15 @@ function show() {
         account={METHOD as never}
         locale="en"
         onCount={counted}
+        onAlone={alone}
       />
     </LayersContext.Provider>,
   );
 
-  return counted;
+  return { counted, alone };
 }
+
+const show = () => showing().counted;
 
 const card = () => screen.getByRole('region', { name: 'On this account' });
 const names = () =>
@@ -406,6 +410,66 @@ describe('On this account (sc-3944)', () => {
         screen.getByRole('button', { name: 'Keep it on this account: Acme Events' }),
       ).toBeTruthy(),
     );
+  });
+
+  it('takes an organisation on Free off the account at once, with no date', async () => {
+    const IRETI = row('ireti', 'Ireti Studio', { plan: 'free', renews: null });
+    let rows = [IRE, ACME, IRETI];
+    answering(() => json(READ(rows)), {
+      'POST organisations/ireti/leave': () => {
+        rows = [IRE, ACME];
+
+        return json({ at: null });
+      },
+    });
+    const { alone } = showing();
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Pay separately for Ireti Studio…' }),
+    );
+    const ask = await screen.findByRole('alertdialog', {
+      name: 'Let Ireti Studio pay separately?',
+    });
+    expect(within(ask).getByText('Ireti Studio pays on its own from now, on Free.')).toBeTruthy();
+    expect(within(ask).queryByText(/renewal/)).toBeNull();
+    fireEvent.click(
+      within(ask).getByRole('button', { name: 'Take Ireti Studio off this account' }),
+    );
+
+    expect(await screen.findByText('Ireti Studio now pays separately.')).toBeTruthy();
+    await waitFor(() => expect(names()).toEqual(['Ìrè Events', 'Acme Events']));
+    expect(
+      screen.queryByRole('button', { name: 'Keep it on this account: Ireti Studio' }),
+    ).toBeNull();
+    expect(alone).not.toHaveBeenCalled();
+  });
+
+  it('reads the whole page again when this organisation, on Free, pays separately', async () => {
+    const IRETI = row('ireti', 'Ireti Studio', { plan: 'free', here: true });
+    let rows = [{ ...IRE, here: false }, IRETI];
+    answering(() => json(READ(rows)), {
+      'POST organisations/ireti/leave': () => {
+        rows = [{ ...IRETI, action: null }];
+
+        return json({ at: null });
+      },
+    });
+    const { alone } = showing();
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Pay separately for Ireti Studio…' }),
+    );
+    const ask = await screen.findByRole('alertdialog', {
+      name: 'Let Ireti Studio pay separately?',
+    });
+    expect(within(ask).getByText('Ireti Studio pays on its own from now, on Free.')).toBeTruthy();
+    fireEvent.click(
+      within(ask).getByRole('button', { name: 'Take Ireti Studio off this account' }),
+    );
+
+    expect(await screen.findByText('Ireti Studio now pays separately.')).toBeTruthy();
+    expect(alone).toHaveBeenCalledOnce();
+    await waitFor(() => expect(names()).toEqual(['Ireti Studio']));
   });
 
   it('names the organisations that keep the credits when this one pays separately', async () => {
