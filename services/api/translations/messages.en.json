@@ -599,6 +599,7 @@
     "billing.plan_not_priced": "This plan has no price in your billing currency.",
     "billing.pack_not_priced": "This credit pack has no price in your billing currency.",
     "billing.packs_not_sold_here": "Credits are not available in your country yet.",
+    "billing.credit_entries_before_invalid": "These credit entries cannot be read from that point. Reload the page.",
     "billing.nothing_paid_through_provider": "There is no payment method to update until a plan is paid for.",
     "billing.plan_on_contract": "This organisation is on a contract. To change or renew it, talk to us.",
     "billing.plan_change_scheduled": "A plan change is already waiting. Keep the current plan first.",
@@ -718,5 +719,11 @@
     "billing.account.nothing_waiting": "This organisation isn’t joining this account. Nothing has changed.",
     "billing.account.only_organisation": "This is the only organisation on this account now, so it has no other to pay separately from. Nothing has changed.",
     "billing.account.already_staying": "This organisation is already staying on this account. Nothing has changed.",
-    "billing.account.paid_separately": "This organisation already pays separately. To pay for it here again, use Add an organisation. Nothing has changed."
+    "billing.account.paid_separately": "This organisation already pays separately. To pay for it here again, use Add an organisation. Nothing has changed.",
+    "their_data.contact_required": "Enter their email address or mobile number.",
+    "their_data.contact_invalid": "Enter an email address, or a mobile number with its country code.",
+    "their_data.covered_records_changed": "The records this covers have changed. Check them, then ask again.",
+    "their_data.guest_erased": "This guest has been erased, so nothing of theirs can change.",
+    "their_data.export_used": "This download has been used or has expired.",
+    "guest.erased_name": "Erased guest"
 }

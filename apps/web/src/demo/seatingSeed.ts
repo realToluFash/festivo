@@ -154,7 +154,18 @@ export type Paper =
   | 'whoNobody'
   | 'whoNobodyLetter'
   | 'whoGuests'
-  | 'whoGuestsLetter';
+  | 'whoGuestsLetter'
+  | 'listsLongWord'
+  | 'floorLongWord'
+  | 'floorLongWordLetter'
+  | 'whoLongWord'
+  | 'whoLongWordLetter'
+  | 'whoLongWordEnd'
+  | 'whoLongWordEndLetter'
+  | 'cardLongWord'
+  | 'cardLongWordLetter'
+  | 'cardLongWordName'
+  | 'cardLongWordNameLetter';
 
 export interface Bar {
   kind: 'tint' | 'amber' | 'undo';
@@ -1692,6 +1703,28 @@ export function seedOf(state: SeatingState | null): Ui {
         ...companionsSeated(ui),
         paper: state === 'paperWhoGuests' ? 'whoGuests' : 'whoGuestsLetter',
       };
+    case 'paperListsLongWord':
+      return { ...ui, paper: 'listsLongWord' };
+    case 'paperFloorLongWord':
+      return { ...ui, plan: spacedRoom(plan), paper: 'floorLongWord' };
+    case 'paperFloorLongWordLetter':
+      return { ...ui, plan: spacedRoom(plan), paper: 'floorLongWordLetter' };
+    case 'paperWhoLongWord':
+      return { ...ui, paper: 'whoLongWord' };
+    case 'paperWhoLongWordLetter':
+      return { ...ui, paper: 'whoLongWordLetter' };
+    case 'paperWhoLongWordEnd':
+      return { ...ui, paper: 'whoLongWordEnd' };
+    case 'paperWhoLongWordEndLetter':
+      return { ...ui, paper: 'whoLongWordEndLetter' };
+    case 'paperCardLongWord':
+      return { ...ui, paper: 'cardLongWord' };
+    case 'paperCardLongWordLetter':
+      return { ...ui, paper: 'cardLongWordLetter' };
+    case 'paperCardLongWordName':
+      return { ...ui, paper: 'cardLongWordName' };
+    case 'paperCardLongWordNameLetter':
+      return { ...ui, paper: 'cardLongWordNameLetter' };
     default:
       return choosingSeed(state, ui);
   }

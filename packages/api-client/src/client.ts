@@ -99,6 +99,7 @@ import {
 } from './problem.ts';
 import { type EmailDomainsPage, asEmailDomainsPage } from './emailDomains.ts';
 import { type OrganisationExportPage, asOrganisationExportPage } from './organisationExport.ts';
+import { type TheirDataPage, type TheirStart, asTheirDataPage } from './theirData.ts';
 import { downloadName } from './fileName.ts';
 import type {
   AudienceBook,
@@ -300,6 +301,7 @@ import {
   type BillingAccountOrganisations,
   type BillingContract,
   type BillingCredits,
+  type CreditLinePage,
   type CreditPackStatus,
   type BillingPlan,
   type BillingUsage,
@@ -311,6 +313,7 @@ import {
   asBillingAccountOrganisations,
   asBillingContract,
   asBillingCredits,
+  asCreditLinePage,
   asBillingPlan,
   asBillingUsage,
   asStaffContractForm,
@@ -2651,6 +2654,17 @@ export class ApiClient {
     );
   }
 
+  /** All credit entries (sc-99054), 50 lines a page, each after the line `before` names. */
+  async billingCreditEntries(organisationId: string, before?: string): Promise<CreditLinePage> {
+    const query = before == null ? '' : `?before=${encodeURIComponent(before)}`;
+
+    return asCreditLinePage(
+      await this.get<unknown>(
+        `/api/orgs/${encodeURIComponent(organisationId)}/billing/credits/entries${query}`,
+      ),
+    );
+  }
+
   /** Compare plans (sc-3935), for billing.manage; refused on a contract. */
   async planComparison(organisationId: string): Promise<PlanComparison> {
     return asPlanComparison(await this.get<unknown>(this.billingPath(organisationId, 'plans')));
@@ -2974,6 +2988,59 @@ export class ApiClient {
     };
   }
 
+  /** Their data (sc-30193): every record a guest's request covers, from a guest's details or from the address or number they wrote from; an Owner's or an Admin's. */
+  async theirData(organisationId: string, start: TheirStart): Promise<TheirDataPage> {
+    return this.readTheirData(
+      await this.get<unknown>(`/api/orgs/${encodeURIComponent(organisationId)}/their-data`, {
+        query: start,
+      }),
+    );
+  }
+
+  /** `records` are the ids the reader was shown: refused `covered_records_changed` with the current `page` when they differ, and `guest_erased`. */
+  async askTheirExport(
+    organisationId: string,
+    start: TheirStart,
+    records: readonly string[],
+  ): Promise<TheirDataPage> {
+    return this.readTheirData(
+      await this.post<unknown>(
+        `/api/orgs/${encodeURIComponent(organisationId)}/their-data/exports`,
+        { ...start, records },
+      ),
+    );
+  }
+
+  /** The archive, once, for the person who asked: 404 for anyone else, `export_used` or `export_expired` after. */
+  async downloadTheirExport(
+    organisationId: string,
+    exportId: string,
+  ): Promise<{ name: string | null; bytes: Uint8Array<ArrayBuffer> }> {
+    const response = await this.answered(
+      `/api/orgs/${encodeURIComponent(organisationId)}/their-data/exports/${encodeURIComponent(exportId)}/download`,
+      { method: 'POST' },
+    );
+
+    return {
+      name: downloadName(response.headers.get('Content-Disposition')),
+      bytes: new Uint8Array(await response.arrayBuffer()),
+    };
+  }
+
+  /** Refused as `askTheirExport`; from the answer, the records are erasing. */
+  async eraseTheirData(
+    organisationId: string,
+    start: TheirStart,
+    records: readonly string[],
+  ): Promise<TheirDataPage> {
+    return this.readTheirData(
+      await this.post<unknown>(
+        `/api/orgs/${encodeURIComponent(organisationId)}/their-data/erasures`,
+        { ...start, records },
+      ),
+    );
+  }
+
   /** Data and control › Audit log (sc-611): an Owner's or an Admin's, refused `plan_required` off Enterprise and `permission_required` to a Member. */
   async auditLog(
     organisationId: string,
@@ -3109,6 +3176,18 @@ export class ApiClient {
     if (page == null) {
       throw new Error(
         'The API answered /api/orgs/{id}/email-domains in a shape this client does not know. Check EmailDomainsController in services/api.',
+      );
+    }
+
+    return page;
+  }
+
+  private readTheirData(raw: unknown): TheirDataPage {
+    const page = asTheirDataPage(raw);
+
+    if (page == null) {
+      throw new Error(
+        'The API answered /api/orgs/{id}/their-data in a shape this client does not know. Check TheirDataController in services/api.',
       );
     }
 

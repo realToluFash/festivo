@@ -942,6 +942,11 @@
     "audit.what.organisation.billing_account_leave_withdrawn": "Manteve outra organização na conta de faturação de {target}",
     "audit.what.organisation.billing_left": "{target} passou a pagar em separado na sua renovação",
     "audit.what.organisation.billing_account_left": "Outra organização passou a pagar em separado da conta de faturação de {target} na sua renovação",
+    "audit.what.guest.data_exported": "Exported a guest’s data",
+    "audit.what.guest.data_downloaded": "Downloaded a guest’s data",
+    "audit.what.guest.erased": "Erased a guest",
+    "audit.field.guestRecords": "Guest records",
+    "audit.field.eventsCovered": "Events",
     "budget_share_card.title": "A sua parte em {event}",
     "budget_share_card.description": "Sempre atualizada. Abra para ver os valores mais recentes."
 }

@@ -213,5 +213,9 @@
     "nothing_waiting": "Cette organisation ne rejoint pas ce compte.",
     "only_organisation": "C’est la seule organisation sur ce compte : elle n’a aucune autre organisation dont se séparer.",
     "already_staying": "Cette organisation reste déjà sur ce compte.",
-    "paid_separately": "Cette organisation paie déjà séparément."
+    "paid_separately": "Cette organisation paie déjà séparément.",
+    "guest_erased": "Les données de cet invité ont été effacées.",
+    "covered_records_changed": "Les données concernées ont changé.",
+    "contact_required": "Saisissez son adresse e-mail ou son numéro de mobile.",
+    "contact_invalid": "Saisissez une adresse e-mail, ou un numéro de mobile avec son indicatif pays."
 }
