@@ -1,5 +1,6 @@
 import {
   type SsoDraft,
+  type SsoMetadataWay,
   type SsoFaults,
   type SsoFieldKey,
   type SsoProtocol,
@@ -13,7 +14,8 @@ import {
 } from '@soirely/domain';
 import { ApiError, type SingleSignOnInput, type SingleSignOnPage } from '@soirely/api-client';
 import { setStringAsync } from 'expo-clipboard';
-import { type RefObject, useRef, useState } from 'react';
+import { File } from 'expo-file-system';
+import { type ReactNode, type RefObject, useRef, useState } from 'react';
 import { Pressable, StyleSheet, type TextInputInstance, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
@@ -25,7 +27,7 @@ import { RadioMark } from './RadioMark.tsx';
 import { Line, RowList, TextAction } from './Summary.tsx';
 import { Text } from './Text.tsx';
 
-/** Pick SAML 2.0 or OpenID Connect, then its fields; SAML metadata by URL only, as the app has no file picker yet. */
+/** Pick SAML 2.0 or OpenID Connect, then its fields; SAML metadata by its URL or as the file the Owner picks. */
 export function SingleSignOnForm({
   ours,
   organisation,
@@ -180,11 +182,22 @@ export function SingleSignOnForm({
             help: t('sso.nameHelp', { organisation, provider: draft.name.trim() || 'Okta' }),
           })}
           {draft.protocol === 'saml' ? (
-            field('metadata', t('sso.metadataUrl'), {
-              help: t('sso.urlHelp'),
-              url: true,
-              last: true,
-            })
+            <Metadata
+              draft={draft}
+              error={errorOf('metadata')}
+              busy={saving}
+              onWay={(way) => {
+                setDraft((now) => ({ ...now, way }));
+                setFaults((now) => ({ ...now, metadata: undefined }));
+                if (refused?.field === 'metadata') setRefused(null);
+              }}
+              onFile={(metadataFile) => edit('metadata', { ...draft, metadataFile })}
+              url={field('metadata', t('sso.metadataUrl'), {
+                help: t('sso.urlHelp'),
+                url: true,
+                last: true,
+              })}
+            />
           ) : (
             <>
               {field('issuer', t('sso.issuer'), { help: t('sso.issuerHelp'), url: true })}
@@ -216,6 +229,74 @@ export function SingleSignOnForm({
             testID="sso.cancel"
           />
         </View>
+      )}
+    </View>
+  );
+}
+
+/** The provider's metadata: its URL, or the .xml file picked from the device and read here, sent as the web sends it. */
+function Metadata({
+  draft,
+  error,
+  busy,
+  onWay,
+  onFile,
+  url,
+}: {
+  draft: SsoDraft;
+  error: string | null;
+  busy: boolean;
+  onWay: (way: SsoMetadataWay) => void;
+  onFile: (file: { name: string; xml: string }) => void;
+  url: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const ways = { url: t('sso.pasteUrl'), file: t('sso.uploadFile') };
+  const pick = async () => {
+    const picked = await File.pickFileAsync({ mimeTypes: ['application/xml', 'text/xml'] });
+    if (picked.canceled) return;
+    onFile({ name: picked.result.name, xml: await picked.result.text() });
+  };
+
+  return (
+    <View style={styles.metadata}>
+      <Text size={tokens.typeButton.size} weight="medium">
+        {t('sso.metadata')}
+      </Text>
+      <View accessibilityRole="radiogroup" style={styles.ways}>
+        {(['url', 'file'] as const).map((way) => (
+          <Pressable
+            key={way}
+            onPress={() => onWay(way)}
+            disabled={busy}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: draft.way === way, disabled: busy }}
+            accessibilityLabel={ways[way]}
+            style={({ pressed }) => [styles.way, pressed && styles.pressed]}
+            testID={`sso.way.${way}`}
+          >
+            <RadioMark on={draft.way === way} />
+            <Text size={15} weight="semibold" accessible={false}>
+              {ways[way]}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+      {draft.way === 'url' ? (
+        url
+      ) : (
+        <Field label={ways.file} error={error}>
+          <View style={styles.file}>
+            {draft.metadataFile != null && <Code text={draft.metadataFile.name} size={15} />}
+            <TextAction
+              label={t(draft.metadataFile == null ? 'sso.chooseFile' : 'sso.chooseAnother')}
+              glyph="clipboard"
+              off={busy}
+              onPress={() => void pick().catch(() => undefined)}
+              testID="sso.file"
+            />
+          </View>
+        </Field>
       )}
     </View>
   );
@@ -363,4 +444,13 @@ const styles = StyleSheet.create({
     paddingTop: tokens.spaceSm,
   },
   buttonsPhone: { gap: tokens.spaceSm, paddingTop: tokens.spaceSm },
+  metadata: { gap: tokens.spaceXs },
+  ways: { flexDirection: 'row', flexWrap: 'wrap', columnGap: tokens.spaceXl },
+  way: {
+    minHeight: tokens.sizeHit,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceSm,
+  },
+  file: { gap: tokens.spaceXxs, alignItems: 'flex-start' },
 });
