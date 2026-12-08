@@ -1,5 +1,5 @@
 import type { StaffTextCheck as Check } from '@soirely/api-client';
-import type { RefObject } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 
@@ -8,7 +8,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { PrimaryButton, QuietButton, SecondaryButton } from '../Buttons.tsx';
 import { Glyph } from '../Glyph.tsx';
 import { AskOwner } from '../messages/WaysPast.tsx';
-import { Sheet, SheetActions } from '../Sheet.tsx';
+import { Sheet, SheetActions, SheetScrollView } from '../Sheet.tsx';
 import { Text } from '../Text.tsx';
 
 /** sc-3931's check before Text the link or Text links to {n}: the confirm keeps the opener's label, with Cancel beside it. */
@@ -117,6 +117,7 @@ export function StaffTextCheck({
       onPress={onCopy}
       off={sending}
       paired={!phone}
+      stacked={phone}
       testID={`${testID}.copy`}
     />
   );
@@ -131,7 +132,7 @@ export function StaffTextCheck({
       docked
       testID={testID}
     >
-      <View style={styles.check}>
+      <Body phone={phone}>
         <Text size={tokens.typeTitleSection.size} weight="bold" accessibilityRole="header">
           {title}
         </Text>
@@ -196,13 +197,29 @@ export function StaffTextCheck({
             </>
           )}
         </SheetActions>
-      </View>
+      </Body>
     </Sheet>
+  );
+}
+
+/** On a phone the check's whole content scrolls under the grabber, its heading with it (sc-138190). */
+function Body({ phone, children }: { phone: boolean; children: ReactNode }) {
+  if (!phone) return <View style={styles.check}>{children}</View>;
+
+  return (
+    <SheetScrollView
+      holdsHeading
+      style={styles.shrink}
+      contentContainerStyle={[styles.check, styles.checkPhone]}
+    >
+      {children}
+    </SheetScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   check: { flexShrink: 1, gap: tokens.spaceLg, padding: tokens.space3xl },
+  checkPhone: { flexShrink: 0, paddingHorizontal: tokens.spaceXl },
   skips: { gap: tokens.spaceXs },
   cost: { gap: tokens.spaceSm },
   credits: {
