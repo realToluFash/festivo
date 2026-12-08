@@ -166,7 +166,7 @@ final class SeatingPrintTest extends ApiTestCase
         self::assertSame(1, \substr_count($html, 'class="card"'));
         self::assertStringNotContainsString('Row A', $html);
         self::assertStringContainsString('<span class="fold-word">Fold</span>', $html);
-        self::assertStringContainsString('<span class="file">Owambe – Table cards.pdf · As of Wednesday 11 November, 16:05</span><span>Page 1 of 1</span>', $html);
+        self::assertStringContainsString('<span class="file">Owambe – Table cards.pdf · As of Wednesday 11 November, 16:05</span><span class="number">Page 1 of 1</span>', $html);
     }
 
     #[Test]
@@ -328,6 +328,66 @@ final class SeatingPrintTest extends ApiTestCase
         foreach ($words as $word) {
             self::assertGreaterThanOrEqual(0.0, $word['xMin'], $what . ': "' . $word['text'] . '" inside the left edge');
             self::assertLessThanOrEqual($word['width'], $word['xMax'], $what . ': "' . $word['text'] . '" inside the right edge');
+        }
+    }
+
+    #[Test]
+    #[TestWith(['en', 'Page %d of 2'])]
+    #[TestWith(['es', 'Página %d de 2'])]
+    #[TestWith(['fr', 'Page %d sur 2'])]
+    #[TestWith(['pt', 'Página %d de 2'])]
+    public function aHundredAndTwentyCharacterWordInTheEventsNameBreaksTheCardsFootClearOfPageNOfMTheNameAndTheFold(string $language, string $count): void
+    {
+        $event = Str\repeat('Adeyemiokonkwo', 8) . 'weddings';
+        $long = 'Adeyemiokonkwofamilyandfriends';
+        self::assertSame(120, Str\length($event));
+        self::assertSame(SeatingTable::NAME_MAXIMUM, Str\length($long));
+        $this->startPlan();
+        $this->rename($this->addTable(), 'Table 12');
+        $this->rename($this->addTable(), $long);
+        self::service(Connection::class)->executeStatement('UPDATE events SET name = :name WHERE id = :id', ['name' => $event, 'id' => $this->eventId]);
+        self::em()->clear();
+        self::service(ScriptedRenderMaker::class)->real();
+
+        foreach (['?paper=a4' => 'A4', '?paper=letter' => 'Letter'] as $paper => $size) {
+            $this->as($this->owner, 'POST', $this->path('table-cards') . $paper, language: $language);
+            self::assertSame(200, $this->statusCode(), (string) $this->client->getResponse()->getContent());
+            $pdf = (string) $this->client->getResponse()->getContent();
+            $html = self::service(ScriptedRenderMaker::class)->html ?? self::fail('no html');
+            $file = \html_entity_decode((Regex\first_match($html, '~<span class="file">([^<]*)</span>~', Type\shape([1 => Type\string()], true)) ?? self::fail('no file name'))[1], \ENT_QUOTES | \ENT_HTML5);
+            $height = Type\float()->coerce((Regex\first_match($html, '~\.card \{[^}]*height: ([0-9.]+)mm~', Type\shape([1 => Type\string()], true)) ?? self::fail('no card height'))[1]);
+            $fold = $height / 2 * 72 / 25.4;
+            $pages = $this->pageWords($pdf);
+            $fileWords = Regex\split($file, '~\s+~u');
+            $eventWord = Iter\first(Vec\filter($fileWords, static fn (string $word): bool => Str\contains($word, $event))) ?? self::fail('no event name in the file name');
+
+            self::assertStringContainsString($event, $file, $size . ' ' . $language);
+            self::assertCount(2, $pages, $size . ' ' . $language . ': a card per table');
+            foreach ($pages as $index => $words) {
+                $what = $size . ' ' . $language . ' card ' . ($index + 1);
+                $below = Vec\filter($words, static fn (array $word): bool => $word['yMin'] > $fold);
+                $name = Vec\filter($below, static fn (array $word): bool => $word['yMax'] - $word['yMin'] >= 40.0);
+                $small = Vec\filter($below, static fn (array $word): bool => $word['yMax'] - $word['yMin'] < 40.0);
+                $first = Str\before(Str\format($count, 1), ' ') ?? self::fail('no page word');
+                $page = Iter\last(Vec\sort_by(Vec\filter($small, static fn (array $word): bool => $first === $word['text']), static fn (array $word): float => $word['yMin'])) ?? self::fail($what . ': no "Page n of m"');
+                $number = Vec\filter($small, static fn (array $word): bool => Math\abs($word['yMin'] - $page['yMin']) < 2.0 && $word['xMin'] >= $page['xMin']);
+                $foot = Vec\sort(Vec\filter($small, static fn (array $word): bool => !Iter\contains($number, $word)), static fn (array $a, array $b): int => [Math\round($a['yMin']), $a['xMin']] <=> [Math\round($b['yMin']), $b['xMin']]);
+                $box = ['xMin' => Math\min(Vec\map($number, static fn (array $word): float => $word['xMin'])), 'yMin' => $page['yMin'], 'xMax' => Math\max(Vec\map($number, static fn (array $word): float => $word['xMax'])), 'yMax' => $page['yMax']];
+                $nameBottom = Math\max(Vec\map($name, static fn (array $word): float => $word['yMax']));
+
+                self::assertContains(Str\join(Vec\map($name, static fn (array $word): string => $word['text']), ''), ['Table12', $long], $what . ': the table\'s name whole');
+                self::assertSame(Str\format($count, $index + 1), Str\join(Vec\map($number, static fn (array $word): string => $word['text']), ' '), $what . ': "Page n of m" whole on one line');
+                self::assertSame(Regex\replace($file, '~\s~u', ''), Str\join(Vec\map($foot, static fn (array $word): string => $word['text']), ''), $what . ': every character of the file name and the time, in order, with no hyphen added');
+                self::assertGreaterThan(1, Iter\count(Dict\unique(Vec\map($foot, static fn (array $word): float => Math\round($word['yMin'])))), $what . ': the file name takes more than one line');
+                self::assertEqualsWithDelta($page['yMin'], Math\max(Vec\map($foot, static fn (array $word): float => $word['yMin'])), 2.0, $what . ': the file name\'s last line is level with "Page n of m"');
+                foreach ($foot as $word) {
+                    self::assertTrue(Iter\contains($fileWords, $word['text']) || Str\contains($eventWord, $word['text']), $what . ': "' . $word['text'] . '" is a whole word of the file name or a piece of the event\'s name');
+                    self::assertTrue($word['xMax'] <= $box['xMin'] || $word['yMax'] <= $box['yMin'] || $word['yMin'] >= $box['yMax'], $what . ': "' . $word['text'] . '" clear of "Page n of m"');
+                    self::assertGreaterThan($nameBottom, $word['yMin'], $what . ': "' . $word['text'] . '" below the table\'s name');
+                    self::assertGreaterThan($fold, $word['yMin'], $what . ': "' . $word['text'] . '" below the fold');
+                    self::assertLessThanOrEqual($word['width'], $word['xMax'], $what . ': "' . $word['text'] . '" inside the right edge');
+                }
+            }
         }
     }
 

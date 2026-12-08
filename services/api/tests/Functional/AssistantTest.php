@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\AI\Availability;
+use App\AI\InteractionRecorder;
 use App\AI\Interfaces\AssistantInterface;
 use App\AI\Model\Answer;
 use App\AI\Model\Ask;
@@ -487,6 +488,21 @@ final class AssistantTest extends ApiTestCase
         self::assertSame([], $this->criticalLines($log));
     }
 
+    /** sc-80876's third busy error: nothing answers, so the SDK never gets an HTTP status to judge. */
+    #[Test]
+    public function aLostConnectionIsStillBusyAndAlertsNobody(): void
+    {
+        $log = $this->anthropicAt(Str\format('http://127.0.0.1:%d', self::freePort()));
+
+        $body = $this->chat(['context' => 'organiser', 'messages' => [['role' => 'user', 'content' => 'hello']]]);
+
+        self::assertResponseStatusCodeSame(503);
+        self::assertSame(ErrorCode::AssistantBusy->type(), $body['type']);
+        self::assertSame(InteractionRecorder::UNAVAILABLE, $this->lastInteraction()->getOutcome());
+        self::assertTrue($log->hasWarning('Assistant provider unavailable'), 'the request wrote nothing, so nothing was checked');
+        self::assertSame([], $this->criticalLines($log));
+    }
+
     /** @return iterable<string, array{string, string}> */
     public static function passingRefusals(): iterable
     {
@@ -627,10 +643,15 @@ final class AssistantTest extends ApiTestCase
         return $event;
     }
 
-    /** The application's own log, the framework's request channel with it, so a second line from either shows. */
     private function anthropicAnswering(string $fixture): TestHandler
     {
-        $_ENV['ANTHROPIC_BASE_URL'] = Str\format('http://127.0.0.1:%d/%s', self::$anthropicPort, $fixture);
+        return $this->anthropicAt(Str\format('http://127.0.0.1:%d/%s', self::$anthropicPort, $fixture));
+    }
+
+    /** The application's own log, the framework's request channel with it, so a second line from either shows. */
+    private function anthropicAt(string $baseUrl): TestHandler
+    {
+        $_ENV['ANTHROPIC_BASE_URL'] = $baseUrl;
         $log = new TestHandler();
         foreach (['logger', 'monolog.logger.request'] as $channel) {
             self::serviceById($channel, Logger::class)->pushHandler($log);

@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { api } from '../../api.ts';
+import { SecondaryButton } from '../Buttons.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Glyph } from '../Glyph.tsx';
 import { ReadOut } from '../ReadOut.tsx';
@@ -73,10 +74,13 @@ export function WaysPast({
 export function AskOwner({
   event,
   lead,
+  pill = false,
   testID,
 }: {
   event: { id: string; organisationId: string };
   lead?: ReactNode;
+  /** The reminder card draws it as a secondary button (sc-96965). */
+  pill?: boolean;
   testID: string;
 }) {
   const { t } = useTranslation();
@@ -95,14 +99,22 @@ export function AskOwner({
       {(Boolean(lead) || sent == null) && (
         <View style={styles.ways}>
           {lead}
-          {sent == null && (
-            <TextAction
-              label={t('eventMessages.askOwner')}
-              off={ask.now === 'sending'}
-              onPress={() => press(() => api.askOwnersForCredits(event.organisationId, event.id))}
-              testID={`${testID}.askOwner`}
-            />
-          )}
+          {sent == null &&
+            (pill ? (
+              <SecondaryButton
+                label={t('eventMessages.askOwner')}
+                off={ask.now === 'sending'}
+                onPress={() => press(() => api.askOwnersForCredits(event.organisationId, event.id))}
+                testID={`${testID}.askOwner`}
+              />
+            ) : (
+              <TextAction
+                label={t('eventMessages.askOwner')}
+                off={ask.now === 'sending'}
+                onPress={() => press(() => api.askOwnersForCredits(event.organisationId, event.id))}
+                testID={`${testID}.askOwner`}
+              />
+            ))}
         </View>
       )}
       {sent != null && (

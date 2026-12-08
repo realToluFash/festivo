@@ -54,6 +54,7 @@ const entry = (over: Partial<StaffEntry> = {}): StaffEntry => ({
   contactsErased: false,
   notice: null,
   inApp: false,
+  noticeReach: 'none',
   ...over,
 });
 

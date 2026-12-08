@@ -31,6 +31,11 @@ final readonly class ChannelSelector
             return Vec\filter($offered, static fn (NotificationChannel $channel): bool => NotificationChannel::Push !== $channel);
         }
 
+        // A person on the staff gets push or a text, never both: the audience names them by their account for push, by their roster entry for a text (sc-96965).
+        if (NotificationAudienceKind::Staff === $kind) {
+            return Iter\contains($offered, NotificationChannel::Push) && $this->notificationPreferences->allows($recipientId, $category, NotificationChannel::Push) ? [NotificationChannel::Push] : [];
+        }
+
         if ($eventMuted && $category->heldByMute()) {
             return Vec\filter($offered, static fn (NotificationChannel $channel): bool => NotificationChannel::InApp === $channel);
         }
