@@ -44,6 +44,8 @@ function stepCard(event: KeyboardEvent<HTMLButtonElement>) {
   cards[(at + (back ? -1 : 1) + cards.length) % cards.length]?.focus();
 }
 const CARD_H = 132;
+/** A card has room for four colleagues' rings before the next card's; from the fifth they are a +n on the fourth ring (sc-60717). */
+const CARD_RINGS = 4;
 
 /** A card's chair is a target of its own at 24 px, the web's floor (WCAG 2.2 SC 2.5.8). */
 const CHAIR_HIT = 24;
@@ -397,13 +399,16 @@ export function TablesView({
                 <CardDrawing plan={plan} item={item} rings={rings} chairs={chairsOn(item, on)} />
                 <CardNotes broken={broken} />
               </div>
-              {rings.map((ring, step) => (
+              {rings.slice(0, CARD_RINGS).map((ring, step) => (
                 <span
                   key={ring.userId}
-                  className={`st-card-ring is-k${Math.min(step, 3)} p${ring.tone}`}
+                  className={`st-card-ring is-k${step} p${ring.tone}`}
                   aria-hidden="true"
                 >
                   <span className="st-who">{ring.initials}</span>
+                  {step === CARD_RINGS - 1 && rings.length > CARD_RINGS && (
+                    <span className="st-who is-more">+{rings.length - CARD_RINGS}</span>
+                  )}
                 </span>
               ))}
             </li>

@@ -4632,6 +4632,35 @@ describe('Who else is on the plan (sc-4719)', () => {
       ]);
     });
 
+    it('rings four colleagues on a card and counts a fifth as +1 on the fourth, naming all five', async () => {
+      const TOM = tab('urn:uuid:t1', 'u_tom', 'Tom Baker');
+      const NGOZI = tab('urn:uuid:n1', 'u_ngozi', 'Ngozi Eze');
+      const { source } = await onPlanWith([ME, PRIYA, KEMI, JULIEN, TOM, NGOZI]);
+      toView('Tables');
+
+      for (const userId of ['u_priya', 'u_kemi', 'u_julien', 'u_tom', 'u_ngozi']) {
+        source.publish({ userId, chosen: { kind: 'table', id: 't1', chair: null } });
+      }
+      await screen.findByRole('button', {
+        name: `${CARD_1}, chosen by Priya Shah, Kemi Adeyemi, Julien Moreau, Tom Baker and Ngozi Eze`,
+      });
+      expect(
+        [...document.querySelectorAll('[data-card="t1"] > .st-card-ring')].map((one) =>
+          one.className.split(' ').slice(0, 2).join(' '),
+        ),
+      ).toEqual([
+        'st-card-ring is-k0',
+        'st-card-ring is-k1',
+        'st-card-ring is-k2',
+        'st-card-ring is-k3',
+      ]);
+      expect(cardPills()).toEqual(['PS', 'KA', 'JM', 'TB', '+1']);
+      expect(
+        document.querySelector('[data-card="t1"] > .st-card-ring.is-k3 .st-who.is-more')
+          ?.textContent,
+      ).toBe('+1');
+    });
+
     it('keeps every colleague’s choice across the views, with no reload', async () => {
       const { source } = await onPlanWith([ME, PRIYA]);
 
