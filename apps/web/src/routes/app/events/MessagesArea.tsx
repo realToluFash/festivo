@@ -18,6 +18,7 @@ import {
   type NotSentReason,
   type OrganisationEvent,
   type PickableGuest,
+  cancelAnswered,
   cancelRefusal,
   guestMessageTitle,
   realtimeTopic,
@@ -3255,8 +3256,7 @@ function MessagePane({
     const tries = desk.missed?.id === one.id ? desk.missed.tries : 0;
     desk.miss(null);
     holdCountdown(one, countdownReads(one));
-    api
-      .stopGuestMessageCountdown(desk.event.id, one.id)
+    cancelAnswered(api.stopGuestMessageCountdown(desk.event.id, one.id))
       .then(
         () => {
           if (one.goes !== 'later') holdCountdown(one, null);
