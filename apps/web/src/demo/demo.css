@@ -920,3 +920,39 @@
   margin-inline-start: var(--spaceXs);
   vertical-align: -1px;
 }
+
+/* sc-138902: the reference a refusal that sends you to Soirely support carries, under its words. The eight characters never break. */
+.demo-reference {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.demo-reference-line {
+  margin: 0;
+  font: var(--typeBody);
+}
+
+.demo-reference-label {
+  color: var(--colorInkSecondary);
+}
+
+.demo-reference-code {
+  color: var(--colorInk);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.demo-reference-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXs);
+}
+
+.demo-claim-refused {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+}
