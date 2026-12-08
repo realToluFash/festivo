@@ -3,9 +3,11 @@ import {
   ApiError,
   type AgainstPlan,
   type EventBudget,
+  type EventPayers,
   type EventQuotes,
   asAgainstPlan,
   asEventBudget,
+  asEventPayers,
   asEventQuotes,
 } from '@soirely/api-client';
 
@@ -14,6 +16,8 @@ export interface BudgetFigures {
   budget: EventBudget;
   plan: AgainstPlan;
   quotes: EventQuotes;
+  /** Who is paying (sc-30200), from the same moment as the rest, so the tab's row and the payers' view never disagree with it. */
+  payers: EventPayers;
   /** When the figures were received: the time and age the strip says. */
   at: string;
 }
@@ -34,19 +38,31 @@ export async function keepFigures(
 export async function keptFigures(eventId: string): Promise<BudgetFigures | null> {
   const raw = await AsyncStorage.getItem(keyOf(eventId)).catch(() => null);
   if (raw == null) return null;
-  let value: { budget?: unknown; plan?: unknown; quotes?: unknown; at?: unknown } | null;
+  let value: {
+    budget?: unknown;
+    plan?: unknown;
+    quotes?: unknown;
+    payers?: unknown;
+    at?: unknown;
+  } | null;
   try {
     value = JSON.parse(raw) as typeof value;
   } catch {
     return null;
   }
-  if (value == null || typeof value.at !== 'string' || Number.isNaN(Date.parse(value.at)))
+  if (
+    value == null ||
+    value.payers == null ||
+    typeof value.at !== 'string' ||
+    Number.isNaN(Date.parse(value.at))
+  )
     return null;
 
   return {
     budget: asEventBudget(value.budget),
     plan: asAgainstPlan(value.plan),
     quotes: asEventQuotes(value.quotes),
+    payers: asEventPayers(value.payers),
     at: value.at,
   };
 }
