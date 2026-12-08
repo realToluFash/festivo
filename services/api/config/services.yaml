@@ -106,6 +106,7 @@ services:
     App\Domain\Organisation\Interfaces\TxtRecordLookupInterface: '@App\Integrations\Dns\DnsOverHttpsTxtLookup'
     App\Domain\Organisation\Interfaces\OrganisationIdTokenInterface: '@App\Integrations\SingleSignOn\OidcIdToken'
     App\Domain\Organisation\Interfaces\ProviderDocumentsInterface: '@App\Integrations\SingleSignOn\HttpProviderDocuments'
+    App\Domain\Organisation\Interfaces\SamlSignOnInterface: '@App\Integrations\SingleSignOn\SamlExchange'
     # Production lets no issuer past the https and public-network checks; when@dev may name the stack's own.
     App\Domain\Organisation\SingleSignOn\SignOnSandbox:
         arguments:

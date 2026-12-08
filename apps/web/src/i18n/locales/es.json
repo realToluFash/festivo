@@ -9022,6 +9022,14 @@
     "seatsUnlimited_many": "{{count, number}} de plazas de equipo · Sin límite",
     "emailIncluded": "Incluido · Enviados: {{sent, number}}",
     "noneIncluded": "No incluido · Enviados con créditos: {{sent, number}}",
+    "usageLines": {
+      "guests": "Mensajes a invitados",
+      "reminders": "Recordatorios de respuesta",
+      "cues": "Enlaces de indicaciones",
+      "staffLink": "Enlace del personal",
+      "briefing": "Briefing del personal",
+      "other": "Otros"
+    },
     "draftsOf_one": "Borradores del asistente: {{used, number}} de {{count, number}}",
     "draftsOf_other": "Borradores del asistente: {{used, number}} de {{count, number}}",
     "draftsOf_many": "Borradores del asistente: {{used, number}} de {{count, number}}",

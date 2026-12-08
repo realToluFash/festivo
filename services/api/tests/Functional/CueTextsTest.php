@@ -493,6 +493,7 @@ final class CueTextsTest extends ApiTestCase
         self::service(CueCodeCharges::class)->whatsAppReported($id, 'read');
 
         self::assertSame(['whatsapp'], $this->charged());
+        self::assertSame(['cues'], self::service(Connection::class)->fetchFirstColumn('SELECT line FROM usage_records'), 'the code is under Cue links in Usage this period (sc-134121)');
         self::assertSame(0, $this->holds('whatsapp'));
     }
 
@@ -622,6 +623,7 @@ final class CueTextsTest extends ApiTestCase
         self::assertSame(2, SmsSegmentCounter::count($body)->parts, 'a text of 2 parts, set aside at 3: ' . $body);
         $record = self::service(Connection::class)->fetchAssociative('SELECT quantity, credits_per_unit FROM usage_records WHERE reservation_id = ?', [$hold]) ?: self::fail('the text was not charged');
         self::assertSame([2, $price], [Type\int()->coerce($record['quantity']), Type\int()->coerce($record['credits_per_unit'])]);
+        self::assertSame('cues', self::service(Connection::class)->fetchOne('SELECT line FROM usage_records WHERE reservation_id = ?', [$hold]), 'the cue text is under Cue links (sc-134121)');
         self::assertSame(0, Type\int()->coerce(self::service(Connection::class)->fetchOne('SELECT included_held + credit_units_held FROM usage_reservations WHERE id = ?', [$hold])), 'the third part goes back');
     }
 

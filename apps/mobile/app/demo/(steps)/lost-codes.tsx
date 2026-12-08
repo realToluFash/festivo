@@ -187,9 +187,12 @@ export default function LostCodes() {
       {dead == null && !emailOnly && <PasteCodeCopied onText={paste.onText} />}
       <DemoOnly title={`Demo: nobody in ${SAMPLE.organisation} can confirm`}>
         <SecondaryButton
-          label="Nobody can confirm"
+          label="Ask to get back in, refused"
           onPress={() =>
-            router.replace({ pathname: '/demo/ending', params: { kind: 'nobody', email } })
+            router.replace({
+              pathname: '/demo/ending',
+              params: { kind: 'nobody', refused: 'ask', email },
+            })
           }
           testID="demo.nobody"
         />
