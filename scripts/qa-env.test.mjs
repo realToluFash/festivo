@@ -208,6 +208,8 @@ import {
   recordIosRelease,
   releaseApk,
   releaseApp,
+  releaseDecision,
+  releaseBuildUnit,
   releasePlatform,
   releaseLink,
   bootCommands,
@@ -5933,5 +5935,26 @@ describe('the lan stack push file', () => {
       throw Object.assign(new Error('missing'), { code: 'ENOENT' });
     };
     expect(configFor(2, '/qa2', missing).overrides).not.toHaveProperty('EXPO_PUSH_API_BASE');
+  });
+});
+
+describe('releaseDecision', () => {
+  const none = { apk: false, rebuild: false, running: false, log: false };
+  it('knows a build that exists', () => {
+    expect(releaseDecision({ ...none, apk: true, log: true })).toBe('built');
+  });
+  it('waits for a build under way, even with --rebuild', () => {
+    expect(releaseDecision({ ...none, running: true, log: true })).toBe('wait');
+    expect(releaseDecision({ ...none, running: true, apk: true, rebuild: true })).toBe('wait');
+  });
+  it('names a failed build before building again', () => {
+    expect(releaseDecision({ ...none, log: true })).toBe('failed');
+  });
+  it('builds when nothing is there, or when asked to rebuild', () => {
+    expect(releaseDecision(none)).toBe('build');
+    expect(releaseDecision({ ...none, apk: true, rebuild: true })).toBe('build');
+  });
+  it('names the unit by project and commit', () => {
+    expect(releaseBuildUnit('qa2', 'a'.repeat(40))).toBe('soirely-release-qa2-aaaaaaaaaaaa');
   });
 });
