@@ -13,6 +13,8 @@ use App\Entity\Payer;
 use App\Entity\User;
 use App\Enum\ErrorCode;
 use App\Enum\Permission;
+use App\Enum\PlanFeature;
+use App\Http\Access\Interfaces\MembershipDirectoryInterface;
 use App\Http\Access\InThisEvent;
 use App\Http\Access\Policy\InEvent;
 use App\Http\Exception\ApiException;
@@ -32,6 +34,7 @@ final readonly class PayersController
         private EventRepository $eventRepository,
         private PayerEditor $payerEditor,
         private PayersSerialiser $payersSerialiser,
+        private MembershipDirectoryInterface $membershipDirectory,
     ) {
     }
 
@@ -39,12 +42,14 @@ final readonly class PayersController
     #[InEvent(Permission::BudgetRead)]
     public function payers(string $eventId): JsonResponse
     {
-        return new JsonResponse($this->payersSerialiser->payers($this->event($eventId)));
+        $event = $this->event($eventId);
+
+        return new JsonResponse($this->payersSerialiser->payers($event, $this->sends($event)));
     }
 
     /** Refused `payer_limit` with 20 on the event, and `validation_failed` on `name` or `note`. */
     #[Route('/api/events/{eventId}/budget/payers', name: 'budget_payers_add', methods: ['POST'])]
-    #[InEvent(Permission::BudgetManage)]
+    #[InEvent(Permission::BudgetManage, feature: PlanFeature::Budget)]
     public function add(Request $request, string $eventId): JsonResponse
     {
         $payer = $this->payerEditor->add($this->event($eventId), Input::body($request, PayerRules::sentPayer()), $this->user());
@@ -54,17 +59,17 @@ final readonly class PayersController
 
     /** Choose who pays: each listed cost's split replaced, or left with no payer when `split` is null. Answers the whole read. */
     #[Route('/api/events/{eventId}/budget/payers/splits', name: 'budget_payers_choose', methods: ['PUT'], priority: 1)]
-    #[InEvent(Permission::BudgetManage)]
+    #[InEvent(Permission::BudgetManage, feature: PlanFeature::Budget)]
     public function choose(Request $request, string $eventId): JsonResponse
     {
         $event = $this->event($eventId);
         $this->payerEditor->choose($event, Input::body($request, SplitRules::sent()), $this->user());
 
-        return new JsonResponse($this->payersSerialiser->payers($event));
+        return new JsonResponse($this->payersSerialiser->payers($event, $this->sends($event)));
     }
 
     #[Route('/api/events/{eventId}/budget/payers/{payerId}', name: 'budget_payers_change', methods: ['PUT'])]
-    #[InEvent(Permission::BudgetManage)]
+    #[InEvent(Permission::BudgetManage, feature: PlanFeature::Budget)]
     public function change(Request $request, #[InThisEvent('payerId')] Payer $payer): JsonResponse
     {
         $changed = $this->payerEditor->change($payer, Input::body($request, PayerRules::sentPayer()), $this->user());
@@ -74,7 +79,7 @@ final readonly class PayersController
 
     /** Refused `payer_covers_costs` while their split is on any cost, with those costs' ids in `lineIds`. */
     #[Route('/api/events/{eventId}/budget/payers/{payerId}', name: 'budget_payers_remove', methods: ['DELETE'])]
-    #[InEvent(Permission::BudgetManage)]
+    #[InEvent(Permission::BudgetManage, feature: PlanFeature::Budget)]
     public function remove(#[InThisEvent('payerId')] Payer $payer): Response
     {
         $this->payerEditor->remove($payer, $this->user());
@@ -84,12 +89,18 @@ final readonly class PayersController
 
     /** Undo: 404 once erased, a day after. */
     #[Route('/api/events/{eventId}/budget/payers/{payerId}/removal', name: 'budget_payers_put_back', methods: ['DELETE'])]
-    #[InEvent(Permission::BudgetManage)]
+    #[InEvent(Permission::BudgetManage, feature: PlanFeature::Budget)]
     public function putBack(string $eventId, string $payerId): JsonResponse
     {
         $payer = $this->payerEditor->putBack($this->event($eventId), $payerId, $this->user());
 
         return new JsonResponse(['payer' => PayersSerialiser::payer($payer)]);
+    }
+
+    /** Send to a payer makes a share link, so only budget.manage reads its state (sc-1300). */
+    private function sends(Event $event): bool
+    {
+        return true === $this->membershipDirectory->grantsOnEvent($this->user(), $event->getOrganisation()->getId(), $event->getId())?->holds(Permission::BudgetManage);
     }
 
     private function event(string $id): Event

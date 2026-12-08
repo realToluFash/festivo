@@ -40,7 +40,7 @@ describe('Write a follow-up in the app (sc-129290)', () => {
 
   it('offers Try again when a follow-up’s details fail to load', () => {
     expect(page).toContain('() => current && setFollowFailed(openId)');
-    expect(opened).toMatch(/followFailed === openId && \(\s*<Failed/);
+    expect(opened).toMatch(/followsFailed && \(\s*<Failed/);
   });
 
   it('says a closed event’s 409 over the follow-up being written, in the API’s words', () => {

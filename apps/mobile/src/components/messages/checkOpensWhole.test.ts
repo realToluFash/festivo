@@ -16,7 +16,7 @@ describe('Send pressed with the keys up on a phone (sc-32077, on qa3’s #117438
   });
 
   it('still keeps the end of the conversation in view when no check is open', () => {
-    expect(page).toContain('if (!heldAtTop || checkAt == null || height === 0)');
+    expect(page).toContain('const to = settleTo({');
     expect(page).not.toContain(
       'onContentSizeChange={() => stream.current?.scrollToEnd({ animated: false })}',
     );

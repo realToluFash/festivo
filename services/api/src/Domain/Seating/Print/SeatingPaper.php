@@ -34,7 +34,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 final readonly class SeatingPaper
 {
     private const string LISTS_STYLE = <<<'CSS'
-        @page { size: %s; margin: 110pt 36pt 70pt;
+        @page { size: %s; margin: %s 36pt %s;
             @top-center { content: element(head); width: 100%%; vertical-align: top; padding-top: 30pt; }
             @bottom-center { content: element(foot); width: 100%%; vertical-align: bottom; padding-bottom: 20pt; } }
         @page :first { margin-top: 30pt; @top-center { content: none; } }
@@ -45,12 +45,13 @@ final readonly class SeatingPaper
         .head.first { margin-bottom: 27pt; }
         .head div { flex: 1; min-width: 0; }
         h1 { font-size: 20pt; line-height: 1.2; margin: 0; }
-        .head p { margin: 0; line-height: 1.4; color: #333; }
+        .head p { margin: 0; line-height: 1.4; color: #333; overflow-wrap: anywhere; }
         .head .as-of { white-space: nowrap; }
         .running-foot { position: running(foot); color: #333; line-height: 1.3; }
         .running-foot p { margin: 0 0 8pt; }
         .foot { display: flex; gap: 12pt; }
-        .foot .file { flex: 1; min-width: 0; }
+        .foot .file { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+        .foot .number { white-space: nowrap; }
         .foot .number::after { content: %s; }
         .columns { column-count: 2; column-gap: 16pt; }
         .block { border: 1.5pt solid #000; border-radius: 6pt; margin: 0 0 12pt; padding: 10pt 12pt; break-inside: avoid; }
@@ -98,9 +99,28 @@ final readonly class SeatingPaper
         .face.bottom { bottom: 0; }
         .fold { position: absolute; left: 0; right: 0; top: 50%%; border-top: 1px dashed #808080; }
         .fold-word { position: absolute; right: 12pt; top: -18pt; line-height: 1; color: #595959; }
-        .made { position: absolute; left: 36pt; right: 36pt; bottom: 16pt; display: flex; gap: 12pt; margin: 0; line-height: 1.3; color: #333; }
-        .made .file { flex: 1; min-width: 0; }
+        .made { position: absolute; left: 36pt; right: 36pt; bottom: 16pt; display: flex; align-items: flex-end; gap: 12pt; margin: 0; line-height: 1.3; color: #333; }
+        .made .file { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+        .made .number { flex: none; white-space: nowrap; }
         CSS;
+
+    private const float PT_MM = 25.4 / 72;
+
+    /** Table lists' later pages carry the head in the top margin: 30 pt above it, the 20 pt title, its event line at 12 pt on 1.4 lines, 10 pt and the 1.5 pt rule under it, and 10.9 pt to the first block, as under a two-line head; a shorter head keeps the 110 pt it always had. */
+    private const float HEAD_TOP_PT = 110.0;
+
+    private const float HEAD_FIXED_PT = 30 + 24 + 10 + 1.5 + 10.9;
+
+    private const float HEAD_LINE_PT = 16.8;
+
+    /** The foot sits in a 70 pt bottom margin, and each line its file name takes beyond the first raises it by a 12 pt line on 1.3. */
+    private const float FOOT_BOTTOM_PT = 70.0;
+
+    private const float FOOT_LINE_PT = 15.6;
+
+    private const int SIDES_PT = 72;
+
+    private const int GAP_PT = 12;
 
     public function __construct(
         private SeatingPlanRepository $planRepository,
@@ -163,7 +183,7 @@ final readonly class SeatingPaper
             $event,
             $title,
             $locale,
-            Str\format(self::LISTS_STYLE, $paper->pageSize(), self::cssString($this->word('page', $locale, ['n' => "\u{1}", 'm' => "\u{2}"]))),
+            $this->listsStyle($paper, $locale, $file, $this->headTop($paper, $this->headLine($event, $locale), $made)),
             $this->head($event, 'again', $title, $made, $locale) . $this->foot($document, $file, $locale) . $this->head($event, 'first', $title, $made, $locale) . $body,
         );
     }
@@ -182,9 +202,27 @@ final readonly class SeatingPaper
             $event,
             $title,
             $locale,
-            Str\format(self::LISTS_STYLE, $paper->pageSize(), self::cssString($this->word('page', $locale, ['n' => "\u{1}", 'm' => "\u{2}"]))) . self::WHO_STYLE,
+            $this->listsStyle($paper, $locale, $file, self::HEAD_TOP_PT) . self::WHO_STYLE,
             $this->foot(PrintDocument::WhoSitsWhere, $file, $locale) . $body,
         );
+    }
+
+    private function listsStyle(Paper $paper, string $locale, string $file, float $headTop): string
+    {
+        $page = $this->word('page', $locale, ['n' => "\u{1}", 'm' => "\u{2}"]);
+        $beside = self::across($paper) - InstrumentSans::medium(Str\replace_every($page, ["\u{1}" => '888', "\u{2}" => '888']), 12) - self::GAP_PT;
+        $foot = self::FOOT_BOTTOM_PT + self::FOOT_LINE_PT * (LineBreaks::count($file, $beside, static fn (string $run): float => InstrumentSans::medium($run, 12)) - 1);
+
+        return Str\format(self::LISTS_STYLE, $paper->pageSize(), self::pt($headTop), self::pt($foot), self::cssString($page));
+    }
+
+    /** The top margin of Table lists' later pages: the head's event line as many lines as it takes beside "As of …" (sc-137985). */
+    private function headTop(Paper $paper, string $line, string $made): float
+    {
+        $beside = self::across($paper) - InstrumentSans::medium($made, 12) - self::GAP_PT;
+        $lines = LineBreaks::count($line, $beside, static fn (string $run): float => InstrumentSans::medium($run, 12));
+
+        return Math\maxva(self::HEAD_TOP_PT, self::HEAD_FIXED_PT + self::HEAD_LINE_PT * $lines);
     }
 
     /** @param list<array{name: string, where: string, section: ?string}> $lines */
@@ -267,7 +305,7 @@ final readonly class SeatingPaper
         return $guest->getFullName() ?? $this->translator->trans('seating.companion_of', ['name' => $guest->getHost()?->getFullName() ?? ''], 'messages', $locale);
     }
 
-    /** @param 'first'|'over'|'again'|'room' $copy WeasyPrint leaves a running element out of the tags, so page 1's head stays in the body, where its h1 is read once; the room's copy is never drawn, so it is no heading */
+    /** @param 'first'|'over'|'again'|'room' $copy the render service draws a running element as an artifact, so page 1's head stays in the body, where its h1 is read once; the room's copy is never drawn, so it is no heading */
     private function head(Event $event, string $copy, string $title, string $made, string $locale, ?string $count = null): string
     {
         $text = InstrumentSans::html(...);
@@ -338,7 +376,7 @@ final readonly class SeatingPaper
     {
         $name = '<h1' . (Str\length($table) > 14 ? ' class="long"' : '') . '>' . InstrumentSans::html($table) . '</h1>';
 
-        return '<section class="card"><div class="face top">' . $name . '</div><div class="fold"><span class="fold-word">' . InstrumentSans::html($this->word('fold', $locale)) . '</span></div><div class="face bottom">' . $name . '</div><p class="made"><span class="file">' . InstrumentSans::html($foot) . '</span><span>' . InstrumentSans::html($page) . '</span></p></section>';
+        return '<section class="card"><div class="face top">' . $name . '</div><div class="fold"><span class="fold-word">' . InstrumentSans::html($this->word('fold', $locale)) . '</span></div><div class="face bottom">' . $name . '</div><p class="made"><span class="file">' . InstrumentSans::html($foot) . '</span><span class="number">' . InstrumentSans::html($page) . '</span></p></section>';
     }
 
     private function headLine(Event $event, string $locale): string
@@ -372,6 +410,16 @@ final readonly class SeatingPaper
         $time = IntlDateFormatter::create($dates, IntlDateFormatter::NONE, IntlDateFormatter::NONE, $timeZone, null, 'HH:mm');
 
         return ($day?->format($now) ?: $now->setTimezone($timeZone)->format('l j F')) . ', ' . ($time?->format($now) ?: $now->setTimezone($timeZone)->format('H:i'));
+    }
+
+    private static function across(Paper $paper): float
+    {
+        return $paper->millimetres()[0] / self::PT_MM - self::SIDES_PT;
+    }
+
+    private static function pt(float $points): string
+    {
+        return Str\format_number($points, 2, '.', '') . 'pt';
     }
 
     private static function cssString(string $words): string

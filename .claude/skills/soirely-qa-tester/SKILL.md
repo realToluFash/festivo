@@ -346,6 +346,8 @@ node .qa/bin/qa-env.mjs release [--offline] [--ipad | --se] [--link <url>] # a r
 node .qa/bin/qa-env.mjs maestro sign-in EMAIL=… PASSWORD=…        # one flow, on the phone
 node .qa/bin/qa-env.mjs maestro sign-in --ipad EMAIL=… PASSWORD=… # on the tablet
 node .qa/bin/qa-env.mjs hierarchy [--ipad | --se | --android]    # what is on screen, for writing a flow
+node .qa/bin/qa-env.mjs keys off [--ipad | --se | <UDID>]   # no on-screen keys on that booted simulator, as with a hardware keyboard (run after ios)
+node .qa/bin/qa-env.mjs keys on [--ipad | --se | <UDID>]    # the full keys back; the next ios also puts them back
 ```
 
 Never a bare `maestro --device …` on iOS. Maestro's iOS driver answers on one port, so a
@@ -696,11 +698,10 @@ new story, and never by stopping a pass you are in.
        words they see.
      - Then the web address opens in Safari with no warning. A warning means the
        certificate is not trusted yet: they stop and say so, and report no FAIL.
-     - **The app half needs an iPhone or iPad.** Android apps do not trust a CA the user
-       installed, so Expo Go on Android fails every API call on this stack even when
-       Chrome opens the web without a warning. Give a tester with only an Android phone
-       the web steps alone, and say the app steps wait for an iPhone or iPad. An Android
-       API failure is a setup limit, never a FAIL.
+     - **An Android phone installs no certificate.** Android apps ignore a CA the user
+       installed, so for the app they open the **Android** line `serve` printed (plain http
+       for the API, Mercure and the sign-in sandbox only) in Expo Go. The web steps still
+       need the CA in the phone's browser.
    - **The accounts**, one line each, ready to copy: what it is for (which steps, on which
      device), the email, the password, and, for a two-factor account, its `TOTP_SECRET` as
      the setup key to add to an authenticator app by "enter a setup key". Say where any

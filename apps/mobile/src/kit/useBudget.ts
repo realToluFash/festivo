@@ -55,10 +55,15 @@ export function useBudget({
     (news = false) => {
       const mine = ++asked.current;
 
-      Promise.all([api.budget(eventId), api.againstPlan(eventId), api.quotes(eventId)]).then(
-        ([budget, plan, quotes]) => {
+      Promise.all([
+        api.budget(eventId),
+        api.againstPlan(eventId),
+        api.quotes(eventId),
+        api.payers(eventId),
+      ]).then(
+        ([budget, plan, quotes, payers]) => {
           if (mine !== asked.current) return;
-          const figures = { budget, plan, quotes, at: new Date().toISOString() };
+          const figures = { budget, plan, quotes, payers, at: new Date().toISOString() };
           void keepFigures(eventId, organisationId, figures);
           setSeen((was) => ({
             kind: 'shown',

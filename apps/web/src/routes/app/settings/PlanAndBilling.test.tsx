@@ -595,6 +595,123 @@ const CONTRACT = {
   },
 };
 
+describe('Recent credit entries on the Credits card (sc-99054)', () => {
+  const line = (key: string, at: string, credits: number, rest: object = { kind: 'bought' }) => ({
+    key,
+    at,
+    credits,
+    channel: null,
+    units: null,
+    ...rest,
+  });
+  const LINES = [
+    line('u1', '2026-11-26T14:00:00+00:00', -6, { kind: 'used', channel: 'whatsapp', units: 2 }),
+    line('b1', '2026-11-26T11:00:00+00:00', 5000),
+    line('u2', '2026-11-25T10:00:00+00:00', -54, { kind: 'used', channel: 'sms', units: 1 }),
+    line('u3', '2026-11-25T09:00:00+00:00', -4, { kind: 'used', channel: 'ai_request', units: 2 }),
+    line('r1', '2026-11-18T13:00:00+00:00', 18, { kind: 'refunded' }),
+    line('r2', '2026-11-12T09:00:00+00:00', -1000, { kind: 'refunded' }),
+    line('g1', '2026-11-10T09:00:00+00:00', 200, { kind: 'granted' }),
+    line('l1', '2026-10-31T22:59:00+00:00', -12, { kind: 'lapsed' }),
+    line('i1', '2026-10-31T23:30:00+00:00', 50, { kind: 'included' }),
+  ];
+
+  it('lists the lines newest first under their heading, dated in the organisation’s zone, with All credit entries only when there are more', async () => {
+    signedIn();
+    answering({
+      credits: () => json({ ...CREDITS, timeZone: 'Africa/Lagos', lines: LINES, more: true }),
+    });
+    open();
+
+    const card = await screen.findByRole('region', { name: 'Credits' });
+    expect(within(card).getByRole('heading', { name: 'Recent credit entries' })).toBeTruthy();
+    expect(
+      within(card)
+        .getAllByRole('listitem')
+        .map((row) => row.textContent),
+    ).toEqual([
+      'Nov 26, 2026WhatsApp · 2 messages−6',
+      'Nov 26, 2026Credits bought+5,000',
+      'Nov 25, 2026SMS · 1 part−54',
+      'Nov 25, 2026Assistant · 2 drafts−4',
+      'Nov 18, 2026Credits returned for failed messages+18',
+      'Nov 12, 2026Credit pack refunded−1,000',
+      'Nov 10, 2026Added by Soirely support+200',
+      'Oct 31, 2026Included credits not carried over−12',
+      'Nov 1, 2026Included credits+50',
+    ]);
+    expect(
+      within(card).getByRole('link', { name: 'All credit entries' }).getAttribute('href'),
+    ).toBe('/app/settings/plan-and-billing/credits');
+  });
+
+  it('says credits moved in with a plus and moved out with a minus, each entry its own line', async () => {
+    signedIn();
+    answering({
+      credits: () =>
+        json({
+          ...CREDITS,
+          timeZone: 'UTC',
+          lines: [
+            line('m1', '2026-11-20T09:00:01+00:00', 40, { kind: 'moved' }),
+            line('m2', '2026-11-20T09:00:00+00:00', 300, { kind: 'moved' }),
+            line('m3', '2026-11-02T09:00:00+00:00', -25, { kind: 'moved' }),
+          ],
+          more: false,
+        }),
+    });
+    open();
+
+    const card = await screen.findByRole('region', { name: 'Credits' });
+    expect(
+      within(card)
+        .getAllByRole('listitem')
+        .map((row) => row.textContent),
+    ).toEqual([
+      'Nov 20, 2026Credits moved from another billing account+40',
+      'Nov 20, 2026Credits moved from another billing account+300',
+      'Nov 2, 2026Credits moved to another billing account−25',
+    ]);
+  });
+
+  it('shows no heading, list or link with no entry, and no link with 10 lines or fewer', async () => {
+    signedIn();
+    let lines: unknown[] = [];
+    answering({ credits: () => json({ ...CREDITS, timeZone: 'UTC', lines, more: false }) });
+    const { unmount } = open();
+
+    expect(await screen.findByText('2,140 credits')).toBeTruthy();
+    expect(screen.queryByText('Recent credit entries')).toBeNull();
+    unmount();
+
+    lines = LINES;
+    open();
+    expect(await screen.findByText('Recent credit entries')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'All credit entries' })).toBeNull();
+  });
+
+  it('fails the whole card when a re-read fails, and Try again says Refreshing… and focuses its heading', async () => {
+    signedIn();
+    let credits = () => json({ ...CREDITS, timeZone: 'UTC', lines: LINES, more: false });
+    answering({ credits: () => credits() });
+    open();
+
+    expect(await screen.findByText('Recent credit entries')).toBeTruthy();
+    credits = () => json({}, 503);
+    window.dispatchEvent(new Event('online'));
+
+    expect(await screen.findByText('Credits did not load.')).toBeTruthy();
+    expect(screen.queryByText('2,140 credits')).toBeNull();
+    expect(screen.queryByText('Recent credit entries')).toBeNull();
+
+    credits = () => json({ ...CREDITS, timeZone: 'UTC', lines: LINES, more: false });
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(screen.getByText('Refreshing…')).toBeTruthy();
+    await vi.waitFor(() => expect(document.activeElement?.id).toBe('pb-credits'));
+    expect(await screen.findByText('Recent credit entries')).toBeTruthy();
+  });
+});
+
 describe('Plan and billing on a contract (sc-613)', () => {
   const invoiced = () => json({ ...PLAN, invoiced: true, interval: null, price: null });
 

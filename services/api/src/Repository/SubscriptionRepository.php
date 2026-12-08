@@ -7,7 +7,10 @@ namespace App\Repository;
 use App\Entity\BillingAccount;
 use App\Entity\CatalogueVersion;
 use App\Entity\Subscription;
+use App\Entity\SubscriptionChange;
+use App\Enum\SubscriptionChangeKind;
 use App\Enum\SubscriptionStatus;
+use DateTimeImmutable;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 use LogicException;
@@ -81,5 +84,25 @@ final class SubscriptionRepository extends ServiceEntityRepository
             ->addOrderBy('s.id', 'ASC')
             ->getQuery()
             ->getResult();
+    }
+
+    /** The first change of `$kind` after `$at`, whose from-value is what the subscription held at `$at`. */
+    public function firstChangeAfter(Subscription $subscription, SubscriptionChangeKind $kind, DateTimeImmutable $at): ?SubscriptionChange
+    {
+        /** @var ?SubscriptionChange */
+        return $this->getEntityManager()->createQueryBuilder()
+            ->select('c')
+            ->from(SubscriptionChange::class, 'c')
+            ->andWhere('c.subscription = :subscription')
+            ->andWhere('c.kind = :kind')
+            ->andWhere('c.occurredAt > :at')
+            ->setParameter('subscription', $subscription->getId(), 'uuid')
+            ->setParameter('kind', $kind->value)
+            ->setParameter('at', $at)
+            ->orderBy('c.occurredAt', 'ASC')
+            ->addOrderBy('c.id', 'ASC')
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
     }
 }

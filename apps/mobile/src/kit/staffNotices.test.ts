@@ -9,7 +9,7 @@ import { init, t } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import en from '../i18n/locales/en.json';
-import { flipReminder } from './staffNotices.ts';
+import { flipReminder, shortfallWay } from './staffNotices.ts';
 
 beforeAll(() =>
   init({
@@ -112,5 +112,17 @@ describe('turning the reminder switch (sc-97614)', () => {
     });
 
     expect(result.kind).toBe('over');
+  });
+});
+
+describe('shortfallWay', () => {
+  it('tells billing.manage that credits cannot be added in the app', () => {
+    expect(shortfallWay(true, 'org_1')).toBe('notInApp');
+    expect(shortfallWay(true, null)).toBe('notInApp');
+  });
+
+  it('offers anyone else Ask an owner, once their organisation is known', () => {
+    expect(shortfallWay(false, 'org_1')).toBe('askOwner');
+    expect(shortfallWay(false, null)).toBeNull();
   });
 });

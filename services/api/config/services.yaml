@@ -213,6 +213,8 @@ services:
             $googleRedemptionEndpoint: '%env(OAUTH_GOOGLE_TOKEN_URI)%'
             $googleWebClientId: '%env(OAUTH_GOOGLE_WEB_CLIENT_ID)%'
             $googleWebClientSecret: '%env(OAUTH_GOOGLE_WEB_CLIENT_SECRET)%'
+            $googleAppRedemptionEndpoint: '%env(OAUTH_GOOGLE_APP_TOKEN_URI)%'
+            $googleAppClientId: '%env(OAUTH_GOOGLE_APP_CLIENT_ID)%'
             $appleRedemptionEndpoint: '%env(OAUTH_APPLE_TOKEN_URI)%'
             $appleWebClientId: '%env(OAUTH_APPLE_WEB_CLIENT_ID)%'
     App\Domain\User\Interfaces\CodeRedeemerInterface: '@App\Integrations\OpenIdConnect\HttpCodeRedeemer'
@@ -224,9 +226,13 @@ services:
         arguments:
             $webOrigin: '%env(CORS_WEB_ORIGIN)%'
             $appleAppLink: '%env(OAUTH_APPLE_APP_LINK)%'
-    App\Domain\User\Provider\AppleAppReturn:
+    App\Domain\User\Controller\GoogleReturnController:
+        arguments:
+            $googleAppLink: '%env(OAUTH_GOOGLE_APP_LINK)%'
+    App\Domain\User\Provider\ProviderAppReturn:
         arguments:
             $appleReturnUri: '%env(OAUTH_APPLE_RETURN_URI)%'
+            $googleReturnUri: '%env(OAUTH_GOOGLE_RETURN_URI)%'
     App\Domain\User\Registration\RegistrationMail:
         arguments:
             $webOrigin: '%env(CORS_WEB_ORIGIN)%'
@@ -288,6 +294,9 @@ services:
     App\Domain\User\TwoFactor\Recovery\NotMeLink:
         arguments:
             $secret: '%kernel.secret%'
+            $webOrigin: '%env(CORS_WEB_ORIGIN)%'
+    App\Domain\Budget\Controller\PayerSendController:
+        arguments:
             $webOrigin: '%env(CORS_WEB_ORIGIN)%'
     App\Http\LinkTokens:
         arguments:

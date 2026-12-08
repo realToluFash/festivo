@@ -91,7 +91,7 @@ final readonly class DueNow
 
         return [
             'sentOn' => new DateTimeImmutable(Type\string()->coerce($sentAt), new DateTimeZone('UTC'))->setTimezone(new DateTimeZone($first->getTimeZone()))->format('Y-m-d'),
-            'readOnly' => Iter\any($events, fn (Event $event): bool => !$this->planFeatures->unlocks($event->getOrganisation()->getId(), PlanFeature::Vendors)),
+            'readOnly' => Iter\any($events, fn (Event $event): bool => !$this->planFeatures->unlocksOn($event, PlanFeature::Vendors)),
             'events' => Vec\map(
                 Vec\unique(Vec\map($named, static fn (array $row): string => $row['event_id'])),
                 static fn (string $id): array => ['id' => $id, 'name' => $events[$id]->getName(), 'currency' => $events[$id]->getCurrency(), 'today' => $today[$id]],

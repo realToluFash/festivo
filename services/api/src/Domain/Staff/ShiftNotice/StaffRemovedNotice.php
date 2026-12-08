@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Staff\ShiftNotice;
 
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
+use App\Domain\Messaging\Interfaces\PaidTextInterface;
 use App\Domain\Messaging\Model\EventTimes;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
@@ -23,8 +24,8 @@ use Psl\Vec;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-/** Removed from the event (sc-4333): one last push to somebody taken off the roster after their briefing went, with no link and nothing after it. It still goes once the event is Finished. */
-final readonly class StaffRemovedNotice implements NotificationTypeInterface
+/** Removed from the event (sc-4333): one last push, or text to one push cannot reach (sc-96965), to somebody taken off the roster after their briefing went, with no link and nothing after it. It still goes once the event is Finished. */
+final readonly class StaffRemovedNotice implements NotificationTypeInterface, PaidTextInterface
 {
     public const string NAME = 'staff.removed_from_event';
 
@@ -33,6 +34,7 @@ final readonly class StaffRemovedNotice implements NotificationTypeInterface
         private ShiftNoticeWording $shiftNoticeWording,
         private TranslatorInterface $translator,
         private ShiftUrgency $shiftUrgency,
+        private ShiftTexts $shiftTexts,
     ) {
     }
 
@@ -58,7 +60,7 @@ final readonly class StaffRemovedNotice implements NotificationTypeInterface
 
     public function channels(): array
     {
-        return [NotificationChannel::Push];
+        return [NotificationChannel::Push, NotificationChannel::Sms];
     }
 
     public function eventRule(): NotificationEventRule
@@ -117,6 +119,10 @@ final readonly class StaffRemovedNotice implements NotificationTypeInterface
         $day = $event->getStartsAt()->setTimezone(new DateTimeZone($event->getTimeZone()))->format('Y-m-d');
         $startsAt = Type\shape(['startsAt' => Type\vec(Type\string())], true)->coerce($payloads[0])['startsAt'];
 
+        if (NotificationChannel::Sms === $channel) {
+            return $this->shiftTexts->rendered($event, $recipient, self::NAME, 'removed', ['date' => $this->shiftNoticeWording->day($day, $recipient->locale)], [], null);
+        }
+
         return new RenderedNotification(
             $this->translator->trans('staff.shift_notice.removed', [
                 'event' => $event->getName(),
@@ -125,6 +131,19 @@ final readonly class StaffRemovedNotice implements NotificationTypeInterface
             '',
             notYetUrgent: !$this->shiftUrgency->isUrgent(Vec\map($startsAt, static fn (string $start): DateTimeImmutable => new DateTimeImmutable($start))),
         );
+    }
+
+    public function releaseAt(array $payload, string $number, DateTimeImmutable $now): ?DateTimeImmutable
+    {
+        $event = $this->event($payload);
+        $startsAt = Type\shape(['startsAt' => Type\vec(Type\string())], true)->coerce($payload)['startsAt'];
+
+        return null === $event ? null : $this->shiftTexts->releaseAt($event, Vec\map($startsAt, static fn (string $start): DateTimeImmutable => new DateTimeImmutable($start)), $number, $now);
+    }
+
+    public function waitsForCredits(): bool
+    {
+        return false;
     }
 
     /** @param array<string, mixed> $payload */

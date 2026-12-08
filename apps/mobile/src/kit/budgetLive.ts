@@ -1,4 +1,10 @@
-import { type AgainstPlan, type BudgetLine } from '@soirely/api-client';
+import {
+  type AgainstPlan,
+  type BudgetCeiling,
+  type BudgetLine,
+  type CeilingHeld,
+  type VendorCategory,
+} from '@soirely/api-client';
 
 import type { BudgetFigures } from './budgetStore.ts';
 
@@ -9,6 +15,8 @@ export interface Moved {
   plan: boolean;
   due: boolean;
   range: boolean;
+  ceiling: boolean;
+  categories: ReadonlySet<VendorCategory>;
 }
 
 const sameLine = (a: BudgetLine, b: BudgetLine) =>
@@ -23,6 +31,20 @@ const sameLine = (a: BudgetLine, b: BudgetLine) =>
 
 const planKey = (plan: AgainstPlan) =>
   plan.entitled ? [plan.planned, plan.committed, plan.paid, plan.outstanding].join() : '';
+
+const heldKey = (held: CeilingHeld | null | undefined) =>
+  held == null ? '' : `${held.amount}:${held.state}`;
+
+function ceilingsMoved(was: BudgetCeiling, now: BudgetCeiling): Set<VendorCategory> {
+  const before = new Map(was.categories.map((one) => [one.category, heldKey(one)]));
+  const after = new Map(now.categories.map((one) => [one.category, heldKey(one)]));
+
+  return new Set(
+    [...new Set([...before.keys(), ...after.keys()])].filter(
+      (category) => before.get(category) !== after.get(category),
+    ),
+  );
+}
 
 export function movedOf(was: BudgetFigures, now: BudgetFigures): Moved {
   const before = new Map(was.budget.lines.map((line) => [line.id, line]));
@@ -50,5 +72,7 @@ export function movedOf(was: BudgetFigures, now: BudgetFigures): Moved {
     range:
       was.budget.confirmed !== now.budget.confirmed ||
       was.budget.potential !== now.budget.potential,
+    ceiling: heldKey(was.budget.ceiling.whole) !== heldKey(now.budget.ceiling.whole),
+    categories: ceilingsMoved(was.budget.ceiling, now.budget.ceiling),
   };
 }

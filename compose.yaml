@@ -140,6 +140,11 @@ services:
       OAUTH_GOOGLE_TOKEN_URI: ${OAUTH_GOOGLE_TOKEN_URI:-http://oidc:8080/google/token}
       OAUTH_GOOGLE_WEB_CLIENT_ID: ${OAUTH_GOOGLE_WEB_CLIENT_ID:-soirely-web}
       OAUTH_GOOGLE_WEB_CLIENT_SECRET: ${OAUTH_GOOGLE_WEB_CLIENT_SECRET:-development-secret}
+      # Android's Confirm it's you at the real Google (sc-135116): the testing web client's id and its secret above,
+      # which only a stack's environment holds. Google answers this stack's own API port, reached through adb reverse.
+      OAUTH_GOOGLE_RETURN_URI: ${OAUTH_GOOGLE_RETURN_URI:-http://localhost:${API_PORT:-8080}/api/auth/oauth/google/return}
+      OAUTH_GOOGLE_APP_TOKEN_URI: ${OAUTH_GOOGLE_APP_TOKEN_URI:-https://oauth2.googleapis.com/token}
+      OAUTH_GOOGLE_APP_CLIENT_ID: ${OAUTH_GOOGLE_APP_CLIENT_ID:-}
       OAUTH_APPLE_ISSUERS: ${OAUTH_APPLE_ISSUERS:-http://localhost:8089/apple,http://oidc:8080/apple,https://appleid.apple.com}
       OAUTH_APPLE_JWKS_URIS: ${OAUTH_APPLE_JWKS_URIS:-http://oidc:8080/apple/jwks,https://appleid.apple.com/auth/keys}
       OAUTH_APPLE_CLIENT_IDS: ${OAUTH_APPLE_CLIENT_IDS:-soirely-web,soirely-app,com.soirely.app,host.exp.Exponent}
@@ -269,6 +274,40 @@ services:
           'CMD-SHELL',
           "tr '\\0' ' ' < /proc/1/cmdline | grep -q '^php bin/console app:service:heartbeat'",
         ]
+      interval: 60s
+      timeout: 3s
+      retries: 3
+      start_period: 120s
+      start_interval: 2s
+    stop_grace_period: 10s
+    restart: unless-stopped
+
+  # Every line of services/api/config/crontab, the file production's scheduler reads, at its
+  # times (sc-135112). QA stacks turn it on with COMPOSE_PROFILES=scheduler (scripts/qa-env.mjs);
+  # a developer's stack adds the same line to its .env to run it too.
+  scheduler:
+    build: *api-build
+    environment: *api-environment
+    volumes: *api-volumes
+    profiles: [scheduler]
+    command:
+      - sh
+      - -c
+      - >-
+        trap 'exit 0' TERM INT;
+        until php bin/console doctrine:migrations:up-to-date --quiet; do sleep 15; done;
+        grep -E '^[[:space:]]*[^#[:space:]]' /app/config/crontab;
+        exec supercronic -json /app/config/crontab
+    labels:
+      soirely.after-migrations: 'true'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      # Healthy once supercronic has replaced the shell that waits for migrations.
+      test: ['CMD-SHELL', "tr '\\0' ' ' < /proc/1/cmdline | grep -q '^supercronic '"]
       interval: 60s
       timeout: 3s
       retries: 3

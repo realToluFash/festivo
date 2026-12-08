@@ -83,7 +83,7 @@ final readonly class GuestReach
         return Vec\filter_nulls(Vec\map($ids, static function (Uuid $id) use ($guests, $stopped): ?PlannedDelivery {
             $guest = $guests[$id->toRfc4122()] ?? null;
 
-            if (null === $guest) {
+            if (null === $guest || $guest->isErased()) {
                 return null;
             }
 

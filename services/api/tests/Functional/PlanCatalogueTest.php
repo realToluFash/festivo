@@ -18,6 +18,7 @@ use App\Entity\SubscriptionChange;
 use App\Enum\CatalogueLimit;
 use App\Enum\CataloguePart;
 use App\Enum\Plan;
+use App\Enum\PlanFeature;
 use App\Enum\PlanSales;
 use App\Enum\SubscriptionChangeKind;
 use App\Enum\WhatsAppCategory;
@@ -40,7 +41,7 @@ final class PlanCatalogueTest extends FunctionalTestCase
     /** @mago-expect lint:no-literal-password */
     private const string PASSWORD = 'a decent passphrase';
 
-    /** The plans version a new subscription is sold on: the one Version20261208090000 published. */
+    /** The plans version a new subscription is sold on: the one Version20261208210000 published. */
     private const string IN_FORCE = '2026-12-08 enquiries';
 
     private Catalogue $catalogue;
@@ -352,6 +353,37 @@ final class PlanCatalogueTest extends FunctionalTestCase
 
         $this->expectExceptionMessage('team_seats');
         $this->keeper->publish(CataloguePart::Plans, '2026-12-01', $terms, 'Broken', 'Ada at Soirely');
+    }
+
+    #[Test]
+    #[DataProvider('featuresThatNeedBudget')]
+    public function aPlanThatTracksOrSellsWithoutPlanningIsNeverPublished(PlanFeature $feature): void
+    {
+        $terms = $this->termsOf(CataloguePart::Plans);
+        $features = Type\vec(Type\string())->coerce(Type\dict(Type\string(), Type\mixed())->coerce(Type\dict(Type\string(), Type\mixed())->coerce($terms)['enterprise'])['features']);
+        $terms = self::with($terms, ['enterprise', 'features'], Vec\values(Vec\filter([...$features, $feature->value], static fn (string $held): bool => $held === $feature->value || PlanFeature::Budget !== PlanFeature::from($held)->requires() && PlanFeature::Budget->value !== $held)));
+
+        $this->expectExceptionMessage(Str\format('The enterprise plan has %s without budget.', $feature->value));
+        $this->keeper->publish(CataloguePart::Plans, '2026-12-01', $terms, 'Broken', 'Ada at Soirely');
+    }
+
+    /** @return iterable<string, array{PlanFeature}> */
+    public static function featuresThatNeedBudget(): iterable
+    {
+        yield 'vendors' => [PlanFeature::Vendors];
+        yield 'margin' => [PlanFeature::Margin];
+    }
+
+    #[Test]
+    public function everyPlanInForceThatTracksOrSellsAlsoPlans(): void
+    {
+        foreach (Plan::cases() as $plan) {
+            $terms = $this->catalogue->inForce()->plan($plan);
+
+            foreach ([PlanFeature::Vendors, PlanFeature::Margin] as $feature) {
+                self::assertTrue(!$terms->unlocks($feature) || $terms->unlocks(PlanFeature::Budget), Str\format('%s grants %s without budget', $plan->value, $feature->value));
+            }
+        }
     }
 
     #[Test]

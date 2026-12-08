@@ -7,6 +7,9 @@ import type {
   RequestForm,
   SeatPlateOptions,
 } from '@soirely/domain';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { createInstance } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
 
@@ -542,6 +545,14 @@ describe('cardActions (sc-4026)', () => {
   it('keeps every button the API allows for any other line', () => {
     expect(cardActions(plateRequest(null), undefined)).toEqual(['take', 'done', 'decline']);
     expect(cardActions(plateRequest(null), 'offline')).toEqual(['take', 'done', 'decline']);
+  });
+
+  it('gives Next the same buttons as the panel and Floor (Decided, 8 Dec)', () => {
+    const next = readFileSync(join('src', 'components', 'NextScreen.tsx'), 'utf8');
+
+    expect(next).toContain('const actions = cardActions(request, line);');
+    expect(next).toMatch(/\{actions\.includes\(press\) && \(\s*<PrimaryButton/u);
+    expect(next).toMatch(/\{actions\.includes\('decline'\) && \(\s*<SecondaryButton/u);
   });
 });
 

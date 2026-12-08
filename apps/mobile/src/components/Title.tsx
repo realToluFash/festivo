@@ -319,6 +319,25 @@ export function ScaledWords({
   return <WholeWords size={size} start={size * scale} breakAfterHyphens {...rest} />;
 }
 
+/** A text as it was below the accessibility sizes; from AX1 at its size × the text size, wrapping between words, stepping down alone while its widest word is wider than `room`, never under its size (sc-92315, sc-135108). */
+export function GrownWords({ size, room, children, ...rest }: WholeWordsProps & { room: number }) {
+  const { fontScale } = useWindowDimensions();
+
+  if (!atAccessibilitySizes(fontScale)) {
+    return (
+      <Text size={size} {...rest}>
+        {children}
+      </Text>
+    );
+  }
+
+  return (
+    <ScaledWords size={size} scale={fontScale} room={room} {...rest}>
+      {children}
+    </ScaledWords>
+  );
+}
+
 /** Grows with the text up to a title's cap, and no larger than `under` when given, then steps down rather than break a word, never below `size` (sc-67338). */
 export function CappedWholeWords({
   under = Infinity,

@@ -276,7 +276,7 @@ export function EventScreen({
   budget?: BudgetState | null;
   /** The Staff area's roster state (sc-77903). */
   staff?: RosterState | null;
-  /** sc-3917: the briefing above the roster, on a tablet. */
+  /** sc-3917: the briefing above the roster, on every layout (sc-138190). */
   briefing?: BriefingState | null;
   /** sc-4333: the reminder card and each person's shift notices, on every layout. */
   shift?: ShiftState | null;

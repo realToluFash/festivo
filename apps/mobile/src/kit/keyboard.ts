@@ -158,6 +158,14 @@ export function keyboardInWindow(screenY: number, origin: number): number {
   return screenY + origin;
 }
 
+/** How much of a scroll view's foot the first of `tops` to reach into it hides: a composer's top edge, the keyboard's (null while down). */
+export function hiddenAtFoot(scrollView: Rect, tops: readonly (number | null)[]): number {
+  const reached = tops.filter((top): top is number => top != null);
+  const end = reached.length === 0 ? null : Math.min(...reached);
+
+  return scrollView.height - shownAboveKeys(end, scrollView);
+}
+
 /** A view's distance from the window's bottom that keeps it `gap` above the keys while they are up, and never lower than `rest`. */
 export function bottomOverKeys(
   rest: number,

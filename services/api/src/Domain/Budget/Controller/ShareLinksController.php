@@ -12,6 +12,7 @@ use App\Entity\Event;
 use App\Entity\User;
 use App\Enum\ErrorCode;
 use App\Enum\Permission;
+use App\Enum\PlanFeature;
 use App\Http\Access\InThisEvent;
 use App\Http\Access\Policy\InEvent;
 use App\Http\Exception\ApiException;
@@ -35,7 +36,7 @@ final readonly class ShareLinksController
     }
 
     #[Route('/api/events/{eventId}/budget/share-links', name: 'budget_share_links', methods: ['GET'])]
-    #[InEvent(Permission::BudgetManage)]
+    #[InEvent(Permission::BudgetManage, feature: PlanFeature::Budget)]
     public function links(string $eventId): JsonResponse
     {
         return new JsonResponse($this->shareLinksSerialiser->sharing($this->event($eventId)));
@@ -43,7 +44,7 @@ final readonly class ShareLinksController
 
     /** Refused `validation_failed` on `scope`, `category`, `payerId`, `endsOn` or `passphrase`. The token is in this answer and nowhere else, ever. */
     #[Route('/api/events/{eventId}/budget/share-links', name: 'budget_share_links_create', methods: ['POST'])]
-    #[InEvent(Permission::BudgetManage)]
+    #[InEvent(Permission::BudgetManage, feature: PlanFeature::Budget)]
     public function create(Request $request, string $eventId): JsonResponse
     {
         $issued = $this->shareLinkEditor->create($this->event($eventId), Input::body($request, ShareLinkRules::sent()), $this->user());

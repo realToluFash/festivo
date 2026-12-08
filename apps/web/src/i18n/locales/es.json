@@ -5143,7 +5143,28 @@
     "told": "Aviso enviado: {{date}}, {{time}}, por push.",
     "calledOff": "Evento cancelado",
     "ended": "Evento finalizado",
-    "removal": "{{name}} recibirá un último mensaje para avisarle en los próximos 15 minutos, y después nada más."
+    "removal": "{{name}} recibirá un último mensaje para avisarle en los próximos 15 minutos, y después nada más.",
+    "unreachable": "Can’t be reached",
+    "unreachableLine": "Can’t be reached: no push notifications and no mobile number.",
+    "quiet": "Held for quiet hours. Goes {{date}} at {{time}}.",
+    "toldByText": "Told on {{date}} at {{time}}, by text.",
+    "failed": "Not delivered: {{reason}}.",
+    "reason": {
+      "no_credits": "no credits left",
+      "number_not_in_use": "number not in use ({{code}})",
+      "number_cannot_receive_texts": "number cannot receive texts ({{code}})",
+      "phone_off": "phone off or out of signal ({{code}})",
+      "blocked_by_network": "blocked by their network ({{code}})",
+      "no_reason_given": "no reason given"
+    },
+    "cost_one": "1 by text or WhatsApp, using {{credits, number}} of your credits.",
+    "cost_other": "{{count, number}} by text or WhatsApp, using {{credits, number}} of your credits.",
+    "cost_many": "{{count, number}} by text or WhatsApp, using {{credits, number}} of your credits.",
+    "short_one": "1 person will not get the reminder by text or WhatsApp: not enough credits. If they have the app, they still get it by push.",
+    "short_other": "{{count, number}} people will not get the reminder by text or WhatsApp: not enough credits. If they have the app, they still get it by push.",
+    "short_many": "{{count, number}} people will not get the reminder by text or WhatsApp: not enough credits. If they have the app, they still get it by push.",
+    "addCredits": "Add credits",
+    "footnote": "Once a person’s briefing has gone, changes to their shifts are sent to them automatically."
   },
   "schedule": {
     "crumb": "Ruta de navegación",
@@ -5927,7 +5948,8 @@
     "domainFailed": "{{domain}} sin verificar",
     "domainMissing": "{{domain}}: falta el registro",
     "domainKept": "{{domain}} se conserva tal cual",
-    "auditLine": "Quién hizo qué, durante 365 días"
+    "auditLine": "Quién hizo qué, durante 365 días",
+    "guestRequestLine": "Exportar o borrar todo lo que se guarda de un invitado"
   },
   "emailDomains": {
     "title": "Dominios de correo",
@@ -6082,6 +6104,52 @@
     "lockedLine": "Vea quién hizo qué en {{organisation}}, durante 365 días, y expórtelo.",
     "loading": "Cargando el registro de auditoría…",
     "failed": "No se ha podido cargar el registro de auditoría."
+  },
+  "theirData": {
+    "heading": "Datos del invitado",
+    "covers": "La solicitud abarca todos los registros de esta persona en {{organisation}}: {{records}}, en {{events}}.",
+    "records_one": "{{count, number}} registro",
+    "records_other": "{{count, number}} registros",
+    "records_many": "{{count, number}} de registros",
+    "events_one": "{{count, number}} evento",
+    "events_other": "{{count, number}} eventos",
+    "events_many": "{{count, number}} de eventos",
+    "sameEmail": "Mismo correo electrónico",
+    "sameMobile": "Mismo número de móvil",
+    "deletedEvent": "Evento eliminado",
+    "companionOf": "Acompañante de {{name}}",
+    "notTheirs": "¿Hay un registro que no es de esta persona? Corrija con Editar su correo electrónico o su número de móvil y saldrá de esta lista.",
+    "export": "Exportar sus datos",
+    "erase": "Borrar de todos los eventos…",
+    "eraseVerb": "Borrar de todos los eventos",
+    "keep": "Conservar los datos",
+    "preparing": "Preparando la exportación…",
+    "ready": "La exportación está lista. Se descarga una sola vez, hasta el {{when}}, y solo usted puede hacerlo.",
+    "download": "Descargar",
+    "failed": "La exportación no se ha completado.",
+    "tryAgain": "Reintentar",
+    "linkUsed": "Esta descarga ya se ha usado o ha caducado.",
+    "changed": "Los registros que abarca han cambiado. Revíselos y vuelva a pedirlo.",
+    "eraseTitle": "¿Borrar a {{name}} de todos los eventos?",
+    "goes": "Se borra: su nombre, correo electrónico y número de móvil, los nombres de sus acompañantes, las direcciones a las que se enviaron sus mensajes, el texto del registro del asistente sobre estos eventos y todas las necesidades de esta persona y de sus acompañantes: alergias, dieta y necesidades de accesibilidad, el texto de cada «Otra» y la Nota privada.",
+    "stays": "Se conserva: su respuesta, su asiento, sus elecciones de menú y su lugar en los recuentos.",
+    "undone": "Esta acción no se puede deshacer.",
+    "erasing": "Borrando…",
+    "erasedGuest": "Invitado borrado",
+    "erased": "Datos borrados el {{when}}. Se conservan la respuesta, el asiento y el lugar en los recuentos.",
+    "loading": "Cargando los datos del invitado…",
+    "loadFailed": "No hemos podido cargar los datos del invitado."
+  },
+  "guestRequest": {
+    "title": "Solicitud de un invitado",
+    "line": "Un invitado que pregunta qué datos guarda usted sobre él, o que pide que se borren, suele escribir desde un correo electrónico o un número de móvil. Empiece por ese dato, o por su ficha en Invitados.",
+    "field": "Su correo electrónico o número de móvil",
+    "find": "Buscar sus registros",
+    "blank": "Introduzca su correo electrónico o su número de móvil.",
+    "invalid": "Introduzca un correo electrónico, o un número de móvil con su prefijo de país.",
+    "none": "Ningún invitado de {{organisation}} tiene ese correo electrónico o número de móvil.",
+    "loading": "Buscando sus registros…",
+    "failed": "No hemos podido buscar sus registros."
   },
   "exportAllData": {
     "title": "Exportar todos los datos",
@@ -6726,6 +6794,70 @@
         "countedAgainst": "descontado del margen: {{cost}}",
         "counted": "Se cuenta el importe cotizado, {{quoted}}, porque los pagos programados solo suman {{scheduled}}. Si la cifra final es menor, revise la cotización."
       }
+    },
+    "ceiling": {
+      "title": "Tope",
+      "set": "Fijar un tope",
+      "change": "Cambiar el tope",
+      "none": "Aún no hay ningún tope. Fije uno para todo el evento, para una categoría o para ambos.",
+      "row": "{{name}} · {{amount}}",
+      "whole": "Todo el evento",
+      "wholeHelp": "Opcional. Puede ser 0.",
+      "eachCategory": "Cada categoría, opcional",
+      "save": "Guardar el tope",
+      "saved": "Se ha guardado el tope.",
+      "notSaved_one": "Hay un campo que corregir, así que no se ha guardado nada.",
+      "notSaved_many": "Hay {{count, number}} campos que corregir, así que no se ha guardado nada.",
+      "notSaved_other": "Hay {{count, number}} campos que corregir, así que no se ha guardado nada.",
+      "negative": "El tope no puede ser inferior a 0. Escriba 0 o más.",
+      "wrongCurrency": "Escriba el tope en {{currency}}, la moneda de este evento.",
+      "decimals": "Tiene demasiados decimales para la moneda de este evento. Escriba el tope así: {{example}}.",
+      "number": "Escriba el tope con números, por ejemplo {{example}}.",
+      "state": {
+        "within": "Dentro",
+        "close": "Cerca",
+        "over_if_all_come": "Por encima si vienen todos",
+        "over": "Por encima"
+      },
+      "sentence": {
+        "over": "La cifra confirmada es de {{settled}}, frente a un tope de {{ceiling}}.",
+        "overIfAll": "La cifra confirmada es de {{settled}}. Si vienen todos, sería de {{ifAll}}, frente a un tope de {{ceiling}}.",
+        "ifAll": "Si vienen todos, el total sería de {{ifAll}}, frente a un tope de {{ceiling}}.",
+        "nothingYet": "Aquí aún no se ha calculado ningún coste.",
+        "nothingAllowed": "Aquí no hay ningún coste calculado; cualquier importe superaría el tope."
+      },
+      "difference": {
+        "less": "Los topes por categoría suman {{amount}}: {{difference}} menos que el tope del evento.",
+        "more": "Los topes por categoría suman {{amount}}: {{difference}} más que el tope del evento."
+      },
+      "crossing": {
+        "event": "Esto haría que el evento superara su tope.",
+        "category": "Esto haría que la categoría {{category}} superara su tope."
+      },
+      "figure": {
+        "settled": "La cifra confirmada sería de {{amount}}, frente a un tope de {{ceiling}}.",
+        "ifAll": "Si vienen todos, el total sería de {{amount}}, frente a un tope de {{ceiling}}."
+      },
+      "rate": {
+        "event": "Con {{rate}}, el evento supera su tope.",
+        "category": "Con {{rate}}, la categoría {{category}} supera su tope.",
+        "settled": "La cifra confirmada sería de {{amount}}, frente a un tope de {{ceiling}}. Puede guardar el cambio de todos modos.",
+        "ifAll": "Si vienen todos, el total sería de {{amount}}, frente a un tope de {{ceiling}}. Puede guardar el cambio de todos modos."
+      },
+      "live": {
+        "whole": {
+          "set": "Se ha fijado en otra pestaña un tope de {{amount}} para todo el evento.",
+          "changed": "Se ha cambiado en otra pestaña el tope de todo el evento a {{amount}}.",
+          "cleared": "Se ha quitado en otra pestaña el tope de todo el evento."
+        },
+        "category": {
+          "set": "Se ha fijado en otra pestaña un tope de {{amount}} para la categoría {{category}}.",
+          "changed": "Se ha cambiado en otra pestaña el tope de la categoría {{category}} a {{amount}}.",
+          "cleared": "Se ha quitado en otra pestaña el tope de la categoría {{category}}."
+        },
+        "changed": "Se han cambiado los topes en otra pestaña.",
+        "cleared": "Se han quitado los topes en otra pestaña."
+      }
     }
   },
   "payers": {
@@ -6823,7 +6955,19 @@
     "amountWrong": "Escriba un importe mayor que 0, como {{example}}.",
     "tooMuch": "Los importes fijos suman {{sum}}, más que {{least}}, lo mínimo que puede costar. Redúzcalos para que quepan.",
     "leave": "Dejar sin pagador",
-    "stale": "Algo ha cambiado mientras esto estaba abierto, así que no se ha guardado nada. Los costes se muestran como están ahora."
+    "stale": "Algo ha cambiado mientras esto estaba abierto, así que no se ha guardado nada. Los costes se muestran como están ahora.",
+    "sendTo": "Enviar a {{name}}",
+    "sendAgain": "Volver a enviar",
+    "sendAgainTo": "Volver a enviar a {{name}}",
+    "sending": "Enviando…",
+    "notSent": "Aún sin enviar.",
+    "sentNotOpened": "Enviado, aún sin abrir.",
+    "opened_one": "Abierto una vez. Última apertura: {{day}}, {{time}}.",
+    "opened_other": "Abierto {{count, number}} veces. Última apertura: {{day}}, {{time}}.",
+    "opened_many": "Abierto {{count, number}} de veces. Última apertura: {{day}}, {{time}}.",
+    "asksPassphrase": "{{line}} Pide una frase de acceso.",
+    "notCreated": "No se ha creado el enlace, así que no se ha enviado nada. Inténtelo de nuevo.",
+    "message": "Su parte de {{event}}, siempre actualizada."
   },
   "staffRates": {
     "title": "Tarifas del personal",
@@ -9258,6 +9402,35 @@
       "method": "{{brand}} terminada en {{last4}}",
       "methodNoBrand": "Tarjeta terminada en {{last4}}",
       "methodNone": "el método de pago de la cuenta"
+    },
+    "entries": {
+      "recent": "Últimos movimientos de créditos",
+      "all": "Todos los movimientos de créditos",
+      "bought": "Créditos comprados",
+      "included": "Créditos incluidos",
+      "lapsed": "Créditos incluidos no acumulados",
+      "returned": "Créditos devueltos por mensajes fallidos",
+      "packRefunded": "Paquete de créditos reembolsado",
+      "granted": "Añadidos por el servicio de asistencia de Soirely",
+      "movedIn": "Créditos traspasados desde otra cuenta de facturación",
+      "movedOut": "Créditos traspasados a otra cuenta de facturación",
+      "whatsapp_one": "WhatsApp · {{count, number}} mensaje",
+      "whatsapp_other": "WhatsApp · {{count, number}} mensajes",
+      "whatsapp_many": "WhatsApp · {{count, number}} de mensajes",
+      "sms_one": "SMS · {{count, number}} parte",
+      "sms_other": "SMS · {{count, number}} partes",
+      "sms_many": "SMS · {{count, number}} de partes",
+      "assistant_one": "Asistente · {{count, number}} borrador",
+      "assistant_other": "Asistente · {{count, number}} borradores",
+      "assistant_many": "Asistente · {{count, number}} de borradores",
+      "loading": "Cargando los movimientos de créditos…",
+      "failed": "No se han podido cargar los movimientos de créditos.",
+      "none": "Todavía no hay movimientos de créditos.",
+      "showMore": "Mostrar más",
+      "moreShown_one": "Se muestra {{count, number}} movimiento de créditos más.",
+      "moreShown_other": "Se muestran {{count, number}} movimientos de créditos más.",
+      "moreShown_many": "Se muestran {{count, number}} de movimientos de créditos más.",
+      "moreFailed": "No se han podido cargar más movimientos de créditos. Vuelva a intentarlo en un momento."
     }
   },
   "readOnly": {
@@ -9990,9 +10163,9 @@
     "whatItCovers": "Qué cubre",
     "whatItIsMadeOf": "De qué se compone",
     "forEachGuest": "por cada invitado que diga que sí",
-    "forEachDay_one": "for the {{count, number}} day",
-    "forEachDay_many": "for each of the {{count, number}} days",
-    "forEachDay_other": "for each of the {{count, number}} days",
+    "forEachDay_one": "por un solo día",
+    "forEachDay_many": "por cada uno de los {{count, number}} días",
+    "forEachDay_other": "por cada uno de los {{count, number}} días",
     "nothingYet": "Aún nada",
     "notPriced": "Aún sin precio",
     "print": "Imprimir",

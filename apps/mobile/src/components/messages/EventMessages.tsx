@@ -7,6 +7,7 @@ import {
   type GuestMessageRow,
   type HeldMessage,
   ApiError,
+  cancelAnswered,
   type OrganisationEvent,
   type PickableGuest,
   realtimeTopic,
@@ -32,6 +33,7 @@ import {
   roleHolds,
   serverClock,
   countdownDeadline,
+  countdownEdges,
   countdownReads,
 } from '@soirely/domain';
 import { randomUUID } from 'expo-crypto';
@@ -44,6 +46,7 @@ import {
   useContext,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -109,13 +112,14 @@ import { type AutomaticLoad, entryLineOf } from '../../kit/automaticMessages.ts'
 import {
   type SaveRefusal,
   audienceOf,
-  countdownEdges,
   laterFirst,
   rowMoment,
   saveRefusalOf,
   unsent,
   writtenOf,
 } from '../../kit/scheduledMessages.ts';
+import { draggedAfter, settleTo } from '../../kit/checkSettle.ts';
+import { hiddenAtFoot } from '../../kit/keyboard.ts';
 import { meshFor } from '../../kit/today.ts';
 import { useServerNow, useServerNowAt } from '../../kit/serverNow.ts';
 import { type Stale } from '../../offline.ts';
@@ -128,11 +132,11 @@ import { bodyEdges } from '../bodyEdges.ts';
 import { EventThumb } from '../EventThumb.tsx';
 import { focusChecked } from '../Field.tsx';
 import { KeysClear } from '../KeysClear.tsx';
-import { putKeysAway, useKeysUp } from '../keyboardWatch.ts';
+import { keyboardTopNow, putKeysAway, useKeysUp, watchKeyboardTop } from '../keyboardWatch.ts';
 import { MessageGlyph } from '../MessageMarks.tsx';
 import { OfflineBand } from '../OfflineBand.tsx';
 import { readOut, ReadsAloud } from '../ReadOut.tsx';
-import { Screen } from '../Screen.tsx';
+import { Screen, useWindowOrigin } from '../Screen.tsx';
 import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
 import { Back, Pill } from '../SettingsParts.tsx';
 import {
@@ -192,6 +196,7 @@ import {
   Unsent,
   laterParts,
 } from './Unsent.tsx';
+import { showsFailedRead } from './failedRead.ts';
 import { WhenItGoes } from './WhenItGoes.tsx';
 import { InsertMenu, MessagePreview, PreviewBar } from './WriteItOnce.tsx';
 
@@ -489,15 +494,7 @@ export function EventMessages({
 
   const rows = useMemo(() => (list.kind === 'loaded' ? list.rows : []), [list]);
   const conversations = useMemo(() => conversationsOf(rows), [rows]);
-  const counting = useServerNowAt(
-    countdownEdges(
-      rows.flatMap((row) => {
-        const until = row.state === 'countdown' ? countdownDeadline(row) : null;
-
-        return until == null ? [] : [until];
-      }),
-    ),
-  );
+  useServerNowAt(countdownEdges(rows.filter((row) => row.state === 'countdown')));
   // A follow-up opens its conversation, at the first message.
   const openId =
     open == null ||
@@ -590,6 +587,16 @@ export function EventMessages({
     !followUps.some((one) => one.id === sent.id)
       ? sent
       : null;
+  const messageFailed = showsFailedRead({
+    failed: failedId === openId,
+    ids: openId == null ? [] : [openId],
+    loaded: [detail?.id, sent?.id],
+  });
+  const followsFailed = showsFailedRead({
+    failed: followFailed === openId,
+    ids: followIds === '' ? [] : followIds.split(' '),
+    loaded: [...followUps.map((one) => one.id), sent?.id],
+  });
 
   useEffect(() => {
     if (!reads) return undefined;
@@ -957,8 +964,7 @@ export function EventMessages({
     const was = missed;
     setMissed(null);
 
-    api
-      .stopGuestMessageCountdown(event.id, id)
+    cancelAnswered(api.stopGuestMessageCountdown(event.id, id))
       .then(
         () => stopped(message, id),
         (error: unknown) => {
@@ -1546,7 +1552,7 @@ export function EventMessages({
                       ? row.sendsAt == null
                         ? `${audience} · ${t('eventMessages.sending')}`
                         : t('eventMessages.sendingIn', {
-                            count: countdownReads(row, counting.getTime(), { lowest: 1 }),
+                            count: countdownReads(row, { lowest: 1 }),
                           })
                       : rowLine(t, row, first)
                   }`,
@@ -1788,33 +1794,32 @@ export function EventMessages({
       </Screen>
     );
 
-  const waiting =
-    openId != null && failedId === openId ? (
-      <Failed
-        onRetry={() => {
-          setFailedId(null);
-          again();
-        }}
-      />
-    ) : sent != null && sent.id === openId && open?.kind === 'message' ? (
-      <View style={styles.gap}>
-        <Bubble subject={sent.written.subject} message={sent.written.message} />
-        {sent.sendsAt == null ? (
-          <SendingLine words={t('eventMessages.sending')} />
-        ) : (
-          <CountingOn
-            message={sent}
-            missed={missed}
-            eventId={event.id}
-            cancelRef={cancelRef}
-            onCancel={() => stopCountdown(null, sent.id)}
-            onOver={() => overAfterMissed(null, sent.id)}
-          />
-        )}
-      </View>
-    ) : (
-      <RowShapes words={t('eventMessages.loading')} />
-    );
+  const waiting = messageFailed ? (
+    <Failed
+      onRetry={() => {
+        setFailedId(null);
+        again();
+      }}
+    />
+  ) : sent != null && sent.id === openId && open?.kind === 'message' ? (
+    <View style={styles.gap}>
+      <Bubble subject={sent.written.subject} message={sent.written.message} />
+      {sent.sendsAt == null ? (
+        <SendingLine words={t('eventMessages.sending')} />
+      ) : (
+        <CountingOn
+          message={sent}
+          missed={missed}
+          eventId={event.id}
+          cancelRef={cancelRef}
+          onCancel={() => stopCountdown(null, sent.id)}
+          onOver={() => overAfterMissed(null, sent.id)}
+        />
+      )}
+    </View>
+  ) : (
+    <RowShapes words={t('eventMessages.loading')} />
+  );
 
   const insertMenu = (
     <InsertMenu
@@ -2062,7 +2067,7 @@ export function EventMessages({
             )}
           </Fragment>
         ))}
-        {followFailed === openId && (
+        {followsFailed && (
           <Failed
             onRetry={() => {
               setFollowFailed(null);
@@ -2802,16 +2807,60 @@ function NewPage({
   // On a phone a check taller than what the keys leave opens at its top, not scrolled past its sentence; the tablet's
   // pane opens it at its foot, Send whole over the composer, as each demo does (sc-126757, qa5's #135036).
   const heldAtTop = phone && checking;
+  // Once the check has been dragged it stays where it was left, as the keys go down or the figures land (sc-137714).
+  const dragged = useRef(false);
   const settle = useCallback(() => {
     const { content, height, checkAt } = view.current;
-    if (!heldAtTop || checkAt == null || height === 0)
-      stream.current?.scrollToEnd({ animated: false });
-    else
+    const to = settleTo({
+      heldAtTop,
+      dragged: dragged.current,
+      measured: checkAt != null && height > 0,
+    });
+    if (to === 'end') stream.current?.scrollToEnd({ animated: false });
+    else if (to === 'checkTop' && checkAt != null)
       stream.current?.scrollTo({
         y: Math.min(checkAt, Math.max(content - height, 0)),
         animated: false,
       });
   }, [heldAtTop]);
+
+  useLayoutEffect(() => {
+    dragged.current = draggedAfter({ kind: 'holdChanged' });
+  }, [heldAtTop]);
+
+  // The check's last row scrolls whole above whatever reaches into the conversation from below, the keys as well as
+  // the composer (ux, #137461 on sc-126757; sc-137714).
+  const origin = useWindowOrigin();
+  const composer = useRef<ViewInstance>(null);
+  const keysTop = useRef<number | null>(null);
+  const [underFoot, setUnderFoot] = useState(0);
+  const measureFoot = useCallback(() => {
+    const scroll = stream.current;
+    const below = composer.current;
+    if (!heldAtTop || scroll == null || below == null) {
+      setUnderFoot(0);
+      return;
+    }
+    scroll.measureInWindow((_x, y, _width, height) => {
+      below.measureInWindow((_belowX, composerTop) => {
+        const hidden = hiddenAtFoot({ y, height }, [composerTop, keysTop.current]);
+        setUnderFoot(hidden < 1 ? 0 : Math.ceil(hidden));
+      });
+    });
+  }, [heldAtTop]);
+
+  useEffect(() => {
+    keysTop.current = keyboardTopNow(origin);
+    measureFoot();
+
+    return watchKeyboardTop(
+      () => origin,
+      (top) => {
+        keysTop.current = top;
+        measureFoot();
+      },
+    );
+  }, [origin, measureFoot]);
 
   const heading = t('eventMessages.newMessage');
   const bar = phone ? (
@@ -2875,11 +2924,18 @@ function NewPage({
       <ScrollView
         ref={stream}
         style={styles.fill}
-        contentContainerStyle={styles.stream}
+        contentContainerStyle={[
+          styles.stream,
+          underFoot > 0 && { paddingBottom: tokens.spaceLg + underFoot },
+        ]}
         keyboardShouldPersistTaps="handled"
+        onScrollBeginDrag={() => {
+          dragged.current = draggedAfter({ kind: 'drag', heldAtTop });
+        }}
         onLayout={(event) => {
           view.current.height = event.nativeEvent.layout.height;
           settle();
+          measureFoot();
         }}
         onContentSizeChange={(_, height) => {
           view.current.content = height;
@@ -2930,25 +2986,27 @@ function NewPage({
         }}
         onClose={() => onPicks(false)}
       />
-      <NewComposer
-        written={written}
-        refused={refused}
-        tight={phone && keysUp}
-        busy={step.kind === 'checking'}
-        tools={step.kind !== 'check'}
-        held={waits(step)}
-        autoFocus={false}
-        subjectRef={subjectRef}
-        bodyRef={bodyRef}
-        sendRef={sendRef}
-        insertRef={insertRef}
-        previewOff={previewOff}
-        onWrite={onWrite}
-        onCaret={onCaret}
-        onInsert={onInsert}
-        onPreview={onPreview}
-        onSend={onSend}
-      />
+      <View ref={composer} collapsable={false} onLayout={measureFoot}>
+        <NewComposer
+          written={written}
+          refused={refused}
+          tight={phone && keysUp}
+          busy={step.kind === 'checking'}
+          tools={step.kind !== 'check'}
+          held={waits(step)}
+          autoFocus={false}
+          subjectRef={subjectRef}
+          bodyRef={bodyRef}
+          sendRef={sendRef}
+          insertRef={insertRef}
+          previewOff={previewOff}
+          onWrite={onWrite}
+          onCaret={onCaret}
+          onInsert={onInsert}
+          onPreview={onPreview}
+          onSend={onSend}
+        />
+      </View>
     </KeysClear>,
   );
 }
