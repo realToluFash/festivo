@@ -5646,20 +5646,20 @@
       "notUpdated": "No se han podido actualizar los pagos. Pagos actualizados: {{time}}, {{age}}."
     },
     "ceiling": {
-      "title": "Ceiling",
-      "row": "Whole event · {{amount}}",
+      "title": "Tope",
+      "row": "Todo el evento · {{amount}}",
       "state": {
-        "within": "Within",
-        "close": "Close",
-        "over_if_all_come": "Over if all come",
-        "over": "Over"
+        "within": "Dentro",
+        "close": "Cerca",
+        "over_if_all_come": "Por encima si vienen todos",
+        "over": "Por encima"
       },
       "sentence": {
-        "over": "Settled, it is {{settled}} against {{ceiling}}.",
-        "overIfAll": "Settled, it is {{settled}}. If everyone comes, it would be {{ifAll}} against {{ceiling}}.",
-        "ifAll": "If everyone comes, it would be {{ifAll}} against {{ceiling}}.",
-        "nothingYet": "Nothing is costed here yet.",
-        "nothingAllowed": "Nothing is costed here; one amount puts it over."
+        "over": "La cifra confirmada es de {{settled}}, frente a un tope de {{ceiling}}.",
+        "overIfAll": "La cifra confirmada es de {{settled}}. Si vienen todos, sería de {{ifAll}}, frente a un tope de {{ceiling}}.",
+        "ifAll": "Si vienen todos, el total sería de {{ifAll}}, frente a un tope de {{ceiling}}.",
+        "nothingYet": "Aquí aún no se ha calculado ningún coste.",
+        "nothingAllowed": "Aquí no hay ningún coste calculado; cualquier importe superaría el tope."
       }
     },
     "payers": {

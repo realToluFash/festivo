@@ -882,8 +882,9 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
   "20,000.500" for KWD). Not a number: "Enter the ceiling as a number, like {{example}}."
   Below 0: "The ceiling cannot be below 0. Enter 0 or more." Another currency: "Enter the
   ceiling in {{currency}}, the currency this event uses." (sc-88's shape). Announced on Save:
-  "One field needs fixing, so nothing was sent." / "{{count}} fields need fixing, so nothing
-  was sent." (plural keys). Saved: "Ceiling saved." The rate-edit warning names the ceiling:
+  "One field needs fixing, so nothing was saved." / "{{count}} fields need fixing, so nothing
+  was saved." (plural keys; "saved" since 8 Dec 2026, sc-30720, because the same line shows
+  after the server refuses a Save that was sent). Saved: "Ceiling saved." The rate-edit warning names the ceiling:
   "{{rate}} takes the event over its ceiling." or "{{rate}} takes {{category}} over its
   ceiling.", then "Settled, it would be {{total}} against {{ceiling}}. You can still save it."
   or "If everyone comes, it would be {{total}} against {{ceiling}}. You can still save it."

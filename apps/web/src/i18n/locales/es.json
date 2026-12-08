@@ -6728,67 +6728,67 @@
       }
     },
     "ceiling": {
-      "title": "Ceiling",
-      "set": "Set a ceiling",
-      "change": "Change the ceiling",
-      "none": "No ceiling yet. Set one for the whole event, a category, or both.",
+      "title": "Tope",
+      "set": "Fijar un tope",
+      "change": "Cambiar el tope",
+      "none": "Aún no hay ningún tope. Fije uno para todo el evento, para una categoría o para ambos.",
       "row": "{{name}} · {{amount}}",
-      "whole": "Whole event",
-      "wholeHelp": "Optional. 0 is allowed.",
-      "eachCategory": "Each category, optional",
-      "save": "Save the ceiling",
-      "saved": "Ceiling saved.",
-      "notSaved_one": "One field needs fixing, so nothing was saved.",
-      "notSaved_other": "{{count, number}} fields need fixing, so nothing was saved.",
-      "notSaved_many": "{{count, number}} fields need fixing, so nothing was saved.",
-      "negative": "The ceiling cannot be below 0. Enter 0 or more.",
-      "wrongCurrency": "Enter the ceiling in {{currency}}, the currency this event uses.",
-      "decimals": "That has too many decimal places for this event’s currency. Enter the ceiling like {{example}}.",
-      "number": "Enter the ceiling as a number, like {{example}}.",
+      "whole": "Todo el evento",
+      "wholeHelp": "Opcional. Puede ser 0.",
+      "eachCategory": "Cada categoría, opcional",
+      "save": "Guardar el tope",
+      "saved": "Se ha guardado el tope.",
+      "notSaved_one": "Hay un campo que corregir, así que no se ha guardado nada.",
+      "notSaved_many": "Hay {{count, number}} campos que corregir, así que no se ha guardado nada.",
+      "notSaved_other": "Hay {{count, number}} campos que corregir, así que no se ha guardado nada.",
+      "negative": "El tope no puede ser inferior a 0. Escriba 0 o más.",
+      "wrongCurrency": "Escriba el tope en {{currency}}, la moneda de este evento.",
+      "decimals": "Tiene demasiados decimales para la moneda de este evento. Escriba el tope así: {{example}}.",
+      "number": "Escriba el tope con números, por ejemplo {{example}}.",
       "state": {
-        "within": "Within",
-        "close": "Close",
-        "over_if_all_come": "Over if all come",
-        "over": "Over"
+        "within": "Dentro",
+        "close": "Cerca",
+        "over_if_all_come": "Por encima si vienen todos",
+        "over": "Por encima"
       },
       "sentence": {
-        "over": "Settled, it is {{settled}} against {{ceiling}}.",
-        "overIfAll": "Settled, it is {{settled}}. If everyone comes, it would be {{ifAll}} against {{ceiling}}.",
-        "ifAll": "If everyone comes, it would be {{ifAll}} against {{ceiling}}.",
-        "nothingYet": "Nothing is costed here yet.",
-        "nothingAllowed": "Nothing is costed here; one amount puts it over."
+        "over": "La cifra confirmada es de {{settled}}, frente a un tope de {{ceiling}}.",
+        "overIfAll": "La cifra confirmada es de {{settled}}. Si vienen todos, sería de {{ifAll}}, frente a un tope de {{ceiling}}.",
+        "ifAll": "Si vienen todos, el total sería de {{ifAll}}, frente a un tope de {{ceiling}}.",
+        "nothingYet": "Aquí aún no se ha calculado ningún coste.",
+        "nothingAllowed": "Aquí no hay ningún coste calculado; cualquier importe superaría el tope."
       },
       "difference": {
-        "less": "The category ceilings come to {{amount}}, {{difference}} less than the event’s ceiling.",
-        "more": "The category ceilings come to {{amount}}, {{difference}} more than the event’s ceiling."
+        "less": "Los topes por categoría suman {{amount}}: {{difference}} menos que el tope del evento.",
+        "more": "Los topes por categoría suman {{amount}}: {{difference}} más que el tope del evento."
       },
       "crossing": {
-        "event": "This would take the event over its ceiling.",
-        "category": "This would take {{category}} over its ceiling."
+        "event": "Esto haría que el evento superara su tope.",
+        "category": "Esto haría que la categoría {{category}} superara su tope."
       },
       "figure": {
-        "settled": "Settled, it would be {{amount}} against {{ceiling}}.",
-        "ifAll": "If everyone comes, it would be {{amount}} against {{ceiling}}."
+        "settled": "La cifra confirmada sería de {{amount}}, frente a un tope de {{ceiling}}.",
+        "ifAll": "Si vienen todos, el total sería de {{amount}}, frente a un tope de {{ceiling}}."
       },
       "rate": {
-        "event": "{{rate}} takes the event over its ceiling.",
-        "category": "{{rate}} takes {{category}} over its ceiling.",
-        "settled": "Settled, it would be {{amount}} against {{ceiling}}. You can still save it.",
-        "ifAll": "If everyone comes, it would be {{amount}} against {{ceiling}}. You can still save it."
+        "event": "Con {{rate}}, el evento supera su tope.",
+        "category": "Con {{rate}}, la categoría {{category}} supera su tope.",
+        "settled": "La cifra confirmada sería de {{amount}}, frente a un tope de {{ceiling}}. Puede guardar el cambio de todos modos.",
+        "ifAll": "Si vienen todos, el total sería de {{amount}}, frente a un tope de {{ceiling}}. Puede guardar el cambio de todos modos."
       },
       "live": {
         "whole": {
-          "set": "The ceiling for the whole event was set in another tab at {{amount}}.",
-          "changed": "The ceiling for the whole event was changed in another tab to {{amount}}.",
-          "cleared": "The ceiling for the whole event was cleared in another tab."
+          "set": "Se ha fijado en otra pestaña un tope de {{amount}} para todo el evento.",
+          "changed": "Se ha cambiado en otra pestaña el tope de todo el evento a {{amount}}.",
+          "cleared": "Se ha quitado en otra pestaña el tope de todo el evento."
         },
         "category": {
-          "set": "The ceiling for {{category}} was set in another tab at {{amount}}.",
-          "changed": "The ceiling for {{category}} was changed in another tab to {{amount}}.",
-          "cleared": "The ceiling for {{category}} was cleared in another tab."
+          "set": "Se ha fijado en otra pestaña un tope de {{amount}} para la categoría {{category}}.",
+          "changed": "Se ha cambiado en otra pestaña el tope de la categoría {{category}} a {{amount}}.",
+          "cleared": "Se ha quitado en otra pestaña el tope de la categoría {{category}}."
         },
-        "changed": "The ceilings were changed in another tab.",
-        "cleared": "The ceilings were cleared in another tab."
+        "changed": "Se han cambiado los topes en otra pestaña.",
+        "cleared": "Se han quitado los topes en otra pestaña."
       }
     }
   },
