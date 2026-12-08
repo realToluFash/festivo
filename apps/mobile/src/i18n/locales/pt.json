@@ -645,6 +645,11 @@
     "notNowNote": "Pode configurá-la a qualquer momento em Definições › Segurança.",
     "limitedBodyLater": "Pode pedir 3 vezes por dia. Volte a tentar mais tarde."
   },
+  "supportReference": {
+    "label": "Reference",
+    "copy": "Copy reference",
+    "copied": "Copied"
+  },
   "devices": {
     "title": "Dispositivos com sessão iniciada",
     "count_one": "{{count, number}} dispositivo",

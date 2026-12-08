@@ -635,6 +635,11 @@
     "notNowNote": "You can set it up any time in Settings › Security.",
     "limitedBodyLater": "You can ask 3 times a day. Try again later."
   },
+  "supportReference": {
+    "label": "Reference",
+    "copy": "Copy reference",
+    "copied": "Copied"
+  },
   "devices": {
     "title": "Signed in on",
     "count_one": "{{count, number}} device",

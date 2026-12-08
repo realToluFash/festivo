@@ -1723,6 +1723,11 @@
     "startTitleBoth": "Vuelva a entrar sin sus llaves de acceso ni su aplicación de autenticación",
     "startIntroBoth": "Para cuando ha perdido sus llaves de acceso, su aplicación de autenticación y sus códigos de recuperación."
   },
+  "supportReference": {
+    "label": "Reference",
+    "copy": "Copy reference",
+    "copied": "Copied"
+  },
   "recoveryRequests": {
     "cardTitle": "Solicitudes para volver a entrar",
     "cardNote": "Solo lo ven los propietarios y administradores. Una solicitud desaparece en cuanto alguien responde o termina.",

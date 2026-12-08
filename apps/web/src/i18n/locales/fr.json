@@ -1723,6 +1723,11 @@
     "startTitleBoth": "Revenir sans vos clés d’accès ni votre application d’authentification",
     "startIntroBoth": "Si vous avez perdu vos clés d’accès, votre application d’authentification et vos codes de récupération."
   },
+  "supportReference": {
+    "label": "Reference",
+    "copy": "Copy reference",
+    "copied": "Copied"
+  },
   "recoveryRequests": {
     "cardTitle": "Demandes pour revenir",
     "cardNote": "Seuls les propriétaires et les administrateurs voient ceci. Une demande disparaît dès que quelqu’un répond ou qu’elle prend fin.",
