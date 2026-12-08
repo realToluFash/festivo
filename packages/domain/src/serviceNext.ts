@@ -1,0 +1,358 @@
+import {
+  type FloorRead,
+  type ServiceCourseRead,
+  type ServiceGuestRead,
+  type ServiceOrderRead,
+  type ServicePlateRead,
+  type ServiceTableRead,
+  type ServiceTrayRead,
+  hasFlags,
+  inFloorOrder,
+} from './serviceFloor.ts';
+import type { GuestRequestRead } from './serviceRequests.ts';
+import type { ItemMark } from './serviceStages.ts';
+
+export const PLATES_PER_TRIP = { least: 1, most: 8, first: 3 } as const;
+
+export interface NextPlate {
+  plate: ServicePlateRead;
+  guest: ServiceGuestRead;
+  table: string;
+  owed: boolean;
+  course: string | null;
+}
+
+export interface NextItem {
+  key: string;
+  name: string | null;
+  mark: ItemMark | null;
+  toFollow: boolean;
+}
+
+export interface NextStop {
+  id: string;
+  name: string;
+  cooks: string[];
+  rows: { plate: NextPlate; items: NextItem[] }[];
+}
+
+export interface NextTray {
+  tray: ServiceTrayRead;
+  table: ServiceTableRead;
+  plates: NextPlate[];
+  stops: NextStop[];
+  /** On the route until the check passes, then Checked, then at the table once any plate is on its way. */
+  stage: 'route' | 'checked' | 'atTable';
+}
+
+export interface NextOffer {
+  table: ServiceTableRead;
+  courseId: string;
+  plates: NextPlate[];
+}
+
+export interface NextHeld {
+  guest: ServiceGuestRead;
+  table: ServiceTableRead;
+  order: ServiceOrderRead;
+  items: (string | null)[];
+  readyIn: number | null;
+  anyReady: boolean;
+  since: string;
+}
+
+export interface NextView {
+  onSection: boolean;
+  tray: NextTray | null;
+  requests: GuestRequestRead[];
+  offer: NextOffer | null;
+  waiting: NextHeld[];
+  platesPerTrip: number;
+}
+
+interface Placed {
+  plate: ServicePlateRead;
+  guest: ServiceGuestRead;
+  table: string;
+}
+
+function platesOf(guest: ServiceGuestRead): ServicePlateRead[] {
+  return guest.order == null ? [] : [guest.order, ...guest.order.owed];
+}
+
+function placed(read: FloorRead): Map<string, Placed> {
+  const all = new Map<string, Placed>();
+
+  for (const course of read.courses)
+    for (const table of course.tables)
+      for (const guest of table.guests)
+        for (const plate of platesOf(guest)) all.set(plate.id, { plate, guest, table: table.key });
+
+  return all;
+}
+
+function seatOrder(table: ServiceTableRead): (guestId: string) => number {
+  return (guestId) => {
+    const at = table.guests.findIndex((one) => one.id === guestId);
+
+    return at < 0 ? Number.MAX_SAFE_INTEGER : at;
+  };
+}
+
+function latestFired(read: FloorRead, key: string): ServiceCourseRead | null {
+  return (
+    [...read.courses]
+      .reverse()
+      .find((course) => course.tables.some((t) => t.key === key && t.firedAt != null)) ?? null
+  );
+}
+
+function isOwed(plate: ServicePlateRead): boolean {
+  return plate.owedReason != null;
+}
+
+function nextPlate(read: FloorRead, at: Placed): NextPlate {
+  const latest = latestFired(read, at.table);
+  const owed = isOwed(at.plate);
+  const course = read.courses.find((one) => one.course.id === at.plate.courseId);
+
+  return {
+    plate: at.plate,
+    guest: at.guest,
+    table: at.table,
+    owed,
+    course:
+      owed && course != null && latest != null && course.course.id !== latest.course.id
+        ? course.course.name
+        : null,
+  };
+}
+
+export function myTables(read: FloorRead, locale: string): ServiceTableRead[] {
+  const yours = new Set(read.yours.map((one) => one.id));
+
+  return inFloorOrder(
+    (read.courses[0]?.tables ?? []).filter(
+      (table) => table.section != null && yours.has(table.section.id),
+    ),
+    locale,
+  );
+}
+
+function tableIn(read: FloorRead, key: string): ServiceTableRead | null {
+  return read.courses[0]?.tables.find((one) => one.key === key) ?? null;
+}
+
+function trays(read: FloorRead): ServiceTrayRead[] {
+  const seen = new Map<string, ServiceTrayRead>();
+
+  for (const course of read.courses) for (const tray of course.trays) seen.set(tray.id, tray);
+
+  return [...seen.values()];
+}
+
+/** The tray the person started that isn't done (sc-4005): every plate on it Served or taken off. */
+export function trayInHand(read: FloorRead): ServiceTrayRead | null {
+  return (
+    trays(read).find(
+      (tray) => tray.waiter.id === read.you && !tray.done && tray.plates.length > 0,
+    ) ?? null
+  );
+}
+
+function stageOf(plates: readonly NextPlate[]): NextTray['stage'] {
+  if (plates.some((one) => one.plate.stage === 'onItsWay' || one.plate.stage === 'served'))
+    return 'atTable';
+  if (plates.length > 0 && plates.every((one) => one.plate.stage === 'checked')) return 'checked';
+
+  return 'route';
+}
+
+function stopsOf(read: FloorRead, tray: ServiceTrayRead, plates: readonly NextPlate[]): NextStop[] {
+  const stops = tray.stops ?? [];
+  const pass = stops[0]?.id ?? null;
+  const items = new Map(
+    read.courses.flatMap((course) =>
+      course.items.map((item) => [`${course.course.id}|${item.key}`, item] as const),
+    ),
+  );
+  const nameOf = (plate: ServicePlateRead, key: string) =>
+    plate.items.find((item) => item.key === key)?.name ?? null;
+
+  return stops.map((stop) => ({
+    id: stop.id,
+    name: stop.name,
+    cooks: stop.cooks ?? [],
+    rows: plates.flatMap((one) => {
+      const marked = stop.marks
+        .filter((mark) => mark.plateId === one.plate.id)
+        .map((mark) => ({
+          key: mark.item,
+          name: nameOf(one.plate, mark.item),
+          mark: mark.mark,
+          toFollow: false,
+        }));
+      const following = (one.plate.toFollow ?? [])
+        .filter(
+          (key) => (items.get(`${one.plate.courseId}|${key}`)?.station?.id ?? pass) === stop.id,
+        )
+        .map((key) => ({ key, name: nameOf(one.plate, key), mark: null, toFollow: true }));
+      const here = [...marked, ...following];
+
+      return here.length === 0 ? [] : [{ plate: one, items: here }];
+    }),
+  }));
+}
+
+function inHand(read: FloorRead): NextTray | null {
+  const tray = trayInHand(read);
+  if (tray == null) return null;
+  const table = tableIn(read, tray.table);
+  if (table == null) return null;
+  const all = placed(read);
+  const order = seatOrder(table);
+  const plates = tray.plates
+    .flatMap((id) => {
+      const at = all.get(id);
+
+      return at == null ? [] : [nextPlate(read, at)];
+    })
+    .sort((a, b) => order(a.guest.id) - order(b.guest.id));
+
+  return { tray, table, plates, stops: stopsOf(read, tray, plates), stage: stageOf(plates) };
+}
+
+/** Each item still to settle before the check passes: one neither On nor Not on with Bring after. */
+export function unsettled(tray: NextTray): { plateId: string; item: string }[] {
+  return tray.stops.flatMap((stop) =>
+    stop.rows.flatMap(({ plate, items }) =>
+      items
+        .filter((item) => !item.toFollow && item.mark !== 'on' && item.mark !== 'bringAfter')
+        .map((item) => ({ plateId: plate.plate.id, item: item.key })),
+    ),
+  );
+}
+
+/** Bring after is drawn only where another item on the plate is On. */
+export function canBringAfter(tray: NextTray, plateId: string, item: string): boolean {
+  return tray.stops.some((stop) =>
+    stop.rows.some(
+      ({ plate, items }) =>
+        plate.plate.id === plateId &&
+        items.some((one) => one.key !== item && !one.toFollow && one.mark === 'on'),
+    ),
+  );
+}
+
+function owns(read: FloorRead, request: GuestRequestRead): boolean {
+  if (request.takenBy != null) return request.takenBy.you;
+  const table = tableIn(read, request.table);
+  if (table == null) return false;
+  if (table.section != null && read.yours.some((one) => one.id === table.section?.id)) return true;
+
+  return read.leadsFloor === true && table.people.length === 0;
+}
+
+/** The open requests the person owns (sc-4023): nobody's yet at their sections, the floor lead's where nobody is on the section, and any they took; never a moment, and service.manage adds nothing. */
+export function nextRequests(read: FloorRead): GuestRequestRead[] {
+  return (read.requests ?? [])
+    .filter((one) => one.closed == null && one.kind !== 'moment' && owns(read, one))
+    .sort((a, b) => a.openedAt.localeCompare(b.openedAt));
+}
+
+function queueAt(
+  read: FloorRead,
+  key: string,
+): { courseId: string; plates: ServicePlateRead[] } | null {
+  const queues = read.courses.flatMap((course) => {
+    const plates = course.tables.find((one) => one.key === key)?.plates ?? [];
+
+    return plates.length === 0 ? [] : [{ courseId: course.course.id, plates }];
+  });
+
+  return queues.find((one) => one.plates.some((plate) => !isOwed(plate))) ?? queues[0] ?? null;
+}
+
+function oldestOwed(plates: readonly ServicePlateRead[]): string | null {
+  return (
+    plates
+      .filter(isOwed)
+      .map((one) => one.owedAt ?? '')
+      .sort()[0] ?? null
+  );
+}
+
+/** The next tray (sc-1361): the table with the oldest owed plate, else the first in table order with a guest to serve; up to plates per trip. */
+export function nextOffer(read: FloorRead, locale: string, perTrip: number): NextOffer | null {
+  const queues = myTables(read, locale).flatMap((table) => {
+    const queue = queueAt(read, table.key);
+
+    return queue == null ? [] : [{ table, ...queue, owedSince: oldestOwed(queue.plates) }];
+  });
+  const owing = queues
+    .filter((one) => one.owedSince != null)
+    .sort((a, b) => (a.owedSince ?? '').localeCompare(b.owedSince ?? ''));
+  const chosen = owing[0] ?? queues[0];
+  if (chosen == null) return null;
+  const all = placed(read);
+
+  return {
+    table: chosen.table,
+    courseId: chosen.courseId,
+    plates: chosen.plates.slice(0, perTrip).flatMap((plate) => {
+      const at = all.get(plate.id);
+
+      return at == null ? [] : [nextPlate(read, at)];
+    }),
+  };
+}
+
+export function heldGuests(read: FloorRead, tables: readonly ServiceTableRead[]): NextHeld[] {
+  const keys = new Set(tables.map((one) => one.key));
+
+  return read.courses
+    .flatMap((course) =>
+      course.tables
+        .filter((table) => keys.has(table.key))
+        .flatMap((table) =>
+          table.guests.flatMap((guest): NextHeld[] => {
+            const order = guest.order;
+            if (order == null || !order.held || order.stage !== 'toServe') return [];
+            const holding = course.items.filter((item) => order.holding.includes(item.key));
+            const times = holding.flatMap((item) => (item.readyIn == null ? [] : [item.readyIn]));
+
+            return [
+              {
+                guest,
+                table: tableIn(read, table.key) ?? table,
+                order,
+                items: holding.map((item) => item.name),
+                readyIn: times.length === 0 ? null : Math.max(...times),
+                anyReady: order.holding.length < order.items.length,
+                since: order.steps?.at(-1)?.at ?? table.firedAt ?? '',
+              },
+            ];
+          }),
+        ),
+    )
+    .sort((a, b) => a.since.localeCompare(b.since));
+}
+
+export function nextView(read: FloorRead, locale: string): NextView {
+  const tray = inHand(read);
+  const perTrip = read.platesPerTrip ?? PLATES_PER_TRIP.first;
+
+  return {
+    onSection: read.yours.length > 0,
+    tray,
+    requests: nextRequests(read),
+    offer: tray == null ? nextOffer(read, locale, perTrip) : null,
+    waiting: heldGuests(read, myTables(read, locale)),
+    platesPerTrip: perTrip,
+  };
+}
+
+/** All served ticks every plate on its way but a flagged guest's, who is ticked by their own name. */
+export function servedByAll(plates: readonly NextPlate[]): NextPlate[] {
+  return plates.filter((one) => one.plate.stage === 'onItsWay' && !hasFlags(one.guest));
+}

@@ -1,0 +1,40 @@
+# The log shipper (the "axiom" profile, which deploy.sh turns on when AXIOM_ENABLED is
+# true): every line the API's containers and the backup write, at every level, to
+# AXIOM_URL with AXIOM_TOKEN. Docker's own log keeps every line whatever this does.
+data_dir: /var/lib/vector
+
+sources:
+  containers:
+    type: docker_logs
+    include_labels:
+      - com.docker.compose.project=soirely
+
+transforms:
+  shipped:
+    type: remap
+    inputs: [containers]
+    drop_on_abort: true
+    source: |
+      container = string(.label."com.docker.compose.service") ?? ""
+      if !includes(["api", "notification-worker", "service-heartbeat", "scheduler", "backup"], container) {
+        abort
+      }
+      . = {
+        "_time": .timestamp,
+        "environment": "${SHIPPER_ENVIRONMENT}",
+        "container": container,
+        "stream": .stream,
+        "message": .message,
+      }
+
+sinks:
+  axiom:
+    type: http
+    inputs: [shipped]
+    uri: '${AXIOM_URL}'
+    method: post
+    encoding:
+      codec: json
+    auth:
+      strategy: bearer
+      token: '${AXIOM_TOKEN}'
