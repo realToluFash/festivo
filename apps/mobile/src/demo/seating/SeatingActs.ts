@@ -36,6 +36,7 @@ import {
   isTable,
   itemOf,
   length as shown,
+  listed,
   leastUsed,
   nextRowLabel,
   nextSeatName,
@@ -145,9 +146,15 @@ const LOOKS = new Set<Action['type']>([
 
 /** A deep link holds its moment (Saving…, Preparing…) until the first thing the person does; Undo lasts until the next thing they do. */
 export function reduce(m: Seating, a: Action): Seating {
-  const next = act(TIMERS.has(a.type) ? m : { ...m, held: false }, a);
+  const next = stillListed(act(TIMERS.has(a.type) ? m : { ...m, held: false }, a));
   if (LOOKS.has(a.type) || a.type === 'undo' || next.undo !== m.undo || m.undo == null) return next;
   return { ...next, undo: null, bar: next.bar?.undo === true ? null : next.bar };
+}
+
+/** An open row that leaves the List (another tab, deleted, or full on With space) closes, and none opens in its place (sc-138425). */
+function stillListed(m: Seating): Seating {
+  if (m.listOpen == null || listed(m.items, m.listTab).some((it) => it.id === m.listOpen)) return m;
+  return { ...m, listOpen: null, chair: m.view === 'List' ? null : m.chair };
 }
 
 function serial(m: Seating, prefix: string): [string, Seating] {
@@ -1064,9 +1071,9 @@ function act(m: Seating, a: Action): Seating {
     case 'sheetChair':
       return { ...m, chair: m.chair === a.chair ? null : a.chair, fields: NO_FIELDS };
     case 'listTab':
-      return { ...m, listTab: a.tab };
+      return { ...m, listTab: a.tab, chair: null, fields: NO_FIELDS };
     case 'listOpen':
-      return { ...m, listOpen: m.listOpen === a.id ? null : a.id };
+      return { ...m, listOpen: m.listOpen === a.id ? null : a.id, chair: null, fields: NO_FIELDS };
     case 'tableFilter':
       return { ...m, tableFilter: a.key };
     case 'trayOpen':
