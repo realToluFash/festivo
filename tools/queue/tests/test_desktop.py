@@ -82,6 +82,14 @@ class Probe(Watched):
         self.assertEqual((self.started, self.restarted, self.said), ([], [], []))
         self.assertEqual(self.items(DAY + 20 * MINUTE), [])
 
+    def test_one_timed_out_probe_on_its_own_never_restarts(self):
+        self.engine.probe = None
+        self.probe(DAY)
+        self.engine.probe = 0
+        self.ticks(DAY + MINUTE, DAY + 30 * MINUTE)
+        self.assertEqual((self.restarted, len(self.said)), ([], 1))
+        self.assertEqual(self.items(DAY + 30 * MINUTE), [])
+
     def test_a_timeout_a_pass_and_a_timeout_restart_nothing(self):
         for at, hung in enumerate((None, 0, None)):
             self.engine.probe = hung
