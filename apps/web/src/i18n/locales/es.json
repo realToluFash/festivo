@@ -6121,7 +6121,7 @@
   },
   "guestRequest": {
     "title": "Solicitud de un invitado",
-    "line": "Un invitado que pregunta qué datos tiene sobre él, o que pide que se borren, suele escribir desde un correo electrónico o un número de móvil. Empiece por ese dato, o por su ficha en Invitados.",
+    "line": "Un invitado que pregunta qué datos guarda usted sobre él, o que pide que se borren, suele escribir desde un correo electrónico o un número de móvil. Empiece por ese dato, o por su ficha en Invitados.",
     "field": "Su correo electrónico o número de móvil",
     "find": "Buscar sus registros",
     "blank": "Introduzca su correo electrónico o su número de móvil.",
