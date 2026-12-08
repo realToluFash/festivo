@@ -196,6 +196,10 @@ onFlowComplete:
 ---
 ```
 
+A check that needs Soirely to answer with a failure asks `ASK: /db?to=down`, which stops the QA
+stack's `postgres`; `ASK: /db?to=up`, or any `/api?to=up`, starts it again, so the same
+`onFlowComplete` covers it.
+
 `up` answers once `/api/health` does, from paused as from stopped. `paused` to `stopped` kills
 the paused container: `docker stop` would thaw it to deliver SIGTERM, and the API answers the
 held request while it drains. `stopped` to `paused` passes through
