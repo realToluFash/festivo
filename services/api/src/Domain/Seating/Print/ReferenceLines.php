@@ -36,6 +36,10 @@ final class ReferenceLines
 
     private const int BLOCKERS = 4;
 
+    private const float NEAR = 24.0;
+
+    private const int BEARINGS = 64;
+
     /** @var array{list<array{float, float, float}>, list<array{float, float, float}>}|null */
     private static ?array $offsets = null;
 
@@ -100,12 +104,13 @@ final class ReferenceLines
         $blockedAlong = function (Point $corner) use ($dot, $owner, &$alongBlocked): bool {
             $x = $corner->x <=> $dot->x;
             $y = $corner->y <=> $dot->y;
-            if (Math\abs($corner->x - $dot->x) + Math\abs($corner->y - $dot->y) < self::PIECE) {
+            if ($corner->is($dot) || Math\abs($corner->x - $dot->x) + Math\abs($corner->y - $dot->y) < self::PIECE) {
                 return false;
             }
 
             return $alongBlocked[$x . ',' . $y] ??= $this->blockedNearDot([new Point($dot->x + $x * self::PIECE, $dot->y + $y * self::PIECE), $dot], $owner);
         };
+        $bearings = $this->bearingsFrom($dot, $owner);
 
         foreach ($offsets as [$dx, $dy, $reach]) {
             if (null !== $best && $reach > $bestCost) {
@@ -122,7 +127,7 @@ final class ReferenceLines
             $options = [[[self::exitOf($box, $dot), $dot], $reach]];
             $bent = Math\abs($dx) + Math\abs($dy) + self::BEND;
             foreach ([new Point($spot->x, $dot->y), new Point($dot->x, $spot->y)] as $corner) {
-                if (!$box->grown(1.0)->contains($corner) && !$corner->is($dot)) {
+                if (!$blockedAlong($corner) && !$box->grown(1.0)->contains($corner) && !$corner->is($dot)) {
                     $options[] = [[self::exitOf($box, $corner), $corner, $dot], $bent];
                 }
             }
@@ -131,7 +136,7 @@ final class ReferenceLines
                 if (null !== $best && $cost >= $bestCost) {
                     break;
                 }
-                if (self::length($path) < self::SHORTEST || (3 === Iter\count($path) && $blockedAlong($path[1]))) {
+                if (self::length($path) < self::SHORTEST || (2 === Iter\count($path) && $this->onBearing($bearings, $path[0], $dot, $owner))) {
                     continue;
                 }
                 $squeezed = $this->clearOf($path, $owner);
@@ -225,6 +230,52 @@ final class ReferenceLines
         }
 
         return false;
+    }
+
+    /** @return array<int, list<Part|Box|Segment>> what lies within NEAR of a dot, by the BEARINGS sectors round it that it spans, so a straight line into the dot is first tried against what lies on its own bearing */
+    private function bearingsFrom(Point $dot, string $owner): array
+    {
+        $around = Box::around($dot->x, $dot->y, 2 * self::NEAR, 2 * self::NEAR);
+        $width = 2 * \M_PI / self::BEARINGS;
+        $sectors = [];
+        $near = [
+            ...Vec\map(Vec\filter(Vec\values($this->parts->near($around)), static fn (Part $part): bool => $part->owner !== $owner), static fn (Part $part): array => [$part, $part->box->grown(self::PART_ROOM)]),
+            ...Vec\map(Vec\values($this->boxes->near($around)), static fn (Box $box): array => [$box, $box]),
+            ...Vec\map(Vec\values($this->lines->near($around)), static fn (Segment $line): array => [$line, self::boxOf($line, self::LINE_ROOM)]),
+        ];
+
+        foreach ($near as [$one, $extent]) {
+            if ($extent->contains($dot)) {
+                for ($at = 0; $at < self::BEARINGS; ++$at) {
+                    $sectors[$at][] = $one;
+                }
+                continue;
+            }
+            $centre = $extent->centre();
+            $towards = Math\atan2($centre->y - $dot->y, $centre->x - $dot->x);
+            $spread = 0.0;
+            foreach ([[$extent->x0, $extent->y0], [$extent->x1, $extent->y0], [$extent->x1, $extent->y1], [$extent->x0, $extent->y1]] as [$x, $y]) {
+                $off = Math\atan2($y - $dot->y, $x - $dot->x) - $towards;
+                $spread = Math\maxva($spread, Math\abs(Math\atan2(Math\sin($off), Math\cos($off))));
+            }
+            $first = (int) Math\floor(($towards - $spread + \M_PI) / $width);
+            $last = (int) Math\floor(($towards + $spread + \M_PI) / $width);
+            for ($at = $first; $at <= $last; ++$at) {
+                $sectors[(($at % self::BEARINGS) + self::BEARINGS) % self::BEARINGS][] = $one;
+            }
+        }
+
+        return $sectors;
+    }
+
+    /** @param array<int, list<Part|Box|Segment>> $bearings */
+    private function onBearing(array $bearings, Point $from, Point $dot, string $owner): bool
+    {
+        $at = ((int) Math\floor((Math\atan2($from->y - $dot->y, $from->x - $dot->x) + \M_PI) / (2 * \M_PI / self::BEARINGS))) % self::BEARINGS;
+        $segment = new Segment($from, $dot);
+        $span = self::boxOf($segment, self::PART_ROOM + self::SQUEEZE);
+
+        return Iter\any($bearings[$at] ?? [], fn (Part|Box|Segment $one): bool => $this->turnsAway($segment, $span, $owner, $one));
     }
 
     /** @return bool whether clearOf turns a line with this segment away for the part, reference or line */
