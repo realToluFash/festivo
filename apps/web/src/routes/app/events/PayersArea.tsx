@@ -9,7 +9,7 @@ import {
   type SplitTyped,
   realtimeTopic,
 } from '@soirely/api-client';
-import { listFormat, moneyLanguage, typedAmount } from '@soirely/domain';
+import { listFormat, moneyLanguage, sendingLine, typedAmount } from '@soirely/domain';
 import {
   type ReactNode,
   type RefObject,
@@ -66,6 +66,7 @@ import {
   nameProblem,
   noteProblem,
   openFirst,
+  payersWords,
   percentProblem,
   withHeld,
   percentText,
@@ -76,7 +77,6 @@ import { budgetPath, payersPath } from './quotesArea.ts';
 import { useHubTopics } from './useHubTopics.ts';
 import { MovedHere } from './MovedHere.tsx';
 import { PayerSend } from './PayerSend.tsx';
-import { sendingLine } from './payerSend.ts';
 import '../../../components/SettingsParts.css';
 import '../../../components/eventsDesk.css';
 import '../../../components/eventPage.css';
@@ -233,7 +233,9 @@ export function PayersArea({ event }: { event: OrganisationEvent }) {
         rowLine: (payer) => {
           const sending = sendingOf(payer);
 
-          return sending == null ? null : sendingLine(t, sending, event.timeZone, dateLocale());
+          return sending == null
+            ? null
+            : sendingLine(payersWords(t), sending, event.timeZone, dateLocale());
         },
         renderPane: (payer) => {
           const sending = sendingOf(payer);

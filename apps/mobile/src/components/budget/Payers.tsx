@@ -1,4 +1,5 @@
 import type { EventPayers, Payer } from '@soirely/api-client';
+import { sendingLine } from '@soirely/domain';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
@@ -13,10 +14,10 @@ import {
   paidShown,
   payersRowLine,
   payersShow,
+  payersWords,
   shareSentence,
   stillWords,
 } from '../../kit/payersView.ts';
-import { sendingLine } from '../../kit/payerSending.ts';
 import type { LayoutKind } from '../../layout/classify.ts';
 import { useAccessibilitySizes } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -130,7 +131,9 @@ function PayersList({
   const linkLine = (payer: Payer) => {
     const sending = sends.sendingOf(payer);
 
-    return sending == null ? null : sendingLine(t, sending, sends.timeZone, sends.locale);
+    return sending == null
+      ? null
+      : sendingLine(payersWords(t), sending, sends.timeZone, sends.locale);
   };
 
   return (
