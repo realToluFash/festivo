@@ -23,7 +23,7 @@ onFlowComplete:
 - waitForAnimationToEnd
 - extendedWaitUntil: { visible: { id: seating.people }, timeout: 20000 }
 - takeScreenshot: landscape
-- swipe: { duration: 20000, start: 99%, 99%, end: 99%, 98% }
+- swipe: { duration: 20000, start: '99%,99%', end: '99%,98%' }
 - assertNotVisible: { id: seating.reconnecting }
 - assertVisible: { id: seating.people }
 - takeScreenshot: landscape-held
