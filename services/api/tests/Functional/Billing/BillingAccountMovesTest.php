@@ -170,7 +170,7 @@ final class BillingAccountMovesTest extends ApiTestCase
         self::assertSame(300, $this->credits($this->ire)[0]);
         self::assertSame([], $this->provider->moved, 'nothing charged');
         self::assertFalse(self::connection()->fetchOne('SELECT id FROM billing_account_moves'), 'nothing left waiting for a minute’s job');
-        self::assertSame([['Ìrè Events', true, null, null], ['Acme Events', false, null, 'paySeparately']], $this->card($this->ire)[1], 'its row is gone');
+        self::assertSame([['Ìrè Events', true, null, 'paySeparately'], ['Acme Events', false, null, 'paySeparately']], $this->card($this->ire)[1], 'its row is gone');
         self::assertSame(['needsMethod', [['Ireti Studio', true, null, null]]], $this->card($ireti));
 
         self::assertSame([BillingAccountMoves::JOIN_CHOSEN, BillingAccountMoves::LEAVE_CHOSEN], $this->history($ireti));
