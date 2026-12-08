@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { resetSample } from './events.ts';
-import { LONG_WORD_EVENT, headRowsTaken } from './paperEvent.ts';
+import { LONG_TABLE_NAME, LONG_WORD_EVENT, headRowsTaken } from './paperEvent.ts';
 import { type Plan, samplePlan, sampleTray } from './seating.ts';
 import { whoPages, whoSitsWhere } from './whoSitsWhere.ts';
 
@@ -225,6 +225,46 @@ describe('A head with a one-word name and venue (sc-137985)', () => {
     const sheet = await screen.findByRole('article', { name: /Page 1 of 3, A4/ }, WAIT);
 
     expect(names(sheet)).toHaveLength(31);
+    expect(within(sheet).queryByText(new RegExp(LONG_WORD_EVENT.name))).toBeNull();
+  });
+});
+
+describe('A table card for an event named in one long word (sc-138040)', () => {
+  it('takes the longest table name the form accepts, one word', () => {
+    expect(LONG_TABLE_NAME).toHaveLength(30);
+    expect(LONG_TABLE_NAME).not.toMatch(/\s/);
+  });
+
+  it.each([
+    ['paperCardLongWord', 'Table 12', 'A4', 'Page 12 of 13'],
+    ['paperCardLongWordLetter', 'Table 12', 'US Letter', 'Page 12 of 13'],
+    ['paperCardLongWordName', LONG_TABLE_NAME, 'A4', 'Page 13 of 13'],
+    ['paperCardLongWordNameLetter', LONG_TABLE_NAME, 'US Letter', 'Page 13 of 13'],
+  ])(
+    '%s prints the whole file name and As of, the page count apart',
+    SLOW,
+    async (state, table, size, page) => {
+      open(state);
+      const sheet = await screen.findByRole(
+        'article',
+        { name: `Table cards, ${table}, ${size}` },
+        WAIT,
+      );
+      const file = sheet.querySelector('.sp-file')?.textContent ?? '';
+
+      expect(file).toContain(`${LONG_WORD_EVENT.name} – Table cards.pdf`);
+      expect(file).toMatch(/ · As of /);
+      expect(file).not.toContain('…');
+      expect(sheet.querySelector('.sp-card-page')?.textContent).toBe(page);
+      expect(within(sheet).getAllByText(table)).toHaveLength(2);
+    },
+  );
+
+  it('leaves the sample’s card as it was', SLOW, async () => {
+    open('paperCard');
+    const sheet = await screen.findByRole('article', { name: 'Table cards, Table 2, A4' }, WAIT);
+
+    expect(sheet.querySelector('.sp-card-name.is-long')).toBeNull();
     expect(within(sheet).queryByText(new RegExp(LONG_WORD_EVENT.name))).toBeNull();
   });
 });

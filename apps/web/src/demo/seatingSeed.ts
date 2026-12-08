@@ -161,7 +161,11 @@ export type Paper =
   | 'whoLongWord'
   | 'whoLongWordLetter'
   | 'whoLongWordEnd'
-  | 'whoLongWordEndLetter';
+  | 'whoLongWordEndLetter'
+  | 'cardLongWord'
+  | 'cardLongWordLetter'
+  | 'cardLongWordName'
+  | 'cardLongWordNameLetter';
 
 export interface Bar {
   kind: 'tint' | 'amber' | 'undo';
@@ -1713,6 +1717,14 @@ export function seedOf(state: SeatingState | null): Ui {
       return { ...ui, paper: 'whoLongWordEnd' };
     case 'paperWhoLongWordEndLetter':
       return { ...ui, paper: 'whoLongWordEndLetter' };
+    case 'paperCardLongWord':
+      return { ...ui, paper: 'cardLongWord' };
+    case 'paperCardLongWordLetter':
+      return { ...ui, paper: 'cardLongWordLetter' };
+    case 'paperCardLongWordName':
+      return { ...ui, paper: 'cardLongWordName' };
+    case 'paperCardLongWordNameLetter':
+      return { ...ui, paper: 'cardLongWordNameLetter' };
     default:
       return choosingSeed(state, ui);
   }

@@ -18,6 +18,9 @@ export const LONG_WORD_EVENT: PaperEvent = {
   city: CITY,
 };
 
+/** sc-138040: the longest a table's name may be (`SeatingTable::NAME_MAXIMUM`), 30 characters with no space. */
+export const LONG_TABLE_NAME = 'GrandparentsAuntiesAndUncles12';
+
 /** The head's event line: the event's name, its day, and the venue with its city. */
 export function headLineOf(event: PaperEvent): string {
   return say(SW.paperHead, {

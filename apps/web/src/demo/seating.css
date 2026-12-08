@@ -2762,6 +2762,19 @@
 
 .sp-foot.is-card {
   bottom: 16px;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+/* sc-138040: a file name too long for one line grows up into the face's margin; the page count stays on the paper's last line. */
+.sp-foot.is-card .sp-file {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sp-card-page {
+  flex: none;
+  white-space: nowrap;
 }
 
 /* sc-124567: the overview's part edges, and each part's name as a reversed tag. */
@@ -3026,6 +3039,15 @@
   font: 700 99px/1 var(--fontFamily);
   letter-spacing: -0.02em;
   text-align: center;
+}
+
+.sp-card-name.is-long {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0 28px;
+  font-size: 72px;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
 }
 
 .sp-fold {

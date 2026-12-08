@@ -62,6 +62,7 @@ import { A4, LETTER } from './printParts.ts';
 import { PartsDocument } from './SeatingPrintParts.tsx';
 import { WhoDocument } from './SeatingWho.tsx';
 import {
+  LONG_TABLE_NAME,
   LONG_WORD_EVENT,
   PaperEventContext,
   SAMPLE_PAPER_EVENT,
@@ -973,26 +974,37 @@ function ListsSheet({
   );
 }
 
-/** sc-4024's table card: one A4 folded once, the name at 99 pt on both halves, the top one upside down. */
-function CardSheet({ name, page }: { name: string; page: string }) {
+/** sc-4024's table card: one sheet folded once, the name on both halves, the top one upside down; a name over 14 characters at 72 pt (sc-138040). */
+function CardSheet({
+  name,
+  page,
+  size = A4,
+}: {
+  name: string;
+  page: string;
+  size?: readonly [number, number];
+}) {
+  const event = usePaperEvent();
+  const nameClass = name.length > 14 ? 'sp-card-name is-long' : 'sp-card-name';
+
   return (
-    <Sheet size={A4} label={`${SW.tableCards}, ${name}`}>
+    <Sheet size={size} label={`${SW.tableCards}, ${name}, ${size === A4 ? 'A4' : 'US Letter'}`}>
       <h1 className="sp-unseen">{SW.tableCards}</h1>
       <div className="sp-half is-top">
-        <p className="sp-card-name">{name}</p>
+        <p className={nameClass}>{name}</p>
       </div>
       <div className="sp-half">
-        <p className="sp-card-name">{name}</p>
+        <p className={nameClass}>{name}</p>
       </div>
       <div className="sp-fold" aria-hidden="true">
         <span className="sp-fold-word">{SW.fold}</span>
       </div>
       <footer className="sp-foot is-card">
         <span className="sp-file">
-          {say(SW.paperFile, { event: EVENT_NAME, document: SW.tableCards, ext: 'pdf' })} ·{' '}
+          {say(SW.paperFile, { event: event.name, document: SW.tableCards, ext: 'pdf' })} ·{' '}
           {say(SW.asOf, { when: asOf(MADE_AT, readerLocale()) })}
         </span>
-        <span>{page}</span>
+        <span className="sp-card-page">{page}</span>
       </footer>
     </Sheet>
   );
@@ -1059,6 +1071,26 @@ export function PaperPage({
       break;
     case 'cardTop':
       sheet = <CardSheet name="Top table" page={say(SW.page, { n: tables, m: tables })} />;
+      break;
+    case 'cardLongWord':
+    case 'cardLongWordLetter':
+      sheet = (
+        <CardSheet
+          name="Table 12"
+          page={say(SW.page, { n: 12, m: tables })}
+          size={paper === 'cardLongWord' ? A4 : LETTER}
+        />
+      );
+      break;
+    case 'cardLongWordName':
+    case 'cardLongWordNameLetter':
+      sheet = (
+        <CardSheet
+          name={LONG_TABLE_NAME}
+          page={say(SW.page, { n: tables, m: tables })}
+          size={paper === 'cardLongWordName' ? A4 : LETTER}
+        />
+      );
       break;
     case 'who':
     case 'whoLetter':
