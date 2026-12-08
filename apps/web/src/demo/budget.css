@@ -514,6 +514,11 @@ a.desk-row.bud-row:hover {
   font: 600 15px/1.4 var(--fontFamily);
 }
 
+.bud-ask-acts {
+  display: flex;
+  gap: var(--spaceXl);
+}
+
 .bud-ask .desk-text {
   margin-inline: 0;
 }
