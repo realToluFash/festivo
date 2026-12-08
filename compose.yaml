@@ -501,6 +501,21 @@ services:
 
   smocker:
     image: thiht/smocker:0.18.5
+    # The mocks live in memory and `smocker-init` does not run again when Docker
+    # restarts, so every start loads them here.
+    command:
+      - sh
+      - -c
+      - |
+        (
+          until wget -q --spider http://localhost:8081/version 2>/dev/null; do sleep 1; done
+          wget -q -O /dev/null --header 'Content-Type: application/x-yaml' \
+            --post-file /mocks/mocks.yml 'http://localhost:8081/mocks?reset=true' \
+            && echo 'Mocks loaded'
+        ) &
+        exec /opt/smocker
+    volumes:
+      - ./infra/smocker:/mocks:ro
     ports:
       - '${SMOCKER_MOCK_PORT:-8086}:8080'
       - '${SMOCKER_UI_PORT:-8088}:8081'
@@ -513,8 +528,8 @@ services:
       start_interval: 2s
     restart: unless-stopped
 
-  # Loads the provider mock definitions, then exits. `docker compose up smocker-init`
-  # re-loads them after editing infra/smocker/mocks.yml.
+  # Reloads the provider mock definitions, then exits. `docker compose up smocker-init`
+  # after editing infra/smocker/mocks.yml.
   smocker-init:
     image: curlimages/curl:8.11.0
     depends_on:
