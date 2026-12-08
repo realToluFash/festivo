@@ -720,10 +720,10 @@
     "billing.account.only_organisation": "Esta é agora a única organização desta conta, por isso não há outra de que se separar para pagar. Nada foi alterado.",
     "billing.account.already_staying": "Esta organização já vai continuar nesta conta. Nada foi alterado.",
     "billing.account.paid_separately": "Esta organização já paga em separado. Para voltar a pagar por ela aqui, use Adicionar uma organização. Nada foi alterado.",
-    "their_data.contact_required": "Enter their email address or mobile number.",
-    "their_data.contact_invalid": "Enter an email address, or a mobile number with its country code.",
-    "their_data.covered_records_changed": "The records this covers have changed. Check them, then ask again.",
-    "their_data.guest_erased": "This guest has been erased, so nothing of theirs can change.",
-    "their_data.export_used": "This download has been used or has expired.",
-    "guest.erased_name": "Erased guest"
+    "their_data.contact_required": "Introduza o endereço de e-mail ou o número de telemóvel.",
+    "their_data.contact_invalid": "Introduza um endereço de e-mail, ou um número de telemóvel com o indicativo do país.",
+    "their_data.covered_records_changed": "Os registos abrangidos mudaram. Verifique-os e volte a pedir.",
+    "their_data.guest_erased": "Os dados deste convidado foram apagados, por isso já nada pode ser alterado.",
+    "their_data.export_used": "Esta transferência já foi usada ou expirou.",
+    "guest.erased_name": "Convidado apagado"
 }
