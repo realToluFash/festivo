@@ -69,5 +69,6 @@ describe('The role sheet header’s reading order (sc-95215, on lead’s review 
   it('sends Done to a line of its own by the row it measured, not by a 100% basis Yoga leaves beside the words (sc-105887)', () => {
     expect(head).toContain('[styles.doneUnder, { minWidth: row }]');
     expect(people).not.toMatch(/doneUnder: \{[^}]*flexBasis/u);
+    expect(people).toContain("personUnder: { flexWrap: 'wrap', rowGap: 0, paddingBottom: 0 },");
   });
 });

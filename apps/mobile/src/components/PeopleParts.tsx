@@ -909,7 +909,8 @@ const styles = StyleSheet.create({
   doneBesideName: { marginTop: -10 },
   doneUnder: { alignItems: 'flex-end', marginTop: tokens.spaceSm },
   personBig: { gap: tokens.spaceMd },
-  personUnder: { flexWrap: 'wrap', paddingBottom: 0 },
+  // The row's gap would add itself above a wrapped Done; only doneUnder's margin sits under the line.
+  personUnder: { flexWrap: 'wrap', rowGap: 0, paddingBottom: 0 },
   done: {
     minWidth: tokens.sizeHit,
     minHeight: tokens.sizeHit,
