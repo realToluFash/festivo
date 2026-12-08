@@ -483,9 +483,9 @@ function Body({
       />
     );
   const plan = <AgainstPlan figures={figures} locale={locale} wash={washOf((one) => one.plan)} />;
-  const ceiling = <Ceiling figures={figures} locale={locale} />;
+  const ceiling = <Ceiling figures={figures} locale={locale} wash={washOf((one) => one.ceiling)} />;
   const costs = (
-    <Costs figures={figures} locale={locale} washed={news?.moved.lines} seq={news?.seq ?? null} />
+    <Costs figures={figures} locale={locale} moved={news?.moved} seq={news?.seq ?? null} />
   );
 
   if (stacked)
@@ -802,7 +802,15 @@ function AgainstPlan({
 }
 
 /** The whole event's ceiling with its state and sentence, read only: the apps set nothing (sc-90, sc-93). */
-function Ceiling({ figures, locale }: { figures: BudgetFigures; locale: string }) {
+function Ceiling({
+  figures,
+  locale,
+  wash,
+}: {
+  figures: BudgetFigures;
+  locale: string;
+  wash: number | null;
+}) {
   const { t } = useTranslation();
   const { budget } = figures;
   const whole = budget.ceiling.whole;
@@ -812,16 +820,18 @@ function Ceiling({ figures, locale }: { figures: BudgetFigures; locale: string }
 
   return (
     <Section title={t('eventBudget.ceiling.title')}>
-      <MoneyRow
-        title={t('eventBudget.ceiling.row', {
-          amount: wholeMoney(whole.amount, budget.currency, locale),
-        })}
-        line={ceilingSentence(budgetWords(t), whole, budget.currency, locale)}
-        lead={<CeilingMark state={whole.state} side={22} ink={ink} />}
-        tag={{ node: null, word }}
-        trail={<StateTag state={whole.state} word={word} />}
-        testID="budget.ceiling"
-      />
+      <Wash on={wash}>
+        <MoneyRow
+          title={t('eventBudget.ceiling.row', {
+            amount: wholeMoney(whole.amount, budget.currency, locale),
+          })}
+          line={ceilingSentence(budgetWords(t), whole, budget.currency, locale)}
+          lead={<CeilingMark state={whole.state} side={22} ink={ink} />}
+          tag={{ node: null, word }}
+          trail={<StateTag state={whole.state} word={word} />}
+          testID="budget.ceiling"
+        />
+      </Wash>
     </Section>
   );
 }
@@ -844,12 +854,12 @@ function CategoryState({
 function Costs({
   figures,
   locale,
-  washed,
+  moved,
   seq,
 }: {
   figures: BudgetFigures;
   locale: string;
-  washed: ReadonlySet<string> | undefined;
+  moved: Moved | undefined;
   seq: number | null;
 }) {
   const { t } = useTranslation();
@@ -859,17 +869,19 @@ function Costs({
     <Section title={t('eventBudget.costs')}>
       {categoriesOf(VENDOR_CATEGORIES, lines).map((category) => (
         <View key={category}>
-          <CapsHead
-            title={t(`eventBudget.category.${category}`)}
-            right={<CategoryState figures={figures} category={category} />}
-          />
+          <Wash on={moved?.categories.has(category) === true ? seq : null}>
+            <CapsHead
+              title={t(`eventBudget.category.${category}`)}
+              right={<CategoryState figures={figures} category={category} />}
+            />
+          </Wash>
           <RowList
             items={lines
               .filter((line) => line.category === category)
               .map((line) => ({
                 key: line.id,
                 row: (
-                  <Wash on={washed?.has(line.id) === true ? seq : null}>
+                  <Wash on={moved?.lines.has(line.id) === true ? seq : null}>
                     <CostRow line={line} locale={locale} />
                   </Wash>
                 ),
