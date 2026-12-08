@@ -168,7 +168,7 @@ function SheetFrame({
   const reduced = useReducedMotion();
   const [onScreen, setOnScreen] = useState(false);
   const [laidOut, setLaidOut] = useState(false);
-  const { present, scrim, frame, shift, fade } = useSheetMotion(
+  const { present, scrimOpacity, frame, shift, fade } = useSheetMotion(
     open,
     { laidOut, onScreen },
     phone,
@@ -237,7 +237,10 @@ function SheetFrame({
           <Animated.View
             style={[
               StyleSheet.absoluteFill,
-              { backgroundColor: phone ? tokens.scrimSheet : tokens.scrimDialog, opacity: scrim },
+              {
+                backgroundColor: phone ? tokens.scrimSheet : tokens.scrimDialog,
+                opacity: scrimOpacity,
+              },
             ]}
             pointerEvents="none"
           />
@@ -313,8 +316,10 @@ function useSheetMotion(
   const [fade] = useState(() => new Animated.Value(0));
   const slides = phone && !reduced;
   const travel = useRef(0);
+  const [entered, setEntered] = useState(false);
 
   if (shown && !present) setPresent(true);
+  if (entered && (!shown || !laidOut)) setEntered(false);
 
   useEffect(() => {
     travel.current = phone ? height : tokens.motionRise;
@@ -345,6 +350,7 @@ function useSheetMotion(
           scrim.setValue(1);
           fade.setValue(1);
           shift.setValue(0);
+          setEntered(true);
         });
       });
 
@@ -365,14 +371,19 @@ function useSheetMotion(
     return () => run.stop();
   }, [shown, laidOut, onScreen, present, slides, reduced, scrim, shift, fade]);
 
+  // The keys' layout animation ends by setting the props React last drew, and a native fade's are 0: an iPad card that entered as the keys rose stayed unseen (sc-103134). A phone's drag still moves it.
+  const still = entered && !phone;
+
   return {
     present,
-    scrim,
     shift,
     fade,
-    frame: { opacity: fade, transform: [{ translateY: shift }] },
+    scrimOpacity: still ? 1 : scrim,
+    frame: still ? STILL : { opacity: fade, transform: [{ translateY: shift }] },
   };
 }
+
+const STILL = { opacity: 1 };
 
 type SheetDragNow = {
   shift: Animated.Value;

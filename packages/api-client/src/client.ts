@@ -3000,13 +3000,13 @@ export class ApiClient {
     );
   }
 
-  /** Pay separately: the date the organisation pays on its own. Refused 403, or 409 `only_organisation`. */
-  async paySeparately(organisationId: string, other: string): Promise<string> {
+  /** Pay separately: the date the organisation pays on its own, or null when, on Free, it already does. Refused 403, or 409 `only_organisation`. */
+  async paySeparately(organisationId: string, other: string): Promise<string | null> {
     const body = await this.post<{ at?: unknown }>(
       this.billingPath(organisationId, `account/organisations/${encodeURIComponent(other)}/leave`),
     );
 
-    return typeof body.at === 'string' ? body.at : '';
+    return typeof body.at === 'string' ? body.at : null;
   }
 
   /** Keep it on this account. Refused 403 off the side that asked, or 409 `already_staying` or `paid_separately` with `since`. */
