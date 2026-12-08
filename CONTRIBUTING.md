@@ -154,12 +154,12 @@ turned on from the bell's card (Allow on the OS alert), and shows only what was 
 last started.
 
 There are several developers. Developer 1 works in this checkout on the development ports.
-`just dev-env setup --developer N` (2 to 4) makes developer N's: a worktree at
+`just dev-env setup --developer N` (2 to 5) makes developer N's: a worktree at
 `../soirely-devN` with its own containers and database, on ports of its own (`STACKS` in
 `scripts/dev-env.mjs`). Start `/soirely-developer devN` from that worktree. Every `just` recipe and `npm run` check works there as it does here,
 because its `.env` names its own compose project. A developer claims a story by adding its
 label, `dev1` to `devN`, so the others leave it alone; `.claude/skills/soirely-developer`
-has the details.
+has the details. Developer 5 runs on the Mac, takes only `needs xcode` stories, and is at +5300.
 
 Every other role that raises pull requests has a stack of its own the same way:
 `just dev-env setup --role <role>` makes `../soirely-<role>` for `lead`, `ops` or `l10n`, the
