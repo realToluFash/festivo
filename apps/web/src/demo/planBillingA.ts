@@ -606,13 +606,13 @@ export const A_WORDS = {
       storage: 'Stockage',
     },
     rules: {
-      full: 'Plus de nouveaux une fois plein',
+      full: 'Plus aucun ajout une fois la limite atteinte',
       credits: 'Vous prévient, puis utilise des crédits',
-      waits: 'Attend quand les crédits sont épuisés',
-      warns: 'Vous prévient ; jamais facturé',
+      waits: 'Attend si les crédits sont épuisés',
+      warns: 'Vous prévient, sans jamais facturer',
     },
-    full: 'Plein',
-    allUsed: 'Tout utilisé',
+    full: 'Limite atteinte',
+    allUsed: 'Utilisé à 100\u202f%',
     liveEventsOf: (n: number, of: number, l: string) =>
       `${num(n, l)} sur ${num(of, l)} ${plural(of, l) === 'one' ? 'événement en ligne' : 'événements en ligne'}`,
     liveEventsCount: (n: number, l: string) =>
@@ -622,8 +622,8 @@ export const A_WORDS = {
     seatsCount: (n: number, l: string) =>
       `${num(n, l)} ${plural(n, l) === 'one' ? 'place d’équipe' : 'places d’équipe'}`,
     unlimited: (count: string) => `${count} · Illimité`,
-    included: (n: string) => `Inclus · ${n} envoyés`,
-    noneIncluded: (n: string) => `Aucun inclus · ${n} envoyés avec des crédits`,
+    included: (n: string) => `Inclus · Envoyés\u00a0: ${n}`,
+    noneIncluded: (n: string) => `Non inclus · Envoyés avec des crédits\u00a0: ${n}`,
     lines: {
       guests: 'Messages aux invités',
       reminders: 'Rappels de réponse',
