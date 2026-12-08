@@ -137,7 +137,7 @@ final readonly class BillingAccountMovesController
     {
         $move = $this->billingAccountMoves->paySeparately($this->subscription($organisationId), $this->other($otherId), $this->user());
 
-        return new JsonResponse(['at' => $move->getDueAt()?->format(\DATE_ATOM)]);
+        return new JsonResponse(['at' => $move?->getDueAt()?->format(\DATE_ATOM)]);
     }
 
     #[Route('/api/orgs/{organisationId}/billing/account/organisations/{otherId}/leave', name: 'orgs_billing_account_keep', methods: ['DELETE'])]
