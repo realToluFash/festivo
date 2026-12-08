@@ -132,3 +132,17 @@ export function rangeWords(t: TFunction, budget: EventBudget, locale: string): s
 
   return low === high ? low : t('eventBudget.range', { low, high });
 }
+
+/** Figures that are not live: why the strip says so, and whether Try again or "Getting the latest…" sits under it (sc-93 #136337). */
+export interface Stale {
+  notUpdated: boolean;
+  tryAgain: boolean;
+  getting: boolean;
+}
+
+export function staleOf(seen: { live: boolean; getting: boolean; failed?: boolean }): Stale | null {
+  if (seen.live) return null;
+  const notUpdated = seen.failed === true;
+
+  return { notUpdated, tryAgain: notUpdated && !seen.getting, getting: seen.getting };
+}
