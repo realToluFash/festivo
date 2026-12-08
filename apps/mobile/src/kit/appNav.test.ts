@@ -452,7 +452,7 @@ describe('An area that is not built opens with its top and its name as a plain l
   it('sets the coming gaps on the coming areas alone, and the card 18 under the event row (#109466)', () => {
     expect(screen).toMatch(/\.\.\.\(comingArea \? COMING_UNDER_TITLE\[kind\] : null\)/u);
     expect(screen).toMatch(
-      /COMING_AREAS: readonly EventPlace\[\] = \['seating', 'schedule', 'budget', 'reports'\]/u,
+      /COMING_AREAS: readonly EventPlace\[\] = \['seating', 'schedule', 'reports'\]/u,
     );
     expect(placeholder).toMatch(/<View style=\{styles\.comingStack\}/u);
     expect(screen).toMatch(/comingStack: \{ gap: 18 \}/u);

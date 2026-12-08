@@ -27,6 +27,7 @@ import {
   heldListLine,
   numberFormat,
   overLimits,
+  type Counting,
   holdCountdown,
   roleHolds,
   serverClock,
@@ -37,10 +38,12 @@ import { randomUUID } from 'expo-crypto';
 import {
   Fragment,
   type ReactNode,
+  type Ref,
   type RefObject,
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -88,6 +91,7 @@ import {
   type Going,
   toWords,
 } from '../../kit/guestMessages.ts';
+import { afterRefusal, type Missed, overAfter, readAsStopped } from '../../kit/notCancelled.ts';
 import { fieldOfWire, fieldWire, inserted, outsideToken } from '../../kit/messageField.ts';
 import {
   type PreviewAnswer,
@@ -172,13 +176,22 @@ import {
   Bubble,
   CheckCard,
   DayRule,
+  forgetSaidLines,
+  NotCancelledLine,
   Reached,
   SendingLine,
   SentMessage,
   StatusLine,
 } from './Thread.tsx';
 import { useTextsReach } from './LetThemKnowBy.tsx';
-import { CountdownLine, EditingLine, FollowLine, Unsent, laterParts } from './Unsent.tsx';
+import {
+  CountdownLine,
+  EditingLine,
+  FollowLine,
+  type Held,
+  Unsent,
+  laterParts,
+} from './Unsent.tsx';
 import { WhenItGoes } from './WhenItGoes.tsx';
 import { InsertMenu, MessagePreview, PreviewBar } from './WriteItOnce.tsx';
 
@@ -251,6 +264,44 @@ const waits = (step: Step) => step.kind === 'check' && answering(step.going);
 
 const NO_COUNTS: Counts = { all: null, coming: null, notReplied: null };
 
+/** The countdown on a message, Sending… once it is over after a Cancel that failed, and that Cancel's line under it (sc-134174). */
+function CountingOn({
+  message,
+  missed,
+  eventId,
+  cancelRef,
+  onCancel,
+  onOver,
+}: {
+  message: Counting;
+  missed: Missed | null;
+  eventId: string;
+  cancelRef: Ref<ViewInstance>;
+  onCancel: () => void;
+  onOver: () => void;
+}) {
+  const { t } = useTranslation();
+  const mine = missed?.id === message.id ? missed : null;
+
+  return (
+    <>
+      {mine?.line === 'went' ? (
+        <SendingLine words={t('eventMessages.sending')} />
+      ) : (
+        <CountdownLine
+          key={message.id}
+          eventId={eventId}
+          message={message}
+          cancelRef={cancelRef}
+          onCancel={onCancel}
+          onOver={mine == null ? undefined : onOver}
+        />
+      )}
+      {mine != null && <NotCancelledLine id={message.id} line={mine.line} tries={mine.tries} />}
+    </>
+  );
+}
+
 /** An event's Messages in the app, as its demo draws them: one pane at a time on a phone, the list and the pane side by side on an iPad. */
 export function EventMessages({
   event,
@@ -313,6 +364,17 @@ export function EventMessages({
     sendsAt: string | null;
     follows: string | null;
   } | null>(null);
+  /** The Cancel that did not stop a message, said with it until the next send (sc-134174); `tries` says a repeat again. */
+  const [missed, setMissed] = useState<Missed | null>(null);
+  /** A message said to have gone whose read did not reach Soirely, read again when the list next loads (sc-134174). */
+  const unread = useRef<{ message: GuestMessageDetails | null; id: string } | null>(null);
+
+  useEffect(() => {
+    if (missed == null) forgetSaidLines();
+  }, [missed]);
+
+  useEffect(() => forgetSaidLines, []);
+
   /** A New message begun before a follow-up was opened, back in the box once New is. */
   const [parked, setParked] = useState<Draft | null>(null);
   const [sendNow, setSendNow] = useState<{
@@ -320,6 +382,9 @@ export function EventMessages({
     check: GuestMessageCheck | null;
     going?: Going;
   } | null>(null);
+  /** The Scheduled message whose own Send now takes focus once its row shows it again. */
+  const [nowFocus, setNowFocus] = useState<string | null>(null);
+  const nowFocused = useCallback(() => setNowFocus(null), []);
   const [later, setLater] = useState<{
     for: 'new' | 'edit';
     at: string;
@@ -588,7 +653,9 @@ export function EventMessages({
     open == null
       ? null
       : (open.kind === 'new' ||
-            (open.kind === 'message' && editing != null && detail?.id === editing.id)) &&
+            (open.kind === 'message' &&
+              editing != null &&
+              (detail?.id === editing.id || followUps.some((one) => one.id === editing.id)))) &&
           previewing != null
         ? editAgain
         : open.kind === 'message' && followingOpen && previewing != null
@@ -652,16 +719,19 @@ export function EventMessages({
   }, [stepKind]);
 
   // When the ten seconds end the API sends it, and the page reads it again to show it going.
+  const followCounting = followUps.find((one) => one.state === 'countdown');
   const countdownEnds =
     newestFollow?.state === 'countdown'
       ? countdownDeadline(newestFollow)
-      : pendingFollow != null
-        ? countdownDeadline(pendingFollow)
-        : detail?.id === openId && detail?.state === 'countdown'
-          ? countdownDeadline(detail)
-          : sent?.id === openId
-            ? countdownDeadline(sent)
-            : null;
+      : followCounting != null
+        ? countdownDeadline(followCounting)
+        : pendingFollow != null
+          ? countdownDeadline(pendingFollow)
+          : detail?.id === openId && detail?.state === 'countdown'
+            ? countdownDeadline(detail)
+            : sent?.id === openId
+              ? countdownDeadline(sent)
+              : null;
 
   useEffect(() => {
     if (countdownEnds == null) return undefined;
@@ -844,6 +914,7 @@ export function EventMessages({
     const follows = draft.follows?.id ?? null;
 
     key.current = sendKey(key.current, written, randomUUID, null, follows);
+    setMissed(null);
     change((was) =>
       was.step.kind === 'check'
         ? { ...was, step: { ...was.step, going: WAITING }, line: null, cancelled: false }
@@ -879,41 +950,87 @@ export function EventMessages({
     );
   };
 
-  /** Cancel in the ten seconds: nothing goes, and a message written here is back in the box; a Scheduled one sent now is Scheduled again. */
+  /** Cancel in the ten seconds: nothing goes, and a message written here is back in the box; a Scheduled one sent now is Scheduled again. One that does not stop it says why with the message, and Cancel stays (sc-134174). */
   const stopCountdown = (message: GuestMessageDetails | null, id: string) => {
     if (stopping.current) return;
     stopping.current = true;
-    const written = sent?.id === id ? sent.written : message == null ? null : writtenOf(message);
-    const follows = sent?.id === id ? sent.follows : (message?.follows ?? null);
+    const was = missed;
+    setMissed(null);
 
     api
       .stopGuestMessageCountdown(event.id, id)
       .then(
-        () => {
-          setSent(null);
-          if (message?.goes === 'later' || written == null) {
-            readOut(t('eventMessages.cancelledSaid'));
-            setTimeout(() => moveScreenReaderFocus(headRef.current), SETTLED_MS);
-          } else if (follows != null) {
-            park();
-            setDraft({ ...NEW_DRAFT, written, follows: { id: follows, people: followPeople } });
-            setTimeout(() => bodyRef.current?.focus(), SETTLED_MS);
-            readOut(t('eventMessages.cancelledBack'));
-          } else {
-            setDraft({ ...NEW_DRAFT, written, cancelled: !phone });
-            focusBody.current = true;
-            setOpen({ kind: 'new' });
-            if (phone) setTold(t('eventMessages.cancelledBack'));
-            else readOut(t('eventMessages.cancelledBack'), { afterMs: SAID_AFTER_FOCUS_MS });
-          }
+        () => stopped(message, id),
+        (error: unknown) => {
+          holdCountdown({ id, sendsAt: null }, null);
+          const after = afterRefusal(was, id, error);
+          if (after.stopped) stopped(message, id);
+          else setMissed(after.missed);
         },
-        () => holdCountdown({ id, sendsAt: null }, null),
       )
       .finally(() => {
         stopping.current = false;
         again();
       });
   };
+
+  const stopped = (message: GuestMessageDetails | null, id: string) => {
+    const written = sent?.id === id ? sent.written : message == null ? null : writtenOf(message);
+    const follows = sent?.id === id ? sent.follows : (message?.follows ?? null);
+
+    setSent(null);
+    setMissed(null);
+    if (message?.goes === 'later') {
+      readOut(t('eventMessages.cancelledSaid'));
+      setNowFocus(id);
+    } else if (written == null) {
+      readOut(t('eventMessages.cancelledSaid'));
+      setTimeout(() => moveScreenReaderFocus(headRef.current), SETTLED_MS);
+    } else if (follows != null) {
+      park();
+      setDraft({ ...NEW_DRAFT, written, follows: { id: follows, people: followPeople } });
+      setTimeout(() => bodyRef.current?.focus(), SETTLED_MS);
+      readOut(t('eventMessages.cancelledBack'));
+    } else {
+      setDraft({ ...NEW_DRAFT, written, cancelled: !phone });
+      focusBody.current = true;
+      setOpen({ kind: 'new' });
+      if (phone) setTold(t('eventMessages.cancelledBack'));
+      else readOut(t('eventMessages.cancelledBack'), { afterMs: SAID_AFTER_FOCUS_MS });
+    }
+  };
+
+  /** Its ten seconds are over with a Cancel that failed: it went, unless Soirely now reads it as stopped after all (sc-134174). */
+  const overAfterMissed = (message: GuestMessageDetails | null, id: string) => {
+    setMissed((was) => overAfter(was, id));
+    readWent(message, id);
+  };
+
+  /** Soirely's read of a message said to have gone; one that does not answer is read again with the list's next load. */
+  const readWent = (message: GuestMessageDetails | null, id: string) => {
+    unread.current = null;
+    api.guestMessage(event.id, id).then(
+      (found) => readAsStopped(found) && stopped(message, id),
+      (error: unknown) => {
+        if (readAsStopped(error)) stopped(message, id);
+        else unread.current = { message, id };
+      },
+    );
+  };
+
+  const readWentAgain = useEffectEvent(() => {
+    const was = unread.current;
+    if (was == null) return;
+    if (missed?.id === was.id && missed.line === 'went') readWent(was.message, was.id);
+    else unread.current = null;
+  });
+
+  useEffect(() => {
+    if (list.kind === 'loaded') readWentAgain();
+  }, [list]);
+
+  const wentLine = (id: string) =>
+    missed?.id === id ? <NotCancelledLine id={id} line="went" tries={missed.tries} /> : null;
 
   /** Send now on a Scheduled message: its check, worked out from the message as it stands, then the ten seconds. */
   const checkNow = (id: string) => {
@@ -928,6 +1045,7 @@ export function EventMessages({
   };
 
   const goNow = (id: string, without: GuestMessageChannel[] = []) => {
+    setMissed(null);
     if (sendNow?.id !== id || answering(sendNow.going)) return;
     const goingNow = (next: Going) =>
       setSendNow((was) => (was?.id === id ? { ...was, going: next } : was));
@@ -953,18 +1071,54 @@ export function EventMessages({
     );
   };
 
-  const keepScheduled = () => {
+  /** Edit on a Scheduled message: its words in the box below, the row dimmed above them. */
+  const editScheduled = (one: GuestMessageDetails) => {
+    setSendNow(null);
+    setPreviewing(null);
+    setEditing({
+      id: one.id,
+      version: one.version,
+      was: one,
+      written: writtenOf(one),
+      refused: null,
+      wrong: null,
+      busy: false,
+    });
+    setTimeout(() => bodyRef.current?.focus(), SETTLED_MS);
+  };
+
+  /** Cancelled, or found to have ended already: the page reads it again. */
+  const scheduledChanged = (said: string | null) => {
+    if (said != null) readOut(said);
+    setTimeout(() => moveScreenReaderFocus(headRef.current), SETTLED_MS);
+    again();
+  };
+
+  const keepScheduled = (id: string) => {
     const failedBefore = sendNow?.going?.notSent != null;
 
     setSendNow(null);
-    if (failedBefore) again();
+    if (!failedBefore) {
+      setNowFocus(id);
+      return;
+    }
+    again();
     setTimeout(() => moveScreenReaderFocus(headRef.current), SETTLED_MS);
   };
 
   const endsAt = event.concludedAt ?? event.endsAt;
   const message = detail?.id === openId ? detail : null;
-  const editingOpen = editing != null && message?.id === editing.id && open?.kind === 'message';
-  const shown = editingOpen && message.state !== 'scheduled' ? editing.was : message;
+  const edited =
+    editing == null || open?.kind !== 'message'
+      ? null
+      : message?.id === editing.id
+        ? message
+        : (followUps.find((one) => one.id === editing.id) ?? null);
+  const editingOpen = editing != null && edited != null;
+  /** A message as the page shows it: while open in the box, as Edit opened it once it has gone or ended. */
+  const asShown = (one: GuestMessageDetails) =>
+    editing?.id === one.id && one.state !== 'scheduled' ? editing.was : one;
+  const shown = message == null ? null : asShown(message);
 
   const openLater = (forWhat: 'new' | 'edit', at: string | null) =>
     setLater({
@@ -991,6 +1145,7 @@ export function EventMessages({
     const follows = draft.follows?.id ?? null;
 
     key.current = sendKey(key.current, written, randomUUID, at, follows);
+    setMissed(null);
     setLater((was) => (was == null ? was : { ...was, refused: null, busy: true }));
     api
       .sendGuestMessage(
@@ -1083,12 +1238,12 @@ export function EventMessages({
 
   /** Change when on a Scheduled message: the new time is saved at once, the words as they were saved. */
   const moveEdit = (at: string) => {
-    if (editing == null || message == null) return;
+    if (editing == null || edited == null) return;
     setLater((was) => (was == null ? was : { ...was, refused: null, busy: true }));
     api
       .editGuestMessage(event.id, editing.id, editing.version, {
-        subject: message.subject,
-        message: message.message,
+        subject: edited.subject,
+        message: edited.message,
         at,
       })
       .then(
@@ -1135,8 +1290,8 @@ export function EventMessages({
 
   const editedId = editingOpen ? editing.id : null;
   const editedAudience = useMemo(
-    () => (editedId == null || message == null ? null : audienceOf(message)),
-    [editedId, message],
+    () => (editedId == null || edited == null ? null : audienceOf(edited)),
+    [editedId, edited],
   );
   const [matched, setMatched] = useState<{ id: string; ids: readonly string[] } | null>(null);
 
@@ -1647,12 +1802,13 @@ export function EventMessages({
         {sent.sendsAt == null ? (
           <SendingLine words={t('eventMessages.sending')} />
         ) : (
-          <CountdownLine
-            key={sent.id}
-            eventId={event.id}
+          <CountingOn
             message={sent}
+            missed={missed}
+            eventId={event.id}
             cancelRef={cancelRef}
             onCancel={() => stopCountdown(null, sent.id)}
+            onOver={() => overAfterMissed(null, sent.id)}
           />
         )}
       </View>
@@ -1848,9 +2004,31 @@ export function EventMessages({
     const toWho = (id: string) => setOpen({ kind: 'reached', id, of: openId ?? id });
     const dayOf = (one: GuestMessageDetails) =>
       dayLineWords(messageDayAt(one), now, currentLocale(), event.timeZone) ?? '';
+    const unsentKit: UnsentKit = {
+      held: {
+        eventId: event.id,
+        timeZone: event.timeZone,
+        phone,
+        alertRef,
+        onFocused: nowFocused,
+        onReload: reloadEdit,
+        onChanged: scheduledChanged,
+      },
+      writes,
+      editing: editingOpen ? { id: editing.id, refused: editing.refused } : null,
+      nowFocus,
+      sendNow,
+      checkRef,
+      event,
+      billing: organisation != null && roleHolds(organisation, 'billing.manage'),
+      onEdit: editScheduled,
+      onSendNow: checkNow,
+      onGo: goNow,
+      onKeep: keepScheduled,
+    };
     const followStream = (
       <>
-        {followUps.map((one, index) => (
+        {followUps.map(asShown).map((one, index) => (
           <Fragment key={one.id}>
             {dayOf(one) !== dayOf(followUps[index - 1] ?? shown ?? one) && (
               <DayRule message={one} now={now} timeZone={event.timeZone} />
@@ -1863,23 +2041,24 @@ export function EventMessages({
                   message={one.message}
                   line={laterParts(one.sentAt, event.timeZone).time}
                 />
-                <CountdownLine
-                  key={one.id}
-                  eventId={event.id}
+                <CountingOn
                   message={one}
+                  missed={missed}
+                  eventId={event.id}
                   cancelRef={cancelRef}
                   onCancel={() => stopCountdown(one, one.id)}
+                  onOver={() => overAfterMissed(one, one.id)}
                 />
               </View>
             ) : unsent(one.state) ? (
-              <Bubble
-                subject={one.subject}
-                message={one.message}
-                look={one.state === 'scheduled' ? 'dashed' : 'greyed'}
-                line={headLine(t, one, currentLocale())}
-              />
+              <UnsentHere message={one} kit={unsentKit} />
             ) : (
-              <SentMessage message={one} timeZone={event.timeZone} onWho={() => toWho(one.id)} />
+              <SentMessage
+                message={one}
+                timeZone={event.timeZone}
+                notCancelled={wentLine(one.id)}
+                onWho={() => toWho(one.id)}
+              />
             )}
           </Fragment>
         ))}
@@ -1902,12 +2081,13 @@ export function EventMessages({
               {pendingFollow.sendsAt == null ? (
                 <SendingLine words={t('eventMessages.sending')} />
               ) : (
-                <CountdownLine
-                  key={pendingFollow.id}
-                  eventId={event.id}
+                <CountingOn
                   message={pendingFollow}
+                  missed={missed}
+                  eventId={event.id}
                   cancelRef={cancelRef}
                   onCancel={() => stopCountdown(null, pendingFollow.id)}
+                  onOver={() => overAfterMissed(null, pendingFollow.id)}
                 />
               )}
             </View>
@@ -1936,7 +2116,9 @@ export function EventMessages({
       </>
     );
     const newest =
-      pendingFollow != null ? ({ state: 'countdown' } as const) : (newestFollow ?? shown);
+      pendingFollow != null || followCounting != null
+        ? ({ state: 'countdown' } as const)
+        : (newestFollow ?? shown);
     const footing =
       open.kind !== 'message' || editingOpen
         ? 'none'
@@ -2004,64 +2186,7 @@ export function EventMessages({
       shown == null ? (
         waiting
       ) : open.kind === 'message' && unsent(shown.state) ? (
-        <>
-          <Unsent
-            message={shown}
-            title={title}
-            held={{
-              eventId: event.id,
-              timeZone: event.timeZone,
-              phone,
-              manage: writes && sendNow?.id !== shown.id,
-              editing: editingOpen ? { refused: editing.refused } : null,
-              alertRef,
-              onEdit: () => {
-                setSendNow(null);
-                setPreviewing(null);
-                setEditing({
-                  id: shown.id,
-                  version: shown.version,
-                  was: shown,
-                  written: writtenOf(shown),
-                  refused: null,
-                  wrong: null,
-                  busy: false,
-                });
-                setTimeout(() => bodyRef.current?.focus(), SETTLED_MS);
-              },
-              onSendNow: () => checkNow(shown.id),
-              onReload: reloadEdit,
-              onChanged: (said) => {
-                if (said != null) readOut(said);
-                setTimeout(() => moveScreenReaderFocus(headRef.current), SETTLED_MS);
-                again();
-              },
-            }}
-          />
-          {sendNow?.id === shown.id &&
-            (sendNow.check == null ? (
-              <RowShapes words={t('eventMessages.loading')} />
-            ) : (
-              <CheckCard
-                check={sendNow.check}
-                headRef={checkRef}
-                instead={t(
-                  'eventMessages.goesNowInstead',
-                  laterParts(shown.goesAt ?? shown.sentAt, event.timeZone),
-                )}
-                going={sendNow.going}
-                onGo={() => goNow(shown.id)}
-                onChange={keepScheduled}
-                changeLabel={t('eventMessages.keepScheduled')}
-                channels={shown.channels}
-                waysPast={{
-                  event,
-                  billing: organisation != null && roleHolds(organisation, 'billing.manage'),
-                  onWithout: (without) => goNow(shown.id, without),
-                }}
-              />
-            ))}
-        </>
+        <UnsentHere message={shown} kit={unsentKit} />
       ) : open.kind === 'message' && shown.state === 'countdown' && shown.sendsAt != null ? (
         <View style={styles.gap}>
           <Bubble
@@ -2069,12 +2194,13 @@ export function EventMessages({
             message={shown.message}
             line={laterParts(shown.sentAt, event.timeZone).time}
           />
-          <CountdownLine
-            key={shown.id}
-            eventId={event.id}
+          <CountingOn
             message={shown}
+            missed={missed}
+            eventId={event.id}
             cancelRef={cancelRef}
             onCancel={() => stopCountdown(shown, shown.id)}
+            onOver={() => overAfterMissed(shown, shown.id)}
           />
         </View>
       ) : open.kind === 'message' ? (
@@ -2082,6 +2208,7 @@ export function EventMessages({
           <SentMessage
             message={shown}
             timeZone={event.timeZone}
+            notCancelled={wentLine(shown.id)}
             onWho={() => setOpen({ kind: 'reached', id: shown.id, of: shown.id })}
           />
           {followStream}
@@ -2171,8 +2298,8 @@ export function EventMessages({
         <KeysClear style={[styles.fill, phone && styles.phonePad]}>
           {page}
           {editing.wrong != null && <RefusedLine words={editing.wrong} />}
-          {phone && editing.refused == null && shown != null && (
-            <EditingLine message={shown} timeZone={event.timeZone} overBox />
+          {phone && editing.refused == null && edited != null && (
+            <EditingLine message={asShown(edited)} timeZone={event.timeZone} overBox />
           )}
           <NewComposer
             written={editing.written}
@@ -2194,7 +2321,7 @@ export function EventMessages({
             onPreview={openPreview}
             onSend={saveEdit}
             editing={{
-              onChangeWhen: () => openLater('edit', message?.goesAt ?? null),
+              onChangeWhen: () => openLater('edit', edited?.goesAt ?? null),
               onSave: saveEdit,
             }}
           />
@@ -2422,6 +2549,70 @@ export function EventMessages({
         </View>
       </View>
     </Screen>
+  );
+}
+
+interface UnsentKit {
+  held: Pick<
+    Held,
+    'eventId' | 'timeZone' | 'phone' | 'alertRef' | 'onFocused' | 'onReload' | 'onChanged'
+  >;
+  writes: boolean;
+  editing: { id: string; refused: SaveRefusal | null } | null;
+  nowFocus: string | null;
+  sendNow: { id: string; check: GuestMessageCheck | null; going?: Going } | null;
+  checkRef: RefObject<TextHandle | null>;
+  event: { id: string; organisationId: string };
+  billing: boolean;
+  onEdit: (message: GuestMessageDetails) => void;
+  onSendNow: (id: string) => void;
+  onGo: (id: string, without?: GuestMessageChannel[]) => void;
+  onKeep: (id: string) => void;
+}
+
+/** A message that has not gone, first or a follow-up, with its own Edit, Send now and Cancel… and its own check (sc-3963). */
+function UnsentHere({ message, kit }: { message: GuestMessageDetails; kit: UnsentKit }) {
+  const { t } = useTranslation();
+  const { sendNow } = kit;
+
+  return (
+    <>
+      <Unsent
+        message={message}
+        title={messageTitle(t, message)}
+        held={{
+          ...kit.held,
+          manage: kit.writes && sendNow?.id !== message.id,
+          editing: kit.editing?.id === message.id ? { refused: kit.editing.refused } : null,
+          focusNow: kit.nowFocus === message.id,
+          onEdit: () => kit.onEdit(message),
+          onSendNow: () => kit.onSendNow(message.id),
+        }}
+      />
+      {sendNow?.id === message.id &&
+        (sendNow.check == null ? (
+          <RowShapes words={t('eventMessages.loading')} />
+        ) : (
+          <CheckCard
+            check={sendNow.check}
+            headRef={kit.checkRef}
+            instead={t(
+              'eventMessages.goesNowInstead',
+              laterParts(message.goesAt ?? message.sentAt, kit.held.timeZone),
+            )}
+            going={sendNow.going}
+            onGo={() => kit.onGo(message.id)}
+            onChange={() => kit.onKeep(message.id)}
+            changeLabel={t('eventMessages.keepScheduled')}
+            channels={message.channels}
+            waysPast={{
+              event: kit.event,
+              billing: kit.billing,
+              onWithout: (without) => kit.onGo(message.id, without),
+            }}
+          />
+        ))}
+    </>
   );
 }
 

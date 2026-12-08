@@ -4,6 +4,7 @@ import { demoWords } from './demoWords.ts';
 import { sampleEvent } from './events.ts';
 import { type InviteSms, THEIR_LINK, asSent } from './inviteSms.ts';
 import { MW } from './messagesWords.ts';
+import { SW } from './messagesSmsWords.ts';
 import { type Entry, ORGANISATION } from './roster.ts';
 import { textCredits } from './smsCredits.ts';
 import { NOW_AT, YOU } from './staffLink.ts';
@@ -83,8 +84,8 @@ const EN_WORDS = {
   creditsAfter: MW.creditsAfter,
   smsWaits_one: MW.smsWaits_one,
   smsWaits_other: MW.smsWaits_other,
-  quiet_one: MW.quiet_one,
-  quiet_other: MW.quiet_other,
+  quiet_one: SW.textsWait_one,
+  quiet_other: SW.textsWait_other,
   addCredits: MW.addCredits,
   cancel: MW.cancel,
 };
@@ -125,8 +126,10 @@ const FR_WORDS: StaffTextWords = {
   creditsAfter: '[Crédits après l’envoi : {{count, number}}.]',
   smsWaits_one: '[{{count, number}} SMS attendra des crédits.]',
   smsWaits_other: '[{{count, number}} SMS attendront des crédits.]',
-  quiet_one: '[Les SMS à {{count, number}} personne attendent {{time}}, heure locale.]',
-  quiet_other: '[Les SMS à {{count, number}} personnes attendent {{time}}, heure locale.]',
+  quiet_one:
+    'Le SMS destiné à {{count, number}} personne attend jusqu’à {{time}}, heure locale de cette personne.',
+  quiet_other:
+    'Les SMS destinés à {{count, number}} personnes attendent jusqu’à {{time}}, heure locale de chacune.',
   addCredits: '[Ajouter des crédits]',
   cancel: 'Annuler',
 };

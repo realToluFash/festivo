@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -204,7 +204,7 @@ describe('Plan and billing › changing plan (sc-3935)', () => {
 
       const dialog = await screen.findByRole('dialog', { name: 'Compare plans' });
       await within(dialog).findByRole('button', { name: 'Talk to us' });
-      expect(scrolled).toEqual([expect.stringContaining(name)]);
+      await waitFor(() => expect(scrolled).toEqual([expect.stringContaining(name)]));
       Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
     },
   );
