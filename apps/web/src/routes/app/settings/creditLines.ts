@@ -1,4 +1,5 @@
 import type { CreditLine } from '@soirely/api-client';
+import { numberFormat } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
 export const CARD_LINES = 10;
@@ -30,5 +31,5 @@ export function lineDate(at: string, timeZone: string, locale: string): string {
 
 /** The amount with its plus or minus as text, grouped by the reader's locale. */
 export function signedCredits(credits: number, locale: string): string {
-  return `${credits < 0 ? '−' : '+'}${new Intl.NumberFormat(locale).format(Math.abs(credits))}`;
+  return `${credits < 0 ? '−' : '+'}${numberFormat(locale).format(Math.abs(credits))}`;
 }
