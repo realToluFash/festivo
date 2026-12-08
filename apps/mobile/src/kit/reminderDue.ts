@@ -1,36 +1,88 @@
-import type { DueNow, DueNowRow, DuePayment, PaymentPaid } from '@soirely/api-client';
+import { ApiError, type DueNow, type DueNowRow, type PaymentPaid } from '@soirely/api-client';
+import { neverReached } from '@soirely/domain';
 
-/** A reminder's row as Due now shows it: marked on this sheet, still owed, or settled since the reminder (sc-102309). */
-export type ReminderRowState = 'marked' | 'owed' | 'paid' | 'cancelled' | 'removed';
+import { type DueNowState, type DueRow, settledState } from './dueNow.ts';
 
-export function reminderRowState(
-  row: DueNowRow,
-  markedHere: ReadonlySet<string>,
-): ReminderRowState {
-  if (markedHere.has(row.paymentId) && row.payment?.paid != null) return 'marked';
-  if (row.payment == null) return 'removed';
-  if (row.payment.paid != null) return 'paid';
-  if (row.payment.cancelled != null) return 'cancelled';
+export type ReminderDueSeen =
+  | { kind: 'loading' }
+  /** Nothing read yet, and the read failed: nothing is kept on the device, so there are no rows to show. */
+  | { kind: 'failed' }
+  /** No such reminder, or nothing left on it the reader holds the budget on: the same answer. */
+  | { kind: 'notFound' }
+  | {
+      kind: 'shown';
+      sheet: DueNow;
+      /** When the rows were last read. */
+      at: Date;
+      /** Read since the line last opened: only then are Paid, Paid a different amount and Undo offered. */
+      live: boolean;
+      getting: boolean;
+      /** Soirely answered the last read with an error, not a lost connection. */
+      failed: boolean;
+    };
 
-  return 'owed';
+export function seenRead(sheet: DueNow, at: Date): ReminderDueSeen {
+  return { kind: 'shown', sheet, at, live: true, getting: false, failed: false };
 }
 
-/** Nothing left to pay from this reminder: every row paid, cancelled or removed, those marked here included. */
-export function reminderSettled(sheet: DueNow, markedHere: ReadonlySet<string>): boolean {
-  return (
-    sheet.rows.length > 0 && sheet.rows.every((row) => reminderRowState(row, markedHere) !== 'owed')
-  );
+/** A read that did not: not found on a 404; otherwise the rows shown stay, Paid and Undo locked, and with none shown it did not load. */
+export function seenFailed(was: ReminderDueSeen, error: unknown): ReminderDueSeen {
+  if (error instanceof ApiError && error.problem.status === 404) return { kind: 'notFound' };
+  if (was.kind !== 'shown') return { kind: 'failed' };
+
+  return { ...was, live: false, getting: false, failed: !neverReached(error) };
 }
 
-/** Rows marked here that a fresh read shows are no longer paid lose their mark, and so their Undo. */
-export function stillMarked(sheet: DueNow, markedHere: ReadonlySet<string>): ReadonlySet<string> {
-  const kept = new Set(
-    [...markedHere].filter(
-      (id) => sheet.rows.find((row) => row.paymentId === id)?.payment?.paid != null,
-    ),
-  );
+export function seenReading(was: ReminderDueSeen): ReminderDueSeen {
+  if (was.kind !== 'shown') return { kind: 'loading' };
 
-  return kept.size === markedHere.size ? markedHere : kept;
+  return was.live ? was : { ...was, getting: true };
+}
+
+/** The line dropped or the app went to the background: what is shown is no longer live. */
+export function seenDropped(was: ReminderDueSeen): ReminderDueSeen {
+  return was.kind === 'shown' && was.live ? { ...was, live: false } : was;
+}
+
+function reminderState(row: DueNowRow): DueNowState {
+  const payment = row.payment;
+  if (payment == null || payment.paid != null || payment.cancelled != null)
+    return settledState(payment);
+
+  return {
+    kind: 'owed',
+    payment: {
+      id: row.paymentId,
+      quoteId: '',
+      vendor: row.vendor,
+      description: payment.description,
+      amount: payment.amount,
+      dueOn: payment.dueOn,
+      overdue: payment.overdue,
+    },
+  };
+}
+
+export function reminderRows(sheet: DueNow): DueRow[] {
+  return sheet.rows.flatMap((row) => {
+    const event = sheet.events.find((one) => one.id === row.eventId);
+    if (event == null) return [];
+
+    return [
+      {
+        id: row.paymentId,
+        vendor: row.vendor,
+        event,
+        state: reminderState(row),
+        was: {
+          description: row.payment?.description ?? row.description,
+          amount: row.payment?.amount ?? row.amount,
+          dueOn: row.payment?.dueOn ?? null,
+          overdue: row.payment?.overdue ?? false,
+        },
+      },
+    ];
+  });
 }
 
 /** The sheet with one payment's paid state as the server answered a write, before the read that follows. */
@@ -43,28 +95,4 @@ export function withPaid(sheet: DueNow, paymentId: string, paid: PaymentPaid | n
         : row,
     ),
   };
-}
-
-/** What Mark paid's form reads a reminder's row as: the payment as it now stands. */
-export function duePaymentOf(row: DueNowRow): DuePayment | null {
-  if (row.payment == null) return null;
-
-  return {
-    id: row.paymentId,
-    quoteId: '',
-    vendor: row.vendor,
-    description: row.payment.description,
-    amount: row.payment.amount,
-    dueOn: row.payment.dueOn,
-    overdue: row.payment.overdue,
-  };
-}
-
-/** A day as "14 Oct" in the reader's locale: the day the reminder went and the day a payment was paid. */
-export function monthDay(day: string, locale: string): string {
-  return new Intl.DateTimeFormat(locale, {
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(`${day}T00:00:00Z`));
 }

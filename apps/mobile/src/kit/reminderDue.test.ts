@@ -1,11 +1,19 @@
-import type { DueNow, DueNowRow, PaymentPaid, ScheduledPayment } from '@soirely/api-client';
+import {
+  ApiError,
+  type DueNow,
+  type DueNowRow,
+  type PaymentPaid,
+  type ScheduledPayment,
+} from '@soirely/api-client';
 import { describe, expect, it } from 'vitest';
 
 import {
-  duePaymentOf,
-  reminderRowState,
-  reminderSettled,
-  stillMarked,
+  type ReminderDueSeen,
+  reminderRows,
+  seenDropped,
+  seenFailed,
+  seenRead,
+  seenReading,
   withPaid,
 } from './reminderDue.ts';
 
@@ -30,12 +38,12 @@ const payment = (over: Partial<ScheduledPayment> = {}): ScheduledPayment => ({
   ...over,
 });
 
-const row = (paymentId: string, now: ScheduledPayment | null): DueNowRow => ({
+const row = (paymentId: string, now: ScheduledPayment | null, eventId = 'e1'): DueNowRow => ({
   paymentId,
-  eventId: 'e1',
+  eventId,
   vendor: 'Bloom & Wild',
   description: 'Deposit',
-  amount: '840.00',
+  amount: '700.00',
   payment: now,
 });
 
@@ -46,41 +54,48 @@ const sheet = (rows: DueNowRow[]): DueNow => ({
   rows,
 });
 
+const problem = (status: number) =>
+  new ApiError({ type: 'about:blank', title: 'No', status } as ConstructorParameters<
+    typeof ApiError
+  >[0]);
+
 describe("a reminder's Due now in the app (sc-102309)", () => {
   it('reads each row as it now stands: owed, paid since, cancelled, or no longer on the schedule', () => {
-    const none = new Set<string>();
-    expect(reminderRowState(row('p1', payment()), none)).toBe('owed');
-    expect(reminderRowState(row('p1', payment({ paid })), none)).toBe('paid');
-    expect(
-      reminderRowState(
-        row('p1', payment({ cancelled: { at: '2026-12-01T00:00:00Z', by: null, reason: null } })),
-        none,
-      ),
-    ).toBe('cancelled');
-    expect(reminderRowState(row('p1', null), none)).toBe('removed');
-  });
-
-  it('reads a row marked on this sheet as marked only while it is still paid', () => {
-    const here = new Set(['p1']);
-    expect(reminderRowState(row('p1', payment({ paid })), here)).toBe('marked');
-    expect(reminderRowState(row('p1', payment()), here)).toBe('owed');
-  });
-
-  it('has nothing left to pay once every row is paid, cancelled or removed, marked ones counting as paid', () => {
-    const rows = [row('p1', payment({ paid })), row('p2', null)];
-    expect(reminderSettled(sheet(rows), new Set(['p1']))).toBe(true);
-    expect(reminderSettled(sheet([...rows, row('p3', payment({ id: 'p3' }))]), new Set())).toBe(
-      false,
+    const rows = reminderRows(
+      sheet([
+        row('owed', payment({ id: 'owed', amount: '900.00', overdue: true })),
+        row('paid', payment({ id: 'paid', paid })),
+        row(
+          'cancelled',
+          payment({ cancelled: { at: '2026-12-01T00:00:00Z', by: null, reason: null } }),
+        ),
+        row('removed', null),
+      ]),
     );
-    expect(reminderSettled(sheet([]), new Set())).toBe(false);
+
+    expect(rows.map((one) => one.state.kind)).toEqual(['owed', 'paid', 'cancelled', 'gone']);
+    expect(rows[0]?.state).toMatchObject({
+      kind: 'owed',
+      payment: { id: 'owed', vendor: 'Bloom & Wild', amount: '900.00', overdue: true },
+    });
+    expect(rows[1]?.state).toEqual({
+      kind: 'paid',
+      amount: '840.00',
+      paidOn: '2026-12-08',
+      by: 'Ama Owusu',
+    });
   });
 
-  it('drops the mark, and so the Undo, from a row a fresh read shows unpaid', () => {
-    const here = new Set(['p1', 'p2']);
-    const read = sheet([row('p1', payment({ paid })), row('p2', payment({ id: 'p2' }))]);
-    expect([...stillMarked(read, here)]).toEqual(['p1']);
-    const same = new Set(['p1']);
-    expect(stillMarked(read, same)).toBe(same);
+  it('reads a removed row as the reminder named it, and leaves out a row on an event it does not list', () => {
+    const rows = reminderRows(sheet([row('removed', null), row('elsewhere', payment(), 'e2')]));
+
+    expect(rows.map((one) => one.id)).toEqual(['removed']);
+    expect(rows[0]?.was).toEqual({
+      description: 'Deposit',
+      amount: '700.00',
+      dueOn: null,
+      overdue: false,
+    });
   });
 
   it('shows a payment paid as the server answered, before the read that follows', () => {
@@ -90,14 +105,51 @@ describe("a reminder's Due now in the app (sc-102309)", () => {
     expect(after.rows[1]?.payment).toBeNull();
     expect(withPaid(after, 'p1', null).rows[0]?.payment?.paid).toBeNull();
   });
+});
 
-  it("gives Mark paid's form the payment as it now stands, and nothing for one removed", () => {
-    expect(duePaymentOf(row('p1', payment({ amount: '900.00', overdue: true })))).toMatchObject({
-      id: 'p1',
-      vendor: 'Bloom & Wild',
-      amount: '900.00',
-      overdue: true,
+describe("a reminder's Due now as it is read (sc-102309, Without a connection)", () => {
+  const at = new Date('2026-12-08T09:00:00Z');
+  const shown = seenRead(sheet([row('p1', payment())]), at);
+
+  it('answers a 404 with not found, whatever was shown, and says nothing of which', () => {
+    expect(seenFailed({ kind: 'loading' }, problem(404))).toEqual({ kind: 'notFound' });
+    expect(seenFailed(shown, problem(404))).toEqual({ kind: 'notFound' });
+  });
+
+  it('says the payments did not load when nothing was read and the read failed', () => {
+    expect(seenFailed({ kind: 'loading' }, problem(500))).toEqual({ kind: 'failed' });
+    expect(seenFailed({ kind: 'loading' }, new TypeError('Network request failed'))).toEqual({
+      kind: 'failed',
     });
-    expect(duePaymentOf(row('p1', null))).toBeNull();
+  });
+
+  it('keeps the rows shown and locks Paid and Undo when a read fails after them', () => {
+    expect(seenFailed(shown, problem(500))).toMatchObject({
+      kind: 'shown',
+      live: false,
+      getting: false,
+      failed: true,
+    });
+    expect(seenFailed(shown, new TypeError('Network request failed'))).toMatchObject({
+      kind: 'shown',
+      live: false,
+      failed: false,
+    });
+  });
+
+  it('is no longer live once the line drops, and reconnecting once it reads again', () => {
+    const dropped = seenDropped(shown);
+    expect(dropped).toMatchObject({ kind: 'shown', live: false });
+    expect(seenReading(dropped)).toMatchObject({ live: false, getting: true });
+    expect(seenReading(shown)).toBe(shown);
+  });
+
+  it('shows loading when it reads again with nothing shown', () => {
+    const none: ReminderDueSeen[] = [{ kind: 'failed' }, { kind: 'notFound' }];
+    for (const was of none) expect(seenReading(was)).toEqual({ kind: 'loading' });
+  });
+
+  it('is live again with the rows a read answered', () => {
+    expect(shown).toMatchObject({ kind: 'shown', live: true, getting: false, failed: false, at });
   });
 });
