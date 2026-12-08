@@ -152,9 +152,11 @@ function Deliveries({ sum, both }: { sum: string; both: boolean }) {
                 <Text size={16} weight="semibold" accessible={false} wholeLines={1.3}>
                   {person.name}
                 </Text>
-                {person.lines.map((line) => (
-                  <ReachLineRow key={line.word} line={line} grouped />
-                ))}
+                <View style={styles.lines}>
+                  {person.lines.map((line) => (
+                    <ReachLineRow key={line.word} line={line} grouped />
+                  ))}
+                </View>
               </View>
             </View>
           ))}
@@ -182,11 +184,12 @@ const styles = StyleSheet.create({
   group: { gap: tokens.spaceSm, marginTop: tokens.spaceSm },
   person: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spaceMd,
-    minHeight: 44,
+    alignItems: 'flex-start',
+    gap: tokens.spaceLg,
+    paddingVertical: tokens.spaceLg,
   },
-  grow: { flex: 1 },
+  grow: { flex: 1, minWidth: 0 },
+  lines: { gap: tokens.spaceXxs, marginTop: tokens.spaceXs },
   bone: { borderRadius: tokens.radiusPill, backgroundColor: tokens.colorInset },
   boneSum: { width: '40%', height: 24 },
   boneBar: { width: '100%', height: 12 },
