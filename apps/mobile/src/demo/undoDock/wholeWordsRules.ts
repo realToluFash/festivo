@@ -1,3 +1,5 @@
+import en from '../../i18n/locales/en.json';
+import fr from '../../i18n/locales/fr.json';
 import { capInDisc, fitWidest, titleSize } from '../../layout/textSize.ts';
 import type { TabLanguage } from './undoDockRules.ts';
 
@@ -42,4 +44,22 @@ export function seatLabelIn(seat: number, language: TabLanguage): string {
 
 export function seatsTitleIn(language: TabLanguage): string {
   return language === 'fr' ? 'Places' : 'Seats';
+}
+
+export function flaggedTitleIn(language: TabLanguage): string {
+  return language === 'fr' ? 'Invités signalés' : 'Flagged guests';
+}
+
+type AllergyKey = keyof typeof en.guestNeeds.allergyName;
+
+// A flag’s French is guestNeeds.allergyName’s, keyed as its English is, so ?lang=fr shows every flagged guest as French does (sc-136118).
+const FLAGS_FR: ReadonlyMap<string, string> = new Map(
+  (Object.keys(en.guestNeeds.allergyName) as AllergyKey[]).map((k) => [
+    en.guestNeeds.allergyName[k],
+    fr.guestNeeds.allergyName[k],
+  ]),
+);
+
+export function flagIn(flag: string, language: TabLanguage): string {
+  return language === 'fr' ? (FLAGS_FR.get(flag) ?? flag) : flag;
 }
