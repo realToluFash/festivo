@@ -2,6 +2,11 @@
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/${LINK}
+- extendedWaitUntil:
+    visible:
+      id: 'sc133431.never'
+    timeout: 1000
+    optional: true
 - takeScreenshot: at-once
 - extendedWaitUntil:
     visible: '.*Try again.*'
