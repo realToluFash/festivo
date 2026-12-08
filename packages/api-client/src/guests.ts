@@ -873,8 +873,7 @@ export function asGuest(value: unknown): Guest | null {
   if (typeof value !== 'object' || value == null) return null;
   const row = value as Record<string, unknown>;
   const id = text(row.id);
-  const erased = row.erased === true;
-  const fullName = text(row.fullName) ?? (erased ? '' : null);
+  const fullName = text(row.fullName);
   const reply = REPLIES.find((known) => known === row.reply);
   if (id == null || fullName == null || reply == null || !Array.isArray(row.companions))
     return null;
@@ -906,7 +905,7 @@ export function asGuest(value: unknown): Guest | null {
     fromEmailLink: reply !== 'noReply' && row.replySource === 'emailLink',
     walkIn: row.walkIn === true,
     arrival: asArrival(row.arrival),
-    erased,
+    erased: row.erased === true,
   };
 }
 
