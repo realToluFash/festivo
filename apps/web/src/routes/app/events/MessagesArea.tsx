@@ -3159,7 +3159,11 @@ function useMessages(
     };
   }, [eventId, key, ask]);
 
-  return ids.map((id) => loaded[id] ?? (known?.id === id ? known : null));
+  return ids.map((id) => {
+    const one = loaded[id];
+
+    return known?.id === id && (one == null || one === 'failed') ? known : (one ?? null);
+  });
 }
 
 /** The day line above a day's first message in a conversation (sc-124596): Today, or the day, in the event's zone. */

@@ -445,6 +445,96 @@ describe('Messages at a desk (sc-3942)', () => {
     });
   });
 
+  it('keeps a follow-up’s countdown and Cancel when the browser goes offline with its read on the way (sc-134137)', async () => {
+    const sendsAt = new Date(Date.now() + 20_000).toISOString();
+    const FOLLOW = {
+      ...SENT,
+      id: 'm_2',
+      firstLine: 'Gates open at six',
+      message: 'Gates open at six',
+      state: 'countdown',
+      goes: 'countdown',
+      sendsAt,
+      reached: 0,
+      deliveries: [],
+      follows: 'm_1',
+    };
+    const row = ({ message: _body, deliveries, ...summary }: Record<string, unknown>) => ({
+      ...summary,
+      deliveries: Array.isArray(deliveries) ? deliveries.length : 0,
+    });
+    let followed = false;
+    let reads = 0;
+    const lost: (() => void)[] = [];
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({
+          messages: followed
+            ? [row(FOLLOW), row({ ...SENT, follows: null })]
+            : [row({ ...SENT, follows: null })],
+        }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: { ...SENT, follows: null } }),
+      'GET /api/events/ev_1/messages/m_2': () =>
+        reads++ === 0
+          ? json({ message: FOLLOW })
+          : new Promise<Response>((_, reject) => {
+              lost.push(() => reject(new TypeError('offline')));
+            }),
+      'POST /api/events/ev_1/messages/check': () =>
+        json({ people: 3, toldByEmail: 2, cantBeTold: [] }),
+      'POST /api/events/ev_1/messages': () => {
+        followed = true;
+        return json({ id: 'm_2', queued: {}, notSent: {}, goesAt: null }, 202);
+      },
+      'DELETE /api/events/ev_1/messages/m_2/countdown': () => new Response(null, { status: 204 }),
+    });
+    const selected = () =>
+      screen
+        .getByRole('button', { name: /^Dinner starts at seven, / })
+        .getAttribute('aria-current');
+    const conversation = () => screen.getByRole('log', { name: 'Dinner starts at seven' });
+    const stays = () => {
+      expect(screen.getByRole('heading', { name: 'Dinner starts at seven' })).toBeTruthy();
+      expect(within(conversation()).getByText('Dinner starts at seven')).toBeTruthy();
+      expect(selected()).toBe('true');
+    };
+
+    fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Write a follow-up' }), {
+      target: { value: 'G' },
+    });
+
+    const body = await screen.findByRole('textbox', { name: 'Message' });
+    expect(body.textContent).toBe('G');
+    await waitFor(() => expect(document.activeElement).toBe(body));
+    stays();
+    expect(
+      screen.getByText(/^A follow-up goes to the same 4 guests, under the first message/),
+    ).toBeTruthy();
+
+    writeMessage(body, 'Gates open at six');
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    const check = await screen.findByRole('alertdialog');
+    expect(conversation().contains(check)).toBe(true);
+    stays();
+
+    fireEvent.click(within(check).getByRole('button', { name: 'Send to 3 people' }));
+    await screen.findByRole('button', { name: 'Cancel' });
+    expect(await within(conversation()).findByText('Gates open at six')).toBeTruthy();
+    stays();
+
+    vi.mocked(globalThis.fetch).mockImplementation(() => Promise.reject(new TypeError('offline')));
+    act(() => {
+      window.dispatchEvent(new Event('offline'));
+      lost.forEach((reject) => reject());
+    });
+    await new Promise((resolve) => setTimeout(resolve, 2_500));
+    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeNull();
+    expect(document.querySelector('.mg-countdown-words')?.textContent).toMatch(
+      /^Sending in (8|7)…$/u,
+    );
+  }, 10_000);
+
   it('keeps the conversation and its row selected while a follow-up is written, checked, counted down and cancelled (sc-131925)', async () => {
     const sendsAt = new Date(Date.now() + 10_000).toISOString();
     const FOLLOW = {
