@@ -247,6 +247,23 @@ final class ProviderAppReturnTest extends ApiTestCase
     }
 
     #[Test]
+    public function googleSHandleNamingAnotherGoogleAccountDoesNotConfirmItIsYou(): void
+    {
+        $user = $this->googleOnly();
+        $handle = $this->returnedFromGoogle('google-state', 'g-other');
+
+        $body = $this->prove($user, 'google', ['handle' => $handle, 'codeVerifier' => self::VERIFIER]);
+
+        self::assertSame(ErrorCode::InvalidCredentials->type(), $body['type'] ?? null, Json\encode($body));
+        self::assertSame('That account is not linked to this Soirely account.', $body['detail'] ?? null);
+        self::assertArrayNotHasKey('proof', $body);
+
+        $this->prove($user, 'google', ['handle' => $handle, 'codeVerifier' => self::VERIFIER]);
+        self::assertSame(ErrorCode::OAuthTokenInvalid->type(), $this->last()['type']);
+        self::assertCount(1, self::service(TestCodeRedeemer::class)->redeemed, 'the code is redeemed once');
+    }
+
+    #[Test]
     public function googleSHandleIsNotApplesAndApplesSignInRefusesIt(): void
     {
         $user = $this->googleOnly();
@@ -280,10 +297,10 @@ final class ProviderAppReturnTest extends ApiTestCase
         return Regex\first_match((string) $this->client->getResponse()->headers->get('Location'), '/handle=([0-9a-f]+)/')[1] ?? '';
     }
 
-    private function returnedFromGoogle(string $state): string
+    private function returnedFromGoogle(string $state, string $subject = 'g-kemi'): string
     {
         $this->start($state, 'google');
-        self::service(TestCodeRedeemer::class)->issue('google-code', self::VERIFIER, $this->token('GOOGLE', 'g-kemi', 'kemi@gmail.com'));
+        self::service(TestCodeRedeemer::class)->issue('google-code', self::VERIFIER, $this->token('GOOGLE', $subject, 'kemi@gmail.com'));
 
         $this->client->request('GET', '/api/auth/oauth/google/return', ['code' => 'google-code', 'state' => $state]);
 
