@@ -819,6 +819,10 @@ function RulesPanel({
   onClose: () => void;
 }) {
   const count = draft == null ? null : countLine(draft);
+  const phone = useLayout().kind === 'phone';
+  const save = (
+    <PrimaryButton label={BW.save} onPress={onSave} paired={!phone} testID="briefing.rules.save" />
+  );
 
   return (
     <>
@@ -873,13 +877,14 @@ function RulesPanel({
             </View>
           )}
           <SheetActions>
+            {phone && save}
             <QuietButton
               label={BW.cancel}
               onPress={onCancel}
-              inset
+              inset={!phone}
               testID="briefing.rules.cancel"
             />
-            <PrimaryButton label={BW.save} onPress={onSave} paired testID="briefing.rules.save" />
+            {!phone && save}
           </SheetActions>
         </>
       )}
@@ -987,6 +992,36 @@ function CheckPanel({
   onCancel: () => void;
 }) {
   const short = costs.smsWaits + costs.whatsAppWaits > 0;
+  const phone = useLayout().kind === 'phone';
+  const cancel = (
+    <QuietButton
+      label={BW.cancel}
+      onPress={onCancel}
+      off={sending}
+      inset={!phone}
+      testID="briefing.check.cancel"
+    />
+  );
+  const copy = (
+    <SecondaryButton
+      label={BW.copy}
+      onPress={onCopy}
+      off={sending}
+      paired={!phone}
+      stacked={phone}
+      testID="briefing.check.copy"
+    />
+  );
+  const send = (
+    <PrimaryButton
+      label={verb}
+      busy={sending}
+      off={at !== 'shown'}
+      onPress={onSend}
+      paired={!phone}
+      testID="briefing.check.send"
+    />
+  );
 
   return (
     <>
@@ -1049,28 +1084,19 @@ function CheckPanel({
         </>
       )}
       <SheetActions>
-        <QuietButton
-          label={BW.cancel}
-          onPress={onCancel}
-          off={sending}
-          inset
-          testID="briefing.check.cancel"
-        />
-        <SecondaryButton
-          label={BW.copy}
-          onPress={onCopy}
-          off={sending}
-          paired
-          testID="briefing.check.copy"
-        />
-        <PrimaryButton
-          label={verb}
-          busy={sending}
-          off={at !== 'shown'}
-          onPress={onSend}
-          paired
-          testID="briefing.check.send"
-        />
+        {phone ? (
+          <>
+            {send}
+            {copy}
+            {cancel}
+          </>
+        ) : (
+          <>
+            {cancel}
+            {copy}
+            {send}
+          </>
+        )}
       </SheetActions>
     </>
   );
