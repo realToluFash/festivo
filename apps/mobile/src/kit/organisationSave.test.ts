@@ -66,6 +66,7 @@ describe('saving the Organisation page', () => {
       id: 'org_1',
       plan: 'free' as const,
       subscription: { status: 'active' as const, periodEnd: null, retryAt: null, readOnlyAt: null },
+      features: [],
       name: 'Ìrè',
     }));
 
@@ -80,6 +81,7 @@ describe('saving the Organisation page', () => {
       id: 'org_1',
       plan: 'free' as const,
       subscription: { status: 'active' as const, periodEnd: null, retryAt: null, readOnlyAt: null },
+      features: [],
       locale: 'fr',
     }));
 
@@ -98,6 +100,7 @@ describe('saving the Organisation page', () => {
       id: 'org_1',
       plan: 'free' as const,
       subscription: { status: 'active' as const, periodEnd: null, retryAt: null, readOnlyAt: null },
+      features: [],
       name: 'Ìrè',
     }));
 
