@@ -62,6 +62,7 @@ import { useDialogKeys } from '../../dialogFocus.ts';
 import { PHONE_WIDTH, usePhoneWidth } from '../../phoneWidth.ts';
 import { DeskTopContext, fitsPhone, placesItsNotices } from '../../deskTop.ts';
 import { EventNav, type InsideEvent, eventAreaPath, useInsideEvent } from './events/EventNav.tsx';
+import { hasEnquiries } from './enquiries/enquiryWords.ts';
 import { EventHandoff } from './events/EventHandoff.tsx';
 import { type Handoff, useHandoff } from './events/handoff.ts';
 import { Skeleton } from '../../components/Skeleton.tsx';
@@ -556,12 +557,13 @@ type ShownInside = Omit<InsideEvent, 'area'> & { area: InsideEvent['area'] | nul
 
 const PLACES: readonly (readonly [
   string,
-  'today' | 'events' | 'calendar' | 'menuLibrary',
+  'today' | 'events' | 'enquiries' | 'calendar' | 'menuLibrary',
   GlyphName,
   string | null,
 ])[] = [
   ['/app', 'today', 'today', null],
   ['/app/events', 'events', 'events', null],
+  ['/app/enquiries', 'enquiries', 'message', null],
   ['/app/calendar', 'calendar', 'calendar', null],
   ['/app/menu-library', 'menuLibrary', 'menu', 'menu.read'],
 ];
@@ -587,16 +589,18 @@ function ShellLinks({
 
   return (
     <ul className="today-places">
-      {PLACES.filter(([, , , needs]) => needs == null || canAnywhere(session, needs)).map(
-        ([to, word, glyph]) => (
-          <li key={to}>
-            <NavLink className={placeLook} to={to} end={to === '/app'} onClick={onFollow}>
-              <Glyph name={glyph} />
-              {t(`nav.${word}`)}
-            </NavLink>
-          </li>
-        ),
-      )}
+      {PLACES.filter(
+        ([to, , , needs]) =>
+          (needs == null || canAnywhere(session, needs)) &&
+          (to !== '/app/enquiries' || hasEnquiries(session.organisation)),
+      ).map(([to, word, glyph]) => (
+        <li key={to}>
+          <NavLink className={placeLook} to={to} end={to === '/app'} onClick={onFollow}>
+            <Glyph name={glyph} />
+            {t(`nav.${word}`)}
+          </NavLink>
+        </li>
+      ))}
     </ul>
   );
 }
