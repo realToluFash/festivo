@@ -527,6 +527,7 @@
     "mobile:eventMessages.held.lineWhatsApp",
     "mobile:eventMessages.held.lineBoth",
     "web:pricing.subject",
-    "web:budgetTemplates.typeGroup.gala"
+    "web:budgetTemplates.typeGroup.gala",
+    "mobile:eventBudget.category.catering"
   ]
 }
