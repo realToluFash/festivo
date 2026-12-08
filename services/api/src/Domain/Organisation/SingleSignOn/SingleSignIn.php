@@ -171,7 +171,7 @@ final readonly class SingleSignIn
             return $this->failed($organisation, 'expired');
         }
 
-        $outcome = $this->samlSignOn->read($provider, $samlResponse, $attempt->getNonce());
+        $outcome = $this->samlSignOn->read($provider, $samlResponse, $attempt->getSamlRequestId());
 
         if (null === $outcome->answer) {
             return $this->failed($organisation, $outcome->providerSaid ?? $outcome->refusedBy ?? 'unchecked');

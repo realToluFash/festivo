@@ -104,7 +104,7 @@ final readonly class TestSignOn
         }
 
         $provider = $attempt->getProvider();
-        $outcome = $this->samlSignOn->read($provider, $samlResponse, $attempt->getNonce());
+        $outcome = $this->samlSignOn->read($provider, $samlResponse, $attempt->getSamlRequestId());
 
         if (null !== $outcome->providerSaid) {
             $this->settings->testFailed($provider, $owner, $outcome->providerSaid, true);
