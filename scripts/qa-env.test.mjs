@@ -160,6 +160,10 @@ import {
   withAvdRam,
   parseTarget,
   hardwareKeyboardOff,
+  hardwareKeyboardCommand,
+  keysRequest,
+  KEYS_USAGE,
+  usesDeviceHub,
   expoGoLinkApproval,
   expoGoLinkApproved,
   passwordAutoFillFiles,
@@ -1409,6 +1413,66 @@ describe('a release build', () => {
     ]);
   });
 
+  it('switches the keyboard of one simulator by its UDID, writing no Mac-wide setting', () => {
+    const [command, args] = hardwareKeyboardCommand('A-1', true, '/Xcode/Developer');
+    expect(command).toBe('osascript');
+    expect(args.slice(-3)).toEqual(['A-1', 'on', '/Xcode/Developer']);
+    expect(hardwareKeyboardCommand('A-1', false, '/d')[1].at(-2)).toBe('off');
+    expect(args.join(' ')).not.toMatch(/defaults|com\.apple\.(dt\.Devices|iphonesimulator)/);
+  });
+
+  it.each([
+    ['Xcode 27.2\nBuild version 27B52', true],
+    ['Xcode 26.4\nBuild version 17E192', false],
+    [null, false],
+  ])('takes %j for DeviceHub: %s', (version, expected) => {
+    expect(usesDeviceHub(version)).toBe(expected);
+  });
+});
+
+describe('keys off and keys on', () => {
+  const own = [
+    { key: 'phone', name: 'Soirely QA iPhone', udid: 'PHONE-1', state: 'Booted' },
+    { key: 'ipad', name: 'Soirely QA iPad', udid: 'IPAD-1', state: 'Shutdown' },
+    { key: 'se', name: 'Soirely QA iPhone SE', udid: 'SE-1', state: 'Booted' },
+  ];
+
+  it.each([
+    [['off', '--se'], 'SE-1', true],
+    [['on', '--se'], 'SE-1', false],
+    [['off'], 'PHONE-1', true],
+    [['on', 'se-1'], 'SE-1', false],
+    [['off', 'PHONE-1'], 'PHONE-1', true],
+  ])('%j switches %s', (args, udid, connected) => {
+    const asked = keysRequest(args, own);
+    expect(asked.device.udid).toBe(udid);
+    expect(asked.connected).toBe(connected);
+  });
+
+  it.each([
+    [['off', 'NOT-MINE']],
+    [['on', '--android']],
+    [['off', '--phone']],
+    [['off', '--se', 'SE-1']],
+  ])("refuses %j with this tester's simulators listed", (args) => {
+    const { refused, device } = keysRequest(args, own);
+    expect(device).toBeUndefined();
+    expect(refused).toContain("not one of this tester's iOS simulators");
+    for (const { udid } of own) expect(refused).toContain(udid);
+  });
+
+  it('refuses a simulator that is not booted, naming its ios flag', () => {
+    expect(keysRequest(['off', '--ipad'], own).refused).toBe(
+      'Soirely QA iPad is not booted. Run qa-env ios --ipad first.',
+    );
+  });
+
+  it.each([[[]], [['toggle']], [['--se']]])('prints its usage for %j', (args) => {
+    expect(keysRequest(args, own)).toEqual({ refused: KEYS_USAGE });
+  });
+});
+
+describe('an iOS release', () => {
   it('keeps a release recorded on one simulator when the other is cleared', () => {
     const root = mkdtempSync(join(tmpdir(), 'qa-'));
     const recorded = join(root, '.qa/release/ios-release-on');

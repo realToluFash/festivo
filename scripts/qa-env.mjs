@@ -1414,7 +1414,7 @@ function setup() {
         console.log(id ? `  ${sim.name}: created ${id}` : `  ${sim.name}: could not create one`);
       }
     }
-    withSoftwareKeyboard(qaSimulatorIds());
+    withOnScreenKeys();
   }
 
   step('The emulators');
@@ -1918,6 +1918,89 @@ function withSoftwareKeyboard(udids) {
   }
 }
 
+// Xcode 27 replaced Simulator.app with DeviceHub, which reads neither preference above. Its
+// keyboard switch is CoreSimulator's own, per device, and reaches a headless simulator too.
+export const HARDWARE_KEYBOARD_SCRIPT = `function run([udid, connected, developer]) {
+  ObjC.import('Foundation');
+  $.NSBundle.bundleWithPath('/Library/Developer/PrivateFrameworks/CoreSimulator.framework').load;
+  const context = $.NSClassFromString('SimServiceContext').sharedServiceContextForDeveloperDirError(developer, null);
+  const device = context.defaultDeviceSetWithError(null).devicesByUDID.objectForKey($.NSUUID.alloc.initWithUUIDString(udid));
+  if (device.isNil()) throw new Error('no simulator ' + udid);
+  if (!device.setHardwareKeyboardEnabledKeyboardTypeError(connected === 'on', 0, null)) throw new Error('the keyboard did not switch on ' + udid);
+  return 'ok';
+}`;
+
+export const hardwareKeyboardCommand = (udid, connected, developer) => [
+  'osascript',
+  ['-l', 'JavaScript', '-e', HARDWARE_KEYBOARD_SCRIPT, udid, connected ? 'on' : 'off', developer],
+];
+
+export const usesDeviceHub = (xcodeVersion) =>
+  Number(/Xcode (\d+)/.exec(xcodeVersion ?? '')?.[1]) >= 27;
+
+const xcodeVersion = () => capture('xcodebuild', ['-version']);
+
+function connectHardwareKeyboard(udid, connected) {
+  const developer = capture('xcode-select', ['-p']);
+  const [command, args] = hardwareKeyboardCommand(udid, connected, developer);
+  return capture(command, args) === 'ok';
+}
+
+// The full keys on every booted simulator of this tester's, as each ios or setup leaves them.
+function withOnScreenKeys() {
+  if (!usesDeviceHub(xcodeVersion())) return withSoftwareKeyboard(qaSimulatorIds());
+  for (const device of ownSimulators())
+    if (device.state === 'Booted') connectHardwareKeyboard(device.udid, false);
+}
+
+const ownSimulators = () =>
+  Object.entries(CONFIG.simulators).flatMap(([key, sim]) => {
+    const device = simulatorDevice(sim.name);
+    return device ? [{ key, name: sim.name, udid: device.udid, state: device.state }] : [];
+  });
+
+export const KEYS_USAGE =
+  'usage: qa-env keys off|on [--se | --ipad | <UDID>]  (neither names the iPhone)';
+
+// Which of this tester's simulators keys off/on names, or why it changes nothing.
+export function keysRequest(args, own) {
+  const [action, ...named] = args;
+  if (!['off', 'on'].includes(action)) return { refused: KEYS_USAGE };
+  const listing = own.map(
+    (device) =>
+      `  ${device.name}  ${device.key === 'phone' ? '(no flag)' : `--${device.key}`}  ${device.udid}`,
+  );
+  const known = () => [`not one of this tester's iOS simulators. Yours:`, ...listing].join('\n');
+  if (named.length > 1) return { refused: `${named.join(' ')}: ${known()}` };
+  const [asked] = named;
+  const key = asked === undefined ? 'phone' : /^--(se|ipad)$/.exec(asked)?.[1];
+  const device = key
+    ? own.find((d) => d.key === key)
+    : own.find((d) => d.udid.toLowerCase() === asked.toLowerCase());
+  if (!device) return { refused: `${asked ?? '--phone'}: ${known()}` };
+  if (device.state !== 'Booted') {
+    const flag = device.key === 'phone' ? '' : ` --${device.key}`;
+    return { refused: `${device.name} is not booted. Run qa-env ios${flag} first.` };
+  }
+  return { device, connected: action === 'off' };
+}
+
+function keys(args) {
+  const asked = keysRequest(args, ownSimulators());
+  if (asked.refused) {
+    console.error(asked.refused);
+    process.exit(2);
+  }
+  const { device, connected } = asked;
+  if (!connectHardwareKeyboard(device.udid, connected))
+    throw new Error(`the keyboard on ${device.name} did not switch`);
+  console.log(
+    connected
+      ? `${device.name}: on-screen keys off, as with a hardware keyboard, until keys on or the next ios.`
+      : `${device.name}: on-screen keys on.`,
+  );
+}
+
 const qaSimulatorIds = () =>
   Object.values(CONFIG.simulators)
     .map((sim) => simulatorId(sim.name))
@@ -2049,7 +2132,7 @@ async function ios(args) {
     approveExpoGoLinks(udid);
     devices.push(udid);
   }
-  withSoftwareKeyboard(qaSimulatorIds());
+  withOnScreenKeys();
   run('open', ['-a', 'Simulator'], { optional: true });
 
   for (const command of iosExpoGoStops(args, devices)) run('xcrun', command, { optional: true });
@@ -5596,6 +5679,7 @@ const COMMANDS = {
   status,
   serve,
   ios,
+  keys,
   android,
   release,
   push,
