@@ -2723,11 +2723,12 @@ describe('the API a check holds', () => {
   });
 });
 
-function dockerDouble(container, { failing = [], healthy, mercure = 'running' } = {}) {
+function dockerDouble(container, { failing = [], healthy, mercure = 'running', workers } = {}) {
   const ran = [];
   const control = apiControl({
     read: async () => [container, mercure],
     ...(healthy && { healthy }),
+    ...(workers && { workers: () => workers }),
     run: async (args) => {
       ran.push(args.join(' '));
       return !failing.includes(args[0]);
@@ -2856,6 +2857,37 @@ describe('the API brought back up', () => {
     expect(asked).toBe(0);
   });
 
+  it('restarts the workers once the database it held is back, and waits for them', async () => {
+    const { control, ran } = dockerDouble('running', { workers: ['worker', 'heartbeat'] });
+    await control.db('up');
+    await control.db('down');
+    await control.db('up');
+    await control.db('up');
+    expect(ran).toEqual([
+      'up -d --wait --no-recreate postgres',
+      'stop postgres',
+      'up -d --wait --no-recreate postgres',
+      'restart worker heartbeat',
+      'up -d --wait --no-recreate worker heartbeat',
+      'up -d --wait --no-recreate postgres',
+    ]);
+  });
+
+  it('keeps the database held when a worker will not restart, so the next move retries', async () => {
+    const failing = ['restart'];
+    const { control, ran } = dockerDouble('running', { failing, workers: ['worker'] });
+    await control.db('down');
+    await expect(control.move('up')).rejects.toThrow('docker compose restart worker failed');
+    failing.pop();
+    ran.length = 0;
+    await control.move('up');
+    expect(ran).toEqual([
+      'up -d --wait --no-recreate postgres',
+      'restart worker',
+      'up -d --wait --no-recreate worker',
+    ]);
+  });
+
   it('polls the health endpoint until it answers, and gives up at the deadline', async () => {
     const replies = [false, false, true];
     const get = async () => ({ ok: replies.shift() });
@@ -2938,7 +2970,7 @@ describe('a check that holds the API', () => {
     .filter((name) => name.endsWith('.yaml'))
     .map((name) => [name, readFileSync(join(dir, name), 'utf8')]);
 
-  const holds = (flow) => /ASK: '?\/api\?to=(paused|stopped)/.test(flow);
+  const holds = (flow) => /ASK: '?\/(api\?to=(paused|stopped|offline)|db\?to=down)/.test(flow);
   const subflows = (flow) =>
     [...flow.matchAll(/^\s*(?:-\s*runFlow:|file:)\s*(\S+\/\S+\.yaml)\s*$/gm)]
       .map(([, path]) => join(dir, path))
@@ -3098,6 +3130,32 @@ describe('the batch helper', () => {
     };
     return { server, ask, control, ran, languages, begun };
   };
+
+  it('takes the database down for a check, and brings it back when the next check starts', async () => {
+    const { server, ask, ran } = await helperFor('running');
+    try {
+      expect(await ask('/db?to=down')).toEqual({ db: 'down' });
+      expect(ran).toEqual(['stop postgres']);
+      expect(await ask('/started?check=settings')).toEqual({});
+      expect(await ask('/started?check=members')).toEqual({});
+      expect(ran).toEqual(['stop postgres', 'up -d --wait --no-recreate postgres']);
+    } finally {
+      server.close();
+    }
+  });
+
+  it('brings the database back when a check asks, and refuses a state it has not got', async () => {
+    const { server, ask, ran } = await helperFor('running');
+    try {
+      await ask('/db?to=down');
+      expect(await ask('/db?to=up')).toEqual({ db: 'up' });
+      expect(await ask('/db?to=paused')).toEqual({ error: 'no database state paused: up, down' });
+      expect(await ask('/api?to=up')).toEqual({ api: 'up' });
+      expect(ran).toEqual(['stop postgres', 'up -d --wait --no-recreate postgres']);
+    } finally {
+      server.close();
+    }
+  });
 
   it('holds the API for a check, and brings it back when the next check starts', async () => {
     const { server, ask, control, ran, begun } = await helperFor('running');

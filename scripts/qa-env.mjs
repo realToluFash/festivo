@@ -4409,6 +4409,13 @@ export const API_STATES = ['up', 'paused', 'stopped', 'offline'];
 // the API stopped, the hub still carries the service heartbeat and Floor keeps saying Connected.
 const UP = ['up', '-d', '--wait', '--no-recreate', 'api', 'mercure'];
 
+export const DB_STATES = ['up', 'down'];
+
+const DB_MOVES = {
+  down: ['stop', 'postgres'],
+  up: ['up', '-d', '--wait', '--no-recreate', 'postgres'],
+};
+
 export function apiMoves(from, to) {
   if (from === to) return [];
   if (to === 'up') return { paused: [['unpause', 'api']], stopped: [UP], offline: [UP] }[from];
@@ -4445,11 +4452,37 @@ export function apiControl({
   read,
   healthy = async () => true,
   unreached = (moves) => moves(),
+  workers = () => [],
 }) {
   let state;
+  let dbHeld = false;
   let moving = Promise.resolve();
-  const move = (to) => {
-    const next = moving.then(async () => {
+  const queued = (step) => {
+    const next = moving.then(step);
+    moving = next.catch(() => {});
+    return next;
+  };
+  const compose = async (args) => {
+    if (!(await run(args))) throw new Error(`docker compose ${args.join(' ')} failed`);
+  };
+  // A worker that lost the database exits and then polls for it every 15 s: restarting it ends
+  // that wait. Only after a hold, or a check asking `up` again would restart them each time.
+  const database = async (to) => {
+    const restored = to === 'up' && dbHeld;
+    // Held before the stop runs: one that half works still has to be undone.
+    if (to === 'down') dbHeld = true;
+    await compose(DB_MOVES[to]);
+    const services = restored ? workers() : [];
+    if (services.length) {
+      await compose(['restart', ...services]);
+      await compose(['up', '-d', '--wait', '--no-recreate', ...services]);
+    }
+    dbHeld = to === 'down';
+  };
+  const move = (to) =>
+    queued(async () => {
+      const restore = to === 'up' && dbHeld;
+      if (restore) await database('up');
       state ??= apiStateOf(...(await read()));
       const moves = apiMoves(state, to);
       const through = moves.length > 1 ? unreached : (only) => only();
@@ -4469,15 +4502,12 @@ export function apiControl({
                   : 'up';
         }
       });
-      if (moves.length && state === 'up' && !(await healthy())) {
+      if ((moves.length || restore) && state === 'up' && !(await healthy())) {
         state = undefined;
         throw new Error('the api came back but never answered /api/health');
       }
     });
-    moving = next.catch(() => {});
-    return next;
-  };
-  return { move, state: () => state };
+  return { move, db: (to) => queued(() => database(to)), state: () => state };
 }
 
 // On Android the app reaches the API through adb reverse, so taking that one port away refuses
@@ -4506,6 +4536,7 @@ const composeApi = (root, onAndroid) =>
   apiControl({
     run: (args) => runAsync('docker', ['compose', ...args], { cwd: root }),
     healthy: () => answers(`${CONFIG.urls.api}/api/health`),
+    workers: () => servicesAfterMigrations(composeServices(root)),
     read: () =>
       ['api', 'mercure'].map(
         (service) =>
@@ -4667,6 +4698,13 @@ export function startHelper({
           throw new Error(`no API state ${to}: ${API_STATES.join(', ')}`);
         if (!(await within(8000, apiState.move(to)))) return reply(200, { wait: true });
         return reply(200, { api: to });
+      }
+      if (url.pathname === '/db') {
+        const to = url.searchParams.get('to');
+        if (!DB_STATES.includes(to))
+          throw new Error(`no database state ${to}: ${DB_STATES.join(', ')}`);
+        if (!(await within(8000, apiState.db(to)))) return reply(200, { wait: true });
+        return reply(200, { db: to });
       }
       if (url.pathname === '/membership') {
         if (!changeMembership && url.searchParams.get('change') === 'clear')
@@ -4846,6 +4884,8 @@ async function batch(args) {
   });
 
   const apiState = composeApi(root, onAndroid);
+  // A batch killed while a check held the database left it stopped.
+  await apiState.db('up');
   await apiState.move('up');
   const named = languages[0] !== 'any';
   const signedIn = named ? apiSession(email, password, secret) : null;
