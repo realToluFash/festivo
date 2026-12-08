@@ -439,6 +439,8 @@
     "assistant.system_prompt_forbidden": "The system prompt is resolved by the server and cannot be set by a client. Remove \"{field}\" and send a \"context\" instead.",
     "assistant.context_unknown": "Unknown assistant context \"{context}\". Known contexts: {known}.",
     "assistant.role_unknown": "Unknown message role \"{role}\". Known roles: user, assistant, tool_call, tool_result.",
+    "assistant.tool_unknown": "There is no tool called \"{tool}\" here.",
+    "assistant.call_unknown": "No answer in this conversation asked for the call \"{callId}\".",
     "validation.cover_type": "That file is not a photo we can use. Choose a JPEG, PNG, WebP or HEIC.",
     "validation.cover_size": "That photo is over 15 MB. Choose a smaller one.",
     "validation.cover_dimensions": "That photo is smaller than 1200 × 675 pixels, so it would look blurred. Choose a larger one.",

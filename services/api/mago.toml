@@ -356,6 +356,7 @@ permit = ["App\\Domain\\Organisation\\Plan\\EnterpriseSettings", "App\\Domain\\O
 # duplicate, starts with the suggested jobs through the staff scope (sc-3908).
 # Making one live, and a copy's guest list, are held to the plan's hard limits (sc-3930).
 # An organisation that has not paid makes no new event and no draft live (sc-3937).
+# Its assistant tools are declared and loaded through the assistant's (sc-79).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Event\\"
 permit = [
@@ -377,6 +378,7 @@ permit = [
     "@layer:domain_guest",
     "@layer:domain_staff",
     "@layer:locale",
+    "@layer:ai",
 ]
 
 # Venue & seating: an event's one plan, its room and its sections (sc-3998). Each
@@ -760,9 +762,11 @@ permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:locale", 
 namespace = "App\\Tests\\"
 permit = ["@all"]
 
+# The kernel tags every service carrying an assistant tool, which only a kernel can ask
+# the container to do for a method's attribute (sc-79).
 [[guard.perimeter.rules]]
 namespace = "App\\"
-permit = ["@layer:native", "@layer:external", "@layer:shared"]
+permit = ["@layer:native", "@layer:external", "@layer:shared", "App\\AI\\Tool\\AssistantTool", "App\\AI\\Tool\\ToolRegistry"]
 
 [[guard.perimeter.rules]]
 namespace = "DoctrineMigrations\\"
