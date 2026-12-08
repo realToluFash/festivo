@@ -553,7 +553,7 @@ const styles = StyleSheet.create({
     gap: tokens.spaceLg,
     paddingVertical: tokens.spaceLg,
   },
-  lines: { gap: tokens.spaceXxs, marginTop: tokens.spaceXs },
+  lines: { gap: tokens.spaceXs, marginTop: tokens.spaceXs },
   reachLine: { flexDirection: 'row', alignItems: 'flex-start', gap: 7 },
   markAt: { paddingTop: tokens.spaceHair },
   updated: { marginTop: tokens.spaceSm },
