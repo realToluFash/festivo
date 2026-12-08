@@ -15,6 +15,7 @@ use App\Entity\TextableContact;
 use App\Enum\GuestChannel;
 use App\Enum\TextPayer;
 use App\Enum\UsageKind;
+use App\Enum\UsageLine;
 use App\Repository\CueTextCodeRepository;
 use Closure;
 use Doctrine\ORM\EntityManagerInterface;
@@ -66,7 +67,7 @@ final readonly class CueCodeCharges implements PhoneCodeTextGateInterface, Numbe
         $parts = $this->cueTextUses->codeParts($phone->getLocale());
 
         try {
-            $hold = $this->usageMeter->reserve($phone->getLink()->getEvent()->getOrganisation()->getId(), new MeteredUse(UsageKind::Sms, $parts, $code->getCountry()));
+            $hold = $this->usageMeter->reserve($phone->getLink()->getEvent()->getOrganisation()->getId(), new MeteredUse(UsageKind::Sms, $parts, $code->getCountry(), line: UsageLine::Cues));
         } catch (ReservationRefused) {
             if ($whatsAppFailed) {
                 $code->refusedForCredits();
@@ -204,7 +205,7 @@ final readonly class CueCodeCharges implements PhoneCodeTextGateInterface, Numbe
         if (GuestChannel::WhatsApp === $channel && null !== $whatsAppHold) {
             $this->usageMeter->settle($whatsAppHold, $key, $this->cueTextUses->text(GuestChannel::WhatsApp, $code->getCountry()));
         } elseif (GuestChannel::Texts === $channel && null !== $smsHold) {
-            $this->usageMeter->settle($smsHold, $key, new MeteredUse(UsageKind::Sms, $code->getSmsParts() ?? 1, $code->getCountry()));
+            $this->usageMeter->settle($smsHold, $key, new MeteredUse(UsageKind::Sms, $code->getSmsParts() ?? 1, $code->getCountry(), line: UsageLine::Cues));
         }
 
         foreach ([GuestChannel::WhatsApp === $channel ? null : $whatsAppHold, GuestChannel::Texts === $channel ? null : $smsHold] as $other) {

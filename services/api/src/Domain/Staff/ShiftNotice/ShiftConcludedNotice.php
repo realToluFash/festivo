@@ -7,6 +7,7 @@ namespace App\Domain\Staff\ShiftNotice;
 use App\Domain\Messaging\Interfaces\FollowsDeliveryInterface;
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
 use App\Domain\Messaging\Interfaces\PaidTextInterface;
+use App\Domain\Messaging\Interfaces\UsageLineInterface;
 use App\Domain\Messaging\Model\EventTimes;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
@@ -18,6 +19,7 @@ use App\Enum\NotificationChannel;
 use App\Enum\NotificationDeliveryStatus;
 use App\Enum\NotificationEventRule;
 use App\Enum\NotificationPriority;
+use App\Enum\UsageLine;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
@@ -28,7 +30,7 @@ use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /** The call-off's or End now's S2 (sc-4333): alone, never with change lines, and the last thing the person is sent. By push, or by text to one push cannot reach (sc-96965). */
-final readonly class ShiftConcludedNotice implements NotificationTypeInterface, FollowsDeliveryInterface, PaidTextInterface
+final readonly class ShiftConcludedNotice implements NotificationTypeInterface, FollowsDeliveryInterface, PaidTextInterface, UsageLineInterface
 {
     public const string NAME = 'staff.shift_concluded';
 
@@ -107,6 +109,11 @@ final readonly class ShiftConcludedNotice implements NotificationTypeInterface, 
     public function reachesSuppressed(): bool
     {
         return false;
+    }
+
+    public function usageLine(array $payload): UsageLine
+    {
+        return UsageLine::Briefing;
     }
 
     public function isGuestMessage(): bool

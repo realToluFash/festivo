@@ -35,6 +35,7 @@ use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
+use Psl\Dict;
 use Psl\Json;
 use Psl\Str;
 use Psl\Type;
@@ -78,7 +79,7 @@ final class PlanAndBillingTest extends ApiTestCase
         self::assertSame(['largest' => null, 'allowed' => 100, 'plan' => true], $usage['peoplePerEvent']);
         self::assertSame(['used' => 0, 'included' => 5, 'fromCredits' => 0], $usage['assistantDrafts']);
         self::assertSame(['used' => 0, 'included' => 2_000_000_000, 'fromCredits' => 0], $usage['storageBytes']);
-        self::assertSame(['used' => 0, 'included' => 0, 'fromCredits' => 0], $usage['sms']);
+        self::assertSame(['used' => 0, 'included' => 0, 'fromCredits' => 0], Dict\select_keys(Type\dict(Type\string(), Type\mixed())->coerce($usage['sms']), ['used', 'included', 'fromCredits']));
 
         self::assertSame([
             'balance' => 0,

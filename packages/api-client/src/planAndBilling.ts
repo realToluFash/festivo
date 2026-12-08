@@ -46,7 +46,7 @@ export const USAGE_LINES = [
 
 export type UsageLine = (typeof USAGE_LINES)[number];
 
-/** SMS or WhatsApp: `lines` splits `fromCredits` by what it paid for, every line present, adding up to it. */
+/** SMS or WhatsApp: `fromCredits` counts the parts or messages sent beyond the plan, never credits, and `lines` splits it by what they were for, every line present, adding up to it. */
 export interface BillingPaid extends BillingMetered {
   lines: { line: UsageLine; fromCredits: number }[];
 }

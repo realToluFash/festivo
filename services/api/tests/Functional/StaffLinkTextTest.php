@@ -101,6 +101,7 @@ final class StaffLinkTextTest extends ApiTestCase
         $this->report(0, 'sent');
         $row = $this->row($this->ada);
         self::assertSame(['sent', 'Ifeoma Nduka', null, 'text'], [$row['link'], $row['linkBy'], $row['linkText'], $row['linkVia']], 'Sent by, not Marked as sent by');
+        self::assertSame(['staff_link'], self::service(Connection::class)->fetchFirstColumn('SELECT line FROM usage_records'), 'under Staff link in Usage this period (sc-134121)');
     }
 
     #[Test]

@@ -625,6 +625,7 @@ final class ShiftNoticesTest extends ApiTestCase
         self::assertSame(['+2348031110010'], Vec\map($texts, static fn (array $one): string => $one['to']), 'never both: the text goes only to whom push cannot reach');
         self::assertStringStartsWith('Ìrè Events: your shift at Owambe on Saturday 6 Mar has changed. Your start time is now 19:00 (was 18:00). Your shift page: ', $texts[0]['body']);
         self::assertSame(['sms'], $this->metered());
+        self::assertSame(['briefing'], self::em()->getConnection()->fetchFirstColumn('SELECT line FROM usage_records'), 'under Staff briefing in Usage this period (sc-134121)');
         self::assertSame(['notice' => null, 'briefing' => 'changed'], $this->row($bisi), 'handed over, not yet reported sent');
 
         $this->report(0, 'sent');
