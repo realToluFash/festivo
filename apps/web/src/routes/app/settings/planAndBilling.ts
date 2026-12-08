@@ -43,11 +43,11 @@ export function partsOf(paid: BillingPaid, t: TFunction, locale: string): Part[]
   const format = numberFormat(locale);
 
   return paid.lines
-    .filter((one) => one.fromCredits > 0)
+    .filter((one) => one.sent > 0)
     .map((one) => ({
       key: one.line,
       name: t(`planAndBilling.usageLines.${LINE_WORDS[one.line]}`),
-      count: format.format(one.fromCredits),
+      count: format.format(one.sent),
     }));
 }
 
@@ -146,7 +146,7 @@ export function rowsOf(usage: BillingUsage, t: TFunction, locale: string): Row[]
   const paid = (key: 'sms' | 'whatsapp'): Row => ({
     key,
     name: t(`planAndBilling.rows.${key}`),
-    lines: [t('planAndBilling.noneIncluded', { sent: usage[key].fromCredits })],
+    lines: [t('planAndBilling.noneIncluded', { sent: usage[key].sent })],
     rule: 'waits',
     meter: null,
     over: null,

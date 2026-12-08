@@ -55,6 +55,8 @@ const metered = (used: number, included: number | null, fromCredits = 0) => ({
   fromCredits,
 });
 
+const paid = (used: number, included: number | null, sent = 0) => ({ used, included, sent });
+
 const USAGE = {
   periodStart: '2026-11-02T09:00:00+00:00',
   periodEnd: '2026-12-02T09:00:00+00:00',
@@ -63,8 +65,8 @@ const USAGE = {
   teamSeats: { used: 7, allowed: null },
   peoplePerEvent: { largest: { name: 'Board dinner', people: 1 }, allowed: 10_000, plan: false },
   email: metered(1840, null),
-  sms: metered(126, 0, 126),
-  whatsapp: metered(318, 0, 318),
+  sms: { ...paid(126, 0, 126), lines: [] },
+  whatsapp: { ...paid(318, 0, 318), lines: [] },
   assistantDrafts: metered(63, 100),
   storageBytes: metered(18.4 * GB, 100 * GB),
 };
@@ -333,7 +335,7 @@ describe('Plan and billing (sc-3934)', () => {
     const lines = (counts: Record<string, number>) =>
       ['guests', 'reminders', 'cues', 'staff_link', 'briefing', 'other'].map((line) => ({
         line,
-        fromCredits: counts[line] ?? 0,
+        sent: counts[line] ?? 0,
       }));
     signedIn();
     answering({
@@ -341,10 +343,10 @@ describe('Plan and billing (sc-3934)', () => {
         json({
           ...USAGE,
           sms: {
-            ...metered(1520, 0, 12_460),
+            ...paid(1520, 0, 12_460),
             lines: lines({ guests: 10_000, staff_link: 1_860, briefing: 400, other: 200 }),
           },
-          whatsapp: { ...metered(0, 0, 0), lines: lines({}) },
+          whatsapp: { ...paid(0, 0, 0), lines: lines({}) },
         }),
     });
     open();

@@ -46,9 +46,12 @@ export const USAGE_LINES = [
 
 export type UsageLine = (typeof USAGE_LINES)[number];
 
-/** SMS or WhatsApp: `fromCredits` counts the parts or messages sent beyond the plan, never credits, and `lines` splits it by what they were for, every line present, adding up to it. */
-export interface BillingPaid extends BillingMetered {
-  lines: { line: UsageLine; fromCredits: number }[];
+/** SMS or WhatsApp: `sent` counts the parts or messages sent beyond the plan, never credits, and `lines` splits it by what they were for, every line present, adding up to it. */
+export interface BillingPaid {
+  used: number;
+  included: number | null;
+  sent: number;
+  lines: { line: UsageLine; sent: number }[];
 }
 
 /** Usage this period's card (sc-3934); `periodEnd` is the instant the next period starts. */
@@ -209,10 +212,12 @@ const asPaid = (raw: unknown): BillingPaid => {
   const lines = Array.isArray(body.lines) ? body.lines.map(record) : [];
 
   return {
-    ...asMetered(raw),
+    used: whole(body.used),
+    included: wholeOrNull(body.included),
+    sent: whole(body.sent),
     lines: USAGE_LINES.map((line) => ({
       line,
-      fromCredits: whole(lines.find((one) => one.line === line)?.fromCredits),
+      sent: whole(lines.find((one) => one.line === line)?.sent),
     })),
   };
 };

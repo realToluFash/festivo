@@ -241,7 +241,7 @@ final class UsageLinesTest extends ApiTestCase
         $this->client->request('GET', '/api/orgs/' . $this->organisation->toRfc4122() . '/billing/usage');
         self::assertResponseIsSuccessful();
 
-        return Json\typed((string) $this->client->getResponse()->getContent(), Type\shape([$kind->value => Type\shape(['fromCredits' => Type\int()], true)], true))[$kind->value]['fromCredits'];
+        return Json\typed((string) $this->client->getResponse()->getContent(), Type\shape([$kind->value => Type\shape(['sent' => Type\int()], true)], true))[$kind->value]['sent'];
     }
 
     private function includeSms(int $segments): void

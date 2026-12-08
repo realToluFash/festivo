@@ -107,15 +107,15 @@ final readonly class PlanAndBillingController
             'included' => $reading->of($kind)->included->amount,
             'fromCredits' => $reading->of($kind)->fromCredits,
         ];
-        // Parts and messages sent beyond the plan, never credits, line by line; the row is their sum (sc-134121).
+        // `sent` counts parts or messages beyond the plan, never credits, so it does not share `fromCredits`'s name; the row is the lines' sum (sc-134121).
         $paid = function (UsageKind $kind) use ($id, $reading): array {
             $lines = $this->usageReader->lines($id, $reading->period, $kind);
 
             return [
                 'used' => $reading->of($kind)->used,
                 'included' => $reading->of($kind)->included->amount,
-                'fromCredits' => Math\sum(Vec\values($lines)),
-                'lines' => Vec\map_with_key($lines, static fn (string $line, int $sent): array => ['line' => $line, 'fromCredits' => $sent]),
+                'sent' => Math\sum(Vec\values($lines)),
+                'lines' => Vec\map_with_key($lines, static fn (string $line, int $sent): array => ['line' => $line, 'sent' => $sent]),
             ];
         };
 
