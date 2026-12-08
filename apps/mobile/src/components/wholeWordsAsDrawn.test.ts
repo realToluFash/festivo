@@ -66,3 +66,20 @@ describe('whole words stepped down on Android at a scale above 100% (sc-131078)'
     expect(body.slice(0, body.indexOf('</Text>'))).not.toMatch(/\ssize=\{/u);
   });
 });
+
+describe('callers give whole words their line, never a line height of their own (sc-131078)', () => {
+  const callers = {
+    'OrgPill.tsx': ['NAME_LINE', 'WAITING_LINE'],
+    'TodayParts.tsx': ['TITLE_LINE'],
+    'TodayRun.tsx': ['line'],
+    'TodayCover.tsx': ['1.08'],
+  };
+
+  it.each(Object.entries(callers))('%s passes line and sets no lineHeight on it', (file, lines) => {
+    const source = readFileSync(join('src', 'components', file), 'utf8');
+    const texts = source.match(/<CappedWholeWords[\s\S]*?>\n/gu) ?? [];
+    expect(texts.length).toBeGreaterThanOrEqual(lines.length);
+    for (const line of lines) expect(texts.join('')).toContain(`line={${line}}`);
+    for (const text of texts) expect(text).not.toMatch(/lineHeight/u);
+  });
+});
