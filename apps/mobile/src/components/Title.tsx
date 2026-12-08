@@ -369,7 +369,11 @@ export function usePageTitleDrawn() {
 
 /** A page's title drawn in the frame's body, as an event area's, which tells the frame the size it drew at (sc-67338). */
 export function BodyTitle(
-  props: WholeWordsProps & { room?: number | undefined; grows?: boolean | undefined },
+  props: WholeWordsProps & {
+    room?: number | undefined;
+    grows?: boolean | undefined;
+    line?: number | undefined;
+  },
 ) {
   return <Title {...props} onDrawn={usePageTitleDrawn()} />;
 }
