@@ -868,7 +868,7 @@ final class SeatingPrintTest extends ApiTestCase
 
         $started = \microtime(true);
         $bytes = $this->pdf('floor-plan', '?paper=a4');
-        self::assertLessThan(10.0, \microtime(true) - $started, 'pdf');
+        self::assertLessThan(10.0, \microtime(true) - $started, 'pdf, of which the render took ' . \round(self::service(ScriptedRenderMaker::class)->seconds, 2) . ' s');
         $html = self::service(ScriptedRenderMaker::class)->html ?? '';
         $pages = $this->assertPartsClear($html, 200);
         self::assertSame($pages, $this->pageCount($bytes));
@@ -963,7 +963,7 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
-    public function tenNamedExitsOnOneWallBesideFortyTablesAreRefusedAsTooDenseForANameWithNoPlaceWithinTenSeconds(): void
+    public function tenNamedExitsOnOneWallBesideFortyTablesPrintInPartsWithEveryExitsNameOnTheOverviewWithinTenSeconds(): void
     {
         $this->startPlan(3000, 2000);
         foreach (Vec\range(0, 9) as $i) {
@@ -976,15 +976,15 @@ final class SeatingPrintTest extends ApiTestCase
 
         foreach (['a4', 'letter'] as $paper) {
             foreach (['', '&format=png'] as $format) {
-                self::service(ScriptedRenderMaker::class)->html = null;
                 $started = \microtime(true);
-                $body = $this->as($this->owner, 'POST', $this->path('floor-plan') . '?paper=' . $paper . $format);
+                $this->as($this->owner, 'POST', $this->path('floor-plan') . '?paper=' . $paper . $format);
 
                 self::assertLessThan(self::PRINT_TIME_LIMIT, \microtime(true) - $started, $paper . $format);
-                self::assertSame(409, $this->statusCode(), $paper . $format);
-                self::assertSame('https://soirely.com/errors/seating_plan_too_dense', $body['type'] ?? null, $paper . $format);
-                self::assertSame('Some tables, rows and seats are too close together to label each one clearly, even across several pages.', $body['detail'] ?? null, $paper . $format);
-                self::assertNull(self::service(ScriptedRenderMaker::class)->html, 'nothing is sent to be made ' . $paper . $format);
+                self::assertSame(200, $this->statusCode(), $paper . $format);
+                self::assertSame('' === $format ? 'application/pdf' : 'application/zip', $this->client->getResponse()->headers->get('Content-Type'), $paper . $format);
+                $html = self::service(ScriptedRenderMaker::class)->html ?? '';
+                self::assertStringContainsString('<section class="sheet"', $html, $paper . $format);
+                self::assertSame(10, \substr_count($html, '<div class="chip exit"'), $paper . $format . ': every exit named once, on the overview');
             }
         }
         foreach (['table-lists', 'table-cards'] as $document) {
@@ -2069,19 +2069,20 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
-    public function theSameNamedGridOnLetterIsRefusedAsThePdfAndThePngWithNothingMadeWithinTenSeconds(): void
+    public function theSameNamedGridOnLetterPrintsInPartsAsThePdfAndThePngWithinTenSeconds(): void
     {
         $this->namedGrid();
 
         foreach (['', '&format=png'] as $format) {
-            self::service(ScriptedRenderMaker::class)->html = null;
             $started = \microtime(true);
-            $body = $this->as($this->owner, 'POST', $this->path('floor-plan') . '?paper=letter' . $format);
+            $this->as($this->owner, 'POST', $this->path('floor-plan') . '?paper=letter' . $format);
 
             self::assertLessThan(self::PRINT_TIME_LIMIT, \microtime(true) - $started, 'letter' . $format);
-            self::assertSame(409, $this->statusCode(), 'letter' . $format);
-            self::assertSame('https://soirely.com/errors/seating_plan_too_dense', $body['type'] ?? null, 'letter' . $format);
-            self::assertNull(self::service(ScriptedRenderMaker::class)->html, 'nothing is sent to be made letter' . $format);
+            self::assertSame(200, $this->statusCode(), 'letter' . $format);
+            self::assertSame('' === $format ? 'application/pdf' : 'application/zip', $this->client->getResponse()->headers->get('Content-Type'), 'letter' . $format);
+            $html = self::service(ScriptedRenderMaker::class)->html ?? '';
+            self::assertGreaterThan(2, $this->assertPartsClear($html, 120), 'letter' . $format);
+            self::assertSame(20, \substr_count($html, '<div class="chip'), 'letter' . $format . ': every feature named once, on the overview');
         }
     }
 

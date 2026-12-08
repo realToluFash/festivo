@@ -18,6 +18,8 @@ class ScriptedPdfMaker implements PdfMakerInterface
 
     public ?string $html = null;
 
+    public float $seconds = 0.0;
+
     public function __construct(
         private readonly PdfMakerInterface $maker,
     ) {
@@ -53,6 +55,12 @@ class ScriptedPdfMaker implements PdfMakerInterface
             throw new PdfNotMade('taken down by the test');
         }
 
-        return $this->bytes ?? ($this->instead ?? $this->maker)->make($html);
+        $started = \microtime(true);
+
+        try {
+            return $this->bytes ?? ($this->instead ?? $this->maker)->make($html);
+        } finally {
+            $this->seconds = \microtime(true) - $started;
+        }
     }
 }
