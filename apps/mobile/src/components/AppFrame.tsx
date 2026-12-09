@@ -1215,7 +1215,13 @@ function ScreenTop({
               wayBack
             )
           }
-          bell={kind === 'tabletLandscape' ? <BellButton /> : <SearchAndBell />}
+          bell={
+            kind === 'tabletLandscape' || back?.overTop === true ? (
+              <BellButton />
+            ) : (
+              <SearchAndBell />
+            )
+          }
           beside={besideTitle}
           bellUnder={bellUnder}
           primary={primary}
