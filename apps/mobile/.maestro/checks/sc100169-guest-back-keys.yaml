@@ -1,0 +1,23 @@
+# sc-100169: Add guest past the plan's people per event with the name focused, at ${ORIENT}: Back to the form puts focus and the keys back on the name (the refusal's keys-down state is only the `refusal` screenshot). Needs ${METRO_URL}, ${ORIENT}, ${EVENT_ID} an event at the plan's people per event.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=guests
+- extendedWaitUntil: { visible: { id: 'guests.add' }, timeout: 30000 }
+- tapOn: { id: 'guests.add' }
+- extendedWaitUntil: { visible: { id: 'guest.form.fullName' }, timeout: 15000 }
+- tapOn: { id: 'guest.form.fullName' }
+- inputText: 'Zainab Okonkwo'
+- assertVisible: 'Zainab Okonkwo'
+- takeScreenshot: typed
+- tapOn: { id: 'guest.form.save' }
+- extendedWaitUntil: { visible: { id: 'guest.form.limit.back' }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: refusal
+- tapOn: { id: 'guest.form.limit.back' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'guest.form.fullName', focused: true }
+- inputText: ' B'
+- assertVisible: 'Zainab Okonkwo B'
+- takeScreenshot: back

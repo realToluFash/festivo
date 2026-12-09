@@ -1,0 +1,40 @@
+# sc-3950: one app demo state of Guests A, ${STATE}, settled and scrolled to its WhatsApp row (or its record) before the screenshot.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/guests?state=${STATE}
+- waitForAnimationToEnd:
+    timeout: 8000
+- runFlow:
+    when:
+      true: ${STATE.startsWith('whatsAppAgree') || STATE == 'whatsAppNotSaved'}
+    commands:
+      - extendedWaitUntil:
+          visible: 'How\?'
+          timeout: 20000
+- runFlow:
+    when:
+      true: ${STATE == 'whatsAppNotSaved'}
+    commands:
+      - extendedWaitUntil:
+          visible: 'Not saved.*'
+          timeout: 20000
+- runFlow:
+    when:
+      true: ${STATE == 'whatsAppAgreeBlank'}
+    commands:
+      - extendedWaitUntil:
+          visible: 'Choose how they agreed.*'
+          timeout: 20000
+- runFlow:
+    when:
+      true: ${STATE != 'whatsAppViewer' && !STATE.startsWith('whatsAppAgree') && STATE != 'whatsAppNotSaved'}
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: 'Mobile number'
+          direction: DOWN
+          centerElement: true
+          optional: true
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: demo-${STATE}

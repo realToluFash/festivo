@@ -1,0 +1,49 @@
+# sc-614: Remove on a member who leads 7 events: the Ask, its menu of people and its search.
+#
+# Needs data no seed gives: the signed-in account an owner or administrator, OWNER a name on
+# the Members list's first screen, MEMBER a member who leads 7 events, and someone whose name
+# has "Ext" in it to take them.
+#
+#   node .qa/bin/qa-env.mjs batch sc614 sc614-remove-many EMAIL=… PASSWORD=… OWNER='<owner name>' MEMBER='<member name>' [--android]
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/members
+- extendedWaitUntil:
+    visible:
+      text: '${OWNER}.*'
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      text: '${MEMBER}.*'
+    timeout: 20000
+- tapOn:
+    text: '${MEMBER}.*'
+- extendedWaitUntil:
+    visible:
+      text: 'Remove from.*'
+    timeout: 20000
+- tapOn:
+    text: 'Remove from.*'
+- extendedWaitUntil:
+    visible:
+      text: '.*leads 7 events.*'
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: remove-many
+- tapOn:
+    id: 'members.remove.ask.taker'
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: remove-menu
+- tapOn:
+    id: 'members.remove.ask.search'
+- inputText: 'Ext'
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: remove-search
+- eraseText: 10
+- inputText: 'zzz'
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: remove-search-nobody

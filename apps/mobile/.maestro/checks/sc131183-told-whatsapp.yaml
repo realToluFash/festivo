@@ -1,0 +1,40 @@
+# sc-131183: New message's check with email, SMS and WhatsApp ticked; its told line names WhatsApp as WhatsApp. Needs EV, a live event with guests who agreed to WhatsApp. It reads the device's language, so run it once per locale with that locale's TOLD (-e TOLD='…'), four runs:
+#   en: Your message goes on their page\. Soirely tells them it is there by email, text,? and WhatsApp\.
+#   es: Su mensaje aparece en la página de cada invitado\. Soirely les avisa por correo electrónico, SMS y WhatsApp de que lo tienen ahí\.
+#   fr: Votre message s’affiche sur la page de chaque invité\. Soirely les en informe par e-mail, SMS et WhatsApp\.
+#   pt: A sua mensagem aparece na página de cada convidado\. A Soirely avisa-os por e-mail, SMS e WhatsApp\.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 30000
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.channel.whatsapp
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.channel.sms
+- tapOn:
+    id: messages.channel.whatsapp
+- assertVisible:
+    id: messages.channel.whatsapp
+    checked: true
+- tapOn:
+    id: messages.body
+- inputText: 'Gates open at five.'
+- hideKeyboard
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check
+    timeout: 15000
+- waitForAnimationToEnd
+- assertVisible:
+    text: ${TOLD}
+- takeScreenshot: told-whatsapp

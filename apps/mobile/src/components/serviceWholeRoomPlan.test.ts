@@ -1,0 +1,75 @@
+import { readFileSync } from 'node:fs';
+
+import { describe, expect, it } from 'vitest';
+
+const source = readFileSync(new URL('./ServiceWholeRoom.tsx', import.meta.url), 'utf8');
+const requests = readFileSync(new URL('./FloorRequests.tsx', import.meta.url), 'utf8');
+
+describe("Service's whole room on the tablet (sc-4026)", () => {
+  it('lays the plan out in the sorted sections, never in the order the read arrived in', () => {
+    expect(source).toMatch(/const sections = roomSections\(read, locale\);/u);
+    expect(source).toMatch(
+      /sections\.map\(\(section\) =>[\s\S]*section\.tables\.map\(\(table\) =>/u,
+    );
+  });
+
+  it('gives each table one button, and adds no key handling to the plan', () => {
+    const plan = source.slice(source.indexOf('function Plan('), source.indexOf('function List('));
+
+    expect(plan.match(/<Pressable\b/gu)).toHaveLength(1);
+    expect(plan).toMatch(/accessibilityRole="button"/u);
+    expect(source).not.toMatch(/onKey(Down|Press|Up)/u);
+  });
+
+  it('keeps Plan and List while the first read is out', () => {
+    const loading = source.slice(
+      source.indexOf('function Loading('),
+      source.indexOf('function Views('),
+    );
+
+    expect(source).toMatch(
+      /floor\.seen\.kind === 'loading'\)[\s\S]*?body=\{\s*<Loading shape=\{shape\} \/>/u,
+    );
+    expect(loading).toMatch(/useChosenView\(true, false\)/u);
+    expect(loading).toMatch(
+      /<Views view=\{view\} manage=\{false\} shape=\{shape\} onChoose=\{choose\} \/>[\s\S]*testID="room\.loading"/u,
+    );
+  });
+
+  it('lists no tables and no section card with no floor plan, only the one card', () => {
+    expect(source).toMatch(/\{hasPlan && sectionCards\}/u);
+    expect(source).toMatch(
+      /const list = hasPlan \? \(\s*<List[\s\S]*?testID="room\.noPlanList"[\s\S]*?t\('service\.room\.noPlan'\)[\s\S]*?t\('service\.room\.noPlanLine'\)/u,
+    );
+  });
+
+  it('offers no Alerts and no request action without service.manage', () => {
+    expect(source).toMatch(/openTable == null && read\.manage && alertsCard/u);
+    expect(source).toMatch(/columnOrder\(view, \{[^}]*manage: read\.manage \}\)/u);
+    expect(source).toMatch(/const alerts = read\.manage && started \? roomAlerts\(read\) : \[\];/u);
+    expect(source).toMatch(/room=\{\{ top, manage: read\.manage \}\}/u);
+  });
+
+  it('puts a request somebody closed first under Closed at this table, with why, and keeps why over a close and reopen', () => {
+    expect(source).toMatch(/<ClosedRequests read=\{read\} table=\{table\} lines=\{lines\} \/>/u);
+    expect(source).not.toMatch(/withoutNotClosed/u);
+    expect(requests).toMatch(/shownOpenOn\(read, table\.key, lines, room != null\)/u);
+    expect(requests).toMatch(
+      /lines\?\.\[request\.id\] === 'notClosed' && \([\s\S]*?refusalWords\(t, request, 'notClosed', locale\)/u,
+    );
+  });
+
+  it('reads out You’re on it, Done and Declined once each lands', () => {
+    expect(source).toMatch(/answer === 'taken'\)\s*announce\(t\('service\.room\.said\.taken'/u);
+    expect(source).toMatch(/closed\(request, answer, 'service\.room\.said\.done'\)/u);
+    expect(source).toMatch(/closed\(request, answer, 'service\.room\.said\.declined'\)/u);
+  });
+
+  it('lists a flagged guest with each owed plate that keeps them listed', () => {
+    const flagged = source.slice(
+      source.indexOf("t('service.floor.flaggedGuests')"),
+      source.indexOf('<RequestsPart'),
+    );
+    expect(flagged).toMatch(/guest\.owed\.map\(\(plate\) =>[\s\S]*owedLine\(plate\)/u);
+  });
+});

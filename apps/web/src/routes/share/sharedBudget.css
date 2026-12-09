@@ -1,0 +1,323 @@
+/* sc-94's signed-out share, in the guest page A's frame (Budget-A-Share). */
+.sh {
+  --shCoverMin: 200px;
+  --shCoverPad: 20px;
+  --shTitle: 15px;
+  --shName: 26px;
+  --shAfterCover: 20px;
+}
+
+@media (width > 40rem) {
+  .sh {
+    --shCoverMin: 260px;
+    --shCoverPad: 28px;
+    --shTitle: 17px;
+    --shName: 34px;
+    --shAfterCover: 24px;
+  }
+}
+
+.sh-columns {
+  display: flex;
+  flex-direction: column;
+  width: min(600px, calc(100% - 40px));
+  margin: 0 auto;
+}
+
+@media (width <= 40rem) {
+  .sh .sh-columns {
+    width: auto;
+    margin: 0 var(--gpGut);
+  }
+}
+
+@media (width >= 64rem) {
+  .sh .sh-columns {
+    display: grid;
+    grid-template-columns: var(--gpLeft) var(--gpRight);
+    gap: var(--gpGap);
+    align-items: start;
+    width: calc(var(--gpLeft) + var(--gpGap) + var(--gpRight));
+  }
+}
+
+.sh .sh-cover {
+  min-height: var(--shCoverMin);
+  border-radius: var(--gpCoverR);
+}
+
+/* The share's phone cover is 200 tall, so the lower pieces would sit behind its words: they stay off. */
+@media (width <= 40rem) {
+  .sh .sh-cover .gp-piece:is(.p4, .p5, .p6, .p7) {
+    display: none;
+  }
+}
+
+.sh-cover-inner {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: var(--shCoverPad);
+}
+
+.sh .sh-cover-title {
+  color: var(--deskWhite);
+  font: 600 var(--shTitle) / 1.3 var(--fontFamily);
+  overflow-wrap: anywhere;
+}
+
+.sh .sh-cover-name {
+  margin-top: 4px;
+  font: 700 var(--shName) / 1.15 var(--fontFamily);
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.sh .sh-cover-line {
+  margin-top: 10px;
+  color: var(--deskWhite);
+  font: 500 14px/1.4 var(--fontFamily);
+}
+
+.sh-rest {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+@media (width < 64rem) {
+  .sh .sh-rest {
+    margin-top: var(--shAfterCover);
+  }
+}
+
+.sh .sh-label {
+  margin-bottom: 4px;
+  color: var(--colorInkSecondary);
+  font: 600 15px/1.3 var(--fontFamily);
+}
+
+.sh .sh-figure {
+  font: 700 30px/1.15 var(--fontFamily);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.sh .sh-sentence {
+  margin-top: 6px;
+  color: var(--colorInkSecondary);
+  font: 400 15px/1.45 var(--fontFamily);
+}
+
+.sh-block {
+  margin-top: 12px;
+}
+
+.sh-block:is(.is-loose, :has(> h2)) {
+  margin-top: 20px;
+}
+
+.sh .sh-h2 {
+  margin-bottom: 6px;
+  font: 700 18px/1.25 var(--fontFamily);
+  letter-spacing: -0.01em;
+}
+
+.sh-rows {
+  margin: 0;
+}
+
+.sh-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  min-height: 56px;
+  padding: 10px 0;
+}
+
+.sh-row:not(:last-child) {
+  border-bottom: 1px solid var(--colorBorder);
+}
+
+.sh-row dt {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sh-row-title {
+  font: 600 16px/1.3 var(--fontFamily);
+  overflow-wrap: anywhere;
+}
+
+.sh-row-line {
+  color: var(--colorInkSecondary);
+  font: 400 14px/1.4 var(--fontFamily);
+  overflow-wrap: anywhere;
+}
+
+.sh-row dd {
+  flex: none;
+  margin: 0;
+  font: 600 16px/1.3 var(--fontFamily);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sh-print {
+  display: flex;
+  margin-top: 12px;
+}
+
+.sh .sh-gate-event {
+  color: var(--colorInkSecondary);
+  font: 600 15px/1.3 var(--fontFamily);
+}
+
+.sh .sh-gate-title {
+  margin-top: 4px;
+  font: 700 24px/1.2 var(--fontFamily);
+  letter-spacing: -0.02em;
+}
+
+.sh .sh-gate-line {
+  margin-top: 8px;
+  color: var(--colorInkSecondary);
+  font: 400 15px/1.45 var(--fontFamily);
+}
+
+.sh-gate-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.sh-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.sh-field label {
+  font: 600 14px/1.3 var(--fontFamily);
+}
+
+.sh-box {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 48px;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: var(--colorCard);
+  box-shadow: inset 0 0 0 1.5px var(--colorFieldBorder);
+}
+
+.sh-box:focus-within {
+  box-shadow: inset 0 0 0 2px var(--colorAccent);
+}
+
+.sh-box.is-wrong {
+  box-shadow: inset 0 0 0 2px var(--colorBroken);
+}
+
+.sh .sh-box input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--colorInk);
+  font: 500 16px/1 var(--fontFamily);
+}
+
+.sh .sh-box input:focus-visible {
+  box-shadow: none;
+}
+
+.sh .gp-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--colorBrokenText);
+  font: 600 14px/1.4 var(--fontFamily);
+}
+
+.sh .gp-error svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+@media (width < 64rem) {
+  .sh .gp-alone-wrap.sh-gate {
+    padding-top: 0;
+  }
+}
+
+.sh .sh-gone-title {
+  font: 700 26px/1.2 var(--fontFamily);
+  letter-spacing: -0.02em;
+}
+
+.sh .sh-gone-line {
+  margin-top: 8px;
+  color: var(--colorInkSecondary);
+  font: 400 15px/1.45 var(--fontFamily);
+}
+
+/* Printed for a meeting: one column, the cover as ink on white, nothing the reader needs left out. */
+@media print {
+  .guest-page:has(.sh) {
+    min-height: 0;
+  }
+
+  .guest-page:has(.sh) :is(.gp-lang-wrap, .sh-print) {
+    display: none;
+  }
+
+  .guest-page .gp-main:has(.sh) {
+    padding: 16px 0;
+  }
+
+  .guest-page:has(.sh) :is(.gp-header, .gp-footer) {
+    padding-inline: 0;
+  }
+
+  .sh .sh-columns {
+    display: flex;
+    width: auto;
+    margin: 0;
+  }
+
+  .sh .sh-cover {
+    min-height: 0;
+    border: 1px solid var(--colorBorder);
+    background: none;
+    color: var(--colorInk);
+  }
+
+  .sh .sh-cover :is(.ev-scrim, .gp-piece) {
+    display: none;
+  }
+
+  .sh .sh-cover :is(.sh-cover-title, .sh-cover-line) {
+    color: var(--colorInkSecondary);
+  }
+
+  .sh .sh-rest {
+    margin-top: 20px;
+  }
+
+  .sh-row {
+    break-inside: avoid;
+  }
+}
