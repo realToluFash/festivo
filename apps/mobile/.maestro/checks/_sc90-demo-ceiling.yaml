@@ -1,0 +1,30 @@
+# sc-90: the app demo's Budget ceiling states, in ${ORIENT}: each top, and its rows scrolled.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=budget&state=
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: default-top
+- swipe:
+    start: '50%,80%'
+    end: '50%,30%'
+    duration: 800
+- waitForAnimationToEnd
+- takeScreenshot: default-rows
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=budget&state=ceiling_categories_only
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ceiling_categories_only-top
+- swipe:
+    start: '50%,80%'
+    end: '50%,30%'
+    duration: 800
+- waitForAnimationToEnd
+- takeScreenshot: ceiling_categories_only-rows
