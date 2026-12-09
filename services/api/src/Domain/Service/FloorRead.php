@@ -34,6 +34,7 @@ final readonly class FloorRead
         private RoomWaits $roomWaits,
         private ServiceSteps $serviceSteps,
         private RosterNames $rosterNames,
+        private QueueOrders $queueOrders,
     ) {
     }
 
@@ -64,6 +65,7 @@ final readonly class FloorRead
             'requests' => $this->guestRequests->of($event, $grants, $user),
             'manage' => $grants->holds(Permission::ServiceManage),
             'room' => $this->roomWaits->of($event, $grants->holds(Permission::ServiceManage)),
+            'queues' => $this->queueOrders->of($event),
         ];
     }
 }

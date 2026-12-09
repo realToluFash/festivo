@@ -335,6 +335,8 @@
     "audit.what.service.not_yet": "Aplazó la sugerencia de marchar un pase",
     "audit.what.service.not_now": "Descartó el aviso para marchar un pase",
     "audit.what.service.ended": "Terminó el servicio",
+    "audit.what.service.queue_moved": "Moved a table in a section’s queue",
+    "audit.what.service.queue_built": "Built a section’s queue",
     "audit.what.staff.added": "Añadió a {target} al personal",
     "audit.what.staff.edited": "Cambió los datos de {target}",
     "audit.what.staff.removed": "Quitó a {target} del personal",
