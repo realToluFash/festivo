@@ -1003,5 +1003,12 @@
     "audit.field.event": "Event",
     "audit.field.runAt": "Run",
     "audit.field.eventCount": "Events",
-    "audit.field.guestCount": "Guests"
+    "audit.field.guestCount": "Guests",
+    "audit.field.section": "Section",
+    "audit.field.table": "Table",
+    "audit.field.place": "Place in the queue",
+    "audit.field.order": "Queue order",
+    "service.place.row": "Row {label}",
+    "service.place.seats": "Seats {first} to {last}",
+    "service.place.span": "{first} to {last}"
 }

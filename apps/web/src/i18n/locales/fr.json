@@ -8443,6 +8443,8 @@
       "other": "Autres tables",
       "noSection": "Pas encore de tables. {{lead}} vous attribuera une zone.",
       "seatRange": "Places {{first}} à {{last}}",
+      "seatSpan": "{{first}} à {{last}}",
+      "row": "Rangée {{label}}",
       "noSectionNoLead": "Pas encore de tables. Le maître d’hôtel vous attribuera une zone.",
       "moved": "Vous servez désormais {{section}}.",
       "header": "{{covers}} · {{section}}",

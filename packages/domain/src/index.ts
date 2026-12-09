@@ -63,6 +63,7 @@ export * from './serviceStages.ts';
 export * from './serviceFloor.ts';
 export * from './serviceNext.ts';
 export * from './serviceQueue.ts';
+export * from './servingPlaceName.ts';
 export * from './team.ts';
 export * from './serviceRequests.ts';
 export * from './serviceRoom.ts';

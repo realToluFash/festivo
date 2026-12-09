@@ -197,7 +197,10 @@ export function queueControls(index: number, count: number): (QueueMove | null)[
   return QUEUE_MOVES.map((move) => (queueMoveDrawn(move, index, count) ? move : null));
 }
 
-export function placeName(t: TFunction, place: Pick<QueuePlaceRead, 'name' | 'seats'>): string {
+export function placeName(
+  t: TFunction,
+  place: Pick<QueuePlaceRead, 'kind' | 'name' | 'seats'>,
+): string {
   return blockName(t, place);
 }
 

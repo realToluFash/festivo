@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Service;
 
+use App\Domain\Organisation\AuditLog\AuditEntryView;
 use App\Domain\Seating\SeatingPlanEditor;
 use App\Domain\Service\ServiceQueues;
 use App\Domain\Staff\Model\StaffDetails;
@@ -212,6 +213,36 @@ final class ServiceQueueTest extends ServiceTestCase
         self::assertSame(['Ifeoma Nduka', $this->owner->getId()->toRfc4122()], [$entries[0]->getActorLabel(), $entries[0]->getActorId()?->toRfc4122()]);
         self::assertSame(['section' => [null, 'Section A'], 'table' => [null, 'Table 10'], 'place' => [3, 2]], $entries[0]->getChanges());
         self::assertSame(['section' => [null, 'Section A'], 'order' => [['Table 1', 'Table 10', 'Table 2'], ['Table 1', 'Table 2', 'Table 10']]], $entries[1]->getChanges());
+
+        $shown = Vec\map(self::service(AuditEntryView::class)->shown($this->owner, 'en', ...$entries), static fn (array $one): array => [$one['recorded'], $one['changes']]);
+        self::assertSame([
+            [[['label' => 'Section', 'value' => 'Section A'], ['label' => 'Table', 'value' => 'Table 10']], ['Place in the queue: 3 → 2']],
+            [[['label' => 'Section', 'value' => 'Section A']], ['Queue order: Table 1, Table 10, Table 2 → Table 1, Table 2, Table 10']],
+        ], $shown, 'the log a person reads names the section, the table, its place and the order');
+    }
+
+    #[Test]
+    public function theLogNamesARowAsARowAndABlockOfNumberedSeatsByItsNumbers(): void
+    {
+        $plan = self::em()->find(SeatingPlan::class, $this->plan->getId()) ?? self::fail('no plan');
+        $section = self::em()->find(SeatingSection::class, $this->section->getId()) ?? self::fail('no section');
+        $row = new SeatingRow($plan, 'C', NameNormaliser::key('C'), 100, 100, null);
+        $row->setSection($section);
+        self::em()->persist($row);
+
+        foreach (Vec\range(1, 11) as $n) {
+            $seat = new SeatingSeat($plan, 'Seat ' . $n, NameNormaliser::key('Seat ' . $n), 100, 100, null);
+            $seat->setSection($section);
+            self::em()->persist($seat);
+        }
+
+        self::em()->flush();
+        $sectionId = $this->section->getId()->toRfc4122();
+        $this->moveKey('row:' . $row->getId()->toRfc4122(), 'forward');
+        $this->moveKey('block:' . $sectionId . ':1', 'forward');
+        $this->moveKey('block:' . $sectionId . ':2', 'forward');
+
+        self::assertSame(['Row C', 'Seats 1 to 10', 'Seat 11'], Vec\map($this->audited(), static fn (AuditEntry $one): mixed => $one->getChanges()['table'][1] ?? null));
     }
 
     #[Test]
@@ -239,7 +270,13 @@ final class ServiceQueueTest extends ServiceTestCase
     /** @return array<array-key, mixed> */
     private function move(SeatingTable $table, string $move): array
     {
-        $body = $this->as('POST', $this->queuePath() . '/moves', ['table' => self::keyOf($table), 'move' => $move]);
+        return $this->moveKey(self::keyOf($table), $move);
+    }
+
+    /** @return array<array-key, mixed> */
+    private function moveKey(string $key, string $move): array
+    {
+        $body = $this->as('POST', $this->queuePath() . '/moves', ['table' => $key, 'move' => $move]);
         self::assertSame(200, $this->statusCode(), Json\encode($body));
 
         return $body;

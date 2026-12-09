@@ -311,10 +311,12 @@ permit = [
 # does (CsvFile, sc-612); neither reaches back. An account a staff link signed in
 # holds its job's level on the event, from StaffLinkGrants (sc-4235), as OutsideEvent.
 # A person leaving or removed leaves their enquiries assigned to nobody, through
-# EnquiryEditor (sc-31226).
+# EnquiryEditor (sc-31226). The audit log names what a queue change recorded by
+# ServiceQueues' actions (sc-36033); the service floor does not reach back.
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Organisation\\"
 permit = [
+    "App\\Domain\\Service\\ServiceQueues",
     "App\\Domain\\Enquiry\\EnquiryEditor",
     "App\\Domain\\Enquiry\\Consultation\\ConsultationEditor",
     "App\\Domain\\Staff\\Link\\StaffLinkGrants",

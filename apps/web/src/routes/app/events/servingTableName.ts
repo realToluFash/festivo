@@ -1,13 +1,19 @@
+import { type ServingPlace, servingPlaceWords } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
-/** A table's or a row's name, or a block of single seats by its first and last seat (sc-4005). */
-export function servingTableName(
-  t: TFunction,
-  { name, seats }: { name: string | null; seats: readonly string[] },
-): string {
-  if (name != null) return name;
-
-  return seats.length === 1
-    ? t('service.floor.seat', { seat: seats[0] })
-    : t('service.floor.seatRange', { first: seats[0], last: seats.at(-1) });
+/** A place a tray serves, named as `servingPlaceWords` reads it (sc-4005, sc-36033). */
+export function servingTableName(t: TFunction, place: ServingPlace): string {
+  const words = servingPlaceWords(place);
+  switch (words.kind) {
+    case 'name':
+      return words.name;
+    case 'row':
+      return t('service.floor.row', { label: words.label });
+    case 'seat':
+      return t('service.floor.seat', { seat: words.seat });
+    case 'numbered':
+      return t('service.floor.seatRange', { first: words.first, last: words.last });
+    case 'span':
+      return t('service.floor.seatSpan', { first: words.first, last: words.last });
+  }
 }

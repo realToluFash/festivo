@@ -1003,5 +1003,12 @@
     "audit.field.event": "Event",
     "audit.field.runAt": "Run",
     "audit.field.eventCount": "Events",
-    "audit.field.guestCount": "Guests"
+    "audit.field.guestCount": "Guests",
+    "audit.field.section": "Zona",
+    "audit.field.table": "Mesa",
+    "audit.field.place": "Lugar na fila",
+    "audit.field.order": "Ordem da fila",
+    "service.place.row": "Fila {label}",
+    "service.place.seats": "Lugares {first} a {last}",
+    "service.place.span": "{first} a {last}"
 }

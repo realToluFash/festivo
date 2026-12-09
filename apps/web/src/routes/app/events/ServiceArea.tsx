@@ -37,6 +37,7 @@ import { canOn } from '../../../session.ts';
 import { ServiceRoomView } from './ServiceRoomView.tsx';
 import { useServiceRoom } from './useServiceRoom.ts';
 import { MovedHere } from './MovedHere.tsx';
+import { servingTableName as tableName } from './servingTableName.ts';
 import '../../../components/eventsDesk.css';
 import '../../../components/eventPage.css';
 import './service.css';
@@ -84,14 +85,6 @@ function slot(at: string): { time: string; context?: 'hour1' } {
   const time = clock(at);
 
   return { time, ...hourContext(time) };
-}
-
-function tableName(t: TFunction, { name, seats }: ServiceRoomTable): string {
-  if (name != null) return name;
-
-  return seats.length === 1
-    ? t('service.floor.seat', { seat: seats[0] })
-    : t('service.floor.seatRange', { first: seats[0], last: seats.at(-1) });
 }
 
 function useWords() {

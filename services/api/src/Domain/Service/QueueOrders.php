@@ -20,8 +20,10 @@ use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Dict;
 use Psl\Iter;
+use Psl\Regex;
 use Psl\Str;
 use Psl\Vec;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
  * @phpstan-type QueueRead array{section: array{id: string, name: string}, places: list<string>, version: int, changed: array{by: array{id: string, name: string}, at: string}|null}
@@ -35,6 +37,7 @@ final readonly class QueueOrders implements SectionsFollowerInterface
         private SeatingSectionRepository $seatingSectionRepository,
         private RosterNames $rosterNames,
         private EntityManagerInterface $entityManager,
+        private TranslatorInterface $translator,
     ) {
     }
 
@@ -50,15 +53,12 @@ final readonly class QueueOrders implements SectionsFollowerInterface
         return QueuePlaces::keys($this->orders($section->getPlan()->getEvent())[$section->getId()->toRfc4122()] ?? []);
     }
 
-    /** @return array<string, string> each place's name, by key, as the log records it: a block by its first and last seat */
+    /** @return array<string, string> each place's name, by key, as the log records it and the clients read it: a row as a row, a block by its first and last seat */
     public function names(SeatingSection $section): array
     {
         $places = $this->orders($section->getPlan()->getEvent())[$section->getId()->toRfc4122()] ?? [];
 
-        return Dict\from_entries(Vec\map($places, static fn (ServingTable $one): array => [
-            $one->key,
-            $one->name ?? Str\join(Vec\unique([$one->seats[0] ?? '', $one->seats[Iter\count($one->seats) - 1] ?? '']), '–'),
-        ]));
+        return Dict\from_entries(Vec\map($places, fn (ServingTable $one): array => [$one->key, $this->nameOf($one)]));
     }
 
     /** @return list<QueueRead> every section with a table, in the plan's section order */
@@ -159,5 +159,29 @@ final readonly class QueueOrders implements SectionsFollowerInterface
             'version' => $queue?->getVersion() ?? 0,
             'changed' => null === $by || null === $at ? null : ['by' => ['id' => $by->getId()->toRfc4122(), 'name' => $nameOf($by)], 'at' => $at->format(\DATE_RFC3339_EXTENDED)],
         ];
+    }
+
+    /** Seats named alike with a number ("Seat 1" … "Seat 10") read by their numbers, as servingPlaceWords reads them on the clients. */
+    private function nameOf(ServingTable $one): string
+    {
+        if (null !== $one->name) {
+            return 'row' === $one->kind ? $this->translator->trans('service.place.row', ['label' => $one->name]) : $one->name;
+        }
+
+        $first = $one->seats[0] ?? '';
+        $last = $one->seats[Iter\count($one->seats) - 1] ?? $first;
+
+        if (Iter\count($one->seats) < 2) {
+            return $first;
+        }
+
+        $numbered = Vec\map($one->seats, static fn (string $seat): ?array => Regex\first_match(Str\trim($seat), '/^(.*\S)\s+(\d+)$/u'));
+        $stem = $numbered[0][1] ?? null;
+
+        if (null !== $stem && Iter\all($numbered, static fn (?array $match): bool => null !== $match && $match[1] === $stem)) {
+            return $this->translator->trans('service.place.seats', ['first' => $numbered[0][2] ?? $first, 'last' => $numbered[Iter\count($numbered) - 1][2] ?? $last]);
+        }
+
+        return $this->translator->trans('service.place.span', ['first' => $first, 'last' => $last]);
     }
 }

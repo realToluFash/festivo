@@ -90,7 +90,10 @@ export function withQueue(read: QueueBoardRead, queue: SectionQueueRead): QueueB
   };
 }
 
-export function placeName(t: TFunction, place: Pick<QueuePlaceRead, 'name' | 'seats'>): string {
+export function placeName(
+  t: TFunction,
+  place: Pick<QueuePlaceRead, 'kind' | 'name' | 'seats'>,
+): string {
   return servingTableName(t, place);
 }
 
