@@ -8,6 +8,7 @@ use App\Domain\Organisation\Handover\ResponsibleFields;
 use App\Entity\AuditExport;
 use App\Entity\BudgetShareLink;
 use App\Entity\CalendarFeed;
+use App\Entity\Consultation;
 use App\Entity\CreditPackPurchase;
 use App\Entity\DoorCode;
 use App\Entity\DoorCodeRedemption;
@@ -100,11 +101,15 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
 
     private const string UNASSIGNED = 'an enquiry to follow up, which goes to Not assigned when they leave rather than to someone else (sc-31226)';
 
+    private const string UNLED = 'a consultation to lead, which is led by nobody when they leave until someone is given it (sc-31228)';
+
     /** Every other field naming a person, and why it is not work a departing member hands over. */
     private const array NOT_WORK = [
         AuditExport::class . '::askedBy' => self::REQUEST,
         BudgetShareLink::class . '::createdBy' => self::HISTORY,
         CalendarFeed::class . '::user' => self::ACCOUNT,
+        Consultation::class . '::bookedBy' => self::HISTORY,
+        Consultation::class . '::ledBy' => self::UNLED,
         CreditPackPurchase::class . '::openedBy' => self::HISTORY,
         DoorCode::class . '::madeBy' => self::HISTORY,
         DoorCodeRedemption::class . '::user' => self::WHO_JOINED,
