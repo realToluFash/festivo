@@ -25,7 +25,7 @@ import { api } from '../../api.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import { type FieldKind, fieldText, readField, readWhole } from '../../kit/seatingArrange.ts';
 import { type ListRow, listRows } from '../../kit/seatingList.ts';
-import { ringedBy } from '../../kit/seatingPresence.ts';
+import { namedOn } from '../../kit/seatingPresence.ts';
 import { kindWords, sectionWords, sideWords } from '../../kit/seatingWords.ts';
 import { newestOf } from '../../kit/seatingWrites.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -112,7 +112,7 @@ export function SeatingArrangePanel({
         arrange={arrange}
         editable={editable}
         refused={refused}
-        colleague={ringedBy(colleagues[row.id])}
+        named={namedOn(colleagues[row.id])}
         onMark={onMark}
       />
     );
@@ -338,7 +338,7 @@ function ItemFields({
   arrange,
   editable,
   refused,
-  colleague,
+  named,
   onMark,
 }: {
   event: OrganisationEvent;
@@ -348,7 +348,7 @@ function ItemFields({
   arrange: SeatingArrange;
   editable: boolean;
   refused: string | null;
-  colleague: ColleagueRing | null;
+  named: readonly ColleagueRing[];
   onMark: (row: ListRow, seat: number) => void;
 }) {
   const { t } = useTranslation();
@@ -433,7 +433,9 @@ function ItemFields({
           {title}
         </Text>
       </View>
-      <ColleagueNote ring={colleague} />
+      {named.map((ring) => (
+        <ColleagueNote key={ring.userId} ring={ring} />
+      ))}
       {off && (
         <Text size={14} weight="medium" style={styles.secondary}>
           {t('seating.readOnly')}

@@ -14,11 +14,12 @@ import {
 import Svg, { G, Line, Rect } from 'react-native-svg';
 
 import { dateLocale } from '../../i18n/index.ts';
-import { CARD_NAME_SIZE, clearPlace, nameWidth } from '../../kit/seatingCard.ts';
+import { CARD_NAME_SIZE, clearStack, nameWidth, stackPlaces } from '../../kit/seatingCard.ts';
 import type { ListRow } from '../../kit/seatingList.ts';
 import { colleagueReach } from '../../kit/seatingRing.ts';
-import { ringedBy, sayChosen } from '../../kit/seatingPresence.ts';
+import { sayChosen, stackOn } from '../../kit/seatingPresence.ts';
 import {
+  CHAIRS_FROM_SCALE,
   HANDLE_DRAWN,
   type RoomView,
   TARGET,
@@ -400,24 +401,34 @@ export function SeatingRoomSurface({
   );
   const tabs: ShapeLabel[] = [];
   const pills: ShapePill[] = [];
+  const chairs = v.s >= CHAIRS_FROM_SCALE;
+  const markOf = (ring: ColleagueRing) => ({
+    ink: presenceInk(ring.tone),
+    initials: ring.initials,
+  });
   const shapes = shownRows.map((row) => {
-    const by = ringedBy(rings[row.id]);
+    const on = rings[row.id] ?? NO_RING;
+    const onChairs: Record<number, ReturnType<typeof markOf>[]> = {};
+    if (chairs)
+      for (const ring of on)
+        if (ring.chair != null) (onChairs[ring.chair] ??= []).push(markOf(ring));
     const look: ShapeLook = {
       lit: lit.includes(row.id),
       chosen: chosen === row.id,
       overlap: overlaps.includes(row.id),
-      ...(by == null
-        ? {}
-        : {
-            colleague: { ink: presenceInk(by.tone), initials: by.initials },
-          }),
+      colleagues: stackOn(on, chairs).map(markOf),
+      chairs: onChairs,
     };
 
     return placeShape({ plan, item: row.item, v, look, labels: tabs, pills });
   });
-  const { labels, bars } = roomWords(t, plan, shownRows, v, rings, tabs, (item) =>
-    colleagueReach(item, v, chosen === item.one.id || lit.includes(item.one.id)),
-  );
+  const { labels, bars } = roomWords(t, plan, shownRows, v, tabs, (item) => {
+    const deep = stackOn(rings[item.one.id], chairs).length;
+
+    return deep === 0
+      ? null
+      : colleagueReach(item, v, chosen === item.one.id || lit.includes(item.one.id), deep);
+  });
   const chairLabels =
     detail === 'near'
       ? shownRows.flatMap((row) =>
@@ -433,11 +444,21 @@ export function SeatingRoomSurface({
     return { x: one.x - w / 2, y: one.y - LABEL_HEIGHT / 2, w, h: LABEL_HEIGHT };
   });
   const taken = [...wordBoxes];
-  const pillsAt = pills.map((one) => {
-    const at = clearPlace(one.places, PILL_WIDTH, PILL_HEIGHT, taken);
-    taken.push({ ...at, w: PILL_WIDTH, h: PILL_HEIGHT });
+  const pillsAt = pills.flatMap((one) => {
+    const places = one.stack.map((pill) => pill.places);
+    const placed = stackPlaces(
+      places,
+      clearStack(places, PILL_WIDTH, PILL_HEIGHT, taken),
+      PILL_HEIGHT,
+    );
 
-    return { ...one, at };
+    return one.stack.flatMap((pill, k) => {
+      const at = placed[k];
+      if (at == null) return [];
+      taken.push({ ...at, w: PILL_WIDTH, h: PILL_HEIGHT });
+
+      return [{ key: `${one.key}.${k}`, ink: pill.ink, words: pill.words, at }];
+    });
   });
   const chosenRow = shownRows.find((row) => row.id === chosen);
   const handles = arranging && chosenRow != null ? handlePoints(chosenRow.item, v) : [];

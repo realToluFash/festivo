@@ -51,21 +51,42 @@ function union(a: Box, b: Box): Box {
   };
 }
 
-/** The first place, a w × h top left, that meets none of the words, else the one that covers least of them. */
-export function clearPlace(
-  places: readonly { x: number; y: number }[],
+/** Where each pill of one stack sits at place `i`: at its own ring's place, or higher where that would bring it within 2 px of the pill inside it, so no pill covers another (sc-140932). */
+export function stackPlaces(
+  stack: readonly (readonly { x: number; y: number }[])[],
+  i: number,
+  h: number,
+): { x: number; y: number }[] {
+  const placed: { x: number; y: number }[] = [];
+  for (const places of stack) {
+    const p = places[i];
+    if (p == null) continue;
+    const inside = placed[placed.length - 1];
+    placed.push(inside == null ? p : { x: p.x, y: Math.min(p.y, inside.y - h - 2) });
+  }
+
+  return placed;
+}
+
+/** Which place one stack of pills takes together: the first where none covers a word, else the one that covers least (sc-140932). */
+export function clearStack(
+  stack: readonly (readonly { x: number; y: number }[])[],
   w: number,
   h: number,
   words: readonly Box[],
-): { x: number; y: number } {
-  const first = places[0] ?? { x: 0, y: 0 };
-  const covered = (p: { x: number; y: number }) =>
-    words.reduce((n, b) => n + overlapArea({ ...p, w, h }, b), 0);
+): number {
+  const covered = (i: number) =>
+    stackPlaces(stack, i, h).reduce(
+      (n, p) => n + words.reduce((t, b) => t + overlapArea({ ...p, w, h }, b), 0),
+      0,
+    );
+  let best = 0;
+  for (let i = 0; i < (stack[0]?.length ?? 0); i += 1) {
+    if (covered(i) === 0) return i;
+    if (covered(i) < covered(best)) best = i;
+  }
 
-  return (
-    places.find((p) => covered(p) === 0) ??
-    places.reduce((a, p) => (covered(p) < covered(a) ? p : a), first)
-  );
+  return best;
 }
 
 function grow(b: Box, n: number): Box {
