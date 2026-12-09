@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import { type Action, LIST_EMPTY, reduce, tight, readRoom } from './SeatingActs.ts';
@@ -46,6 +49,7 @@ import {
   litAbout,
   roomWords,
   platedNames,
+  plateLabels,
   wordsApart,
 } from './SeatingGeometry.ts';
 import {
@@ -311,6 +315,21 @@ describe('the iPad room’s words below 50% (sc-31783)', () => {
     expect([...platedNames(both.items, marksOf(both), { ...view, s: 0.229 }, both.room)]).toEqual(
       [],
     );
+  });
+
+  it('plate only the name of a table a ring meets, and draw the room’s words with that plate', () => {
+    const both = startOf('presenceBothFit', 'portrait');
+    const labels = ['t2.name', 't2.seats', 't7.name'].map(
+      (key): { key: string; plate?: boolean } => ({ key }),
+    );
+    plateLabels(
+      labels,
+      platedNames(both.items, marksOf(both), { s: 0.26, ox: 0, oy: 0 }, both.room),
+    );
+    expect(labels.filter((l) => l.plate === true).map((l) => l.key)).toEqual(['t2.name']);
+    const room = readFileSync(join(__dirname, 'SeatingRoom.tsx'), 'utf8');
+    expect(room).toContain('plateLabels(labels, platedNames(items, looks, v, m.room))');
+    expect(room).toContain('label.plate === true && styles.plate]');
   });
 
   it('go round the table alone below 50%, where its chairs are not drawn, and round its chairs from 50%', () => {

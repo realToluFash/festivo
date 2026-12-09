@@ -49,6 +49,7 @@ import {
   outWords,
   roomWords,
   platedNames,
+  plateLabels,
 } from './SeatingGeometry.ts';
 import {
   type Seating,
@@ -633,12 +634,7 @@ export function RoomDrawing({
         ink: tokens.colorInk,
       });
   });
-  if (placed == null) {
-    const plated = platedNames(items, looks, v, m.room);
-    labels.forEach((l) => {
-      if (plated.has(l.key.slice(0, -'.name'.length)) && l.key.endsWith('.name')) l.plate = true;
-    });
-  }
+  if (placed == null) plateLabels(labels, platedNames(items, looks, v, m.room));
   const taken = labels.map((l) => wordsBox(l.x, l.y, l.words, l.size, l.start === true));
   const pills = badges.map((b) => {
     const at = clearCorner(b.corners, BADGE_W, BADGE_H, taken);

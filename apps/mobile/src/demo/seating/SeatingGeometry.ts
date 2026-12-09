@@ -569,6 +569,15 @@ export function platedNames(
   return plated;
 }
 
+export function plateLabels(
+  labels: readonly { key: string; plate?: boolean }[],
+  plated: ReadonlySet<string>,
+): void {
+  labels.forEach((l) => {
+    if (l.key.endsWith('.name') && plated.has(l.key.slice(0, -'.name'.length))) l.plate = true;
+  });
+}
+
 export function zoomAbout(view: View, factor: number, cx: number, cy: number): View {
   const s = Math.min(MAX_S, Math.max(MIN_S, view.s * factor));
   const k = s / view.s;
