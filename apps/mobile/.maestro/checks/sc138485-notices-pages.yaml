@@ -31,4 +31,5 @@ appId: host.exp.Exponent
 - swipe: { start: '50%, 80%', end: '50%, 20%', duration: 800 }
 - waitForAnimationToEnd: { timeout: 3000 }
 - extendedWaitUntil: { visible: 'Ife Ogunleye', timeout: 10000 }
+- extendedWaitUntil: { visible: '.*briefing.*', timeout: 10000 }
 - takeScreenshot: pages-7-foot
