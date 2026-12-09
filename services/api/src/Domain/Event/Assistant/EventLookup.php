@@ -37,6 +37,6 @@ final readonly class EventLookup
     #[AssistantResource(uriTemplate: 'soirely://events/{eventId}', permission: Permission::EventsRead)]
     public function readEvent(ToolScope $scope, Uuid $eventId): array
     {
-        return $this->eventMapper->map($this->toolReach->event($scope, $eventId));
+        return $this->getEvent($scope, $eventId);
     }
 }

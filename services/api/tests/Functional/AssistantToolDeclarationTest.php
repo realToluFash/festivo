@@ -7,11 +7,13 @@ namespace App\Tests\Functional;
 use App\AI\Resource\ResourceRegistry;
 use App\AI\Tool\AssistantTool;
 use App\AI\Tool\ToolRegistry;
+use App\Enum\AssistantContext;
 use App\Tests\Double\Assistant\DirectoryReachingTool;
 use App\Tests\FunctionalTestCase;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Dict;
 use Psl\File;
+use Psl\Iter;
 use Psl\Regex;
 use Psl\Str;
 use Psl\Type;
@@ -61,6 +63,23 @@ final class AssistantToolDeclarationTest extends FunctionalTestCase
 
         self::assertContains('soirely://events/{eventId}', $declared);
         self::assertSame([], Vec\values(Dict\diff($declared, $found)), 'a resource the registry does not find: is its class a service?');
+    }
+
+    #[Test]
+    public function everyTemplateAContextAcceptsHasAResolver(): void
+    {
+        $found = self::service(ResourceRegistry::class)->all();
+        $unresolved = [];
+
+        foreach (AssistantContext::cases() as $context) {
+            foreach ($context->resourceTemplates() as $template) {
+                if (!Iter\contains_key($found, $template)) {
+                    $unresolved[] = $context->value . ': ' . $template;
+                }
+            }
+        }
+
+        self::assertSame([], $unresolved, 'a template a context accepts that no resource declares');
     }
 
     #[Test]

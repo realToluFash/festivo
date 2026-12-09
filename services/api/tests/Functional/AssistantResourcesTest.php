@@ -173,13 +173,19 @@ final class AssistantResourcesTest extends ApiTestCase
     #[Test]
     public function twentyResourcesAreReadAndTwentyOneRefused(): void
     {
-        $event = $this->anEvent($this->organisation);
-        $twenty = Vec\fill(20, self::uriOf($event));
+        $twenty = Vec\map(Vec\range(1, 20), fn (int $_): string => self::uriOf($this->anEvent($this->organisation)));
 
-        $this->chat(self::eventChat($event), $twenty);
+        $body = $this->chat($this->organisationChat(), $twenty);
+
         self::assertResponseIsSuccessful();
+        self::assertSame($twenty, $body['data']['resources']);
+        $section = $this->lastInteraction()->getResourceContext() ?? '';
+        self::assertSame(20, \substr_count($section, '"name": "Ada’s Wedding"'), 'twenty events, twenty sections');
+        foreach ($twenty as $uri) {
+            self::assertStringContainsString($uri . "\n", $section);
+        }
 
-        $body = $this->chat(self::eventChat($event), [...$twenty, self::uriOf($event)]);
+        $body = $this->chat($this->organisationChat(), [...$twenty, self::uriOf($this->anEvent($this->organisation))]);
 
         self::assertResponseStatusCodeSame(422);
         self::assertSame('resources', $body['violations'][0]['propertyPath']);
