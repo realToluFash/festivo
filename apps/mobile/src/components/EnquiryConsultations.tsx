@@ -16,9 +16,9 @@ import {
   consultationDraft,
   consultationInput,
   consultationProblems,
-  consultationSkip,
   consultationTimes,
   readerZoneOf,
+  skippedLine,
   timezoneLabel,
 } from '@soirely/domain';
 import { getCalendars } from 'expo-localization';
@@ -95,9 +95,11 @@ export function ConsultationsPart({
           <Text size={16} weight="semibold">
             {t('enquiries.consultations.none')}
           </Text>
-          <Text size={15} weight="medium" style={styles.secondary}>
-            {t('enquiries.consultations.noneLine')}
-          </Text>
+          {enquiry.status === 'open' && (
+            <Text size={15} weight="medium" style={styles.secondary}>
+              {t('enquiries.consultations.noneLine')}
+            </Text>
+          )}
         </View>
       ) : (
         list.map((one, index) => (
@@ -266,12 +268,14 @@ export function ConsultationForm({
   change,
   onClose,
   onDone,
+  onNotOpen,
 }: {
   organisationId: string;
   enquiry: Enquiry;
   change: Consultation | null;
   onClose: () => void;
   onDone: (next: Enquiry) => void;
+  onNotOpen: () => void;
 }) {
   const { t } = useTranslation();
   const locale = dateLocale();
@@ -293,7 +297,7 @@ export function ConsultationForm({
     ? wordsOf(consultationProblems(draft, touched, now, chooses))
     : {};
   const problems: Problems = { ...refused, ...local };
-  const skip = consultationSkip(draft, locale);
+  const skip = skippedLine(draft.date, draft.time, draft.timeZone, locale, t);
   const leader = change?.ledBy ?? null;
 
   function wordsOf(found: ReturnType<typeof consultationProblems>): Problems {
@@ -347,6 +351,10 @@ export function ConsultationForm({
       },
       (error: unknown) => {
         setSaving(false);
+        if (change == null && error instanceof ApiError && error.status === 409) {
+          onNotOpen();
+          return;
+        }
         const found = violationsOf(error);
         if (found == null) setFailed(true);
         else setRefused(found);
@@ -426,7 +434,7 @@ export function ConsultationForm({
           <View style={styles.skip}>
             <Glyph name="info" size={17} ink={tokens.colorInk} weight={2.2} />
             <Text size={15} weight="medium" style={styles.grow}>
-              {t('eventForm.clocksSkip', skip)}
+              {skip}
             </Text>
           </View>
         )}

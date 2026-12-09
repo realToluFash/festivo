@@ -239,6 +239,7 @@ function EnquiryLoaded({
   const [assignees, setAssignees] = useState<readonly EnquiryPerson[]>([]);
   const [editOpen, setEditOpen] = useState(false);
   const [edits, setEdits] = useState(0);
+  const [notOpen, setNotOpen] = useState(false);
   const editOpener = useRef<ViewInstance>(null);
   const wide = layout !== 'phone';
   const docked = layout === 'tabletLandscape';
@@ -325,6 +326,13 @@ function EnquiryLoaded({
           );
           setBooking(null);
         }}
+        onNotOpen={() => {
+          setBooking(null);
+          changed(api.enquiry(organisation.id, enquiry.id)).then(
+            () => setNotOpen(true),
+            () => undefined,
+          );
+        }}
       />
     ) : (
       closing && (
@@ -345,6 +353,14 @@ function EnquiryLoaded({
 
   const page = (
     <>
+      {notOpen && (
+        <Notice
+          tone="broken"
+          mark={tokens.marks.broken.glyph}
+          body={t('enquiries.consultations.notOpen')}
+          announce
+        />
+      )}
       {enquiry.readsAsLeader && <LeaderReadsNotice enquiry={enquiry} />}
       {lost != null && (
         <View style={styles.banner} testID="enquiry.lost">
@@ -459,10 +475,12 @@ function EnquiryLoaded({
         enquiry={enquiry}
         onBook={() => {
           setClosing(false);
+          setNotOpen(false);
           setBooking({ change: null });
         }}
         onChange={(change) => {
           setClosing(false);
+          setNotOpen(false);
           setBooking({ change });
         }}
         onCancel={setCancelling}

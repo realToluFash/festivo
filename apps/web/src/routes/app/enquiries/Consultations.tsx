@@ -75,7 +75,9 @@ export function ConsultationsCard({
       {list.length === 0 ? (
         <div className="con-none">
           <p className="con-none-title">{t('enquiries.consultations.none')}</p>
-          <p className="desk-line">{t('enquiries.consultations.noneLine')}</p>
+          {enquiry.status === 'open' && (
+            <p className="desk-line">{t('enquiries.consultations.noneLine')}</p>
+          )}
         </div>
       ) : (
         <ul className="con-rows">
@@ -230,6 +232,7 @@ export function BookConsultation({
   docked,
   onClose,
   onDone,
+  onNotOpen,
 }: {
   organisationId: string;
   enquiry: Enquiry;
@@ -237,6 +240,7 @@ export function BookConsultation({
   docked: boolean;
   onClose: () => void;
   onDone: (next: Enquiry) => void;
+  onNotOpen: () => void;
 }) {
   const { t } = useTranslation();
   const id = useId();
@@ -313,6 +317,10 @@ export function BookConsultation({
       },
       (error: unknown) => {
         setSaving(false);
+        if (change == null && error instanceof ApiError && error.status === 409) {
+          onNotOpen();
+          return;
+        }
         const found = violationsOf(error);
         if (found == null) {
           setFailed(true);

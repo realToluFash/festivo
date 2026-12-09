@@ -401,6 +401,7 @@ function Loaded({
   const [closing, setClosing] = useState(false);
   const [panel, setPanel] = useState<ConsultationPanel | null>(null);
   const [failed, setFailed] = useState(false);
+  const [notOpen, setNotOpen] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const lost = enquiry.lost;
@@ -414,6 +415,7 @@ function Loaded({
     said: Said | null = null,
   ): Promise<Enquiry | null> {
     setFailed(false);
+    setNotOpen(false);
     try {
       const next = await send();
       onChanged(next, said);
@@ -464,6 +466,7 @@ function Loaded({
           </p>
         )}
       </header>
+      {notOpen && <Broken>{t('enquiries.consultations.notOpen')}</Broken>}
       {failed && <Broken>{t('enquiries.page.changeFailed')}</Broken>}
       {lost != null && (
         <div className="enq-banner" role="note">
@@ -494,6 +497,7 @@ function Loaded({
           <ConsultationsCard
             enquiry={enquiry}
             onOpen={(opened) => {
+              setNotOpen(false);
               setClosing(false);
               setPanel(opened);
             }}
@@ -541,6 +545,12 @@ function Loaded({
             onDone={(next) => {
               setPanel(null);
               onChanged(next, panel.change == null ? 'booked' : 'changed');
+            }}
+            onNotOpen={() => {
+              setPanel(null);
+              void change(() => api.enquiry(organisationId, enquiry.id)).then(
+                (now) => now != null && setNotOpen(true),
+              );
             }}
           />
         )}

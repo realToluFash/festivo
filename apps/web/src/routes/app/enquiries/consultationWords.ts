@@ -5,8 +5,8 @@ import {
   type ConsultationField,
   consultationDraft,
   consultationProblems,
-  consultationSkip,
   nextConsultationWords,
+  skippedLine,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
@@ -47,9 +47,7 @@ export function problemsOf(
 }
 
 export function skipLine(draft: ConsultationDraft, locale: string, t: TFunction): string | null {
-  const values = consultationSkip(draft, locale);
-
-  return values == null ? null : t('eventForm.clocksSkip', values);
+  return skippedLine(draft.date, draft.time, draft.timeZone, locale, t);
 }
 
 export function nextLine(

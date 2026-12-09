@@ -246,6 +246,67 @@ describe('An enquiry’s page (sc-31226)', () => {
     expect(screen.getByRole('button', { name: 'Reopen' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Close as lost…' })).toBeNull();
   });
+
+  it('says a Lost enquiry has no consultations on its own, with no line inviting one (sc-31228)', async () => {
+    signedIn();
+    answering((path) =>
+      path === '/api/orgs/org_1/enquiries/e1'
+        ? {
+            status: 200,
+            body: {
+              ...ADA,
+              status: 'lost',
+              lost: { reason: 'budget', line: null },
+              may: { ...ADA.may, book: false },
+            },
+          }
+        : null,
+    );
+    at('/app/enquiries/e1');
+
+    expect(await screen.findByText('No consultations booked.')).toBeTruthy();
+    expect(screen.queryByText('Book one once you and the client agree a time.')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Book a consultation' })).toBeNull();
+  });
+
+  it('books nothing on an enquiry closed since the page loaded, and shows it as it now is (sc-31228)', async () => {
+    signedIn();
+    let won = false;
+    answering((path, _url, init) => {
+      if (path === '/api/orgs/org_1/enquiries/e1/consultations' && init?.method === 'POST') {
+        won = true;
+
+        return {
+          status: 409,
+          body: {
+            type: 'https://soirely.com/errors/enquiries.not_open',
+            title: 'Conflict',
+            status: 409,
+          },
+        };
+      }
+      if (path === '/api/orgs/org_1/enquiries/e1')
+        return {
+          status: 200,
+          body: won ? { ...ADA, status: 'won', may: { ...ADA.may, book: false } } : ADA,
+        };
+
+      return null;
+    });
+    at('/app/enquiries/e1');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Book a consultation' }));
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2099-06-01' } });
+    fireEvent.change(screen.getByLabelText('Start time'), { target: { value: '14:00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Book consultation' }));
+
+    expect(await screen.findByText('Not booked: this enquiry is no longer open.')).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Book a consultation' })).toBeNull(),
+    );
+    expect(screen.queryByRole('button', { name: 'Book consultation' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
 });
 
 describe('New enquiry (sc-31226)', () => {

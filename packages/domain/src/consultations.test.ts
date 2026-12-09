@@ -48,4 +48,12 @@ describe('nextConsultationWords', () => {
       time: '08:00',
     });
   });
+
+  it('gives a time in the one o’clock hour its own context', () => {
+    expect(nextConsultationWords('2026-11-19T01:30:00Z', NOW, 'Europe/London', 'en')).toEqual({
+      key: 'openTomorrow',
+      time: '01:30',
+      context: 'hour1',
+    });
+  });
 });

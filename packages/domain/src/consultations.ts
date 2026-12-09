@@ -1,8 +1,9 @@
 import type { Consultation, ConsultationHow, ConsultationInput } from '@soirely/api-client';
 
 import { wallDay } from './calendar.ts';
-import { formatEventClock, formatWallClock, formatWallDay } from './datetime.ts';
-import { resolvedInstant, skippedTime } from './events.ts';
+import { formatEventClock, formatWallDay } from './datetime.ts';
+import { resolvedInstant } from './events.ts';
+import { hourContext } from './runWords.ts';
 import { namesZone } from './timeline.ts';
 
 export const CONSULTATION_WHERE_MOST = 200;
@@ -112,23 +113,6 @@ export function consultationInput(
   };
 }
 
-/** The values of eventForm.clocksSkip when the clocks skip the time typed, or null. */
-export function consultationSkip(
-  draft: ConsultationDraft,
-  locale: string,
-): { time: string; day: string; zone: string; savedAs: string } | null {
-  const skipped = skippedTime(draft.date, draft.time, draft.timeZone);
-
-  return skipped == null
-    ? null
-    : {
-        time: formatWallClock(draft.time, locale),
-        day: formatWallDay(draft.date, locale),
-        zone: draft.timeZone,
-        savedAs: formatWallClock(skipped.savedAs, locale),
-      };
-}
-
 export function consultationDay(
   consultation: Pick<Consultation, 'startsAt' | 'timeZone'>,
   locale: string,
@@ -152,10 +136,11 @@ export function cancelledByLost(consultations: readonly Pick<Consultation, 'stat
   return consultations.filter((one) => one.status === 'next' || one.status === 'booked').length;
 }
 
-export type NextConsultationWords =
-  | { key: 'openToday' | 'openTomorrow'; time: string }
-  | { key: 'openWeekday'; day: string; time: string }
-  | { key: 'openDate'; date: string; time: string };
+export type NextConsultationWords = { time: string; context?: 'hour1' } & (
+  | { key: 'openToday' | 'openTomorrow' }
+  | { key: 'openWeekday'; day: string }
+  | { key: 'openDate'; date: string }
+);
 
 /** The Open row's line: today and tomorrow, a weekday within the week, then a short date; 24-hour, in the reader's zone. */
 export function nextConsultationWords(
@@ -170,15 +155,17 @@ export function nextConsultationWords(
     (Date.parse(`${day}T00:00Z`) - Date.parse(`${today}T00:00Z`)) / 86_400_000,
   );
   const time = formatEventClock(startsAt, readerZone, locale);
+  const hour = hourContext(time);
   const noon = new Date(`${day}T12:00Z`);
 
-  if (days <= 0) return { key: 'openToday', time };
-  if (days === 1) return { key: 'openTomorrow', time };
+  if (days <= 0) return { key: 'openToday', time, ...hour };
+  if (days === 1) return { key: 'openTomorrow', time, ...hour };
   if (days < 7)
     return {
       key: 'openWeekday',
       day: new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' }).format(noon),
       time,
+      ...hour,
     };
 
   return {
@@ -190,5 +177,6 @@ export function nextConsultationWords(
       timeZone: 'UTC',
     }).format(noon),
     time,
+    ...hour,
   };
 }
