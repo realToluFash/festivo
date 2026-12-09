@@ -52,6 +52,7 @@ final class AuditTypeTest extends TestCase
         'email_domain.only_ours_on', 'email_domain.only_ours_notice_sent', 'email_domain.only_ours_applied', 'email_domain.only_ours_cancelled', 'email_domain.only_ours_off',
         'sso.changed', 'sso.tested', 'sso.test_failed', 'sso.switched_on', 'sso.switched_off', 'sso.required_on', 'sso.required_off', 'sso.sign_in_failed',
         'organisation.plan_changed', 'organisation.subscription_status_changed', 'organisation.plan_change_scheduled', 'organisation.plan_change_undone', 'organisation.plan_enquiry_sent', 'organisation.contract_set_up', 'organisation.upgrade_asked', 'organisation.yearly_billing_asked', 'organisation.payment_reminders_changed', 'organisation.ownership_transferred', 'organisation.export_asked', 'organisation.export_downloaded',
+        'guest_data.period_changed',
         AuditType::VIEWED, AuditType::EXPORTED,
         'guest.updated',
         'guest.marked_invited',

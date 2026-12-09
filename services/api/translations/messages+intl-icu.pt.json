@@ -974,5 +974,11 @@
     "budget_share_card.title": "A sua parte em {event}",
     "budget_share_card.description": "Sempre atualizada. Abra para ver os valores mais recentes.",
     "audit.what.enquiry.erased": "Apagou os dados do cliente do pedido {target}",
-    "audit.what.enquiry.deleted": "Eliminou o pedido {target}"
+    "audit.what.enquiry.deleted": "Eliminou o pedido {target}",
+    "guest_data.reason_blank": "Enter a reason. Nothing is held back without one.",
+    "guest_data.reason_long": "Shorten the reason to {count, number, ::group-auto} characters or fewer.",
+    "audit.what.guest_data.period_changed": "Changed how long guest data is kept after an event",
+    "audit.what.guest_data.held": "Held an event back from guest data runs",
+    "audit.what.guest_data.released": "Released an event held back from guest data runs",
+    "audit.what.guest_data.ran": "Erased guest data after events"
 }

@@ -21,11 +21,13 @@ use App\Repository\GuestDataExportRepository;
 use App\Repository\GuestErasureRepository;
 use App\Repository\KitchenCopyRepository;
 use DateInterval;
+use DateTimeImmutable;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\LockMode;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
+use Psl\Iter;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
@@ -65,20 +67,7 @@ final readonly class GuestErasures
             $records = $this->theirDataExports->covered($organisation, $start, $shown);
             $now = $this->clock->now();
             $ids = CoveredRecords::ids($records);
-            $this->connection->executeStatement(
-                'UPDATE guests SET erased_at = :now, link_token = NULL, check_in_code = NULL, version = version + 1 WHERE id IN (:ids) AND erased_at IS NULL',
-                ['now' => $now, 'ids' => $ids],
-                ['now' => Types::DATETIME_IMMUTABLE, 'ids' => ArrayParameterType::STRING],
-            );
-            $this->connection->executeStatement(
-                <<<'SQL'
-                    UPDATE notification_deliveries SET status = :cancelled, finished_at = :now
-                    WHERE recipient_kind = :guest AND recipient_id IN (:ids) AND status = :pending AND (claimed_until IS NULL OR claimed_until < :now)
-                    SQL,
-                ['cancelled' => NotificationDeliveryStatus::Cancelled->value, 'now' => $now, 'guest' => NotificationAudienceKind::Guest->value, 'ids' => $ids, 'pending' => NotificationDeliveryStatus::Pending->value],
-                ['now' => Types::DATETIME_IMMUTABLE, 'ids' => ArrayParameterType::STRING],
-            );
-            $ended = $this->guestDataExportRepository->endCovering($ids, $now);
+            $ended = $this->close($ids, $now);
             $erasure = new GuestErasure($organisation, $by, $now, $ids, CoveredRecords::events($records));
             $this->entityManager->persist($erasure);
             $this->auditor->record(self::ERASED, TheirDataExports::SUBJECT, $organisation->getId(), Actor::User, $by->getId(), $by->getName(), TheirDataExports::counted($records));
@@ -92,6 +81,37 @@ final readonly class GuestErasures
         $this->afterResponse->defer(fn () => $this->run($erasure));
 
         return $erasure;
+    }
+
+    /**
+     * A guest data run (sc-30194): every guest of these events, companions too, erased for those events only, as `erase()` erases them. Nobody asked it, so it records no one.
+     *
+     * @param list<string> $eventIds
+     *
+     * @return int how many guests it erased
+     */
+    public function eraseEvents(Organisation $organisation, array $eventIds, DateTimeImmutable $at): int
+    {
+        if ([] === $eventIds) {
+            return 0;
+        }
+
+        [$erasure, $ended] = $this->entityManager->wrapInTransaction(function () use ($organisation, $eventIds, $at): array {
+            $ids = Vec\map(
+                $this->connection->fetchFirstColumn('SELECT id FROM guests WHERE event_id IN (:events) ORDER BY id', ['events' => $eventIds], ['events' => ArrayParameterType::STRING]),
+                static fn (mixed $id): string => (string) $id,
+            );
+            $ended = $this->close($ids, $this->clock->now());
+            $erasure = new GuestErasure($organisation, null, $at, $ids, $eventIds);
+            $this->entityManager->persist($erasure);
+            $this->entityManager->flush();
+
+            return [$erasure, $ended];
+        });
+        $this->theirDataExports->discard($ended);
+        $this->run($erasure);
+
+        return Iter\count($erasure->getGuestIds());
     }
 
     public function run(GuestErasure $erasure): bool
@@ -149,6 +169,32 @@ final readonly class GuestErasures
         }
 
         return $replayed;
+    }
+
+    /**
+     * Stops each guest at once: no link, no code, no delivery still to go, no export of theirs left to download.
+     *
+     * @param list<string> $ids
+     *
+     * @return list<string> the files of the exports it ended, for `TheirDataExports::discard()`
+     */
+    private function close(array $ids, DateTimeImmutable $now): array
+    {
+        $this->connection->executeStatement(
+            'UPDATE guests SET erased_at = :now, link_token = NULL, check_in_code = NULL, version = version + 1 WHERE id IN (:ids) AND erased_at IS NULL',
+            ['now' => $now, 'ids' => $ids],
+            ['now' => Types::DATETIME_IMMUTABLE, 'ids' => ArrayParameterType::STRING],
+        );
+        $this->connection->executeStatement(
+            <<<'SQL'
+                UPDATE notification_deliveries SET status = :cancelled, finished_at = :now
+                WHERE recipient_kind = :guest AND recipient_id IN (:ids) AND status = :pending AND (claimed_until IS NULL OR claimed_until < :now)
+                SQL,
+            ['cancelled' => NotificationDeliveryStatus::Cancelled->value, 'now' => $now, 'guest' => NotificationAudienceKind::Guest->value, 'ids' => $ids, 'pending' => NotificationDeliveryStatus::Pending->value],
+            ['now' => Types::DATETIME_IMMUTABLE, 'ids' => ArrayParameterType::STRING],
+        );
+
+        return $this->guestDataExportRepository->endCovering($ids, $now);
     }
 
     /**

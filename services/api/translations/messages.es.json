@@ -750,5 +750,9 @@
     "guest.erased_name": "Invitado borrado",
     "enquiries.erased": "Los datos del cliente de esta consulta se borraron, así que ya no puede cambiar.",
     "enquiries.delete_refused": "Solo alguien con el rol Propietario o Administrador puede eliminar una consulta.",
-    "enquiries.has_event": "Para eliminar esta consulta, elimine primero su evento."
+    "enquiries.has_event": "Para eliminar esta consulta, elimine primero su evento.",
+    "guest_data.owner_required": "Only an owner can change this.",
+    "guest_data.period_unknown": "Choose Off, 30 days, 90 days, 180 days or 365 days.",
+    "guest_data.not_in_next_run": "That event is not in the next run.",
+    "guest_data.not_held": "That event is not held back."
 }
