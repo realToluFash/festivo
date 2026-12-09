@@ -60,6 +60,8 @@ import {
   wordsApart,
   ROOM_RING_STEP,
   clearStack,
+  ringPills,
+  stackPlaces,
   ringAt,
   ringOut,
   stackOn,
@@ -74,6 +76,7 @@ import {
   chairMarks,
   onChair,
   choicesOn,
+  ringsOf,
   editable,
   freeCount,
   handlesLive,
@@ -1903,12 +1906,10 @@ describe('the tablet Floor plan’s stacked rings (sc-140932)', () => {
   const names = (choices: readonly Choice[]) => choices.map((one) => one.who.name);
 
   it('ring every colleague on an item, in the order they chose it, with no cap', () => {
-    expect(names(choicesOn(stack, 't7'))).toEqual(['Priya Shah', 'Ana Souza']);
-    expect(stackOn(choicesOn(stack, 't10'), 'fit')).toHaveLength(5);
-    expect(stackOn(choicesOn(stack, 't10'), 'out')).toHaveLength(5);
-    const room = readFileSync(join(__dirname, 'SeatingRoom.tsx'), 'utf8');
-    expect(room).toContain('if (choices.length > 0) add(id, { rings: choices });');
-    expect(room).not.toContain('choicesOn(m, id)[0]');
+    const rings = ringsOf(stack);
+    expect(names(rings['t7'] ?? [])).toEqual(['Priya Shah', 'Ana Souza']);
+    expect(stackOn(rings['t10'] ?? [], 'fit')).toHaveLength(5);
+    expect(stackOn(rings['t10'] ?? [], 'out')).toHaveLength(5);
   });
 
   it('put a seat’s choosers on its chair from 50%, and in the table’s stack below it, in the order they chose', () => {
@@ -1938,23 +1939,75 @@ describe('the tablet Floor plan’s stacked rings (sc-140932)', () => {
   });
 
   it('move every outer ring one place in when the inner of two clears, keeping its order', () => {
+    const t7 = item(stack, 't7');
+    const size = ringAbout(t7, 0.375, 'fit', false);
+    const pills = (choices: readonly Choice[]) =>
+      choices.map((_, k) => ringPills(t7, 0, 0, size, k, 30, 22));
+    const before = stackOn(ringsOf(stack)['t7'] ?? [], 'fit');
     const cleared = { ...stack, rings: { ...stack.rings, t7: [{ who: ANA }] } };
-    expect(names(stackOn(choicesOn(cleared, 't7'), 'fit'))).toEqual(['Ana Souza']);
-    const t10 = choicesOn(stack, 't10').filter((one) => one.who.name !== 'Tom Baker');
-    expect(names(t10)).toEqual(['Julien Moreau', 'Ngozi Eze', 'Diego Ruiz', 'Bea Costa']);
+    const after = stackOn(ringsOf(cleared)['t7'] ?? [], 'fit');
+    expect(names(after)).toEqual(['Ana Souza']);
+    expect(ringAt(t7, 0, 0, size, before.length).hx).toBeCloseTo(ringOut(size, 1).hx);
+    expect(ringAt(t7, 0, 0, size, after.length).hx).toBeCloseTo(ringOut(size, 0).hx);
+    expect(ringAt(t7, 0, 0, size, after.length).stroke).toBe(5);
+    expect(pills(before)[1]).not.toEqual(pills(before)[0]);
+    expect(pills(after)[names(after).indexOf('Ana Souza')]).toEqual(pills(before)[0]);
+
+    const t10 = item(stack, 't10');
+    const square = ringAbout(t10, 0.375, 'fit', false);
+    const left = {
+      ...stack,
+      rings: {
+        ...stack.rings,
+        t10: (stack.rings['t10'] ?? []).filter((one) => one.who.name !== 'Tom Baker'),
+      },
+    };
+    const rest = stackOn(ringsOf(left)['t10'] ?? [], 'fit');
+    expect(names(rest)).toEqual(['Julien Moreau', 'Ngozi Eze', 'Diego Ruiz', 'Bea Costa']);
+    expect(ringAt(t10, 0, 0, square, rest.length).hx).toBeCloseTo(ringOut(square, 3).hx);
   });
 
-  it('stack the pills, each a pill higher than the one inside it, none covering another', () => {
-    const places = [0, 1, 2, 3, 4].map((k) =>
-      [
-        { x: 100, y: 100 },
-        { x: 200, y: 100 },
-      ].map((p) => ({ x: p.x - ROOM_RING_STEP * k, y: p.y - 24 * k })),
-    );
-    expect(clearStack(places, 30, 22, [])).toBe(0);
-    expect(clearStack(places, 30, 22, [{ x: 95, y: 20, w: 20, h: 20 }])).toBe(1);
-    const tops = places.map((p) => p[0]?.y ?? 0);
-    tops.slice(1).forEach((y, k) => expect((tops[k] ?? 0) - y).toBeGreaterThanOrEqual(22));
+  it('stack the pills, each at least a pill and a 2 px gap above the one inside it, at every place the stack may take', () => {
+    const t7 = item(stack, 't7');
+    const t9 = item(stack, 't9');
+    const round = ringAbout(t7, 0.375, 'fit', false);
+    const square = ringAbout(t9, 0.375, 'fit', false);
+    const stacks = (deep: number) => [
+      Array.from({ length: deep }, (_, k) => ringPills(t7, 400, 400, round, k, 30, 22)),
+      Array.from({ length: deep }, (_, k) => ringPills(t9, 400, 400, square, k, 30, 22)),
+      Array.from({ length: deep }, (_, k) =>
+        ringPlaces(400, 400, 9 + ROOM_RING_STEP * k + 1.5, 30, 22),
+      ),
+    ];
+    for (const deep of [2, 5]) {
+      for (const corners of stacks(deep)) {
+        for (let i = 0; i < 6; i += 1) {
+          const placed = stackPlaces(corners, i, 22);
+          expect(placed).toHaveLength(deep);
+          placed.slice(1).forEach((p, k) => {
+            expect((placed[k]?.y ?? 0) - p.y).toBeGreaterThanOrEqual(24);
+          });
+        }
+      }
+    }
+    for (const corners of stacks(2).slice(0, 2)) {
+      const tops = corners.flatMap((places) =>
+        places.slice(0, 2).map((p) => ({ x: p.x, y: p.y, w: 30, h: 22 })),
+      );
+      const i = clearStack(corners, 30, 22, tops);
+      expect(i).toBeGreaterThanOrEqual(2);
+      const [inner, outer] = stackPlaces(corners, i, 22);
+      expect((inner?.y ?? 0) - (outer?.y ?? 0)).toBeGreaterThanOrEqual(24);
+      for (const p of [inner, outer])
+        for (const word of tops)
+          expect(
+            (p?.x ?? 0) >= word.x + word.w ||
+              word.x >= (p?.x ?? 0) + 30 ||
+              (p?.y ?? 0) >= word.y + word.h ||
+              word.y >= (p?.y ?? 0) + 22,
+          ).toBe(true);
+      expect(clearStack(corners, 30, 22, [])).toBe(0);
+    }
   });
 
   it('keep your own Tint nearest the item, every colleague’s ring outside it', () => {

@@ -406,18 +406,26 @@ function meets(a: Box, b: Box): boolean {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 }
 
-/** Which of the places one stack of pills takes together, each pill at its own ring's place of that index: the first where none covers a word, or the one that covers least, so the outer ring's pill stays above the inner one's (sc-140932). */
+/** Where each pill of one stack sits at place i: at its own ring's place, or higher where that would bring it within a 2 px gap of the pill inside it, so no pill covers another whichever place the stack takes (sc-140932). */
+export function stackPlaces(stack: readonly (readonly Point[])[], i: number, h: number): Point[] {
+  const placed: Point[] = [];
+  stack.forEach((places) => {
+    const p = places[i];
+    if (p == null) return;
+    const inside = placed[placed.length - 1];
+    placed.push(inside == null ? p : { x: p.x, y: Math.min(p.y, inside.y - h - 2) });
+  });
+  return placed;
+}
+
+/** Which of the places one stack of pills takes together, each set by stackPlaces: the first where none covers a word, or the one that covers least (sc-140932). */
 export function clearStack(
   stack: readonly (readonly Point[])[],
   w: number,
   h: number,
   words: readonly Box[],
 ): number {
-  const at = (i: number): Box[] =>
-    stack.flatMap((places) => {
-      const p = places[i];
-      return p == null ? [] : [{ x: p.x, y: p.y, w, h }];
-    });
+  const at = (i: number): Box[] => stackPlaces(stack, i, h).map((p) => ({ x: p.x, y: p.y, w, h }));
   const covered = (i: number) =>
     at(i).reduce((n, p) => n + words.reduce((t, b) => t + overlapArea(p, b), 0), 0);
   const count = stack[0]?.length ?? 0;
@@ -427,6 +435,28 @@ export function clearStack(
     if (covered(i) < covered(best)) best = i;
   }
   return best;
+}
+
+/** Where a w × h pill may sit on the k-th ring of an item's stack about (cx, cy), before stackPlaces sets it above the one inside it. */
+export function ringPills(
+  it: Item,
+  cx: number,
+  cy: number,
+  size: RingSize,
+  k: number,
+  w: number,
+  h: number,
+): Point[] {
+  const { r, gw, gh } = ringOut(size, k);
+  if (isCircle(it)) return ringPlaces(cx, cy, r + 1.5, w, h);
+  return [
+    { x: cx - gw - 4, y: cy - gh - h / 2 },
+    { x: cx + gw + 4 - w, y: cy - gh - h / 2 },
+    { x: cx - gw - 4, y: cy + gh - h / 2 },
+    { x: cx + gw + 4 - w, y: cy + gh - h / 2 },
+    { x: cx + gw + 1.5 - w / 2, y: cy - h / 2 },
+    { x: cx - gw - 1.5 - w / 2, y: cy - h / 2 },
+  ];
 }
 
 /** Where a w × h mark may sit on a round table's ring of radius r about (cx, cy): its four corners, then the ring's right and left, each as the mark's top left. */

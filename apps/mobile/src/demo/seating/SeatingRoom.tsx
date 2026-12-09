@@ -30,6 +30,8 @@ import {
   ROOM_RING_STEP,
   stackOn,
   clearStack,
+  ringPills,
+  stackPlaces,
   detailOf,
   extent,
   filled,
@@ -59,7 +61,6 @@ import {
   type Seating,
   accName,
   arrangeable,
-  choicesOn,
   chairWord,
   onChair,
   handlesLive,
@@ -67,6 +68,7 @@ import {
   itemOf,
   length,
   ofWords,
+  ringsOf,
   roomLine,
   sectionOf,
 } from './SeatingModel.ts';
@@ -312,8 +314,11 @@ function itemShape({
     const pills = stack.map((one, k) => {
       const size = ringOut(ring, k);
       const c = one.who.colour;
-      const lift = (BADGE_H + 2) * k;
-      const up = (corners: Point[]) => corners.map((p) => ({ x: p.x, y: p.y - lift }));
+      const pill = {
+        corners: ringPills(it, cx, cy, ring, k, BADGE_W, BADGE_H),
+        colour: c,
+        words: initials(one.who.name),
+      };
       if (circle) {
         const rr = size.r;
         out.push(
@@ -336,11 +341,7 @@ function itemShape({
             strokeWidth={3}
           />,
         );
-        return {
-          corners: up(ringPlaces(cx, cy, rr + 1.5, BADGE_W, BADGE_H)),
-          colour: c,
-          words: initials(one.who.name),
-        };
+        return pill;
       }
       const { gw, gh } = size;
       const at = `translate(${cx} ${cy}) rotate(${it.rot})`;
@@ -373,18 +374,7 @@ function itemShape({
           transform={at}
         />,
       );
-      return {
-        corners: up([
-          { x: cx - gw - 4, y: cy - gh - 11 },
-          { x: cx + gw + 4 - BADGE_W, y: cy - gh - 11 },
-          { x: cx - gw - 4, y: cy + gh - 11 },
-          { x: cx + gw + 4 - BADGE_W, y: cy + gh - 11 },
-          { x: cx + gw + 1.5 - BADGE_W / 2, y: cy - BADGE_H / 2 },
-          { x: cx - gw - 1.5 - BADGE_W / 2, y: cy - BADGE_H / 2 },
-        ]),
-        colour: c,
-        words: initials(one.who.name),
-      };
+      return pill;
     });
     badges.push({ key: `${it.id}.ring`, pills });
   }
@@ -419,10 +409,7 @@ function itemShape({
           />,
         );
         return {
-          corners: ringPlaces(x, y, rr + 1.5, BADGE_W, BADGE_H).map((q) => ({
-            x: q.x,
-            y: q.y - (BADGE_H + 2) * k,
-          })),
+          corners: ringPlaces(x, y, rr + 1.5, BADGE_W, BADGE_H),
           colour: one.who.colour,
           words: initials(one.who.name),
         };
@@ -725,14 +712,10 @@ export function RoomDrawing({
   if (placed == null) plateLabels(labels, platedNames(items, looks, v, m.room));
   const taken = labels.map((l) => wordsBox(l.x, l.y, l.words, l.size, l.start === true));
   const pills = badges.flatMap((b) => {
-    const i = clearStack(
-      b.pills.map((one) => one.corners),
-      BADGE_W,
-      BADGE_H,
-      taken,
-    );
+    const corners = b.pills.map((one) => one.corners);
+    const placed = stackPlaces(corners, clearStack(corners, BADGE_W, BADGE_H, taken), BADGE_H);
     return b.pills.flatMap((one, k) => {
-      const at = one.corners[i];
+      const at = placed[k];
       if (at == null) return [];
       taken.push({ x: at.x, y: at.y, w: BADGE_W, h: BADGE_H });
       labels.push({
@@ -838,10 +821,7 @@ export function looksOf(
       lit: true,
       ...(handles != null && handlesLive(m) ? { handles } : {}),
     });
-  Object.keys(m.rings).forEach((id) => {
-    const choices = choicesOn(m, id);
-    if (choices.length > 0) add(id, { rings: choices });
-  });
+  Object.entries(ringsOf(m)).forEach(([id, rings]) => add(id, { rings }));
   m.outside.forEach((id) => add(id, { overlap: true }));
   const chosen = itemOf(m, m.chosen);
   if (chosen != null) {

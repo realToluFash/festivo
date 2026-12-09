@@ -215,6 +215,16 @@ export function choicesOn(m: Seating, id: string): readonly Choice[] {
   return (m.rings[id] ?? []).filter((one) => !one.who.viewer);
 }
 
+/** Every item a colleague has chosen, with all who chose it in the order they did, as the Floor plan rings them (sc-140932). */
+export function ringsOf(m: Seating): Record<string, readonly Choice[]> {
+  const rings: Record<string, readonly Choice[]> = {};
+  Object.keys(m.rings).forEach((id) => {
+    const choices = choicesOn(m, id);
+    if (choices.length > 0) rings[id] = choices;
+  });
+  return rings;
+}
+
 /** What a Tables card draws for its colleagues: a ring for each of the first four, in the order they chose it, and how many more the fourth ring's +n counts (sc-138508). */
 export function cardMarks(choices: readonly Choice[]): { rings: readonly Choice[]; more: number } {
   return {
