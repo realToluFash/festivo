@@ -64,8 +64,9 @@ final readonly class Resolver
     public function canonical(array $ids): string
     {
         [$origin, $path] = self::split($this->template());
+        $id = fn (array $name): string => ($ids[$name[1]] ?? throw new LogicException(Str\format('Resource "%s" was not given $%s.', $this->template(), $name[1])))->toRfc4122();
 
-        return Str\lowercase($origin) . Regex\replace_with($path, '/\{([a-zA-Z]+)\}/', fn (array $name): string => ($ids[$name[1]] ?? throw new LogicException(Str\format('Resource "%s" was not given $%s.', $this->template(), $name[1])))->toRfc4122());
+        return Str\lowercase($origin) . Regex\replace_with($path, '/\{([a-zA-Z]+)\}/', $id);
     }
 
     /**
