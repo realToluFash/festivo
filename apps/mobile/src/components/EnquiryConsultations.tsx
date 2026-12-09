@@ -22,9 +22,9 @@ import {
   timezoneLabel,
 } from '@soirely/domain';
 import { getCalendars } from 'expo-localization';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
@@ -38,6 +38,7 @@ import { SelectBox } from './EventEdits.tsx';
 import { Field, FieldError, TextField } from './Field.tsx';
 import { SheetBody } from './FormLayers.tsx';
 import { Glyph } from './Glyph.tsx';
+import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { MomentBox, PickerLayer, type Picking, pick } from './MomentPick.tsx';
 import { Text } from './Text.tsx';
 import { ZoneChoices } from './ZoneLists.tsx';
@@ -62,15 +63,19 @@ function deviceZone(): string {
 export function ConsultationsPart({
   wide,
   enquiry,
+  arrived,
   onBook,
   onChange,
   onCancel,
+  onTell,
 }: {
   wide: boolean;
   enquiry: Enquiry;
+  arrived: string | null;
   onBook: () => void;
   onChange: (consultation: Consultation) => void;
   onCancel: (consultation: Consultation) => void;
+  onTell: (consultation: Consultation) => void;
 }) {
   const { t } = useTranslation();
   const list = enquiry.consultations;
@@ -106,10 +111,13 @@ export function ConsultationsPart({
           <ConsultationRow
             key={one.id}
             consultation={one}
-            first={index === 0}
+            first={index === 0 || one.id === arrived}
+            lit={one.id === arrived}
+            client={enquiry.clientName ?? ''}
             manages={enquiry.may.chooseLeader}
             onChange={() => onChange(one)}
             onCancel={() => onCancel(one)}
+            onTell={() => onTell(one)}
           />
         ))
       )}
@@ -173,25 +181,36 @@ export function ErasedConsultations({ wide, enquiry }: { wide: boolean; enquiry:
 function ConsultationRow({
   consultation,
   first,
+  lit,
+  client,
   manages,
   onChange,
   onCancel,
+  onTell,
 }: {
   consultation: Consultation;
   first: boolean;
+  lit: boolean;
+  client: string;
   manages: boolean;
   onChange: () => void;
   onCancel: () => void;
+  onTell: () => void;
 }) {
   const { t } = useTranslation();
+  const tell = useRef<ViewInstance>(null);
   const locale = dateLocale();
   const zone = useReaderZone();
   const { status, ledBy } = consultation;
   const quiet = status === 'cancelled';
 
+  useEffect(() => {
+    if (lit) moveScreenReaderFocus(tell.current);
+  }, [lit]);
+
   return (
     <View
-      style={[styles.row, !first && styles.rule]}
+      style={[styles.row, !first && styles.rule, lit && styles.lit]}
       testID={`consultations.row.${consultation.id}`}
     >
       <View style={styles.rowTop}>
@@ -250,6 +269,16 @@ function ConsultationRow({
             label={t('enquiries.consultations.cancelConsultation')}
             onPress={onCancel}
             testID={`consultations.cancel.${consultation.id}`}
+          />
+        </View>
+      )}
+      {consultation.told != null && (
+        <View style={styles.acts}>
+          <SecondaryButton
+            ref={tell}
+            label={t('enquiries.tell.title', { client })}
+            onPress={onTell}
+            testID={`tell.open.${consultation.id}`}
           />
         </View>
       )}
@@ -703,7 +732,7 @@ export function CancelConsultationAsk({
   );
 }
 
-function Chips<Key extends string>({
+export function Chips<Key extends string>({
   items,
   on,
   onPick,
@@ -778,6 +807,13 @@ const styles = StyleSheet.create({
   none: { gap: 4 },
   row: { gap: 6, paddingVertical: tokens.spaceMd },
   rule: { borderTopWidth: 1, borderTopColor: tokens.colorBorder },
+  lit: {
+    marginHorizontal: -tokens.spaceMd,
+    paddingHorizontal: tokens.spaceMd,
+    borderRadius: tokens.radiusRow,
+    borderWidth: 2,
+    borderColor: tokens.colorAccent,
+  },
   rowTop: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
   inline: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   acts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceMd },
