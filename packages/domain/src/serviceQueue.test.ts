@@ -97,6 +97,19 @@ describe('the queue’s tags', () => {
     expect(onItLine(s, person)).toEqual({ kind: 'next', table: 'Table 2' });
     expect(onItLine(section([place('Table 2')]), person)).toEqual({ kind: 'none' });
   });
+
+  it('names the oldest owed table first, then the queue’s order, while Up next keeps the queue’s order', () => {
+    const owedAt = (owedSince: string) => ({ toServe: 1, owed: 1, owedSince });
+    const s = section([
+      place('Table 4', { toServe: 2 }),
+      place('Table 10', owedAt('2026-12-09T22:20:00.000Z')),
+      place('Table 2', owedAt('2026-12-09T22:16:00.000Z')),
+    ]);
+    const person = { id: 'p', name: 'Kunle Ajayi', user: 'u', tray: null };
+
+    expect(onItLine(s, person)).toEqual({ kind: 'next', table: 'Table 2' });
+    expect(queueUpNext(s)).toBe('Table 4');
+  });
 });
 
 describe('Build the queue', () => {

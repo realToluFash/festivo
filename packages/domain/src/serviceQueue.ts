@@ -94,6 +94,15 @@ export function queueUpNext(section: Pick<QueueBoardSection, 'places'>): string 
   return section.places.find((place) => place.toServe > 0)?.key ?? null;
 }
 
+/** What a tray from the section would take next: its oldest owed table first, then the queue's order. */
+export function sectionNext(section: Pick<QueueBoardSection, 'places'>): string | null {
+  const owed = section.places
+    .filter((place) => place.owed > 0)
+    .sort((a, b) => (a.owedSince ?? '').localeCompare(b.owedSince ?? ''));
+
+  return owed[0]?.key ?? queueUpNext(section);
+}
+
 export function queueTags(
   section: Pick<QueueBoardSection, 'places'>,
   place: QueuePlaceRead,
@@ -119,7 +128,7 @@ export function pickedAgain(picked: readonly string[], key: string): string[] {
 
 export function onItLine(section: QueueBoardSection, person: QueuePerson): OnItLine {
   if (person.tray != null) return { kind: 'serving', ...person.tray };
-  const next = queueUpNext(section);
+  const next = sectionNext(section);
 
   return next == null ? { kind: 'none' } : { kind: 'next', table: next };
 }
