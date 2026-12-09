@@ -11,7 +11,6 @@ export interface ChosenPrinter {
   name: string;
 }
 
-/** Printing at the Pass (sc-4018), set per device for every event. */
 export interface PrintSettings {
   roll: Roll;
   auto: boolean;
@@ -118,7 +117,6 @@ export function sent(record: PrintRecord, trayIds: readonly string[], at: string
   return { ...record, printed, failed };
 }
 
-/** The print dialogue closed: Printed only when it reports the job sent, nothing on Cancel. */
 export function afterDialogue(
   record: PrintRecord,
   done: boolean,
