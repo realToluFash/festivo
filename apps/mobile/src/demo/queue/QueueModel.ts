@@ -36,7 +36,6 @@ export interface QueueState {
   notice: Notice | null;
   say: string;
   focus: { place: string; control: Control } | null;
-  manage: boolean;
   rivalFirst: boolean;
   moved: { place: string; by: string } | null;
   waiterToast: string;
@@ -156,7 +155,6 @@ export function fresh(): QueueState {
     notice: null,
     say: '',
     focus: null,
-    manage: true,
     rivalFirst: false,
     moved: null,
     waiterToast: '',
