@@ -18,6 +18,7 @@ import {
   CHAIR_R,
   MADE_AT,
   asOf,
+  paperDates,
   readerLocale,
   countryName,
   usualPaper,
@@ -262,7 +263,7 @@ export function PaperHead({
         <p>{headLineOf(event)}</p>
       </div>
       <p className="sp-as-of">
-        {say(SW.asOf, { when: asOf(MADE_AT, readerLocale()) })}
+        {say(SW.asOf, { when: asOf(MADE_AT, paperDates(readerLocale())) })}
         {count != null && (
           <>
             <br />
@@ -1000,7 +1001,7 @@ function CardSheet({
       <footer className="sp-foot is-card">
         <span className="sp-file">
           {footLineOf(event, SW.tableCards)} ·{' '}
-          {say(SW.asOf, { when: asOf(MADE_AT, readerLocale()) })}
+          {say(SW.asOf, { when: asOf(MADE_AT, paperDates(readerLocale())) })}
         </span>
         <span className="sp-card-page">{page}</span>
       </footer>
