@@ -270,6 +270,8 @@ export function AssistantAside({
       if (outcome === 'unavailable') {
         setNotice('unavailable');
         shared?.setUnavailable(true);
+      } else if (outcome === 'refused' || outcome === 'failed') {
+        setNotice(outcome);
       } else {
         setNotice(outcome === 'busy429' ? 'busy429' : 'busy');
         setRetryFor(outcome === 'busy429' ? RETRY_AFTER_S : 0);
@@ -314,7 +316,9 @@ export function AssistantAside({
   if (shared == null || !open) return null;
 
   const busy = notice === 'busy' || notice === 'busy429';
-  const askable = canAsk(typed) && !offline && pending == null && !busy && notice !== 'unavailable';
+  const again = busy || notice === 'failed';
+  const askable =
+    canAsk(typed) && !offline && pending == null && !again && notice !== 'unavailable';
   const send = () => {
     if (!askable) return;
     setPending(typed.trim());
@@ -344,7 +348,17 @@ export function AssistantAside({
   const working = pending == null ? null : workingLine(elapsed, LOCALE);
   const empty = turns.length === 0 && pending == null;
   const statusLine =
-    notice === 'unavailable' ? AW.unavailable : offline ? AW.offline : busy ? AW.busy : null;
+    notice === 'unavailable'
+      ? AW.unavailable
+      : offline
+        ? AW.offline
+        : busy
+          ? AW.busy
+          : notice === 'refused'
+            ? AW.refused
+            : notice === 'failed'
+              ? AW.failed
+              : null;
 
   return (
     <aside id={shared.panelId} className="ap" aria-labelledby={titleId} inert={inert} ref={aside}>
@@ -358,7 +372,7 @@ export function AssistantAside({
           </h2>
           <p className="ap-knows">{AW.knows(eventName, areaName)}</p>
         </div>
-        {!empty && !full && pending == null && (
+        {!empty && !full && (
           <button type="button" className="ap-text" onClick={restart}>
             {AW.startAgain}
           </button>
@@ -443,7 +457,7 @@ export function AssistantAside({
               <div id={noticeId} className="ap-notice" role="status">
                 <Glyph name={offline ? 'slash' : 'alert'} size={18} weight={2.2} />
                 <p>{statusLine}</p>
-                {busy && !offline && (
+                {again && !offline && (
                   <button
                     type="button"
                     className="ap-pill is-secondary"
@@ -472,7 +486,8 @@ export function AssistantAside({
                 aria-describedby={statusLine != null ? noticeId : undefined}
                 onChange={(event) => {
                   setTyped(event.target.value);
-                  if (notice === 'busy') setNotice(null);
+                  if (notice === 'busy' || notice === 'refused' || notice === 'failed')
+                    setNotice(null);
                 }}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter' && !event.shiftKey) {

@@ -17,6 +17,8 @@ export const AW = {
   unseen: 'a guest you can’t see',
   working: (duration: string) => `Working… ${duration}`,
   busy: 'The assistant is busy right now. Your question has been kept.',
+  refused: 'The assistant cannot answer that.',
+  failed: 'The assistant could not answer. Your question has been kept.',
   tryAgain: 'Try again',
   unavailable: 'The assistant is not available right now.',
   offline: 'You are offline. Your question has been kept.',
@@ -226,6 +228,8 @@ export const OUTCOMES = [
   'guests',
   'busy',
   'busy429',
+  'refused',
+  'failed',
   'unavailable',
 ] as const;
 export type Outcome = (typeof OUTCOMES)[number];
@@ -235,7 +239,9 @@ export const OUTCOME_NAMES: Record<Outcome, string> = {
   nothing: 'An answer that looked at nothing',
   guests: 'An answer naming two guests',
   busy: 'assistant_busy',
-  busy429: '429, Retry-After 20 s',
+  busy429: '429, Retry-After 6 s',
+  refused: 'assistant_refused (422)',
+  failed: 'A 500, or an error the AC does not name',
   unavailable: 'assistant_unavailable',
 };
 
@@ -245,7 +251,7 @@ export const TURN_OF: Partial<Record<Outcome, Turn>> = {
   guests: GUESTS,
 };
 
-export const RETRY_AFTER_S = 20;
+export const RETRY_AFTER_S = 6;
 export const ANSWER_AFTER_S = 5;
 
 /** The sample's dates: Guests' clock (3 November), and the next period, when the included drafts come back, starting 1 December. */
@@ -261,6 +267,8 @@ export const PANEL_STATES = [
   'working',
   'busy',
   'busy429',
+  'refused',
+  'failed',
   'unavailable',
   'offline',
   'full',
@@ -281,9 +289,11 @@ export const STATE_NAMES: Record<PanelState, string> = {
   answered: 'Answered, with Looked at: 28 unseated guests · 3 tables with space',
   nothing: 'Answered, with Looked at: nothing from this event',
   guests: 'An answer naming a guest, and a guest you can’t see',
-  working: 'Working… 4 sec, no Stop',
+  working: 'Working, from the third second, no Stop',
   busy: 'Busy, the question kept, Try again',
   busy429: 'Busy after a 429, Try again held for Retry-After',
+  refused: 'Refused: the question back in the input, no Try again',
+  failed: 'Could not answer: the question kept, Try again',
   unavailable: 'Unavailable: the button disabled',
   offline: 'Offline: Ask disabled, the question kept',
   full: 'Full: 200 messages, Start again',
@@ -294,6 +304,7 @@ export const STATE_NAMES: Record<PanelState, string> = {
 };
 
 export const KEPT_QUESTION = Q_UNSEATED;
+export const KEPT_QUESTION_2 = 'Which of them are vegetarian?';
 
 export interface Start {
   open: boolean;
@@ -301,7 +312,7 @@ export interface Start {
   typed: string;
   pending: string | null;
   working: number | null;
-  notice: 'busy' | 'busy429' | 'unavailable' | null;
+  notice: 'busy' | 'busy429' | 'refused' | 'failed' | 'unavailable' | null;
   offline: boolean;
   messages: number;
   questionsOnly: null | { canBuy: boolean; asked: boolean };
@@ -344,6 +355,10 @@ export function startOf(state: PanelState): Start {
       return { ...open, typed: KEPT_QUESTION, notice: 'busy' };
     case 'busy429':
       return { ...open, typed: KEPT_QUESTION, notice: 'busy429' };
+    case 'refused':
+      return { ...one(ANSWERED), typed: KEPT_QUESTION_2, notice: 'refused' };
+    case 'failed':
+      return { ...one(ANSWERED), typed: KEPT_QUESTION_2, notice: 'failed' };
     case 'unavailable':
       return { ...CLOSED, unavailable: true };
     case 'offline':

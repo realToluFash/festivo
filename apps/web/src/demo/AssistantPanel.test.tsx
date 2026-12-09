@@ -130,10 +130,54 @@ describe('the assistant beside an event area (sc-3982)', () => {
     ).findByRole('button', { name: 'Try again' });
 
     expect((again as HTMLButtonElement).disabled).toBe(true);
-    await act(() => vi.advanceTimersByTimeAsync(21000));
+    await act(() => vi.advanceTimersByTimeAsync(7000));
     expect(
       (within(panel()).getByRole('button', { name: 'Try again' }) as HTMLButtonElement).disabled,
     ).toBe(false);
+  });
+
+  it('puts a refused question back in the input with no Try again, and keeps it out of the conversation', async () => {
+    guests('refused');
+    expect(await screen.findByText('The assistant cannot answer that.')).toBeDefined();
+    expect(within(panel()).queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(
+      (
+        within(panel()).getByRole('textbox', {
+          name: 'Ask about this event',
+        }) as HTMLTextAreaElement
+      ).value,
+    ).toBe('Which of them are vegetarian?');
+    expect(
+      within(panel()).queryByText('Which of them are vegetarian?', { selector: 'p' }),
+    ).toBeNull();
+    expect(
+      within(panel()).queryByText('The assistant is busy right now. Your question has been kept.'),
+    ).toBeNull();
+  });
+
+  it('keeps the question when it could not answer, with Try again at once', async () => {
+    guests('failed');
+    expect(
+      await screen.findByText('The assistant could not answer. Your question has been kept.'),
+    ).toBeDefined();
+    expect(
+      (within(panel()).getByRole('button', { name: 'Try again' }) as HTMLButtonElement).disabled,
+    ).toBe(false);
+    expect(
+      within(panel()).queryByText('The assistant is busy right now. Your question has been kept.'),
+    ).toBeNull();
+  });
+
+  it('offers Start again only once the conversation holds a question, and it moves focus to the input', async () => {
+    guests('empty');
+    await screen.findByRole('complementary', { name: 'Assistant' });
+    expect(within(panel()).queryByRole('button', { name: 'Start again' })).toBeNull();
+
+    guests('working');
+    const again = await screen.findAllByRole('button', { name: 'Start again' });
+    fireEvent.click(again[again.length - 1] as HTMLElement);
+    await act(() => new Promise((done) => requestAnimationFrame(() => done(null))));
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Ask about this event');
   });
 
   it('disables Ask offline and keeps the question', async () => {
