@@ -484,13 +484,19 @@ export function ListView({ m, go, top }: { m: Seating; go: Go; top: number }) {
                     <Text size={15} weight="semibold" accessible={false}>
                       {it.name}
                     </Text>
-                    <Text size={12.5} weight="medium" accessible={false} style={styles.secondary}>
-                      {shapeWord(it)}
-                    </Text>
+                    <View style={styles.whosLine}>
+                      <Text size={12.5} weight="medium" accessible={false} style={styles.secondary}>
+                        {shapeWord(it)}
+                      </Text>
+                      {choicesOn(m, it.id).length > 0 && (
+                        <View style={styles.whos} testID={`seating.list.whos.${it.id}`}>
+                          {choicesOn(m, it.id).map((one, k) => (
+                            <WhoPill key={k} who={one.who} />
+                          ))}
+                        </View>
+                      )}
+                    </View>
                   </View>
-                  {choicesOn(m, it.id).map((one, k) => (
-                    <WhoPill key={k} who={one.who} />
-                  ))}
                 </View>
                 <Text size={14} weight="medium" accessible={false} style={{ flex: COLUMN[1] }}>
                   {sectionName(m, it)}
@@ -907,6 +913,8 @@ const styles = StyleSheet.create({
     gap: tokens.spaceSm,
   },
   nameCell: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
+  whosLine: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 },
+  whos: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   chairRow: {
     minHeight: tokens.sizeHit,
     flexDirection: 'row',

@@ -436,9 +436,11 @@ export function ListView() {
                       <ShapeTile kind={item.kind} size={32} />
                       <span className="st-row-words">
                         <span className="st-row-name">{item.name}</span>
-                        <span className="st-row-line">{shapeWord(item)}</span>
+                        <span className="st-row-line st-row-whos">
+                          {shapeWord(item)}
+                          <Whos choices={marks} />
+                        </span>
                       </span>
-                      <Whos choices={marks} />
                       {marks.length > 0 && (
                         <span className="desk-unseen">{chosenWords(marks)}</span>
                       )}
