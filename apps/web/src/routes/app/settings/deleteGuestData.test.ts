@@ -59,10 +59,15 @@ describe('the question (sc-30194)', () => {
 
   it('turns it on from Off and changes it otherwise, replacing the run already noticed', () => {
     expect(questionOf(t, page(), 90)?.verb).toBe('Turn on');
-    const on = page({ periodDays: 30, nextRun: { at: 'x', written: 'Friday 23 Oct at 09:00 WAT', events: [] } });
+    const on = page({
+      periodDays: 30,
+      nextRun: { at: 'x', written: 'Friday 23 Oct at 09:00 WAT', events: [] },
+    });
 
     expect(questionOf(t, on, 90)?.verb).toBe('Change');
-    expect(questionOf(t, on, 90)?.replaces).toBe('It replaces the run on Friday 23 Oct at 09:00 WAT.');
+    expect(questionOf(t, on, 90)?.replaces).toBe(
+      'It replaces the run on Friday 23 Oct at 09:00 WAT.',
+    );
   });
 });
 
@@ -76,7 +81,10 @@ describe('a hold’s reason', () => {
 
 describe('the card and the hub row', () => {
   it('reads the period and the next run’s count on Enterprise', () => {
-    const on = page({ periodDays: 90, nextRun: { at: 'x', written: RUN, events: [WEDDING, LAUNCH] } });
+    const on = page({
+      periodDays: 90,
+      nextRun: { at: 'x', written: RUN, events: [WEDDING, LAUNCH] },
+    });
 
     expect(cardOf(t, on, 'Ìrè Events', day, null).says).toBe(
       'Guests’ details are erased 90 days after an event ends',
@@ -91,7 +99,16 @@ describe('the card and the hub row', () => {
       periodDays: 90,
       firstRun: null,
       leftEnterpriseAt: '2026-11-06T10:00:00+00:00',
-      held: [{ eventId: 'tola', name: 'Tola & Seun’s wedding', by: 'Julien', heldAt: 'x', held: 'y', reason: 'A claim.' }],
+      held: [
+        {
+          eventId: 'tola',
+          name: 'Tola & Seun’s wedding',
+          by: 'Julien',
+          heldAt: 'x',
+          held: 'y',
+          reason: 'A claim.',
+        },
+      ],
     });
 
     expect(cardOf(t, left, 'Ìrè Events', day, null)).toEqual({
@@ -99,7 +116,10 @@ describe('the card and the hub row', () => {
       line: 'Switched off on Friday 6 Nov, when Ìrè Events left Enterprise. The period and the held events are kept as they were, and retention comes back on with Enterprise.',
       step: null,
     });
-    expect(guestDataRow(t, left)).toEqual({ line: '90 days and 1 held event, kept as they were', locked: true });
+    expect(guestDataRow(t, left)).toEqual({
+      line: '90 days and 1 held event, kept as they were',
+      locked: true,
+    });
   });
 
   it('shows only the lock to an organisation never on Enterprise', () => {

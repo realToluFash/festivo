@@ -3306,7 +3306,9 @@ export class ApiClient {
   /** Data and control › Delete guest data after an event (sc-30194): an Owner's or an Admin's; a Member is refused, and a change, a hold or a release off Enterprise `plan_required`. */
   async guestDataRetention(organisationId: string): Promise<GuestDataRetentionPage> {
     return this.readGuestDataRetention(
-      await this.get<unknown>(`/api/orgs/${encodeURIComponent(organisationId)}/guest-data-retention`),
+      await this.get<unknown>(
+        `/api/orgs/${encodeURIComponent(organisationId)}/guest-data-retention`,
+      ),
     );
   }
 
@@ -3316,9 +3318,12 @@ export class ApiClient {
     periodDays: GuestDataPeriod | null,
   ): Promise<GuestDataRetentionPage> {
     return this.readGuestDataRetention(
-      await this.put<unknown>(`/api/orgs/${encodeURIComponent(organisationId)}/guest-data-retention`, {
-        periodDays,
-      }),
+      await this.put<unknown>(
+        `/api/orgs/${encodeURIComponent(organisationId)}/guest-data-retention`,
+        {
+          periodDays,
+        },
+      ),
     );
   }
 

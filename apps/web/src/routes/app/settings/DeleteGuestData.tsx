@@ -63,7 +63,9 @@ export function DeleteGuestData() {
   if (organisation == null) return null;
   if (!can(session, 'organisation.manage')) return <Forbidden />;
 
-  return <GuestDataDesk key={organisation.id} organisation={organisation} zone={session.timezone} />;
+  return (
+    <GuestDataDesk key={organisation.id} organisation={organisation} zone={session.timezone} />
+  );
 }
 
 function GuestDataDesk({ organisation, zone }: { organisation: Membership; zone: string | null }) {
@@ -228,9 +230,7 @@ function Loaded({
         <section className="desk-block">
           <Head title={t('guestData.nextRun', { when: page.nextRun.written })} />
           <NextRun run={page.nextRun.events} ended={ended} onHold={setHolding} />
-          {page.nextRun.events.length > 0 && (
-            <p className="desk-foot">{t('guestData.holdFoot')}</p>
-          )}
+          {page.nextRun.events.length > 0 && <p className="desk-foot">{t('guestData.holdFoot')}</p>}
         </section>
       )}
       {page.plan !== 'free' && page.held.length > 0 && (

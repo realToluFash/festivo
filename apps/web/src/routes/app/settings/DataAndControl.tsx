@@ -96,14 +96,14 @@ function Hub({ organisation }: { organisation: Membership }) {
         {exported.load.kind === 'loaded' &&
           domains.load.kind === 'loaded' &&
           guestData.load.kind === 'loaded' && (
-          <Loaded
-            page={exported.load.page}
-            domains={domains.load.page}
-            guestData={guestData.load.page}
-            organisation={organisation}
-            onDownloaded={exported.reload}
-          />
-        )}
+            <Loaded
+              page={exported.load.page}
+              domains={domains.load.page}
+              guestData={guestData.load.page}
+              organisation={organisation}
+              onDownloaded={exported.reload}
+            />
+          )}
       </div>
       <div ref={setHost} className="desk-layers" />
     </DeskPage>

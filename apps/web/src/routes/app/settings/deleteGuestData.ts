@@ -1,8 +1,4 @@
-import type {
-  GuestDataPeriod,
-  GuestDataRetentionPage,
-  RunEvent,
-} from '@soirely/api-client';
+import type { GuestDataPeriod, GuestDataRetentionPage, RunEvent } from '@soirely/api-client';
 import type { TFunction } from 'i18next';
 
 export const REASON_MOST = 500;
@@ -79,8 +75,7 @@ export function cardOf(
   if (page.periodDays == null)
     return {
       says: t('guestData.offSays'),
-      line:
-        said ?? (page.ownerChanges ? t('guestData.offOwnerLine') : t('guestData.offAdminLine')),
+      line: said ?? (page.ownerChanges ? t('guestData.offOwnerLine') : t('guestData.offAdminLine')),
       step: page.ownerChanges ? 'choose' : null,
     };
 
@@ -92,7 +87,10 @@ export function cardOf(
 }
 
 /** Data and control's row: the period and the next run's count, or what is kept off Enterprise. */
-export function guestDataRow(t: TFunction, page: GuestDataRetentionPage): { line: string; locked: boolean } {
+export function guestDataRow(
+  t: TFunction,
+  page: GuestDataRetentionPage,
+): { line: string; locked: boolean } {
   if (page.plan === 'free') return { line: t('guestData.rowLocked'), locked: true };
   if (page.plan === 'left') {
     const period = periodWords(t, page.periodDays);

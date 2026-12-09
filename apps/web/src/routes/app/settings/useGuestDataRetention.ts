@@ -5,9 +5,7 @@ import { api } from '../../../api.ts';
 import { useOffline } from '../../../offline.ts';
 
 export type GuestDataLoad =
-  | { kind: 'loading' }
-  | { kind: 'failed' }
-  | { kind: 'loaded'; page: GuestDataRetentionPage };
+  { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; page: GuestDataRetentionPage };
 
 /** The organisation's Delete guest data after an event; `show` puts an answer in place, `reload` asks afresh. */
 export function useGuestDataRetention(

@@ -82,7 +82,8 @@ function asRun(raw: unknown): GuestDataRun | null {
 
 function asFirstRun(raw: unknown): GuestDataRetentionPage['firstRun'] | undefined {
   if (raw === null) return null;
-  if (!isRecord(raw) || typeof raw.at !== 'string' || typeof raw.written !== 'string') return undefined;
+  if (!isRecord(raw) || typeof raw.at !== 'string' || typeof raw.written !== 'string')
+    return undefined;
   if (!isRecord(raw.events)) return undefined;
   const byPeriod = raw.events;
   const events: Partial<Record<GuestDataPeriod, RunEvent[]>> = {};
@@ -94,7 +95,11 @@ function asFirstRun(raw: unknown): GuestDataRetentionPage['firstRun'] | undefine
     events[period] = these;
   }
 
-  return { at: raw.at, written: raw.written, events: events as Record<GuestDataPeriod, RunEvent[]> };
+  return {
+    at: raw.at,
+    written: raw.written,
+    events: events as Record<GuestDataPeriod, RunEvent[]>,
+  };
 }
 
 function asHold(raw: unknown): GuestDataHold | null {
