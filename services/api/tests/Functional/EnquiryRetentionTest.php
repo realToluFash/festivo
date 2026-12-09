@@ -100,7 +100,7 @@ final class EnquiryRetentionTest extends ApiTestCase
                 'bestWay' => null,
                 'guests' => 250,
                 'where' => null,
-                'budget' => ['amount' => '15000000', 'currency' => 'NGN'],
+                'budget' => ['amount' => '15000000.00', 'currency' => 'NGN'],
                 'foundVia' => 'instagram',
                 'lost' => ['reason' => 'budget', 'line' => null],
                 'createdAt' => '2027-01-10T09:00:00+00:00',
