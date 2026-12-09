@@ -279,6 +279,28 @@ describe('Pricing (sc-131639)', () => {
     expect(enterprise?.querySelector('.pr-month')?.textContent).toContain('plus sales tax');
   });
 
+  it('sets a before-tax month line’s words under its amount, loading and loaded (qa2 #142607)', async () => {
+    const monthWords = () =>
+      [...document.querySelectorAll('.pr-month .pr-month-words')].map((one) => one.textContent);
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(() => {}));
+    const loading = open(['en-US']);
+    const whileLoading = monthWords();
+    loading.unmount();
+    vi.restoreAllMocks();
+
+    answering((country) => pricing(country));
+    const loaded = open(['en-US']);
+    await screen.findByRole('region', { name: 'Enterprise' });
+
+    expect(whileLoading).toEqual([' plus sales tax a month']);
+    expect(monthWords()).toEqual([' plus sales tax a month']);
+    loaded.unmount();
+
+    open(['en-GB']);
+    await screen.findByRole('region', { name: 'Enterprise' });
+    expect(document.querySelector('.pr-month-words')).toBeNull();
+  });
+
   it('shows placeholders while the prices load, and gives up after 10 seconds', async () => {
     vi.useFakeTimers();
     vi.spyOn(globalThis, 'fetch').mockImplementation(
