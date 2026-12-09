@@ -68,8 +68,17 @@ class PasteControlView: ExpoView {
     ])
   }
 
+  /// UIKit can hand over no item providers for text copied on the device, and the default would then refuse the press (sc-57731).
+  override func canPaste(_ itemProviders: [NSItemProvider]) -> Bool {
+    itemProviders.isEmpty || itemProviders.contains { provider in
+      provider.canLoadObject(ofClass: String.self) || provider.canLoadObject(ofClass: URL.self)
+    }
+  }
+
   override func paste(itemProviders: [NSItemProvider]) {
-    if let provider = itemProviders.first(where: { $0.canLoadObject(ofClass: String.self) }) {
+    if itemProviders.isEmpty {
+      send(UIPasteboard.general.string ?? UIPasteboard.general.url?.absoluteString ?? "")
+    } else if let provider = itemProviders.first(where: { $0.canLoadObject(ofClass: String.self) }) {
       _ = provider.loadObject(ofClass: String.self) { text, _ in
         self.send(text ?? "")
       }
@@ -77,7 +86,7 @@ class PasteControlView: ExpoView {
       _ = provider.loadObject(ofClass: URL.self) { url, _ in
         self.send(url?.absoluteString ?? "")
       }
-    } else if !itemProviders.isEmpty {
+    } else {
       send("")
     }
   }
