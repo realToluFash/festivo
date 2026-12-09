@@ -5,20 +5,20 @@ import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, type TextInputInstance, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { api } from '../src/api.ts';
-import { closeReset } from '../src/closeReset.ts';
-import { PrimaryButton, QuietButton } from '../src/components/Buttons.tsx';
-import { focusChecked, keysStayDown } from '../src/components/Field.tsx';
-import { dateLocale } from '../src/i18n/index.ts';
-import { emailMessage, useFormChecks } from '../src/kit/formChecks.ts';
-import { mailAppOpens, openMailApp } from '../src/mailApp.ts';
-import { InsideField } from '../src/steps/InsideField.tsx';
-import { Heading, Plain, Says } from '../src/steps/Lines.tsx';
-import { RESEND_SECONDS } from '../src/steps/rules.ts';
-import { NavBar, StepScreen } from '../src/steps/StepScreen.tsx';
-import { useCountdown } from '../src/steps/useCountdown.ts';
-import { tokens } from '../src/theme/tokens.ts';
-import { signInOver } from '../src/steps/signInOver.ts';
+import { api } from '../../src/api.ts';
+import { closeReset } from '../../src/closeReset.ts';
+import { PrimaryButton, QuietButton } from '../../src/components/Buttons.tsx';
+import { focusChecked, keysStayDown } from '../../src/components/Field.tsx';
+import { dateLocale } from '../../src/i18n/index.ts';
+import { emailMessage, useFormChecks } from '../../src/kit/formChecks.ts';
+import { mailAppOpens, openMailApp } from '../../src/mailApp.ts';
+import { InsideField } from '../../src/steps/InsideField.tsx';
+import { Heading, Plain, Says } from '../../src/steps/Lines.tsx';
+import { RESEND_SECONDS } from '../../src/steps/rules.ts';
+import { NavBar, StepScreen } from '../../src/steps/StepScreen.tsx';
+import { useCountdown } from '../../src/steps/useCountdown.ts';
+import { tokens } from '../../src/theme/tokens.ts';
+import { signInOver } from '../../src/steps/signInOver.ts';
 
 /** The step that pushed this one, when it is not Sign in; `link`, a dead reset link, replaced itself with it. */
 export type ForgotFrom = 'code' | 'recovery' | 'security' | 'link';
