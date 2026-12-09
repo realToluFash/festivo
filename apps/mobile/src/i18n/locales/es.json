@@ -6312,13 +6312,13 @@
       "eventFirst": "Para eliminar esta consulta, elimine primero su evento."
     },
     "search": {
-      "label": "Search enquiries",
-      "count_one": "{{count, number}} enquiry",
-      "count_other": "{{count, number}} enquiries",
-      "count_many": "{{count, number}} enquiries",
-      "noMatch": "No enquiries match",
-      "searched": "You searched for “{{search}}”.",
-      "failed": "The search did not load. Try again in a moment."
+      "label": "Buscar consultas",
+      "count_one": "{{count, number}} consulta",
+      "count_many": "{{count, number}} de consultas",
+      "count_other": "{{count, number}} consultas",
+      "noMatch": "Ninguna consulta coincide",
+      "searched": "Buscó «{{search}}».",
+      "failed": "La búsqueda no se ha cargado. Vuelva a intentarlo en un momento."
     }
   }
 }

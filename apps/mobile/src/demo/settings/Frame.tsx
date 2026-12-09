@@ -4,7 +4,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { ScrollView, StyleSheet, View, type ViewInstance, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Text, TitleCap } from '../../components/Text.tsx';
+import { Text, type TextHandle, TitleCap } from '../../components/Text.tsx';
 import { PAGE_TITLE } from '../../components/topTitle.ts';
 import { titleSize } from '../../layout/textSize.ts';
 import {
@@ -128,12 +128,14 @@ export function TaskPage({
   back,
   mark,
   title,
+  titleRef,
   sub,
   children,
 }: {
   back?: { label: string; onPress: () => void } | null;
   mark?: ReactNode;
   title: string;
+  titleRef?: Ref<TextHandle>;
   sub?: string;
   children: ReactNode;
 }) {
@@ -160,6 +162,7 @@ export function TaskPage({
         <View style={styles.taskHead}>
           {mark}
           <Text
+            ref={titleRef}
             size={tablet ? 36 : 30}
             weight="bold"
             accessibilityRole="header"

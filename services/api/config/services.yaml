@@ -375,6 +375,10 @@ when@test:
         App\Tests\Double\Assistant\RenamingWriteTool:
             autowire: true
             autoconfigure: true
+        # A resource only the suite has, which no context accepts (sc-78).
+        App\Tests\Double\Assistant\UnacceptedResource:
+            autowire: true
+            autoconfigure: true
         # No notification type has merged yet (sc-104 is the machine); the suite schedules these.
         test.email_sender:
             class: App\Domain\Messaging\Channel\EmailSender

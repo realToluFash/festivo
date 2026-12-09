@@ -215,18 +215,13 @@ final class AssistantTest extends ApiTestCase
      * Everything a client controls the size of has a ceiling.
      *
      * All of it lands in the prompt and the prompt is what we are billed for,
-     * so unbounded means a client sets our provider bill — and stores it: the
-     * resource context is written to a column on every row.
+     * so unbounded means a client sets our provider bill. Resources are bounded
+     * in AssistantResourcesTest.
      */
     #[Test]
     public function anOversizedRequestIsRefusedWithTheFieldNamed(): void
     {
         $cases = [
-            'resourceContext' => [
-                'context' => 'organiser',
-                'messages' => [['role' => 'user', 'content' => 'hello']],
-                'resourceContext' => \str_repeat('a', 16385),
-            ],
             'messages' => [
                 'context' => 'organiser',
                 'messages' => \array_fill(0, 201, ['role' => 'user', 'content' => 'hello']),
@@ -261,8 +256,8 @@ final class AssistantTest extends ApiTestCase
     {
         $this->chat([
             'context' => 'organiser',
-            'messages' => [['role' => 'user', 'content' => 'hello']],
-            'resourceContext' => \str_repeat('a', 16384),
+            'messages' => Vec\fill(200, ['role' => 'user', 'content' => 'hello']),
+            'tools' => Vec\map(Vec\range(1, 64), static fn (int $i): array => ['name' => 'tool_' . $i, 'description' => 'x']),
         ]);
 
         self::assertResponseIsSuccessful();

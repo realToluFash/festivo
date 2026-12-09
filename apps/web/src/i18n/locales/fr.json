@@ -10373,13 +10373,13 @@
       "notDeleted": "Rien n’a été supprimé ni modifié. Réessayez."
     },
     "search": {
-      "label": "Search enquiries",
-      "count_one": "{{count, number}} enquiry",
-      "count_other": "{{count, number}} enquiries",
-      "count_many": "{{count, number}} enquiries",
-      "noMatch": "No enquiries match",
-      "searched": "You searched for “{{search}}”.",
-      "failed": "The search did not load. Try again in a moment."
+      "label": "Rechercher des demandes",
+      "count_one": "{{count, number}} demande",
+      "count_many": "{{count, number}} de demandes",
+      "count_other": "{{count, number}} demandes",
+      "noMatch": "Aucune demande ne correspond",
+      "searched": "Vous avez cherché « {{search}} ».",
+      "failed": "La recherche n’a pas pu être chargée. Réessayez dans un instant."
     }
   }
 }

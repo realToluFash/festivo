@@ -16,7 +16,7 @@ import {
 } from '../components/SettingsParts.tsx';
 import { billingAt, methodLine, money } from './billing.ts';
 import { bannerWords, contractStart, standingOf } from './contract.ts';
-import type { Lang } from './credits.ts';
+import { CREDITS_WORDS, type Lang } from './credits.ts';
 import { type AddPlace, BillingAccount } from './BillingAccount.tsx';
 import { BA_WORDS, baStartOf, orgOf, paidFor } from './billingAccount.ts';
 import { DemoBell } from './DemoBell.tsx';
@@ -245,6 +245,16 @@ export function PlanBillingA({
                         )}
                   </p>
                   {sample.rise && <Rise lang={lang} locale={locale} />}
+                  {manages && sample.sold && (
+                    <button
+                      type="button"
+                      className="desk-text pb-disclosure"
+                      onClick={() => void navigate(billingAt('packs'))}
+                    >
+                      {CREDITS_WORDS[lang].addCredits}
+                      <Glyph name="chevdown" size={16} weight={2.4} className="pb-chevron" />
+                    </button>
+                  )}
                 </>
               )}
             </section>
