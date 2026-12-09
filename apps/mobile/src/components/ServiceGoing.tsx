@@ -6,6 +6,7 @@ import {
   type HowItsGoingRead,
   type RoomAlertRead,
   alertButton,
+  alertTeamPlace,
   giveCandidates,
   goingSectionOf,
 } from '@soirely/domain';
@@ -63,6 +64,7 @@ export function ServiceGoing({
   giveFirst = null,
   onGiveOpened,
   onGoToTable,
+  onTeam,
   queue,
 }: {
   eventId: string;
@@ -73,6 +75,8 @@ export function ServiceGoing({
   giveFirst?: string | null;
   onGiveOpened?: () => void;
   onGoToTable: (alert: RoomAlertRead & { table: string }) => void;
+  /** Team on an alert's section or station (sc-36034), with service.manage. */
+  onTeam?: ((place: string) => void) | undefined;
 }) {
   const { t } = useTranslation();
   const { seen, readAgain } = useHowItsGoing(eventId);
@@ -208,6 +212,7 @@ export function ServiceGoing({
                 setGive(paused);
               }}
               onGo={onGoToTable}
+              onTeam={onTeam}
             />
           ))
         )}
@@ -597,16 +602,19 @@ export function AlertRow({
   nameOf,
   onGive,
   onGo,
+  onTeam,
 }: {
   alert: RoomAlertRead;
   first: boolean;
   nameOf: (key: string) => string;
   onGive: (alert: PausedAlert, opener: ViewInstance | null) => void;
   onGo: (alert: RoomAlertRead & { table: string }) => void;
+  onTeam?: ((place: string) => void) | undefined;
 }) {
   const { t } = useTranslation();
   const ref = useRef<ViewInstance | null>(null);
-  const button = alertButton(alert);
+  const button = alertButton(alert, onTeam != null);
+  const teamPlace = alertTeamPlace(alert, '');
   const words = alertWords(t, alert, nameOf);
   const flags = alert.kind === 'leftBehind' ? flagWords(t, alert.guest.flags, 'meal') : [];
 
@@ -639,6 +647,12 @@ export function AlertRow({
           label={t('service.room.alerts.giveTo')}
           onPress={() => onGive(alert, ref.current)}
           testID={`going.give.${alert.id}`}
+        />
+      ) : button === 'team' && teamPlace != null && onTeam != null ? (
+        <SecondaryButton
+          label={t('service.team.title')}
+          onPress={() => onTeam(teamPlace)}
+          testID={`going.team.${alert.id}`}
         />
       ) : (
         button === 'goToTable' &&

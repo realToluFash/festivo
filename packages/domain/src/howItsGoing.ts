@@ -90,6 +90,20 @@ export function alertButton(alert: RoomAlertRead, teamLanded = false): AlertButt
   }
 }
 
+/** The place an alert's Team opens on (sc-36034): its section or station, and the Pass for an item held up there. */
+export function alertTeamPlace(alert: RoomAlertRead, passId: string | null): string | null {
+  switch (alert.kind) {
+    case 'nobody':
+      return alert.section.id;
+    case 'stationNobody':
+      return alert.station.id;
+    case 'heldUp':
+      return alert.station?.id ?? passId;
+    default:
+      return null;
+  }
+}
+
 export interface GiveCandidate {
   user: string;
   name: string;

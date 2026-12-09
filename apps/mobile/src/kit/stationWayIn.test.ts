@@ -70,6 +70,7 @@ const STATIONS: KitchenStationsRead = {
     { id: 'cold', name: 'Cold', people: [] },
   ],
   yours: 'grill',
+  allYours: ['grill'],
   fired: [],
 };
 

@@ -11,6 +11,7 @@ import {
   type ServicePlateRead,
   type ServiceView,
   alertButton,
+  alertTeamPlace,
   openingServiceView,
   PHASE_LOOK,
   ariaSort,
@@ -162,6 +163,7 @@ export function ServiceWholeRoom({
   shape,
   top,
   contentStyle,
+  onTeam,
 }: {
   eventId: string;
   phase: ServicePhase;
@@ -169,6 +171,7 @@ export function ServiceWholeRoom({
   /** Service's header and what sc-4009 shows under it, above the room. */
   top: ReactNode;
   contentStyle: StyleProp<ViewStyle>;
+  onTeam?: ((place: string) => void) | undefined;
 }) {
   const { t } = useTranslation();
   const floor = useFloor(eventId);
@@ -213,6 +216,7 @@ export function ServiceWholeRoom({
       phase={phase}
       shape={shape}
       page={{ top, contentStyle }}
+      onTeam={onTeam}
     />
   );
 }
@@ -302,6 +306,7 @@ function Room({
   phase,
   shape,
   page,
+  onTeam,
 }: {
   eventId: string;
   read: FloorRead;
@@ -309,6 +314,7 @@ function Room({
   phase: ServicePhase;
   shape: Exclude<RoomShape, 'phone'>;
   page: Omit<PageProps, 'body' | 'docked'>;
+  onTeam?: ((place: string) => void) | undefined;
 }) {
   const { t } = useTranslation();
   const locale = dateLocale();
@@ -440,6 +446,7 @@ function Room({
         wide={!column}
         giveFirst={giveFirst}
         onGiveOpened={() => setGiveFirst(null)}
+        onTeam={onTeam}
         onGoToTable={(alert) => {
           choose(hasPlan ? 'plan' : 'list');
           openPanel(alert.table, alert.kind === 'request' ? alert.request : null);
@@ -524,6 +531,7 @@ function Room({
         setGiveFirst(alert.id);
         choose('going');
       }}
+      onTeam={onTeam}
     />
   );
   const blocks: Record<RoomBlock, ReactNode> = {
@@ -921,6 +929,7 @@ function Alerts({
   tileRef,
   onGo,
   onGive,
+  onTeam,
 }: {
   alerts: readonly RoomAlertRead[];
   tables: readonly FloorTable[];
@@ -928,6 +937,7 @@ function Alerts({
   tileRef: (key: string) => (node: ViewInstance | null) => void;
   onGo: (alert: RoomAlertRead & { table: string }) => void;
   onGive: (alert: RoomAlertRead) => void;
+  onTeam?: ((place: string) => void) | undefined;
 }) {
   const { t } = useTranslation();
   const nameOf = (key: string) => {
@@ -997,6 +1007,16 @@ function Alerts({
                       label={t('service.room.alerts.giveTo')}
                       onPress={() => onGive(alert)}
                       testID={`room.give.${alert.id}`}
+                    />
+                  </View>
+                ) : alertButton(alert, onTeam != null) === 'team' &&
+                  onTeam != null &&
+                  alertTeamPlace(alert, '') != null ? (
+                  <View style={styles.start}>
+                    <SecondaryButton
+                      label={t('service.team.title')}
+                      onPress={() => onTeam(alertTeamPlace(alert, '') ?? '')}
+                      testID={`room.team.${alert.id}`}
                     />
                   </View>
                 ) : (

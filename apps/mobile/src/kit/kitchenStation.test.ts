@@ -28,6 +28,7 @@ import {
   stationAsOf,
   stationTime,
   stationView,
+  stationsView,
   topicMessage,
   undoCloses,
   undoOpen,
@@ -571,6 +572,7 @@ describe('openingStation', () => {
       { id: GRILL, name: 'Grill', people: [] },
     ],
     yours,
+    allYours: yours == null ? [] : [yours],
     fired: [],
   });
 
@@ -1166,5 +1168,38 @@ describe('a tray’s plates on its ticket (sc-4018)', () => {
     expect(here.plates[1]!.flags.allergens).toEqual(['peanuts']);
     expect(here.plates[2]!.items.map((one) => one.key)).toEqual(['jollof']);
     expect(here.plates[2]!.variant).toBeNull();
+  });
+});
+
+describe('stationsView (sc-36034)', () => {
+  it('shows a disher on two stations the trays of both, each naming its station', () => {
+    const p = plate('p1', 'a', 'main', ['jollof', 'plantain'], { stage: 'dishing', trayId: 'b1' });
+    const walking = tray(
+      'b1',
+      ['p1'],
+      [
+        { id: PASS, marks: [] },
+        { id: COLD, marks: [['p1', 'plantain']] },
+        { id: GRILL, marks: [['p1', 'jollof']] },
+      ],
+    );
+    const fired = [read(MAIN, [...ITEMS], [{ id: 'a', seat: '1', order: p }], [walking])];
+    const grill = stationView(GRILL, fired, now, say, PASS);
+    const cold = stationView(COLD, fired, now, say, PASS);
+    const both = stationsView([station(GRILL), station(COLD)], fired, now, say, PASS);
+
+    expect(both.heading.length).toBe(grill.heading.length + cold.heading.length);
+    expect(both.here.length).toBe(grill.here.length + cold.here.length);
+    expect(
+      [...both.heading, ...both.here.map((one) => one.tray)].map((one) => one.station).sort(),
+    ).toEqual(
+      [
+        ...grill.heading.map(() => 'Grill'),
+        ...grill.here.map(() => 'Grill'),
+        ...cold.heading.map(() => 'Cold room'),
+        ...cold.here.map(() => 'Cold room'),
+      ].sort(),
+    );
+    expect(both.left).toEqual([...grill.left, ...cold.left]);
   });
 });
