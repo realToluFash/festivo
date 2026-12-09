@@ -16,6 +16,7 @@ use App\Entity\AssistantInteraction;
 use App\Entity\Event;
 use App\Entity\Membership;
 use App\Entity\Organisation;
+use App\Enum\Actor;
 use App\Enum\ErrorCode;
 use App\Enum\EventType;
 use App\Integrations\Anthropic\AnthropicAssistant;
@@ -557,6 +558,25 @@ final class AssistantTest extends ApiTestCase
         }
 
         self::assertSame(20, $accepted);
+    }
+
+    /** sc-79: a call to the server's tools is traced to the answer by its call id, and to the person who asked. */
+    #[Test]
+    public function aTurnIsRecordedAsThePersonWhoAskedWithTheCallIdItIssued(): void
+    {
+        $this->chat([
+            'context' => 'organiser',
+            'sessionId' => 'session-79',
+            'messages' => [['role' => 'user', 'content' => '!tool count_replies']],
+            'tools' => [['name' => 'count_replies']],
+        ]);
+
+        self::assertResponseIsSuccessful();
+        $recorded = $this->lastInteraction();
+        $asker = $this->em->getRepository(Membership::class)->findOneBy(['organisation' => $this->organisation->getId()]) ?? self::fail('no membership');
+        self::assertSame(Actor::User, $recorded->getActorType());
+        self::assertEquals($asker->getUser()->getId(), $recorded->getActorId());
+        self::assertSame('scripted_call_1', $recorded->getToolCallId());
     }
 
     /** sc-127459: without the organisation and event on the row, nothing could find them to erase early. */

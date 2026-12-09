@@ -80,6 +80,10 @@ class AssistantInteraction
     #[ORM\Column(type: Types::STRING, length: 80, nullable: true)]
     private ?string $toolCalled;
 
+    /** What a call to the server's tools must carry to be run (sc-79). */
+    #[ORM\Column(type: Types::STRING, length: 128, nullable: true)]
+    private ?string $toolCallId;
+
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $response;
 
@@ -111,6 +115,7 @@ class AssistantInteraction
         ?string $resourceContext,
         array $toolsOffered,
         ?string $toolCalled = null,
+        ?string $toolCallId = null,
         ?string $response = null,
         int $inputTokens = 0,
         int $outputTokens = 0,
@@ -134,6 +139,7 @@ class AssistantInteraction
         $this->resourceContext = $resourceContext;
         $this->toolsOffered = $toolsOffered;
         $this->toolCalled = $toolCalled;
+        $this->toolCallId = $toolCallId;
         $this->response = $response;
         $this->inputTokens = $inputTokens;
         $this->outputTokens = $outputTokens;
@@ -152,6 +158,11 @@ class AssistantInteraction
     public function getActorType(): Actor
     {
         return $this->actorType;
+    }
+
+    public function getActorId(): ?Uuid
+    {
+        return $this->actorId;
     }
 
     public function getSessionId(): ?string
@@ -223,6 +234,11 @@ class AssistantInteraction
     public function getToolCalled(): ?string
     {
         return $this->toolCalled;
+    }
+
+    public function getToolCallId(): ?string
+    {
+        return $this->toolCallId;
     }
 
     public function getResponse(): ?string

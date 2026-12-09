@@ -15,6 +15,7 @@ use App\AI\Model\Ask;
 use App\AI\Model\ToolDefinition;
 use App\AI\Model\Turn;
 use App\AI\SystemPrompt;
+use App\Entity\User;
 use App\Enum\AssistantContext;
 use App\Enum\ErrorCode;
 use App\Enum\Permission;
@@ -28,6 +29,7 @@ use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use Psr\Log\LoggerInterface;
+use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
@@ -52,6 +54,7 @@ final class AssistantController
         private readonly LoggerInterface $logger,
         private readonly RateLimiterFactoryInterface $assistantChatLimiter,
         private readonly EventDirectoryInterface $eventDirectory,
+        private readonly Security $security,
     ) {
     }
 
@@ -124,7 +127,7 @@ final class AssistantController
             );
         }
 
-        $this->interactions->record($ask, $this->assistant, $prompt, InteractionRecorder::outcomeOf($answer), $answer);
+        $this->interactions->record($ask, $this->user(), $this->assistant, $prompt, InteractionRecorder::outcomeOf($answer), $answer);
         $this->entityManager->flush();
 
         return new JsonResponse([
@@ -274,10 +277,17 @@ final class AssistantController
     /** @param array{cacheable: list<string>, perRequest: list<string>} $prompt */
     private function recordAndRethrow(Ask $ask, array $prompt, string $outcome, ApiException $e): ApiException
     {
-        $this->interactions->record($ask, $this->assistant, $prompt, $outcome);
+        $this->interactions->record($ask, $this->user(), $this->assistant, $prompt, $outcome);
         $this->entityManager->flush();
 
         return $e;
+    }
+
+    private function user(): User
+    {
+        $user = $this->security->getUser();
+
+        return $user instanceof User ? $user : throw new ApiException(ErrorCode::Unauthenticated, 'access.sign_in');
     }
 
     private function limit(Request $request): void

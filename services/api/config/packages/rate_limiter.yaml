@@ -102,6 +102,14 @@ framework:
             limit: 20
             rate: { interval: '1 minute', amount: 10 }
 
+        assistant_tool_call:
+            # Per person, since a call needs an account. Twice the chat's, because one
+            # answer can ask for more than one call (sc-5473), and a call is a read of
+            # the person's own data rather than a provider request (sc-79).
+            policy: token_bucket
+            limit: 40
+            rate: { interval: '1 minute', amount: 20 }
+
         password_reset_address:
             # Per address, keyed on what was typed whether or not it is an account, so
             # the limit answers nothing about who is registered. Fixed, so the refusal
