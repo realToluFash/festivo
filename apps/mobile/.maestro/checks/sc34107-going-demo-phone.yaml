@@ -1,4 +1,4 @@
-# sc-34107: the app's demo of How it's going, ${STATE}, each block in turn. Needs ${METRO_URL}, ${STATE}.
+# sc-34107: the app's demo of How it's going, ${STATE}, each block in turn. Needs ${METRO_URL}, ${STATE}: any state but notStarted, which draws none of these blocks.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/demo/how-its-going?state=${STATE}
