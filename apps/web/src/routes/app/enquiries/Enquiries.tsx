@@ -28,9 +28,7 @@ import './enquiries.css';
 type Load = { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; list: EnquiryList };
 
 type Found =
-  | { kind: 'none' }
-  | { kind: 'failed'; for: string }
-  | { kind: 'found'; for: string; results: EnquirySearchResults };
+  { kind: 'none' } | { kind: 'failed' } | { kind: 'found'; results: EnquirySearchResults };
 
 const TYPING_PAUSE = 300;
 const FIELD = 'enquiries-search';
@@ -133,27 +131,26 @@ function EnquiriesOf({ organisation }: { organisation: Membership }) {
   }, [organisation.id, tab, mine, attempt, refresh, watch]);
 
   const term = searching(searched) ? searched.trim() : null;
-  const asked = term == null ? null : `${mine ? '1' : '0'}${term}`;
 
   useEffect(() => {
-    if (term == null || asked == null) return undefined;
+    if (term == null) return undefined;
     let current = true;
 
     api.searchEnquiries(organisation.id, term, mine).then(
-      (results) => current && setFound({ kind: 'found', for: asked, results }),
-      () => current && setFound({ kind: 'failed', for: asked }),
+      (results) => current && setFound({ kind: 'found', results }),
+      () => current && setFound({ kind: 'failed' }),
     );
 
     return () => {
       current = false;
     };
-  }, [organisation.id, term, asked, mine, searchAttempt]);
+  }, [organisation.id, term, mine, searchAttempt]);
 
   const list = load.kind === 'loaded' ? load.list : null;
   const manages = list?.may.assign === true;
-  const shownSearch = asked == null || found.kind === 'none' ? null : found;
+  const shownSearch = term == null || found.kind === 'none' ? null : found;
 
-  if (asked == null && found.kind !== 'none') setFound({ kind: 'none' });
+  if (term == null && found.kind !== 'none') setFound({ kind: 'none' });
 
   const top = (
     <div>

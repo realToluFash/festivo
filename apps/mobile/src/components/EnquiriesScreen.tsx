@@ -62,8 +62,7 @@ type Load =
 
 const LOADING: Load = { kind: 'loading' };
 
-type Found =
-  { for: string; kind: 'failed' } | { for: string; kind: 'found'; results: EnquirySearchResults };
+type Found = { kind: 'failed' } | { kind: 'found'; results: EnquirySearchResults };
 
 /** How long typing rests before it searches; Return searches at once. */
 const SEARCH_PAUSE_MS = 300;
@@ -111,9 +110,8 @@ export function EnquiriesScreen() {
   const pull = usePullToRefresh(load.kind === 'loaded' && load.refreshing, stale?.retry ?? freshen);
   const searchOff = stale != null;
   const term = !searchOff && searching(searched) ? searched.trim() : null;
-  const asked = term == null ? null : `${mine ? '1' : '0'}${term}`;
 
-  if (asked == null && found != null) setFound(null);
+  if (term == null && found != null) setFound(null);
 
   useEffect(() => {
     if (typed === searched || typed.trim() === '') return undefined;
@@ -123,18 +121,18 @@ export function EnquiriesScreen() {
   }, [typed, searched]);
 
   useEffect(() => {
-    if (organisationId == null || !unlocked || term == null || asked == null) return;
+    if (organisationId == null || !unlocked || term == null) return;
     let live = true;
 
     api.searchEnquiries(organisationId, term, mine).then(
-      (results) => live && setFound({ for: asked, kind: 'found', results }),
-      () => live && setFound({ for: asked, kind: 'failed' }),
+      (results) => live && setFound({ kind: 'found', results }),
+      () => live && setFound({ kind: 'failed' }),
     );
 
     return () => {
       live = false;
     };
-  }, [organisationId, unlocked, term, asked, mine, searchAttempt]);
+  }, [organisationId, unlocked, term, mine, searchAttempt]);
 
   useEffect(() => {
     if (organisationId == null || !unlocked) return;
@@ -260,7 +258,7 @@ export function EnquiriesScreen() {
             )
           }
         />
-        {asked != null && found != null ? (
+        {term != null && found != null ? (
           found.kind === 'failed' ? (
             <EventsFailed
               words={t('enquiries.search.failed')}

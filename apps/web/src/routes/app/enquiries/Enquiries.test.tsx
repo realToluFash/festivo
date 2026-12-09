@@ -1,5 +1,5 @@
 import type { Enquiry, EnquiryList } from '@soirely/api-client';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -406,7 +406,9 @@ describe('Search enquiries (sc-42749)', () => {
     fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'Enter' });
     expect(await screen.findByText('No enquiries match')).toBeTruthy();
     expect(screen.getByText('You searched for “zz”.')).toBeTruthy();
-    expect(screen.queryByRole('link', { name: 'New enquiry' })).not.toBeNull();
+    const noMatch = within(screen.getByText('No enquiries match').parentElement as HTMLElement);
+    expect(noMatch.queryByRole('link', { name: 'New enquiry' })).toBeNull();
+    expect(noMatch.queryByRole('button', { name: 'New enquiry' })).toBeNull();
     expect(screen.queryByText('No open enquiries')).toBeNull();
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Clear search' }).at(-1)!);
