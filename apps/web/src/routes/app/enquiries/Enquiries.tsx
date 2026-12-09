@@ -455,7 +455,12 @@ function EnquiryTabs({
 
   return (
     <>
-      <div ref={list} className="ev-tabs" role="tablist" aria-label={t('enquiries.title')}>
+      <div
+        ref={list}
+        className="ev-tabs ev-enq-tabs"
+        role="tablist"
+        aria-label={t('enquiries.title')}
+      >
         {ENQUIRY_STATUSES.map((one) => (
           <button
             key={one}
@@ -469,8 +474,8 @@ function EnquiryTabs({
             onClick={() => onPick(one)}
             onKeyDown={keys}
           >
-            {one === tab && <Glyph name="tick" size={14} weight={2.6} />}
-            {t(`enquiries.tabs.${one}`)} <span className="ev-tab-count">{counts[one]}</span>
+            <span className="ev-enq-word">{t(`enquiries.tabs.${one}`)}</span>{' '}
+            <span className="ev-tab-count">{counts[one]}</span>
           </button>
         ))}
       </div>
