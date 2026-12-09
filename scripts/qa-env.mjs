@@ -44,10 +44,10 @@ export const DEVELOPMENT_PORTS = {
   AGENT_GATEWAY_PORT: 8095,
 };
 
-export const TESTERS = [1, 2, 3, 4, 5];
+export const TESTERS = [1, 2, 3, 4, 5, 6, 7, 8];
 
-// At 5000, Mercure's 8000 was another project's on this machine.
-const OFFSETS = { 4: 5100, 5: 5200 };
+// At 5000, Mercure's 8000 was another project's on this machine. 5300 is developer 5's. From tester 7, n×10000 is past the last port.
+const OFFSETS = { 4: 5100, 5: 5200, 6: 5400, 7: 5500, 8: 5600 };
 
 export function testerOffset(tester) {
   return OFFSETS[tester] ?? tester * 10000;
@@ -224,7 +224,8 @@ export function qaConfig(
     tablet: { name: `${avd}_Tablet`, device: 'pixel_tablet', ramMb: 4096 },
   };
   // Inside 5554–5584, the only consoles adb finds, and clear of 5554, where one started by hand lands.
-  const emulatorPort = lan ? null : 5570 + 2 * tester;
+  // Tester 8 would be past 5584, so it takes 5556, below tester 1.
+  const emulatorPort = lan ? null : tester <= 7 ? 5570 + 2 * tester : 5540 + 2 * tester;
   return {
     tester,
     simulated: !lan,
