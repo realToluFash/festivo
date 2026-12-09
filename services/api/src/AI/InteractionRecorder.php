@@ -60,6 +60,7 @@ final readonly class InteractionRecorder
             response: null === $answer?->text ? null : Str\slice($answer->text, 0, self::RESPONSE_LIMIT),
             inputTokens: $answer?->inputTokens ?? 0,
             outputTokens: $answer?->outputTokens ?? 0,
+            resources: $ask->resources,
         );
 
         $this->entityManager->persist($interaction);
