@@ -343,7 +343,7 @@ export const AD = {
   draft: 'Draft with the assistant',
   includedLeft: (n: string, total: string) => `${n} of ${total} included drafts left this month`,
   costs: (credits: number, left: string) =>
-    `A draft costs ${credits} ${credits === 1 ? 'credit' : 'credits'} · ${left} left`,
+    `A draft costs ${credits} ${credits === 1 ? 'credit' : 'credits'} · ${left} credits left`,
   again: 'Draft again',
   drafting: (client: string) => `Drafting from ${client}’s enquiry…`,
   proposed: 'Proposed',
@@ -571,7 +571,7 @@ export const ASSIST_BOARDS: readonly [AssistState, string, string][] = [
   [
     'ready-credits',
     'New event · a draft costs credits',
-    'Included drafts used up: A draft costs 13 credits · 240 left',
+    'Included drafts used up: A draft costs 13 credits · 240 credits left',
   ],
   ['ready-uncapped', 'New event · no cap on drafts', 'A plan with no cap: no cost line'],
   ['drafting', 'New event · drafting', 'Drafting from Ada Okafor’s enquiry…, still editable'],

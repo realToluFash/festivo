@@ -37,7 +37,7 @@ describe('Draft with the assistant on New event from an enquiry (sc-31233)', () 
 
   it('names the credits once the included drafts are used', async () => {
     at('ready-credits');
-    expect(await screen.findByText('A draft costs 13 credits · 240 left')).toBeDefined();
+    expect(await screen.findByText('A draft costs 13 credits · 240 credits left')).toBeDefined();
   });
 
   it('draws no cost line on a plan with no cap', async () => {

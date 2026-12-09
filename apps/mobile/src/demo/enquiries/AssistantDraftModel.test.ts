@@ -245,7 +245,9 @@ describe('words', () => {
 describe('what a draft will take, before it is pressed (sc-31233, sc-3989)', () => {
   it('counts the included drafts left while there are any, then the credits', () => {
     expect(costLine(ALLOWANCE.included, 'en-US')).toBe('12 of 100 included drafts left this month');
-    expect(costLine(ALLOWANCE.credits, 'en-US')).toBe('A draft costs 13 credits · 240 left');
+    expect(costLine(ALLOWANCE.credits, 'en-US')).toBe(
+      'A draft costs 13 credits · 240 credits left',
+    );
   });
 
   it('says nothing on a plan whose included drafts have no cap', () => {
@@ -264,7 +266,9 @@ describe('what a draft will take, before it is pressed (sc-31233, sc-3989)', () 
       { proposals: [], settle: [] },
       ADA_NOTES,
     );
-    expect(costLine(paid.assist.allowance, 'en-US')).toBe('A draft costs 13 credits · 227 left');
+    expect(costLine(paid.assist.allowance, 'en-US')).toBe(
+      'A draft costs 13 credits · 227 credits left',
+    );
   });
 
   it('is spent once no included draft is left and the credits do not cover one', () => {

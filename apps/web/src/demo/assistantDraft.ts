@@ -344,7 +344,7 @@ export const AD = {
   draft: 'Draft with the assistant',
   includedLeft: (n: string, total: string) => `${n} of ${total} included drafts left this month`,
   costs: (credits: number, left: string) =>
-    `A draft costs ${credits} ${credits === 1 ? 'credit' : 'credits'} · ${left} left`,
+    `A draft costs ${credits} ${credits === 1 ? 'credit' : 'credits'} · ${left} credits left`,
   again: 'Draft again',
   drafting: (client: string) => `Drafting from ${client}’s enquiry…`,
   proposed: 'Proposed',
@@ -559,7 +559,7 @@ export const assistStateOf = (raw: string | null): AssistState | null =>
 
 const NAMES: Record<AssistState, string> = {
   ready: 'Draft with the assistant, on Ada Okafor’s wedding: 12 of 100 included drafts left',
-  'ready-credits': 'Included drafts used up: A draft costs 13 credits · 240 left',
+  'ready-credits': 'Included drafts used up: A draft costs 13 credits · 240 credits left',
   'ready-uncapped': 'A plan with no cap on drafts: no cost line',
   drafting: 'Drafting from Ada Okafor’s enquiry…, the form still editable',
   proposed: '6 fields proposed, the latest note moving it to the 19th',
