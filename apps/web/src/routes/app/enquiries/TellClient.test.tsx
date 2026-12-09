@@ -263,13 +263,15 @@ describe('Tell {client} (sc-37133)', () => {
             'Ana Ferreira',
             'Casa Lume',
             language,
-            new Date('2030-01-01T00:00:00Z'),
+            new Date(language === 'fr' ? '2029-06-01T00:00:00Z' : '2030-01-01T00:00:00Z'),
           );
+          if (language === 'fr') expect(words.values.day).toContain('2030');
           for (const key of [words.body, words.subject]) {
             keys.add(key);
             const text = t(key, words.values);
             expect(text, `${language} ${key}`).not.toBe(key);
             expect(text).not.toMatch(/\{\{|—/u);
+            expect(text, `${language} ${key}`).toContain(words.values.day);
             if (key === words.body) expect(text).toContain(words.values.city);
           }
         }
