@@ -6160,7 +6160,7 @@
     "erasedGuest": "Invité effacé",
     "erased": "Données effacées le {{when}}. La réponse, la place et la présence dans les décomptes sont conservées.",
     "erasedWhen": "{{day}} à {{time}} {{zone}}",
-    "erasedWhen_oneOClock": "{{day}} à {{time}} {{zone}}",
+    "erasedWhenOneOClock": "{{day}} à {{time}} {{zone}}",
     "loading": "Chargement des données de l’invité…",
     "loadFailed": "Nous n’avons pas pu charger les données de l’invité."
   },

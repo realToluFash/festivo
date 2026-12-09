@@ -6160,7 +6160,7 @@
     "erasedGuest": "Invitado borrado",
     "erased": "Datos borrados el {{when}}. Se conservan la respuesta, el asiento y el lugar en los recuentos.",
     "erasedWhen": "{{day}} a las {{time}} {{zone}}",
-    "erasedWhen_oneOClock": "{{day}} a la {{time}} {{zone}}",
+    "erasedWhenOneOClock": "{{day}} a la {{time}} {{zone}}",
     "loading": "Cargando los datos del invitado…",
     "loadFailed": "No hemos podido cargar los datos del invitado."
   },

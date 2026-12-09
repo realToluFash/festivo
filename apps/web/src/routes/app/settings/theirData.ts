@@ -76,8 +76,7 @@ export function erasedWhen(
           .formatToParts(moment)
           .find((part) => part.type === 'timeZoneName')?.value ?? 'UTC');
 
-  return t('theirData.erasedWhen', {
-    context: hour === 1 ? 'oneOClock' : undefined,
+  return t(hour === 1 ? 'theirData.erasedWhenOneOClock' : 'theirData.erasedWhen', {
     day: formatDay(moment, locale, timeZone),
     time: formatTimeOfDay(moment, locale, timeZone),
     zone,
