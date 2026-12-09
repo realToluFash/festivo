@@ -458,7 +458,7 @@ export function andList(names: readonly string[], locale: string): string {
 
 const num = (n: number, locale: string) => new Intl.NumberFormat(locale).format(n);
 
-/** The board's English and, for length at 320 only, French; `[en]` owns the words and l10n the French. */
+/** The board's English and, for length at 320 only, French as l10n's catalogue has it (`planAndBilling.account`). */
 export const BA_WORDS = {
   en: {
     title: 'On this account',
@@ -557,91 +557,91 @@ export const BA_WORDS = {
     thisOrg: 'Cette organisation',
     plans: { enterprise: 'Entreprise', free: 'Gratuit' } as Record<Plan, string>,
     share: (n: number, currency: string, l: string) =>
-      `${num(n, l)} organisations partagent le moyen de paiement et les crédits de ce compte, tous en ${currency}.`,
+      `${num(n, l)} organisations partagent le moyen de paiement et les crédits de ce compte, le tout en ${currency}.`,
     alone: 'Seule cette organisation est sur ce compte.',
     shared: (n: number, l: string) =>
-      `Ceux de ce compte, partagés par les ${num(n, l)} organisations qui y sont`,
-    includes: (org: string, n: number, l: string) =>
-      `${org} inclut ${num(n, l)} crédits chaque mois`,
+      `Crédits du compte, partagés par les ${num(n, l)} organisations qui en font partie`,
+    includes: (org: string, n: number, l: string) => `${org} inclut ${num(n, l)} crédits par mois`,
     joins: (date: string) => `Rejoint le compte le ${date}`,
     joinsOpen: 'Rejoint le compte une fois son paiement en attente réglé',
     leaves: (date: string) => `Paie séparément à partir du ${date}`,
     add: 'Ajouter une organisation',
-    needsMethod: 'Ajoutez un moyen de paiement pour payer ici pour d’autres organisations.',
+    needsMethod: 'Ajoutez un moyen de paiement pour payer ici d’autres organisations.',
     settleFirst: 'Réglez le paiement en attente de ce compte pour ajouter une organisation.',
     payAsk: 'Payer séparément…',
     payCancel: 'Payer séparément',
-    payAskName: (org: string) => `Payer séparément pour ${org}…`,
+    payAskName: (org: string) => `Faire payer ${org} séparément…`,
     payCancelName: (org: string) => `Payer séparément : ${org} ne rejoindra pas le compte`,
-    keep: 'Garder sur ce compte',
-    keepName: (org: string) => `Garder sur ce compte : ${org}`,
+    keep: 'La garder sur ce compte',
+    keepName: (org: string) => `La garder sur ce compte : ${org}`,
     said: {
       cancelled: (org: string) => `${org} ne rejoindra pas ce compte. Rien n’a été facturé.`,
       added: (org: string, date: string) => `${org} rejoint ce compte le ${date}.`,
-      addedNow: (org: string) => `${org} est sur ce compte dès maintenant.`,
+      addedNow: (org: string) => `${org} est désormais sur ce compte.`,
       addedOpen: (org: string) =>
-        `${org} rejoint ce compte une fois son paiement en attente réglé.`,
+        `${org} rejoindra ce compte une fois son paiement en attente réglé.`,
       left: (org: string, date: string) =>
-        `${org} paie séparément à partir du ${date}. D’ici là, rien ne change.`,
+        `${org} paiera séparément à partir du ${date}. D’ici là, rien ne change.`,
       leftNow: (org: string) => `${org} paie désormais séparément.`,
       kept: (org: string, date: string) => `${org} reste sur ce compte. Rien ne change le ${date}.`,
       keep403Payer: (org: string) =>
-        `Seule une personne qui gère la facturation d’une organisation restant sur ce compte peut y garder ${org}. Rien n’a changé.`,
+        `Seule une personne qui gère la facturation d’une organisation restant sur ce compte peut y garder ${org}. Rien n’a été modifié.`,
       keep403Leaver: (org: string) =>
-        `Seule une personne qui gère la facturation de ${org} peut la garder sur ce compte. Rien n’a changé.`,
-      keep409Kept: (org: string) => `${org} reste déjà sur ce compte. Rien n’a changé.`,
+        `Seule une personne qui gère la facturation de ${org} peut la garder sur ce compte. Rien n’a été modifié.`,
+      keep409Kept: (org: string) => `${org} va déjà rester sur ce compte. Rien n’a été modifié.`,
       keep409Past: (org: string, date: string) =>
-        `${org} paie séparément depuis le ${date}. Pour la payer de nouveau ici, utilisez Ajouter une organisation. Rien n’a changé.`,
+        `${org} paie séparément depuis le ${date}. Pour la faire payer de nouveau ici, utilisez Ajouter une organisation. Rien n’a été modifié.`,
     },
     didNotLoad: 'Sur ce compte ne s’est pas chargé.',
     listTitle: 'Ajouter une organisation',
     listLine: 'Les organisations dont vous gérez aussi la facturation.',
     listLoading: 'Chargement de vos organisations…',
     listFailed: 'Vos organisations ne se sont pas chargées.',
-    listFailedLine: 'Vérifiez votre connexion et réessayez. Rien n’a changé.',
-    empty: 'Vous ne gérez la facturation d’aucune autre organisation.',
+    listFailedLine: 'Vérifiez votre connexion et réessayez. Rien n’a été modifié.',
+    empty: 'Il n’y a aucune autre organisation dont vous gérez la facturation.',
     cancel: 'Annuler',
     close: 'Fermer',
     addTitle: (org: string) => `Ajouter ${org} à ce compte ?`,
     addGo: (org: string) => `Ajouter ${org}`,
-    adding: 'Ajout…',
+    adding: 'Ajout en cours…',
     joinsAt: (org: string, date: string) =>
       `${org} rejoint ce compte le ${date}, à son prochain renouvellement.`,
     joinsFree: (org: string) =>
-      `${org} est au forfait Gratuit : elle rejoint le compte dès maintenant.`,
+      `${org} est sur le forfait Gratuit : elle rejoint donc le compte maintenant.`,
     joinsAfterOpen: (org: string) =>
       `${org} rejoint le compte à son premier renouvellement après le règlement de son paiement en attente.`,
     stays: (plan: string, price: string, period: Period) =>
-      `Elle reste au forfait ${plan} à ${price} ${period === 'year' ? 'par an' : 'par mois'}.`,
+      `Elle reste sur ${plan} à ${price} ${period === 'year' ? 'par an' : 'par mois'}.`,
     now: 'Maintenant',
     from: (date: string) => `À partir du ${date}`,
     priceLine: (plan: string, price: string, period: Period) =>
       `${plan} à ${price} ${period === 'year' ? 'par an' : 'par mois'}`,
     pays: (method: string) =>
-      `Elle est alors payée avec ${method} et utilise les crédits de ce compte.`,
+      `À partir de cette date, elle est payée avec ${method} et utilise les crédits de ce compte.`,
     paysNow: (method: string) =>
-      `Elle utilise dès maintenant les crédits de ce compte, et ${method} paie si elle change de forfait.`,
+      `Dès maintenant, elle utilise les crédits de ce compte, et ${method} paie si elle change de forfait.`,
     until: 'D’ici là, elle paie comme aujourd’hui.',
-    leaveTitle: (org: string) => `Laisser ${org} payer séparément ?`,
+    leaveTitle: (org: string) => `Faire payer ${org} séparément ?`,
     leaveLine: (org: string, date: string) =>
-      `À partir du ${date}, son prochain renouvellement, ${org} paie seule, au forfait Gratuit dès cette date.`,
-    leaveLineNow: (org: string) => `${org} paie seule dès maintenant, au forfait Gratuit.`,
+      `À partir du ${date}, son prochain renouvellement, ${org} paie de son côté, avec le forfait Gratuit à compter de cette date.`,
+    leaveLineNow: (org: string) =>
+      `${org} paie de son côté dès maintenant, avec le forfait Gratuit.`,
     leaveCredits: 'Les crédits restent sur ce compte, avec son solde.',
     leaveCreditsSelf: (others: string) =>
-      `Les crédits restent sur ce compte, avec ${others}, qui les gardent.`,
+      `Les crédits restent sur ce compte, avec ${others}, qui les conservent.`,
     leaveGo: (org: string) => `Retirer ${org} de ce compte`,
-    taking: 'Retrait…',
+    taking: 'Retrait en cours…',
     refused: {
       add403: (org: string) =>
-        `Seule une personne qui gère la facturation des deux organisations peut ajouter ${org} ici. Rien n’a changé.`,
+        `Seule une personne qui gère la facturation dans les deux organisations peut ajouter ${org} ici. Rien n’a été modifié.`,
       add409: (org: string) =>
-        `${org} est déjà sur un compte de facturation ou en train d’en rejoindre un. Rien n’a changé.`,
+        `${org} est déjà sur un compte de facturation, ou sur le point de le rejoindre. Rien n’a été modifié.`,
       add409Contract: (org: string) =>
-        `${org} est désormais payée sur facture dans le cadre d’un contrat : elle ne peut pas rejoindre ce compte. Rien n’a changé.`,
+        `${org} règle désormais par facture, selon un contrat, et ne peut donc pas rejoindre ce compte. Rien n’a été modifié.`,
       leave403: (org: string) =>
-        `Seule une personne qui gère la facturation de ${org} ou d’une organisation de ce compte peut le faire. Rien n’a changé.`,
+        `Seule une personne qui gère la facturation dans ${org} ou dans une organisation de ce compte peut le faire. Rien n’a été modifié.`,
       leave409: (org: string) =>
-        `${org} est désormais la seule organisation sur ce compte : elle n’a aucune autre organisation dont se séparer. Rien n’a changé.`,
+        `${org} est désormais la seule organisation de ce compte : il n’y en a pas d’autre dont elle puisse se séparer pour payer. Rien n’a été modifié.`,
     },
   },
 } as const;
