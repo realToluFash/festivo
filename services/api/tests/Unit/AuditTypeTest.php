@@ -131,6 +131,7 @@ final class AuditTypeTest extends TestCase
         'stations.item_dished_at',
         'stations.walk_ordered',
         'stations.covered',
+        'stations.team_moved',
         'budget_line.changed',
         'budget_line.charged',
         'budget_line.payers_chosen',
