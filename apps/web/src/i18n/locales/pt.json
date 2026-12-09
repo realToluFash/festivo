@@ -8683,7 +8683,7 @@
         "go": "Ir para a mesa",
         "nobody": "Ninguém em {{section}}",
         "nobodyLine": "Os seus convidados estão em «Por servir»",
-        "heldUp": "{{item}} está com atraso na cozinha",
+        "heldUp": "{{item}} está retido na cozinha",
         "heldUpLine_one": "{{station}} · Retido · {{count, number}} min",
         "heldUpLine_other": "{{station}} · Retido · {{count, number}} min",
         "heldUpLine_many": "{{station}} · Retido · {{count, number}} min",
