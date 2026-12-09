@@ -15,7 +15,7 @@ import { tap } from '../../src/steps/haptics.ts';
 import { InsideField } from '../../src/steps/InsideField.tsx';
 import { Heading, Says } from '../../src/steps/Lines.tsx';
 import { useShake } from '../../src/steps/shake.ts';
-import { useSignInOver } from '../../src/steps/signInOver.ts';
+import { signInOver, useSignInOver } from '../../src/steps/signInOver.ts';
 import { NavBar, StepScreen, useInSheet } from '../../src/steps/StepScreen.tsx';
 import { signInThroughSingleSignOn, singleSignOnAt } from '../../src/ssoSignIn.ts';
 import { currentLocale, dateLocale } from '../../src/i18n/index.ts';
@@ -188,6 +188,7 @@ export default function SignIn() {
   const back = () => (router.canGoBack() ? router.back() : router.replace('/welcome'));
   const forgot = () => {
     const email = typed.current.email.trim();
+    signInOver(false);
     router.push({ pathname: '/forgot-password', params: email === '' ? {} : { email } });
   };
 

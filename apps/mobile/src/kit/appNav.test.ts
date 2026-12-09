@@ -399,7 +399,7 @@ describe('iPad Reset your password is pushed inside the Sign in sheet, as the de
 
 describe('Sign in pushed over welcome knows welcome is under it (sc-67709)', () => {
   it('is opened only where its opener says what stays under it, wherever under app/ and src/ a push or a replace reaches it', () => {
-    const SIGN_IN = /'\/sign-in[?']|timedOutSignIn\(|signInRoute\(/u;
+    const SIGN_IN = /'\/sign-in[?']|['`]\/forgot-password[?'`]|timedOutSignIn\(|signInRoute\(/u;
     const openers = (text: string): number[] =>
       [...text.matchAll(/router\.(?:push|replace|navigate)\(\s*(\{[^}]*\}|[^,)]+)/gu)]
         .filter(([, to = '']) =>
