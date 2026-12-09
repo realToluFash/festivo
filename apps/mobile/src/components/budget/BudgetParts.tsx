@@ -216,18 +216,36 @@ export function MoneyRow({
   const inner = (
     <>
       <View style={styles.titleRow}>
-        <Text size={16} weight="semibold" accessible={false} style={styles.rowTitle}>
+        <Text
+          size={16}
+          weight="semibold"
+          wholeLines={1.3}
+          accessible={false}
+          style={styles.rowTitle}
+        >
           {title}
         </Text>
         {tag?.node}
       </View>
       {line != null && (
-        <Text size={14} weight="medium" accessible={false} style={[styles.secondary, styles.line]}>
+        <Text
+          size={14}
+          weight="medium"
+          wholeLines={1.4}
+          accessible={false}
+          style={styles.secondary}
+        >
           {line}
         </Text>
       )}
       {more != null && (
-        <Text size={14} weight="medium" accessible={false} style={[styles.secondary, styles.line]}>
+        <Text
+          size={14}
+          weight="medium"
+          wholeLines={1.4}
+          accessible={false}
+          style={styles.secondary}
+        >
           {more}
         </Text>
       )}
@@ -453,8 +471,7 @@ const styles = StyleSheet.create({
     columnGap: 8,
     rowGap: 4,
   },
-  rowTitle: { ...TITLE_BESIDE_TAG, lineHeight: 16 * 1.3 },
-  line: { lineHeight: 14 * 1.4 },
+  rowTitle: { ...TITLE_BESIDE_TAG },
   amount: { fontVariant: ['tabular-nums'], flexShrink: 0, textAlign: 'right' },
   endUnder: { alignSelf: 'flex-start', paddingTop: 2 },
   markWord: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs, flexShrink: 0 },

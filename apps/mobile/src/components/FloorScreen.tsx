@@ -29,6 +29,7 @@ import {
   owesSentBack,
   refusalKey,
   roomCourse,
+  movedTo,
   sectionsMoved,
   stageLeftBy,
   undoStanding,
@@ -170,8 +171,23 @@ function listLine(t: TFunction, read: FloorRead): string {
   return course == null ? read.event : t('service.floor.listLine', { event: read.event, course });
 }
 
-export function movedLine(t: TFunction, sections: string[]): string {
-  const section = new Intl.ListFormat(dateLocale(), { type: 'conjunction' }).format(sections);
+type SectionRef = { id: string; name: string };
+
+export type SectionRefs = readonly SectionRef[];
+
+/** The moved waiter's one line (sc-3918, sc-36034): the section Team added, as well as the one they kept; else where they are now; null on none. */
+export function movedLine(
+  t: TFunction,
+  was: readonly SectionRef[],
+  now: readonly SectionRef[],
+): string | null {
+  const to = movedTo(was, now);
+  if (to?.asWellAs != null)
+    return t('service.floor.movedAsWell', { section: to.to.name, also: to.asWellAs.name });
+  if (now.length === 0) return null;
+  const section = new Intl.ListFormat(dateLocale(), { type: 'conjunction' }).format(
+    to == null ? now.map((one) => one.name) : [to.to.name],
+  );
 
   return t('service.floor.moved', { section });
 }
@@ -243,7 +259,7 @@ export function FloorScreen({
   const requestsSeen = useRef<Set<string> | null>(null);
   const requestsOpener = useRef<ViewInstance | null>(null);
   const [undoHeard, setUndoHeard] = useState<Undoable | null>(null);
-  const yoursWas = useRef<string[] | null>(null);
+  const yoursWas = useRef<SectionRefs | null>(null);
   const says = useRef(saysMoved);
   useEffect(() => {
     says.current = saysMoved;
@@ -295,10 +311,16 @@ export function FloorScreen({
   useEffect(() => {
     if (read == null) return;
     const was = yoursWas.current;
-    yoursWas.current = read.yours.map((one) => one.id);
-    const now = was == null ? null : sectionsMoved(was, read.yours);
+    yoursWas.current = read.yours.map((one) => ({ id: one.id, name: one.name }));
+    const now =
+      was == null
+        ? null
+        : sectionsMoved(
+            was.map((one) => one.id),
+            read.yours,
+          );
     if (now == null) return;
-    const line = now.length === 0 ? null : movedLine(t, now);
+    const line = movedLine(t, was ?? [], read.yours);
     setMoved(line);
     // Left on none, the no-tables line stands in Yours' place; it is only said here.
     if (line != null) {

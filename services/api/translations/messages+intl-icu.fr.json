@@ -377,6 +377,7 @@
     "audit.what.stations.item_dished_at": "A choisi le poste d’où part {target}",
     "audit.what.stations.walk_ordered": "A fixé l’ordre de passage",
     "audit.what.stations.covered": "A envoyé {target} couvrir un poste",
+    "audit.what.stations.team_moved": "A affecté {target} à un autre poste dans Équipe",
     "audit.what.staff_rate.set": "A fixé un tarif du personnel",
     "audit.what.staff_rate.removed": "A retiré un tarif du personnel",
     "audit.what.budget_line.added": "A ajouté {target} au budget",
@@ -991,5 +992,16 @@
     "budget_share_card.title": "Votre part pour {event}",
     "budget_share_card.description": "Toujours à jour. Ouvrez pour voir les derniers montants.",
     "audit.what.enquiry.erased": "A effacé les données du client de la demande « {target} »",
-    "audit.what.enquiry.deleted": "A supprimé la demande « {target} »"
+    "audit.what.enquiry.deleted": "A supprimé la demande « {target} »",
+    "guest_data.reason_blank": "Enter a reason. Nothing is held back without one.",
+    "guest_data.reason_long": "Shorten the reason to {count, number, ::group-auto} characters or fewer.",
+    "audit.what.guest_data.period_changed": "Changed how long guest data is kept after an event",
+    "audit.what.guest_data.held": "Held an event back from guest data runs",
+    "audit.what.guest_data.released": "Released an event held back from guest data runs",
+    "audit.what.guest_data.ran": "Erased guest data after events",
+    "audit.field.periodDays": "Delete guest data after an event",
+    "audit.field.event": "Event",
+    "audit.field.runAt": "Run",
+    "audit.field.eventCount": "Events",
+    "audit.field.guestCount": "Guests"
 }

@@ -170,11 +170,11 @@ function PayersList({
                     payer.notPriced > 0
                       ? t('eventBudget.notPricedCount', { count: payer.notPriced })
                       : null,
+                    linkLine(payer),
                   ]
                     .filter((one) => one != null)
                     .join(' · ') || undefined
                 }
-                more={linkLine(payer) ?? undefined}
                 value={pairWords(t, payer.share, payers.currency, locale)}
                 quiet
                 opens
