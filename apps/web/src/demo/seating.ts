@@ -207,6 +207,13 @@ export function readerLocale(): string {
   return navigator.language === '' ? 'en-US' : navigator.language;
 }
 
+/** sc-138040: the PDF dates a paper in its language alone, and English as en-GB (SupportedLocales::dates), so "As of" breaks where the build's does. */
+export function paperDates(locale: string): string {
+  const language = (locale.split(/[-_]/)[0] ?? '').toLowerCase();
+
+  return language === 'en' ? 'en-GB' : language;
+}
+
 /** CLDR's paperSize: the regions where Letter is the usual sheet. */
 const LETTER_REGIONS = new Set([
   'BZ',
