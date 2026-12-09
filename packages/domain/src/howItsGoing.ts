@@ -131,7 +131,7 @@ export function goingSectionOf(read: HowItsGoingRead, table: string): GoingSecti
   return read.sections.find((one) => one.id === id) ?? null;
 }
 
-export type ServiceView = 'going' | 'plan' | 'list';
+export type ServiceView = 'going' | 'plan' | 'list' | 'team';
 
 /** With service.manage the page opens on How it's going, then on the view last chosen on this device; without it, as sc-4026 has it. */
 export function openingServiceView(
@@ -140,6 +140,7 @@ export function openingServiceView(
   manage: boolean,
 ): ServiceView {
   if (manage && (stored == null || stored === 'going')) return 'going';
+  if (manage && stored === 'team') return 'team';
   if (!hasPlan) return 'list';
 
   return stored === 'list' ? 'list' : 'plan';

@@ -98,6 +98,8 @@ describe('How it’s going (sc-34107)', () => {
   it('opens on How it’s going with service.manage, then on the view last chosen', () => {
     expect(openingServiceView(null, true, true)).toBe('going');
     expect(openingServiceView('list', true, true)).toBe('list');
+    expect(openingServiceView('team', true, true)).toBe('team');
+    expect(openingServiceView('team', true, false)).toBe('plan');
     expect(openingServiceView('going', true, false)).toBe('plan');
     expect(openingServiceView(null, false, false)).toBe('list');
   });
