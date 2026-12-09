@@ -77,6 +77,10 @@ class AssistantInteraction
     #[ORM\Column(type: Types::JSON)]
     private array $toolsOffered;
 
+    /** @var list<string> the resource URIs the turn named, read into `resourceContext` (sc-78) */
+    #[ORM\Column(type: Types::JSON)]
+    private array $resources;
+
     #[ORM\Column(type: Types::STRING, length: 80, nullable: true)]
     private ?string $toolCalled;
 
@@ -96,7 +100,10 @@ class AssistantInteraction
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $textErasedAt = null;
 
-    /** @param list<string> $toolsOffered */
+    /**
+     * @param list<string> $toolsOffered
+     * @param list<string> $resources
+     */
     public function __construct(
         Actor $actorType,
         ?Uuid $actorId,
@@ -119,6 +126,7 @@ class AssistantInteraction
         ?string $response = null,
         int $inputTokens = 0,
         int $outputTokens = 0,
+        array $resources = [],
     ) {
         $this->id = Uuid::v7();
         $this->occurredAt = new DateTimeImmutable();
@@ -138,6 +146,7 @@ class AssistantInteraction
         $this->userPrompt = $userPrompt;
         $this->resourceContext = $resourceContext;
         $this->toolsOffered = $toolsOffered;
+        $this->resources = $resources;
         $this->toolCalled = $toolCalled;
         $this->toolCallId = $toolCallId;
         $this->response = $response;
@@ -229,6 +238,12 @@ class AssistantInteraction
     public function getToolsOffered(): array
     {
         return $this->toolsOffered;
+    }
+
+    /** @return list<string> */
+    public function getResources(): array
+    {
+        return $this->resources;
     }
 
     public function getToolCalled(): ?string
