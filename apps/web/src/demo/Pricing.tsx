@@ -56,7 +56,7 @@ function Written({
   text: string;
   amount: string;
   amountClass?: string;
-  wordsClass?: string;
+  wordsClass?: string | undefined;
 }) {
   const [before = '', ...after] = text.split(AMOUNT);
   const rest = after.join('');
@@ -484,7 +484,7 @@ function BarWritten({
 }: {
   text: string;
   amountClass: string;
-  wordsClass?: string;
+  wordsClass?: string | undefined;
 }) {
   const [before = '', ...after] = text.split(AMOUNT);
   const rest = after.join('');
