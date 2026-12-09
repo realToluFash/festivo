@@ -217,12 +217,17 @@ export function cardMarks(choices: readonly Choice[]): { rings: readonly Choice[
   };
 }
 
+/** Every colleague on one chair, uncapped, as the List's chair line shows and names them; only a card's drawing caps them (sc-139836). */
+export function onChair(choices: readonly Choice[], seat: number): readonly Choice[] {
+  return choices.filter((one) => one.seat === seat);
+}
+
 /** What a chair on a Tables card's drawing marks: a ring for each of its first three colleagues, and how many more the +n beside the third pill counts (sc-139836). */
 export function chairMarks(
   choices: readonly Choice[],
   seat: number,
 ): { rings: readonly Choice[]; more: number } {
-  const on = choices.filter((one) => one.seat === seat);
+  const on = onChair(choices, seat);
   return { rings: on.slice(0, CHAIR_RINGS), more: Math.max(0, on.length - CHAIR_RINGS) };
 }
 
@@ -237,7 +242,7 @@ export function chosenWords(choices: readonly Choice[]): string {
 
 /** What a chair adds to its name when colleagues chose it. */
 export function chairChosenWords(choices: readonly Choice[], seat: number): string {
-  const names = choices.filter((one) => one.seat === seat).map((one) => one.who.name);
+  const names = onChair(choices, seat).map((one) => one.who.name);
   return names.length === 0 ? '' : say.chosenBy(say.names(names));
 }
 

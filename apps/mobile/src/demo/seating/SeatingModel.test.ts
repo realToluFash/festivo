@@ -40,6 +40,14 @@ import {
   reachOf,
   sideFrom,
   turn,
+  CARD_DRAWING_H,
+  CARD_DRAWING_W,
+  CARD_W,
+  CHAIR_MORE_GAP,
+  PILL_H,
+  PILL_STEP,
+  cardScale,
+  chairPillAt,
   wordsAt,
   nameAt,
   ringAbout,
@@ -55,6 +63,7 @@ import {
   cardMarks,
   chairChosenWords,
   chairMarks,
+  onChair,
   choicesOn,
   editable,
   freeCount,
@@ -84,6 +93,8 @@ import { COMING, ROOM } from './SeatingSample.ts';
 import { blank, startOf } from './SeatingStart.ts';
 import { SEATING_BOARDS } from './SeatingBoards.ts';
 import { W, say } from './SeatingWords.ts';
+import { tokens } from '../../theme/tokens.ts';
+import { LABEL_LINE, wholeLineHeight } from '../../layout/textSize.ts';
 
 const run = (m: Seating, ...actions: Action[]) => actions.reduce(reduce, m);
 const moved = (m: Seating, id: string, change: Partial<Seating['items'][number]>): Seating => ({
@@ -1750,6 +1761,13 @@ describe('a chair on an iPad card with four or more colleagues (sc-139836)', () 
       const seat = chairMarks(choicesOn(m, 't9'), 0);
       expect(names(seat)).toEqual(['Priya Shah', 'Ana Souza', 'Julien Moreau']);
       expect(seat.more).toBe(2);
+      expect(onChair(choicesOn(m, 't9'), 0).map((one) => one.who.name)).toEqual([
+        'Priya Shah',
+        'Ana Souza',
+        'Julien Moreau',
+        'Tom Baker',
+        'Ngozi Eze',
+      ]);
       expect(chairChosenWords(choicesOn(m, 't9'), 0)).toBe(
         ', chosen by Priya Shah, Ana Souza, Julien Moreau, Tom Baker and Ngozi Eze',
       );
@@ -1781,6 +1799,42 @@ describe('a chair on an iPad card with four or more colleagues (sc-139836)', () 
     expect(chairMarks(mixed, 0).rings).toHaveLength(3);
     expect(chairMarks(mixed, 0).more).toBe(1);
     expect(chairMarks(mixed, 3).rings).toHaveLength(1);
+  });
+});
+
+describe('a chair’s +n on an iPad card (sc-139836)', () => {
+  type Box = { x: number; y: number; w: number; h: number };
+  const apart = (a: Box, b: Box) =>
+    a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+  const line = (size: number) => wholeLineHeight(size, size, LABEL_LINE);
+  const drawingLeft = 1 + tokens.spaceLg;
+  const drawingTop =
+    drawingLeft + line(16) + tokens.spaceXs + Math.max(12, line(13)) + tokens.spaceXs;
+  const cardH = drawingTop + CARD_DRAWING_H + tokens.spaceLg + 1;
+  const cardPills: Box[] = [
+    ...[0, 1, 2, 3].map((k) => ({ x: cardPillLeft(k), y: cardPillTop(k), w: PILL_W, h: PILL_H })),
+    { x: cardPillLeft(3) + PILL_STEP, y: cardPillTop(3), w: PILL_W, h: PILL_H },
+  ];
+  const plusOn = (it: Parameters<typeof cardScale>[0], seat: number): Box => {
+    const pill = chairPillAt(it, cardScale(it), CARD_DRAWING_W, CARD_DRAWING_H, seat, 2);
+    return {
+      x: drawingLeft + pill.x + PILL_W + CHAIR_MORE_GAP,
+      y: drawingTop + pill.y,
+      w: PILL_W,
+      h: PILL_H,
+    };
+  };
+
+  it('stays inside Table 9’s card and clear of its ring pills for seat 1, both ways up', () => {
+    for (const layout of ['landscape', 'portrait'] as const) {
+      const m = startOf('presenceChairFive', layout);
+      const box = plusOn(item(m, 't9'), 0);
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.w).toBeLessThanOrEqual(CARD_W);
+      expect(box.y + box.h).toBeLessThanOrEqual(cardH);
+      for (const pill of cardPills) expect(apart(box, pill)).toBe(true);
+    }
   });
 });
 
