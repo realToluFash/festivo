@@ -48,6 +48,9 @@ A second key, apart from production's, for sc-3986's evaluation run
   `ASSISTANT_PROVIDER=scripted` with no key. QA calls nothing.
 - **Spend:** drawn from the owner's API credit; the key's workspace has a monthly limit at or
   below it. One evaluation run is one context's set of at least 10 questions.
+  The workspace's limit is the only cap. When it is reached the run stops on
+  `enforced_spend_limit_reached` (which `AnthropicAssistant` maps) and does not retry; the owner
+  raises the limit, then runs again.
 
 ## Rotating the key
 
