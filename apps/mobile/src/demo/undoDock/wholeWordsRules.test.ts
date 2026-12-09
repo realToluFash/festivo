@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   flagIn,
+  flagRoom,
   flaggedTitleIn,
   seatLabelIn,
   seatNumberSize,
@@ -58,5 +59,13 @@ describe('a flagged guest (sc-136118)', () => {
     expect(flaggedTitleIn('en')).toBe('Flagged guests');
     expect(flagIn('Peanut allergy', 'fr')).toBe('Allergie à l’arachide');
     expect(flagIn('Peanut allergy', 'en')).toBe('Peanut allergy');
+  });
+});
+
+describe('a flag line’s room (sc-142320)', () => {
+  it('is the line less main’s 13 pt mark and its 6 pt gap', () => {
+    expect(flagRoom(222)).toBe(203);
+    expect(flagRoom(892)).toBe(873);
+    expect(flagRoom(10)).toBe(0);
   });
 });

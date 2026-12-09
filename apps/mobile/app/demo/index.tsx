@@ -3181,7 +3181,7 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     })),
   },
   {
-    page: 'Service · a table’s Flagged guests at the accessibility text sizes, every word whole (sc-136118) · phone, tablet portrait and landscape',
+    page: 'Service · a table’s Flagged guests and its flag lines at the accessibility text sizes, every word whole (sc-136118, sc-142320) · phone, tablet portrait and landscape',
     boards: FLAGGED_WORDS_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
