@@ -87,6 +87,11 @@ export function lanAddress(env = process.env, interfaces = networkInterfaces()) 
 // WebAuthn refuses an address, so a browser host names what a browser reaches. The app, the
 // harness and the store stay on the address: a simulator may not resolve the name.
 // One compose project with every port moved up by offset. QA and the second developer use it.
+// Only a build that carries Google's account chooser takes it: Expo Go has no such module, and
+// the id would send its Google sign-in to a chooser it cannot show (sc-135116).
+export const TESTING_GOOGLE_WEB_CLIENT_ID =
+  '264396322822-kvqpve6ggmr4fmdf2p7erub7gpglmgss.apps.googleusercontent.com';
+
 export function stackConfig(
   project,
   offset,
@@ -152,8 +157,6 @@ export function stackConfig(
     EXPO_PUBLIC_GOOGLE_TOKEN_URL: `${urls.oidc}/google/token`,
     EXPO_PUBLIC_APPLE_AUTHORIZE_URL: `${urls.oidc}/apple/authorize`,
     EXPO_PUBLIC_APPLE_TOKEN_URL: `${urls.oidc}/apple/token`,
-    EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID:
-      '264396322822-kvqpve6ggmr4fmdf2p7erub7gpglmgss.apps.googleusercontent.com',
   };
   return { project, ports, urls, browser, overrides, app };
 }
@@ -231,6 +234,7 @@ export function qaConfig(
   return {
     tester,
     simulated: !lan,
+    nativeApp: lan ? {} : { EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: TESTING_GOOGLE_WEB_CLIENT_ID },
     project,
     ports,
     urls,
@@ -283,8 +287,6 @@ export function androidRoute(ports, address) {
     EXPO_PUBLIC_GOOGLE_TOKEN_URL: `${urls.oidc}/google/token`,
     EXPO_PUBLIC_APPLE_AUTHORIZE_URL: `${urls.oidc}/apple/authorize`,
     EXPO_PUBLIC_APPLE_TOKEN_URL: `${urls.oidc}/apple/token`,
-    EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID:
-      '264396322822-kvqpve6ggmr4fmdf2p7erub7gpglmgss.apps.googleusercontent.com',
     REACT_NATIVE_PACKAGER_HOSTNAME: address,
   };
   return { ports: plain, urls, app };
@@ -3297,7 +3299,13 @@ function talkback(args) {
 // The bundle and fonts inside, so the app runs without Metro, offline from first launch.
 function buildRelease(tools, root, apk, { inUnit = false } = {}) {
   const mobile = join(root, 'apps/mobile');
-  const env = { ...tools.env, ...CONFIG.app, EXPO_PUBLIC_ENVIRONMENT: 'qa', CI: '1' };
+  const env = {
+    ...tools.env,
+    ...CONFIG.app,
+    ...CONFIG.nativeApp,
+    EXPO_PUBLIC_ENVIRONMENT: 'qa',
+    CI: '1',
+  };
 
   // prebuild rewrites the start scripts in package.json to expo run:*, a change nobody asked for.
   const pkg = join(mobile, 'package.json');
