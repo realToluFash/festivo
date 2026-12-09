@@ -1,0 +1,202 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { RouterProvider, createMemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { __setConfig, config } from '../config.ts';
+import { routes } from '../routes/index.tsx';
+
+const tested = config();
+
+function open(at: string) {
+  render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [at] })} />);
+}
+
+const guests = (state: string) => open(`/demo/guests?assistant=${state}`);
+const panel = () => screen.getByRole('complementary', { name: 'Assistant' });
+
+describe('the assistant beside an event area (sc-3982)', () => {
+  beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
+  afterEach(() => vi.useRealTimers());
+
+  it('opens beside Guests from the header’s button, says it is AI, and closes with Esc back to the button', async () => {
+    guests('closed');
+    const button = await screen.findByRole('button', { name: 'Assistant' });
+
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('complementary', { name: 'Assistant' })).toBeNull();
+
+    fireEvent.click(button);
+    expect(within(panel()).getByText('Knows: Adaeze & Tunde’s wedding › Guests')).toBeDefined();
+    expect(
+      within(panel()).getByText('This is AI and can be wrong. It suggests changes; you decide.'),
+    ).toBeDefined();
+    expect(
+      within(panel()).getByText(
+        'I can answer questions here, but I do not draft or change anything.',
+      ),
+    ).toBeDefined();
+    const input = within(panel()).getByRole('textbox', { name: 'Ask about this event' });
+    expect(document.activeElement).toBe(input);
+    expect(screen.getByRole('heading', { name: 'Guests', level: 1 })).toBeDefined();
+
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(screen.queryByRole('complementary', { name: 'Assistant' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Assistant' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Assistant' }));
+    expect(
+      within(panel()).getByText('This is AI and can be wrong. It suggests changes; you decide.'),
+    ).toBeDefined();
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Close the assistant' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Assistant' }));
+  });
+
+  it('keeps Ask disabled for an empty question or only spaces and line breaks, and has no chips', async () => {
+    guests('empty');
+    const ask = await within(
+      await screen.findByRole('complementary', { name: 'Assistant' }),
+    ).findByRole('button', { name: 'Ask' });
+    const input = within(panel()).getByRole('textbox', { name: 'Ask about this event' });
+
+    expect((ask as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(input, { target: { value: '  \n \n ' } });
+    expect((ask as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(input, { target: { value: 'Who is coming?' } });
+    expect((ask as HTMLButtonElement).disabled).toBe(false);
+    expect(within(panel()).queryAllByRole('listitem')).toHaveLength(0);
+  });
+
+  it('shows Working from 3 s, then the answer with the server’s Looked at, announced once', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    guests('empty');
+    const input = await within(
+      await screen.findByRole('complementary', { name: 'Assistant' }),
+    ).findByRole('textbox', { name: 'Ask about this event' });
+
+    fireEvent.change(input, { target: { value: 'Who still needs a seat?' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(within(panel()).getByText('Who still needs a seat?')).toBeDefined();
+    expect(within(panel()).queryByText(/^Working…/)).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    expect(within(panel()).getByText(/^Working… 3/)).toBeDefined();
+    expect(within(panel()).queryByRole('button', { name: 'Stop' })).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(within(panel()).getByText('28 unseated guests')).toBeDefined();
+    expect(within(panel()).getByText('3 tables with space')).toBeDefined();
+    expect(within(panel()).getByRole('link', { name: 'Seating' })).toBeDefined();
+    expect(within(panel()).getByRole('status', { hidden: false, name: '' }).textContent).toMatch(
+      /^28 guests who are coming/,
+    );
+  });
+
+  it('draws Looked at as plain text, never a link or a button, and says when nothing was read', async () => {
+    guests('nothing');
+    const looked = (await screen.findByText('Looked at:')).parentElement;
+
+    expect(looked?.textContent).toBe('Looked at: nothing from this event');
+    expect(within(looked as HTMLElement).queryByRole('link')).toBeNull();
+    expect(within(looked as HTMLElement).queryByRole('button')).toBeNull();
+  });
+
+  it('names a guest who resolves and calls the other a guest you can’t see', async () => {
+    guests('guests');
+
+    expect(await screen.findByText('Lucas Moreau')).toBeDefined();
+    expect(screen.getByText('a guest you can’t see')).toBeDefined();
+  });
+
+  it('keeps the question when busy, and holds Try again after a 429', async () => {
+    guests('busy');
+    expect(
+      await screen.findByText('The assistant is busy right now. Your question has been kept.'),
+    ).toBeDefined();
+    expect(
+      (
+        within(panel()).getByRole('textbox', {
+          name: 'Ask about this event',
+        }) as HTMLTextAreaElement
+      ).value,
+    ).toBe('Who still needs a seat, and where is there room?');
+    expect(
+      (within(panel()).getByRole('button', { name: 'Try again' }) as HTMLButtonElement).disabled,
+    ).toBe(false);
+  });
+
+  it('holds Try again until Retry-After has passed', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    guests('busy429');
+    const again = await within(
+      await screen.findByRole('complementary', { name: 'Assistant' }),
+    ).findByRole('button', { name: 'Try again' });
+
+    expect((again as HTMLButtonElement).disabled).toBe(true);
+    await act(() => vi.advanceTimersByTimeAsync(21000));
+    expect(
+      (within(panel()).getByRole('button', { name: 'Try again' }) as HTMLButtonElement).disabled,
+    ).toBe(false);
+  });
+
+  it('disables Ask offline and keeps the question', async () => {
+    guests('offline');
+    expect(await screen.findByText('You are offline. Your question has been kept.')).toBeDefined();
+    expect(
+      (within(panel()).getByRole('button', { name: 'Ask' }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    expect(
+      (
+        within(panel()).getByRole('textbox', {
+          name: 'Ask about this event',
+        }) as HTMLTextAreaElement
+      ).value,
+    ).not.toBe('');
+  });
+
+  it('shows the button disabled when unavailable, and none when off', async () => {
+    guests('unavailable');
+    const button = await screen.findByRole('button', { name: 'Assistant' });
+
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText('The assistant is not available right now.')).toBeDefined();
+  });
+
+  it('shows no button at all when the organisation has turned it off', async () => {
+    guests('off');
+    await screen.findByRole('heading', { name: 'Guests', level: 1 });
+    expect(screen.queryByRole('button', { name: 'Assistant' })).toBeNull();
+  });
+
+  it('replaces the input when the conversation is full, and Start again clears it', async () => {
+    guests('full');
+    expect(
+      await screen.findByText('This conversation is full. Start again to ask more.'),
+    ).toBeDefined();
+    expect(within(panel()).queryByRole('textbox', { name: 'Ask about this event' })).toBeNull();
+
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Start again' }));
+    expect(within(panel()).getByRole('textbox', { name: 'Ask about this event' })).toBeDefined();
+    expect(within(panel()).queryByText('Lucas Moreau')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Guests', level: 1 })).toBeDefined();
+  });
+
+  it('offers Ask an owner when drafting is off, then says the owner was sent the link', async () => {
+    guests('questionsOnlyAsk');
+    expect(
+      await screen.findByText('Drafting is off until 1 December, or sooner if credits are added.'),
+    ).toBeDefined();
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Ask an owner' }));
+    expect(
+      within(panel()).getByText('The owner has been sent the link to Plan and billing.'),
+    ).toBeDefined();
+    expect(within(panel()).queryByRole('button', { name: 'Ask an owner' })).toBeNull();
+  });
+
+  it('keeps the conversation and changes the Knows line as the person moves between areas', async () => {
+    open('/demo/events/evt-wed-4/assistant?area=guests&state=guests');
+    expect(await screen.findByText('Knows: Adaeze & Tunde’s wedding › Guests')).toBeDefined();
+
+    fireEvent.click(screen.getByRole('link', { name: 'Schedule' }));
+    expect(await screen.findByText('Knows: Adaeze & Tunde’s wedding › Schedule')).toBeDefined();
+    expect(within(panel()).getByText('Lucas Moreau')).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Service' })).toBeDefined();
+  });
+});
