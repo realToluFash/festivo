@@ -2807,6 +2807,11 @@ export class ApiClient {
     return this.post<Enquiry>(this.enquiriesPath(organisationId, enquiryId, 'reopen'));
   }
 
+  /** For good, with its notes (sc-31235): an Owner's or an Admin's; `enquiry_has_event` (409) once it is Won. */
+  async deleteEnquiry(organisationId: string, enquiryId: string): Promise<void> {
+    await this.delete(this.enquiriesPath(organisationId, enquiryId));
+  }
+
   /** Talk to us: one request to Soirely in 24 hours. */
   async planEnquiry(organisationId: string, plan: Plan): Promise<PlanEnquiryAnswer> {
     return this.post<PlanEnquiryAnswer>(this.billingPath(organisationId, 'enquiry'), { plan });

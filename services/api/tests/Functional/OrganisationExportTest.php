@@ -132,7 +132,7 @@ final class OrganisationExportTest extends ApiTestCase
 
     /** In the archive only where the plan has Enquiries or the organisation holds one (sc-31226). */
     private const array ENQUIRY_TABLES = [
-        'enquiries' => ['id', 'client_name', 'phone', 'email', 'best_way', 'event_type', 'date', 'guests', 'place', 'budget_minor', 'budget_currency', 'found_via', 'assigned_to_id', 'assigned_to', 'status', 'lost_reason', 'lost_line', 'created_by', 'created_at', 'changed_at'],
+        'enquiries' => ['id', 'client_name', 'phone', 'email', 'best_way', 'event_type', 'date', 'guests', 'place', 'budget_minor', 'budget_currency', 'found_via', 'assigned_to_id', 'assigned_to', 'status', 'lost_reason', 'lost_line', 'created_by', 'created_at', 'changed_at', 'closed_at', 'erased_at'],
         'enquiry_notes' => ['id', 'enquiry_id', 'author', 'text', 'written_at', 'edited_at'],
     ];
 

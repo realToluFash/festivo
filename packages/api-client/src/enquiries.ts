@@ -35,12 +35,19 @@ export interface EnquiryPerson {
 export interface EnquiryRow {
   id: string;
   status: EnquiryStatus;
-  clientName: string;
+  /** Null once erased (sc-31235). */
+  clientName: string | null;
   eventType: string | null;
-  /** YYYY-MM-DD. */
+  /** YYYY-MM-DD; null once erased, when only `month` is kept. */
   date: string | null;
+  /** YYYY-MM, an erased enquiry's date (sc-31235); null on any other. */
+  month: string | null;
   assignedTo: EnquiryPerson | null;
   changedAt: string;
+  /** When the client's details were erased, 12 months after the last change (sc-31235). */
+  erasedAt: string | null;
+  /** YYYY-MM-DD: an Open enquiry's erasure day, from 30 days before it; null otherwise. */
+  erasesOn: string | null;
 }
 
 export interface EnquiryList {
@@ -72,8 +79,11 @@ export interface Enquiry extends EnquiryRow {
   foundVia: EnquirySource | null;
   lost: { reason: EnquiryLostReason; line: string | null } | null;
   createdAt: string;
+  /** When it was closed as lost; null while Open or Won. */
+  closedAt: string | null;
   notes: EnquiryNote[];
-  may: { edit: boolean; assign: boolean };
+  /** `delete` is an Owner's or an Admin's, on anything not Won (sc-31235). */
+  may: { edit: boolean; assign: boolean; delete: boolean };
 }
 
 /** What New enquiry and an edit send; on an edit, a key left out is left as it is. */

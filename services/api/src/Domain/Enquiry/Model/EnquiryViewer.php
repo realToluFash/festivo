@@ -7,6 +7,7 @@ namespace App\Domain\Enquiry\Model;
 use App\Entity\Enquiry;
 use App\Entity\Membership;
 use App\Entity\User;
+use DateTimeZone;
 
 /** Who is looking: an Owner or an Admin manages every enquiry in the organisation, a Member only those assigned to them (sc-31226). */
 final readonly class EnquiryViewer
@@ -16,6 +17,13 @@ final readonly class EnquiryViewer
         public Membership $membership,
         public bool $manages,
     ) {
+    }
+
+    public function zone(): DateTimeZone
+    {
+        $zone = $this->user->getTimezone();
+
+        return new DateTimeZone(null === $zone || '' === $zone ? 'UTC' : $zone);
     }
 
     public function sees(Enquiry $enquiry): bool
