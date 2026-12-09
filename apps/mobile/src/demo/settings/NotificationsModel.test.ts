@@ -32,6 +32,7 @@ describe('the sample settings', () => {
       ['messages', true, true],
       ['event_day', true, false],
       ['event_changes', true, true],
+      ['enquiries', true, true],
       ['money', true, true],
       ['account_security', false, true],
     ]);
@@ -77,7 +78,7 @@ describe('a state link', () => {
     expect([saving.opened, rowSays(saving, 'messages')]).toEqual(['messages', 'saving']);
     expect([saved.opened, rowSays(saved, 'messages')]).toEqual(['messages', 'saved']);
     expect(saved.grid.status === 'loaded' && cardCounts(saved.grid.settings, t)).toBe(
-      '5 of 6 by push · 4 of 6 by email',
+      '6 of 7 by push · 5 of 7 by email',
     );
   });
 

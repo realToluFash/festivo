@@ -407,22 +407,51 @@ function Plan({
           <div key={feature} className="pr-row">
             <dt>{t(`${COMPARE}.features.${feature}`)}</dt>
             <dd>
-              {hasFeature(plan, feature) ? (
-                <span className="pr-mark is-in">
-                  <Glyph name="tick" size={16} weight={2.6} className="pr-tick" />
-                  {t(`${COMPARE}.included`)}
-                </span>
-              ) : (
-                <span className="pr-mark is-out">
-                  <span className="pr-empty" aria-hidden="true" />
-                  {t(`${COMPARE}.notIncluded`)}
-                </span>
-              )}
+              <FeatureValue shown={hasFeature(plan, feature) ? 'in' : 'out'} lang={lang} />
             </dd>
           </div>
         ))}
       </dl>
     </section>
+  );
+}
+
+function FeatureMark({ value, lang }: { value: 'in' | 'out'; lang: PricingLang }) {
+  const t = i18next.getFixedT(lang);
+
+  return value === 'in' ? (
+    <span className="pr-mark is-in">
+      <Glyph name="tick" size={16} weight={2.6} className="pr-tick" />
+      {t(`${COMPARE}.included`)}
+    </span>
+  ) : (
+    <span className="pr-mark is-out">
+      <span className="pr-empty" aria-hidden="true" />
+      {t(`${COMPARE}.notIncluded`)}
+    </span>
+  );
+}
+
+/** The other word stays invisible beside the shown one: which word a row takes comes only from the response. */
+function FeatureValue({ shown, lang }: { shown: 'in' | 'out' | null; lang: PricingLang }) {
+  return (
+    <span className="pr-feature">
+      {shown == null ? (
+        <span className="pr-mark pr-feature-ghost">
+          <span className="pr-ghost pr-ghost-glyph" />
+          <Bar className="pr-feature-bar" />
+        </span>
+      ) : (
+        <FeatureMark value={shown} lang={lang} />
+      )}
+      {(['in', 'out'] as const)
+        .filter((value) => value !== shown)
+        .map((value) => (
+          <span key={value} className="pr-feature-room" aria-hidden="true">
+            <FeatureMark value={value} lang={lang} />
+          </span>
+        ))}
+    </span>
   );
 }
 
@@ -544,10 +573,7 @@ function LoadingPlan({
               <Bar text={t(`${COMPARE}.features.${feature}`)} />
             </dt>
             <dd>
-              <span className="pr-mark">
-                <span className="pr-ghost pr-ghost-glyph" />
-                <Bar className="pr-ghost-feature" />
-              </span>
+              <FeatureValue shown={null} lang={lang} />
             </dd>
           </div>
         ))}

@@ -9,6 +9,7 @@ use App\Domain\Event\EventVenue;
 use App\Domain\Event\Timeline\EventDates;
 use App\Domain\Event\Timeline\EventTimeline;
 use App\Domain\Event\Timeline\Model\Milestone;
+use App\Entity\Consultation;
 use App\Entity\Event;
 use App\Entity\Organisation;
 use App\Enum\EventPhase;
@@ -24,7 +25,7 @@ use Psl\Vec;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
- * An organisation's events and the milestones the areas add to them as one iCalendar (RFC 5545) for one reader (sc-3626). It holds only names, times, venue lines, status words and links: nothing about guests and no money.
+ * An organisation's events and the milestones the areas add to them as one iCalendar (RFC 5545) for one reader (sc-3626). It holds only names, times, venue lines, status words and links: nothing about guests, no money, and nothing that names or reaches an enquiry's client.
  */
 final readonly class CalendarFeedWriter
 {
@@ -38,8 +39,11 @@ final readonly class CalendarFeedWriter
     ) {
     }
 
-    /** @param list<Event> $events every event of the organisation the member reaches, deleted ones included */
-    public function write(Organisation $organisation, array $events, EventScope $scope, DateTimeImmutable $now): string
+    /**
+     * @param list<Event>        $events        every event of the organisation the member reaches, deleted ones included
+     * @param list<Consultation> $consultations those the member sees (sc-31228), a cancelled one only while a called-off event would stay
+     */
+    public function write(Organisation $organisation, array $events, EventScope $scope, DateTimeImmutable $now, array $consultations = []): string
     {
         $entries = [];
         $instants = [];
@@ -64,6 +68,16 @@ final readonly class CalendarFeedWriter
                 $event->getStartsAt()->getTimestamp(),
                 self::endOf($event)->getTimestamp(),
                 ...Vec\map($milestones, static fn (Milestone $milestone): int => $milestone->at->getTimestamp()),
+            ];
+        }
+
+        foreach ($consultations as $consultation) {
+            $zone = new DateTimeZone($consultation->getTimeZone());
+            $entries = [...$entries, ...$this->consultation($consultation, $zone)];
+            $instants[$zone->getName()] = [
+                ...$instants[$zone->getName()] ?? [],
+                $consultation->getStartsAt()->getTimestamp(),
+                $consultation->getEndsAt()->getTimestamp(),
             ];
         }
 
@@ -148,6 +162,39 @@ final readonly class CalendarFeedWriter
             'URL:' . $link,
             'STATUS:' . FeedEntryStatus::Confirmed->value,
             'TRANSP:TRANSPARENT',
+            'END:VEVENT',
+        ];
+    }
+
+    /** @return list<string> never the client's name, phone or email: a feed travels to calendars Soirely does not control. One whose enquiry was deleted has no link back (sc-31235). */
+    private function consultation(Consultation $consultation, DateTimeZone $zone): array
+    {
+        $tzid = ';TZID=' . $zone->getName();
+        $enquiry = $consultation->hasEnquiry() ? $consultation->getEnquiry() : null;
+        $link = null === $enquiry ? null : $this->link('/app/enquiries/' . $enquiry->getId()->toRfc4122());
+        $eventType = $enquiry?->getEventType();
+        $summary = null === $eventType
+            ? $this->translator->trans('calendar_feed.consultation')
+            : $this->translator->trans('calendar_feed.consultation_of', ['{type}' => $this->translator->trans('audit.value.' . $eventType->value)]);
+        $place = $consultation->getWhere() ?? $consultation->getLink();
+
+        return [
+            'BEGIN:VEVENT',
+            'UID:consultation-' . $consultation->getId()->toRfc4122() . '@soirely',
+            'DTSTAMP:' . ICalendarLines::utc($consultation->getChangedAt()),
+            'CREATED:' . ICalendarLines::utc($consultation->getCreatedAt()),
+            'LAST-MODIFIED:' . ICalendarLines::utc($consultation->getChangedAt()),
+            'SEQUENCE:' . $consultation->getSequence(),
+            'DTSTART' . $tzid . ':' . ICalendarLines::local($consultation->getStartsAt(), $zone),
+            'DTEND' . $tzid . ':' . ICalendarLines::local($consultation->getEndsAt(), $zone),
+            'SUMMARY:' . ICalendarLines::text($summary),
+            ...(null === $place ? [] : ['LOCATION:' . ICalendarLines::text($place)]),
+            ...(null === $link ? [] : [
+                'DESCRIPTION:' . ICalendarLines::text($this->translator->trans('calendar_feed.open_line', ['{link}' => $link])),
+                'URL:' . $link,
+            ]),
+            'STATUS:' . ($consultation->isCancelled() ? FeedEntryStatus::Cancelled->value : FeedEntryStatus::Confirmed->value),
+            'TRANSP:OPAQUE',
             'END:VEVENT',
         ];
     }

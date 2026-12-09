@@ -96,6 +96,16 @@ const BOARDS: Record<SeatingState, readonly [string, string]> = {
     'Two rings on seat 1 of Table 9 and +3, two on Table 6 above it',
   ],
   presenceBothTables: ['both chose, Tables', 'Your Tint and Priya’s ring on Table 7'],
+  presenceStack: [
+    'two and five on the Floor plan',
+    'PS then AS on Table 7, five rings on Table 10',
+  ],
+  presenceStackOut: ['a seat below 50%', 'Table 4’s seat 2 rings the table, in one stack of three'],
+  presenceStackSeat: ['two on one seat, 75%', 'Two rings on Table 4’s seat 2, LF’s on the table'],
+  presenceStackChosen: [
+    'you chose Table 4',
+    'Your Tint, three rings outside it, a note for Lena Fischer only',
+  ],
   reconnecting: ['reconnecting', 'Can’t see who else is here'],
   left: ['left', 'Priya Shah left the plan'],
   arriving: ['a change arrives', 'Table 9 moves; Table 4 stays chosen'],

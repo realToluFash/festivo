@@ -1,0 +1,35 @@
+# sc-125903: an event holding ${HELD}, its Dates part's Time zone list opened (pair beside /demo/events/evt-wed-4?state=datesZone); then Africa/Accra picked, the list closed and opened again, and ${HELD} still listed. Needs ${EVT}, ${HELD}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVT}/edit?at=starts
+- extendedWaitUntil: { visible: { id: 'event.edit.dates.zone' }, timeout: 40000 }
+- scrollUntilVisible:
+    element: { id: 'event.edit.dates.zone' }
+    direction: DOWN
+    centerElement: true
+- tapOn: { id: 'event.edit.dates.zone' }
+- extendedWaitUntil: { visible: { id: 'event.edit.dates.zone.${HELD}' }, timeout: 15000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'event.edit.dates.zone.${HELD}' }
+- takeScreenshot: datesZone-product
+- scrollUntilVisible:
+    element: { id: 'event.edit.dates.zone.Africa/Accra' }
+    direction: DOWN
+- tapOn: { id: 'event.edit.dates.zone.Africa/Accra' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'event.edit.dates.zone' }
+- takeScreenshot: datesZone-picked
+- runFlow:
+    when: { visible: { id: 'event.edit.dates.zone.Africa/Accra' } }
+    commands:
+      - tapOn: { id: 'event.edit.dates.zone' }
+      - waitForAnimationToEnd
+- scrollUntilVisible:
+    element: { id: 'event.edit.dates.zone' }
+    direction: UP
+- tapOn: { id: 'event.edit.dates.zone' }
+- scrollUntilVisible:
+    element: { id: 'event.edit.dates.zone.${HELD}' }
+    direction: DOWN
+- assertVisible: { id: 'event.edit.dates.zone.${HELD}' }
+- takeScreenshot: datesZone-held-reopened

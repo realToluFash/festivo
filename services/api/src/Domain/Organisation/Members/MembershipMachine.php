@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Organisation\Members;
 
 use App\Audit\Auditor;
+use App\Domain\Enquiry\Consultation\ConsultationEditor;
 use App\Domain\Enquiry\EnquiryEditor;
 use App\Domain\Organisation\DomainJoining\JoinOfferFinder;
 use App\Domain\Organisation\DomainJoining\RemovalClock;
@@ -44,6 +45,7 @@ final readonly class MembershipMachine
         private ManagedAccounts $managedAccounts,
         private EnquiryRepository $enquiryRepository,
         private EnquiryEditor $enquiryEditor,
+        private ConsultationEditor $consultationEditor,
     ) {
     }
 
@@ -119,6 +121,9 @@ final readonly class MembershipMachine
             foreach ($this->enquiryRepository->findAssignedTo($membership) as $enquiry) {
                 $this->enquiryEditor->unassign($enquiry, $membership, null === $actor ? Actor::System : Actor::User, $actor?->getId(), $actor?->getName());
             }
+
+            // The consultations they led are led by nobody, and remind nobody until someone is given them (sc-31228).
+            $this->consultationEditor->unlead($membership, null === $actor ? Actor::System : Actor::User, $actor?->getId(), $actor?->getName());
         }
 
         $this->record($membership, $from, $to, $channel, $actor, $now);

@@ -8,6 +8,7 @@ import {
 } from '@soirely/api-client';
 import { searching } from '@soirely/domain';
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { readerZoneOf } from '@soirely/domain';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, Outlet, useLocation, useNavigate, useOutletContext } from 'react-router';
 
@@ -24,6 +25,7 @@ import { useServerNow } from '../../../serverNow.ts';
 import { useSession } from '../../../session.ts';
 import { Toast } from '../../../components/Toast.tsx';
 import { ErasedChip, Hourglass, deletedOf } from './EnquiryErase.tsx';
+import { nextLine } from './consultationWords.ts';
 import {
   NEW,
   changedWords,
@@ -322,6 +324,8 @@ function EnquiryRowLink({ enquiry }: { enquiry: EnquiryRow }) {
   const typeWord = (type: string) => t(`eventTypes.${type}`);
   const who = enquiry.assignedTo?.name ?? t('enquiries.notAssigned');
   const when = changedWords(enquiry.changedAt, now, locale);
+  const zone = readerZoneOf(useSession().timezone);
+  const next = enquiry.nextConsultation;
   const whoLine = (
     <span key="who">
       {who}
@@ -343,6 +347,14 @@ function EnquiryRowLink({ enquiry }: { enquiry: EnquiryRow }) {
               ? [
                   whatLine(enquiry, typeWord, t('enquiries.noDate'), now, locale),
                   whoLine,
+                  ...(next == null
+                    ? []
+                    : [
+                        <span key="next" className="enq-next">
+                          <Glyph name="users" size={15} weight={2.4} />
+                          {nextLine(next, now, zone, locale, t)}
+                        </span>,
+                      ]),
                   ...(enquiry.erasesOn == null
                     ? []
                     : [
