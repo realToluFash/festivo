@@ -253,9 +253,10 @@ describe('an erased enquiry', () => {
     expect(monthWords('2027-06', locale)).toBe(said);
   });
 
-  it('dates a day, a timestamp included, with its year', () => {
+  it('dates a day as it is, and a timestamp as its day where the reader is', () => {
     expect(shortDay('2026-12-04', 'en-US')).toBe('Dec 4, 2026');
-    expect(shortDay('2026-11-12T02:00:00+00:00', 'en-US')).toBe('Nov 12, 2026');
+    expect(shortDay(new Date(2026, 11, 9, 23, 30).toISOString(), 'en-US')).toBe('Dec 9, 2026');
+    expect(shortDay(new Date(2026, 11, 10, 0, 30).toISOString(), 'en-US')).toBe('Dec 10, 2026');
   });
 });
 

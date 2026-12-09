@@ -82,14 +82,14 @@ export function monthWords(month: string, locale: string): string {
   }).format(new Date(`${month}-15T12:00:00Z`));
 }
 
-/** The day of a timestamp or a YYYY-MM-DD, with its year: when it was erased, created or closed. */
+/** The day of a timestamp or a YYYY-MM-DD, with its year: when it was erased, created or closed. A YYYY-MM-DD is that day; a timestamp is its day where the reader is. */
 export function shortDay(at: string, locale: string): string {
-  return new Intl.DateTimeFormat(locale, {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(`${at.slice(0, 10)}T12:00:00Z`));
+  const words = { month: 'short', day: 'numeric', year: 'numeric' } as const;
+  return at.length === 10
+    ? new Intl.DateTimeFormat(locale, { ...words, timeZone: 'UTC' }).format(
+        new Date(`${at}T12:00:00Z`),
+      )
+    : new Intl.DateTimeFormat(locale, words).format(new Date(at));
 }
 
 /** A part it never had is left out with its separator, and an erased row never says No date yet. */

@@ -72,7 +72,9 @@ describe('an erased enquiry’s words (sc-31235)', () => {
     ]);
   });
 
-  it('writes the erasure day as the page does', () => {
-    expect(shortDay('2026-10-14T03:54:00+00:00', 'en-US')).toBe('Oct 14, 2026');
+  it('writes a day as it is, and a timestamp as its day where the reader is', () => {
+    expect(shortDay('2026-12-10', 'en-US')).toBe('Dec 10, 2026');
+    expect(shortDay(new Date(2026, 11, 9, 23, 30).toISOString(), 'en-US')).toBe('Dec 9, 2026');
+    expect(shortDay(new Date(2026, 11, 10, 0, 30).toISOString(), 'en-US')).toBe('Dec 10, 2026');
   });
 });

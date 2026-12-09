@@ -149,14 +149,14 @@ export function monthWords(month: string, locale: string): string {
   }).format(new Date(`${month}-15T12:00:00Z`));
 }
 
-/** "Oct 14, 2026": the erasure and warning days, and an erased enquiry's Dates. */
+/** "Oct 14, 2026": the erasure and warning days, and an erased enquiry's Dates; a timestamp is its day where the reader is. */
 export function shortDay(day: string, locale: string): string {
-  return new Intl.DateTimeFormat(locale, {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(`${day.slice(0, 10)}T12:00:00Z`));
+  const words = { month: 'short', day: 'numeric', year: 'numeric' } as const;
+  return day.length === 10
+    ? new Intl.DateTimeFormat(locale, { ...words, timeZone: 'UTC' }).format(
+        new Date(`${day}T12:00:00Z`),
+      )
+    : new Intl.DateTimeFormat(locale, words).format(new Date(day));
 }
 
 /** "Erased enquiry · Wedding · June 2027", a part it never had left out with its separator; never No date yet. */
