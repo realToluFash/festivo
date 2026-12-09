@@ -6176,6 +6176,7 @@
     "saved": "Enquiry saved.",
     "closed": "Closed as lost.",
     "reopened": "Reopened. It is back on Open.",
+    "deleted": "Solicitud eliminada.",
     "open": "Open",
     "lostWithReason": "Lost · {{reason}}",
     "bestWays": {
@@ -6288,6 +6289,27 @@
       "backToEnquiries": "Back to Enquiries",
       "failed": "The enquiry did not load. Try again in a moment.",
       "notChanged": "Nothing was changed. Try again."
+    },
+    "erased": {
+      "title": "Solicitud borrada",
+      "chip": "Borrada",
+      "line": "Los datos del cliente se borraron el {{date}}, 12 meses después del último cambio de esta solicitud.",
+      "warning": "Los datos de esta solicitud se borrarán el {{date}} si no cambia.",
+      "dates": "Fechas",
+      "created": "Creada",
+      "closedAsLost": "Cerrada como perdida"
+    },
+    "delete": {
+      "open": "Eliminar solicitud…",
+      "consequence": "Se elimina para siempre, con sus notas y consultas. No se puede deshacer.",
+      "consequenceErased": "Se elimina para siempre, con sus consultas. No se puede deshacer.",
+      "title": "¿Eliminar esta solicitud?",
+      "body": "Los datos, las notas y las consultas de {{client}} se eliminarán definitivamente.",
+      "bodyErased": "Esta solicitud borrada y sus consultas se eliminarán definitivamente.",
+      "keep": "Conservarla",
+      "notDeleted": "No se ha eliminado. No se ha cambiado nada. Vuelva a intentarlo.",
+      "offline": "No se ha eliminado: no hay conexión. No se guarda nada para enviarlo después. Conéctese y vuelva a intentarlo.",
+      "eventFirst": "Para eliminar esta solicitud, elimine primero su evento."
     }
   }
 }

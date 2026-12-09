@@ -6176,6 +6176,7 @@
     "saved": "Enquiry saved.",
     "closed": "Closed as lost.",
     "reopened": "Reopened. It is back on Open.",
+    "deleted": "Pedido eliminado.",
     "open": "Open",
     "lostWithReason": "Lost · {{reason}}",
     "bestWays": {
@@ -6288,6 +6289,27 @@
       "backToEnquiries": "Back to Enquiries",
       "failed": "The enquiry did not load. Try again in a moment.",
       "notChanged": "Nothing was changed. Try again."
+    },
+    "erased": {
+      "title": "Pedido apagado",
+      "chip": "Apagado",
+      "line": "Os dados do cliente foram apagados a {{date}}, 12 meses após a última alteração deste pedido.",
+      "warning": "Os dados deste pedido serão apagados a {{date}}, a menos que seja alterado.",
+      "dates": "Datas",
+      "created": "Criado",
+      "closedAsLost": "Fechado como perdido"
+    },
+    "delete": {
+      "open": "Eliminar pedido…",
+      "consequence": "É eliminado definitivamente, com as notas e as consultas. Não é possível anular.",
+      "consequenceErased": "É eliminado definitivamente, com as consultas. Não é possível anular.",
+      "title": "Eliminar este pedido?",
+      "body": "Os dados, as notas e as consultas de {{client}} serão eliminados definitivamente.",
+      "bodyErased": "Este pedido apagado e as respetivas consultas serão eliminados definitivamente.",
+      "keep": "Manter o pedido",
+      "notDeleted": "Não eliminado. Nada foi alterado. Tente novamente.",
+      "offline": "Não eliminado: está offline. Nada fica guardado para enviar mais tarde. Ligue-se e tente novamente.",
+      "eventFirst": "Para eliminar este pedido, elimine primeiro o respetivo evento."
     }
   }
 }

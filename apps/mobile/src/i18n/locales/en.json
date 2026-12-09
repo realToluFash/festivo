@@ -5838,6 +5838,7 @@
     "saved": "Enquiry saved.",
     "closed": "Closed as lost.",
     "reopened": "Reopened. It is back on Open.",
+    "deleted": "Enquiry deleted.",
     "open": "Open",
     "lostWithReason": "Lost · {{reason}}",
     "bestWays": {
@@ -5949,6 +5950,27 @@
       "backToEnquiries": "Back to Enquiries",
       "failed": "The enquiry did not load. Try again in a moment.",
       "notChanged": "Nothing was changed. Try again."
+    },
+    "erased": {
+      "title": "Erased enquiry",
+      "chip": "Erased",
+      "line": "The client’s details were erased on {{date}}, 12 months after this enquiry last changed.",
+      "warning": "This enquiry’s details will be erased on {{date}} unless it changes.",
+      "dates": "Dates",
+      "created": "Created",
+      "closedAsLost": "Closed as lost"
+    },
+    "delete": {
+      "open": "Delete enquiry…",
+      "consequence": "It goes for good, with its notes and consultations. You can’t undo this.",
+      "consequenceErased": "It goes for good, with its consultations. You can’t undo this.",
+      "title": "Delete this enquiry?",
+      "body": "{{client}}’s details, notes and consultations will be deleted for good.",
+      "bodyErased": "This erased enquiry and its consultations will be deleted for good.",
+      "keep": "Keep it",
+      "notDeleted": "Not deleted. Nothing was changed. Try again.",
+      "offline": "Not deleted: you’re offline. Nothing is kept to send later. Connect, then try again.",
+      "eventFirst": "To delete this enquiry, delete its event first."
     }
   }
 }
