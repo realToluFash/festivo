@@ -129,3 +129,4 @@ export * from './payerWords.ts';
 export * from './payerSending.ts';
 export * from './markPaid.ts';
 export * from './messageCountdown.ts';
+export * from './googleMaps.ts';

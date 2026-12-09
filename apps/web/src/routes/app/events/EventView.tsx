@@ -3,6 +3,7 @@ import {
   type PlaceholderEventArea,
   eventMovesInto,
   formatEventRange,
+  googleMapsLink,
   isPlaceholderEventArea,
   placeWords,
   rememberTabHolding,
@@ -660,22 +661,21 @@ function EventTop({
   );
 }
 
-/** The venue's name, else its address, else Venue to be confirmed; Open in maps when it has coordinates (sc-3589). */
+/** The venue's name, else its address, else Venue to be confirmed; Open in maps, on Google Maps, whenever it has an address (sc-141233). */
 function TopVenue({ event }: { event: OrganisationEvent }) {
   const { t } = useTranslation();
   const venue = event.venue;
   const address = venue?.address ?? null;
-  const { latitude, longitude } = address ?? { latitude: null, longitude: null };
   const place = venue?.name ?? address?.formatted ?? null;
   const placeLine = placeWords(place, venueCity(venue), (key, values) => t(key, values ?? {}));
 
   return (
     <div className="event-top-venue" role="group" aria-label={t('eventPage.venue')}>
       <p>{placeLine}</p>
-      {latitude != null && longitude != null && (
+      {address != null && (
         <a
           className="link-button"
-          href={`https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=17/${latitude}/${longitude}`}
+          href={googleMapsLink(address)}
           target="_blank"
           rel="noopener noreferrer"
         >

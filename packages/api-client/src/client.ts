@@ -1115,7 +1115,7 @@ export interface EventVenue {
   address: VenueAddress | null;
 }
 
-/** A typed address carries `formatted` alone; a picked one its parts and coordinates too, where the lookup knew them. */
+/** A typed address carries `formatted` alone; a picked one its parts and Google's place ID too (sc-141233). Coordinates are an event's saved before Google, or the lookup's answer at a pick. */
 export interface VenueAddress {
   formatted: string;
   line1: string | null;
@@ -1126,6 +1126,7 @@ export interface VenueAddress {
   countryCode: string | null;
   latitude: number | null;
   longitude: number | null;
+  placeId: string | null;
 }
 
 /** Both blank removes the venue. `addressId` is the suggestion the address was picked from; without it the address is saved as typed. */
@@ -9562,10 +9563,12 @@ function asVenueAddress(raw: unknown, naming: 'camel' | 'snake'): VenueAddress |
     countryCode,
   ];
   const coordinates = [candidate.latitude, candidate.longitude];
+  const placeId = naming === 'camel' ? candidate.placeId : null;
 
   if (
     typeof candidate.formatted !== 'string' ||
     !texts.every(isStringOrNull) ||
+    !isStringOrNull(placeId) ||
     !coordinates.every((value) => value === null || typeof value === 'number')
   )
     return undefined;
@@ -9580,6 +9583,7 @@ function asVenueAddress(raw: unknown, naming: 'camel' | 'snake'): VenueAddress |
     countryCode: countryCode as string | null,
     latitude: candidate.latitude as number | null,
     longitude: candidate.longitude as number | null,
+    placeId: placeId as string | null,
   };
 }
 
