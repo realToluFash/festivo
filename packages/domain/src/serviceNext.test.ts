@@ -260,6 +260,59 @@ describe('Next follows the section queue (sc-36033)', () => {
     expect(nextView(higher, 'en').offer?.table.key).toBe('Table 7');
   });
 
+  it('offers a second waiter on the section the guest the first waiter’s tray left, then the next table', () => {
+    const theirs: ServiceTrayRead = {
+      id: 't-tomi',
+      courseId: 'main',
+      table: 'Table 2',
+      waiter: { id: 'u-tomi', name: 'Tomi' },
+      plates: ['b1'],
+      done: false,
+      stops: [],
+    };
+    const two = (other: ServiceOrderRead) =>
+      table('Table 2', [
+        guest('b', 1, order('b1', 'dishing', { trayId: 't-tomi' })),
+        guest('c', 2, other),
+      ]);
+    const queues = [queue('B', ['Table 2', 'Table 10'])];
+
+    const shared = nextView(
+      floor([course([two(order('c1', 'toServe')), at('Table 10')], [theirs])], { queues }),
+      'en',
+    );
+    expect(shared.offer?.table.key).toBe('Table 2');
+    expect(shared.offer?.plates.map((one) => one.plate.id)).toEqual(['c1']);
+
+    const emptied = nextView(
+      floor([course([two(order('c1', 'served')), at('Table 10')], [theirs])], { queues }),
+      'en',
+    );
+    expect(emptied.offer?.table.key).toBe('Table 10');
+  });
+
+  it('leaves the tray in hand as it is when the queue puts another table first', () => {
+    const mine: ServiceTrayRead = {
+      id: 't-mine',
+      courseId: 'main',
+      table: 'Table 10',
+      waiter: { id: ME, name: 'Bisi' },
+      plates: ['Table 10-p'],
+      done: false,
+      stops: [],
+    };
+    const ten = table('Table 10', [
+      guest('Table 10-g', 1, order('Table 10-p', 'dishing', { trayId: 't-mine' })),
+    ]);
+    const read = (places: string[]) =>
+      floor([course([at('Table 2'), ten], [mine])], { queues: [queue('B', places)] });
+
+    expect(nextView(read(['Table 10', 'Table 2']), 'en').tray?.tray.id).toBe('t-mine');
+    const moved = nextView(read(['Table 2', 'Table 10']), 'en');
+    expect(moved.tray?.tray.id).toBe('t-mine');
+    expect(moved.offer).toBeNull();
+  });
+
   it('keeps table order for a section with no queue', () => {
     expect(nextView(floor([course([at('Table 10'), at('Table 2')])]), 'en').offer?.table.key).toBe(
       'Table 2',
