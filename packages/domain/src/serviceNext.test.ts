@@ -195,6 +195,38 @@ describe('the next tray', () => {
   });
 });
 
+describe('a tray a lead gave (sc-34107)', () => {
+  const by = { at: '2027-03-06T19:20:00Z', by: { id: 'lead', name: 'Tomi Bello' } };
+  const own: ServiceTrayRead = {
+    id: 'own',
+    courseId: 'main',
+    table: 'Table 2',
+    waiter: { id: ME, name: 'Bisi' },
+    plates: ['b1'],
+    done: false,
+    stops: [],
+  };
+  const gave: ServiceTrayRead = { ...own, id: 'gave', table: 'Table 9', plates: ['g1'], given: by };
+  const two = table('Table 2', [guest('b', 1, order('b1', 'dishing', { trayId: 'own' }))]);
+  const nine = table('Table 9', [guest('g', 1, order('g1', 'checked', { trayId: 'gave' }))]);
+
+  it('comes after the tray already in hand, ahead of any offer', () => {
+    const view = nextView(floor([course([two, nine], [gave, own])]), 'en');
+
+    expect([view.tray?.tray.id, view.given?.tray.id, view.offer]).toEqual(['own', 'gave', null]);
+  });
+
+  it('is the tray in hand when there is no other', () => {
+    const view = nextView(floor([course([two, nine], [gave])]), 'en');
+
+    expect([view.tray?.tray.id, view.tray?.tray.given?.by.name, view.given]).toEqual([
+      'gave',
+      'Tomi Bello',
+      null,
+    ]);
+  });
+});
+
 describe('the tray in hand', () => {
   const stops = [
     { id: 'pass', name: 'Pass', cooks: ['Ronke Alade'], marks: [] },

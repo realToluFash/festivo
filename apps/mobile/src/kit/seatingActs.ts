@@ -1,4 +1,10 @@
-import { ApiError, type SeatingPlan, type SeatingPlaceKind } from '@soirely/api-client';
+import {
+  ApiError,
+  type ColleagueRing,
+  type SeatingPlan,
+  type SeatingPlaceKind,
+  ringsOnChair,
+} from '@soirely/api-client';
 import { type WaitingParty, chairStateOf, peopleInParty, seatedAt } from '@soirely/domain';
 
 import type { ListRow } from './seatingList.ts';
@@ -55,13 +61,15 @@ export function unusableAt(row: ListRow): readonly number[] {
   return item.one.unusableSeats;
 }
 
-export function sheetChairs(plan: SeatingPlan, row: ListRow) {
+/** Each chair of a place in order, its state and every colleague who chose it, uncapped as the Seats sheet shows them (sc-139836). */
+export function sheetChairs(plan: SeatingPlan, row: ListRow, rings: readonly ColleagueRing[] = []) {
   const count = row.item.kind === 'seat' ? 1 : row.item.one.seats;
   const unusable = unusableAt(row);
 
   return Array.from({ length: count }, (_, index) => ({
     seat: index + 1,
     ...chairStateOf(plan, row.id, index + 1, unusable.includes(index + 1)),
+    choosers: ringsOnChair(rings, index + 1),
   }));
 }
 

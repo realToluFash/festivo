@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Enquiry\Http;
 
+use App\Domain\Enquiry\EnquiryRetention;
 use App\Domain\Enquiry\Model\EnquiryViewer;
 use App\Entity\Consultation;
 use App\Entity\Enquiry;
@@ -26,22 +27,29 @@ final readonly class EnquirySerialiser
     public function __construct(
         private EnquiryNoteRepository $enquiryNoteRepository,
         private ConsultationRepository $consultationRepository,
+        private EnquiryRetention $enquiryRetention,
         private ClockInterface $clock,
     ) {
     }
 
-    /** @return array<string, mixed> a row of the list, with its Next consultation when the list is Open */
+    /** @return array<string, mixed> a row of the list, with its Next consultation when the list is Open; an erased one has no client and only its date's month (sc-31235) */
     public function listRow(Enquiry $enquiry, EnquiryViewer $viewer, ?Consultation $next = null): array
     {
+        $erasedAt = $enquiry->getErasedAt();
+        $date = $enquiry->getDate();
+
         return [
             'nextConsultation' => null === $next ? null : ['startsAt' => $next->getStartsAt()->setTimezone(new DateTimeZone('UTC'))->format(DateTimeInterface::ATOM), 'timeZone' => $next->getTimeZone()],
             'id' => $enquiry->getId()->toRfc4122(),
             'status' => $enquiry->getStatus()->value,
             'clientName' => $enquiry->getClientName(),
             'eventType' => $enquiry->getEventType()?->value,
-            'date' => $enquiry->getDate()?->format('Y-m-d'),
+            'date' => null === $erasedAt ? $date?->format('Y-m-d') : null,
+            'month' => null === $erasedAt ? null : $date?->format('Y-m'),
             'assignedTo' => $this->assigneeOf($enquiry->getAssignedTo(), $viewer),
             'changedAt' => $enquiry->getChangedAt()->format(DateTimeInterface::ATOM),
+            'erasedAt' => $erasedAt?->format(DateTimeInterface::ATOM),
+            'erasesOn' => $this->enquiryRetention->warnsOf($enquiry, $viewer->zone())?->format('Y-m-d'),
         ];
     }
 
@@ -52,10 +60,12 @@ final readonly class EnquirySerialiser
         $currency = $enquiry->getBudgetCurrency();
         $phone = $enquiry->getPhone();
         $lostReason = $enquiry->getLostReason();
+        $erasedAt = $enquiry->getErasedAt();
         $now = $this->clock->now();
         $consultations = $this->consultationRepository->findOn($enquiry);
         $next = Iter\search($consultations, static fn (Consultation $one): bool => $one->isAhead($now));
-        $edits = $viewer->sees($enquiry);
+        $reads = $viewer->sees($enquiry);
+        $edits = $reads && null === $erasedAt;
 
         return [
             ...$this->listRow($enquiry, $viewer, $next),
@@ -68,12 +78,14 @@ final readonly class EnquirySerialiser
             'foundVia' => $enquiry->getFoundVia()?->value,
             'lost' => null === $lostReason ? null : ['reason' => $lostReason->value, 'line' => $enquiry->getLostLine()],
             'createdAt' => $enquiry->getCreatedAt()->format(DateTimeInterface::ATOM),
-            'notes' => $edits ? Vec\map($this->enquiryNoteRepository->findOn($enquiry), fn (EnquiryNote $note): array => $this->note($note, $viewer)) : [],
+            'closedAt' => $enquiry->getClosedAt()?->format(DateTimeInterface::ATOM),
+            'notes' => $reads ? Vec\map($this->enquiryNoteRepository->findOn($enquiry), fn (EnquiryNote $note): array => $this->note($note, $viewer)) : [],
             'consultations' => Vec\map($consultations, fn (Consultation $one): array => $this->consultation($one, $viewer, $edits, $one === $next, $now)),
-            'readsAsLeader' => !$edits,
+            'readsAsLeader' => !$reads,
             'may' => [
                 'edit' => $edits,
-                'assign' => $viewer->manages,
+                'assign' => $viewer->manages && null === $erasedAt,
+                'delete' => $viewer->manages && EnquiryStatus::Won !== $enquiry->getStatus(),
                 'book' => $edits && EnquiryStatus::Open === $enquiry->getStatus(),
                 'chooseLeader' => $viewer->manages,
             ],

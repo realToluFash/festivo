@@ -30,6 +30,8 @@ import {
   type EventsSearch,
   type FireResult,
   type FloorRead,
+  type HowItsGoingRead,
+  type TapExpected,
   type GuestRequestRead,
   type LockedPage,
   type SeatPlateOptions,
@@ -2872,6 +2874,11 @@ export class ApiClient {
     return body.consultations;
   }
 
+  /** For good, with its notes (sc-31235): an Owner's or an Admin's; `enquiry_has_event` (409) once it is Won. */
+  async deleteEnquiry(organisationId: string, enquiryId: string): Promise<void> {
+    await this.delete(this.enquiriesPath(organisationId, enquiryId));
+  }
+
   /** Talk to us: one request to Soirely in 24 hours. */
   async planEnquiry(organisationId: string, plan: Plan): Promise<PlanEnquiryAnswer> {
     return this.post<PlanEnquiryAnswer>(this.billingPath(organisationId, 'enquiry'), { plan });
@@ -5524,6 +5531,50 @@ export class ApiClient {
     );
 
     return body.trayId;
+  }
+
+  /** How it's going (sc-34107), for service.manage: 403 without it, 404 for another organisation's event. */
+  async howItsGoing(
+    eventId: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<HowItsGoingRead> {
+    return this.get<HowItsGoingRead>(
+      `${this.servicePath(eventId)}/how-its-going`,
+      signal == null ? undefined : { signal },
+    );
+  }
+
+  /** A lead's Pause the tray (sc-34107): sent at once and never kept, as it needs a connection. */
+  async leadPauseTray(
+    eventId: string,
+    trayId: string,
+    expected: TapExpected,
+    key: string,
+  ): Promise<void> {
+    await this.request<unknown>(
+      `${this.servicePath(eventId)}/trays/${encodeURIComponent(trayId)}/pause`,
+      {
+        method: 'POST',
+        body: { expected },
+        headers: { 'Idempotency-Key': key },
+      },
+    );
+  }
+
+  /** Give to… (sc-34107): `waiter` is the user the lead saw on the tray; 409 `tray_given` names who has it now. Never kept. */
+  async giveServiceTray(
+    eventId: string,
+    trayId: string,
+    to: string,
+    waiter: string,
+  ): Promise<void> {
+    await this.post<unknown>(
+      `${this.servicePath(eventId)}/trays/${encodeURIComponent(trayId)}/give`,
+      {
+        to,
+        waiter,
+      },
+    );
   }
 
   /** Floor (sc-4021): every course's read as the caller sees it; 403 `permission_required` at the pass's level alone. */

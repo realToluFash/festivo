@@ -4,7 +4,8 @@ import { Brand } from '../components/Brand.tsx';
 import { AREAS, type Area, type Card, type SampleEvent, cardOf } from './events.ts';
 import { EventSideCard } from '../components/EventSideCard.tsx';
 import { Glyph } from '../components/Glyph.tsx';
-import { SIDE_AREA_GLYPHS } from '../components/eventSideAreas.ts';
+import { type NavArea, SIDE_AREA_GLYPHS } from '../components/eventSideAreas.ts';
+import { AREA_NAMES } from './assistantPanel.ts';
 import { areaPath } from './handoff.ts';
 import { OrgSwitcher } from './OrgSwitcher.tsx';
 import { SAMPLE } from './rules.ts';
@@ -37,6 +38,7 @@ export function EventSidebar({
   menuLine = null,
   without = [],
   reader = OWNER,
+  places = null,
 }: {
   event: SampleEvent;
   area: Area;
@@ -48,6 +50,8 @@ export function EventSidebar({
   menuLine?: string | null;
   without?: readonly Area[];
   reader?: Reader | undefined;
+  /** sc-3982's demo: every area the product's sidebar can show, Service included, each kept on one page so the assistant stays open. */
+  places?: { areas: readonly NavArea[]; on: NavArea; pathOf: (area: NavArea) => string } | null;
 }) {
   return (
     <nav className="today-side ev-side" aria-label={event.name} inert={inert}>
@@ -67,37 +71,55 @@ export function EventSidebar({
         />
       </div>
       <ul className="today-places">
-        {AREAS.filter((one) => !without.includes(one.area)).map((one) => {
-          const sub =
-            one.area === 'messages'
-              ? (waiting?.line ?? null)
-              : one.area === 'menu'
-                ? menuLine
-                : null;
-
-          return (
-            <li key={one.area}>
+        {places != null &&
+          places.areas.map((one) => (
+            <li key={one}>
               <Link
-                className={['today-place', one.area === area && 'is-on', sub != null && 'has-line']
-                  .filter(Boolean)
-                  .join(' ')}
-                to={areaPath(event.id, one.area)}
-                aria-current={one.area === area ? 'page' : undefined}
-                aria-label={one.area === 'messages' && waiting != null ? waiting.name : undefined}
+                className={one === places.on ? 'today-place is-on' : 'today-place'}
+                to={places.pathOf(one)}
+                aria-current={one === places.on ? 'page' : undefined}
               >
-                <Glyph name={SIDE_AREA_GLYPHS[one.area]} />
-                {sub != null ? (
-                  <span className="ev-side-two">
-                    <span>{one.name}</span>
-                    <span className="ev-side-sub">{sub}</span>
-                  </span>
-                ) : (
-                  one.name
-                )}
+                <Glyph name={one === 'service' ? 'flame' : SIDE_AREA_GLYPHS[one]} />
+                {AREA_NAMES[one]}
               </Link>
             </li>
-          );
-        })}
+          ))}
+        {places == null &&
+          AREAS.filter((one) => !without.includes(one.area)).map((one) => {
+            const sub =
+              one.area === 'messages'
+                ? (waiting?.line ?? null)
+                : one.area === 'menu'
+                  ? menuLine
+                  : null;
+
+            return (
+              <li key={one.area}>
+                <Link
+                  className={[
+                    'today-place',
+                    one.area === area && 'is-on',
+                    sub != null && 'has-line',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                  to={areaPath(event.id, one.area)}
+                  aria-current={one.area === area ? 'page' : undefined}
+                  aria-label={one.area === 'messages' && waiting != null ? waiting.name : undefined}
+                >
+                  <Glyph name={SIDE_AREA_GLYPHS[one.area]} />
+                  {sub != null ? (
+                    <span className="ev-side-two">
+                      <span>{one.name}</span>
+                      <span className="ev-side-sub">{sub}</span>
+                    </span>
+                  ) : (
+                    one.name
+                  )}
+                </Link>
+              </li>
+            );
+          })}
       </ul>
       <div className="today-grow" />
       <div className="today-places">

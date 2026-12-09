@@ -126,6 +126,50 @@ export function ConsultationsPart({
   );
 }
 
+/** An erased enquiry's consultations (sc-31235): day, times, how and who led each; no place, no link, nothing to change. */
+export function ErasedConsultations({ wide, enquiry }: { wide: boolean; enquiry: Enquiry }) {
+  const { t } = useTranslation();
+  const locale = dateLocale();
+  const zone = useReaderZone();
+  const list = enquiry.consultations;
+
+  if (list.length === 0) return null;
+
+  return (
+    <PagePart
+      wide={wide}
+      title={t('enquiries.consultations.title')}
+      testID="enquiry.erased.consultations"
+    >
+      {list.map((one) => {
+        const words = [
+          consultationDay(one, locale),
+          consultationTimes(one, zone, locale),
+          t(`enquiries.consultations.how.${one.how}`),
+          one.ledBy == null ? null : t('enquiries.consultations.ledBy', { name: one.ledBy.name }),
+        ].filter((part) => part != null);
+
+        return (
+          <View
+            key={one.id}
+            style={styles.erased}
+            accessible
+            accessibilityLabel={words.join(', ')}
+            testID={`enquiry.erased.consultation.${one.id}`}
+          >
+            <Text size={16} weight="semibold" accessible={false}>
+              {words[0]}
+            </Text>
+            <Text size={14} weight="medium" accessible={false} style={styles.secondary}>
+              {words.slice(1).join(' · ')}
+            </Text>
+          </View>
+        );
+      })}
+    </PagePart>
+  );
+}
+
 function ConsultationRow({
   consultation,
   first,
@@ -707,6 +751,12 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   grow: { flex: 1, minWidth: 0 },
   start: { alignItems: 'flex-start' },
+  erased: {
+    gap: 2,
+    paddingTop: tokens.spaceMd,
+    borderTopWidth: 1,
+    borderTopColor: tokens.colorBorder,
+  },
   secondary: { color: tokens.colorInkSecondary },
   accent: { color: tokens.colorAccentText },
   attention: { color: tokens.colorAttentionText },

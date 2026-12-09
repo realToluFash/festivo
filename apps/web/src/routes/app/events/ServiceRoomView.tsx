@@ -11,9 +11,11 @@ import {
   type RoomSection,
   type RoomSort,
   type RoomSortKey,
-  type RoomView,
   type ServicePhase,
   type ServicePlateRead,
+  type ServiceView,
+  alertButton,
+  openingServiceView,
   DECLINE_REASON_MAX,
   ariaSort,
   closedRequestsAt,
@@ -43,6 +45,10 @@ import { dateLocale } from '../../../i18n/index.ts';
 import { type RequestClosing, type RequestTaken, useFloor } from '../../public/useFloor.ts';
 import { sectionName } from '../../../sectionName.ts';
 import { SKELETON_AFTER_MS, useShownAfter } from '../../../shownAfter.ts';
+import { FlagLine } from './FlagLine.tsx';
+import { HowItsGoing } from './HowItsGoing.tsx';
+import { alertWords } from './howItsGoingRead.ts';
+import { servingTableName } from './servingTableName.ts';
 import './room.css';
 
 const VIEW_KEY = 'soirely.serviceRoom.view';
@@ -73,21 +79,32 @@ const ALERT_GLYPH: Record<RoomAlertRead['kind'], GlyphName> = {
   request: 'bubble',
   behind: 'behind',
   allergy: 'sentBack',
+  nobody: 'userX',
+  heldUp: 'hourglass',
+  leftBehind: 'flag',
+  stationNobody: 'userX',
+  paused: 'pause',
 };
 
 type CardLine = 'offline' | 'notTaken' | 'failed' | 'notClosed' | 'closeFailed' | 'stage' | 'flag';
 
+const NIGHT_MS = 16 * 60 * 60 * 1000;
+
+/** The view last chosen on this device, kept for the night (sc-34107). */
 function storedView(): string | null {
   try {
-    return localStorage.getItem(VIEW_KEY);
+    const [view, at] = (localStorage.getItem(VIEW_KEY) ?? '').split('@');
+    if (view == null || view === '') return null;
+
+    return at == null || Date.now() - Number(at) < NIGHT_MS ? view : null;
   } catch {
     return null;
   }
 }
 
-function storeView(view: RoomView): void {
+function storeView(view: ServiceView): void {
   try {
-    localStorage.setItem(VIEW_KEY, view);
+    localStorage.setItem(VIEW_KEY, `${view}@${Date.now()}`);
   } catch {
     // The choice is a convenience; without storage the page opens on Plan.
   }
@@ -95,13 +112,7 @@ function storeView(view: RoomView): void {
 
 const tileId = (key: string) => `sr-t-${key.replace(/[^\w-]/gu, '-')}`;
 
-function tableName(t: TFunction, { name, seats }: Pick<FloorTable, 'name' | 'seats'>): string {
-  if (name != null) return name;
-
-  return seats.length === 1
-    ? t('service.floor.seat', { seat: seats[0] })
-    : t('service.floor.seatRange', { first: seats[0], last: seats.at(-1) });
-}
+const tableName = servingTableName;
 
 function peopleOf(people: readonly { name: string }[]): string {
   return listFormat(dateLocale(), { type: 'unit', style: 'short' }).format(
@@ -213,17 +224,26 @@ export function ServiceRoomView({ eventId, phase }: { eventId: string; phase: Se
       </p>
     );
 
-  return <Room read={floor.seen.floor} floor={floor} phase={phase} />;
+  return <Room eventId={eventId} read={floor.seen.floor} floor={floor} phase={phase} />;
 }
 
 type Floor = ReturnType<typeof useFloor>;
 
-function Views({ view, onChoose }: { view: RoomView; onChoose: (view: RoomView) => void }) {
+function Views({
+  view,
+  manage,
+  onChoose,
+}: {
+  view: ServiceView;
+  manage: boolean;
+  onChoose: (view: ServiceView) => void;
+}) {
   const { t } = useTranslation();
+  const views: readonly ServiceView[] = manage ? ['going', 'plan', 'list'] : ['plan', 'list'];
 
   return (
     <div className="rk-views" role="group" aria-label={t('service.room.show')}>
-      {(['plan', 'list'] as const).map((one) => (
+      {views.map((one) => (
         <button
           key={one}
           type="button"
@@ -242,12 +262,13 @@ function Views({ view, onChoose }: { view: RoomView; onChoose: (view: RoomView) 
 function Loading() {
   const { t } = useTranslation();
   const shown = useShownAfter(SKELETON_AFTER_MS);
-  const [view, setView] = useState<RoomView>(() => openingView(storedView(), true));
+  const [view, setView] = useState<ServiceView>(() => openingView(storedView(), true));
 
   return (
     <div className="sr-page">
       <Views
         view={view}
+        manage={false}
         onChoose={(next) => {
           setView(next);
           storeView(next);
@@ -268,13 +289,26 @@ function Loading() {
   );
 }
 
-function Room({ read, floor, phase }: { read: FloorRead; floor: Floor; phase: ServicePhase }) {
+function Room({
+  eventId,
+  read,
+  floor,
+  phase,
+}: {
+  eventId: string;
+  read: FloorRead;
+  floor: Floor;
+  phase: ServicePhase;
+}) {
   const { t } = useTranslation();
   const locale = dateLocale();
   const sections = roomSections(read, locale);
   const tables = sections.flatMap((section) => section.tables);
   const hasPlan = tables.length > 0;
-  const [view, setView] = useState<RoomView>(() => openingView(storedView(), hasPlan));
+  const [view, setView] = useState<ServiceView>(() =>
+    openingServiceView(storedView(), hasPlan, read.manage),
+  );
+  const [giveFirst, setGiveFirst] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [top, setTop] = useState<string | null>(null);
   const [last, setLast] = useState<string | null>(null);
@@ -302,12 +336,12 @@ function Room({ read, floor, phase }: { read: FloorRead; floor: Floor; phase: Se
     heard.current = new Set(ids);
     if (before == null) return;
     const fresh = alerts.find((one) => !before.has(one.id));
-    if (fresh != null) setSay(alertTitle(t, fresh));
+    if (fresh != null) setSay(alertWords(t, fresh, (key) => key).title);
     // Only a change in which alerts are listed is announced.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [alertIds]);
 
-  function choose(next: RoomView): void {
+  function choose(next: ServiceView): void {
     setView(next);
     storeView(next);
   }
@@ -378,23 +412,55 @@ function Room({ read, floor, phase }: { read: FloorRead; floor: Floor; phase: Se
           <span>{t('service.room.offline')}</span>
         </div>
       )}
-      <Views view={view} onChoose={choose} />
-      <div className="sr-room" data-panel={openTable != null || undefined}>
-        <div className="sr-floor">
-          {hasPlan && <Sections sections={sections} />}
-          {view === 'plan' ? (
-            hasPlan ? (
-              <Plan
+      <Views view={view} manage={read.manage} onChoose={choose} />
+      {view === 'going' ? (
+        <HowItsGoing
+          eventId={eventId}
+          online={online}
+          giveFirst={giveFirst}
+          onGiveOpened={() => setGiveFirst(null)}
+          onGoToTable={(alert) => {
+            choose(hasPlan ? 'plan' : 'list');
+            openPanel(alert.table, alert.kind === 'request' ? alert.request : null);
+          }}
+        />
+      ) : (
+        <div className="sr-room" data-panel={openTable != null || undefined}>
+          <div className="sr-floor">
+            {hasPlan && <Sections sections={sections} />}
+            {view === 'plan' ? (
+              hasPlan ? (
+                <Plan
+                  read={read}
+                  sections={sections}
+                  open={open}
+                  last={last}
+                  onFocus={setLast}
+                  onOpen={(key) => openPanel(key)}
+                  onMove={(key) => {
+                    setLast(key);
+                    focusTo.current = `#${tileId(key)}`;
+                  }}
+                  onEscape={closePanel}
+                />
+              ) : (
+                <section className="rk-card sr-no-plan" aria-labelledby="sr-no-plan">
+                  <h2 id="sr-no-plan" className="rk-card-title">
+                    {t('service.room.noPlan')}
+                  </h2>
+                  <button className="button" type="button" onClick={() => choose('list')}>
+                    {t('service.room.showList')}
+                  </button>
+                </section>
+              )
+            ) : hasPlan ? (
+              <List
                 read={read}
-                sections={sections}
+                tables={sortedRows(tables, sort, locale)}
+                sort={sort}
                 open={open}
-                last={last}
-                onFocus={setLast}
+                onSort={(key) => setSort(pressSort(sort, key))}
                 onOpen={(key) => openPanel(key)}
-                onMove={(key) => {
-                  setLast(key);
-                  focusTo.current = `#${tileId(key)}`;
-                }}
                 onEscape={closePanel}
               />
             ) : (
@@ -402,56 +468,41 @@ function Room({ read, floor, phase }: { read: FloorRead; floor: Floor; phase: Se
                 <h2 id="sr-no-plan" className="rk-card-title">
                   {t('service.room.noPlan')}
                 </h2>
-                <button className="button" type="button" onClick={() => choose('list')}>
-                  {t('service.room.showList')}
-                </button>
+                <p className="rk-meta">{t('service.room.noPlanLine')}</p>
               </section>
-            )
-          ) : hasPlan ? (
-            <List
+            )}
+          </div>
+          {openTable != null ? (
+            <Panel
               read={read}
-              tables={sortedRows(tables, sort, locale)}
-              sort={sort}
-              open={open}
-              onSort={(key) => setSort(pressSort(sort, key))}
-              onOpen={(key) => openPanel(key)}
-              onEscape={closePanel}
+              table={openTable}
+              top={top}
+              freshness={floor.freshness}
+              lines={lines}
+              onClose={closePanel}
+              onTake={(request) => void take(request)}
+              onDone={(request) => void finish(request)}
+              onDecline={decline}
+              onOffline={refusedOffline}
             />
           ) : (
-            <section className="rk-card sr-no-plan" aria-labelledby="sr-no-plan">
-              <h2 id="sr-no-plan" className="rk-card-title">
-                {t('service.room.noPlan')}
-              </h2>
-              <p className="rk-meta">{t('service.room.noPlanLine')}</p>
-            </section>
+            read.manage && (
+              <Alerts
+                alerts={alerts}
+                tables={tables}
+                read={read}
+                onGo={(alert) =>
+                  openPanel(alert.table, alert.kind === 'request' ? alert.request : null)
+                }
+                onGive={(alert) => {
+                  setGiveFirst(alert.id);
+                  choose('going');
+                }}
+              />
+            )
           )}
         </div>
-        {openTable != null ? (
-          <Panel
-            read={read}
-            table={openTable}
-            top={top}
-            freshness={floor.freshness}
-            lines={lines}
-            onClose={closePanel}
-            onTake={(request) => void take(request)}
-            onDone={(request) => void finish(request)}
-            onDecline={decline}
-            onOffline={refusedOffline}
-          />
-        ) : (
-          read.manage && (
-            <Alerts
-              alerts={alerts}
-              tables={tables}
-              read={read}
-              onGo={(alert) =>
-                openPanel(alert.table, alert.kind === 'request' ? alert.request : null)
-              }
-            />
-          )
-        )}
-      </div>
+      )}
       <div className="visually-hidden" aria-live="polite">
         {say}
       </div>
@@ -712,23 +763,18 @@ function List({
   );
 }
 
-function alertTitle(t: TFunction, alert: RoomAlertRead): string {
-  if (alert.kind === 'behind')
-    return t('service.room.alerts.behind', { section: sectionName(t, alert.section) });
-
-  return t(`service.room.alerts.${alert.kind}`);
-}
-
 function Alerts({
   alerts,
   tables,
   read,
   onGo,
+  onGive,
 }: {
   alerts: readonly RoomAlertRead[];
   tables: readonly FloorTable[];
   read: FloorRead;
-  onGo: (alert: RoomAlertRead) => void;
+  onGo: (alert: RoomAlertRead & { table: string }) => void;
+  onGive: (alert: RoomAlertRead) => void;
 }) {
   const { t } = useTranslation();
   const nameOf = (key: string) => {
@@ -741,13 +787,7 @@ function Alerts({
       .flatMap((course) => course.tables.flatMap((table) => table.guests))
       .find((one) => one.id === id);
   const sub = (alert: RoomAlertRead): string => {
-    if (alert.kind === 'behind')
-      return t('service.room.alerts.behindLine', { table: nameOf(alert.table), count: alert.wait });
-    if (alert.kind === 'request')
-      return t('service.room.alerts.requestLine', {
-        table: nameOf(alert.table),
-        words: alert.words,
-      });
+    if (alert.kind !== 'allergy') return alertWords(t, alert, nameOf).line;
     const guest = guestOf(alert.guestId);
 
     return t('service.room.alerts.allergyLine', {
@@ -771,12 +811,26 @@ function Alerts({
                 <Glyph name={ALERT_GLYPH[alert.kind]} size={18} />
               </span>
               <div className="rk-alert-words">
-                <strong>{alertTitle(t, alert)}</strong>
+                <strong>{alertWords(t, alert, nameOf).title}</strong>
                 <span className="rk-meta">{sub(alert)}</span>
                 {alert.kind === 'allergy' && <AlertFlag guest={guestOf(alert.guestId)} />}
-                <button className="button sr-go" type="button" onClick={() => onGo(alert)}>
-                  {t('service.room.alerts.go')}
-                </button>
+                {alert.kind === 'leftBehind' && <FlagLine guest={alert.guest} />}
+                {alert.kind === 'paused' ? (
+                  <button
+                    className="button button-primary sr-go"
+                    type="button"
+                    onClick={() => onGive(alert)}
+                  >
+                    {t('service.room.alerts.giveTo')}
+                  </button>
+                ) : (
+                  alertButton(alert) === 'goToTable' &&
+                  'table' in alert && (
+                    <button className="button sr-go" type="button" onClick={() => onGo(alert)}>
+                      {t('service.room.alerts.go')}
+                    </button>
+                  )
+                )}
               </div>
             </li>
           ))}
@@ -1072,25 +1126,6 @@ function Panel({
           : t('service.floor.onIt', { section, people: peopleOf(table.people) })}
       </p>
     </aside>
-  );
-}
-
-function FlagLine({ guest }: { guest: Pick<FloorGuest, 'flags'> }) {
-  const { t } = useTranslation();
-  const { allergens, allergenOther, diet, dietOther } = guest.flags;
-  const words = [
-    ...allergens.map((code) => t(`guestNeeds.allergen.${code}`)),
-    ...(allergenOther == null ? [] : [allergenOther]),
-    ...diet.map((code) => t(`guestNeeds.dietName.${code}`)),
-    ...(dietOther == null ? [] : [dietOther]),
-  ];
-  if (words.length === 0) return null;
-
-  return (
-    <span className="rk-flag">
-      <Glyph name="flag" size={14} />
-      {listFormat(dateLocale(), { type: 'unit', style: 'short' }).format(words)}
-    </span>
   );
 }
 

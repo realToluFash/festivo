@@ -1149,6 +1149,17 @@ export function seedOf(state: SeatingState | null): Ui {
           t6: BELOW_FOUR.map((who) => ({ who })),
         },
       };
+    case 'presenceChairFive':
+      return {
+        ...ui,
+        view: 'tables',
+        people: [...SIX, NGOZI, ...NEXT_FOUR.slice(0, 2)],
+        presence: 'overflow',
+        rings: {
+          t6: [PRIYA, SIX[2]!, SIX[3]!, SIX[5]!, NGOZI].map((who) => ({ who, seat: 0 })),
+          t4: NEXT_FOUR.slice(0, 2).map((who) => ({ who })),
+        },
+      };
     case 'presenceBothTables':
       return {
         ...ui,

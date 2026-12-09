@@ -966,6 +966,11 @@
     "consultation_notice.email.open": "Open the enquiry",
     "consultation_notice.email.settings": "Notification settings",
     "consultation_notice.email.footer": "You are getting this because you lead consultations at {organisation}. To stop these emails, turn off Enquiries email in Notification settings.",
+    "audit.what.enquiry.created": "Registró la consulta {target}",
+    "audit.what.enquiry.updated": "Editó la consulta {target}",
+    "audit.what.enquiry.assigned": "Asignó la consulta {target}",
+    "audit.what.enquiry.closed_as_lost": "Cerró como perdida la consulta {target}",
+    "audit.what.enquiry.reopened": "Reabrió la consulta {target}",
     "audit.field.clientName": "Nombre del cliente",
     "audit.field.phone": "Teléfono",
     "audit.field.where": "Dónde",
@@ -983,5 +988,7 @@
     "audit.field.guestRecords": "Registros de invitados",
     "audit.field.eventsCovered": "Eventos",
     "budget_share_card.title": "Su parte de {event}",
-    "budget_share_card.description": "Siempre actualizada. Ábrala para ver las cifras más recientes."
+    "budget_share_card.description": "Siempre actualizada. Ábrala para ver las cifras más recientes.",
+    "audit.what.enquiry.erased": "Borró los datos del cliente de la consulta {target}",
+    "audit.what.enquiry.deleted": "Eliminó la consulta {target}"
 }

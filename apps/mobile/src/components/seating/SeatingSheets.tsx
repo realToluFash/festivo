@@ -94,7 +94,7 @@ export function PlaceSheet({
           }
         />
       )}
-      {sheetChairs(plan, row).map(({ seat, state, guest }) => {
+      {sheetChairs(plan, row, rings).map(({ seat, state, guest, choosers }) => {
         const words =
           state === 'taken'
             ? (guest?.fullName ?? t('seating.taken'))
@@ -107,7 +107,6 @@ export function PlaceSheet({
           rings,
           seat,
         );
-        const choosers = rings.filter((ring) => ring.chair === seat);
         const offer = chairOffer({
           state,
           guestId: guest?.id ?? null,

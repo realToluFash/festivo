@@ -1,0 +1,602 @@
+import {
+  type GoingItem,
+  type GoingSection,
+  type GoingTray,
+  type GoingWaiter,
+  type HowItsGoingRead,
+  type RoomAlertRead,
+  alertButton,
+  giveCandidates,
+  goingSectionOf,
+} from '@soirely/domain';
+import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+
+import { api } from '../../../api.ts';
+import { Glyph, type GlyphName } from '../../../components/Glyph.tsx';
+import { useDialogKeys } from '../../../dialogFocus.ts';
+import { FlagLine } from './FlagLine.tsx';
+import { servingTableName } from './servingTableName.ts';
+import { alertWords, givenLine, itemName, useHowItsGoing } from './howItsGoingRead.ts';
+import './going.css';
+
+const ALERT_GLYPH: Record<RoomAlertRead['kind'], GlyphName> = {
+  request: 'bubble',
+  behind: 'behind',
+  allergy: 'sentBack',
+  nobody: 'userX',
+  heldUp: 'hourglass',
+  leftBehind: 'flag',
+  stationNobody: 'userX',
+  paused: 'pause',
+};
+
+export function HowItsGoing({
+  eventId,
+  online,
+  giveFirst = null,
+  onGiveOpened,
+  onGoToTable,
+}: {
+  eventId: string;
+  online: boolean;
+  /** A paused tray's alert pressed on Plan or List, whose Give to… opens once the read is in. */
+  giveFirst?: string | null;
+  onGiveOpened?: () => void;
+  onGoToTable: (alert: RoomAlertRead & { table: string }) => void;
+}) {
+  const { t } = useTranslation();
+  const { seen, readAgain } = useHowItsGoing(eventId);
+  const [refused, setRefused] = useState('');
+  const [say, setSay] = useState('');
+  const [give, setGive] = useState<Extract<RoomAlertRead, { kind: 'paused' }> | null>(null);
+  const focusTo = useRef('');
+
+  useEffect(() => {
+    if (focusTo.current === '') return;
+    document.querySelector<HTMLElement>(focusTo.current)?.focus();
+    focusTo.current = '';
+  });
+
+  const pressed =
+    giveFirst == null || seen.kind !== 'shown'
+      ? null
+      : seen.read.alerts.find((one) => one.id === giveFirst);
+  const giving = give ?? (pressed?.kind === 'paused' ? pressed : null);
+  const closeGive = () => {
+    setGive(null);
+    onGiveOpened?.();
+  };
+
+  if (seen.kind === 'loading') return <div className="hg-grid" aria-busy="true" />;
+  if (seen.kind === 'failed')
+    return (
+      <p className="mn-failed" role="alert">
+        <Glyph name="alert" size={17} weight={2.2} />
+        {t('service.going.loadFailed')}
+      </p>
+    );
+
+  const going = seen.read;
+  if (going.phase === 'notStarted' || going.course == null || going.counts == null) return null;
+  const nameOf = (key: string) => {
+    const table = going.tables.find((one) => one.key === key);
+
+    return table == null ? '' : servingTableName(t, table);
+  };
+
+  function refuseOffline(): boolean {
+    if (online) return false;
+    setRefused(t('service.going.offline'));
+    setSay(t('service.going.offline'));
+
+    return true;
+  }
+
+  async function pause(waiter: GoingWaiter, tray: GoingTray): Promise<void> {
+    if (refuseOffline()) return;
+    setRefused('');
+    try {
+      await api.leadPauseTray(eventId, tray.id, { plates: tray.expected }, crypto.randomUUID());
+      setSay(t('service.going.saidPaused', { name: waiter.name, table: nameOf(tray.table) }));
+    } catch (error) {
+      setRefused(givenLine(t, error) ?? t('service.going.failed'));
+    }
+    await readAgain();
+  }
+
+  return (
+    <>
+      {refused !== '' && (
+        <div className="hg-refused" role="status">
+          <Glyph name={online ? 'info' : 'wifiOff'} size={18} />
+          <span>{refused}</span>
+        </div>
+      )}
+      <div className="hg-grid">
+        <Course read={going} />
+        <section className="hg-card hg-sections" aria-labelledby="hg-sections-heading">
+          <h2 id="hg-sections-heading" className="hg-card-title">
+            {t('service.going.sections')}
+          </h2>
+          <p className="hg-meta">{t('service.going.sectionsMeta')}</p>
+          <ul className="hg-rows">
+            {going.sections.map((section) => (
+              <SectionRow
+                key={section.id}
+                section={section}
+                nameOf={nameOf}
+                onPause={(waiter, tray) => void pause(waiter, tray)}
+              />
+            ))}
+          </ul>
+        </section>
+        <Kitchen items={going.kitchen} />
+        <section className="hg-card hg-alerts" aria-labelledby="hg-alerts-heading">
+          <h2 id="hg-alerts-heading" className="hg-card-title">
+            {t('service.room.alerts.title')}
+          </h2>
+          {going.alerts.length === 0 ? (
+            <p className="hg-meta">{t('service.room.alerts.none')}</p>
+          ) : (
+            <ul className="hg-rows">
+              {going.alerts.map((alert) => (
+                <AlertRow
+                  key={alert.id}
+                  alert={alert}
+                  nameOf={nameOf}
+                  onGive={(paused) => {
+                    if (refuseOffline()) return;
+                    setRefused('');
+                    setGive(paused);
+                  }}
+                  onGo={onGoToTable}
+                />
+              ))}
+            </ul>
+          )}
+        </section>
+        <section className="hg-card hg-earlier" aria-labelledby="hg-earlier-heading">
+          <h2 id="hg-earlier-heading" className="hg-card-title">
+            {t('service.going.earlier')}
+          </h2>
+          <ul className="hg-rows">
+            {going.earlier.map((one) => (
+              <li key={one.course.id} className="hg-earlier-row">
+                {t('service.going.earlierLine', {
+                  course: one.course.name,
+                  served: one.served,
+                  due: one.due,
+                  count: one.minutes,
+                })}
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
+      {giving != null && (
+        <GiveDialog
+          eventId={eventId}
+          read={going}
+          paused={giving}
+          nameOf={nameOf}
+          online={online}
+          onClose={() => {
+            closeGive();
+            focusTo.current = `[data-give="${giving.id}"]`;
+          }}
+          onGiven={(said) => {
+            closeGive();
+            setSay(said);
+            void readAgain();
+          }}
+        />
+      )}
+      <div className="visually-hidden" aria-live="polite">
+        {say}
+      </div>
+    </>
+  );
+}
+
+function Course({ read }: { read: HowItsGoingRead }) {
+  const { t } = useTranslation();
+  const counts = read.counts;
+  if (counts == null || read.course == null) return null;
+  const parts = [
+    { key: 'tray', word: t('service.going.onTray'), n: counts.onTray },
+    { key: 'kitchen', word: t('service.going.kitchen'), n: counts.kitchen },
+    { key: 'serve', word: t('service.going.toServe'), n: counts.toServe },
+    { key: 'served', word: t('service.going.served'), n: counts.served },
+  ];
+
+  return (
+    <section className="hg-card hg-course" aria-labelledby="hg-course-line">
+      <h2 id="hg-course-line" className="hg-course-line">
+        {t('service.going.courseLine', {
+          served: counts.served,
+          count: counts.due,
+          course: read.course.name,
+        })}
+      </h2>
+      <div className="hg-bar" aria-hidden="true">
+        {[...parts]
+          .reverse()
+          .filter((part) => part.n > 0)
+          .map((part) => (
+            <span
+              key={part.key}
+              className="hg-bar-part"
+              data-kind={part.key}
+              ref={(node) => node?.style.setProperty('flex-grow', String(part.n))}
+            />
+          ))}
+      </div>
+      <div className="hg-counts">
+        <ul className="hg-count-list">
+          {parts.map((part) => (
+            <li key={part.key} className="hg-count" data-kind={part.key}>
+              <span className="hg-swatch" data-kind={part.key} aria-hidden="true" />
+              <span className="hg-count-word">{part.word}</span>
+              <span className="hg-count-n">{part.n}</span>
+            </li>
+          ))}
+        </ul>
+        <div className="hg-not-here">
+          <span className="hg-count-word">{t('service.going.notHere')}</span>
+          <span className="hg-count-n">{counts.notHere}</span>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function SectionRow({
+  section,
+  nameOf,
+  onPause,
+}: {
+  section: GoingSection;
+  nameOf: (key: string) => string;
+  onPause: (waiter: GoingWaiter, tray: GoingTray) => void;
+}) {
+  const { t } = useTranslation();
+  const nobody = section.people === 0;
+
+  return (
+    <li className="hg-section">
+      <span className="hg-tile" data-nobody={nobody || undefined} aria-hidden="true">
+        {nobody ? <Glyph name="userX" size={18} /> : section.name.slice(-1)}
+      </span>
+      <div className="hg-section-body">
+        <div className="hg-section-head">
+          <div className="hg-section-words">
+            <div className="hg-title">
+              <strong>
+                {t('service.room.sectionLine', {
+                  section: section.name,
+                  people: nobody
+                    ? t('service.going.nobodyOnIt')
+                    : t('service.going.people', { count: section.people }),
+                })}
+              </strong>
+              {section.behind && (
+                <span className="hg-chip">
+                  <Glyph name="behind" size={12} />
+                  {t('service.room.behind')}
+                </span>
+              )}
+            </div>
+            <span className="hg-meta">
+              {t('service.going.servedOf', { served: section.served, due: section.due })}
+            </span>
+          </div>
+          {section.leftEach != null && (
+            <span className="hg-left">
+              {t('service.going.leftEach', { count: section.leftEach })}
+            </span>
+          )}
+        </div>
+        {section.waiters.length > 0 && (
+          <ul className="hg-waiters">
+            {section.waiters.flatMap((waiter) =>
+              waiter.trays.length === 0 ? (
+                <li key={waiter.id} className="hg-waiter">
+                  <span className="hg-initials" aria-hidden="true">
+                    {initials(waiter.name)}
+                  </span>
+                  <span className="hg-waiter-line">
+                    {t('service.going.noTray', { name: waiter.name })}
+                  </span>
+                </li>
+              ) : (
+                waiter.trays.map((tray) => (
+                  <li key={`${waiter.id}:${tray.id}`} className="hg-waiter">
+                    <span className="hg-initials" aria-hidden="true">
+                      {initials(waiter.name)}
+                    </span>
+                    <span className="hg-waiter-line">
+                      {t('service.going.waiterTray', {
+                        name: waiter.name,
+                        table: nameOf(tray.table),
+                        plates: t('service.going.plates', { count: tray.plates }),
+                        stage: tray.stage == null ? '' : t(`service.stage.${tray.stage}`),
+                      })}
+                      {tray.paused && (
+                        <span className="hg-chip hg-paused">
+                          <Glyph name="pause" size={12} />
+                          {t('service.going.paused')}
+                        </span>
+                      )}
+                    </span>
+                    {!tray.paused && (
+                      <button
+                        className="hg-text-button"
+                        type="button"
+                        aria-label={t('service.going.pauseLabel', {
+                          name: waiter.name,
+                          table: nameOf(tray.table),
+                        })}
+                        onClick={() => onPause(waiter, tray)}
+                      >
+                        {t('service.going.pause')}
+                      </button>
+                    )}
+                  </li>
+                ))
+              ),
+            )}
+          </ul>
+        )}
+      </div>
+    </li>
+  );
+}
+
+function Kitchen({ items }: { items: readonly GoingItem[] }) {
+  const { t } = useTranslation();
+  const atStations = items.filter((item) => item.station != null);
+  const noStation = items.filter((item) => item.station == null);
+
+  return (
+    <section className="hg-card hg-kitchen" aria-labelledby="hg-kitchen-heading">
+      <h2 id="hg-kitchen-heading" className="hg-card-title">
+        {t('service.going.theKitchen')}
+      </h2>
+      <ul className="hg-rows">
+        {atStations.map((item) => (
+          <KitchenRow key={item.key} item={item} />
+        ))}
+      </ul>
+      {noStation.length > 0 && (
+        <>
+          <h3 className="hg-sub">{t('service.going.noStation')}</h3>
+          <ul className="hg-rows">
+            {noStation.map((item) => (
+              <li key={item.key} className="hg-kitchen-row">
+                <strong>{itemName(t, item.name)}</strong>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}
+
+function KitchenRow({ item }: { item: GoingItem }) {
+  const { t } = useTranslation();
+  const station = item.station?.name ?? '';
+  const nobody = item.people.length === 0;
+
+  return (
+    <li className="hg-kitchen-row">
+      <span className="hg-initials" data-nobody={nobody || undefined} aria-hidden="true">
+        {nobody ? '!' : initials(item.people[0] ?? '')}
+      </span>
+      <div className="hg-kitchen-words">
+        <div className="hg-title">
+          <strong>
+            {t('service.going.itemLine', {
+              item: itemName(t, item.name),
+              station,
+              people: nobody
+                ? t('service.going.nobodyOnStation', { station })
+                : item.people.join(', '),
+            })}
+          </strong>
+          {item.state === 'ready' ? (
+            <span className="hg-chip hg-ready">
+              <Glyph name="diamond" size={10} />
+              {t('service.going.ready')}
+            </span>
+          ) : (
+            <span className="hg-chip">
+              <Glyph name="clock" size={12} />
+              {t('service.going.preparing')}
+            </span>
+          )}
+          {item.heldUp != null && (
+            <span className="hg-chip hg-held-up">
+              <Glyph name="hourglass" size={12} />
+              {t('service.going.heldUp', { count: item.heldUp })}
+            </span>
+          )}
+        </div>
+        {item.readyIn != null && (
+          <span className="hg-meta">{t('service.going.readyIn', { count: item.readyIn })}</span>
+        )}
+        {item.waiting > 0 && (
+          <span className="hg-waiting">{t('service.going.waiting', { count: item.waiting })}</span>
+        )}
+      </div>
+    </li>
+  );
+}
+
+function AlertRow({
+  alert,
+  nameOf,
+  onGive,
+  onGo,
+}: {
+  alert: RoomAlertRead;
+  nameOf: (key: string) => string;
+  onGive: (alert: Extract<RoomAlertRead, { kind: 'paused' }>) => void;
+  onGo: (alert: RoomAlertRead & { table: string }) => void;
+}) {
+  const { t } = useTranslation();
+  const button = alertButton(alert);
+  const words = alertWords(t, alert, nameOf);
+
+  return (
+    <li className="hg-alert">
+      <span className="hg-alert-icon" data-kind={alert.kind} aria-hidden="true">
+        <Glyph name={ALERT_GLYPH[alert.kind]} size={18} />
+      </span>
+      <div className="hg-alert-words">
+        <strong>{words.title}</strong>
+        <span className="hg-meta">{words.line}</span>
+        {alert.kind === 'leftBehind' && <FlagLine guest={alert.guest} />}
+      </div>
+      {alert.kind === 'paused' ? (
+        <button
+          className="button button-primary hg-alert-button"
+          type="button"
+          data-give={alert.id}
+          onClick={() => onGive(alert)}
+        >
+          {t('service.room.alerts.giveTo')}
+        </button>
+      ) : (
+        button === 'goToTable' &&
+        'table' in alert && (
+          <button className="button hg-alert-button" type="button" onClick={() => onGo(alert)}>
+            {t('service.room.alerts.go')}
+          </button>
+        )
+      )}
+    </li>
+  );
+}
+
+function GiveDialog({
+  eventId,
+  read,
+  paused,
+  nameOf,
+  online,
+  onClose,
+  onGiven,
+}: {
+  eventId: string;
+  read: HowItsGoingRead;
+  paused: Extract<RoomAlertRead, { kind: 'paused' }>;
+  nameOf: (key: string) => string;
+  online: boolean;
+  onClose: () => void;
+  onGiven: (said: string) => void;
+}) {
+  const { t } = useTranslation();
+  const box = useRef<HTMLDivElement>(null);
+  const [refused, setRefused] = useState('');
+  const [busy, setBusy] = useState(false);
+  const section = goingSectionOf(read, paused.table);
+  const candidates = giveCandidates(read, { table: paused.table, waiter: paused.waiter.id });
+  const table = nameOf(paused.table);
+
+  useDialogKeys(box, onClose, busy);
+  useEffect(() => box.current?.focus(), []);
+
+  async function giveTo(user: string, name: string): Promise<void> {
+    if (!online) {
+      setRefused(t('service.going.offline'));
+      return;
+    }
+    setBusy(true);
+    try {
+      await api.giveServiceTray(eventId, paused.tray, user, paused.waiter.id);
+      onGiven(t('service.going.saidGiven', { table, name }));
+    } catch (error) {
+      setRefused(givenLine(t, error) ?? t('service.going.failed'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <div className="dialog-scrim" aria-hidden="true" />
+      <div
+        ref={box}
+        className="dialog hg-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="hg-give-title"
+        tabIndex={-1}
+      >
+        <h2 id="hg-give-title" className="hg-dialog-title">
+          {t('service.going.giveTitle', { table })}
+        </h2>
+        <p className="hg-meta">
+          {t('service.going.giveLine', {
+            waiter: paused.waiter.name,
+            section: section?.name ?? t('service.room.noSection'),
+            lead: paused.pausedBy.name,
+          })}
+        </p>
+        {refused !== '' && (
+          <div className="hg-refused" role="status">
+            <Glyph name={online ? 'info' : 'wifiOff'} size={18} />
+            <span>{refused}</span>
+          </div>
+        )}
+        {candidates.length === 0 ? (
+          <div className="hg-nobody-else">
+            <p>
+              {t('service.going.nobodyElse', {
+                section: section?.name ?? t('service.room.noSection'),
+              })}
+            </p>
+          </div>
+        ) : (
+          <ul className="hg-rows hg-candidates">
+            {candidates.map((one) => (
+              <li key={one.user}>
+                <button
+                  className="hg-candidate"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void giveTo(one.user, one.name)}
+                >
+                  <span className="hg-initials" aria-hidden="true">
+                    {initials(one.name)}
+                  </span>
+                  <span className="hg-candidate-words">
+                    <strong>{one.name}</strong>
+                    <span className="hg-meta">
+                      {one.inHand == null
+                        ? t('service.going.noTrayInHand')
+                        : t('service.going.inHand', { table: nameOf(one.inHand) })}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <button className="hg-text-button hg-cancel" type="button" onClick={onClose}>
+          {t('service.going.cancel')}
+        </button>
+      </div>
+    </>
+  );
+}
+
+function initials(name: string): string {
+  return name
+    .split(' ')
+    .map((part) => part[0] ?? '')
+    .join('')
+    .slice(0, 2);
+}

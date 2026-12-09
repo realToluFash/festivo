@@ -87,6 +87,7 @@ import {
   codeStep,
   databaseCommands,
   dependencySteps,
+  vendorHasLockedPackages,
   composeBatch,
   localise,
   parseBatch,
@@ -341,7 +342,33 @@ describe('the QA .env against compose.yaml', () => {
     const print = scheduler.indexOf("grep -E '^[[:space:]]*[^#[:space:]]' /app/config/crontab;");
     expect(print).toBeGreaterThan(-1);
     expect(print).toBeLessThan(scheduler.indexOf('exec supercronic'));
-    expect(scheduler).not.toContain('$');
+    expect(scheduler.replaceAll('${SCHEDULER_DELAY_SECONDS:-0}', '')).not.toContain('$');
+  });
+
+  it("starts no two stacks' jobs in the same second, and a stack with no delay reads the file itself", () => {
+    const delays = [...TESTERS, LAN].map((tester) =>
+      Number(qaConfig(tester, '192.168.1.40').overrides.SCHEDULER_DELAY_SECONDS),
+    );
+    expect(new Set(delays).size).toBe(delays.length);
+    expect(Math.min(...delays)).toBe(0);
+    expect(Math.max(...delays)).toBeLessThan(60);
+    const scheduler = /\n {2}scheduler:\n([\s\S]*?)\n\n/.exec(compose)?.[1] ?? '';
+    expect(scheduler).toContain(
+      '[ ${SCHEDULER_DELAY_SECONDS:-0} = 0 ] && exec supercronic -json /app/config/crontab;',
+    );
+    expect(scheduler).toContain(
+      "sed 's# php /app/bin/console # sleep ${SCHEDULER_DELAY_SECONDS:-0} \\&\\& php /app/bin/console #'",
+    );
+  });
+
+  it('delays every job line of the crontab', () => {
+    const crontab = readFileSync(
+      new URL('../services/api/config/crontab', import.meta.url),
+      'utf8',
+    );
+    const jobs = crontab.split('\n').filter((line) => /^\s*[^#\s]/.test(line));
+    expect(jobs.length).toBeGreaterThan(0);
+    expect(jobs.filter((line) => !line.includes(' php /app/bin/console '))).toEqual([]);
   });
 
   it('overrides every default that reaches the development stack', () => {
@@ -4732,6 +4759,29 @@ describe('the dependencies, from a checkout', () => {
       { step: 'PHP dependencies', run: null },
       'clearApiCache',
     ]);
+  });
+});
+
+describe('the vendor directory, from a checkout', () => {
+  const checkout = (installed) => {
+    const root = mkdtempSync(join(tmpdir(), 'qa-vendor-'));
+    mkdirSync(join(root, 'services/api/vendor/composer'), { recursive: true });
+    writeFileSync(join(root, 'services/api/vendor/autoload.php'), '');
+    writeFileSync(
+      join(root, 'services/api/composer.lock'),
+      JSON.stringify({ packages: [{ name: 'a/one' }, { name: 'b/two' }], 'packages-dev': [] }),
+    );
+    for (const name of installed)
+      mkdirSync(join(root, 'services/api/vendor', name), { recursive: true });
+    return root;
+  };
+
+  it('accepts a vendor holding every locked package', () => {
+    expect(vendorHasLockedPackages(checkout(['a/one', 'b/two']))).toBe(true);
+  });
+
+  it('rejects one an install left short of a package (sc-126590)', () => {
+    expect(vendorHasLockedPackages(checkout(['a/one']))).toBe(false);
   });
 });
 

@@ -30,15 +30,20 @@ import { dateLocale } from '../i18n/index.ts';
 import { DESTINATION_HREF } from '../kit/appNav.ts';
 import {
   BEST_WAY_KEYS,
+  type DeleteAsking,
   ENQUIRIES_HREF,
   REASON_KEYS,
   SOURCE_KEYS,
   dayWords,
+  deleteRefusal,
   enquiriesUnlocked,
   enquiryHref,
+  markEnquiryDeleted,
   moneyWords,
+  monthWords,
   noteWhen,
   personWords,
+  shortDay,
   whatsAppUrl,
 } from '../kit/enquiries.ts';
 import { useServerNow } from '../kit/serverNow.ts';
@@ -53,8 +58,10 @@ import {
   CancelConsultationAsk,
   ConsultationForm,
   ConsultationsPart,
+  ErasedConsultations,
   LeaderReadsNotice,
 } from './EnquiryConsultations.tsx';
+import { DeleteFoot, DeleteSheet, ErasedStatus, WarningNote, WonNote } from './EnquiryErased.tsx';
 import { Fact, PagePart, StatusLine, StatusShape } from './EnquiryParts.tsx';
 import { EnquiryFormScreen } from './EnquiryFormScreen.tsx';
 import { EventsFailed } from './Events.tsx';
@@ -195,6 +202,7 @@ export function EnquiryScreen({ id, saved }: { id: string; saved: boolean }) {
       enquiry={load.enquiry}
       onEnquiry={(enquiry) => setLoad({ kind: 'loaded', enquiry })}
       onGone={() => setLoad({ kind: 'notFound' })}
+      reload={reload}
       tell={setToast}
       toast={toastShown}
       stale={stale}
@@ -210,6 +218,7 @@ function EnquiryLoaded({
   enquiry,
   onEnquiry,
   onGone,
+  reload,
   tell,
   toast,
   stale,
@@ -221,6 +230,7 @@ function EnquiryLoaded({
   enquiry: Enquiry;
   onEnquiry: (enquiry: Enquiry) => void;
   onGone: () => void;
+  reload: () => void;
   tell: (words: string) => void;
   toast: ReactNode;
   stale: ReturnType<typeof useOffline>['stale'];
@@ -240,16 +250,73 @@ function EnquiryLoaded({
   const [editOpen, setEditOpen] = useState(false);
   const [edits, setEdits] = useState(0);
   const [notOpen, setNotOpen] = useState(false);
+  const [asking, setAsking] = useState<DeleteAsking | null>(null);
   const editOpener = useRef<ViewInstance>(null);
   const wide = layout !== 'phone';
   const docked = layout === 'tabletLandscape';
   const lost = enquiry.lost;
   const won = enquiry.status === 'won';
+  const erased = enquiry.erasedAt != null;
   const status =
-    lost == null
-      ? t(won ? 'enquiries.tabs.won' : 'enquiries.open')
-      : t('enquiries.lostWithReason', { reason: t(REASON_KEYS[lost.reason]) });
+    lost != null
+      ? t('enquiries.lostWithReason', { reason: t(REASON_KEYS[lost.reason]) })
+      : enquiry.status === 'lost'
+        ? t('enquiries.tabs.lost')
+        : t(won ? 'enquiries.tabs.won' : 'enquiries.open');
   const mayEdit = enquiry.may.edit;
+
+  const remove = () => {
+    if (asking === 'deleting') return;
+    if (stale != null) {
+      setAsking('offline');
+      return;
+    }
+    setAsking('deleting');
+    api.deleteEnquiry(organisation.id, enquiry.id).then(
+      () => {
+        markEnquiryDeleted();
+        router.dismissTo(ENQUIRIES_HREF as Href);
+      },
+      (error: unknown) => setAsking(deleteRefusal(error)),
+    );
+  };
+  const deleteSheet = asking != null && (
+    <DeleteSheet
+      asking={asking}
+      body={
+        erased
+          ? t('enquiries.delete.bodyErased')
+          : t('enquiries.delete.body', { client: enquiry.clientName ?? '' })
+      }
+      won={<WonNote />}
+      onKeep={() => setAsking(null)}
+      onDelete={remove}
+      onCloseRace={() => {
+        setAsking(null);
+        reload();
+      }}
+    />
+  );
+  const deleteFoot = enquiry.may.delete && (
+    <DeleteFoot erased={erased} onPress={() => setAsking('confirm')} />
+  );
+
+  if (erased)
+    return (
+      <ErasedEnquiry
+        enquiry={enquiry}
+        status={status}
+        wide={wide}
+        locale={locale}
+        foot={deleteFoot}
+        overlay={deleteSheet}
+        toast={toast}
+        stale={stale}
+        titleRef={titleRef}
+        back={back}
+        kind={kind}
+      />
+    );
 
   /** What the API answers to a change: the enquiry as it now is; one gone from this viewer is not here. */
   const changed = async (change: Promise<Enquiry>, said?: string): Promise<boolean> => {
@@ -362,6 +429,11 @@ function EnquiryLoaded({
         />
       )}
       {enquiry.readsAsLeader && <LeaderReadsNotice enquiry={enquiry} />}
+      {enquiry.erasesOn != null && (
+        <WarningNote
+          words={t('enquiries.erased.warning', { date: shortDay(enquiry.erasesOn, locale) })}
+        />
+      )}
       {lost != null && (
         <View style={styles.banner} testID="enquiry.lost">
           <View style={styles.bannerHead}>
@@ -515,6 +587,8 @@ function EnquiryLoaded({
           />
         </View>
       )}
+      {won && enquiry.may.assign && <WonNote />}
+      {deleteFoot}
     </>
   );
 
@@ -535,11 +609,11 @@ function EnquiryLoaded({
     <AppFrame
       current="events"
       top="scrolls"
-      title={enquiry.clientName}
+      title={enquiry.clientName ?? ''}
       titleRef={titleRef}
       offline={stale}
       back={back}
-      underTitle={<StatusLine lost={lost != null} words={status} />}
+      underTitle={<StatusLine lost={enquiry.status === 'lost'} words={status} />}
       listUnderTabs
     >
       {docked && panel !== false ? (
@@ -620,6 +694,127 @@ function EnquiryLoaded({
           }}
         />
       )}
+      {deleteSheet}
+      {toast}
+    </AppFrame>
+  );
+}
+
+/** What the clock kept, read only: no way to reach them, no notes, no Edit, no Where, no Reopen. */
+function ErasedEnquiry({
+  enquiry,
+  status,
+  wide,
+  locale,
+  foot,
+  overlay,
+  toast,
+  stale,
+  titleRef,
+  back,
+  kind,
+}: {
+  enquiry: Enquiry;
+  status: string;
+  wide: boolean;
+  locale: string;
+  foot: ReactNode;
+  overlay: ReactNode;
+  toast: ReactNode;
+  stale: ReturnType<typeof useOffline>['stale'];
+  titleRef: RefObject<TextHandle | null>;
+  back: { label: string; onPress: () => void; systemBack: boolean };
+  kind: ReturnType<typeof useListAndPageLayout>['kind'];
+}) {
+  const { t } = useTranslation();
+  const facts: [string, string | null][] = [
+    [
+      t('enquiries.form.eventType'),
+      enquiry.eventType != null && isEventType(enquiry.eventType)
+        ? t(`eventTypes.${enquiry.eventType}`)
+        : null,
+    ],
+    [t('enquiries.form.date'), enquiry.month == null ? null : monthWords(enquiry.month, locale)],
+    [
+      t('enquiries.form.guests'),
+      enquiry.guests == null ? null : enquiry.guests.toLocaleString(locale),
+    ],
+    [
+      t('enquiries.form.budget'),
+      enquiry.budget == null ? null : moneyWords(enquiry.budget, locale),
+    ],
+    [
+      t('enquiries.form.foundVia'),
+      enquiry.foundVia == null ? null : t(SOURCE_KEYS[enquiry.foundVia]),
+    ],
+  ];
+  const dates: [string, string | null][] = [
+    [t('enquiries.erased.created'), shortDay(enquiry.createdAt, locale)],
+    [
+      t('enquiries.erased.closedAsLost'),
+      enquiry.closedAt == null ? null : shortDay(enquiry.closedAt, locale),
+    ],
+  ];
+
+  const page = (
+    <>
+      <ErasedStatus date={shortDay(enquiry.erasedAt ?? '', locale)} />
+      <PagePart wide={wide} title={t('enquiries.form.aboutEvent')} testID="enquiry.about">
+        <View style={[styles.facts, wide && styles.factsWide]}>
+          {facts.map(([label, value]) => (
+            <View key={label} style={wide ? styles.factWide : undefined}>
+              <Fact
+                label={label}
+                value={value ?? t('enquiries.page.notGiven')}
+                given={value != null}
+              />
+            </View>
+          ))}
+        </View>
+      </PagePart>
+      <PagePart wide={wide} title={t('enquiries.form.assignedTo')} testID="enquiry.assignedTo">
+        <Text size={16} weight="medium">
+          {personWords(enquiry.assignedTo, t, true)}
+        </Text>
+      </PagePart>
+      <PagePart wide={wide} title={t('enquiries.erased.dates')} testID="enquiry.dates">
+        <View style={[styles.facts, wide && styles.factsWide]}>
+          {dates.map(([label, value]) =>
+            value == null ? null : (
+              <View key={label} style={wide ? styles.factWide : undefined}>
+                <Fact label={label} value={value} given />
+              </View>
+            ),
+          )}
+        </View>
+      </PagePart>
+      <ErasedConsultations wide={wide} enquiry={enquiry} />
+      {foot}
+    </>
+  );
+
+  return (
+    <AppFrame
+      current="events"
+      top="scrolls"
+      title={t('enquiries.erased.title')}
+      titleRef={titleRef}
+      offline={stale}
+      back={back}
+      underTitle={<StatusLine lost words={status} />}
+      listUnderTabs
+    >
+      <ListAndPage
+        kind={kind}
+        list={page}
+        page={null}
+        pageInFront={false}
+        pageless
+        pageKey=""
+        back={{ label: back.label, onPress: back.onPress, testID: 'enquiry.back' }}
+        spacing={SPACING}
+      />
+      {overlay}
       {toast}
     </AppFrame>
   );

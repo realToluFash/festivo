@@ -289,6 +289,16 @@ final readonly class EnquiriesController
         return new JsonResponse($this->enquirySerialiser->enquiryPage($enquiry, $viewer));
     }
 
+    /** For good, with its notes: an Owner's or an Admin's, 403 to a Member, and `enquiry_has_event` (409) once it is Won (sc-31235). */
+    #[Route('/api/orgs/{organisationId}/enquiries/{enquiryId}', name: 'orgs_enquiries_delete', requirements: ['enquiryId' => self::ID], methods: ['DELETE'])]
+    public function delete(string $organisationId, string $enquiryId): Response
+    {
+        [$organisation, $viewer] = $this->viewer($organisationId);
+        $this->enquiryEditor->delete($this->enquiryViewers->enquiry($organisation, $viewer, $enquiryId), $viewer);
+
+        return new Response(null, Response::HTTP_NO_CONTENT);
+    }
+
     /** @return array{0: Organisation, 1: EnquiryViewer} */
     private function viewer(string $organisationId): array
     {

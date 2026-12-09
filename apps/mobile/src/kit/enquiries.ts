@@ -1,5 +1,6 @@
 import {
   ApiError,
+  ApiUnreachableError,
   type Enquiry,
   type EnquiryEdit,
   type EnquiryLostReason,
@@ -70,6 +71,41 @@ export function dayWords(date: string, now: Date, locale: string): string {
     timeZone: 'UTC',
     ...(day.getUTCFullYear() === now.getUTCFullYear() ? {} : { year: 'numeric' }),
   }).format(day);
+}
+
+/** An erased enquiry's month, YYYY-MM: its day went with the client's details. */
+export function monthWords(month: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${month}-15T12:00:00Z`));
+}
+
+/** The day of a timestamp or a YYYY-MM-DD, with its year: when it was erased, created or closed. A YYYY-MM-DD is that day; a timestamp is its day where the reader is. */
+export function shortDay(at: string, locale: string): string {
+  const words = { month: 'short', day: 'numeric', year: 'numeric' } as const;
+  return at.length === 10
+    ? new Intl.DateTimeFormat(locale, { ...words, timeZone: 'UTC' }).format(
+        new Date(`${at}T12:00:00Z`),
+      )
+    : new Intl.DateTimeFormat(locale, words).format(new Date(at));
+}
+
+/** A part it never had is left out with its separator, and an erased row never says No date yet. */
+export function erasedTitle(
+  row: Pick<EnquiryRow, 'eventType' | 'month'>,
+  erased: string,
+  typeWord: (type: EventType) => string,
+  locale: string,
+): string {
+  return [
+    erased,
+    row.eventType != null && isEventType(row.eventType) ? typeWord(row.eventType) : null,
+    row.month == null ? null : monthWords(row.month, locale),
+  ]
+    .filter((part) => part != null)
+    .join(' · ');
 }
 
 export function changedWords(changedAt: string, now: Date, locale: string): string {
@@ -178,7 +214,7 @@ export function formOf(
   const phone = enquiry.phone == null ? null : phoneFields(enquiry.phone.number);
 
   return {
-    clientName: enquiry.clientName,
+    clientName: enquiry.clientName ?? '',
     country: enquiry.phone?.countryCode ?? phone?.country ?? organisation.countryCode,
     phone: phone?.number ?? enquiry.phone?.number ?? '',
     email: enquiry.email ?? '',
@@ -354,4 +390,27 @@ export function sameClientAsked(
 
 export function whatsAppUrl(e164: string): string {
   return `https://wa.me/${e164.replace(/^\+/u, '')}`;
+}
+
+export type DeleteAsking = 'confirm' | 'deleting' | 'failed' | 'offline' | 'race';
+
+/** Won since the confirm opened, offline, or anything else, which changed nothing. */
+export function deleteRefusal(error: unknown): 'race' | 'offline' | 'failed' {
+  if (error instanceof ApiError && error.is('enquiry_has_event')) return 'race';
+
+  return error instanceof ApiUnreachableError ? 'offline' : 'failed';
+}
+
+let deleted = false;
+
+/** An enquiry's page tells the Enquiries it lands on that it deleted one. */
+export function markEnquiryDeleted(): void {
+  deleted = true;
+}
+
+export function takeEnquiryDeleted(): boolean {
+  const taken = deleted;
+  deleted = false;
+
+  return taken;
 }

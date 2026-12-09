@@ -11,6 +11,7 @@ use App\Entity\Organisation;
 use App\Http\Exception\ApiException;
 use App\Repository\EnquiryRepository;
 use Psl\Str;
+use Psl\Type;
 use Symfony\Component\Uid\Uuid;
 
 /** The same client twice (sc-31226): an Open enquiry with this phone, by its E.164 form, or this email, ignoring case and the spaces around it. A warning, never a refusal. */
@@ -39,7 +40,7 @@ final readonly class SameClientFinder
             'by' => $by,
             'enquiry' => $viewer->sees($match) ? [
                 'id' => $match->getId()->toRfc4122(),
-                'clientName' => $match->getClientName(),
+                'clientName' => Type\string()->assert($match->getClientName()),
                 'assignedTo' => $match->getAssignedTo()?->getUser()->getName(),
             ] : null,
         ];

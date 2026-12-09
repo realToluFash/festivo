@@ -305,6 +305,18 @@ final readonly class ServiceController
         return $this->paused($request, $eventId, $trayId, false);
     }
 
+    /** A lead's Give to… (sc-34107): `to` is the user it goes to, `waiter` the one the lead saw on it. Never kept offline. */
+    #[Route('/api/events/{eventId}/service/trays/{trayId}/give', name: 'service_tray_give', methods: ['POST'])]
+    #[InEvent(Permission::ServiceManage)]
+    public function give(Request $request, string $eventId, string $trayId): JsonResponse
+    {
+        $tray = $this->tray($eventId, $trayId);
+        $body = Input::body($request, Type\shape(['to' => Type\string(), 'waiter' => Type\string()]));
+        $this->serviceSteps->give($tray, $body['to'], $body['waiter'], $this->grants($tray->getEvent()), $this->user());
+
+        return $this->answered($tray->getCourse());
+    }
+
     /** `waiterId` is the caller's own user id: nobody sets another waiter's number (sc-1361). */
     #[Route('/api/events/{eventId}/service/waiters/{waiterId}/plates-per-trip', name: 'service_plates_per_trip', methods: ['PUT'])]
     #[InEvent(Permission::ServiceWork)]

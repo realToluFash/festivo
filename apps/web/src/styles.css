@@ -889,7 +889,7 @@ span {
   height: 16px;
 }
 
-/* Today, Events and Calendar fill the window under the bar, their bell in their own top and no card frame (sc-57468); their parts are `components/phoneFit.css`. */
+/* Today, Events, Calendar and Enquiries (sc-42749) fill the window under the bar, their bell in their own top and no card frame (sc-57468); their parts are `components/phoneFit.css`. */
 @media (width <= 40rem) {
   .shell.fits-phone .shell-sidebar {
     grid-column: 1 / -1;

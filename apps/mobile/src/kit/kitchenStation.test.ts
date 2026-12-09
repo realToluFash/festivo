@@ -358,6 +358,34 @@ describe('stationView', () => {
     ]);
   });
 
+  it('marks a paused tray Paused under Heading here, whoever paused it, and names a given tray’s new waiter (sc-34107)', () => {
+    const p = (id: string, guest: string) =>
+      plate(id, guest, 'main', ['jollof', 'plantain'], { stage: 'dishing', trayId: 'x' });
+    const stops: Parameters<typeof tray>[2] = [
+      { id: PASS, marks: [] },
+      { id: COLD, marks: [['p1', 'plantain']] },
+      { id: GRILL, marks: [['p1', 'jollof']] },
+    ];
+    const paused = tray('paused', ['p1'], stops, {
+      paused: { at: at(2), by: { id: 'lead', name: 'Ada Lead' } },
+    });
+    const given = tray('given', ['p1'], stops, {
+      waiter: { id: 'b', name: 'Bisi Lawal' },
+      paused: null,
+    });
+    const view = (one: ReturnType<typeof tray>) =>
+      stationView(
+        GRILL,
+        [read(MAIN, [...ITEMS], [{ id: 'a', seat: '1', order: p('p1', 'a') }], [one])],
+        now,
+        say,
+        PASS,
+      ).heading.map((row) => [row.waiter, row.paused]);
+
+    expect(view(paused)).toEqual([['Chidi Okafor', true]]);
+    expect(view(given)).toEqual([['Bisi Lawal', false]]);
+  });
+
   it('has a tray here by its earlier stops, by a mark at this stop, and at the Pass as it starts', () => {
     const byEarlier = tray(
       't',
@@ -450,7 +478,7 @@ describe('stationView', () => {
       [2, '1', 'Child’s portion', true, [[null, 'jollof', 'on', true]]],
       [3, '3', null, false, [['Starter', 'puff', null, false]]],
     ]);
-    expect(JSON.stringify(here)).not.toMatch(/name":"(?!Jollof|Puff|Chidi)/);
+    expect(JSON.stringify(here)).not.toMatch(/name":"(?!Jollof|Puff|Plantain|Chidi)/);
   });
 
   it('lets a tray go once every plate is marked here, once it is taken to the table, and once its last plate needing here is taken off', () => {
@@ -1085,5 +1113,58 @@ describe('the Pass sees every tray (sc-4012)', () => {
     expect(Object.keys(faced[0]!).sort()).toEqual(
       ['flagged', 'flags', 'items', 'markThis', 'plateId', 'position', 'seat', 'variant'].sort(),
     );
+  });
+});
+
+describe('a tray’s plates on its ticket (sc-4018)', () => {
+  const MENU = [
+    { key: 'jollof', at: GRILL },
+    { key: 'plantain', at: COLD },
+    { key: 'chef', at: PASS },
+  ] as const;
+  const onTray = (id: string, guest: string, course: string, keys: string[], extra = {}) =>
+    plate(id, guest, course, keys, { stage: 'dishing', trayId: 'x', ...extra });
+
+  it('keeps the tray’s order, every item on the plate in the menu’s order, an earlier course named', () => {
+    const owed = onTray('o1', 'c', 'starter', ['soup'], { isOrder: false, owedReason: 'toFollow' });
+    const starter = read(
+      STARTER,
+      [{ key: 'soup', at: COLD }],
+      [{ id: 'b', seat: '2', order: null, owed: [owed] }],
+    );
+    starter.tables[0]!.plates.push(owed);
+    const main = read(
+      MAIN,
+      [...MENU],
+      [
+        {
+          id: 'a',
+          seat: '1',
+          order: onTray('p1', 'a', 'main', ['chef', 'plantain', 'jollof'], {
+            variant: 'Child’s portion',
+          }),
+          allergens: ['peanuts'],
+        },
+        {
+          id: 'b',
+          seat: '2',
+          order: onTray('p2', 'b', 'main', ['jollof', 'plantain'], {
+            variant: 'Jollof',
+            toFollow: ['plantain'],
+          }),
+        },
+      ],
+      [tray('x', ['o1', 'p1', 'p2'], [{ id: PASS, marks: [] }])],
+    );
+    const here = stationView(PASS, [starter, main], now, say, PASS).here[0]!;
+
+    expect(here.plates.map((one) => one.plateId)).toEqual(['o1', 'p1', 'p2']);
+    expect(here.faced.map((one) => one.plateId)).toEqual(['p2', 'p1', 'o1']);
+    expect(here.plates[0]!.items).toEqual([{ key: 'soup', name: 'Soup', course: 'Starter' }]);
+    expect(here.plates[1]!.items.map((one) => one.name)).toEqual(['Jollof', 'Plantain', null]);
+    expect(here.plates[1]!.variant).toBe('Child’s portion');
+    expect(here.plates[1]!.flags.allergens).toEqual(['peanuts']);
+    expect(here.plates[2]!.items.map((one) => one.key)).toEqual(['jollof']);
+    expect(here.plates[2]!.variant).toBeNull();
   });
 });

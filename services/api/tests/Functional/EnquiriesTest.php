@@ -99,7 +99,7 @@ final class EnquiriesTest extends ApiTestCase
         $own = $this->create(['clientName' => 'Chidi Okafor', 'email' => 'chidi@example.com', 'assignedTo' => $this->membershipOf($this->owner)->getId()->toRfc4122()]);
         $assigned = Type\shape(['name' => Type\string(), 'you' => Type\bool()], true)->coerce($own['assignedTo']);
         self::assertSame(['Kemi Bello', true], [$assigned['name'], $assigned['you']]);
-        self::assertSame(['edit' => true, 'assign' => false, 'book' => true, 'chooseLeader' => false], $own['may']);
+        self::assertSame(['edit' => true, 'assign' => false, 'delete' => false, 'book' => true, 'chooseLeader' => false], $own['may']);
 
         $list = $this->send('GET', $this->path());
         self::assertSame(['Chidi Okafor'], $this->names($list));
@@ -367,7 +367,8 @@ final class EnquiriesTest extends ApiTestCase
         $this->signIn($this->owner);
         $enquiry = $this->create(['clientName' => 'Bisi Adeyemi', 'phoneNumber' => '0803 123 4567', 'phoneCountryCode' => 'NG', 'email' => 'bisi@example.com', 'where' => 'Lekki', 'note' => 'A garden wedding.']);
         $path = $this->path() . '/' . $enquiry['id'];
-        $this->send('PATCH', $path, ['clientName' => 'Bisi A.', 'where' => 'Ikoyi', 'guests' => 90]);
+        $day = $this->day('+40 days');
+        $this->send('PATCH', $path, ['clientName' => 'Bisi A.', 'where' => 'Ikoyi', 'bestWay' => 'whatsapp', 'date' => $day, 'guests' => 90]);
         $this->send('PATCH', $path, ['assignedTo' => $this->membershipOf($member)->getId()->toRfc4122()]);
         $this->send('POST', $path . '/close', ['reason' => 'other', 'line' => 'Went with a cousin.']);
         $this->send('POST', $path . '/reopen');
@@ -384,12 +385,12 @@ final class EnquiriesTest extends ApiTestCase
             self::assertSame($this->organisation->getId()->toRfc4122(), $entry->getOrganisationId()?->toRfc4122());
             $written = Json\encode([$entry->getChanges(), $entry->getTarget()]);
 
-            foreach (['Bisi', '8031234567', 'bisi@example.com', 'Lekki', 'Ikoyi', 'garden', 'cousin'] as $erased) {
+            foreach (['Bisi', '8031234567', 'bisi@example.com', 'Lekki', 'Ikoyi', 'whatsapp', $day, 'garden', 'cousin'] as $erased) {
                 self::assertFalse(Str\contains_ci($written, $erased), $entry->getAction() . ' holds ' . $erased);
             }
         }
 
-        self::assertSame(['clientName' => [null, null], 'where' => [null, null], 'guests' => [null, 90]], $entries[1]->getChanges());
+        self::assertSame(['clientName' => [null, null], 'where' => [null, null], 'bestWay' => [null, null], 'date' => [null, Str\slice($day, 0, 7)], 'guests' => [null, 90]], $entries[1]->getChanges());
     }
 
     #[Test]

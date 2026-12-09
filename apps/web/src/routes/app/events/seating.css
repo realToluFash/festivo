@@ -2853,3 +2853,12 @@
 .st-file {
   color: inherit;
 }
+
+/* sc-139836: a chair's +n, in the third pill's place, looks like the card's +n and is no person. */
+.st-initials.is-more rect {
+  fill: var(--stSurface);
+}
+
+.st-initials.is-more text {
+  fill: var(--colorInk);
+}

@@ -196,6 +196,29 @@ final class BillingAccountMovesTest extends ApiTestCase
     }
 
     #[Test]
+    public function anOrganisationOnFreeThatLeavesTwiceInAMonthTakesItsOpenMonthBothTimes(): void
+    {
+        $ireti = $this->found('Ireti Studio', 'US', 'America/New_York');
+        $this->join($this->ire, $ireti);
+        $shared = $this->accountOf($this->ire);
+        $month = 50;
+        $this->includedMonth($shared, $ireti, $month);
+
+        $this->paySeparately($this->ire, $ireti);
+        self::assertResponseIsSuccessful();
+        self::assertSame($month, $this->credits($ireti)[0]);
+
+        $this->join($this->ire, $ireti);
+        self::assertSame($shared, $this->accountOf($ireti));
+
+        $this->paySeparately($this->ire, $ireti);
+        self::assertResponseIsSuccessful();
+        self::assertNotSame($shared, $this->accountOf($ireti));
+        self::assertSame($month, $this->credits($ireti)[0], 'the same open month moves out a second time');
+        self::assertSame([['included', $month], ['moved', -$month], ['moved', $month], ['moved', -$month]], $this->ledger($shared));
+    }
+
+    #[Test]
     public function aPaidOrganisationWithNoRenewalDateStillWaitsToLeave(): void
     {
         $this->joined();
@@ -532,6 +555,16 @@ final class BillingAccountMovesTest extends ApiTestCase
     private function grant(string $account, int $credits): void
     {
         self::service(CreditLedger::class)->write(Uuid::fromString($account), null, CreditLedgerKind::Granted, $credits, 'test/' . Uuid::v7()->toRfc4122());
+    }
+
+    private function includedMonth(string $account, Organisation $organisation, int $credits): void
+    {
+        $grant = Uuid::v7()->toRfc4122();
+        self::connection()->executeStatement(
+            "INSERT INTO included_credit_grants (id, billing_account_id, organisation_id, period_start, period_end, amount, used) VALUES (?, ?, ?, '2026-12-01 00:00:00', '2027-01-01 00:00:00', ?, 0)",
+            [$grant, $account, $organisation->getId()->toRfc4122(), $credits],
+        );
+        self::service(CreditLedger::class)->write(Uuid::fromString($account), $organisation->getId(), CreditLedgerKind::Included, $credits, 'included/' . $grant);
     }
 
     private function invoice(string $account, string $ref, ?string $plan, ?Organisation $organisation, ?int $credits = null): void

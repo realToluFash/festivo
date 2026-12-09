@@ -79,6 +79,8 @@ const BOARDS: Record<SeatingState, readonly [string, string]> = {
   presenceOne: ['one here', 'Priya Shah is on this plan'],
   presenceChose: ['a colleague’s choice', 'Priya Shah’s ring on Table 7'],
   presenceBoth: ['both chose', 'Your Tint and Priya’s ring'],
+  presenceChoseFit: ['a colleague’s choice, 52%', 'Table 7’s name below Priya’s ring'],
+  presenceBothFit: ['both chose, 52%', 'Table 2’s name on white over her ring'],
   presenceSix: ['six here', 'Four chips and +2'],
   presenceViewer: ['a viewer', 'Sade Bello can view: never outlined'],
   presenceSeatTables: ['a colleague’s seat, Tables', 'Julien Moreau on Table 9, seat 2'],
@@ -88,6 +90,10 @@ const BOARDS: Record<SeatingState, readonly [string, string]> = {
   presenceFiveTables: [
     'five on one card',
     'Four rings on Table 9 and +1 for Ngozi Eze, four on Tables 6 and 10 about it',
+  ],
+  presenceChairFive: [
+    'five on one chair',
+    'Two rings on seat 1 of Table 9 and +3, two on Table 6 above it',
   ],
   presenceBothTables: ['both chose, Tables', 'Your Tint and Priya’s ring on Table 7'],
   reconnecting: ['reconnecting', 'Can’t see who else is here'],

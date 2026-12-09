@@ -48,9 +48,12 @@ function list(over: Partial<EnquiryList> = {}): EnquiryList {
         clientName: 'Ada Okafor',
         eventType: 'wedding',
         date: null,
+        month: null,
         assignedTo: { membershipId: 'm1', name: 'Kemi Ojo', you: false },
         changedAt: '2026-11-18T08:15:00+00:00',
         nextConsultation: null,
+        erasedAt: null,
+        erasesOn: null,
       },
     ],
     may: { assign: true },
@@ -69,6 +72,7 @@ const ADA: Enquiry = {
   foundVia: 'instagram',
   lost: null,
   createdAt: '2026-11-18T08:15:00+00:00',
+  closedAt: null,
   notes: [
     {
       id: 'n1',
@@ -78,7 +82,7 @@ const ADA: Enquiry = {
       editedAt: '2026-11-18T09:00:00+00:00',
     },
   ],
-  may: { edit: true, assign: true, book: true, chooseLeader: true },
+  may: { edit: true, assign: true, delete: true, book: true, chooseLeader: true },
   consultations: [],
   readsAsLeader: false,
 };

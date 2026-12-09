@@ -126,9 +126,12 @@
     "mobile:enquiries.bestWays.whatsapp",
     "mobile:enquiries.foundVias.whatsapp",
     "mobile:enquiries.foundVias.instagram",
-    "mobile:enquiries.page.whatsapp"
+    "mobile:enquiries.page.whatsapp",
+    "mobile:station.print.roll"
   ],
   "fr": [
+    "web:enquiries.erase.dates",
+    "mobile:enquiries.erased.dates",
     "mobile:seating.summaryTables_one",
     "mobile:seating.summaryTables_other",
     "messagesCounts:invitation.email.from",
@@ -425,7 +428,9 @@
     "mobile:enquiries.form.date",
     "mobile:enquiries.page.whatsapp",
     "mobile:enquiries.page.notes",
-    "messagesCounts:audit.field.date"
+    "messagesCounts:audit.field.date",
+    "mobile:station.print.roll",
+    "mobile:station.print.jobName"
   ],
   "pt": [
     "messagesCounts:invitation.email.from",
@@ -560,6 +565,7 @@
     "mobile:enquiries.bestWays.whatsapp",
     "mobile:enquiries.foundVias.whatsapp",
     "mobile:enquiries.foundVias.instagram",
-    "mobile:enquiries.page.whatsapp"
+    "mobile:enquiries.page.whatsapp",
+    "mobile:station.print.roll"
   ]
 }

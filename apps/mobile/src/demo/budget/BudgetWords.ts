@@ -173,7 +173,6 @@ export const say = {
     `${amount} more than scheduled. The difference stays visible; nothing absorbs it.`,
   less: (amount: string) =>
     `${amount} less than scheduled. The difference stays visible; nothing absorbs it.`,
-  ownDesign: (what: string) => `${what} has its own design.`,
   paymentFor: (vendor: string, what: string, event: string) => `${vendor} · ${what} · ${event}`,
   due: (date: string) => `Due ${date}`,
   rateChanged: (who: string, cost: string, rate: string, amount: string, up: boolean) =>

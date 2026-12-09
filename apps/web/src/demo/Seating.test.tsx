@@ -1673,6 +1673,38 @@ describe('a colleague’s choice on Tables and the List (sc-60717)', () => {
     },
   );
 
+  it(
+    'rings two colleagues on a chair and counts the third to fifth as +3, naming all five',
+    SLOW,
+    async () => {
+      await seating('presenceChairFive');
+      const table = card('Table 6');
+      const art = table.closest('.st-card')!.querySelector('.st-card-art')!;
+
+      expect([...art.querySelectorAll('.st-ring')].map((ring) => ring.textContent)).toEqual([
+        'PS',
+        'AS',
+      ]);
+      expect(art.querySelector('.st-pill-more')?.textContent).toBe('+3');
+      expect(art.querySelector('.st-pill-more')?.closest('.st-ring')).toBeNull();
+      expect(ringsOn(table)).toEqual(['PS', 'AS', 'JM', 'TB+1']);
+      expect(ringsOn(card('Table 4'))).toEqual(['DR', 'BC']);
+      expect(table.getAttribute('aria-label')).toMatch(
+        /, seat 1 chosen by Priya Shah, Ana Souza, Julien Moreau, Tom Baker and Ngozi Eze$/u,
+      );
+      view('List');
+      const row = listRow(/^Table 6/u);
+
+      expect([...row.querySelectorAll('.st-who')].map((one) => one.textContent)).toEqual([
+        'PS',
+        'AS',
+        'JM',
+        'TB',
+        'NE',
+      ]);
+    },
+  );
+
   it('marks a colleague’s seat on the card and on its drawing', SLOW, async () => {
     await seating('presenceSeatTables');
     const table = card('Table 9');
@@ -2535,7 +2567,7 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
         screen.getByText('Seats proposed by Auto-seat and not yet accepted print as Empty.'),
       ).toBeDefined();
       expect(screen.getByText('Adaeze & Tunde’s wedding – Floor plan.pdf')).toBeDefined();
-      expect(screen.getByText('As of Tuesday, November 3, 16:05')).toBeDefined();
+      expect(screen.getByText('As of Tuesday 3 November, 16:05')).toBeDefined();
       expect(screen.getAllByText('Garden side')).toHaveLength(6);
     },
   );

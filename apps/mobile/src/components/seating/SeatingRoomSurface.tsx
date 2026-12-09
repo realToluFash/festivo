@@ -565,7 +565,10 @@ export function SeatingRoomSurface({
               allowFontScaling={false}
               numberOfLines={1}
               accessible={false}
-              style={one.secondary === true ? styles.chairWords : styles.name}
+              style={[
+                one.secondary === true ? styles.chairWords : styles.name,
+                one.plate === true && styles.plate,
+              ]}
             >
               {one.words}
             </Text>
@@ -653,6 +656,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   name: { color: tokens.colorInk, fontVariant: ['tabular-nums'] },
+  plate: { backgroundColor: tokens.colorCard, paddingHorizontal: 3, borderRadius: 2 },
   chairWords: { color: tokens.colorInkSecondary, fontVariant: ['tabular-nums'] },
   chairOnDark: { color: tokens.colorInkOnDark, fontVariant: ['tabular-nums'] },
   caption: { position: 'absolute', color: tokens.colorInkSecondary },

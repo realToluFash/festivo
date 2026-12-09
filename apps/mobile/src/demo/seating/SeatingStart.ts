@@ -515,6 +515,14 @@ function tablet(state: SeatingState, b: Seating): Seating {
       return { ...b, rings: { t7: [{ who: PRIYA }] } };
     case 'presenceBoth':
       return chosen(b, 't7', { rings: { t7: [{ who: PRIYA }] }, people: BOTH });
+    case 'presenceChoseFit':
+      return { ...b, rings: { t7: [{ who: PRIYA }] }, zoom: at(0.26, 810, 900) };
+    case 'presenceBothFit':
+      return chosen(b, 't7', {
+        rings: { t7: [{ who: PRIYA }] },
+        people: BOTH,
+        zoom: at(0.26, 810, 900),
+      });
     case 'presenceSix':
       return {
         ...b,
@@ -548,6 +556,16 @@ function tablet(state: SeatingState, b: Seating): Seating {
           t9: FIVE.map((who) => ({ who })),
           t10: NEXT_FOUR.map((who) => ({ who })),
           t6: ABOVE_FOUR.map((who) => ({ who })),
+        },
+      };
+    case 'presenceChairFive':
+      return {
+        ...b,
+        view: 'Tables',
+        people: [...FIVE, ...ABOVE_FOUR.slice(0, 2)],
+        rings: {
+          t9: FIVE.map((who) => ({ who, seat: 0 })),
+          t6: ABOVE_FOUR.slice(0, 2).map((who) => ({ who })),
         },
       };
     case 'presenceBothTables':

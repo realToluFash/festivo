@@ -38,6 +38,7 @@ import {
   LeaderReadsNotice,
 } from './Consultations.tsx';
 import { cancelledByLost } from './consultationWords.ts';
+import { DeleteFoot, ErasedChip, WarningNote, useDelete } from './EnquiryErase.tsx';
 import { AssignedSelect, EnquiryForm, NoteCounter } from './EnquiryForm.tsx';
 import { type FormTyped, blankTyped, counts, fieldsOf, typedOf } from './enquiryForm.ts';
 import {
@@ -47,6 +48,8 @@ import {
   enquiryPath,
   hasEnquiries,
   moneyWords,
+  monthWords,
+  shortDay,
   shownPhone,
   whatsAppLink,
 } from './enquiryWords.ts';
@@ -308,7 +311,12 @@ function PageOf({ organisation }: { organisation: Membership }) {
     void navigate({ pathname: location.pathname }, { replace: true, state: null });
   }, [location, navigate]);
 
-  const name = load.kind === 'loaded' ? load.enquiry.clientName : null;
+  const name =
+    load.kind !== 'loaded'
+      ? null
+      : load.enquiry.erasedAt == null
+        ? load.enquiry.clientName
+        : t('enquiries.erase.erasedEnquiry');
 
   return (
     <EnquiryShell back={LIST} name={name}>
@@ -324,6 +332,7 @@ function PageOf({ organisation }: { organisation: Membership }) {
             put(enquiry);
             if (now != null) setSaid(now);
           }}
+          onReload={retry}
         />
       ) : null}
       {said != null && (
@@ -391,13 +400,50 @@ function Loaded({
   organisationId,
   enquiry,
   onChanged,
+  onReload,
 }: {
   organisationId: string;
   enquiry: Enquiry;
   onChanged: (enquiry: Enquiry, said: Said | null) => void;
+  onReload: () => void;
+}) {
+  const narrow = useNarrow();
+  const manages = managesIn(useSession());
+  const deleting = useDelete({ organisationId, enquiry, stacks: narrow, onWon: onReload });
+
+  return enquiry.erasedAt == null ? (
+    <LiveLoaded
+      organisationId={organisationId}
+      enquiry={enquiry}
+      narrow={narrow}
+      manages={manages}
+      deleting={deleting}
+      onChanged={onChanged}
+    />
+  ) : (
+    <ErasedLoaded enquiry={enquiry} manages={manages} deleting={deleting} />
+  );
+}
+
+type Deleting = ReturnType<typeof useDelete>;
+
+function LiveLoaded({
+  organisationId,
+  enquiry,
+  narrow,
+  manages,
+  deleting,
+  onChanged,
+}: {
+  organisationId: string;
+  enquiry: Enquiry;
+  narrow: boolean;
+  manages: boolean;
+  deleting: Deleting;
+  onChanged: (enquiry: Enquiry, said: Said | null) => void;
 }) {
   const { t } = useTranslation();
-  const narrow = useNarrow();
+  const locale = dateLocale();
   const [closing, setClosing] = useState(false);
   const [panel, setPanel] = useState<ConsultationPanel | null>(null);
   const [failed, setFailed] = useState(false);
@@ -467,6 +513,11 @@ function Loaded({
         )}
       </header>
       {notOpen && <Broken>{t('enquiries.consultations.notOpen')}</Broken>}
+      {enquiry.erasesOn != null && (
+        <WarningNote>
+          {t('enquiries.erase.warning', { date: shortDay(enquiry.erasesOn, locale) })}
+        </WarningNote>
+      )}
       {failed && <Broken>{t('enquiries.page.changeFailed')}</Broken>}
       {lost != null && (
         <div className="enq-banner" role="note">
@@ -525,6 +576,7 @@ function Loaded({
               </button>
             </div>
           )}
+          <DeleteFoot enquiry={enquiry} manages={manages} onOpen={deleting.open} />
         </div>
         {closing && (
           <CloseAsLost
@@ -567,6 +619,131 @@ function Loaded({
           }}
         />
       )}
+      {deleting.dialog}
+    </>
+  );
+}
+
+/** Read only, and only what the counts kept: no Reach them, no Notes, no Edit, the date a month (sc-31235). */
+function ErasedLoaded({
+  enquiry,
+  manages,
+  deleting,
+}: {
+  enquiry: Enquiry;
+  manages: boolean;
+  deleting: Deleting;
+}) {
+  const { t } = useTranslation();
+  const locale = dateLocale();
+  const title = useRef<HTMLHeadingElement>(null);
+  const reason = enquiry.lost?.reason ?? null;
+  const status =
+    reason == null
+      ? t('enquiries.page.lost')
+      : t('enquiries.page.lostBecause', { reason: t(`enquiries.lostReasons.${reason}`) });
+  const facts: [string, string, string | null, boolean][] = [
+    [
+      'type',
+      t('enquiries.form.type'),
+      enquiry.eventType == null ? null : t(`eventTypes.${enquiry.eventType}`),
+      false,
+    ],
+    [
+      'date',
+      t('enquiries.form.date'),
+      enquiry.month == null ? null : monthWords(enquiry.month, locale),
+      false,
+    ],
+    [
+      'guests',
+      t('enquiries.form.guests'),
+      enquiry.guests == null ? null : enquiry.guests.toLocaleString(locale),
+      false,
+    ],
+    [
+      'budget',
+      t('enquiries.form.budget'),
+      enquiry.budget == null ? null : moneyWords(enquiry.budget, locale),
+      true,
+    ],
+    [
+      'foundVia',
+      t('enquiries.form.foundVia'),
+      enquiry.foundVia == null ? null : t(`enquiries.sources.${enquiry.foundVia}`),
+      false,
+    ],
+  ];
+  const dates: [string, string | null][] = [
+    [t('enquiries.erase.created'), enquiry.createdAt],
+    [t('enquiries.erase.closedAsLost'), enquiry.closedAt],
+  ];
+
+  useEffect(() => title.current?.focus(), []);
+
+  return (
+    <>
+      <header className="enq-head">
+        <h1 ref={title} className="desk-title" tabIndex={-1}>
+          {t('enquiries.erase.erasedEnquiry')}
+        </h1>
+        <p className="enq-page-status is-lost">
+          <StatusMark lost />
+          {status}
+        </p>
+      </header>
+      <div className="enq-banner enq-erased-banner" role="note">
+        <div className="enq-banner-words">
+          <p className="enq-banner-title">
+            <ErasedChip />
+          </p>
+          <p className="desk-line">
+            {t('enquiries.erase.erasedLine', {
+              date: shortDay(enquiry.erasedAt ?? enquiry.changedAt, locale),
+            })}
+          </p>
+        </div>
+      </div>
+      <div className="enq-split">
+        <div className="enq-sections">
+          <Card title={t('enquiries.page.about')}>
+            <dl className="enq-facts">
+              {facts.map(([key, label, value, money]) => (
+                <div key={key} className="enq-fact">
+                  <dt>{label}</dt>
+                  <dd className={value == null ? 'is-quiet' : money ? 'is-money' : undefined}>
+                    {value ?? t('enquiries.form.notGiven')}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </Card>
+          <Card title={t('enquiries.form.assignedTo')}>
+            <p className="desk-line enq-erased-who">
+              {enquiry.assignedTo?.you === true
+                ? t('enquiries.page.assignedYou')
+                : (enquiry.assignedTo?.name ?? t('enquiries.notAssigned'))}
+            </p>
+          </Card>
+          <Card title={t('enquiries.erase.dates')}>
+            <dl className="enq-facts">
+              {dates.map(([label, at]) =>
+                at == null ? null : (
+                  <div key={label} className="enq-fact">
+                    <dt>{label}</dt>
+                    <dd>{shortDay(at, locale)}</dd>
+                  </div>
+                ),
+              )}
+            </dl>
+          </Card>
+          {enquiry.consultations.length > 0 && (
+            <ConsultationsCard enquiry={enquiry} onOpen={() => undefined} />
+          )}
+          <DeleteFoot enquiry={enquiry} manages={manages} onOpen={deleting.open} />
+        </div>
+      </div>
+      {deleting.dialog}
     </>
   );
 }

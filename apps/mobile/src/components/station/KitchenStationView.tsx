@@ -38,6 +38,7 @@ import { api } from '../../api.ts';
 import { followTopic } from '../../followTopic.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import { flagWords } from '../../kit/flagWords.ts';
+import { type PrintRecord, printsHere } from '../../kit/passPrinting.ts';
 import {
   type FacedPlate,
   type StationItemLine,
@@ -69,8 +70,10 @@ import { tokens } from '../../theme/tokens.ts';
 import { Glyph } from '../NightCards.tsx';
 import { readOut } from '../ReadOut.tsx';
 import { Sheet } from '../Sheet.tsx';
+import { StatusChip } from '../StatusChip.tsx';
 import { Text } from '../Text.tsx';
 import { useShownTitle } from '../useShownTitle.ts';
+import { PrintControls, PrintFoot, PrintingPanel, TicketsPanel, printNote } from './PrintParts.tsx';
 import {
   Chip,
   type Eta,
@@ -83,6 +86,7 @@ import {
   StationList,
   Times,
 } from './StationParts.tsx';
+import { usePassPrinting } from './usePassPrinting.ts';
 
 const REFETCH_AFTER_MS = 150;
 
@@ -353,7 +357,18 @@ export function KitchenStationView({
 
   useEffect(() => (moved === '' ? undefined : readOut(moved)), [moved]);
 
-  const time = (at: Date | number | string) => stationTime(at, dateLocale());
+  const locale = dateLocale();
+  const time = useCallback((at: Date | number | string) => stationTime(at, locale), [locale]);
+  const printing = usePassPrinting({
+    eventId,
+    event: loaded.state === 'ok' ? loaded.list.event : '',
+    view,
+    freshness,
+    t,
+    time,
+  });
+  const ticketsOpener = useRef<ViewInstance | null>(null);
+  const printingOpener = useRef<ViewInstance | null>(null);
 
   const pick = (id: string) => {
     setStation(id);
@@ -554,7 +569,18 @@ export function KitchenStationView({
     );
   }
 
-  const facing = <Facing view={view} z={z} time={time} />;
+  const facing = (
+    <Facing
+      view={view}
+      z={z}
+      time={time}
+      print={
+        printsHere(view)
+          ? { record: printing.record, onPrint: (trayId) => printing.printTray(trayId) }
+          : null
+      }
+    />
+  );
   const left = (
     <Left
       view={view}
@@ -606,6 +632,17 @@ export function KitchenStationView({
               })}
             </Text>
             {strip}
+            {printsHere(view) && (
+              <PrintControls
+                side={z.side}
+                off={printing.off}
+                autoOn={printing.ios && printing.settings.auto}
+                ticketsRef={ticketsOpener}
+                printingRef={printingOpener}
+                onTickets={printing.openTickets}
+                onPrinting={printing.openPrinting}
+              />
+            )}
           </View>
           {moved !== '' && (
             <View style={styles.moved} testID="station.moved">
@@ -679,6 +716,45 @@ export function KitchenStationView({
             testID="station.sheet.close"
           />
         </View>
+      </Sheet>
+      <Sheet
+        open={printsHere(view) && printing.panel === 'tickets'}
+        onClose={printing.close}
+        scrimLabel={t('station.print.closeTickets')}
+        opener={ticketsOpener}
+        docked
+        testID="station.tickets"
+      >
+        <TicketsPanel
+          c={printing.choices}
+          here={printing.here}
+          roll={printing.settings.roll}
+          staleAt={printing.asOf}
+          phone={phone}
+          onWhich={printing.pickWhich}
+          onPrint={printing.printChosen}
+          onCancel={printing.close}
+        />
+      </Sheet>
+      <Sheet
+        open={printsHere(view) && printing.panel === 'printing'}
+        onClose={printing.close}
+        scrimLabel={t('station.print.closePrinting')}
+        opener={printingOpener}
+        docked
+        testID="station.printing"
+      >
+        <PrintingPanel
+          settings={printing.settings}
+          ios={printing.ios}
+          pickerClosed={printing.pickerClosed}
+          phone={phone}
+          side={z.side}
+          onRoll={printing.setRoll}
+          onSwitch={printing.pressSwitch}
+          onChange={printing.changePrinter}
+          onClose={printing.close}
+        />
       </Sheet>
     </>
   );
@@ -797,7 +873,17 @@ function trayReading(
     .join('. ');
 }
 
-function Facing({ view, z, time }: { view: StationView; z: Sizes; time: (at: string) => string }) {
+function Facing({
+  view,
+  z,
+  time,
+  print,
+}: {
+  view: StationView;
+  z: Sizes;
+  time: (at: string) => string;
+  print: { record: PrintRecord; onPrint: (trayId: string) => void } | null;
+}) {
   const { t } = useTranslation();
   const trays = view.here;
   return (
@@ -812,69 +898,81 @@ function Facing({ view, z, time }: { view: StationView; z: Sizes; time: (at: str
       ) : (
         trays.map((one, index) => {
           const first = index === 0 && trays.length > 1;
+          const note = print == null ? '' : printNote(t, print.record, one.tray.id, time);
           return (
-            <View
-              key={one.tray.id}
-              style={[styles.tray, first && styles.trayFirst]}
-              accessible
-              accessibilityLabel={`${first ? `${t('station.arrivedFirst')} ` : ''}${trayReading(t, one.tray, one.faced, time)}`}
-              testID={`station.here.${one.tray.id}`}
-            >
-              <View style={styles.trayHead}>
-                <View style={styles.grow}>
-                  <Text size={z.table} weight="bold">
-                    {one.tray.table}
-                  </Text>
-                  <Text size={z.line} weight="medium" style={styles.secondary}>
-                    {hereLine(t, one.tray, time)}
-                  </Text>
-                </View>
-                {one.tray.flagged > 0 && <FlaggedCount n={one.tray.flagged} />}
-              </View>
-              {one.faced.map((plate, at) => (
-                <View key={plate.plateId} style={[styles.plate, at > 0 && styles.sep]}>
-                  <View style={styles.pos}>
-                    <Text size={15} weight="bold">
-                      {String(plate.position)}
-                    </Text>
-                  </View>
+            <View key={one.tray.id} style={[styles.tray, first && styles.trayFirst]}>
+              <View
+                accessible
+                accessibilityLabel={`${first ? `${t('station.arrivedFirst')} ` : ''}${trayReading(t, one.tray, one.faced, time)}${note === '' ? '' : `. ${note}`}`}
+                testID={`station.here.${one.tray.id}`}
+              >
+                <View style={styles.trayHead}>
                   <View style={styles.grow}>
-                    <Text size={z.line} weight="semibold">
-                      {[t('station.seat', { seat: plate.seat }), plate.variant ?? '']
-                        .filter((words) => words !== '')
-                        .join(' · ')}
+                    <Text size={z.table} weight="bold">
+                      {one.tray.table}
                     </Text>
-                    {plate.items.length === 0 ? (
-                      <Text size={z.line} style={styles.secondary}>
-                        {t('station.nothingFromHere')}
-                      </Text>
-                    ) : (
-                      plate.items.map((item) => (
-                        <View key={`${item.course ?? ''}|${item.key}`} style={styles.itemLine}>
-                          <Text size={z.item} weight="bold" style={styles.grow}>
-                            {itemName(t, item.name, item.course)}
-                          </Text>
-                          {item.mark === 'on' && <Chip status="on" big={!z.phone} />}
-                          {item.mark === 'notOn' && <Chip status="off" big={!z.phone} />}
-                          {item.preparing && item.mark == null && (
-                            <Chip status="preparing" big={!z.phone} />
-                          )}
-                        </View>
-                      ))
-                    )}
-                    {plate.flagged && (
-                      <FlagLine flags={flagWords(t, plate.flags, 'name')} size={z.line} />
-                    )}
-                    {plate.markThis && (
-                      <View style={styles.markLine} testID={`station.markThis.${plate.plateId}`}>
-                        <Text size={z.line} weight="bold" style={styles.grow}>
-                          {t('station.markThisPlate')}
-                        </Text>
-                      </View>
-                    )}
+                    <Text size={z.line} weight="medium" style={styles.secondary}>
+                      {hereLine(t, one.tray, time)}
+                    </Text>
                   </View>
+                  {one.tray.flagged > 0 && <FlaggedCount n={one.tray.flagged} />}
                 </View>
-              ))}
+                {one.faced.map((plate, at) => (
+                  <View key={plate.plateId} style={[styles.plate, at > 0 && styles.sep]}>
+                    <View style={styles.pos}>
+                      <Text size={15} weight="bold">
+                        {String(plate.position)}
+                      </Text>
+                    </View>
+                    <View style={styles.grow}>
+                      <Text size={z.line} weight="semibold">
+                        {[t('station.seat', { seat: plate.seat }), plate.variant ?? '']
+                          .filter((words) => words !== '')
+                          .join(' · ')}
+                      </Text>
+                      {plate.items.length === 0 ? (
+                        <Text size={z.line} style={styles.secondary}>
+                          {t('station.nothingFromHere')}
+                        </Text>
+                      ) : (
+                        plate.items.map((item) => (
+                          <View key={`${item.course ?? ''}|${item.key}`} style={styles.itemLine}>
+                            <Text size={z.item} weight="bold" style={styles.grow}>
+                              {itemName(t, item.name, item.course)}
+                            </Text>
+                            {item.mark === 'on' && <Chip status="on" big={!z.phone} />}
+                            {item.mark === 'notOn' && <Chip status="off" big={!z.phone} />}
+                            {item.preparing && item.mark == null && (
+                              <Chip status="preparing" big={!z.phone} />
+                            )}
+                          </View>
+                        ))
+                      )}
+                      {plate.flagged && (
+                        <FlagLine flags={flagWords(t, plate.flags, 'name')} size={z.line} />
+                      )}
+                      {plate.markThis && (
+                        <View style={styles.markLine} testID={`station.markThis.${plate.plateId}`}>
+                          <Text size={z.line} weight="bold" style={styles.grow}>
+                            {t('station.markThisPlate')}
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+                  </View>
+                ))}
+              </View>
+              {print != null && (
+                <PrintFoot
+                  record={print.record}
+                  trayId={one.tray.id}
+                  table={one.tray.table}
+                  side={z.side}
+                  line={z.phone ? 15 : 16}
+                  time={time}
+                  onPrint={() => print.onPrint(one.tray.id)}
+                />
+              )}
             </View>
           );
         })
@@ -1053,6 +1151,7 @@ function Heading({ view, z }: { view: StationView; z: Sizes }) {
                 accessibilityLabel={[
                   tray.table,
                   tray.waiter,
+                  tray.paused ? t('station.paused') : '',
                   ...counts,
                   tray.flagged > 0 ? t('station.flagged', { count: tray.flagged }) : '',
                 ]
@@ -1064,6 +1163,13 @@ function Heading({ view, z }: { view: StationView; z: Sizes }) {
                   <Text size={z.line + 3} weight="bold" style={styles.grow}>
                     {t('station.headingRow', { table: tray.table, waiter: tray.waiter })}
                   </Text>
+                  {tray.paused && (
+                    <StatusChip
+                      look={{ tone: 'paused', shape: 'bars' }}
+                      word={t('station.paused')}
+                      testID={`station.paused.${tray.id}`}
+                    />
+                  )}
                 </View>
                 <View style={styles.counts}>
                   {counts.map((words) => (
