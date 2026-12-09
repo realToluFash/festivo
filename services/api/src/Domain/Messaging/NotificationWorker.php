@@ -49,6 +49,7 @@ use Doctrine\DBAL\Types\Types;
 use LogicException;
 use Psl\Iter;
 use Psl\Json;
+use Psl\Math;
 use Psl\PseudoRandom;
 use Psl\Str;
 use Psl\Type;
@@ -477,7 +478,7 @@ final class NotificationWorker implements StopsReleasedInterface
                       AND next_attempt_at <= :now
                       AND priority <= :priority
                       AND (claimed_until IS NULL OR claimed_until < :now)
-                    ORDER BY next_attempt_at, id
+                    ORDER BY next_attempt_at, created_at, id
                     LIMIT 1
                     FOR UPDATE SKIP LOCKED
                 )
@@ -705,7 +706,7 @@ final class NotificationWorker implements StopsReleasedInterface
     }
 
     /**
-     * The credits do not cover it now: it waits and is tried again in a minute, in the order it was added, until 48 hours after it was added or, if it was added before its event, until that event starts, when it is recorded Not sent: too late (sc-3946).
+     * The credits do not cover it now: it waits and is tried again at the next whole minute, with everything else waiting for credits, in the order it was added, until 48 hours after it was added or, if it was added before its event, until that event starts, when it is recorded Not sent: too late (sc-3946).
      *
      * @param array<string, mixed> $row
      */
@@ -723,9 +724,15 @@ final class NotificationWorker implements StopsReleasedInterface
 
         $this->connection->executeStatement(
             'UPDATE notification_deliveries SET held = :held, next_attempt_at = :recheck, claimed_until = NULL WHERE id = :id',
-            ['held' => NotificationHold::Credits->value, 'recheck' => $now->add(new DateInterval(self::HOLD_RECHECK)), 'id' => $id],
+            ['held' => NotificationHold::Credits->value, 'recheck' => self::nextWholeMinute($now), 'id' => $id],
             ['recheck' => Types::DATETIME_IMMUTABLE],
         );
+    }
+
+    /** One tick for every wait for credits, so however the credits arrive, the order by due time is the order held. */
+    private static function nextWholeMinute(DateTimeImmutable $now): DateTimeImmutable
+    {
+        return $now->setTimestamp((Math\div($now->getTimestamp(), 60) + 1) * 60);
     }
 
     /** The credits cover it, so it no longer reads Held: only the night is left to wait out. */
