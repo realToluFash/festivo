@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Service;
 
+use App\Domain\Guest\GuestNeedsRecord;
+use App\Domain\Guest\Model\GuestNeeds;
 use App\Domain\Service\HowItsGoing;
 use App\Domain\Staff\Model\StaffDetails;
 use App\Domain\Staff\StaffRoster;
 use App\Entity\Event;
 use App\Entity\SeatingSection;
+use App\Entity\StaffItemStation;
 use App\Entity\StaffStation;
 use App\Entity\User;
+use App\Enum\NeedKind;
 use App\Enum\StationKind;
 use App\Locale\NameNormaliser;
 use App\Repository\EmailAddressRepository;
@@ -198,6 +202,142 @@ final class HowItsGoingTest extends ServiceTestCase
     }
 
     #[Test]
+    public function leftEachLeavesOutGuestsWaitingOnTheKitchen(): void
+    {
+        $this->waiter('bisi@ire.events', 'Bisi Waiter');
+        $this->arrive('Adaeze Obi', 'Bola Ade');
+        $this->fire();
+        $this->itemState('plantain', 'preparing');
+
+        self::assertSame(0, $this->sectionA()['leftEach'], 'both are held');
+
+        $order = Type\string()->coerce($this->orderOf('Adaeze Obi')['id']);
+        $this->put('/plates/' . $order . '/choice', ['choice' => 'whatsReadyNow']);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame(1, $this->sectionA()['leftEach']);
+    }
+
+    #[Test]
+    public function aFlaggedGuestLeftBehindIsAlertedButNotWhileHeldAndLeavesOnceServed(): void
+    {
+        $this->flag('Bola Ade');
+        $this->arrive('Adaeze Obi', 'Bola Ade');
+        $this->fire();
+        self::assertSame([], $this->alertsOf('leftBehind'), 'nobody at the table is served yet');
+
+        $tray = $this->startTray();
+        $id = Type\string()->coerce($tray['id']);
+        [, $bola] = Type\vec(Type\string())->coerce($tray['plates']);
+        $this->markAll($tray, 'on');
+        $this->takeOff($id, $bola);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+
+        foreach (['/check', '/take-to-table', '/all-served'] as $step) {
+            $this->post('/trays/' . $id . $step);
+            self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        }
+
+        $left = $this->alertsOf('leftBehind');
+        self::assertCount(1, $left);
+        self::assertSame(['Bola Ade', ['peanuts']], [Type\mixed_dict()->coerce($left[0]['guest'])['name'], Type\mixed_dict()->coerce(Type\mixed_dict()->coerce($left[0]['guest'])['flags'])['allergens']]);
+
+        $this->itemState('plantain', 'preparing');
+        self::assertSame([], $this->alertsOf('leftBehind'), 'not while the kitchen holds her');
+
+        $this->itemState('plantain', 'ready');
+        self::assertCount(1, $this->alertsOf('leftBehind'));
+
+        $again = $this->startTray();
+        self::assertSame([$bola], $again['plates']);
+        $this->toTheTable($again);
+        $this->post('/trays/' . Type\string()->coerce($again['id']) . '/plates/' . $bola . '/served');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame([], $this->alertsOf('leftBehind'), 'it leaves once she is served');
+    }
+
+    #[Test]
+    public function aFlaggedGuestAloneAtATableIsNotLeftBehind(): void
+    {
+        $this->flag('Bola Ade');
+        $this->arrive('Bola Ade');
+        $this->fire();
+
+        self::assertSame(1, $this->counts()['toServe']);
+        self::assertSame([], $this->alertsOf('leftBehind'));
+    }
+
+    #[Test]
+    public function aStationWithNobodyOnItIsAlertedWhileItsItemIsToServeAndLeavesOnceSomebodyIsOnIt(): void
+    {
+        $grill = new StaffStation($this->event, StationKind::Place, 'Grill', NameNormaliser::key('Grill'), null, 0);
+        self::em()->persist($grill);
+        self::em()->persist(new StaffItemStation($this->course, 'jollof rice', $grill));
+        self::em()->flush();
+        $this->arrive('Adaeze Obi');
+        $this->fire();
+
+        $alerts = $this->alertsOf('stationNobody');
+        self::assertCount(1, $alerts);
+        self::assertSame(['Grill', 'station:' . $grill->getId()->toRfc4122()], [Type\mixed_dict()->coerce($alerts[0]['station'])['name'], $alerts[0]['id']]);
+
+        $event = self::em()->find(Event::class, $this->event->getId()) ?? self::fail('no event');
+        $owner = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner');
+        $station = self::em()->find(StaffStation::class, $grill->getId()) ?? self::fail('no grill');
+        self::service(StaffRoster::class)->add($event, new StaffDetails('Tayo Cook', null, 'tayo@ire.events'), null, null, $owner, allowShared: true)->setStation($station);
+        self::em()->flush();
+
+        self::assertSame([], $this->alertsOf('stationNobody'));
+    }
+
+    #[Test]
+    public function anAllergyConcernIsAlertedUntilItsOwedPlateIsServed(): void
+    {
+        $this->arrive('Adaeze Obi');
+        $this->fire();
+        $tray = $this->startTray();
+        $this->toTheTable($tray);
+        $plate = Type\string()->coerce(Type\vec(Type\mixed())->coerce($tray['plates'])[0]);
+        $this->post('/trays/' . Type\string()->coerce($tray['id']) . '/plates/' . $plate . '/served');
+        $this->post('/plates/' . $plate . '/sent-back', ['reason' => 'allergyConcern']);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+
+        self::assertSame([$plate], Vec\map($this->alertsOf('allergy'), static fn (array $one): mixed => $one['plate']));
+
+        $again = $this->startTray();
+        $this->toTheTable($again);
+        $this->post('/trays/' . Type\string()->coerce($again['id']) . '/all-served');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame([], $this->alertsOf('allergy'));
+    }
+
+    #[Test]
+    public function theLeadPausesAWaitersTrayAndOnlyTheLeadMay(): void
+    {
+        $bisi = $this->waiter('bisi@ire.events', 'Bisi Waiter');
+        $kemi = $this->waiter('kemi@ire.events', 'Kemi Waiter');
+        $this->arrive('Adaeze Obi');
+        $this->fire();
+        $this->caller = $bisi;
+        $id = Type\string()->coerce($this->startTray()['id']);
+
+        $this->caller = $kemi;
+        $this->post('/trays/' . $id . '/pause');
+        $this->assertRefused(403, 'https://soirely.com/errors/tray_not_yours');
+        self::assertSame('Bisi Waiter', Type\mixed_dict()->coerce($this->last()['waiter'])['name']);
+
+        $this->caller = $this->owner;
+        $this->post('/trays/' . $id . '/pause');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $paused = $this->alertsOf('paused');
+        self::assertCount(1, $paused);
+        self::assertSame(['Bisi Waiter', 'Ifeoma Nduka'], [Type\mixed_dict()->coerce($paused[0]['waiter'])['name'], Type\mixed_dict()->coerce($paused[0]['pausedBy'])['name']]);
+
+        $this->caller = $bisi;
+        $onNext = self::trayOf($this->read(), $id);
+        self::assertSame(['Bisi Waiter', 'Ifeoma Nduka'], [Type\mixed_dict()->coerce($onNext['waiter'])['name'], Type\mixed_dict()->coerce(Type\mixed_dict()->coerce($onNext['paused'])['by'])['name']], 'Next names the lead who paused it');
+    }
+
+    #[Test]
     public function withoutServiceManageTheSummaryAndGiveToAreRefused(): void
     {
         $bisi = $this->waiter('bisi@ire.events', 'Bisi Waiter');
@@ -298,6 +438,19 @@ final class HowItsGoingTest extends ServiceTestCase
         $this->caller = $caller;
 
         return self::em()->find(User::class, $user->getId()) ?? self::fail('no waiter');
+    }
+
+    /** @return array<array-key, mixed> */
+    private function sectionA(): array
+    {
+        return Type\vec(Type\mixed_dict())->coerce($this->summary()['sections'])[0];
+    }
+
+    private function flag(string $name): void
+    {
+        $by = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner');
+        self::service(GuestNeedsRecord::class)->write($this->guests[$name], new GuestNeeds([NeedKind::Allergen->value => ['peanuts']], [], null), $by);
+        self::em()->flush();
     }
 
     private function at(string $time): void
