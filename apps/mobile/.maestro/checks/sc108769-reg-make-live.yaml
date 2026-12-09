@@ -1,0 +1,13 @@
+# sc-108769 regression: Make live's own-sheet refusal past the plan's live events, its last button above the navigation bar. Needs ${METRO_URL}, ${DRAFT} a hosted draft with the plan's live events in use.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${DRAFT}
+- extendedWaitUntil: { visible: { id: 'events.card' }, timeout: 30000 }
+- tapOn: { id: 'events.card.step' }
+- extendedWaitUntil: { visible: { id: 'events.makeLive.confirm' }, timeout: 10000 }
+- tapOn: { id: 'events.makeLive.confirm' }
+- extendedWaitUntil: { visible: { id: 'events.makeLive.limit.back' }, timeout: 15000 }
+- scrollUntilVisible:
+    { element: { id: 'events.makeLive.limit.back' }, direction: DOWN, timeout: 5000 }
+- waitForAnimationToEnd
+- takeScreenshot: refusal-end
