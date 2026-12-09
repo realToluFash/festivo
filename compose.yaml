@@ -136,7 +136,7 @@ services:
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-sbAmiJbBNzz1IjLSMxtnbf8NDlZPnh4ew19FjP4XbZA}
       OAUTH_GOOGLE_ISSUERS: ${OAUTH_GOOGLE_ISSUERS:-http://localhost:8089/google,http://oidc:8080/google,https://accounts.google.com,accounts.google.com}
       OAUTH_GOOGLE_JWKS_URI: ${OAUTH_GOOGLE_JWKS_URI:-http://oidc:8080/google/jwks,https://www.googleapis.com/oauth2/v3/certs}
-      OAUTH_GOOGLE_CLIENT_IDS: ${OAUTH_GOOGLE_CLIENT_IDS:-soirely-web,soirely-app}
+      OAUTH_GOOGLE_CLIENT_IDS: ${OAUTH_GOOGLE_CLIENT_IDS:-soirely-web,soirely-app,264396322822-kvqpve6ggmr4fmdf2p7erub7gpglmgss.apps.googleusercontent.com}
       OAUTH_GOOGLE_TOKEN_URI: ${OAUTH_GOOGLE_TOKEN_URI:-http://oidc:8080/google/token}
       OAUTH_GOOGLE_WEB_CLIENT_ID: ${OAUTH_GOOGLE_WEB_CLIENT_ID:-soirely-web}
       OAUTH_GOOGLE_WEB_CLIENT_SECRET: ${OAUTH_GOOGLE_WEB_CLIENT_SECRET:-development-secret}
@@ -144,7 +144,7 @@ services:
       # which only a stack's environment holds. Google answers this stack's own API port, reached through adb reverse.
       OAUTH_GOOGLE_RETURN_URI: ${OAUTH_GOOGLE_RETURN_URI:-http://localhost:${API_PORT:-8080}/api/auth/oauth/google/return}
       OAUTH_GOOGLE_APP_TOKEN_URI: ${OAUTH_GOOGLE_APP_TOKEN_URI:-https://oauth2.googleapis.com/token}
-      OAUTH_GOOGLE_APP_CLIENT_ID: ${OAUTH_GOOGLE_APP_CLIENT_ID:-}
+      OAUTH_GOOGLE_APP_CLIENT_ID: ${OAUTH_GOOGLE_APP_CLIENT_ID:-264396322822-kvqpve6ggmr4fmdf2p7erub7gpglmgss.apps.googleusercontent.com}
       OAUTH_APPLE_ISSUERS: ${OAUTH_APPLE_ISSUERS:-http://localhost:8089/apple,http://oidc:8080/apple,https://appleid.apple.com}
       OAUTH_APPLE_JWKS_URIS: ${OAUTH_APPLE_JWKS_URIS:-http://oidc:8080/apple/jwks,https://appleid.apple.com/auth/keys}
       OAUTH_APPLE_CLIENT_IDS: ${OAUTH_APPLE_CLIENT_IDS:-soirely-web,soirely-app,com.soirely.app,host.exp.Exponent}
