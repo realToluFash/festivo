@@ -25,12 +25,15 @@ describe('whole words on Android, which draws the start smaller than it says (sc
     expect(title).toMatch(/\{measure\}\s+\{measureAtStart\}/u);
   });
 
-  it('gives the widest piece at the start to fitAsDrawn as atStart, and the scaled widest as drawn', () => {
+  it('gives the widest piece at the start to fitAsDrawn as atStart, and as drawn the scaled widest, or the one at the start where the start is drawn unscaled (sc-140670)', () => {
     expect(title).toMatch(
       /const atStart = belowScale\s+\? words\.map\(\(word\) => measured\[`at\|\$\{start\}\|\$\{word\}`\]\)/u,
     );
     expect(title).toMatch(
-      /fitAsDrawn\(size, start, Math\.max\(\.\.\.widths\), Math\.max\(\.\.\.atStart\), fitsIn\)/u,
+      /const asDrawn = drawsUnscaled\(Platform\.OS, fontScale, size, start\) \? atStart : widths;/u,
+    );
+    expect(title).toMatch(
+      /fitAsDrawn\(size, start, Math\.max\(\.\.\.asDrawn\), Math\.max\(\.\.\.atStart\), fitsIn\)/u,
     );
   });
 
@@ -53,7 +56,7 @@ describe('whole words on Android, which draws the start smaller than it says (sc
 describe('whole words stepped down on Android at a scale above 100% (sc-131078)', () => {
   it('hands the caller one drawing, its line height the one that drawing takes', () => {
     expect(title).toMatch(
-      /const draw = wholeWordsDrawing\(Platform\.OS, fontScale, size, drawn, start, look\.line\);/u,
+      /const draw = wholeWordsDrawing\(Platform\.OS, fontScale, size, drawn, look\.line\);/u,
     );
     expect(title).toMatch(/\s+draw,\n/u);
     expect(title).toMatch(/lineHeight: draw\.lineHeight,/u);
