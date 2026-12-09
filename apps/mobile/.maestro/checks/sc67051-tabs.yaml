@@ -1,0 +1,15 @@
+# sc-67051: the Enquiries list's tabs and its Won and Lost empty states, in the account's language. Run with --lang.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/enquiries
+- extendedWaitUntil: { visible: { id: 'enquiries.search' }, timeout: 30000 }
+- swipe: { direction: DOWN, duration: 300 }
+- swipe: { direction: DOWN, duration: 300 }
+- extendedWaitUntil: { visible: '{{t:enquiries.tabs.won}}.*', timeout: 10000 }
+- takeScreenshot: open
+- tapOn: '{{t:enquiries.tabs.won}}.*'
+- extendedWaitUntil: { visible: '{{t:enquiries.empty.won.title}}', timeout: 10000 }
+- takeScreenshot: won-empty
+- tapOn: '{{t:enquiries.tabs.lost}}.*'
+- extendedWaitUntil: { visible: '{{t:enquiries.empty.lost.title}}', timeout: 10000 }
+- takeScreenshot: lost-empty

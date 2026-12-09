@@ -130,6 +130,8 @@
     "mobile:station.print.roll"
   ],
   "fr": [
+    "web:enquiries.erase.dates",
+    "mobile:enquiries.erased.dates",
     "mobile:seating.summaryTables_one",
     "mobile:seating.summaryTables_other",
     "messagesCounts:invitation.email.from",

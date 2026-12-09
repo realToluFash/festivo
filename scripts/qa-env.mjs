@@ -1772,7 +1772,7 @@ function checkout(args) {
 
   const steps = dependencySteps(
     state.npmLock === npmLock && existsSync(join(root, 'node_modules')),
-    state.composerLock === composerLock && existsSync(join(root, 'services/api/vendor')),
+    state.composerLock === composerLock && vendorHasLockedPackages(root),
   );
   for (const entry of steps) {
     if (entry === 'clearApiCache') {
@@ -1809,6 +1809,16 @@ function checkout(args) {
   status();
   console.log(
     '\nA bundler already running is serving the previous checkout. Restart `ios` or `android`.',
+  );
+}
+
+// An install that died partway leaves a vendor directory the recorded hash still vouches for (sc-126590).
+export function vendorHasLockedPackages(root) {
+  const api = join(root, 'services/api');
+  if (!existsSync(join(api, 'vendor/autoload.php'))) return false;
+  const lock = JSON.parse(readFileSync(join(api, 'composer.lock'), 'utf8'));
+  return [...(lock.packages ?? []), ...(lock['packages-dev'] ?? [])].every((pkg) =>
+    existsSync(join(api, 'vendor', pkg.name)),
   );
 }
 

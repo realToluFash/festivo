@@ -955,6 +955,8 @@
     "audit.what.enquiry.assigned": "Assigned enquiry {target}",
     "audit.what.enquiry.closed_as_lost": "Closed enquiry {target} as lost",
     "audit.what.enquiry.reopened": "Reopened enquiry {target}",
+    "audit.what.enquiry.erased": "Erased the client's details on enquiry {target}",
+    "audit.what.enquiry.deleted": "Deleted enquiry {target}",
     "audit.field.clientName": "Client’s name",
     "audit.field.phone": "Phone",
     "audit.field.where": "Where",

@@ -6,6 +6,7 @@ import {
   minorDigits,
   numberFormat,
   readAmount,
+  readFigure,
   reasonWords,
   typedAmount,
   wholeMoney,
@@ -34,8 +35,6 @@ export function currencySign(currency: string, locale: string): string {
   );
 }
 
-const DECIMAL: Record<MoneyLanguage, string> = { en: '.', fr: ',', es: ',', pt: ',' };
-
 export type PriceProblem = 'blank' | 'number' | 'decimals';
 
 /** sc-83's Form checks on a typed rate or amount: required, 0 or more, digits and the reader's marks only, and no more decimals than the currency has. */
@@ -49,18 +48,9 @@ export function priceProblem(
   if (text === '') return 'blank';
   if (readAmount(text, language, currency) != null) return null;
 
-  const mark = DECIMAL[language];
-  const at = text.lastIndexOf(mark);
-  const fraction = at < 0 ? '' : text.slice(at + 1);
+  const figure = readFigure(text, language);
 
-  if (
-    /^\d+$/u.test(fraction) &&
-    fraction.length > minorDigits(currency) &&
-    readAmount(text.slice(0, at), language, currency) != null
-  )
-    return 'decimals';
-
-  return 'number';
+  return figure != null && figure.fraction.length > minorDigits(currency) ? 'decimals' : 'number';
 }
 
 export function priceProblemWords(

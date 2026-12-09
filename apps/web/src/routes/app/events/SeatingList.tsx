@@ -5,6 +5,7 @@ import {
   type SeatingPlan,
   chairChosenBy,
   chosenBy,
+  ringsOnChair,
 } from '@soirely/api-client';
 import { chairsOf, listFormat, rowSeatsOf } from '@soirely/domain';
 import { Fragment, useState } from 'react';
@@ -166,7 +167,7 @@ function ListRows({
           const unusable =
             item.kind === 'seat' ? item.one.unusable : item.one.unusableSeats.includes(seat);
           const { state, guest } = chairStateOf(plan, id, seat, unusable);
-          const here = rings.filter((ring) => ring.chair === seat);
+          const here = ringsOnChair(rings, seat);
           const who = state === 'taken' ? guest : null;
           const on = who != null && who.id === picked;
           const proposed =

@@ -54,7 +54,7 @@ export function typedOf(enquiry: Enquiry, organisation: Membership): FormTyped {
   const phone = enquiry.phone == null ? null : phoneFields(enquiry.phone.number);
 
   return {
-    clientName: enquiry.clientName,
+    clientName: enquiry.clientName ?? '',
     country: phone?.country ?? enquiry.phone?.countryCode ?? organisation.countryCode,
     phone: phone?.number ?? enquiry.phone?.number ?? '',
     email: enquiry.email ?? '',

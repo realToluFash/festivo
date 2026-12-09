@@ -322,7 +322,7 @@ final readonly class OrganisationArchive
             SELECT q.id, q.client_name, q.phone, q.email, q.best_way, q.event_type, q.date, q.guests, q.place,
                    q.budget_minor, CASE WHEN q.budget_minor IS NOT NULL THEN q.budget_currency END AS budget_currency,
                    q.found_via, q.assigned_to_id, a.name AS assigned_to, q.status, q.lost_reason, q.lost_line,
-                   c.name AS created_by, q.created_at, q.changed_at
+                   c.name AS created_by, q.created_at, q.changed_at, q.closed_at, q.erased_at
               FROM enquiries q
               LEFT JOIN memberships m ON m.id = q.assigned_to_id
               LEFT JOIN users a ON a.id = m.user_id
