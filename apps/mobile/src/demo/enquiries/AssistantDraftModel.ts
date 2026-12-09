@@ -185,9 +185,13 @@ export function costLine(allowance: Allowance, locale: string): string | null {
   if (allowance.total == null) return null;
   const count = (n: number) => n.toLocaleString(locale);
   if (allowance.included > 0)
-    return AD.includedLeft(count(allowance.included), count(allowance.total));
+    return AD.includedLeft(
+      count(allowance.included),
+      count(allowance.total),
+      allowance.total === 1,
+    );
 
-  return AD.costs(DRAFT_CREDITS, count(allowance.credits));
+  return AD.costs(DRAFT_CREDITS, count(allowance.credits), allowance.credits === 1);
 }
 
 /** A delivered draft is charged: an included draft while any are left, then its credits. */
@@ -341,9 +345,10 @@ export function sourceLine(source: Source, locale: string): string {
 
 export const AD = {
   draft: 'Draft with the assistant',
-  includedLeft: (n: string, total: string) => `${n} of ${total} included drafts left this month`,
-  costs: (credits: number, left: string) =>
-    `A draft costs ${credits} ${credits === 1 ? 'credit' : 'credits'} · ${left} credits left`,
+  includedLeft: (n: string, total: string, one: boolean) =>
+    `${n} of ${total} included ${one ? 'draft' : 'drafts'} left this month`,
+  costs: (credits: number, left: string, one: boolean) =>
+    `A draft costs ${credits} ${credits === 1 ? 'credit' : 'credits'} · ${left} ${one ? 'credit' : 'credits'} left`,
   again: 'Draft again',
   drafting: (client: string) => `Drafting from ${client}’s enquiry…`,
   proposed: 'Proposed',

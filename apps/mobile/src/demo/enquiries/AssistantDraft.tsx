@@ -171,7 +171,7 @@ export function useAssistant({
       )}
       {shown && cost != null && (
         <Text
-          size={13.5}
+          size={13}
           weight="medium"
           style={[styles.secondary, styles.lines, styles.cost]}
           testID="events.new.assist.cost"

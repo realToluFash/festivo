@@ -250,6 +250,13 @@ describe('what a draft will take, before it is pressed (sc-31233, sc-3989)', () 
     );
   });
 
+  it('takes the singular where its count is one', () => {
+    expect(costLine({ total: 1, included: 1, credits: 0 }, 'en-US')).toBe(
+      '1 of 1 included draft left this month',
+    );
+    expect(AD.costs(1, '1', true)).toBe('A draft costs 1 credit · 1 credit left');
+  });
+
   it('says nothing on a plan whose included drafts have no cap', () => {
     expect(costLine(ALLOWANCE.uncapped, 'en-US')).toBeNull();
     expect(charged(ALLOWANCE.uncapped)).toEqual(ALLOWANCE.uncapped);
