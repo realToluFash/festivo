@@ -1,0 +1,136 @@
+# sc-93 qa3: every demo Budget state at one layout.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow:
+    file: qa3-93-demo-state.yaml
+    env:
+      STATE: populated
+- runFlow:
+    file: qa3-93-demo-state.yaml
+    env:
+      STATE: early_on
+- runFlow:
+    file: qa3-93-demo-state.yaml
+    env:
+      STATE: scrolled
+- runFlow:
+    file: qa3-93-demo-state.yaml
+    env:
+      STATE: live_update
+- runFlow:
+    file: qa3-93-demo-state.yaml
+    env:
+      STATE: loading
+- runFlow:
+    file: qa3-93-demo-state.yaml
+    env:
+      STATE: not_live
+- runFlow:
+    file: qa3-93-demo-state.yaml
+    env:
+      STATE: not_updated
+- runFlow:
+    file: qa3-93-demo-state.yaml
+    env:
+      STATE: reconnecting
+- runFlow:
+    file: qa3-93-demo-state.yaml
+    env:
+      STATE: never_loaded
+- runFlow:
+    file: qa3-93-demo-state.yaml
+    env:
+      STATE: no_lines
+- runFlow:
+    file: qa3-93-demo-state.yaml
+    env:
+      STATE: nothing_due
+- runFlow:
+    file: qa3-93-demo-state.yaml
+    env:
+      STATE: mark_paid_open
+- runFlow:
+    file: qa3-93-demo-state.yaml
+    env:
+      STATE: mark_paid_earlier
+- runFlow:
+    file: qa3-93-demo-state.yaml
+    env:
+      STATE: marked_paid
+- runFlow:
+    file: qa3-93-demo-state.yaml
+    env:
+      STATE: refused_paid
+- runFlow:
+    file: qa3-93-demo-state.yaml
+    env:
+      STATE: refused_cancelled
+- runFlow:
+    file: qa3-93-demo-state.yaml
+    env:
+      STATE: refused_currency
+- runFlow:
+    file: qa3-93-demo-state.yaml
+    env:
+      STATE: refused_plan
+- runFlow:
+    file: qa3-93-demo-state.yaml
+    env:
+      STATE: read_only
+- runFlow:
+    file: qa3-93-demo-state.yaml
+    env:
+      STATE: no_budget
+- runFlow:
+    file: qa3-93-demo-state.yaml
+    env:
+      STATE: due_now
+- runFlow:
+    file: qa3-93-demo-state.yaml
+    env:
+      STATE: due_several
+- runFlow:
+    file: qa3-93-demo-state.yaml
+    env:
+      STATE: due_marked
+- runFlow:
+    file: qa3-93-demo-state.yaml
+    env:
+      STATE: due_done
+- runFlow:
+    file: qa3-93-demo-state.yaml
+    env:
+      STATE: due_done_several
+- runFlow:
+    file: qa3-93-demo-state.yaml
+    env:
+      STATE: due_changed
+- runFlow:
+    file: qa3-93-demo-state.yaml
+    env:
+      STATE: due_refused
+- runFlow:
+    file: qa3-93-demo-state.yaml
+    env:
+      STATE: due_refused_paid
+- runFlow:
+    file: qa3-93-demo-state.yaml
+    env:
+      STATE: due_offline
+- runFlow:
+    file: qa3-93-demo-state.yaml
+    env:
+      STATE: due_not_updated
+- runFlow:
+    file: qa3-93-demo-state.yaml
+    env:
+      STATE: due_reconnecting
+- runFlow:
+    file: qa3-93-demo-state.yaml
+    env:
+      STATE: due_loading
+- runFlow:
+    file: qa3-93-demo-state.yaml
+    env:
+      STATE: due_failed
