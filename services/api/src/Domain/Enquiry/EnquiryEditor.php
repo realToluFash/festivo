@@ -24,6 +24,7 @@ use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Dict;
 use Psl\Iter;
+use Psl\Str;
 use Psl\Type;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\Uid\Uuid;
@@ -38,8 +39,8 @@ final readonly class EnquiryEditor
     public const string REOPENED = 'enquiry.reopened';
     public const string DELETED = 'enquiry.deleted';
 
-    /** The audit trail outlives sc-31235's erasure, so an edit to one of these is recorded without its values. */
-    private const array ERASED = ['clientName', 'phone', 'email', 'where'];
+    /** The audit trail outlives sc-31235's erasure, so an edit to one of these is recorded without its values, and a date as its month. */
+    private const array ERASED = ['clientName', 'phone', 'email', 'where', 'bestWay'];
 
     public function __construct(
         private EnquiryRules $enquiryRules,
@@ -93,6 +94,10 @@ final readonly class EnquiryEditor
             if (Iter\contains_key($changes, $field)) {
                 $changes[$field] = [null, null];
             }
+        }
+
+        if (Iter\contains_key($changes, 'date')) {
+            $changes['date'] = [self::month($changes['date'][0]), self::month($changes['date'][1])];
         }
 
         if ([] !== $changes) {
@@ -301,6 +306,11 @@ final readonly class EnquiryEditor
             'budget' => null === $minor || null === $currency ? null : Money::written($minor, $currency) . ' ' . $currency,
             'foundVia' => $enquiry->getFoundVia()?->value,
         ];
+    }
+
+    private static function month(mixed $day): ?string
+    {
+        return null === $day ? null : Str\slice(Type\string()->coerce($day), 0, 7);
     }
 
     /** @param array<string, array{0: mixed, 1: mixed}> $changes */
