@@ -57,21 +57,6 @@ export function withQueue(board: QueueBoardRead, queue: SectionQueueRead): Queue
   };
 }
 
-/** A read that lands after a move's answer keeps the newer order of any section it is behind on. */
-export function newerBoard(was: QueueBoardRead | null, read: QueueBoardRead): QueueBoardRead {
-  if (was == null) return read;
-  const before = new Map(was.sections.map((section) => [section.id, section]));
-
-  return {
-    ...read,
-    sections: read.sections.map((section) => {
-      const kept = before.get(section.id);
-
-      return kept != null && kept.version > section.version ? kept : section;
-    }),
-  };
-}
-
 export function shownSection(board: QueueBoardRead, panel: QueuePanel): QueueBoardSection | null {
   return (
     board.sections.find((section) => section.id === panel.section) ??

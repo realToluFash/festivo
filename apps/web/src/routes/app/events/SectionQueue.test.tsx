@@ -1,9 +1,15 @@
-import type { QueueBoardRead, QueuePlaceRead, SectionQueueRead } from '@soirely/domain';
+import {
+  type QueueBoardRead,
+  type QueuePlaceRead,
+  type SectionQueueRead,
+  newerBoard,
+} from '@soirely/domain';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { api } from '../../../api.ts';
 import { SectionQueues } from './SectionQueue.tsx';
+import { withQueue } from './queueRead.ts';
 
 vi.mock('./useHubTopics.ts', () => ({ useHubTopics: () => {} }));
 
@@ -342,5 +348,24 @@ describe('A section’s Queue (sc-36033)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
     expect(await screen.findByRole('heading', { level: 2, name: 'Queue' })).toBeTruthy();
+  });
+});
+
+describe('the queue board as reads and answers land (sc-36033)', () => {
+  it('keeps a newer order when an older read lands after it', () => {
+    const now = withQueue(board(), queue([19, 18, 17, 16, 15]));
+    const older = newerBoard(now, board());
+
+    expect(older.sections[0]?.places[0]?.key).toBe('table:19');
+    expect(older.sections[1]).toEqual(board().sections[1]);
+  });
+
+  it('keeps a newer order when an older answer lands after it', () => {
+    const now = board([19, 18, 17, 16, 15]);
+    now.sections[0]!.version = 5;
+
+    expect(withQueue(now, queue([15, 16, 17, 18, 19])).sections[0]?.places[0]?.key).toBe(
+      'table:19',
+    );
   });
 });

@@ -60,6 +60,21 @@ export type OnItLine =
   | { kind: 'next'; table: string }
   | { kind: 'none' };
 
+/** A read that lands after a move's answer keeps the newer order of any section it is behind on. */
+export function newerBoard(was: QueueBoardRead | null, read: QueueBoardRead): QueueBoardRead {
+  if (was == null) return read;
+  const before = new Map(was.sections.map((section) => [section.id, section]));
+
+  return {
+    ...read,
+    sections: read.sections.map((section) => {
+      const kept = before.get(section.id);
+
+      return kept != null && kept.version > section.version ? kept : section;
+    }),
+  };
+}
+
 export function queueMoveDrawn(move: QueueMove, index: number, count: number): boolean {
   if (count < 2) return false;
 

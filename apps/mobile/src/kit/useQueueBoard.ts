@@ -1,10 +1,10 @@
 import { ApiError, realtimeTopic } from '@soirely/api-client';
-import type { SectionQueueRead } from '@soirely/domain';
+import { type SectionQueueRead, newerBoard } from '@soirely/domain';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { api } from '../api.ts';
 import { followTopic } from '../followTopic.ts';
-import { type QueueSeen, newerBoard, withQueue } from './queueBoard.ts';
+import { type QueueSeen, withQueue } from './queueBoard.ts';
 
 const REREAD_MS = 30_000;
 

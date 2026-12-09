@@ -1,8 +1,9 @@
-import type {
-  QueueBoardRead,
-  QueueBoardSection,
-  QueuePlaceRead,
-  SectionQueueRead,
+import {
+  type QueueBoardRead,
+  type QueueBoardSection,
+  type QueuePlaceRead,
+  type SectionQueueRead,
+  newerBoard,
 } from '@soirely/domain';
 import { createInstance } from 'i18next';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
@@ -18,7 +19,6 @@ import {
   chooseSection,
   moveInQueue,
   movedSaid,
-  newerBoard,
   noticeShown,
   noticeWords,
   pickPlace,

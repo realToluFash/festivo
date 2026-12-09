@@ -6,6 +6,7 @@ import {
   type QueuePlaceRead,
   type SectionQueueRead,
   listFormat,
+  newerBoard,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -30,7 +31,10 @@ export function useQueueBoard(eventId: string) {
     try {
       const board = await api.queueBoard(eventId);
       if (!Array.isArray(board.sections)) throw new TypeError('No sections in the queue board');
-      setSeen({ kind: 'shown', read: board });
+      setSeen((was) => ({
+        kind: 'shown',
+        read: newerBoard(was.kind === 'shown' ? was.read : null, board),
+      }));
     } catch {
       setSeen((was) => (was.kind === 'shown' ? was : { kind: 'failed' }));
     }
@@ -73,7 +77,7 @@ export function withQueue(read: QueueBoardRead, queue: SectionQueueRead): QueueB
   return {
     ...read,
     sections: read.sections.map((section) => {
-      if (section.id !== queue.section.id) return section;
+      if (section.id !== queue.section.id || section.version > queue.version) return section;
       const at = new Map(queue.places.map((key, index) => [key, index]));
       const place = (one: QueuePlaceRead) => at.get(one.key) ?? Number.MAX_SAFE_INTEGER;
 
