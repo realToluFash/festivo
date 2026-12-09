@@ -256,8 +256,8 @@ describe('the QA .env', () => {
     expect(values.COMPOSE_PROJECT_NAME).toBe(COMPOSE_PROJECT);
   });
 
-  it('asks the address stand-in, never the public Nominatim server (sc-80880)', () => {
-    expect(values.ADDRESS_ENDPOINT).toBe('http://smocker:8080/nominatim');
+  it('asks the address stand-in, never Google (sc-141233)', () => {
+    expect(values.ADDRESS_ENDPOINT).toBe('http://smocker:8080/google');
   });
 
   it('moves every port the example publishes', () => {

@@ -1,5 +1,5 @@
 # sc-123666 QA, by hand (not a batch check): Hox, a slow swipe before the lookup answers; the form follows only the finger; then t brings the list
-# Needs a Smocker /nominatim/search mock for `hox` that answers about 2 s late, and a query not cached by the API;
+# Needs a Smocker /google/v1/places:autocomplete mock for `hox` that answers about 2 s late;
 # it takes screenshots (lifted, after-lift, next-letter) for a person to compare, and asserts nothing.
 appId: host.exp.Exponent
 ---

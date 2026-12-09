@@ -754,7 +754,7 @@ namespace = "App\\Integrations\\Sentry\\"
 permit = ["@layer:native", "@layer:external", "App\\Integrations\\Sentry\\**"]
 
 [[guard.perimeter.rules]]
-namespace = "App\\Integrations\\Nominatim\\"
+namespace = "App\\Integrations\\Google\\"
 permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:address"]
 
 # The one place that is allowed to name a concrete adapter. Which assistant runs
