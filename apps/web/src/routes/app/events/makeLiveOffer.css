@@ -1,0 +1,37 @@
+/* Make live's offer (sc-3971), as the web demo's Events-A-MakeLive draws its cost: Messaging B's credits line, and sc-3963's wait lines with the mail mark and the amber clock. */
+
+.ml-cost {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXs);
+}
+
+.desk-ask p.ml-credits,
+.desk-ask p.ml-either,
+.desk-ask p.ml-waits {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceXs);
+  margin: 0;
+  color: var(--colorInk);
+  font: 500 13.5px/1.4 var(--fontFamily);
+  font-variant-numeric: tabular-nums;
+}
+
+.desk-ask p.ml-waits {
+  font-weight: 600;
+}
+
+.ml-either svg,
+.ml-waits svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.ml-either svg {
+  color: var(--colorInkSecondary);
+}
+
+.ml-waits svg {
+  color: var(--colorAttention);
+}

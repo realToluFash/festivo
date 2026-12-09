@@ -1,0 +1,58 @@
+# sc-138425: nobody picked, on All: ${T1}'s chair 1 chosen shows Unseat, Move to..., Mark unusable; Move to... closed keeps it chosen; Mark unusable on a taken chair; Unseat and Move to... with Undo. Vars: METRO_URL, EV, ORIENT, T1, T3.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.view\.list' }, timeout: 40000 }
+- tapOn: { id: 'seating\.view\.list' }
+- extendedWaitUntil: { visible: { id: 'seating\.tab\.all' }, timeout: 10000 }
+- tapOn: { id: 'seating\.tab\.all' }
+- tapOn: { id: 'seating\.row\.${T1}' }
+- extendedWaitUntil: { visible: { id: 'seating\.list\.chair\.${T1}\.1' }, timeout: 10000 }
+- tapOn: { id: 'seating\.list\.chair\.${T1}\.1' }
+- extendedWaitUntil: { visible: { id: 'seating\.list\.unseat' }, timeout: 10000 }
+- assertVisible: { id: 'seating\.list\.moveTo' }
+- assertVisible: { id: 'seating\.list\.mark' }
+- waitForAnimationToEnd
+- takeScreenshot: chosen
+- tapOn: { id: 'seating\.list\.moveTo' }
+- extendedWaitUntil: { visible: { id: 'seating\.move\.${T3}' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: move-chooser
+- tapOn: { id: 'seating\.sheet\.close' }
+- extendedWaitUntil: { notVisible: { id: 'seating\.move\.${T3}' }, timeout: 10000 }
+- assertVisible: { id: 'seating\.list\.unseat' }
+- waitForAnimationToEnd
+- takeScreenshot: move-closed
+- tapOn: { id: 'seating\.list\.chair\.${T1}\.1' }
+- extendedWaitUntil: { notVisible: { id: 'seating\.list\.unseat' }, timeout: 10000 }
+- assertVisible: { id: 'seating\.list\.chair\.${T1}\.1' }
+- takeScreenshot: unchosen
+- tapOn: { id: 'seating\.list\.chair\.${T1}\.1' }
+- extendedWaitUntil: { visible: { id: 'seating\.list\.mark' }, timeout: 10000 }
+- tapOn: { id: 'seating\.list\.mark' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.list\.chair\.${T1}\.1' }
+- takeScreenshot: mark-taken
+- tapOn: { id: 'seating\.list\.unseat' }
+- extendedWaitUntil: { visible: { id: 'seating\.bar\.undo' }, timeout: 10000 }
+- assertVisible: { id: 'seating\.list\.chair\.${T1}\.1' }
+- waitForAnimationToEnd
+- takeScreenshot: unseated
+- tapOn: { id: 'seating\.bar\.undo' }
+- extendedWaitUntil: { notVisible: { id: 'seating\.bar\.undo' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: unseat-undone
+- tapOn: { id: 'seating\.list\.chair\.${T1}\.1' }
+- extendedWaitUntil: { visible: { id: 'seating\.list\.moveTo' }, timeout: 10000 }
+- tapOn: { id: 'seating\.list\.moveTo' }
+- extendedWaitUntil: { visible: { id: 'seating\.move\.${T3}' }, timeout: 10000 }
+- tapOn: { id: 'seating\.move\.${T3}' }
+- extendedWaitUntil: { visible: { id: 'seating\.bar\.undo' }, timeout: 10000 }
+- assertVisible: { id: 'seating\.list\.chair\.${T1}\.1' }
+- waitForAnimationToEnd
+- takeScreenshot: moved
+- tapOn: { id: 'seating\.bar\.undo' }
+- extendedWaitUntil: { notVisible: { id: 'seating\.bar\.undo' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: move-undone
