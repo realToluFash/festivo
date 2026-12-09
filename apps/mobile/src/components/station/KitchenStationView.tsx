@@ -70,6 +70,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { Glyph } from '../NightCards.tsx';
 import { readOut } from '../ReadOut.tsx';
 import { Sheet } from '../Sheet.tsx';
+import { StatusChip } from '../StatusChip.tsx';
 import { Text } from '../Text.tsx';
 import { useShownTitle } from '../useShownTitle.ts';
 import { PrintControls, PrintFoot, PrintingPanel, TicketsPanel, printNote } from './PrintParts.tsx';
@@ -1150,6 +1151,7 @@ function Heading({ view, z }: { view: StationView; z: Sizes }) {
                 accessibilityLabel={[
                   tray.table,
                   tray.waiter,
+                  tray.paused ? t('station.paused') : '',
                   ...counts,
                   tray.flagged > 0 ? t('station.flagged', { count: tray.flagged }) : '',
                 ]
@@ -1161,6 +1163,13 @@ function Heading({ view, z }: { view: StationView; z: Sizes }) {
                   <Text size={z.line + 3} weight="bold" style={styles.grow}>
                     {t('station.headingRow', { table: tray.table, waiter: tray.waiter })}
                   </Text>
+                  {tray.paused && (
+                    <StatusChip
+                      look={{ tone: 'paused', shape: 'bars' }}
+                      word={t('station.paused')}
+                      testID={`station.paused.${tray.id}`}
+                    />
+                  )}
                 </View>
                 <View style={styles.counts}>
                   {counts.map((words) => (

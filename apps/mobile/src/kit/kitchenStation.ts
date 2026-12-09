@@ -74,6 +74,8 @@ export interface StationTray {
   needs: { key: string; name: string | null; course: string | null; count: number }[];
   startedAt: string;
   hereSince: string | null;
+  /** Paused by its waiter or a lead, so its disher doesn't wait for it (sc-34107). */
+  paused: boolean;
 }
 
 export interface StationView {
@@ -323,6 +325,7 @@ export function stationView(
       needs: [...needs.values()],
       startedAt: startedAt(tray),
       hereSince: since,
+      paused: tray.paused != null,
     };
 
     if (since == null) {

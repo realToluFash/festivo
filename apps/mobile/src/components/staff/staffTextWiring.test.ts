@@ -140,3 +140,10 @@ describe('the briefing’s check on the tablet (sc-95657)', () => {
     expect(check).toContain('skipLines(t, check, countsStopped)');
   });
 });
+
+describe('The check’s wait for 09:00 (sc-77904, qa3’s #140691)', () => {
+  it('draws sc-3946’s wait line, a clock and semibold words, as the demo does', () => {
+    expect(check).toContain("import { QuietLine } from '../messages/QuietLine.tsx';");
+    expect(check).toContain('<QuietLine line={quiet.words} testID={`${testID}.quiet`} />');
+  });
+});

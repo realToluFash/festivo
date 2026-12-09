@@ -48,6 +48,7 @@ const TABLE_4: StationTray = {
   needs: [],
   startedAt: at(33),
   hereSince: at(33),
+  paused: false,
 };
 
 const PLATES: TicketPlate[] = [

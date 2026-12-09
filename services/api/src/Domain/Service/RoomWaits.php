@@ -41,12 +41,17 @@ final readonly class RoomWaits
         private GuestRequestRepository $guestRequestRepository,
         private ServiceItemRepository $serviceItemRepository,
         private ServiceSectionBehindRepository $serviceSectionBehindRepository,
+        private CourseFigures $courseFigures,
         private ClockInterface $clock,
     ) {
     }
 
-    /** @return array{tables: list<array{key: string, wait: ?int, behind: bool}>, sections: list<array{id: ?string, behind: bool}>, behindAfter: int, alerts: ?list<array<string, mixed>>} tables in no section are one section with no id; alerts only for the floor lead */
-    public function of(Event $event, bool $manage): array
+    /**
+     * @param ?array{alerts: list<array<string, mixed>>, ...} $figures the current course's from CourseFigures, when the caller has them already
+     *
+     * @return array{tables: list<array{key: string, wait: ?int, behind: bool}>, sections: list<array{id: ?string, behind: bool}>, behindAfter: int, alerts: ?list<array<string, mixed>>} tables in no section are one section with no id; alerts only for the floor lead
+     */
+    public function of(Event $event, bool $manage, ?array $figures = null): array
     {
         $now = $this->clock->now();
         $tables = $this->servingTables->of($event);
@@ -97,7 +102,7 @@ final readonly class RoomWaits
             'tables' => Vec\map(Vec\values($waits), static fn (array $one): array => ['key' => $one['key'], 'wait' => $one['wait'], 'behind' => $one['behind']]),
             'sections' => Vec\map($sections, static fn (array $one): array => ['id' => $one['id'], 'behind' => $one['behind']]),
             'behindAfter' => self::BEHIND_MINUTES,
-            'alerts' => $manage ? $this->alerts($event, $sections, $plates, $now) : null,
+            'alerts' => $manage ? $this->alerts($event, $sections, $plates, ($figures ?? $this->courseFigures->of($event, $now))['alerts'] ?? [], $now) : null,
         ];
     }
 
@@ -181,12 +186,13 @@ final readonly class RoomWaits
     /**
      * @param list<array{id: ?string, section: ?SeatingSection, name: ?string, behind: bool, longest: ?TableWait, since: ?DateTimeImmutable}> $sections
      * @param list<ServicePlate>                                                                                                              $plates
+     * @param list<array<string, mixed>>                                                                                                      $more     the alerts only the current course's figures raise (sc-34107)
      *
      * @return list<array<string, mixed>>
      */
-    private function alerts(Event $event, array $sections, array $plates, DateTimeImmutable $now): array
+    private function alerts(Event $event, array $sections, array $plates, array $more, DateTimeImmutable $now): array
     {
-        $alerts = [];
+        $alerts = $more;
 
         foreach ($sections as $section) {
             $longest = $section['longest'];

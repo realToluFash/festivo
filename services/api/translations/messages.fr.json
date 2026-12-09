@@ -627,6 +627,8 @@
     "door_codes.shift_over": "Ce service est terminé. Choisissez un service qui ne l’est pas, ou aucun service.",
     "people.service_level_outside_only": "Les droits pour le service sont réservés aux personnes externes qui travaillent pendant l’événement. Donnez à un membre l’un des rôles de l’événement.",
     "service.tray_not_yours": "Ce plateau est attribué à {name}. Adressez-vous à cette personne ou au maître d’hôtel.",
+    "service.tray_given": "Ce plateau est désormais attribué à {name}.",
+    "service.give_to_not_on_section": "Choisissez quelqu’un d’autre dans la zone de ce plateau.",
     "service.tray_paused": "Ce plateau est en pause. Reprenez-le avant de le modifier.",
     "service.plates_per_trip_yours": "Seul le serveur peut régler son nombre d’assiettes par trajet.",
     "service.plates_per_trip_invalid": "Le nombre d’assiettes par trajet va de 1 à 8.",

@@ -27,10 +27,12 @@ import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
 import { blockName } from '../kit/blockName.ts';
 import { useServiceRoom } from '../kit/useServiceRoom.ts';
+import { roomShape } from '../kit/serviceUpright.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
 import { DestructiveButton, PrimaryButton, QuietButton, SecondaryButton } from './Buttons.tsx';
 import { Strip } from './FloorScreen.tsx';
+import { ServiceGoing } from './ServiceGoing.tsx';
 import { ServiceWholeRoom } from './ServiceWholeRoom.tsx';
 import { Glyph } from './Glyph.tsx';
 import { RadioMark } from './RadioMark.tsx';
@@ -91,7 +93,7 @@ function scopeName(t: TFunction, room: ServiceRoom, scope: FireScope): string {
   return room.sections.find((section) => section.id === scope.id)?.name ?? '';
 }
 
-/** Service (sc-4009): the app's Service tab for service.manage, the web's Service page as /demo/service-fire draws it, without the How it's going / Plan / List switch while it has one view. */
+/** Service (sc-4009): the app's Service tab, the web's Service page as /demo/service-fire draws it; on a phone, How it's going under it for service.manage (sc-34107), and on a tablet on its side the whole room. */
 export interface BackTo {
   onBack: () => void;
   label: string;
@@ -103,12 +105,15 @@ export function ServiceTab({
   event,
   manage,
   back,
+  onGoToTable,
 }: {
   eventId: string;
   event: string;
   /** Without service.manage the room shows no control, no cue and no Alerts (sc-4026). */
   manage: boolean;
   back: BackTo;
+  /** An alert's Go to table on the phone, which opens that table on Floor (sc-34107). */
+  onGoToTable: (table: string) => void;
 }) {
   const { t } = useTranslation();
   const { seen, freshness, happening, answered, retry } = useServiceRoom(eventId);
@@ -142,6 +147,7 @@ export function ServiceTab({
       happening={happening}
       answered={answered}
       reread={retry}
+      onGoToTable={onGoToTable}
     />
   );
 }
@@ -179,6 +185,7 @@ function Room({
   happening,
   answered,
   reread,
+  onGoToTable,
 }: {
   eventId: string;
   event: string;
@@ -189,10 +196,12 @@ function Room({
   happening: boolean;
   answered: (room: ServiceRoom) => void;
   reread: () => void;
+  onGoToTable: (table: string) => void;
 }) {
   const { t, word, language } = useWords();
   const kind = useLayout().kind;
   const wide = kind === 'tabletLandscape';
+  const shape = roomShape(kind);
   const pad = kind === 'phone' ? tokens.spaceXl : 28;
   const [firing, setFiring] = useState<Firing | null>(null);
   const [confirming, setConfirming] = useState<Confirming>(null);
@@ -363,7 +372,7 @@ function Room({
         <Text size={15} weight="medium" style={styles.secondary}>
           {event}
         </Text>
-        <Strip freshness={freshness} marksNotStarted />
+        {shape !== 'column' && <Strip freshness={freshness} marksNotStarted />}
         <Bar
           room={room}
           online={online}
@@ -404,6 +413,7 @@ function Room({
             );
           }}
         />
+        {shape === 'column' && <Strip freshness={freshness} marksNotStarted />}
       </View>
       {(refusal?.at !== 'threshold' || !stepsShown) && refusalCard}
       {result.length > 0 && (
@@ -489,16 +499,25 @@ function Room({
 
   return (
     <View style={styles.grow}>
-      {wide ? (
+      {shape !== 'phone' ? (
         <ServiceWholeRoom
           eventId={eventId}
           phase={room.phase}
+          shape={shape}
           top={top}
           contentStyle={contentStyle}
         />
       ) : (
         <ScrollView contentContainerStyle={contentStyle} testID="service.room">
           {top}
+          {manage && room.phase === 'on' && (
+            <ServiceGoing
+              eventId={eventId}
+              online={online}
+              wide={false}
+              onGoToTable={(alert) => onGoToTable(alert.table)}
+            />
+          )}
         </ScrollView>
       )}
       <FireSheet

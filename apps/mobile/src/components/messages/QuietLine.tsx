@@ -1,7 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 
-import { Glyph } from '../../components/Glyph.tsx';
-import { Text } from '../../components/Text.tsx';
+import { Glyph } from '../Glyph.tsx';
+import { Text } from '../Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 
 export function QuietLine({ line, testID }: { line: string; testID: string }) {

@@ -1,0 +1,21 @@
+.pr-feature {
+  display: inline-grid;
+  justify-items: end;
+  vertical-align: middle;
+}
+
+.pr-feature > * {
+  grid-area: 1 / 1;
+}
+
+.pr-feature-room {
+  visibility: hidden;
+}
+
+.pr-feature-ghost {
+  justify-self: stretch;
+}
+
+.pr-feature-bar {
+  flex: 1;
+}

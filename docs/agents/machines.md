@@ -424,9 +424,18 @@ ops work of its own kind, `machine`, in the queue `ops@<machine>`:
   socket back or two probes in a row hung, at most once every 15 minutes, and says why in the
   journal. A probe that finishes, a start and a restart each reset that count. While a Docker
   build runs (`docker build`, `compose build`, `compose up --build` or `buildx bake` in the
-  process list), hung probes restart nothing and file nothing until they have hung in a row for
-  20 minutes: a start under a heavy build is often slow, not stuck (sc-139038). If the check
-  after a restart fails too it files the item and leaves Desktop alone until ops closes it.
+  process list), or the machine's one-minute load is over its number of cores, hung probes
+  restart nothing and file nothing until they have hung in a row for 20 minutes: a start under
+  a heavy build or on a busy machine is often slow, not stuck (sc-139038). If the check after a
+  restart fails too it files the item and leaves Desktop alone until ops closes it.
+- **On Linux a restart can leave dockerd exited.** After an unclean stop, and often after a
+  clean one, the VM's dockerd starts, logs `context deadline exceeded` and exits on its build
+  cache, and Desktop never starts it again. So a Linux restart first asks the VM's console
+  (`~/.docker/desktop/console.sock`) whether dockerd has exited, and if so moves
+  `/var/lib/docker/buildkit` to `buildkit.aside-<time>` and syncs. A socket still silent 5
+  minutes after a restart gets that once more, with one more restart, before the item is
+  filed. Only the build cache is lost; the folders set aside are small and stay until ops
+  removes them.
 - **No Claude run starts or restarts Docker Desktop.** An app a run opens is quit when the
   run ends, so a Docker started with `open -a Docker` from a run stops seconds after it (sc-46912). The
   minute tick runs outside every session and does it instead; a run that finds Docker
