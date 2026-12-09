@@ -9676,7 +9676,7 @@
       "saveChanges": "Save changes",
       "saving": "Saving…",
       "cancel": "Cancel",
-      "noConnection": "There’s no connection, so nothing was saved. Everything you typed is still here.",
+      "noConnection": "There is no connection, so nothing was saved. Everything you typed is still here.",
       "saved": "Enquiry saved.",
       "duplicatePhone": "There’s already an open enquiry from this number: {{client}}, assigned to {{person}}",
       "duplicatePhoneNobody": "There’s already an open enquiry from this number: {{client}}, not assigned",
