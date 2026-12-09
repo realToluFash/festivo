@@ -27,7 +27,8 @@ final readonly class ReadableGuests
             $grants = $this->membershipDirectory->grantsOnEvent($scope->user, $scope->organisationId, $scope->eventId);
             $events = null !== $grants && $grants->holds(Permission::GuestsRead) ? [$scope->eventId] : [];
         } else {
-            $events = $this->membershipDirectory->eventScopeIn($scope->user, $scope->organisationId)?->eventsHolding(Permission::GuestsRead) ?? [];
+            $eventScope = $this->membershipDirectory->eventScopeIn($scope->user, $scope->organisationId);
+            $events = null === $eventScope ? [] : $eventScope->eventsHolding(Permission::GuestsRead);
         }
 
         return Dict\from_entries(Vec\map($this->guestNames->onListsIn($scope->organisationId, $events), static fn (ReadableGuest $guest): array => [$guest->id->toRfc4122(), $guest]));

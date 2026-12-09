@@ -14,10 +14,14 @@ use Psl\Type;
 use Psl\Vec;
 use Transliterator;
 
-/** Full names and Greet as match in any case, a first name alone only capitalised ("a grace period" stays), accents never matter; a shared name becomes every reference (sc-3984). */
+/** Full names and Greet as match in any case, a first name alone only capitalised ("a grace period" stays), accents never matter, an elision before and a possessive after are no shield ("d’Adaeze", "Grace’s"); a shared name becomes every reference (sc-3984). */
 final class NameSwap
 {
     private const string WORD = '[\p{L}\p{M}\p{N}]+(?:[\'’\-][\p{L}\p{M}\p{N}]+)*';
+
+    private const string ELISION = '/^([dl][\'’])(.+)$/iu';
+
+    private const string POSSESSIVE = '/^(.+)([\'’]s)$/iu';
 
     /** @var array<string, list<ReadableGuest>> */
     private array $named = [];
@@ -56,7 +60,7 @@ final class NameSwap
         $at = 1;
 
         while ($at < Iter\count($parts)) {
-            [$guests, $taken] = $this->match($parts, $at);
+            [$guests, $taken, $before, $after] = $this->match($parts, $at);
 
             if ([] === $guests) {
                 $swapped .= $parts[$at] . $parts[$at + 1];
@@ -65,7 +69,7 @@ final class NameSwap
             }
 
             $span = 2 * $taken;
-            $swapped .= Str\join(Vec\map($guests, fn (ReadableGuest $guest): string => $this->references->of($guest->id, $guest->eventId)), ' or ') . $parts[$at + $span - 1];
+            $swapped .= $before . Str\join(Vec\map($guests, fn (ReadableGuest $guest): string => $this->references->of($guest->id, $guest->eventId)), ' or ') . $after . $parts[$at + $span - 1];
             $at += $span;
         }
 
@@ -84,7 +88,7 @@ final class NameSwap
     /**
      * @param list<string> $parts a gap, then a word and the gap after it, again and again
      *
-     * @return array{list<ReadableGuest>, int} the longest name starting at `$at`, and its word count
+     * @return array{list<ReadableGuest>, int, string, string} the longest name starting at `$at`, its word count, and the elision before it and the possessive after it that stay as typed
      */
     private function match(array $parts, int $at): array
     {
@@ -97,15 +101,47 @@ final class NameSwap
                 continue;
             }
 
-            $key = Str\join(Vec\map(Vec\range(0, $n - 1), static fn (int $k): string => self::fold($parts[$at + (2 * $k)])), ' ');
-            $guests = [...$this->named[$key] ?? [], ...1 === $n && self::capitalised($parts[$at]) ? $this->firstNamed[$key] ?? [] : []];
+            $words = Vec\map(Vec\range(0, $n - 1), static fn (int $k): string => $parts[$at + (2 * $k)]);
 
-            if ([] !== $guests) {
-                return [Vec\unique_by($guests, static fn (ReadableGuest $guest): string => $guest->id->toRfc4122()), $n];
+            foreach (self::trimmings($words) as [$before, $name, $after]) {
+                $key = Str\join(Vec\map($name, self::fold(...)), ' ');
+                $guests = [...$this->named[$key] ?? [], ...1 === $n && self::capitalised($name[0]) ? $this->firstNamed[$key] ?? [] : []];
+
+                if ([] !== $guests) {
+                    return [Vec\unique_by($guests, static fn (ReadableGuest $guest): string => $guest->id->toRfc4122()), $n, $before, $after];
+                }
             }
         }
 
-        return [[], 0];
+        return [[], 0, '', ''];
+    }
+
+    /**
+     * The words as typed first, then without an elided article before them ("d’Adaeze") and a possessive after them ("Grace’s"), so a name holding an apostrophe of its own (O’Brien) still matches whole.
+     *
+     * @param non-empty-list<string> $words
+     *
+     * @return list<array{string, non-empty-list<string>, string}>
+     */
+    private static function trimmings(array $words): array
+    {
+        $last = Iter\count($words) - 1;
+        $elided = Regex\first_match($words[0], self::ELISION);
+        $possessive = Regex\first_match($words[$last], self::POSSESSIVE);
+        $ways = [['', $words, '']];
+
+        if (null !== $elided) {
+            $ways[] = [$elided[1], [$elided[2], ...Vec\drop($words, 1)], ''];
+        }
+
+        if (null !== $possessive) {
+            foreach ($ways as [$before, $name]) {
+                $name[$last] = 0 === $last && '' !== $before ? Str\strip_suffix($name[0], $possessive[2]) : $possessive[1];
+                $ways[] = [$before, $name, $possessive[2]];
+            }
+        }
+
+        return $ways;
     }
 
     /** @return list<string> words at the odd places */

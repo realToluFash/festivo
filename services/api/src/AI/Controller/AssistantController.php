@@ -34,7 +34,6 @@ use App\Http\Access\Policy\InOrganisation;
 use App\Http\Exception\ApiException;
 use App\Http\Input;
 use Doctrine\ORM\EntityManagerInterface;
-use Psl\Json;
 use Psl\Regex;
 use Psl\Str;
 use Psl\Type;
@@ -166,7 +165,7 @@ final class AssistantController
     }
 
     /**
-     * Each reference in the answer that resolves for this person, with the guest's name as the list answers it; one this conversation never gave is a model error (sc-3984).
+     * Each reference in the answer that resolves for this person, with the guest's name as the list answers it; one this conversation never gave is a model error, logged when the answer's text says it or an argument is nothing but it (sc-3984).
      *
      * @param array<string, ReadableGuest> $readable
      *
@@ -174,10 +173,10 @@ final class AssistantController
      */
     private function namesFor(Answer $answer, Ask $ask, ReferenceBook $references, array $readable): array
     {
-        $said = ($answer->text ?? '') . ' ' . (null === $answer->toolCall ? '' : Json\encode($answer->toolCall->args));
+        $said = [...self::referencesIn($answer->text ?? '', true), ...null === $answer->toolCall ? [] : self::referencesInArgs($answer->toolCall->args)];
         $names = [];
 
-        foreach (Regex\every_match($said, '/(?<![\p{L}\p{N}_])g\d+(?![\p{L}\p{N}_])/u') ?? [] as [$reference]) {
+        foreach ($said as [$reference, $meant]) {
             if (isset($names[$reference])) {
                 continue;
             }
@@ -185,10 +184,13 @@ final class AssistantController
             $guestId = $references->guestOf($reference);
 
             if (null === $guestId) {
-                $this->logger->error('The assistant named a guest reference its conversation never issued: {reference} in {sessionId}', [
-                    'reference' => $reference,
-                    'sessionId' => $ask->sessionId ?? '(none)',
-                ]);
+                if ($meant) {
+                    $this->logger->error('The assistant named a guest reference its conversation never issued: {reference} in {sessionId}', [
+                        'reference' => $reference,
+                        'sessionId' => $ask->sessionId ?? '(none)',
+                    ]);
+                }
+
                 continue;
             }
 
@@ -200,6 +202,22 @@ final class AssistantController
         }
 
         return $names;
+    }
+
+    /** @return list<array{string, bool}> each reference-shaped word, and whether it can only be meant as one */
+    private static function referencesIn(string $text, bool $meant): array
+    {
+        return Vec\map(Regex\every_match($text, '/(?<![\p{L}\p{N}_])g\d+(?![\p{L}\p{N}_])/u') ?? [], static fn (array $match): array => [$match[0], $meant]);
+    }
+
+    /** @return list<array{string, bool}> an argument that is a reference alone is meant as one; one inside other words may be a fragment of something else */
+    private static function referencesInArgs(mixed $value): array
+    {
+        return match (true) {
+            \is_string($value) => Regex\matches($value, '/^g\d+$/') ? [[$value, true]] : self::referencesIn($value, false),
+            \is_array($value) => Vec\flat_map($value, self::referencesInArgs(...)),
+            default => [],
+        };
     }
 
     /** @return array{Ask, list<string>, ReferenceBook, array<string, ReadableGuest>} the turn as it goes to the model, with guest names swapped for references, then what it was told was read */

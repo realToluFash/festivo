@@ -26,9 +26,9 @@ final class ReferenceBook
     private array $references = [];
 
     /**
-     * @param list<AssistantGuestReference>     $issued what earlier turns gave
-     * @param Closure(string, Uuid, Uuid): void $keep   records a new reference, its guest and their event
-     * @param Closure(int, int): int            $draw   a number between the two, both included
+     * @param list<AssistantGuestReference>        $issued what earlier turns gave
+     * @param Closure(string, Uuid, Uuid): ?string $keep   records a new reference, its guest and their event, and answers the reference the guest holds, or null when another guest holds this one
+     * @param Closure(int, int): int               $draw   a number between the two, both included
      */
     public function __construct(
         array $issued,
@@ -50,12 +50,12 @@ final class ReferenceBook
         }
 
         do {
-            $reference = 'g' . ($this->draw)(1, Math\maxva(self::RANGE, self::WIDENING * (Iter\count($this->guests) + 1)));
-        } while (isset($this->guests[$reference]));
+            $drawn = 'g' . ($this->draw)(1, Math\maxva(self::RANGE, self::WIDENING * (Iter\count($this->guests) + 1)));
+            $reference = isset($this->guests[$drawn]) ? null : ($this->keep)($drawn, $guestId, $eventId);
+        } while (null === $reference);
 
         $this->guests[$reference] = $guestId;
         $this->references[$guestId->toRfc4122()] = $reference;
-        ($this->keep)($reference, $guestId, $eventId);
 
         return $reference;
     }

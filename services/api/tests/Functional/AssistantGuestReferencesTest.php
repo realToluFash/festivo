@@ -47,6 +47,7 @@ use Monolog\Logger;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Dict;
 use Psl\Json;
+use Psl\Regex;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
@@ -199,7 +200,7 @@ final class AssistantGuestReferencesTest extends ApiTestCase
         $adaeze->setGreetAs('Mama Ada');
         $grace = $this->aGuest('Grace Obi');
         $chloe = $this->aGuest('Chloé Martin');
-        $group = new GuestGroup($this->event, 'Grace’s friends and Adaeze Okafor', NameNormaliser::key('Grace friends'));
+        $group = new GuestGroup($this->event, 'Grace’s friends, Grace-Anne and Adaeze Okafor', NameNormaliser::key('Grace friends'));
         self::em()->persist($group);
         $grace->setGroup($group);
         self::em()->flush();
@@ -221,8 +222,75 @@ final class AssistantGuestReferencesTest extends ApiTestCase
         self::assertSame(Str\format('%s is at table 4.', $g), $turns[1]->text);
         self::assertSame(['note' => 'for ' . $c], $turns[2]->args);
         self::assertSame(['who' => [$a]], $turns[3]->result);
-        self::assertSame(Str\format('%s’s friends and %s', 'Grace', $a), $rows[1]['group'], 'a name joined to a word is that word, not the name');
+        self::assertSame(Str\format('%s’s friends, Grace-Anne and %s', $g, $a), $rows[1]['group'], 'a name joined to a word by a hyphen is that word, not the name');
         self::assertSame($turns[4]->text, $this->lastInteraction()->getUserPrompt(), 'the record keeps the turn as sent');
+    }
+
+    #[Test]
+    public function aNameIsSwappedBehindAnElisionAndBeforeAPossessiveAndOneWithAnApostropheMatchesWhole(): void
+    {
+        $this->aGuest('Adaeze Okafor');
+        $this->aGuest('Grace Obi');
+        $this->aGuest('Seán O’Brien');
+
+        $this->chat(self::eventChat($this->event), 'Where is Grace’s seat? Move Adaeze Okafor\'s plus-one to la table d’Adaeze, near L\'Adaeze Okafor and Seán O’Brien’s aunt.', [$this->guestsUri()]);
+
+        self::assertResponseIsSuccessful();
+        [$a, $g, $o] = Vec\map($this->rowsSent(), static fn (array $row): string => Type\string()->coerce($row['ref']));
+        self::assertSame(Str\format('Where is %s’s seat? Move %s\'s plus-one to la table d’%s, near L\'%s and %s’s aunt.', $g, $a, $a, $a, $o), $this->lastQuestion());
+    }
+
+    #[Test]
+    public function onTheOrganisationsChatTheOwnersGuestsOfEveryEventAreSwappedAndNamedBack(): void
+    {
+        $other = $this->anEvent($this->organisation);
+        $adaeze = $this->aGuest('Adaeze Okafor');
+        $grace = $this->aGuest('Grace Obi', event: $other);
+
+        $this->chat($this->organisationChat(), 'Seat Adaeze Okafor beside Grace Obi', null, 'organisation');
+
+        self::assertResponseIsSuccessful();
+        $sent = $this->lastQuestion() ?? self::fail('nothing was sent');
+        $match = Regex\first_match($sent, '/^Seat (g\d+) beside (g\d+)$/') ?? self::fail('names were sent: ' . $sent);
+        $this->assistant->answer = Str\format('%s is beside %s.', $match[1], $match[2]);
+
+        $body = $this->chat($this->organisationChat(), 'Done?', null, 'organisation');
+
+        self::assertResponseIsSuccessful();
+        self::assertSame([
+            $match[1] => ['guestId' => $adaeze->getId()->toRfc4122(), 'name' => 'Adaeze Okafor'],
+            $match[2] => ['guestId' => $grace->getId()->toRfc4122(), 'name' => 'Grace Obi'],
+        ], $body['data']['references']);
+    }
+
+    #[Test]
+    public function onTheOrganisationsChatAMemberHasOnlyTheGuestsOfEventsWhereTheyHoldGuestsReadSwapped(): void
+    {
+        $other = $this->anEvent($this->organisation);
+        $this->aGuest('Adaeze Okafor');
+        $this->aGuest('Grace Obi', event: $other);
+        $member = $this->member('viewer@example.com');
+        self::onEvent($member, $this->event->getId()->toRfc4122(), EventRole::CanView);
+        $this->signIn($member);
+
+        $this->chat($this->organisationChat(), 'Seat Adaeze Okafor beside Grace Obi', null);
+
+        self::assertResponseIsSuccessful();
+        self::assertMatchesRegularExpression('/^Seat g\d+ beside Grace Obi$/', $this->lastQuestion() ?? '');
+    }
+
+    #[Test]
+    public function twoTurnsDrawingForTheSameGuestAtOnceShareTheFirstKeptReference(): void
+    {
+        $grace = $this->aGuest('Grace Obi');
+        $references = self::service(GuestReferences::class);
+        $first = $references->open($this->owner, $this->organisation->getId(), 'together');
+        $second = $references->open($this->owner, $this->organisation->getId(), 'together');
+
+        $kept = $first->of($grace->getId(), $this->event->getId());
+
+        self::assertSame($kept, $second->of($grace->getId(), $this->event->getId()));
+        self::assertSame($grace->getId()->toRfc4122(), $second->guestOf($kept)?->toRfc4122());
     }
 
     #[Test]
