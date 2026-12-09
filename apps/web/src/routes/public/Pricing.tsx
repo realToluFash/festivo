@@ -379,22 +379,51 @@ function Plan({ plan, pricing }: { plan: PricedPlan; pricing: PublicPricing }) {
           <div key={feature} className="pr-row">
             <dt>{t(`${COMPARE}.features.${feature}`)}</dt>
             <dd>
-              {plan.features.includes(feature) ? (
-                <span className="pr-mark is-in">
-                  <Glyph name="tick" size={16} weight={2.6} className="pr-tick" />
-                  {t(`${COMPARE}.included`)}
-                </span>
-              ) : (
-                <span className="pr-mark is-out">
-                  <span className="pr-empty" aria-hidden="true" />
-                  {t(`${COMPARE}.notIncluded`)}
-                </span>
-              )}
+              <FeatureValue shown={plan.features.includes(feature) ? 'in' : 'out'} />
             </dd>
           </div>
         ))}
       </dl>
     </section>
+  );
+}
+
+function FeatureMark({ value }: { value: 'in' | 'out' }) {
+  const { t } = useTranslation();
+
+  return value === 'in' ? (
+    <span className="pr-mark is-in">
+      <Glyph name="tick" size={16} weight={2.6} className="pr-tick" />
+      {t(`${COMPARE}.included`)}
+    </span>
+  ) : (
+    <span className="pr-mark is-out">
+      <span className="pr-empty" aria-hidden="true" />
+      {t(`${COMPARE}.notIncluded`)}
+    </span>
+  );
+}
+
+/** The other word stays invisible beside the shown one: which word a row takes comes only from the response. */
+function FeatureValue({ shown }: { shown: 'in' | 'out' | null }) {
+  return (
+    <span className="pr-feature">
+      {shown == null ? (
+        <span className="pr-mark pr-feature-ghost">
+          <span className="pr-ghost pr-ghost-glyph" />
+          <Bar className="pr-feature-bar" />
+        </span>
+      ) : (
+        <FeatureMark value={shown} />
+      )}
+      {(['in', 'out'] as const)
+        .filter((value) => value !== shown)
+        .map((value) => (
+          <span key={value} className="pr-feature-room" aria-hidden="true">
+            <FeatureMark value={value} />
+          </span>
+        ))}
+    </span>
   );
 }
 
@@ -521,10 +550,7 @@ function LoadingPlan({
               <Bar text={t(`${COMPARE}.features.${feature}`)} />
             </dt>
             <dd>
-              <span className="pr-mark">
-                <span className="pr-ghost pr-ghost-glyph" />
-                <Bar className="pr-ghost-feature" />
-              </span>
+              <FeatureValue shown={null} />
             </dd>
           </div>
         ))}
