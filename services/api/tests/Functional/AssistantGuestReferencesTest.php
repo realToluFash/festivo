@@ -233,11 +233,11 @@ final class AssistantGuestReferencesTest extends ApiTestCase
         $this->aGuest('Grace Obi');
         $this->aGuest('Seán O’Brien');
 
-        $this->chat(self::eventChat($this->event), 'Where is Grace’s seat? Move Adaeze Okafor\'s plus-one to la table d’Adaeze, near L\'Adaeze Okafor and Seán O’Brien’s aunt.', [$this->guestsUri()]);
+        $this->chat(self::eventChat($this->event), 'Where is Grace’s seat? Move Adaeze Okafor\'s plus-one to la table d’Adaeze, near L\'Adaeze Okafor and Seán O’Brien’s aunt. Est-ce qu’Adaeze vient ?', [$this->guestsUri()]);
 
         self::assertResponseIsSuccessful();
         [$a, $g, $o] = Vec\map($this->rowsSent(), static fn (array $row): string => Type\string()->coerce($row['ref']));
-        self::assertSame(Str\format('Where is %s’s seat? Move %s\'s plus-one to la table d’%s, near L\'%s and %s’s aunt.', $g, $a, $a, $a, $o), $this->lastQuestion());
+        self::assertSame(Str\format('Where is %s’s seat? Move %s\'s plus-one to la table d’%s, near L\'%s and %s’s aunt. Est-ce qu’%s vient ?', $g, $a, $a, $a, $o, $a), $this->lastQuestion());
     }
 
     #[Test]

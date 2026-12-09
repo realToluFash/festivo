@@ -19,7 +19,7 @@ final class NameSwap
 {
     private const string WORD = '[\p{L}\p{M}\p{N}]+(?:[\'’\-][\p{L}\p{M}\p{N}]+)*';
 
-    private const string ELISION = '/^([dl][\'’])(.+)$/iu';
+    private const string ELISION = '/^((?:qu|lorsqu|puisqu|quoiqu|jusqu|[dljmtsnc])[\'’])(.+)$/iu';
 
     private const string POSSESSIVE = '/^(.+)([\'’]s)$/iu';
 
