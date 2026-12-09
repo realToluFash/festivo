@@ -1,0 +1,11 @@
+# sc-4026: the app demo of Service (/demo/service-room?state=${STATE}) on a tablet in landscape, top and scrolled to the Key.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- openLink: ${METRO_URL}/--/demo/service-room?state=${STATE}
+- extendedWaitUntil:
+    visible:
+      text: 'Service'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: demo-${STATE}
