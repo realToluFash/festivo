@@ -237,16 +237,17 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
                 return null;
             }
 
-            $eventIds = $this->runEvents->unheld($retention->getRunEventIds());
+            $eventIds = $this->runEvents->unheld($retention);
             $erased = null;
 
             if ([] !== $eventIds) {
                 $erased = $this->guestErasures->closeEvents($organisation, $eventIds, $runAt);
+                [, $guestCount] = $erased;
                 $this->auditor->record(self::RAN, self::SUBJECT, $organisation->getId(), changes: [
                     'runAt' => [null, $runAt->format(\DATE_ATOM)],
                     'events' => [null, $eventIds],
                     'eventCount' => [null, Iter\count($eventIds)],
-                    'guestCount' => [null, $erased[1]],
+                    'guestCount' => [null, $guestCount],
                 ], occurredAt: $runAt);
             }
 
@@ -258,7 +259,8 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
         });
 
         if (null !== $erased) {
-            $this->guestErasures->finish($erased[0], $erased[2]);
+            [$erasure, , $ended] = $erased;
+            $this->guestErasures->finish($erasure, $ended);
         }
     }
 

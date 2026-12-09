@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Organisation\Retention;
 
 use App\Domain\Organisation\Retention\Model\RunEvent;
+use App\Entity\GuestDataRetention;
 use App\Entity\Organisation;
 use DateInterval;
 use DateTimeImmutable;
@@ -47,13 +48,11 @@ final readonly class RunEvents
         );
     }
 
-    /**
-     * @param list<string> $ids
-     *
-     * @return list<string> the events a notice named that a run erases: those not held back since, nor deleted
-     */
-    public function unheld(array $ids): array
+    /** @return list<string> the events its notice named, less those held back since or deleted */
+    public function unheld(GuestDataRetention $retention): array
     {
+        $ids = $retention->getRunEventIds();
+
         return [] === $ids ? [] : Vec\map(
             $this->connection->fetchFirstColumn(
                 <<<'SQL'
