@@ -143,7 +143,7 @@
     "owner_claim_unavailable": "Une personne ayant le rôle Propriétaire est déjà en fonction dans cette organisation.",
     "owner_claim_own": "Vous ne pouvez pas arrêter votre propre demande.",
     "seating_items_outside": "Un élément de la salle se retrouverait en dehors.",
-    "seating_plan_too_dense": "Le plan compte trop de tables, de rangées et de places, trop rapprochées pour que chacune soit identifiée clairement sur une seule page.",
+    "seating_plan_too_dense": "Certaines tables, rangées et places sont trop rapprochées pour que chacune soit identifiée clairement, même sur plusieurs pages.",
     "seating_table_full": "Cette table est complète.",
     "seating_table_short": "Cette table n’a pas assez de places libres pour le groupe.",
     "seating_seat_taken": "Quelqu’un vient de prendre cette place.",
