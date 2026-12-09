@@ -6,6 +6,7 @@ import {
   type HeldChoice,
   type NextHeld,
   type NextOffer,
+  type NextTray,
   type NextPlate,
   type NextView,
   type PlateStage,
@@ -559,6 +560,7 @@ function List({
         </Text>
       )}
       {withTray && trayPart}
+      {view.given != null && <GivenTray tray={view.given} />}
       {view.requests.map((request) => (
         <RequestCard
           key={request.id}
@@ -952,6 +954,28 @@ function RequestCard({
             />
           )}
         </View>
+      )}
+    </View>
+  );
+}
+
+/** A tray a lead gave while another is in hand (sc-34107): next after it, named with who gave it, read out politely. */
+function GivenTray({ tray }: { tray: NextTray }) {
+  const { t } = useTranslation();
+  const table = blockName(t, tray.table);
+
+  return (
+    <View style={styles.card} testID="next.given">
+      <Text size={13} weight="bold" style={styles.secondary}>
+        {t('service.next.givenYou')}
+      </Text>
+      <Text size={20} weight="bold" accessibilityRole="header">
+        {t('service.next.trayTitle', { table, count: tray.plates.length })}
+      </Text>
+      {tray.tray.given != null && (
+        <Text size={15} weight="semibold" accessibilityLiveRegion="polite">
+          {t('service.next.givenLine', { table, lead: tray.tray.given.by.name })}
+        </Text>
       )}
     </View>
   );

@@ -4121,8 +4121,7 @@
         "carryOn": "Bandeja reanudada"
       },
       "givenYou": "Given to you",
-      "givenLine": "{{table}}’s tray, given to you by {{lead}}.",
-      "goesOn": "Your Next goes on to your next tray."
+      "givenLine": "{{table}}’s tray, given to you by {{lead}}."
     },
     "floor": {
       "title": "Sala",

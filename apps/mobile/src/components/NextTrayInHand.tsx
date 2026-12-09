@@ -156,6 +156,7 @@ export function NextTrayInHand({
 }) {
   const { t } = useTranslation();
   const paused = tray.tray.paused ?? null;
+  const given = tray.tray.given ?? null;
   const table = blockName(t, tray.table);
 
   return (
@@ -166,8 +167,13 @@ export function NextTrayInHand({
       <Text size={24} weight="bold" accessibilityRole="header">
         {t('service.next.trayTitle', { table, count: tray.plates.length })}
       </Text>
+      {given != null && (
+        <Text size={15} weight="semibold" accessibilityLiveRegion="polite" testID="next.givenLine">
+          {t('service.next.givenLine', { table, lead: given.by.name })}
+        </Text>
+      )}
       {paused != null && (
-        <View style={styles.paused} testID="next.paused">
+        <View style={styles.paused} accessibilityLiveRegion="polite" testID="next.paused">
           <Glyph name="pause" size={16} ink={tokens.colorPausedText} />
           <Text size={15} weight="semibold" style={styles.pausedText}>
             {t('service.next.pausedSince', {
