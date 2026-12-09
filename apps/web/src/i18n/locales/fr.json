@@ -8816,12 +8816,12 @@
       "notPicked": "{{table}}, pas encore placée",
       "saved": "File de {{section}} enregistrée",
       "savedNext": "File de {{section}} enregistrée · {{table}} est la prochaine",
-      "selected": "Selected",
-      "showSection": "Show {{section}} in Queue",
-      "moveFailed": "Not moved. Try again in a moment.",
-      "saveFailed": "Not saved. Try again in a moment.",
-      "loadFailed": "The queue did not load. Try again in a moment.",
-      "tryAgain": "Try again"
+      "selected": "Sélectionnée",
+      "showSection": "Afficher {{section}} dans File d’attente",
+      "moveFailed": "Non déplacée. Réessayez dans un instant.",
+      "saveFailed": "Non enregistrée. Réessayez dans un instant.",
+      "loadFailed": "La file n’a pas pu se charger. Réessayez dans un instant.",
+      "tryAgain": "Réessayer"
     }
   },
   "checkIn": {

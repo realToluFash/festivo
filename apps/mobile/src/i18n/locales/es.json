@@ -4608,7 +4608,7 @@
       "offline": "Cambiar la cola requiere conexión.",
       "conflict": "{{name}} cambió esta cola mientras usted la armaba.",
       "conflictUnnamed": "Otro responsable cambió esta cola mientras usted la armaba.",
-      "loadFailed": "The queue did not load. Try again in a moment.",
+      "loadFailed": "No se ha podido cargar la cola. Vuelva a intentarlo en un momento.",
       "told": "{{name}} cambió su cola · {{table}} es la siguiente",
       "movedBy": "Adelantada por {{name}}",
       "owedTag": "Pendiente",
@@ -4616,11 +4616,11 @@
       "owedSince_other": "{{count, number}} platos pendientes desde {{time}}",
       "owedSince_many": "{{count, number}} de platos pendientes desde {{time}}",
       "inSection": "{{section}} · {{line}}",
-      "selected": "Selected",
-      "showSection": "Show {{section}} in Queue",
-      "moveFailed": "Not moved. Try again in a moment.",
-      "saveFailed": "Not saved. Try again in a moment.",
-      "tryAgain": "Try again"
+      "selected": "Seleccionada",
+      "showSection": "Ver {{section}} en Cola",
+      "moveFailed": "No se ha movido. Vuelva a intentarlo en un momento.",
+      "saveFailed": "No se ha guardado. Vuelva a intentarlo en un momento.",
+      "tryAgain": "Reintentar"
     }
   },
   "myNight": {
