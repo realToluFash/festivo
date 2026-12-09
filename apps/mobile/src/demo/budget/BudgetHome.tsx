@@ -87,7 +87,6 @@ export interface HomeActions {
   onEverything: () => void;
   onUndo: (id: string, vendor: string) => void;
   onPayers: () => void;
-  onOwnDesign: (what: string) => void;
   onRetry: () => void;
   stepRef?: Ref<ViewInstance>;
   ceilingAt?: (y: number) => void;
@@ -445,17 +444,7 @@ function costLine(line: CostLine, locale: string): string {
   return say.quantity(rate, line.settled, line.source);
 }
 
-function Costs({
-  m,
-  locale,
-  onWashed,
-  onOwnDesign,
-}: {
-  m: BudgetModel;
-  locale: string;
-  onWashed: () => void;
-  onOwnDesign: (what: string) => void;
-}) {
+function Costs({ m, locale, onWashed }: { m: BudgetModel; locale: string; onWashed: () => void }) {
   return (
     <Section title={W.costs}>
       {categoriesIn(m.lines).map((category) => {
@@ -503,8 +492,6 @@ function Costs({
                           line={costLine(line, locale)}
                           value={value}
                           trail={trail}
-                          opens
-                          onPress={() => onOwnDesign(line.name)}
                           testID={`budget.cost.${line.key}`}
                         />
                       </Wash>
@@ -635,7 +622,7 @@ export function BudgetHome({
         />
         <AgainstPlan m={m} locale={locale} onWashed={onWashed} />
         <WhoIsPaying m={m} locale={locale} onPayers={actions.onPayers} />
-        <Costs m={m} locale={locale} onWashed={onWashed} onOwnDesign={actions.onOwnDesign} />
+        <Costs m={m} locale={locale} onWashed={onWashed} />
       </>
     );
 
@@ -663,7 +650,7 @@ export function BudgetHome({
           <WhoIsPaying m={m} locale={locale} onPayers={actions.onPayers} />
         </View>
         <View style={styles.left}>
-          <Costs m={m} locale={locale} onWashed={onWashed} onOwnDesign={actions.onOwnDesign} />
+          <Costs m={m} locale={locale} onWashed={onWashed} />
         </View>
       </View>
     </>

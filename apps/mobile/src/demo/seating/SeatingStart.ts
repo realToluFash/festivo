@@ -515,6 +515,14 @@ function tablet(state: SeatingState, b: Seating): Seating {
       return { ...b, rings: { t7: [{ who: PRIYA }] } };
     case 'presenceBoth':
       return chosen(b, 't7', { rings: { t7: [{ who: PRIYA }] }, people: BOTH });
+    case 'presenceChoseFit':
+      return { ...b, rings: { t7: [{ who: PRIYA }] }, zoom: at(0.26, 810, 900) };
+    case 'presenceBothFit':
+      return chosen(b, 't7', {
+        rings: { t7: [{ who: PRIYA }] },
+        people: BOTH,
+        zoom: at(0.26, 810, 900),
+      });
     case 'presenceSix':
       return {
         ...b,
