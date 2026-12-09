@@ -5892,7 +5892,7 @@
       "currency": "Currency",
       "foundVia": "How they found you",
       "assignedTo": "Assigned to",
-      "noConnection": "There’s no connection, so nothing was saved. Everything you typed is still here.",
+      "noConnection": "There is no connection, so nothing was saved. Everything you typed is still here.",
       "tryAgain": "Try again",
       "notSaved": "Not saved. Nothing was changed. Try again.",
       "sameSeenPhone": "There’s already an open enquiry from this number: {{client}}, assigned to {{person}}.",

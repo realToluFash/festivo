@@ -18,7 +18,10 @@ onFlowComplete:
     visible:
       id: messages.body
     timeout: 10000
+- tapOn:
+    id: messages.body
 - inputText: 'Parking is behind the hall.'
+- runFlow: ../keys-away.yaml
 - tapOn:
     id: messages.send
 - extendedWaitUntil:
