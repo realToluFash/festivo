@@ -4,8 +4,8 @@ appId: host.exp.Exponent
 - setOrientation: ${ORIENT}
 - waitForAnimationToEnd
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=${STATE}
-- extendedWaitUntil: { visible: { id: seating.view.Floor }, timeout: 30000 }
-- tapOn: { id: seating.view.Floor, optional: true }
+- extendedWaitUntil: { visible: { id: seating.view.Floor plan }, timeout: 30000 }
+- tapOn: { id: seating.view.Floor plan, optional: true }
 - swipe: { duration: 5000, start: '99%,99%', end: '99%,98%' }
-- assertVisible: { id: seating.view.Floor }
+- assertVisible: { id: seating.view.Floor plan }
 - takeScreenshot: ${SHOT}

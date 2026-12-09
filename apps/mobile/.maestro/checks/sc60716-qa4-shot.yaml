@@ -1,4 +1,4 @@
-# sc-60716 (qa4): ${EV}'s Seating on a tablet, held open for HOLD ms, then a screenshot named SHOT.
+# sc-60716 (qa4): ${EV}'s Seating on a tablet, held open about 4 s, then a screenshot named SHOT.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
