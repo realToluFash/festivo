@@ -1,4 +1,12 @@
-import { type ColleagueRing, chairChosenBy, chosenBy } from '@soirely/api-client';
+import {
+  type ColleagueRing,
+  NOBODY_ELSE,
+  chairChosenBy,
+  chose,
+  chosenBy,
+  listed,
+  ringsOf,
+} from '@soirely/api-client';
 import { createInstance } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
 
@@ -16,9 +24,10 @@ import {
   cardRingReach,
   cardRingsOf,
   ownChoiceOf,
-  ringedBy,
+  namedOn,
   sayChosen,
   seatRingsAt,
+  stackOn,
   tabletChoiceOf,
 } from './seatingPresence.ts';
 import type { ListRow } from './seatingList.ts';
@@ -73,12 +82,94 @@ describe('what a tablet planner tells colleagues they chose (sc-60716)', () => {
   });
 });
 
-describe('a colleague’s choice on the floor plan (sc-60716)', () => {
-  it('rings the item in the colour of whoever chose it first', () => {
-    expect(ringedBy([ring('Kemi Adeyemi', null, 2), ring('Priya Shah', null, 1)])?.tone).toBe(2);
-    expect(ringedBy(undefined)).toBeNull();
+describe('every colleague’s ring on the tablet’s floor plan (sc-140932)', () => {
+  const names = (rings: readonly ColleagueRing[]) => rings.map((one) => one.name);
+  const five = ['Priya Shah', 'Ana Souza', 'Kemi Adeyemi', 'Lena Fischer', 'Yuki Tanaka'];
+
+  it('rings two colleagues on one table, the first to choose it nearest', () => {
+    const on = [ring('Priya Shah', null, 0), ring('Ana Souza', null, 1)];
+
+    expect(names(stackOn(on, true))).toEqual(['Priya Shah', 'Ana Souza']);
   });
 
+  it('rings five colleagues on one table, with no cap and no “+n”', () => {
+    expect(
+      names(
+        stackOn(
+          five.map((name) => ring(name, null)),
+          true,
+        ),
+      ),
+    ).toEqual(five);
+  });
+
+  it('moves each outer ring one place in when the inner of two is cleared', () => {
+    const on = [ring('Priya Shah', null), ring('Ana Souza', null), ring('Kemi Adeyemi', null)];
+
+    expect(names(stackOn(on.slice(1), true))).toEqual(['Ana Souza', 'Kemi Adeyemi']);
+  });
+
+  it('rings a seat’s choosers on that chair from 50%, not on the table', () => {
+    const on = [ring('Lena Fischer', null), ring('Sofia Rossi', 2), ring('Yuki Tanaka', 2)];
+
+    expect(names(stackOn(on, true))).toEqual(['Lena Fischer']);
+  });
+
+  it('rings a seat’s choosers in the table’s stack below 50%, in the order each chose', () => {
+    const on = [ring('Sofia Rossi', 2), ring('Lena Fischer', null), ring('Yuki Tanaka', 2)];
+
+    expect(names(stackOn(on, false))).toEqual(['Sofia Rossi', 'Lena Fischer', 'Yuki Tanaka']);
+  });
+
+  it('rings nobody on an item nobody chose', () => {
+    expect(stackOn(undefined, true)).toEqual([]);
+  });
+
+  it('rings nobody while reconnecting, then rings from who has chosen what now, in the order they chose it', () => {
+    const tab = (userId: string, name: string) => ({
+      subscriber: `${userId}.tab`,
+      userId,
+      name,
+      editor: true,
+      active: true,
+    });
+    const here = [tab('me', 'Ngozi Eze'), tab('priya', 'Priya Shah'), tab('ana', 'Ana Souza')];
+    const before = [
+      {
+        userId: 'priya',
+        chosen: { kind: 'table' as const, id: 't7', chair: null },
+        since: '2026-12-09T10:00:00Z',
+      },
+      {
+        userId: 'ana',
+        chosen: { kind: 'table' as const, id: 't7', chair: null },
+        since: '2026-12-09T10:01:00Z',
+      },
+    ].reduce(chose, listed(NOBODY_ELSE, here, 0));
+
+    expect(ringsOf({ ...before, connection: 'lost' }, 'me')).toEqual({});
+
+    const back = [
+      {
+        userId: 'ana',
+        chosen: { kind: 'table' as const, id: 't7', chair: null },
+        since: '2026-12-09T10:01:00Z',
+      },
+      { userId: 'priya', chosen: null, since: null },
+    ].reduce(chose, listed({ ...NOBODY_ELSE, connection: 'lost' }, here, 1));
+
+    expect(names(stackOn(ringsOf(back, 'me')['t7'], true))).toEqual(['Ana Souza']);
+  });
+
+  it('names in the panel each colleague who chose the whole item, in order, and none who chose only a seat', () => {
+    const on = [ring('Sofia Rossi', 2), ring('Lena Fischer', null), ring('Ana Souza', null)];
+
+    expect(names(namedOn(on))).toEqual(['Lena Fischer', 'Ana Souza']);
+    expect(namedOn([ring('Yuki Tanaka', 2)])).toEqual([]);
+  });
+});
+
+describe('a colleague’s choice on the floor plan (sc-60716)', () => {
   it('adds “chosen by {name}” to the item’s accessible name, in every locale', () => {
     const rings = [ring('Kemi Adeyemi', null)];
 

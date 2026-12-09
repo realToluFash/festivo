@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { type CardItem, cardNames, clearPlace } from './seatingCard.ts';
+import { type CardItem, cardNames, clearStack, stackPlaces } from './seatingCard.ts';
 
 const room = { widthCm: 2000, lengthCm: 1200 };
 const v = { s: 0.17, ox: 6, oy: 6 };
@@ -47,36 +47,49 @@ describe('cardNames', () => {
   });
 });
 
-describe('clearPlace', () => {
-  it('takes the first place that covers no words', () => {
+describe('a stack of pills (sc-140932)', () => {
+  it('takes the first place where no pill covers a word', () => {
     const words = [{ x: 0, y: 0, w: 40, h: 16 }];
+    const one = [
+      { x: 10, y: 0 },
+      { x: 100, y: 0 },
+    ];
 
-    expect(
-      clearPlace(
-        [
-          { x: 10, y: 0 },
-          { x: 100, y: 0 },
-        ],
-        30,
-        22,
-        words,
-      ),
-    ).toEqual({ x: 100, y: 0 });
+    expect(clearStack([one], 30, 22, words)).toBe(1);
   });
 
   it('takes the place covering least when every one covers some', () => {
     const words = [{ x: 0, y: 0, w: 200, h: 16 }];
+    const one = [
+      { x: 0, y: 0 },
+      { x: 0, y: 10 },
+    ];
 
-    expect(
-      clearPlace(
-        [
-          { x: 0, y: 0 },
-          { x: 0, y: 10 },
-        ],
-        30,
-        22,
-        words,
-      ),
-    ).toEqual({ x: 0, y: 10 });
+    expect(clearStack([one], 30, 22, words)).toBe(1);
+  });
+
+  it('sets each outer pill a pill higher than the one inside it, so none covers another', () => {
+    const inner = [{ x: 10, y: 100 }];
+    const outer = [{ x: 6, y: 96 }];
+    const third = [{ x: 2, y: 92 }];
+
+    expect(stackPlaces([inner, outer, third], 0, 22)).toEqual([
+      { x: 10, y: 100 },
+      { x: 6, y: 76 },
+      { x: 2, y: 52 },
+    ]);
+  });
+
+  it('moves the whole stack off a word an outer pill would cover', () => {
+    const inner = [
+      { x: 10, y: 100 },
+      { x: 300, y: 100 },
+    ];
+    const outer = [
+      { x: 6, y: 96 },
+      { x: 304, y: 96 },
+    ];
+
+    expect(clearStack([inner, outer], 30, 22, [{ x: 0, y: 70, w: 50, h: 16 }])).toBe(1);
   });
 });

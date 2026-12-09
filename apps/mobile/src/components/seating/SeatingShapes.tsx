@@ -9,7 +9,14 @@ import {
 import type { ReactNode } from 'react';
 import { Circle, G, Path, Rect } from 'react-native-svg';
 
-import { LIT_PAD, RING, colleagueRing, isRound, litHalf } from '../../kit/seatingRing.ts';
+import {
+  LIT_PAD,
+  RING,
+  ROOM_RING_STEP,
+  colleagueRing,
+  isRound,
+  litHalf,
+} from '../../kit/seatingRing.ts';
 import { CHAIRS_FROM_SCALE, chairPlaces, rotationOf, turn } from '../../kit/seatingRoom.ts';
 import type { ShapeLabel } from '../../kit/seatingRoomWords.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -32,18 +39,48 @@ export interface ShapeLook {
   chosen?: boolean;
   overlap?: boolean;
   faint?: boolean;
-  colleague?: { ink: string; initials: string };
+  /** The colleagues ringed about the item itself, in the order they chose it, nearest first. */
+  colleagues?: readonly Mark[];
+  /** The colleagues ringed about each drawn chair, by its seat number, in the order they chose it. */
+  chairs?: Readonly<Record<number, readonly Mark[]>>;
+}
+
+export interface Mark {
+  ink: string;
+  initials: string;
 }
 
 export const PILL_WIDTH = 30;
 export const PILL_HEIGHT = 22;
 
-/** A colleague's initials, at the first of its places, each a top left, that covers no words. */
+/** One item's or one chair's colleagues' initials, a pill per ring from the nearest out, which move together to the first of their places, each a top left, where none covers a word (sc-140932). */
 export interface ShapePill {
   key: string;
-  places: { x: number; y: number }[];
-  ink: string;
-  words: string;
+  stack: { places: { x: number; y: number }[]; ink: string; words: string }[];
+}
+
+/** Where a pill may sit on a round ring whose line is centred `r` from (cx, cy): its four corners, then its right and left. */
+function roundPlaces(cx: number, cy: number, r: number): { x: number; y: number }[] {
+  const d = (r - RING / 2) * 0.72;
+
+  return [
+    { x: cx - d - 4, y: cy - d - PILL_HEIGHT / 2 },
+    { x: cx + d + 4 - PILL_WIDTH, y: cy - d - PILL_HEIGHT / 2 },
+    { x: cx - d - 4, y: cy + d - PILL_HEIGHT / 2 },
+    { x: cx + d + 4 - PILL_WIDTH, y: cy + d - PILL_HEIGHT / 2 },
+    { x: cx + r - PILL_WIDTH / 2, y: cy - PILL_HEIGHT / 2 },
+    { x: cx - r - PILL_WIDTH / 2, y: cy - PILL_HEIGHT / 2 },
+  ];
+}
+
+/** A round ring's 2 px of white inside its line, then its 3 px of colour, its inner edge `rr` from (cx, cy). */
+function roundRing(key: string, cx: number, cy: number, rr: number, ink: string) {
+  return (
+    <G key={key}>
+      <Circle cx={cx} cy={cy} r={rr} fill="none" stroke={tokens.colorCard} strokeWidth={GAP} />
+      <Circle cx={cx} cy={cy} r={rr + RING / 2} fill="none" stroke={ink} strokeWidth={RING} />
+    </G>
+  );
 }
 
 function colourOf(plan: SeatingPlan, item: FloorItem): string {
@@ -135,6 +172,7 @@ export function placeShape({
   const chairEdge = s >= NEAR_FROM ? 2 : 1.4;
   const round = isRound(item);
   const out: ReactNode[] = [];
+  const rings: ReactNode[] = [];
 
   if (look.lit === true || look.chosen === true) {
     const [hx, hy] = litHalf(item, chairs);
@@ -278,56 +316,82 @@ export function placeShape({
             edge={chairEdge}
           />,
         );
+
+      const onChair = look.chairs?.[place.seat] ?? [];
+      if (onChair.length > 0) {
+        const stack = onChair.map((mark, k) => {
+          const rr = r + 2 + 3.5 + ROOM_RING_STEP * k;
+          rings.push(roundRing(`ring${place.seat}.${k}`, x, y, rr, mark.ink));
+
+          return { places: roundPlaces(x, y, rr + RING / 2), ink: mark.ink, words: mark.initials };
+        });
+        pills.push({ key: `${item.one.id}.${place.seat}.colleagues`, stack });
+      }
     }
   }
 
-  if (look.colleague != null) {
-    const { gw, gh } = colleagueRing(item, s, look.lit === true || look.chosen === true);
-    const line = { fill: 'none', stroke: look.colleague.ink, strokeWidth: RING };
-    out.push(
-      round ? (
-        <G key="colleague">
-          <Circle cx={cx} cy={cy} r={gw} fill="none" stroke={tokens.colorCard} strokeWidth={GAP} />
-          <Circle cx={cx} cy={cy} r={gw + RING / 2} {...line} />
-        </G>
-      ) : (
-        <Rect
-          key="colleague"
-          x={-gw - RING / 2}
-          y={-gh - RING / 2}
-          width={2 * gw + RING}
-          height={2 * gh + RING}
-          rx={LIT_PAD}
-          transform={turned}
-          {...line}
-        />
-      ),
-    );
-    const rx = gw + RING / 2;
-    const [dx, dy] = round ? [gw * 0.72, gw * 0.72] : [gw, gh];
-    const corner = ([px, py]: [number, number]) => ({
-      x: cx + px + (px < 0 ? -4 : 4 - PILL_WIDTH),
-      y: cy + py - PILL_HEIGHT / 2,
+  const colleagues = look.colleagues ?? [];
+  if (colleagues.length > 0) {
+    const lit = look.lit === true || look.chosen === true;
+    const stack = colleagues.map((mark, k) => {
+      const { gw, gh } = colleagueRing(item, s, lit, k);
+      const line = { fill: 'none', stroke: mark.ink, strokeWidth: RING };
+      const bend = LIT_PAD + ROOM_RING_STEP * k;
+      if (round) out.push(roundRing(`colleague${k}`, cx, cy, gw, mark.ink));
+      else
+        out.push(
+          <G key={`colleague${k}`} transform={turned}>
+            {k > 0 && (
+              <Rect
+                x={-gw}
+                y={-gh}
+                width={2 * gw}
+                height={2 * gh}
+                rx={bend - 1}
+                fill="none"
+                stroke={tokens.colorCard}
+                strokeWidth={GAP}
+              />
+            )}
+            <Rect
+              x={-gw - RING / 2}
+              y={-gh - RING / 2}
+              width={2 * gw + RING}
+              height={2 * gh + RING}
+              rx={bend}
+              {...line}
+            />
+          </G>,
+        );
+      if (round)
+        return { places: roundPlaces(cx, cy, gw + RING / 2), ink: mark.ink, words: mark.initials };
+      const rx = gw + RING / 2;
+      const corner = ([px, py]: [number, number]) => ({
+        x: cx + px + (px < 0 ? -4 : 4 - PILL_WIDTH),
+        y: cy + py - PILL_HEIGHT / 2,
+      });
+      const side = ([px, py]: [number, number]) => ({
+        x: cx + px - PILL_WIDTH / 2,
+        y: cy + py - PILL_HEIGHT / 2,
+      });
+      const at = (p: [number, number]) => turn(p, rotation);
+
+      return {
+        places: [
+          corner(at([-gw, -gh])),
+          corner(at([gw, -gh])),
+          corner(at([-gw, gh])),
+          corner(at([gw, gh])),
+          side(at([rx, 0])),
+          side(at([-rx, 0])),
+        ],
+        ink: mark.ink,
+        words: mark.initials,
+      };
     });
-    const side = ([px, py]: [number, number]) => ({
-      x: cx + px - PILL_WIDTH / 2,
-      y: cy + py - PILL_HEIGHT / 2,
-    });
-    const at = (p: [number, number]) => (round ? p : turn(p, rotation));
-    pills.push({
-      key: `${item.one.id}.colleague`,
-      places: [
-        corner(at([-dx, -dy])),
-        corner(at([dx, -dy])),
-        corner(at([-dx, dy])),
-        corner(at([dx, dy])),
-        side(at([rx, 0])),
-        side(at([-rx, 0])),
-      ],
-      ink: look.colleague.ink,
-      words: look.colleague.initials,
-    });
+    pills.push({ key: `${item.one.id}.colleagues`, stack });
   }
+  out.push(...rings);
 
   if (look.overlap === true) {
     const [hx, hy] = litHalf(item, true);

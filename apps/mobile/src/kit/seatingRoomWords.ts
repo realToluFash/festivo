@@ -1,10 +1,8 @@
-import type { ColleagueRing } from '@soirely/api-client';
 import { CHAIR_RADIUS_CM, type FloorItem, boxOf, isRoundShape, tableExtent } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
 import { type Box, CARD_NAME_SIZE, cardNames, nameWidth, overlapArea } from './seatingCard.ts';
 import type { ListRow } from './seatingList.ts';
-import { ringedBy } from './seatingPresence.ts';
 import { type RoomView, detailOf } from './seatingRoom.ts';
 import { placeName } from './seatingWords.ts';
 
@@ -117,15 +115,14 @@ export function wordsApart(words: readonly Box[], rings: readonly RingBox[]): bo
   );
 }
 
-/** What the room says (sc-5033, as the demo's RoomDrawing): from 50% each table's name on it, or beside it where it does not fit and past its own colleague's ring, on the floor's white where any colleague's ring runs through it (the demo's platedNames), and a single seat's to its right; below 50% every name, count and fill bar where none meet each other or a colleague's ring, else the names alone as the iPhone's card places them, else none. `reach` is the px box a colleague's ring about an item reaches. */
+/** What the room says (sc-5033, as the demo's RoomDrawing): from 50% each table's name on it, or beside it where it does not fit and past its own colleague's ring, on the floor's white where any colleague's ring runs through it (the demo's platedNames), and a single seat's to its right; below 50% every name, count and fill bar where none meet each other or a colleague's ring, else the names alone as the iPhone's card places them, else none. `reach` is the px box the outermost colleague's ring about an item reaches, or null where none rings it. */
 export function roomWords(
   t: TFunction,
   room: { widthCm: number; lengthCm: number },
   rows: readonly ListRow[],
   v: RoomView,
-  rings: Readonly<Record<string, readonly ColleagueRing[]>>,
   tabs: readonly ShapeLabel[],
-  reach: (item: FloorItem) => Box,
+  reach: (item: FloorItem) => Box | null,
 ): { labels: ShapeLabel[]; bars: FillBar[] } {
   const floor = v.oy + room.lengthCm * v.s;
   const centre = (row: ListRow) => ({
@@ -133,15 +130,18 @@ export function roomWords(
     cy: v.oy + row.item.one.yCm * v.s,
   });
 
-  const ringOf = (row: ListRow): RingBox | null =>
-    ringedBy(rings[row.id]) == null
+  const ringOf = (row: ListRow): RingBox | null => {
+    const box = reach(row.item);
+
+    return box == null
       ? null
       : {
-          ...reach(row.item),
+          ...box,
           round:
             row.item.kind === 'seat' ||
             (row.item.kind === 'table' && isRoundShape(row.item.one.shape)),
         };
+  };
   const ringBoxes = rows.flatMap((row) => {
     const ring = ringOf(row);
 
@@ -217,14 +217,18 @@ export function roomWords(
     };
 
   const names = cardNames(
-    rows.map((row) => ({
-      id: row.id,
-      name: placeName(t, row),
-      yCm: row.item.one.yCm,
-      box: boxOf(row.item),
-      table: row.item.kind === 'table',
-      ...(ringedBy(rings[row.id]) == null ? {} : { ring: reach(row.item) }),
-    })),
+    rows.map((row) => {
+      const ring = reach(row.item);
+
+      return {
+        id: row.id,
+        name: placeName(t, row),
+        yCm: row.item.one.yCm,
+        box: boxOf(row.item),
+        table: row.item.kind === 'table',
+        ...(ring == null ? {} : { ring }),
+      };
+    }),
     v,
     room,
   ).flatMap((name): ShapeLabel[] => {
