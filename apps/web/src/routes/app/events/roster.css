@@ -719,6 +719,11 @@
   gap: var(--spaceSm) var(--spaceLg);
 }
 
+.bf-check .rs-check-short {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
 .rs-check-wait {
   display: inline-flex;
   align-items: flex-start;

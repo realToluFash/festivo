@@ -1223,7 +1223,9 @@ describe('The briefing on the Roster (sc-3917)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Send the briefing to 2' }));
     const dialog = await screen.findByRole('dialog', { name: 'Check it before it goes' });
     expect(await within(dialog).findByText('2 people')).toBeDefined();
+    expect(within(dialog).getByText('1 SMS message · 62 credits')).toBeDefined();
     expect(within(dialog).getByText('In total · 62 credits')).toBeDefined();
+    expect(within(dialog).getByText('Credits after sending: 0.')).toBeDefined();
     expect(within(dialog).getByText('1 SMS message will wait for credits.')).toBeDefined();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Send the briefing to 2' }));
 

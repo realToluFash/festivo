@@ -62,7 +62,7 @@ export function rowLinkWord(t: TFunction, word: string, entry: StaffEntry, local
 }
 
 export interface CheckLine {
-  kind: 'uses' | 'after' | 'waits' | 'quiet';
+  kind: 'uses' | 'sms' | 'total' | 'after' | 'waits' | 'quiet';
   words: string;
 }
 
@@ -81,6 +81,38 @@ export function checkLines(t: TFunction, check: StaffTextCheck, one: boolean): C
     );
   if (!one && !waiting) lines.push({ kind: 'after', words: after });
   if (waiting)
+    lines.push({
+      kind: 'waits',
+      words: t('eventMessages.smsHeld', { count: check.waitForCredits }),
+    });
+  if (check.quiet != null)
+    lines.push({
+      kind: 'quiet',
+      words: t('eventMessages.smsWaits', {
+        count: check.quiet.people,
+        time: check.quiet.until ?? '',
+      }),
+    });
+
+  return lines;
+}
+
+/** The briefing's check (sc-95657) with sc-3963's lines: the SMS that go and what they use, the total, the balance after, what waits for credits, and the night's wait. */
+export function briefingCheckLines(t: TFunction, check: StaffTextCheck): CheckLine[] {
+  const paid = check.messages - check.waitForCredits;
+  const lines: CheckLine[] = [];
+
+  if (paid > 0)
+    lines.push({
+      kind: 'sms',
+      words: `${t('briefing.smsLine', { count: paid })} · ${t('briefing.credits', { count: check.credits.used })}`,
+    });
+  lines.push({ kind: 'total', words: t('briefing.total', { count: check.credits.used }) });
+  lines.push({
+    kind: 'after',
+    words: t('eventMessages.creditsAfter', { count: check.credits.after }),
+  });
+  if (check.waitForCredits > 0)
     lines.push({
       kind: 'waits',
       words: t('eventMessages.smsHeld', { count: check.waitForCredits }),
