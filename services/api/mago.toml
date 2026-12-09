@@ -436,7 +436,8 @@ permit = [
 # An import writes its people many rows to a statement (sc-134129).
 # A guest's request (sc-30193) is prepared and handed over as Export all data's file is, ends the
 # assistant's text for the events it covers (sc-127459), and keeps its record of erasures in the
-# private bucket, outside the database (sc-30204).
+# private bucket, outside the database (sc-30204). Its assistant resource is declared and
+# loaded through the assistant's, and it hands the assistant the names it swaps (sc-3984).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Guest\\"
 permit = [
@@ -461,6 +462,7 @@ permit = [
     "@layer:realtime",
     "@layer:locale",
     "@layer:doctrine",
+    "@layer:ai",
 ]
 
 # Staffing: an event's roster, the people working it without being members (sc-3906). A

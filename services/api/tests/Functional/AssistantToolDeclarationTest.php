@@ -8,6 +8,7 @@ use App\AI\Resource\ResourceRegistry;
 use App\AI\Tool\AssistantTool;
 use App\AI\Tool\ToolRegistry;
 use App\Enum\AssistantContext;
+use App\Locale\SupportedLocales;
 use App\Tests\Double\Assistant\DirectoryReachingTool;
 use App\Tests\FunctionalTestCase;
 use PHPUnit\Framework\Attributes\Test;
@@ -23,6 +24,7 @@ use RecursiveIteratorIterator;
 use ReflectionClass;
 use ReflectionNamedType;
 use SplFileInfo;
+use Symfony\Component\Translation\TranslatorBagInterface;
 use Throwable;
 
 /** Every assistant tool and resource is found, tools declare read or write, and both load ids only through the person's reach (sc-79, sc-78). */
@@ -100,6 +102,26 @@ final class AssistantToolDeclarationTest extends FunctionalTestCase
         }
 
         self::assertSame([], $undeclared, 'a tool that names no access: read or write');
+    }
+
+    /** Every resource, those later stories add included, names the permission its data's own route needs and the Looked at label the person reads, in every locale (sc-3984). */
+    #[Test]
+    public function everyResourceDeclaresAPermissionAndALookedAtLabelInEveryLocale(): void
+    {
+        $translator = self::serviceById('translator', TranslatorBagInterface::class);
+        $unlabelled = [];
+
+        foreach (self::service(ResourceRegistry::class)->all() as $template => $resolver) {
+            foreach (SupportedLocales::ALL as $locale) {
+                $catalogue = $translator->getCatalogue($locale);
+
+                if ('' === $resolver->declaration->lookedAt || !$catalogue->defines($resolver->declaration->lookedAt, 'messages+intl-icu')) {
+                    $unlabelled[] = $template . ' (' . $locale . ')';
+                }
+            }
+        }
+
+        self::assertSame([], $unlabelled, 'a resource whose Looked at label is missing from a catalogue');
     }
 
     #[Test]

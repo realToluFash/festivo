@@ -69,26 +69,25 @@ final readonly class Resolver
         return Str\lowercase($origin) . Regex\replace_with($path, '/\{([a-zA-Z]+)\}/', $id);
     }
 
-    /**
-     * @param array<string, Uuid> $ids as `match` found them
-     *
-     * @return array<string, mixed>
-     */
-    public function read(ToolScope $scope, array $ids): array
+    /** @param array<string, Uuid> $ids as `match` found them */
+    public function read(ToolScope $scope, Reading $reading, array $ids): ResourceContent
     {
         $scope = $scope->running($this->declaration->permission);
-        $values = Vec\map($this->method->getParameters(), fn (ReflectionParameter $parameter): mixed => self::isScope($parameter)
-            ? $scope
-            : $ids[$parameter->getName()] ?? throw new LogicException(Str\format('Resource "%s" takes $%s, which its template does not name.', $this->template(), $parameter->getName())));
+        $values = Vec\map($this->method->getParameters(), fn (ReflectionParameter $parameter): mixed => match (self::typeOf($parameter)) {
+            ToolScope::class => $scope,
+            Reading::class => $reading,
+            default => $ids[$parameter->getName()] ?? throw new LogicException(Str\format('Resource "%s" takes $%s, which its template does not name.', $this->template(), $parameter->getName())),
+        });
+        $read = $this->method->invokeArgs($this->service, $values);
 
-        return Type\dict(Type\string(), Type\mixed())->coerce($this->method->invokeArgs($this->service, $values));
+        return $read instanceof ResourceContent ? $read : new ResourceContent(Type\dict(Type\string(), Type\mixed())->coerce($read));
     }
 
-    private static function isScope(ReflectionParameter $parameter): bool
+    private static function typeOf(ReflectionParameter $parameter): string
     {
         $type = $parameter->getType();
 
-        return $type instanceof ReflectionNamedType && ToolScope::class === $type->getName();
+        return $type instanceof ReflectionNamedType ? $type->getName() : '';
     }
 
     /** @return non-empty-string RFC 6570 level 1: each `{name}` takes one path segment; the scheme and host match in any case (RFC 3986 §6.2.2.1), the rest exactly */

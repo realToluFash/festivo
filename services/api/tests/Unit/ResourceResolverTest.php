@@ -47,6 +47,6 @@ final class ResourceResolverTest extends TestCase
             }
         };
 
-        return new Resolver(new AssistantResource($template, Permission::EventsRead), $service, new ReflectionMethod($service, 'read'));
+        return new Resolver(new AssistantResource($template, Permission::EventsRead, 'assistant.looked_at.event'), $service, new ReflectionMethod($service, 'read'));
     }
 }
