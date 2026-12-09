@@ -25,16 +25,19 @@ describe('whole words on Android, which draws the start smaller than it says (sc
     expect(title).toMatch(/\{measure\}\s+\{measureAtStart\}/u);
   });
 
-  it('gives the widest piece at the start to fitAsDrawn as atStart, and as drawn the scaled widest, or the one at the start where the start is drawn unscaled (sc-140670)', () => {
+  it('gives fitWordsAt the widest piece scaled and at the start, and the size a title or a label draws at scaled (sc-140670)', () => {
     expect(title).toMatch(
       /const atStart = belowScale\s+\? words\.map\(\(word\) => measured\[`at\|\$\{start\}\|\$\{word\}`\]\)/u,
     );
+    expect(title).toMatch(/const scaledAt = look\.titleStart \? start : size \* fontScale;/u);
     expect(title).toMatch(
-      /const asDrawn = drawsUnscaled\(Platform\.OS, fontScale, size, start\) \? atStart : widths;/u,
+      /\{ scaled: Math\.max\(\.\.\.widths\), atStart: Math\.max\(\.\.\.atStart\) \},\s+fitsIn,/u,
     );
-    expect(title).toMatch(
-      /fitAsDrawn\(size, start, Math\.max\(\.\.\.asDrawn\), Math\.max\(\.\.\.atStart\), fitsIn\)/u,
-    );
+  });
+
+  it('marks a Title start as its own, so a page title draws scaled as on main (sc-140670)', () => {
+    const body = title.slice(title.indexOf('export function Title('));
+    expect(body).toMatch(/start=\{grows \? titleSize\(size, fontScale\) : size\}\s+titleStart\s/u);
   });
 
   it('fits the pieces on Android in the whole pixels its text layout gives them', () => {
@@ -56,7 +59,7 @@ describe('whole words on Android, which draws the start smaller than it says (sc
 describe('whole words stepped down on Android at a scale above 100% (sc-131078)', () => {
   it('hands the caller one drawing, its line height the one that drawing takes', () => {
     expect(title).toMatch(
-      /const draw = wholeWordsDrawing\(Platform\.OS, fontScale, size, drawn, look\.line\);/u,
+      /const draw = wholeWordsDrawing\(Platform\.OS, fontScale, size, drawn, scaledAt, look\.line\);/u,
     );
     expect(title).toMatch(/\s+draw,\n/u);
     expect(title).toMatch(/lineHeight: draw\.lineHeight,/u);

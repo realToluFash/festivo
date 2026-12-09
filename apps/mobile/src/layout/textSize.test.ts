@@ -13,6 +13,7 @@ import {
   drawsUnscaled,
   cutRoom,
   fitAsDrawn,
+  fitWordsAt,
   wholePixelRoom,
   besideGlyph,
   besideGlyphInPill,
@@ -357,7 +358,7 @@ describe('drawsBelowScale (sc-131074)', () => {
 
 describe('wholeWordsDrawing (sc-131078, sc-140670)', () => {
   it("draws a host's name stepped down to 16 at 200% on Android unscaled, its lines 20 apart", () => {
-    expect(wholeWordsDrawing('android', 2, 16, 16)).toEqual({
+    expect(wholeWordsDrawing('android', 2, 16, 16, 32)).toEqual({
       size: 16,
       allowFontScaling: false,
       lineHeight: 20,
@@ -366,10 +367,24 @@ describe('wholeWordsDrawing (sc-131078, sc-140670)', () => {
 
   // Settings' organisation line, 13, capped under its title's 17 at 200% on a 320 dp Android phone.
   it('draws a line capped under its title on Android unscaled, its lines spaced from the capped size', () => {
-    expect(wholeWordsDrawing('android', 2, 13, 17)).toEqual({
+    expect(wholeWordsDrawing('android', 2, 13, 17, 26)).toEqual({
       size: 17,
       allowFontScaling: false,
       lineHeight: Math.ceil(17 * LABEL_LINE),
+    });
+  });
+
+  // A 34 page title at 200% starts at iOS's step, 43, under its full 68.
+  it('keeps a title drawn at its own step scaled on Android, as on main, and draws one stepped down from it unscaled', () => {
+    expect(wholeWordsDrawing('android', 2, 34, 43, 43)).toEqual({
+      size: 34,
+      maxFontSizeMultiplier: 43 / 34,
+      lineHeight: wholeLineHeight(34, 43),
+    });
+    expect(wholeWordsDrawing('android', 2, 34, 40, 43)).toEqual({
+      size: 40,
+      allowFontScaling: false,
+      lineHeight: wholeLineHeight(40, 40),
     });
   });
 
@@ -380,7 +395,7 @@ describe('wholeWordsDrawing (sc-131078, sc-140670)', () => {
       ['ios', 2, 16],
       ['ios', 2, 24],
     ] as const) {
-      expect(wholeWordsDrawing(os, fontScale, 16, drawn)).toEqual({
+      expect(wholeWordsDrawing(os, fontScale, 16, drawn, 16 * fontScale)).toEqual({
         size: 16,
         maxFontSizeMultiplier: drawn / 16,
         lineHeight: wholeLineHeight(16, drawn),
@@ -390,16 +405,38 @@ describe('wholeWordsDrawing (sc-131078, sc-140670)', () => {
 });
 
 describe('drawsUnscaled (sc-140670)', () => {
-  it('is true on Android above 100% for a text under its full scale, stepped down or capped', () => {
-    expect(drawsUnscaled('android', 2, 13, 17)).toBe(true);
-    expect(drawsUnscaled('android', 1.8, 16, 16)).toBe(true);
+  it('is true on Android above 100% for a text under the size it draws at scaled, stepped down or capped', () => {
+    expect(drawsUnscaled('android', 2, 17, 26)).toBe(true);
+    expect(drawsUnscaled('android', 1.8, 16, 16 * 1.8)).toBe(true);
+    expect(drawsUnscaled('android', 2, 40, 43)).toBe(true);
   });
 
-  it('is false at the full scale, at 100% and on iOS', () => {
-    expect(drawsUnscaled('android', 2, 16, 32)).toBe(false);
-    expect(drawsUnscaled('android', 1.3, 15, 15 * 1.3)).toBe(false);
+  it("is false at that size, a title's own step among them, at 100% and on iOS", () => {
+    expect(drawsUnscaled('android', 2, 32, 32)).toBe(false);
+    expect(drawsUnscaled('android', 2, 43, 43)).toBe(false);
+    expect(drawsUnscaled('android', 1.3, 15 * 1.3, 15 * 1.3)).toBe(false);
     expect(drawsUnscaled('android', 1, 16, 16)).toBe(false);
-    expect(drawsUnscaled('ios', 2, 13, 17)).toBe(false);
+    expect(drawsUnscaled('ios', 2, 17, 26)).toBe(false);
+  });
+});
+
+describe('fitWordsAt, a 13 line capped under its 17 title at 200% on a 320 dp Android phone (sc-140670)', () => {
+  // Scaled, Android draws the widest word 180 wide; unscaled at exactly 17, as the capped line draws, it is 210.
+  const widest = { scaled: 180, atStart: 210 };
+
+  it('fits a capped start by its width at that size, and steps down where only the scaled width fits', () => {
+    const size = fitWordsAt('android', 2, 13, 17, 26, widest, 200);
+
+    expect(size).toBe(fitWidest(13, 17, 210, 200));
+    expect(size).toBeLessThan(17);
+  });
+
+  it("keeps a title's own start while its scaled width fits, as on main", () => {
+    expect(fitWordsAt('android', 2, 13, 17, 17, widest, 200)).toBe(17);
+  });
+
+  it('fits by the scaled width on iOS, where the start draws scaled', () => {
+    expect(fitWordsAt('ios', 2, 13, 17, 26, widest, 200)).toBe(17);
   });
 });
 
