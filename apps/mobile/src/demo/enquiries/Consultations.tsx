@@ -7,6 +7,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { AskLayer } from '../../components/AskLayer.tsx';
 import { PrimaryButton, QuietButton, SecondaryButton } from '../../components/Buttons.tsx';
 import { ConfettiSwitch } from '../../components/ConfettiSwitch.tsx';
+import { EventNotice } from '../../components/EventNotice.tsx';
 import { Field, FieldError, TextField } from '../../components/Field.tsx';
 import { SheetBody, SheetLayer } from '../../components/FormLayers.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
@@ -23,6 +24,7 @@ import {
   type ConsultationStart,
   type ConsultationState,
   type Draft,
+  type EnquiryStatus,
   HOWS,
   type How,
   LENGTHS,
@@ -38,6 +40,7 @@ import {
   fixedLeaderWords,
   earliestFirst,
   leaderOf,
+  mayBook,
   mayEdit,
   problemsOf,
   skipWords,
@@ -76,9 +79,11 @@ function EnquiryWithConsultations({ start }: { start: ConsultationStart }) {
   const [list, setList] = useState<Consultation[]>(start.list);
   const [panel, setPanel] = useState<Panel>(start.panel);
   const [save, setSave] = useState<Save>(start.save);
-  const [lost, setLost] = useState(false);
+  const [status, setStatus] = useState<EnquiryStatus>(start.status);
+  const [notOpen, setNotOpen] = useState(false);
   const failOnce = useRef(start.save === 'failed');
-  const edits = mayEdit(start.enquiry, start.viewer) && !lost;
+  const edits = mayEdit(start.enquiry, start.viewer) && status !== 'lost';
+  const books = edits && mayBook(status);
   const manages = start.viewer.role !== 'member';
   const assignee = Object.values(PEOPLE).find((one) => one.id === start.enquiry.assignedTo);
   const docked = shell.layout === 'landscape' && panel.kind === 'book';
@@ -110,6 +115,17 @@ function EnquiryWithConsultations({ start }: { start: ConsultationStart }) {
     const made = consultationOf(draft, change?.id ?? `con-${Date.now()}`);
 
     if (made == null) return;
+    if (change == null && start.becameMeanwhile != null) {
+      const now = start.becameMeanwhile;
+
+      finish(() => {
+        setPanel({ kind: 'none' });
+        setStatus(now);
+        setNotOpen(true);
+      });
+
+      return;
+    }
     finish(() => {
       setList((now) =>
         change == null ? [...now, made] : now.map((one) => (one.id === change.id ? made : one)),
@@ -138,8 +154,9 @@ function EnquiryWithConsultations({ start }: { start: ConsultationStart }) {
           <TaskPage
             back={{ label: 'Enquiries', onPress: () => router.back() }}
             title={start.enquiry.client}
-            sub={lost ? 'Lost' : 'Open'}
+            sub={CW.status[status]}
           >
+            {notOpen && <EventNotice tone="broken" words={CW.notOpen} />}
             {!mayEdit(start.enquiry, start.viewer) && (
               <View style={styles.readOnly}>
                 <Glyph name="eye" size={18} ink={tokens.colorInk} weight={2.2} />
@@ -158,9 +175,11 @@ function EnquiryWithConsultations({ start }: { start: ConsultationStart }) {
                   <Text size={16} weight="semibold">
                     {CW.none}
                   </Text>
-                  <Text size={15} weight="medium" style={styles.secondary}>
-                    {CW.noneLine}
-                  </Text>
+                  {mayBook(status) && (
+                    <Text size={15} weight="medium" style={styles.secondary}>
+                      {CW.noneLine}
+                    </Text>
+                  )}
                 </View>
               ) : (
                 earliestFirst(list).map((one, index) => (
@@ -177,7 +196,7 @@ function EnquiryWithConsultations({ start }: { start: ConsultationStart }) {
                   />
                 ))
               )}
-              {edits && (
+              {books && (
                 <SecondaryButton
                   label={CW.book}
                   onPress={() => open(null)}
@@ -185,7 +204,7 @@ function EnquiryWithConsultations({ start }: { start: ConsultationStart }) {
                 />
               )}
             </Card>
-            {edits && (
+            {books && (
               <SecondaryButton
                 label="Close as lost…"
                 onPress={() => setPanel({ kind: 'closeLost' })}
@@ -248,7 +267,7 @@ function EnquiryWithConsultations({ start }: { start: ConsultationStart }) {
             setList((now) =>
               now.map((one) => (changeable(one) ? { ...one, cancelled: true } : one)),
             );
-            setLost(true);
+            setStatus('lost');
             close();
           }}
           testID="consultations.lostAsk"
