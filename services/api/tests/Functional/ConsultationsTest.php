@@ -16,6 +16,7 @@ use App\Entity\Membership;
 use App\Entity\Organisation;
 use App\Entity\Role;
 use App\Entity\User;
+use App\Enum\ErrorCode;
 use App\Enum\MembershipChannel;
 use App\Enum\MembershipStatus;
 use App\Enum\NotificationAudienceKind;
@@ -255,6 +256,31 @@ final class ConsultationsTest extends ApiTestCase
         self::assertSame(['held', 'cancelled', 'cancelled'], Vec\map($this->rows($page), static fn (array $row): mixed => $row['status']));
         self::assertSame([], $this->due(self::REMINDER));
         self::assertFalse(Type\shape(['book' => Type\bool()], true)->coerce($page['may'])['book']);
+    }
+
+    #[Test]
+    public function onlyAnOpenEnquiryTakesABookingAndOneBookedWhileOpenIsStillChangedAndCancelledOnceWon(): void
+    {
+        $member = $this->joined('kemi@ire.events', 'Kemi Bello', SeededRole::Member);
+        $lost = $this->enquiry($this->owner, $member);
+        $this->send($this->owner, 'POST', $this->path($lost) . '/close', ['reason' => 'budget']);
+        self::assertResponseIsSuccessful();
+        $won = $this->enquiry($this->owner, $member, 'Ada Obi');
+        $id = $this->only($this->book($this->owner, $won, ['date' => '2030-11-14', 'time' => '10:00', 'timeZone' => 'UTC']))['id'];
+        self::service(Connection::class)->executeStatement("UPDATE enquiries SET status = 'won' WHERE id = :id", ['id' => $won]);
+
+        foreach ([$lost, $won] as $closed) {
+            $body = $this->send($this->owner, 'POST', $this->path($closed) . '/consultations', $this->ahead());
+            self::assertResponseStatusCodeSame(409);
+            self::assertSame([ErrorCode::Conflict->type(), 'This enquiry is not open.'], [$body['type'], $body['detail']]);
+        }
+        self::assertSame(1, (int) self::service(Connection::class)->fetchOne('SELECT COUNT(*) FROM consultations'));
+
+        $this->send($this->owner, 'PATCH', $this->path($won) . '/consultations/' . $id, ['date' => '2030-11-15', 'time' => '09:00', 'timeZone' => 'UTC']);
+        self::assertResponseStatusCodeSame(200);
+        $this->send($this->owner, 'POST', $this->path($won) . '/consultations/' . $id . '/cancel');
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame(['given', 'moved', 'cancelled'], $this->noticeKinds());
     }
 
     #[Test]

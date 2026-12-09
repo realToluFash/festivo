@@ -283,9 +283,10 @@ describe('An enquiry’s page (sc-31226)', () => {
         return {
           status: 409,
           body: {
-            type: 'https://soirely.com/errors/enquiries.not_open',
+            type: 'https://soirely.com/errors/conflict',
             title: 'Conflict',
             status: 409,
+            detail: 'This enquiry is not open.',
           },
         };
       }
