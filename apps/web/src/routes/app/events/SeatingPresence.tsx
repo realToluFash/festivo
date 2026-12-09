@@ -137,13 +137,13 @@ export function ColleagueOutline({
   const lift = PILL_STEP * step;
 
   if (round) {
-    const rr = ex + pad + 3.5;
+    const { rr, x, y } = roundPillAt({ cx, cy, r: ex, pad: inner, step });
 
     return (
       <g className={`st-ring p${ring.tone}`} aria-hidden="true">
         <circle className="st-ring-gap" cx={f(cx)} cy={f(cy)} r={f(rr)} />
         <circle className="st-ring-line" cx={f(cx)} cy={f(cy)} r={f(rr + 1.5)} />
-        <InitialsPill x={cx - rr * 0.72} y={cy - rr * 0.72 - lift} words={ring.initials} />
+        <InitialsPill x={x} y={y} words={ring.initials} />
       </g>
     );
   }
@@ -179,9 +179,63 @@ export function ColleagueOutline({
   );
 }
 
-function InitialsPill({ x, y, words }: { x: number; y: number; words: string }) {
+/** The `step`th colleague's ring about a round chair, and where its pill sits at the ring's top left, each later pill a step higher. */
+function roundPillAt({
+  cx,
+  cy,
+  r,
+  pad,
+  step,
+}: {
+  cx: number;
+  cy: number;
+  r: number;
+  pad: number;
+  step: number;
+}): { rr: number; x: number; y: number } {
+  const rr = r + pad + RING_STEP * step + 3.5;
+
+  return { rr, x: cx - rr * 0.72, y: cy - rr * 0.72 - PILL_STEP * step };
+}
+
+/** How many more colleagues chose a chair than it rings, in the pill the next of them would have had, with no ring of its own (sc-139836). */
+export function ChairMore({
+  more,
+  step,
+  cx,
+  cy,
+  r,
+  pad,
+}: {
+  more: number;
+  step: number;
+  cx: number;
+  cy: number;
+  r: number;
+  pad: number;
+}) {
+  const { x, y } = roundPillAt({ cx, cy, r, pad, step });
+
   return (
-    <g className="st-initials">
+    <g aria-hidden="true">
+      <InitialsPill x={x} y={y} words={`+${more}`} more />
+    </g>
+  );
+}
+
+function InitialsPill({
+  x,
+  y,
+  words,
+  more = false,
+}: {
+  x: number;
+  y: number;
+  words: string;
+  more?: boolean;
+}) {
+  return (
+    <g className={more ? 'st-initials is-more' : 'st-initials'}>
       <rect x={f(x - 4)} y={f(y - 11)} width="30" height="22" rx="11" />
       <text x={f(x + 11)} y={f(y)} textAnchor="middle" dominantBaseline="central">
         {words}

@@ -305,3 +305,25 @@ export function chairChosenBy(
 
   return by.length === 0 ? name : say('chosenBy', { name, by: namesOf(locale, by) });
 }
+
+/** A chair on a Tables card's drawing has room for three colleagues' marks: up to three are ringed, and from the fourth the first two are ringed and a "+n" in the third pill's place counts the rest (sc-139836). */
+export const CHAIR_MARKS = 3;
+
+/** Every colleague who chose one chair, uncapped, as a List row, an open row's chair line and the Seats sheet show them; only a card's drawing caps them (sc-139836). */
+export function ringsOnChair<T extends { chair: number | null }>(
+  rings: readonly T[],
+  seat: number,
+): readonly T[] {
+  return rings.filter((one) => one.chair === seat);
+}
+
+/** What a chair on a Tables card's drawing marks of the colleagues who chose it, in the order they chose it. */
+export function chairMarksOf<T extends { chair: number | null }>(
+  rings: readonly T[],
+  seat: number,
+): { rings: readonly T[]; more: number } {
+  const on = ringsOnChair(rings, seat);
+  const ringed = on.length > CHAIR_MARKS ? CHAIR_MARKS - 1 : on.length;
+
+  return { rings: on.slice(0, ringed), more: on.length - ringed };
+}

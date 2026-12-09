@@ -1,4 +1,9 @@
-import { type ColleagueRing, type SeatingPlan, chairChosenBy } from '@soirely/api-client';
+import {
+  type ColleagueRing,
+  type SeatingPlan,
+  chairChosenBy,
+  ringsOnChair,
+} from '@soirely/api-client';
 import type { WaitingParty } from '@soirely/domain';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -107,7 +112,7 @@ export function PlaceSheet({
           rings,
           seat,
         );
-        const choosers = rings.filter((ring) => ring.chair === seat);
+        const choosers = ringsOnChair(rings, seat);
         const offer = chairOffer({
           state,
           guestId: guest?.id ?? null,

@@ -1,4 +1,4 @@
-import { type ColleagueRing, type SeatingPlan, chosenBy } from '@soirely/api-client';
+import { type ColleagueRing, type SeatingPlan, chairMarksOf, chosenBy } from '@soirely/api-client';
 import {
   CHAIR_RADIUS_CM,
   chairsOf,
@@ -16,7 +16,7 @@ import { type ChairState, chairStateOf, takenAt } from './seatingGuests.ts';
 import { type FloorItem, floorItems, itemName, seatsOf } from './seatingItems.ts';
 import { CardNotes, useNotes } from './SeatingNotes.tsx';
 import { Swatch } from './SeatingParts.tsx';
-import { ColleagueOutline } from './SeatingPresence.tsx';
+import { ChairMore, ColleagueOutline } from './SeatingPresence.tsx';
 import { RingsContext, sayChosen } from './seatingRings.ts';
 import { ChairMark, chairStateWord } from './SeatingTables.tsx';
 import { hasProposed } from './autoSeat.ts';
@@ -221,9 +221,10 @@ function CardDrawing({
         {chairs.flatMap((chair) => {
           const [px, py] = turned([chair.x, chair.y], rotation);
 
-          return rings
-            .filter((ring) => ring.chair === chair.seat)
-            .map((ring, step) => (
+          const marks = chairMarksOf(rings, chair.seat);
+
+          return [
+            ...marks.rings.map((ring, step) => (
               <ColleagueOutline
                 key={`${chair.seat}:${ring.userId}`}
                 ring={ring}
@@ -236,7 +237,19 @@ function CardDrawing({
                 rotation={0}
                 pad={2}
               />
-            ));
+            )),
+            marks.more > 0 && (
+              <ChairMore
+                key={`${chair.seat}:more`}
+                more={marks.more}
+                step={marks.rings.length}
+                cx={cx + px * s}
+                cy={cy + py * s}
+                r={r}
+                pad={2}
+              />
+            ),
+          ];
         })}
       </g>
       {does != null &&
