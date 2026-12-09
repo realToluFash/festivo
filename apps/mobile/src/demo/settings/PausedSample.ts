@@ -28,6 +28,7 @@ export function pausedIn(language: string): PausedOrganisation {
     locale: 'en',
     plan: 'free',
     subscription: { status: 'active', periodEnd: null, retryAt: null, readOnlyAt: null },
+    features: [],
     suspension: {
       reason: 'domain_closed',
       domain: 'ire.events',

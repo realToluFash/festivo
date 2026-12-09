@@ -3,13 +3,7 @@ import { getLocales } from 'expo-localization';
 import { type Href, router } from 'expo-router';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  Pressable,
-  StyleSheet,
-  type TextInputInstance,
-  View,
-  type ViewInstance,
-} from 'react-native';
+import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'react-native';
 
 import { BackButton } from '../../components/AppFrame.tsx';
 import { PrimaryButton } from '../../components/Buttons.tsx';
@@ -30,6 +24,7 @@ import {
   TextAction,
 } from '../../components/Summary.tsx';
 import { Text } from '../../components/Text.tsx';
+import { AssignedToMe, EmptyTab, EnquiryTabs } from '../../components/EnquiryParts.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { backToEvents } from '../events/EventFrame.tsx';
 import { OfflineBand } from '../events/EventsList.tsx';
@@ -37,7 +32,6 @@ import { Bell, OrgPill } from '../settings/Frame.tsx';
 import { nextFor, openOrder, relativeWords } from './ConsultationsModel.ts';
 import { EnquiriesFrame } from './EnquiriesFrame.tsx';
 import {
-  ENQUIRY_TABS,
   type Enquiry,
   type EnquiryState,
   type EnquiryTab,
@@ -387,97 +381,6 @@ export function EnquiriesList({
   );
 }
 
-/** Owners and Admins only: a check beside the field, as a choice in Events' Filter menu is drawn. */
-function AssignedToMe({ on, off, onPress }: { on: boolean; off: boolean; onPress: () => void }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={off}
-      style={({ pressed }) => [styles.mine, pressed && styles.pressed]}
-      accessibilityRole="checkbox"
-      accessibilityState={{ checked: on, disabled: off }}
-      accessibilityLabel={W.assignedToMe}
-      testID="enquiries.mine"
-    >
-      <View style={[styles.box, on ? styles.boxOn : styles.boxOff, off && styles.boxDisabled]}>
-        {on && <Glyph name="tick" size={14} ink={tokens.colorInkOnDark} weight={3} />}
-      </View>
-      <Text size={15} weight="semibold" style={off ? styles.disabled : undefined}>
-        {W.assignedToMe}
-      </Text>
-    </Pressable>
-  );
-}
-
-/** Open, Won and Lost as one segment, the lit tab white with a tick, each with its count, as Events' tabs are. */
-function EnquiryTabs({
-  tab,
-  counts,
-  onTab,
-}: {
-  tab: EnquiryTab;
-  counts: Record<EnquiryTab, number>;
-  onTab: (tab: EnquiryTab) => void;
-}) {
-  return (
-    <View style={styles.segment} accessibilityRole="tablist">
-      {ENQUIRY_TABS.map((each) => {
-        const on = each === tab;
-        const ink = on ? tokens.colorAccentText : tokens.colorInkSecondary;
-
-        return (
-          <Pressable
-            key={each}
-            onPress={() => onTab(each)}
-            style={[styles.cell, on && styles.cellOn]}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: on }}
-            accessibilityLabel={`${W.tabs[each]}, ${counts[each]}`}
-            testID={`enquiries.tab.${each}`}
-          >
-            {on && <Glyph name="tick" size={14} ink={tokens.colorAccent} weight={2.6} />}
-            <Text
-              size={14.5}
-              weight={on ? 'semibold' : 'medium'}
-              numberOfLines={1}
-              accessible={false}
-              style={[{ color: ink }, styles.shrink]}
-            >
-              {W.tabs[each]}
-            </Text>
-            <Text
-              size={14.5}
-              weight={on ? 'semibold' : 'medium'}
-              accessible={false}
-              style={[{ color: ink }, styles.count]}
-            >
-              {String(counts[each])}
-            </Text>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
-
-function EmptyTab({ tab, onNew }: { tab: EnquiryTab; onNew: () => void }) {
-  return (
-    <View style={styles.empty} testID={`enquiries.empty.${tab}`}>
-      <Text size={18} weight="bold" accessibilityRole="header" style={styles.emptyTitle}>
-        {W.empty[tab].title}
-      </Text>
-      <Text size={15} weight="medium" style={[styles.secondary, styles.emptyLine]}>
-        {W.empty[tab].line}
-      </Text>
-      {tab === 'open' && (
-        <View style={styles.emptyAction}>
-          <PrimaryButton label={W.newEnquiry} onPress={onNew} testID="enquiries.empty.new" />
-        </View>
-      )}
-    </View>
-  );
-}
-
 /** The total, read out as it changes; then each group with its name and count, or what found nothing. Never the empty tab's line, never New enquiry. */
 function EnquiryResults({
   results,
@@ -563,57 +466,14 @@ export function Failed({
 }
 
 const styles = StyleSheet.create({
-  shrink: { flexShrink: 1 },
   secondary: { color: tokens.colorInkSecondary },
   accent: { flexShrink: 1, color: tokens.colorAccentText },
   below: { gap: 2 },
   next: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  disabled: { color: tokens.colorInkTertiary },
   figures: { fontVariant: ['tabular-nums'] },
   pressed: { opacity: tokens.opacityPressed },
-  mine: {
-    minHeight: tokens.sizeHitPhonePrimary,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spaceSm,
-    paddingHorizontal: tokens.spaceXs,
-  },
-  box: { width: 22, height: 22, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
-  boxOn: { backgroundColor: tokens.colorAccent },
-  boxOff: { borderWidth: 2, borderColor: tokens.colorFieldBorder },
-  boxDisabled: { borderColor: tokens.colorBorder },
-  segment: {
-    height: tokens.sizeHit,
-    flexDirection: 'row',
-    gap: 2,
-    padding: 3,
-    borderRadius: 22,
-    backgroundColor: tokens.colorInsetBorder,
-  },
-  cell: {
-    flex: 1,
-    minWidth: 0,
-    height: 38,
-    paddingHorizontal: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-    borderRadius: 19,
-  },
-  cellOn: {
-    backgroundColor: tokens.colorCard,
-    shadowColor: tokens.colorInk,
-    shadowOpacity: 0.12,
-    shadowRadius: 1.5,
-    shadowOffset: { width: 0, height: 1 },
-    elevation: 2,
-  },
-  count: { opacity: 0.8, fontVariant: ['tabular-nums'] },
-  empty: { gap: tokens.spaceXs, paddingTop: tokens.spaceXxs },
   emptyTitle: { letterSpacing: -0.18, lineHeight: 18 * 1.25 },
   emptyLine: { lineHeight: 15 * 1.45 },
-  emptyAction: { marginTop: tokens.spaceMd, alignItems: 'flex-start' },
   results: { gap: 18 },
   countRow: { minHeight: tokens.sizeHit, flexDirection: 'row', alignItems: 'center' },
   groups: { gap: tokens.spaceMd },

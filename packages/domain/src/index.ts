@@ -37,6 +37,7 @@ export * from './initials.ts';
 export * from './outsideEvents.ts';
 export * from './phone.ts';
 export * from './forms.ts';
+export * from './enquiryRules.ts';
 export * from './recovery.ts';
 export * from './signInMethods.ts';
 export * from './timeZones.ts';

@@ -12,6 +12,8 @@ use App\Entity\CreditPackPurchase;
 use App\Entity\DoorCode;
 use App\Entity\DoorCodeRedemption;
 use App\Entity\EmailAddress;
+use App\Entity\Enquiry;
+use App\Entity\EnquiryNote;
 use App\Entity\EventChange;
 use App\Entity\EventMute;
 use App\Entity\EventPerson;
@@ -96,6 +98,8 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
 
     private const string REQUEST = 'who asked for it: a request answered or not, not something to look after';
 
+    private const string UNASSIGNED = 'an enquiry to follow up, which goes to Not assigned when they leave rather than to someone else (sc-31226)';
+
     /** Every other field naming a person, and why it is not work a departing member hands over. */
     private const array NOT_WORK = [
         AuditExport::class . '::askedBy' => self::REQUEST,
@@ -105,6 +109,9 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         DoorCode::class . '::madeBy' => self::HISTORY,
         DoorCodeRedemption::class . '::user' => self::WHO_JOINED,
         EmailAddress::class . '::user' => self::ACCOUNT,
+        Enquiry::class . '::assignedTo' => self::UNASSIGNED,
+        Enquiry::class . '::createdBy' => self::HISTORY,
+        EnquiryNote::class . '::author' => self::HISTORY,
         EventChange::class . '::actor' => self::HISTORY,
         EventMute::class . '::user' => self::ACCOUNT,
         EventPerson::class . '::grantedBy' => self::HISTORY,

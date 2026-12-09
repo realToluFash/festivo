@@ -1,24 +1,18 @@
-import { type Href, router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet } from 'react-native';
 
-import { Glyph } from '../../components/Glyph.tsx';
-import { Text } from '../../components/Text.tsx';
-import { tokens } from '../../theme/tokens.ts';
-import { WAY_IN_WORDS, type WayIn } from './WayInModel.ts';
+import { Glyph } from './Glyph.tsx';
+import { Text } from './Text.tsx';
+import { tokens } from '../theme/tokens.ts';
 
-function languageOf(language: string): WayIn['language'] {
-  return language === 'es' || language === 'fr' || language === 'pt' ? language : 'en';
-}
-
-/** Events' way into Enquiries, under its title block: one row, the whole of it the target. */
-export function WayInRow() {
-  const { i18n } = useTranslation();
-  const words = WAY_IN_WORDS[languageOf(i18n.language)];
+/** Events' way into Enquiries, under its title block (sc-31226): one row, the whole of it the target, with no count and no enquiry's name. */
+export function EnquiriesWayIn({ onPress }: { onPress: () => void }) {
+  const { t } = useTranslation();
+  const words = t('enquiries.wayIn');
 
   return (
     <Pressable
-      onPress={() => router.push('/demo/enquiries' as Href)}
+      onPress={onPress}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
       accessibilityRole="button"
       accessibilityLabel={words}

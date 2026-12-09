@@ -88,6 +88,7 @@ function pausedSession(): Session {
       contactAddress,
       plan,
       subscription,
+      features: [],
       locale,
       suspension: {
         reason: 'address_gone',
