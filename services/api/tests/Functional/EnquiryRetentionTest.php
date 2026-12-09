@@ -133,15 +133,18 @@ final class EnquiryRetentionTest extends ApiTestCase
     public function anOpenEnquiryIsKeptByANoteAndOtherwiseErasedIntoLostWithNoReason(): void
     {
         $noted = $this->create(['clientName' => 'Bisi Adeyemi', 'email' => 'bisi@example.com'])['id'];
+        $edited = $this->create(['clientName' => 'Ada Obi', 'email' => 'ada@example.com'])['id'];
         $quiet = $this->create(['clientName' => 'Chidi Okafor', 'email' => 'chidi@example.com'])['id'];
 
         $this->at('2027-12-01T09:00:00Z');
         $this->send('POST', $this->path() . '/' . $noted . '/notes', ['text' => 'Still thinking.']);
+        $this->send('PATCH', $this->path() . '/' . $edited, ['guests' => 40]);
         $this->send('GET', $this->path() . '/' . $quiet);
 
         $this->at('2028-01-10T09:00:00Z');
         self::assertSame(1, $this->runTheJob());
         self::assertSame(['open', 'Bisi Adeyemi'], [$this->show($noted)['status'], $this->show($noted)['clientName']]);
+        self::assertSame(['open', 'Ada Obi'], [$this->show($edited)['status'], $this->show($edited)['clientName']]);
         $erased = $this->show($quiet);
         self::assertSame(['lost', null, null, '2028-01-10T09:00:00+00:00'], [$erased['status'], $erased['clientName'], $erased['lost'], $erased['closedAt']]);
 
@@ -153,19 +156,26 @@ final class EnquiryRetentionTest extends ApiTestCase
     public function anOpenEnquiryWarnsThirtyDaysBeforeItIsErasedAndALostOneNever(): void
     {
         $open = $this->create(['clientName' => 'Bisi Adeyemi', 'email' => 'bisi@example.com'])['id'];
+        $quiet = $this->create(['clientName' => 'Chidi Okafor', 'email' => 'chidi@example.com'])['id'];
         $lost = $this->lost();
 
         $this->at('2027-12-10T08:59:59Z');
         self::assertNull($this->show($open)['erasesOn']);
 
         $this->at('2027-12-11T09:00:00Z');
-        self::assertSame('2028-01-10', $this->show($open)['erasesOn']);
+        self::assertSame('2028-01-11', $this->show($open)['erasesOn']);
         self::assertNull($this->show($lost)['erasesOn']);
-        $row = Type\vec(Type\shape(['id' => Type\string(), 'erasesOn' => Type\nullable(Type\string())], true))->coerce($this->send('GET', $this->path())['enquiries'])[0];
-        self::assertSame([$open, '2028-01-10'], [$row['id'], $row['erasesOn']]);
+        $rows = Type\vec(Type\shape(['id' => Type\string(), 'erasesOn' => Type\nullable(Type\string())], true))->coerce($this->send('GET', $this->path())['enquiries']);
+        self::assertSame([[$open, '2028-01-11']], Vec\map(Vec\filter($rows, static fn (array $row): bool => $open === $row['id']), static fn (array $row): array => [$row['id'], $row['erasesOn']]));
 
         $this->send('PATCH', $this->path() . '/' . $open, ['guests' => 40]);
         self::assertNull($this->show($open)['erasesOn']);
+
+        $this->at('2028-01-10T03:54:00Z');
+        self::assertSame(0, $this->runTheJob());
+        $this->at('2028-01-11T03:54:00Z');
+        self::assertSame(2, $this->runTheJob());
+        self::assertSame('2028-01-11T03:54:00+00:00', $this->show($quiet)['erasedAt']);
     }
 
     #[Test]

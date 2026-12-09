@@ -26,6 +26,8 @@ final readonly class EnquiryRetention
     private const string KEPT_FOR = '+12 months';
     private const string WARNED_FOR = '-30 days';
     private const int BATCH = 200;
+    /** config/crontab runs the job at this time, UTC; the day an enquiry is promised is the first run at or after it falls due. */
+    private const string RUNS_AT = '03:54';
 
     public function __construct(
         private EntityManagerInterface $entityManager,
@@ -68,9 +70,14 @@ final readonly class EnquiryRetention
             return null;
         }
 
-        $erasesAt = $enquiry->getChangedAt()->modify(self::KEPT_FOR);
+        $dueAt = $enquiry->getChangedAt()->setTimezone(new DateTimeZone('UTC'))->modify(self::KEPT_FOR);
+        if ($this->clock->now() < $dueAt->modify(self::WARNED_FOR)) {
+            return null;
+        }
 
-        return $this->clock->now() >= $erasesAt->modify(self::WARNED_FOR) ? $erasesAt->setTimezone($zone) : null;
+        $runAt = $dueAt->modify(self::RUNS_AT);
+
+        return ($runAt < $dueAt ? $runAt->modify('+1 day') : $runAt)->setTimezone($zone);
     }
 
     /** @return list<Enquiry> */
