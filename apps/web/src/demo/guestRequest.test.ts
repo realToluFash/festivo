@@ -9,10 +9,12 @@ import {
   answerOf,
   coveredLine,
   coversLine,
+  entryOf,
   erasedIn,
   erasedLine,
   findFault,
   finds,
+  foundBy,
   readyLine,
   theirStart,
   theirViewerKey,
@@ -63,6 +65,25 @@ describe('A guest’s request and Their data (sc-30193)', () => {
     ]);
     expect(coveredLine(CHANGED[4] ?? COVERED[0]!, LOCALE)).toBe(
       'Kemi’s baby shower · Saturday, Oct 24 · Same email address',
+    );
+  });
+
+  it('found from Data and control, gives every record but a companion its match line', () => {
+    expect(entryOf('emeka.nwosu@nhs.net')).toBe('email');
+    expect(entryOf('+44 7700 900231')).toBe('mobile');
+    expect(foundBy(COVERED, 'email').map((one) => coveredLine(one, LOCALE))).toEqual([
+      'Adaeze & Tunde’s wedding · Thursday, Nov 5 · Same email address',
+      'Companion of Dr Emeka Nwosu',
+      'Ireti at 40 · Friday, Nov 13 · Same email address',
+    ]);
+    expect(foundBy(COVERED, 'mobile').map((one) => coveredLine(one, LOCALE))).toEqual([
+      'Adaeze & Tunde’s wedding · Thursday, Nov 5 · Same mobile number',
+      'Companion of Dr Emeka Nwosu',
+      'Bola’s 60th · Saturday, Aug 8 · Same mobile number',
+    ]);
+    expect(foundBy(CHANGED, 'mobile').map((one) => one.event)).not.toContain('Kemi’s baby shower');
+    expect(coversLine(foundBy(COVERED, 'email'))).toBe(
+      'A request covers every record of theirs in Ire Events: 3 records, on 2 events.',
     );
   });
 

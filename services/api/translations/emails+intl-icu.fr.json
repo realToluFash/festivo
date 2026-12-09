@@ -67,6 +67,6 @@
     "billingAccount.linkLabel": "Forfait et facturation",
     "billingAccount.link": "{label} : {url}",
     "billingAccount.footer": "Vous recevez ce message parce que vous êtes propriétaire de l’organisation {organisation}.",
-    "retentionNotice.when": "{organisation} erases guests’ details {days, number, ::group-auto} days after an event ends. The next run is on {instant}.",
-    "retentionNotice.eventsMany": "These {count, number, ::group-auto} events’ guests are in the run:"
+    "retentionNotice.when": "L’organisation {organisation} supprime les données des invités {days, number, ::group-auto} jours après la fin d’un événement. La prochaine exécution a lieu le {instant}.",
+    "retentionNotice.eventsMany": "Les invités de ces {count, number, ::group-auto} événements font partie de l’exécution :"
 }

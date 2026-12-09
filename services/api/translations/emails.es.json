@@ -260,10 +260,10 @@
     "handover.subject": "Eventos transferidos: {organisation}",
     "handover.item": "- {title}",
     "handover.footer": "Recibe este correo porque es miembro de {organisation}.",
-    "retentionNotice.subject": "Guest data will be erased on {instant}",
-    "retentionNotice.eventsOne": "This event’s guests are in the run:",
-    "retentionNotice.event": "· {event}, ended {day}",
-    "retentionNotice.what": "Each guest’s name and contact details go, for that event only. Their reply, seat and place in the counts, and the event’s costs, stay. Erased details can’t come back.",
-    "retentionNotice.hold": "To keep an event out of this run, hold it back before {instant}. An owner or an admin can do this in Settings > Data and control > Delete guest data after an event, with a reason. It stays out of every run until an owner or an admin releases it:",
-    "retentionNotice.footer": "You're getting this because you are an owner or an admin of {organisation}."
+    "retentionNotice.subject": "Los datos de invitados se eliminarán el {instant}",
+    "retentionNotice.eventsOne": "Los invitados de este evento están en la ejecución:",
+    "retentionNotice.event": "· {event}, finalizado: {day}",
+    "retentionNotice.what": "Se eliminan el nombre y los datos de contacto de cada invitado, solo de ese evento. Su respuesta, su asiento y su lugar en los recuentos, y los costes del evento, se conservan. Los datos eliminados no se pueden recuperar.",
+    "retentionNotice.hold": "Para dejar un evento fuera de esta ejecución, retenga el evento antes del {instant}. Un propietario o un administrador puede hacerlo en Configuración > Datos y control > Eliminar los datos de invitados tras un evento, indicando un motivo. El evento queda fuera de todas las ejecuciones hasta que un propietario o un administrador lo libere:",
+    "retentionNotice.footer": "Recibe este mensaje porque es propietario o administrador de {organisation}."
 }

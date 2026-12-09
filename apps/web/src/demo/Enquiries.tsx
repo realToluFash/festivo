@@ -443,7 +443,7 @@ function EnquiryTabs({
 
   return (
     <>
-      <div ref={list} className="ev-tabs" role="tablist" aria-label={W.enquiries}>
+      <div ref={list} className="ev-tabs ev-enq-tabs" role="tablist" aria-label={W.enquiries}>
         {ENQUIRY_TABS.map((one) => (
           <button
             key={one}
@@ -457,8 +457,8 @@ function EnquiryTabs({
             onClick={() => onPick(one)}
             onKeyDown={keys}
           >
-            {one === tab && <Glyph name="tick" size={14} weight={2.6} />}
-            {W.tabs[one]} <span className="ev-tab-count">{counts[one]}</span>
+            <span className="ev-enq-word">{W.tabs[one]}</span>{' '}
+            <span className="ev-tab-count">{counts[one]}</span>
           </button>
         ))}
       </div>

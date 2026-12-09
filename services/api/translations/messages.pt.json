@@ -775,8 +775,8 @@
     "service.team_already_on": "Já está em {station}.",
     "service.team_not_a_station": "Escolha uma zona ou um posto de cozinha.",
     "service.team_two_most": "Dois postos é o máximo, por isso será «Em vez disso».",
-    "guest_data.owner_required": "Only an owner can change this.",
-    "guest_data.period_unknown": "Choose Off, 30 days, 90 days, 180 days or 365 days.",
-    "guest_data.not_in_next_run": "That event is not in the next run.",
-    "guest_data.not_held": "That event is not held back."
+    "guest_data.owner_required": "Só um proprietário pode alterar isto.",
+    "guest_data.period_unknown": "Escolha Desativado, 30 dias, 90 dias, 180 dias ou 365 dias.",
+    "guest_data.not_in_next_run": "Esse evento não está na próxima execução.",
+    "guest_data.not_held": "Esse evento não está retido."
 }

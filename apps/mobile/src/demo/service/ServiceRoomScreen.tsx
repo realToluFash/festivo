@@ -90,7 +90,13 @@ import {
   wordOf,
 } from './ServiceRoomModel.ts';
 import { FireControls, ViewButtons } from './ServiceUprightParts.tsx';
-import { type Block, columnOrder, lineInCard, panelPlace } from './serviceUprightLayout.ts';
+import {
+  type Block,
+  columnOrder,
+  lineInCard,
+  panelPlace,
+  viewWithout,
+} from './serviceUprightLayout.ts';
 
 export function ServiceRoomRoute() {
   const params = useLocalSearchParams<{ state?: string }>();
@@ -194,6 +200,7 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
       onPick={(v) => apply({ ...r, view: v })}
       upright={upright}
       testPrefix="room"
+      manage={r.manage}
     />
   );
   const loading = (
@@ -322,7 +329,14 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
             />
             <SecondaryButton
               label={r.manage ? 'View without service.manage' : 'View with service.manage'}
-              onPress={() => apply({ ...r, manage: !r.manage, viewer: r.manage ? WAITER : LEAD })}
+              onPress={() =>
+                apply({
+                  ...r,
+                  manage: !r.manage,
+                  viewer: r.manage ? WAITER : LEAD,
+                  view: r.manage ? viewWithout(r.view, r.hasPlan) : r.view,
+                })
+              }
               testID="room.demo.manage"
             />
             {PENDING.map((x) => (

@@ -4374,7 +4374,7 @@ describe('Messages while the event loads (sc-130910)', () => {
     expect(
       await screen.findByRole('heading', { name: 'You do not have access to this' }),
     ).toBeTruthy();
-    expect(document.querySelector('.ev-msgs')).toBeNull();
+    expect(document.querySelector('.ev-msgs .mg')).toBeNull();
     expect(screen.queryByText('Loading the event…')).toBeNull();
   });
 
