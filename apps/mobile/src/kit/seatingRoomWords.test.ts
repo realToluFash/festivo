@@ -1,9 +1,10 @@
-import type { SeatingTable } from '@soirely/api-client';
+import type { ColleagueRing, SeatingTable } from '@soirely/api-client';
 import type { FloorItem } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
 
 import type { ListRow } from './seatingList.ts';
+import { colleagueReach } from './seatingRing.ts';
 import { lettersBox, nameAt, roomWords, wordsApart, wordsAt } from './seatingRoomWords.ts';
 
 const table = (one: Partial<SeatingTable>): FloorItem => ({
@@ -168,5 +169,46 @@ describe('the room words from 50%', () => {
     expect(labels[1]).toMatchObject({ start: true });
     expect(labels[1]?.x).toBeGreaterThan(1600 * 0.5);
     expect(bars).toEqual([]);
+  });
+});
+
+describe('the room words at 52%, about a colleague’s ring (#139839)', () => {
+  const s = 0.26;
+  const v = { s, ox: 0, oy: 0 };
+  const bola: ColleagueRing = {
+    userId: 'u-bola',
+    name: 'Bola Adeyemi',
+    initials: 'BA',
+    tone: 0,
+    editor: true,
+    chair: null,
+  };
+  const tables = [tableRow('3', 600, 300), tableRow('1', 600, 640), tableRow('2', 600, 980)];
+  const said = (ringed: string) =>
+    roomWords(t, room, tables, v, { [ringed]: [bola] }, [], (item) =>
+      colleagueReach(item, v, false),
+    ).labels;
+
+  it('put a ringed table’s name below its ring, its letters past the ring', () => {
+    const name = said('1').find((one) => one.key === '1.name');
+    const ring = colleagueReach(tables[1]!.item, v, false);
+
+    expect(name).toBeDefined();
+    expect(lettersBox(name!.x, name!.y, name!.words).y).toBeGreaterThan(ring.y + ring.h);
+    expect(name?.plate).toBeUndefined();
+  });
+
+  it('draw on white the neighbour’s name a ring runs through, and only that one', () => {
+    const labels = said('1');
+
+    expect(labels.filter((one) => one.plate === true).map((one) => one.key)).toEqual(['3.name']);
+  });
+
+  it('draw no name on white when no colleague has chosen anything', () => {
+    const { labels } = roomWords(t, room, tables, v, {}, [], (item) =>
+      colleagueReach(item, v, false),
+    );
+
+    expect(labels.some((one) => one.plate === true)).toBe(false);
   });
 });
