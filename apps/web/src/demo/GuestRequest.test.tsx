@@ -67,6 +67,9 @@ describe('Data and control › A guest’s request (sc-30193)', () => {
       ),
     ).toBeDefined();
     expect(within(block).getByText('Companion of Dr Emeka Nwosu')).toBeDefined();
+    expect(
+      within(block).getByText('Adaeze & Tunde’s wedding · Thursday, Nov 5 · Same mobile number'),
+    ).toBeDefined();
     expect(within(block).getByText('Deleted event')).toBeDefined();
     expect(within(block).getByRole('button', { name: 'Export their data' })).toBeDefined();
     expect(within(block).getByRole('button', { name: 'Erase from every event…' })).toBeDefined();
@@ -74,6 +77,11 @@ describe('Data and control › A guest’s request (sc-30193)', () => {
 
   it('erases from every event in Play: the question, Erasing…, erased', async () => {
     await request('?state=found');
+    expect(
+      within(theirData()).getByText(
+        'Adaeze & Tunde’s wedding · Thursday, Nov 5 · Same email address',
+      ),
+    ).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Erase from every event…' }));
     const ask = screen.getByRole('alertdialog', { name: 'Erase Dr Emeka Nwosu from every event?' });
 
