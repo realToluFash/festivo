@@ -34,6 +34,7 @@ type Said =
   | { kind: 'added'; org: string; at: string | null }
   | { kind: 'addedOpen'; org: string }
   | { kind: 'left'; org: string; at: string }
+  | { kind: 'leftNow'; org: string }
   | { kind: 'kept'; org: string; at: string }
   | { kind: 'keep403'; org: string; leaverAsked: boolean }
   | { kind: 'keep409Kept'; org: string }
@@ -50,12 +51,15 @@ export function BillingAccountCard({
   account,
   locale,
   onCount,
+  onAlone,
 }: {
   organisationId: string;
   /** The billing account read, for the payment method a question names. */
   account: BillingAccount | null;
   locale: string;
   onCount: (count: number) => void;
+  /** This organisation, on Free, has just left for an account of its own, so the page's other cards read it again. */
+  onAlone: () => void;
 }) {
   const { t } = useTranslation();
   const [card, setCard] = useState<Card>({ kind: 'loading' });
@@ -195,7 +199,10 @@ export function BillingAccountCard({
         if (!live.current) return;
         setAsking(null);
         void load();
-        setSaid({ kind: 'left', org: org.name, at });
+        setSaid(
+          at == null ? { kind: 'leftNow', org: org.name } : { kind: 'left', org: org.name, at },
+        );
+        if (at == null && org.here) onAlone();
         focusLater(head);
       },
       (error: unknown) => {
@@ -311,6 +318,8 @@ export function BillingAccountCard({
         return t('planAndBilling.account.said.addedOpen', { organisation: one.org });
       case 'left':
         return t('planAndBilling.account.said.left', { organisation: one.org, date: date(one.at) });
+      case 'leftNow':
+        return t('planAndBilling.account.said.leftNow', { organisation: one.org });
       case 'kept':
         return t('planAndBilling.account.said.kept', { organisation: one.org, date: date(one.at) });
       default:
@@ -579,10 +588,12 @@ function Question({
         title={t('planAndBilling.account.leaveTitle', { organisation: org.name })}
         line={
           refusal ??
-          t('planAndBilling.account.leaveLine', {
-            organisation: org.name,
-            date: leaving.renews == null ? '' : date(leaving.renews),
-          })
+          (leaving.plan === 'free' || leaving.renews == null
+            ? t('planAndBilling.account.leaveLineNow', { organisation: org.name })
+            : t('planAndBilling.account.leaveLine', {
+                organisation: org.name,
+                date: date(leaving.renews),
+              }))
         }
         keep={keep ?? t('planAndBilling.account.keep')}
         go={

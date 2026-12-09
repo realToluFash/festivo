@@ -735,6 +735,60 @@ export function releaseApk(root, sha) {
   return join(root, '.qa/release', `soirely-${sha.slice(0, 12)}.apk`);
 }
 
+export function releaseBuildLog(root, sha) {
+  return join(root, '.qa/release', `build-${sha.slice(0, 12)}.log`);
+}
+
+export function releaseBuildUnit(project, sha) {
+  return `soirely-release-${project}-${sha.slice(0, 12)}`;
+}
+
+// A unit starts with the user manager's environment, not the caller's.
+const BUILD_ENV =
+  /^(PATH|HOME|LANG|NODE_OPTIONS|EAS_PROJECT_ID|(ANDROID|JAVA|GRADLE|SOIRELY|EXPO_PUBLIC)_\w+)$/;
+
+export function releaseUnitArgs({ unit, log, root, sha, env, node, script, tester }) {
+  return [
+    '--user',
+    '--quiet',
+    '--collect',
+    `--unit=${unit}`,
+    '-p',
+    'MemoryMax=10G',
+    '-p',
+    `StandardOutput=append:${log}`,
+    '-p',
+    `StandardError=append:${log}`,
+    '--working-directory',
+    root,
+    ...Object.entries(env)
+      .filter(([name]) => BUILD_ENV.test(name))
+      .map(([name, value]) => `--setenv=${name}=${value}`),
+    node,
+    script,
+    '--tester',
+    String(tester),
+    'release-build',
+    sha,
+    root,
+  ];
+}
+
+// A log left without its apk reads as a failed build, so it goes when the apk does.
+export function staleLogs(builds) {
+  return builds
+    .filter((name) => name.endsWith('.apk'))
+    .map((name) => name.replace(/^soirely-(.*)\.apk$/, 'build-$1.log'));
+}
+
+// What this run does about a release build of one commit.
+export function releaseDecision({ apk, rebuild, running, log }) {
+  if (running) return 'wait';
+  if (apk && !rebuild) return 'built';
+  if (log && !apk) return 'failed';
+  return 'build';
+}
+
 export function releaseApp(root, sha) {
   return join(root, '.qa/release', `soirely-${sha.slice(0, 12)}.app`);
 }
@@ -3224,7 +3278,7 @@ function talkback(args) {
 }
 
 // The bundle and fonts inside, so the app runs without Metro, offline from first launch.
-function buildRelease(tools, root, apk) {
+function buildRelease(tools, root, apk, { inUnit = false } = {}) {
   const mobile = join(root, 'apps/mobile');
   const env = { ...tools.env, ...CONFIG.app, EXPO_PUBLIC_ENVIRONMENT: 'qa', CI: '1' };
 
@@ -3242,19 +3296,83 @@ function buildRelease(tools, root, apk) {
   const manifest = join(mobile, 'android/app/src/main/AndroidManifest.xml');
   writeFileSync(manifest, allowCleartext(readFileSync(manifest, 'utf8')));
 
-  const [command, args] = capped('10G', './gradlew', [
+  const gradle = [
     'assembleRelease',
     '--no-daemon',
     '--max-workers=4',
     `-PreactNativeArchitectures=${emulatorAbi()}`,
     '-Dorg.gradle.jvmargs=-Xmx4g',
-  ]);
+  ];
+  const [command, args] = inUnit ? ['./gradlew', gradle] : capped('10G', './gradlew', gradle);
   run(command, args, { cwd: join(mobile, 'android'), env: { ...env, NODE_ENV: 'production' } });
 
   mkdirSync(dirname(apk), { recursive: true });
   copyFileSync(join(mobile, 'android/app/build/outputs/apk/release/app-release.apk'), apk);
   rmSync(join(mobile, 'android'), { recursive: true, force: true });
-  for (const name of staleBuilds(readdirSync(dirname(apk)), apk)) rmSync(join(dirname(apk), name));
+  const stale = staleBuilds(readdirSync(dirname(apk)), apk);
+  for (const name of [...stale, ...staleLogs(stale)]) {
+    rmSync(join(dirname(apk), name), { force: true });
+  }
+}
+
+function unitRunning(unit) {
+  return spawnSync('systemctl', ['--user', 'is-active', '--quiet', unit]).status === 0;
+}
+
+// Its own unit, so the worker run that started it can end without ending the build.
+function startReleaseUnit(tools, root, sha) {
+  const unit = releaseBuildUnit(CONFIG.project, sha);
+  const log = releaseBuildLog(root, sha);
+  mkdirSync(dirname(log), { recursive: true });
+  writeFileSync(log, '');
+  run(
+    'systemd-run',
+    releaseUnitArgs({
+      unit,
+      log,
+      root,
+      sha,
+      env: tools.env,
+      node: process.execPath,
+      script: process.argv[1],
+      tester: CONFIG.tester,
+    }),
+  );
+}
+
+async function releaseBuildInUnit([sha, root]) {
+  buildRelease(androidTools(), root, releaseApk(root, sha), { inUnit: true });
+}
+
+async function buildReleaseApk(tools, root, sha, apk, rebuild) {
+  if (!usesSystemd()) {
+    buildRelease(tools, root, apk);
+    return;
+  }
+  const unit = releaseBuildUnit(CONFIG.project, sha);
+  const log = releaseBuildLog(root, sha);
+  const decision = releaseDecision({
+    apk: existsSync(apk),
+    rebuild,
+    running: unitRunning(unit),
+    log: existsSync(log),
+  });
+  if (decision === 'built') {
+    console.log(`  already built: ${apk}`);
+    return;
+  }
+  if (decision === 'failed') {
+    console.log(`  the last release build of ${sha.slice(0, 12)} failed: ${log}`);
+  }
+  if (decision === 'wait') {
+    console.log(`  a build of ${sha.slice(0, 12)} is under way: ${unit}, log ${log}`);
+  } else {
+    rmSync(apk, { force: true });
+    startReleaseUnit(tools, root, sha);
+    console.log(`  building in ${unit}, log ${log}`);
+  }
+  while (unitRunning(unit)) await pause(5000);
+  if (!existsSync(apk)) throw new Error(`the release build of ${sha.slice(0, 12)} failed: ${log}`);
 }
 
 function airplaneMode(tools, on) {
@@ -3383,10 +3501,10 @@ async function releaseAndroid(args) {
 
   const apk = releaseApk(root, sha);
   startAppServices(root);
-  if (existsSync(apk) && !args.includes('--rebuild')) {
+  if (!usesSystemd() && existsSync(apk) && !args.includes('--rebuild')) {
     console.log(`  already built: ${apk}`);
   } else {
-    buildRelease(tools, root, apk);
+    await buildReleaseApk(tools, root, sha, apk, args.includes('--rebuild'));
   }
 
   step(`The ${open}`);
@@ -5819,6 +5937,7 @@ const COMMANDS = {
   keys,
   android,
   release,
+  'release-build': releaseBuildInUnit,
   push,
   link,
   talkback,

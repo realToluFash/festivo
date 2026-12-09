@@ -58,6 +58,8 @@
     "billingAccount.joinCancelled.body": "{organisation} no se unirá a la cuenta de facturación compartida. Paga como antes y no se ha cobrado nada.",
     "billingAccount.leaves.subject": "{organisation} pagará por separado",
     "billingAccount.leaves.body": "Desde el {day}, su próxima renovación, {organisation} paga por su cuenta, con el plan Gratuito a partir de esa fecha. Los créditos se quedan en la cuenta compartida.",
+    "billingAccount.left.subject": "{organisation} ya paga por separado",
+    "billingAccount.left.body": "{organisation} ya paga por su cuenta, con el plan Gratuito. Los créditos se quedan en la cuenta compartida.",
     "billingAccount.kept.subject": "{organisation} sigue en la cuenta de facturación compartida",
     "billingAccount.kept.body": "{organisation} sigue en la cuenta de facturación compartida. El {day} no cambia nada.",
     "billingAccount.newPrice": "Desde el {day} se factura {price} al mes, en {currency}.",

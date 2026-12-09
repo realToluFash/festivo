@@ -197,6 +197,7 @@ function BillingDesk({
   useEffect(() => fetchCards(KEYS), [fetchCards]);
 
   const refreshCredits = useCallback(() => fetchCards(['credits']), [fetchCards]);
+  const refreshAll = useCallback(() => fetchCards(KEYS), [fetchCards]);
 
   useEffect(() => {
     const back = () => load(KEYS);
@@ -345,6 +346,7 @@ function BillingDesk({
                 account={cards.method.kind === 'loaded' ? cards.method.value : null}
                 locale={locale}
                 onCount={setOnAccount}
+                onAlone={refreshAll}
               />
 
               <section className="desk-block pb-card" aria-labelledby="pb-credits">
