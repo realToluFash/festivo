@@ -279,6 +279,23 @@ describe('Pricing (sc-131639)', () => {
     expect(us?.querySelector('.pr-offer')).toBeNull();
   });
 
+  it('sets a before-tax month line’s words under its amount, loading and loaded (qa2 #142607)', async () => {
+    for (const path of [
+      '/demo/pricing?state=es-419',
+      '/demo/pricing?state=loading&browser=es-419',
+    ]) {
+      await open(path, 'Precios');
+      const words = [...document.querySelectorAll('.pr-month .pr-month-words')].map((one) =>
+        one.textContent?.replace(/\s/g, ' '),
+      );
+      expect(words).toEqual([' más impuesto sobre las ventas al mes']);
+      cleanup();
+    }
+
+    await open('/demo/pricing?state=loading');
+    expect(document.querySelector('.pr-month-words')).toBeNull();
+  });
+
   it('says the plans did not load, and shows no price of its own', async () => {
     await open('/demo/pricing?state=failed');
 
