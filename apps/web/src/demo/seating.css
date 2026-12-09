@@ -633,6 +633,14 @@
   font: 700 12px var(--fontFamily);
 }
 
+.st-pill-more rect {
+  fill: var(--stSurface);
+}
+
+.st-pill-more text {
+  fill: var(--colorInk);
+}
+
 .st-overlap {
   fill: none;
   stroke: var(--colorAttention);

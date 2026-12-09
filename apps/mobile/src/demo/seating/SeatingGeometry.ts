@@ -14,6 +14,8 @@ export const PILL_STEP = 44;
 
 /** A Tables card rings four colleagues; from the fifth they are a +n on the fourth ring (sc-138508). */
 export const CARD_RINGS = 4;
+/** A chair on a card's drawing draws at most three marks: up to three colleagues ringed, and from the fourth two rings and a +n in the third pill's place (sc-139836). */
+export const CHAIR_MARKS = 3;
 /** The room about a card: four rings deep, and half a pill more above for the pills on the fourth ring. */
 export const CARD_ROOM = CARD_RING_STEP * CARD_RINGS;
 export const CARD_ROOM_TOP = CARD_ROOM + PILL_H / 2;
@@ -32,6 +34,34 @@ export function cardPillTop(k: number): number {
 /** Card-relative left of the k-th colleague's pill, 14 px from inside the ring's border as the web's `.st-card-ring .st-who` measures it. */
 export function cardPillLeft(k: number): number {
   return RING_BORDER + 14 + PILL_STEP * k - CARD_RING_STEP * (k + 1);
+}
+
+/** A Tables card on the iPad, 212 wide, its drawing 188 by 132 under the name and section lines. */
+export const CARD_W = 212;
+export const CARD_DRAWING_W = 188;
+export const CARD_DRAWING_H = 132;
+
+/** The card drawing's px per cm: the item and its chairs fit, never above 0.45. */
+export function cardScale(it: Item): number {
+  const e = extent(it);
+  return Math.min((CARD_DRAWING_W - 16) / (2 * e.x), 120 / (2 * e.y), 0.45);
+}
+
+/** Drawing-relative top left of the k-th colleague's pill on a chair, at its ring's top left, each later one a pill higher. */
+export function chairPillAt(
+  it: Item,
+  s: number,
+  w: number,
+  h: number,
+  seat: number,
+  k: number,
+): Point {
+  const p = turn(chairPoints(it)[seat] ?? { x: 0, y: 0 }, it.rot);
+  const rr = CHAIR_R * s + 2 + CARD_RING_STEP * k;
+  return {
+    x: w / 2 + p.x * s - rr * 0.72 - PILL_W / 2,
+    y: h / 2 + p.y * s - rr * 0.72 - PILL_H / 2 - (PILL_H + 2) * k,
+  };
 }
 
 export interface Point {

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  chairMarksOf,
   chairSaid,
+  chosenWords,
   chairWord,
   chairsTakePointer,
   type Item,
@@ -635,6 +637,37 @@ describe('a colleague’s marks on Tables and the List (sc-60717)', () => {
 
     expect(seatChosenWords(marks, 2)).toBe(', chosen by Ana Souza');
     expect(seatChosenWords(marks, 0)).toBe('');
+  });
+});
+
+describe('a chair’s marks on a Tables card (sc-139836)', () => {
+  const who = (initials: string) => ({ name: initials, initials, tone: 0, viewer: false });
+  const on = (...people: string[]) => people.map((one) => ({ who: who(one), seat: 0 }));
+  const shown = (marks: ReturnType<typeof chairMarksOf>) => [
+    marks.rings.map((one) => one.who.initials).join(' '),
+    marks.more,
+  ];
+
+  it('rings one to three with no +n, then two rings and +2 for four and +3 for five', () => {
+    expect(shown(chairMarksOf(on('PS'), 0))).toEqual(['PS', 0]);
+    expect(shown(chairMarksOf(on('PS', 'AS', 'JM'), 0))).toEqual(['PS AS JM', 0]);
+    expect(shown(chairMarksOf(on('PS', 'AS', 'JM', 'TB'), 0))).toEqual(['PS AS', 2]);
+    expect(shown(chairMarksOf(on('PS', 'AS', 'JM', 'TB', 'NE'), 0))).toEqual(['PS AS', 3]);
+  });
+
+  it('rings all three and drops the +n when one of the first two clears from four', () => {
+    expect(shown(chairMarksOf(on('PS', 'JM', 'TB'), 0))).toEqual(['PS JM TB', 0]);
+  });
+
+  it('counts only that chair, and names everyone on it once per seat', () => {
+    const five = on('PS', 'AS', 'JM', 'TB', 'NE');
+    const mixed = [...five, { who: who('DR'), seat: 1 }, { who: who('BC') }];
+
+    expect(shown(chairMarksOf(mixed, 0))).toEqual(['PS AS', 3]);
+    expect(seatChosenWords(five, 0)).toBe(', chosen by PS, AS, JM, TB and NE');
+    expect(chosenWords(mixed)).toBe(
+      ', chosen by BC, seat 1 chosen by PS, AS, JM, TB and NE, seat 2 chosen by DR',
+    );
   });
 });
 
