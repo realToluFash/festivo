@@ -14,6 +14,11 @@
   --btGreen: var(--deskGreen);
 }
 
+/* The columns fill the page at 1280, and a row that opens reaches spaceMd past the right one: the margin keeps it inside, as the product's .bt does (sc-92). */
+.bud .ev-right {
+  margin-inline-end: var(--spaceMd);
+}
+
 .bud-title-row {
   display: flex;
   flex-wrap: wrap;
