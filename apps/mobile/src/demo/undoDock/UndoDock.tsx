@@ -115,7 +115,7 @@ export function WholeText({
   );
 }
 
-/** One flag: main's mark beside its first line, then its words, which grow the full amount and step down alone as a seat's texts do, measured against the line less the mark and its gap (sc-142320). */
+/** One flag: main's mark centred on its first line, then its words at the font's own line height as main's, which grow the full amount and step down alone as a seat's texts do, measured against the line less the mark and its gap (sc-142320). */
 export function WholeFlag({
   flag,
   scale,
@@ -128,8 +128,9 @@ export function WholeFlag({
   testID?: string;
 }) {
   const [widest, setWidest] = useState(0);
+  const [first, setFirst] = useState<number | null>(null);
   const drawn = wholeSize(FLAG_SIZE, scale, widest, flagRoom(line));
-  const height = Math.ceil(drawn * LABEL_LINE);
+  const height = first ?? Math.ceil(drawn * LABEL_LINE);
 
   return (
     <View style={styles.flag} testID={testID}>
@@ -147,7 +148,8 @@ export function WholeFlag({
           size={drawn}
           weight="semibold"
           allowFontScaling={false}
-          style={[styles.flagText, { lineHeight: height }]}
+          style={styles.flagText}
+          onTextLayout={(e) => setFirst(e.nativeEvent.lines[0]?.height ?? null)}
         >
           {flag}
         </Text>
