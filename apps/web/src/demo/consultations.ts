@@ -276,7 +276,6 @@ export function fixedLeaderWords(draft: Draft, viewer: Person): string {
   return Object.values(PEOPLE).find((one) => one.id === draft.ledBy)?.name ?? CW.nobodyLeading;
 }
 
-/** Who may book, change and cancel: whoever may edit the enquiry. A Member who only leads one reads the page. */
 export type EnquiryStatus = 'open' | 'won' | 'lost';
 
 /** Book a consultation is for an Open enquiry only; a Won one's booked consultations still change and cancel (sc-31228, 9 Dec). */
@@ -284,6 +283,7 @@ export function mayBook(status: EnquiryStatus): boolean {
   return status === 'open';
 }
 
+/** Who may change and cancel: whoever may edit the enquiry. A Member who only leads one reads the page. */
 export function mayEdit(enquiry: Enquiry, viewer: Person): boolean {
   return viewer.role !== 'member' || enquiry.assignedTo === viewer.id;
 }
