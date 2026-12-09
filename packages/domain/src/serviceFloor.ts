@@ -91,6 +91,8 @@ export interface ServiceTrayRead {
   stops?: ServiceTrayStopRead[];
   /** Paused by its waiter until Carry on (sc-1361). */
   paused?: { at: string; by: { id: string; name: string } } | null;
+  /** Who gave it to its waiter with Give to… (sc-34107), while it is still theirs. */
+  given?: { at: string; by: { id: string; name: string } } | null;
 }
 
 export interface ServiceCourseRead {
@@ -129,7 +131,33 @@ export type RoomAlertRead =
       since: string;
     }
   | { kind: 'request'; id: string; table: string; request: string; words: string; since: string }
-  | { kind: 'allergy'; id: string; table: string; plate: string; guestId: string; since: string };
+  | { kind: 'allergy'; id: string; table: string; plate: string; guestId: string; since: string }
+  | { kind: 'nobody'; id: string; section: { id: string; name: string }; since: string }
+  | {
+      kind: 'heldUp';
+      id: string;
+      item: { key: string; name: string | null };
+      station: { id: string; name: string } | null;
+      minutes: number | null;
+      since: string;
+    }
+  | {
+      kind: 'leftBehind';
+      id: string;
+      table: string;
+      guest: { id: string; name: string | null; flags: ServiceFlags };
+      since: string;
+    }
+  | { kind: 'stationNobody'; id: string; station: { id: string; name: string }; since: string }
+  | {
+      kind: 'paused';
+      id: string;
+      table: string;
+      tray: string;
+      waiter: { id: string; name: string };
+      pausedBy: { id: string; name: string };
+      since: string;
+    };
 
 export interface FloorRead {
   event: string;

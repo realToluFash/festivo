@@ -81,9 +81,32 @@ final readonly class TrayRead
             return null;
         }
 
-        $by = $tray->getWaiter()->getId()->toRfc4122() === $pause['by'] ? $tray->getWaiter() : $this->userRepository->find(Uuid::fromString($pause['by']));
+        return $this->step($tray, $pause, $nameOf);
+    }
 
-        return ['at' => $pause['at'], 'by' => ['id' => $pause['by'], 'name' => null === $by ? '' : $nameOf($by)]];
+    /**
+     * @param Closure(User): string $nameOf
+     *
+     * @return array{at: string, by: array{id: string, name: string}}|null who gave the tray to its waiter, for "Given to you by {lead}" on Next (sc-34107)
+     */
+    private function given(ServiceTray $tray, Closure $nameOf): ?array
+    {
+        $give = $tray->given();
+
+        return null === $give ? null : $this->step($tray, $give, $nameOf);
+    }
+
+    /**
+     * @param array{at: string, by: string, ...} $step
+     * @param Closure(User): string              $nameOf
+     *
+     * @return array{at: string, by: array{id: string, name: string}}
+     */
+    private function step(ServiceTray $tray, array $step, Closure $nameOf): array
+    {
+        $by = $tray->getWaiter()->getId()->toRfc4122() === $step['by'] ? $tray->getWaiter() : $this->userRepository->find(Uuid::fromString($step['by']));
+
+        return ['at' => $step['at'], 'by' => ['id' => $step['by'], 'name' => null === $by ? '' : $nameOf($by)]];
     }
 
     /**
@@ -117,6 +140,7 @@ final readonly class TrayRead
             ),
             'steps' => $tray->getSteps(),
             'paused' => $this->paused($tray, $nameOf),
+            'given' => $this->given($tray, $nameOf),
             'done' => Iter\all($plates, static fn (ServicePlate $plate): bool => PlateStage::Served === $plate->getStage()),
         ];
     }

@@ -28,6 +28,6 @@ describe("Next's tab bar on a landscape tablet (sc-1361)", () => {
   it("runs full width at the foot, as on Floor and Service, not inside the list's column", () => {
     expect(next).not.toContain('{tabs}');
     expect(tabs).not.toContain('barInNext');
-    expect(tabs).toMatch(/<ServiceTab [^>]*\/>\s+<\/View>\s+\{bar\}\s+<\/>/u);
+    expect(tabs).toMatch(/<ServiceTab\s[\s\S]*?\/>\s+<\/View>\s+\)\}\s+\{bar\}\s+<\/>/u);
   });
 });

@@ -358,6 +358,34 @@ describe('stationView', () => {
     ]);
   });
 
+  it('marks a paused tray Paused under Heading here, whoever paused it, and names a given tray’s new waiter (sc-34107)', () => {
+    const p = (id: string, guest: string) =>
+      plate(id, guest, 'main', ['jollof', 'plantain'], { stage: 'dishing', trayId: 'x' });
+    const stops: Parameters<typeof tray>[2] = [
+      { id: PASS, marks: [] },
+      { id: COLD, marks: [['p1', 'plantain']] },
+      { id: GRILL, marks: [['p1', 'jollof']] },
+    ];
+    const paused = tray('paused', ['p1'], stops, {
+      paused: { at: at(2), by: { id: 'lead', name: 'Ada Lead' } },
+    });
+    const given = tray('given', ['p1'], stops, {
+      waiter: { id: 'b', name: 'Bisi Lawal' },
+      paused: null,
+    });
+    const view = (one: ReturnType<typeof tray>) =>
+      stationView(
+        GRILL,
+        [read(MAIN, [...ITEMS], [{ id: 'a', seat: '1', order: p('p1', 'a') }], [one])],
+        now,
+        say,
+        PASS,
+      ).heading.map((row) => [row.waiter, row.paused]);
+
+    expect(view(paused)).toEqual([['Chidi Okafor', true]]);
+    expect(view(given)).toEqual([['Bisi Lawal', false]]);
+  });
+
   it('has a tray here by its earlier stops, by a mark at this stop, and at the Pass as it starts', () => {
     const byEarlier = tray(
       't',
