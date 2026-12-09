@@ -1687,7 +1687,7 @@
     "cancelledMark": "Cancelada",
     "replacedMark": "Sustituida",
     "replacedTitle": "Una solicitud más reciente ha sustituido a esta",
-    "replacedIntro": "Se ha iniciado una consulta más reciente en otro dispositivo. Empiece de nuevo para pedirlo desde aquí.",
+    "replacedIntro": "Se ha iniciado una solicitud más reciente en otro dispositivo. Empiece de nuevo para pedirlo desde aquí.",
     "replacedNote": "Al empezar de nuevo, le enviamos códigos nuevos para usarlos aquí y termina la solicitud del otro dispositivo. Cuenta como una de las 3 veces al día que puede pedirlo.",
     "startAgain": "Empezar de nuevo",
     "cancelledTitle": "Solicitud cancelada",
@@ -2704,7 +2704,7 @@
     "refusedManaged": "{{domain}} lo gestiona otra organización. Póngase en contacto con el servicio de asistencia de Soirely.",
     "failed": "No ha funcionado. Inténtelo de nuevo.",
     "prove": "Demuestre que controla {{domain}}",
-    "addRecord": "Añada este registro TXT al DNS de {{domain}}. El valor es nuevo para esta consulta.",
+    "addRecord": "Añada este registro TXT al DNS de {{domain}}. El valor es nuevo para esta solicitud.",
     "type": "Tipo",
     "name": "Nombre",
     "value": "Valor",
@@ -2724,7 +2724,7 @@
     "keepPublished": "Mantenga el registro publicado hasta entonces. Volveremos a consultarlo en ese mismo momento y la propiedad solo se transferirá si sigue ahí.",
     "becoming": "{{claimant}} ha solicitado la propiedad, que se transfiere el {{when}}.",
     "becomingUnfound": "{{claimant}} ha solicitado la propiedad. Aún no se ha encontrado el registro DNS de esta persona y, sin él, la solicitud caduca el {{when}}.",
-    "stop": "Detener esta consulta",
+    "stop": "Detener esta solicitud",
     "stopConfirm": "¿Detener la solicitud de {{claimant}}?",
     "stopBody": "Se detiene en el acto y se avisa por correo electrónico a todas las personas a las que se informó. Después, solo el servicio de asistencia de Soirely podrá restablecer la propiedad de {{organisation}}.",
     "stopYes": "Detener la solicitud",
@@ -2747,7 +2747,7 @@
     "youWithdrew": "Ha retirado su solicitud.",
     "youWithdrewTold": "Ha retirado su solicitud. Se avisa por correo electrónico a todas las personas a las que se informó.",
     "withdrawEnded": "Esta solicitud ya ha terminado.",
-    "withdrawNotClaimant": "Solo la persona que inició esta consulta puede retirarla."
+    "withdrawNotClaimant": "Solo la persona que inició esta solicitud puede retirarla."
   },
   "notifications": {
     "bell": "Notificaciones",
