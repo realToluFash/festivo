@@ -50,6 +50,7 @@ function list(over: Partial<EnquiryList> = {}): EnquiryList {
         date: null,
         assignedTo: { membershipId: 'm1', name: 'Kemi Ojo', you: false },
         changedAt: '2026-11-18T08:15:00+00:00',
+        nextConsultation: null,
       },
     ],
     may: { assign: true },
@@ -77,7 +78,9 @@ const ADA: Enquiry = {
       editedAt: '2026-11-18T09:00:00+00:00',
     },
   ],
-  may: { edit: true, assign: true },
+  may: { edit: true, assign: true, book: true, chooseLeader: true },
+  consultations: [],
+  readsAsLeader: false,
 };
 
 type Answer = { status: number; body: unknown };

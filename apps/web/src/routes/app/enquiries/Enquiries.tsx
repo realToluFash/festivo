@@ -6,6 +6,7 @@ import {
   type Membership,
 } from '@soirely/api-client';
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { readerZoneOf } from '@soirely/domain';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate } from 'react-router';
 
@@ -19,6 +20,7 @@ import { dateLocale } from '../../../i18n/index.ts';
 import { keepsWhatLoaded, useOffline } from '../../../offline.ts';
 import { useServerNow } from '../../../serverNow.ts';
 import { useSession } from '../../../session.ts';
+import { nextLine } from './consultationWords.ts';
 import { NEW, changedWords, enquiryPath, hasEnquiries, whatLine } from './enquiryWords.ts';
 import './enquiries.css';
 
@@ -183,6 +185,8 @@ function EnquiryRowLink({ enquiry }: { enquiry: EnquiryRow }) {
   );
   const who = enquiry.assignedTo?.name ?? t('enquiries.notAssigned');
   const when = changedWords(enquiry.changedAt, now, locale);
+  const zone = readerZoneOf(useSession().timezone);
+  const next = enquiry.nextConsultation;
 
   return (
     <li>
@@ -195,6 +199,14 @@ function EnquiryRowLink({ enquiry }: { enquiry: EnquiryRow }) {
               {who}
               <span className="enq-when-inline"> · {when}</span>
             </span>,
+            ...(next == null
+              ? []
+              : [
+                  <span key="next" className="enq-next">
+                    <Glyph name="users" size={15} weight={2.4} />
+                    {nextLine(next, now, zone, locale, t)}
+                  </span>,
+                ]),
           ]}
         />
         <span className="ev-soon enq-when">{when}</span>
