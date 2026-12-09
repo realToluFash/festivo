@@ -327,6 +327,32 @@ export const REFUSALS: Record<Refusal, { title: string; line: string }> = {
   plan_required: { title: 'Available on Enterprise', line: 'Nothing changed.' },
 };
 
+export interface RefusalWords {
+  title: string;
+  line: string;
+}
+
+/** Turn off and Release have no dialog, and the redrawn page may no longer show the control, so their refusal is said on the card. */
+export function pageRefusal(refusal: Refusal | 'not_held', event: PastEvent): RefusalWords {
+  if (refusal === 'not_held')
+    return { title: 'Already released', line: `${event.name} is no longer held back.` };
+
+  return REFUSALS[refusal];
+}
+
+export function holdRefusal(
+  refusal: 'plan_required' | 'not_in_next_run',
+  event: PastEvent,
+): RefusalWords {
+  if (refusal === 'plan_required')
+    return { title: REFUSALS.plan_required.title, line: 'Nothing was held back.' };
+
+  return {
+    title: 'No longer in the next run',
+    line: `${event.name} is no longer in the next run, so nothing was held back.`,
+  };
+}
+
 export interface DataStart {
   load: Load;
   page: DataPage;
@@ -335,6 +361,8 @@ export interface DataStart {
   reason: string;
   pressed: boolean;
   refusal: Refusal | null;
+  cardRefusal: RefusalWords | null;
+  holdRefused: RefusalWords | null;
   zone: ReaderZone;
 }
 
@@ -370,8 +398,11 @@ function onPage(period: OnPeriod, held: readonly Hold[]): DataPage {
   };
 }
 
+/** Drawn as Julien, an admin: rt_refused_owner_page is an owner demoted in another tab, so the page redraws as an admin's. */
+export const AS_ADMIN = ['not_owner', 'rt_refused_owner_page'];
+
 export function dataViewerKey(as: string | null, state: string): string | null {
-  return state === 'not_owner' ? VIEWERS.julien.key : as;
+  return AS_ADMIN.includes(state) ? VIEWERS.julien.key : as;
 }
 
 /** The reader's own zone (sc-868): Julien, an admin, reads in London; everyone else here in Lagos. */
@@ -408,6 +439,11 @@ export const DATA_STATES = [
   'rt_downgraded',
   'rt_refused_owner',
   'rt_refused_plan',
+  'rt_refused_owner_page',
+  'rt_refused_plan_page',
+  'rt_release_gone',
+  'rt_hold_refused_plan',
+  'rt_hold_gone',
   'loading',
   'failed',
 ] as const;
@@ -421,11 +457,21 @@ export function dataStart(state: string, viewer: Pick<Viewer, 'key'>, locale: st
     reason: '',
     pressed: false,
     refusal: null,
+    cardRefusal: null,
+    holdRefused: null,
     zone,
   } as const;
   const on = onPage('90 days', []);
   const held = onPage('90 days', [SAMPLE_HOLD]);
   const offHeld = { ...turnedOff(held), said: null };
+  const downgraded: DataPage = {
+    ...held,
+    plan: 'free',
+    leftEnterpriseAt: LEFT_ENTERPRISE_AT,
+    runAt: null,
+    run: [],
+  };
+  const firstInRun = PAST_EVENTS[0] as PastEvent;
 
   switch (state) {
     case 'rt_locked':
@@ -469,14 +515,31 @@ export function dataStart(state: string, viewer: Pick<Viewer, 'key'>, locale: st
     case 'rt_off_released':
       return { ...rest, page: released(offHeld, SAMPLE_HOLD, zone, locale) };
     case 'rt_downgraded':
-      return {
-        ...rest,
-        page: { ...held, plan: 'free', leftEnterpriseAt: LEFT_ENTERPRISE_AT, runAt: null, run: [] },
-      };
+      return { ...rest, page: downgraded };
     case 'rt_refused_owner':
       return { ...rest, page: OFF_PAGE, asking: '90 days', refusal: 'owner_required' };
     case 'rt_refused_plan':
       return { ...rest, page: OFF_PAGE, asking: '90 days', refusal: 'plan_required' };
+    case 'rt_refused_owner_page':
+      return { ...rest, page: held, cardRefusal: pageRefusal('owner_required', firstInRun) };
+    case 'rt_refused_plan_page':
+      return { ...rest, page: downgraded, cardRefusal: pageRefusal('plan_required', firstInRun) };
+    case 'rt_release_gone':
+      return { ...rest, page: on, cardRefusal: pageRefusal('not_held', SAMPLE_HOLD.event) };
+    case 'rt_hold_refused_plan':
+      return {
+        ...rest,
+        page: downgraded,
+        holding: firstInRun,
+        holdRefused: holdRefusal('plan_required', firstInRun),
+      };
+    case 'rt_hold_gone':
+      return {
+        ...rest,
+        page: { ...on, run: on.run.filter((one) => one.id !== firstInRun.id) },
+        holding: firstInRun,
+        holdRefused: holdRefusal('not_in_next_run', firstInRun),
+      };
     case 'loading':
     case 'failed':
       return { ...rest, load: state, page: OFF_PAGE };
