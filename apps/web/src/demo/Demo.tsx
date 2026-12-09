@@ -960,7 +960,6 @@ const QUEUE_WHAT: Record<QueueStateName, string> = {
   moved: 'After Bring forward on Table 4',
   oneTable: 'Section C has one table: no controls, no Build the queue',
   noTables: 'Section E has no tables',
-  noManage: 'Viewed without service.manage: no Queue',
   buildEmpty: 'Building Section D’s queue, nothing placed',
   buildPartial: 'Building Section D’s queue, four of five placed',
   buildAll: 'Building Section D’s queue, all five placed',
