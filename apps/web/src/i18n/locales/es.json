@@ -6830,7 +6830,7 @@
       "save": "Guardar el tope",
       "saved": "Se ha guardado el tope.",
       "notSaved_one": "Hay un campo que corregir, así que no se ha guardado nada.",
-      "notSaved_many": "Hay {{count, number}} campos que corregir, así que no se ha guardado nada.",
+      "notSaved_many": "Hay {{count, number}} de campos que corregir, así que no se ha guardado nada.",
       "notSaved_other": "Hay {{count, number}} campos que corregir, así que no se ha guardado nada.",
       "negative": "El tope no puede ser inferior a 0. Escriba 0 o más.",
       "wrongCurrency": "Escriba el tope en {{currency}}, la moneda de este evento.",
@@ -6839,7 +6839,7 @@
       "state": {
         "within": "Dentro",
         "close": "Cerca",
-        "over_if_all_come": "Por encima si vienen todos",
+        "over_if_all_come": "Por encima con todos",
         "over": "Por encima"
       },
       "sentence": {
