@@ -1,9 +1,8 @@
 import { type AddressSuggestion } from '@soirely/api-client';
 import {
+  GOOGLE_MAPS_CREDIT,
   HOSTS_MAXIMUM,
   NOTHING_SEEN,
-  OSM_COPYRIGHT,
-  STADIA_ATTRIBUTION,
   type EventFormField,
   type HostErrors,
   type HostRow,
@@ -22,6 +21,7 @@ import { Alert, EditText, Quiet } from '../../../components/EventPageParts.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { RowWords, TextAction } from '../../../components/SettingsParts.tsx';
 import { offField } from '../../../offField.ts';
+import googleMapsLogoUrl from './googleMapsLogo.svg';
 
 type Errors = { [Field in EventFormField]?: string | undefined };
 
@@ -431,13 +431,9 @@ function AddressField({
   onPick: (index: number) => void;
 }) {
   const { t } = useTranslation();
-  const creditRef = useRef<HTMLParagraphElement>(null);
-  const closeUnlessOn = (keepOnField: boolean) => () =>
+  const closeUnlessAway = () =>
     window.setTimeout(() => {
-      if (!document.hasFocus()) return;
-      const now = document.activeElement;
-      const onCredit = now != null && creditRef.current?.contains(now) === true;
-      if (!onCredit && !(keepOnField && now === inputRef.current)) onDismiss();
+      if (document.hasFocus()) onDismiss();
     });
 
   return (
@@ -464,7 +460,7 @@ function AddressField({
           aria-describedby={`${id}-help`}
           onChange={(change) => onType(change.target.value)}
           onKeyDown={onKeyDown}
-          onBlur={closeUnlessOn(false)}
+          onBlur={closeUnlessAway}
         />
       </div>
       {error != null && <Alert>{error}</Alert>}
@@ -511,52 +507,25 @@ function AddressField({
               </li>
             ))}
           </ul>
-          <AddressCredit
-            creditRef={creditRef}
-            onLeave={closeUnlessOn(true)}
-            onEscape={() => {
-              onDismiss();
-              inputRef.current?.focus();
-            }}
-          />
+          <AddressCredit />
         </div>
       )}
     </div>
   );
 }
 
-/** sc-80918: the credit Stadia's terms and OpenStreetMap's licence ask for wherever their data shows; a sibling of the listbox, so neither link is ever an option, and a press on a link keeps Address focused so the list stays. */
-function AddressCredit({
-  creditRef,
-  onLeave,
-  onEscape,
-}: {
-  creditRef: RefObject<HTMLParagraphElement | null>;
-  onLeave: () => void;
-  onEscape: () => void;
-}) {
-  const { t } = useTranslation();
-  const link = (href: string, name: string) => (
-    <a
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      onPointerDown={(pointer) => pointer.preventDefault()}
-      onBlur={onLeave}
-      onKeyDownCapture={(key) => {
-        if (key.key !== 'Escape') return;
-        key.preventDefault();
-        onEscape();
-      }}
-    >
-      {name}
-    </a>
-  );
-
+/** sc-141232: Google's logo, a sibling of the listbox and neither a link nor an option; a press keeps Address focused, so it opens nothing and picks nothing. */
+function AddressCredit() {
   return (
-    <p className="ev-credit" ref={creditRef}>
-      © {link(STADIA_ATTRIBUTION, t('eventForm.creditStadia'))} ©{' '}
-      {link(OSM_COPYRIGHT, t('eventForm.creditOsm'))}
-    </p>
+    <div className="ev-credit" onPointerDown={(pointer) => pointer.preventDefault()}>
+      <img
+        className="ev-credit-logo"
+        src={googleMapsLogoUrl}
+        alt={GOOGLE_MAPS_CREDIT.name}
+        translate="no"
+        width={GOOGLE_MAPS_CREDIT.width}
+        height={GOOGLE_MAPS_CREDIT.height}
+      />
+    </div>
   );
 }

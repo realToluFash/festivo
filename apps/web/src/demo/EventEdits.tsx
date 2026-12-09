@@ -52,7 +52,6 @@ import {
   replyByAfterStart,
 } from './replyBy.ts';
 import { NotBuilt } from './EventParts.tsx';
-import { WithGoogleCredit } from './GoogleMapsCredit.tsx';
 import { DemoSaveNotice } from './DemoSaveNotice.tsx';
 import { saveAnswerOf, useDemoAnswer } from './saveAnswer.ts';
 import { useSaveAnswer } from '../components/saveAnswer.ts';
@@ -388,55 +387,53 @@ export function VenueFields({
   }, [focus, field]);
 
   const fields = (
-    <WithGoogleCredit>
-      <VenueFieldsView
-        venue={{ name, address, addressId: null, note }}
-        errors={{
-          ...(nameError == null ? {} : { venueName: nameError }),
-          ...(addressError == null ? {} : { venueAddress: addressError }),
-          ...(noteError == null ? {} : { arrivalNote: noteError }),
-        }}
-        off={off}
-        ids={{ name: `${made}-name`, address: `${made}-address`, note: noteId }}
-        {...(nameRef == null ? {} : { nameRef })}
-        addressRef={field}
-        suggestions={shown.map((one) => ({
-          id: one.name,
-          text: one.name,
-          secondaryText: one.line,
-        }))}
-        down={down}
-        offer={offer == null ? null : { zone: offer, keep: zone }}
-        zoneSet={zoneSet}
-        onVenue={(change) => {
-          if (change.name != null) onName(change.name);
-          if (change.address != null) onAddress(change.address);
-          if (change.note != null) onNote(change.note);
-        }}
-        onType={(typed) => {
-          onAddress(typed);
-          onPicked?.(null);
-          setListOpen(true);
-          setZoneSet(null);
-        }}
-        onDismiss={() => setListOpen(false)}
-        onPick={(chosen) => {
-          const one = shown.find((venue) => venue.name === chosen.id);
-          if (one == null) return;
-          onPicked?.(one);
-          onAddress(one.address);
-          if (name.trim() === '') onName(one.name);
-          setListOpen(false);
-          setOffer(one.timeZone === zone ? null : one.timeZone);
-        }}
-        onUseZone={(chosen) => {
-          onZone(chosen);
-          setOffer(null);
-          setZoneSet(chosen);
-        }}
-        onKeepZone={() => setOffer(null)}
-      />
-    </WithGoogleCredit>
+    <VenueFieldsView
+      venue={{ name, address, addressId: null, note }}
+      errors={{
+        ...(nameError == null ? {} : { venueName: nameError }),
+        ...(addressError == null ? {} : { venueAddress: addressError }),
+        ...(noteError == null ? {} : { arrivalNote: noteError }),
+      }}
+      off={off}
+      ids={{ name: `${made}-name`, address: `${made}-address`, note: noteId }}
+      {...(nameRef == null ? {} : { nameRef })}
+      addressRef={field}
+      suggestions={shown.map((one) => ({
+        id: one.name,
+        text: one.name,
+        secondaryText: one.line,
+      }))}
+      down={down}
+      offer={offer == null ? null : { zone: offer, keep: zone }}
+      zoneSet={zoneSet}
+      onVenue={(change) => {
+        if (change.name != null) onName(change.name);
+        if (change.address != null) onAddress(change.address);
+        if (change.note != null) onNote(change.note);
+      }}
+      onType={(typed) => {
+        onAddress(typed);
+        onPicked?.(null);
+        setListOpen(true);
+        setZoneSet(null);
+      }}
+      onDismiss={() => setListOpen(false)}
+      onPick={(chosen) => {
+        const one = shown.find((venue) => venue.name === chosen.id);
+        if (one == null) return;
+        onPicked?.(one);
+        onAddress(one.address);
+        if (name.trim() === '') onName(one.name);
+        setListOpen(false);
+        setOffer(one.timeZone === zone ? null : one.timeZone);
+      }}
+      onUseZone={(chosen) => {
+        onZone(chosen);
+        setOffer(null);
+        setZoneSet(chosen);
+      }}
+      onKeepZone={() => setOffer(null)}
+    />
   );
 
   return words == null ? fields : <I18nextProvider i18n={words}>{fields}</I18nextProvider>;
