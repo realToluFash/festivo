@@ -1,9 +1,4 @@
-import {
-  type ColleagueRing,
-  type SeatingPlan,
-  chairChosenBy,
-  ringsOnChair,
-} from '@soirely/api-client';
+import { type ColleagueRing, type SeatingPlan, chairChosenBy } from '@soirely/api-client';
 import type { WaitingParty } from '@soirely/domain';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -99,7 +94,7 @@ export function PlaceSheet({
           }
         />
       )}
-      {sheetChairs(plan, row).map(({ seat, state, guest }) => {
+      {sheetChairs(plan, row, rings).map(({ seat, state, guest, choosers }) => {
         const words =
           state === 'taken'
             ? (guest?.fullName ?? t('seating.taken'))
@@ -112,7 +107,6 @@ export function PlaceSheet({
           rings,
           seat,
         );
-        const choosers = ringsOnChair(rings, seat);
         const offer = chairOffer({
           state,
           guestId: guest?.id ?? null,

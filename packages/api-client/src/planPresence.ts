@@ -284,10 +284,7 @@ export function chosenBy(
       say('seatChosenBy', {
         name: said,
         seat,
-        by: namesOf(
-          locale,
-          rings.filter((one) => one.chair === seat),
-        ),
+        by: namesOf(locale, ringsOnChair(rings, seat)),
       }),
     whole.length === 0 ? name : say('chosenBy', { name, by: namesOf(locale, whole) }),
   );
@@ -301,7 +298,7 @@ export function chairChosenBy(
   rings: readonly ColleagueRing[],
   seat: number,
 ): string {
-  const by = rings.filter((one) => one.chair === seat);
+  const by = ringsOnChair(rings, seat);
 
   return by.length === 0 ? name : say('chosenBy', { name, by: namesOf(locale, by) });
 }
