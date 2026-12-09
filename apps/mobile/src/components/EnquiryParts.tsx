@@ -160,7 +160,7 @@ export function AssignedToMe({
   );
 }
 
-/** Open, Won and Lost as one segment, the lit tab white with a tick, each with its count, as Events' tabs are. */
+/** Open, Won and Lost as one segment, the lit tab a raised card in accent ink, each with its count; a cell takes its content's width. */
 export function EnquiryTabs({
   tab,
   counts,
@@ -189,7 +189,6 @@ export function EnquiryTabs({
             accessibilityLabel={t('enquiries.tabRead', { tab: name, count: counts[each] })}
             testID={`enquiries.tab.${each}`}
           >
-            {on && <Glyph name="tick" size={14} ink={tokens.colorAccent} weight={2.6} />}
             <Text
               size={14.5}
               weight={on ? 'semibold' : 'medium'}
@@ -296,7 +295,9 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorInsetBorder,
   },
   cell: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 'auto',
     minWidth: 0,
     height: 38,
     paddingHorizontal: 10,
