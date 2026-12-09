@@ -10,6 +10,7 @@ import {
   withKeptTaps,
 } from './serviceFloor.ts';
 import { canBringAfter, nextRequests, nextView, unsettled } from './serviceNext.ts';
+import type { SectionQueueRead } from './serviceQueue.ts';
 import type { GuestRequestRead } from './serviceRequests.ts';
 import type { PlateStage } from './serviceStages.ts';
 
@@ -192,6 +193,77 @@ describe('the next tray', () => {
       section: { id: 'C', name: 'Section C' },
     });
     expect(nextView(floor([course([theirs])]), 'en').offer).toBeNull();
+  });
+});
+
+describe('Next follows the section queue (sc-36033)', () => {
+  const queue = (
+    section: string,
+    places: string[],
+    changed: SectionQueueRead['changed'] = null,
+  ) => ({
+    section: { id: section, name: `Section ${section}` },
+    places,
+    version: changed == null ? 0 : 1,
+    changed,
+  });
+  const at = (name: string, section = 'B', served = false) =>
+    table(name, [guest(`${name}-g`, 1, order(`${name}-p`, served ? 'served' : 'toServe'))], {
+      section: { id: section, name: `Section ${section}` },
+    });
+
+  it('offers the first table in the queue with a guest to serve, passing over one with nobody', () => {
+    const read = floor([course([at('Table 2'), at('Table 4', 'B', true), at('Table 10')])], {
+      queues: [queue('B', ['Table 4', 'Table 10', 'Table 2'])],
+    });
+
+    expect(nextView(read, 'en').offer?.table.key).toBe('Table 10');
+  });
+
+  it('sends owed plates first, oldest first, across both sections of a waiter on As well', () => {
+    const owed = (id: string, owedAt: string) =>
+      plate(id, 'toServe', { isOrder: false, owedReason: 'bringAfter', owedAt });
+    const late = table('Table 9', [guest('x', 1, order('x1', 'served'))], {
+      section: { id: 'C', name: 'Section C' },
+      plates: [owed('o1', '2027-03-06T19:05:00Z')],
+    });
+    const later = table('Table 3', [guest('y', 1, order('y1', 'served'))], {
+      plates: [owed('o2', '2027-03-06T19:09:00Z')],
+    });
+    const read = floor([course([at('Table 2'), later, late])], {
+      yours: [
+        { id: 'B', name: 'Section B' },
+        { id: 'C', name: 'Section C', asWell: true },
+      ],
+      queues: [queue('B', ['Table 2', 'Table 3']), queue('C', ['Table 9'])],
+    });
+
+    expect(nextView(read, 'en').offer?.table.key).toBe('Table 9');
+  });
+
+  it('takes the table placed highest across both queues, and on a tie the waiter’s own section', () => {
+    const tables = [at('Table 2'), at('Table 5'), at('Table 7', 'C'), at('Table 8', 'C')];
+    const yours = [
+      { id: 'C', name: 'Section C', asWell: true },
+      { id: 'B', name: 'Section B' },
+    ];
+    const tie = floor([course(tables)], {
+      yours,
+      queues: [queue('B', ['Table 2', 'Table 5']), queue('C', ['Table 7', 'Table 8'])],
+    });
+    expect(nextView(tie, 'en').offer?.table.key).toBe('Table 2');
+
+    const higher = floor([course([at('Table 2', 'B', true), ...tables.slice(1)])], {
+      yours,
+      queues: [queue('B', ['Table 2', 'Table 5']), queue('C', ['Table 7', 'Table 8'])],
+    });
+    expect(nextView(higher, 'en').offer?.table.key).toBe('Table 7');
+  });
+
+  it('keeps table order for a section with no queue', () => {
+    expect(nextView(floor([course([at('Table 10'), at('Table 2')])]), 'en').offer?.table.key).toBe(
+      'Table 2',
+    );
   });
 });
 
