@@ -1,4 +1,4 @@
-# Needs ${METRO_URL}, ${EV}, ${SEC}, ${LEAD_EMAIL}, ${LEAD_PASSWORD}, ${L}, ${TOLD} (the toast's words as a regex in the account's language); the harness supplies ${API_URL}.
+# Needs ${METRO_URL}, ${EV}, ${SEC}, ${LEAD_EMAIL}, ${LEAD_PASSWORD}, ${L}, ${TOLD} (the toast's words as a regex in the account's language), ${MOVEDBY} (the "Moved up by" line as a regex in the account's language, e.g. '.*Moved up by.*'); the harness supplies ${API_URL}.
 # sc-36033: as a waiter on SEC, Next offers the first table in the queue; a lead's Bring forward that changes it shows the toast and "Moved up by"; a move that leaves it as it was shows nothing; Floor carries "Moved up by".
 appId: host.exp.Exponent
 ---
@@ -12,7 +12,7 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { text: '${TOLD}' }, timeout: 5000 }
 - takeScreenshot: next-${L}-waiterNotice
 - extendedWaitUntil: { notVisible: { text: '${TOLD}' }, timeout: 15000 }
-- assertVisible: { text: '.*Moved up by.*' }
+- assertVisible: { text: '${MOVEDBY}' }
 - takeScreenshot: next-${L}-movedUpBy
 - runScript: { file: ../scripts/sc36033-act.js, env: { TABLE: 'Table 10', MOVE: up } }
 - waitForAnimationToEnd: { timeout: 3000 }
