@@ -1,0 +1,41 @@
+# sc-124902: Next of ${EV}: Bring after on a plate with other items on, then the check's refusal line. Needs ${METRO_URL} and ${EV} with a Bring after plate on its tray. Screenshot-only for the refusal: the line has no testID, so the final assertVisible passes with or without it; a person reads refusal-line.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'service.tab.next'
+    timeout: 40000
+- tapOn:
+    id: 'service.tab.next'
+- extendedWaitUntil:
+    visible:
+      id: 'next.inHand'
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: 'next.bringAfter.*'
+    direction: DOWN
+    timeout: 20000
+    centerElement: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'next.bringAfter.*'
+- takeScreenshot: bring-after
+- scrollUntilVisible:
+    element:
+      id: 'next.check'
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: 'next.check'
+- scrollUntilVisible:
+    element:
+      id: 'next.check'
+    direction: DOWN
+    timeout: 20000
+    centerElement: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'next.check'
+- takeScreenshot: refusal-line

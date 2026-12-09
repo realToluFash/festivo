@@ -1,0 +1,22 @@
+# sc-3931, app (tablet landscape: this tablet is landscape-native, so Maestro's PORTRAIT shows it landscape): the bell with the 80% and 100% usage warnings, then opening ${ITEM}: it stays in the bell and opens nothing, and it is marked read (its row label loses "Unread"), all asserted. Needs: the four warnings, ${ITEM} unread. Vars: METRO_URL, ITEM.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/
+- extendedWaitUntil: { visible: 'Notifica.*', timeout: 30000 }
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- tapOn: 'Notifica.*'
+- extendedWaitUntil: { visible: { id: 'notifications.markAllRead' }, timeout: 20000 }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1500, optional: true }
+- takeScreenshot: bell
+- swipe: { start: '80%, 85%', end: '80%, 25%', duration: 800 }
+- extendedWaitUntil: { visible: { id: 'notifications.item.${ITEM}' }, timeout: 5000 }
+- takeScreenshot: bell-foot
+- assertVisible: { id: 'notifications.item.${ITEM}', text: '.*Unread.*' }
+- tapOn: { id: 'notifications.item.${ITEM}' }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2500, optional: true }
+- assertVisible: { id: 'notifications.markAllRead' }
+- assertVisible: { id: 'notifications.item.${ITEM}' }
+- assertNotVisible: { id: 'notifications.item.${ITEM}', text: '.*Unread.*' }
+- takeScreenshot: opened

@@ -1,0 +1,41 @@
+# sc-3930: Approve a request to join with every team seat in use, on the tablet's side: the refusal, then Not now leaves the request waiting. Needs ${METRO_URL}, ${WAITING} waiting.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /landscape
+- waitForAnimationToEnd:
+    timeout: 3000
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/settings/members
+- extendedWaitUntil: { visible: { id: 'members\..*' }, timeout: 30000 }
+- scrollUntilVisible:
+    {
+      element: { id: 'members.approve.${WAITING}' },
+      direction: DOWN,
+      timeout: 20000,
+      centerElement: true,
+    }
+- tapOn: { id: 'members.approve.${WAITING}' }
+- extendedWaitUntil: { visible: { id: 'members.approve.confirm' }, timeout: 20000 }
+- scrollUntilVisible:
+    {
+      element: { id: 'members.approve.confirm' },
+      direction: DOWN,
+      timeout: 10000,
+      centerElement: true,
+    }
+- tapOn: { id: 'members.approve.confirm' }
+- extendedWaitUntil: { visible: { id: 'members.approve.limit.title' }, timeout: 20000 }
+- waitForAnimationToEnd
+- takeScreenshot: refusal
+- scrollUntilVisible:
+    { element: { id: 'members.approve.limit.back' }, direction: DOWN, timeout: 5000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'members.approve.limit.back' }
+- takeScreenshot: refusal-end
+- tapOn: { id: 'members.approve.limit.back' }
+- extendedWaitUntil: { visible: { id: 'members.approve.confirm' }, timeout: 10000 }
+- takeScreenshot: after-back
