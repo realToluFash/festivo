@@ -92,7 +92,13 @@ describe('/demo/team (sc-36034)', () => {
     expect(screen.queryByRole('region', { name: 'Sections' })).toBeNull();
   });
 
-  it('has no Team tab without service.manage', async () => {
+  it('shows Team as the fourth view beside How it’s going, Plan and List', async () => {
+    await open('populated');
+    const views = screen.getAllByRole('listitem').filter((li) => li.classList.contains('team-tab'));
+    expect(views.map((li) => li.textContent)).toEqual(['How it’s going', 'Plan', 'List', 'Team']);
+  });
+
+  it('has no Team view without service.manage', async () => {
     await open('noManage', 'Service');
     expect(screen.queryByText('Team', { selector: 'li' })).toBeNull();
   });
