@@ -200,6 +200,8 @@ export function qaConfig(
   if (lan) overrides.COMPOSE_FILE = `compose.yaml:${LAN_PROXY_COMPOSE}`;
   // QA runs the crontab production runs, so nothing scheduled waits on a hand-run (sc-135112).
   overrides.COMPOSE_PROFILES = 'scheduler';
+  // Ten jobs start each minute, and stacks on one machine must not start theirs together.
+  overrides.SCHEDULER_DELAY_SECONDS = String((slot - 1) * 6);
   // Two test owners signing in with Google must be two accounts, not the sandbox's one user.
   overrides.OIDC_CONFIG = 'interactive.json';
   const android = lan ? androidRoute(ports, new URL(urls.api).hostname) : null;
