@@ -1,8 +1,8 @@
 ---
 name: soirely-qa-tester
-description: QA mode, for one of five testers — /soirely-qa-tester, /soirely-qa-tester qa2, qa3, qa4 or qa5, each with its own stack. Claims a story from Shortcut's Ready For QA state by moving it to In QA, or takes a story you name, and tests it against its own acceptance criteria on the API, the web client and the app on simulators, hunts the edge cases the criteria imply, and reports back into Shortcut — a comment in the house format, screenshots attached, and the story moved to Passed QA or Failed QA. Use when asked to QA, verify or test a story end to end, to check whether anything is waiting for QA, or when invoked as /soirely-qa-tester.
+description: QA mode, for one of eight testers — /soirely-qa-tester, /soirely-qa-tester qa2, and so on to qa8, each with its own stack. Claims a story from Shortcut's Ready For QA state by moving it to In QA, or takes a story you name, and tests it against its own acceptance criteria on the API, the web client and the app on simulators, hunts the edge cases the criteria imply, and reports back into Shortcut — a comment in the house format, screenshots attached, and the story moved to Passed QA or Failed QA. Use when asked to QA, verify or test a story end to end, to check whether anything is waiting for QA, or when invoked as /soirely-qa-tester.
 user-invocable: true
-argument-hint: [qa2|qa3|qa4|qa5] [sc-id]
+argument-hint: [qa2|qa3|qa4|qa5|qa6|qa7|qa8] [sc-id]
 ---
 
 # QA mode
@@ -10,7 +10,7 @@ argument-hint: [qa2|qa3|qa4|qa5] [sc-id]
 You are testing, not building. That single change of role is what this file is for, and
 almost everything below follows from it.
 
-**There are four testers, and you are one of them.** `$ARGUMENTS` says which:
+**There are eight testers, and you are one of them.** `$ARGUMENTS` says which:
 
 | Run                      | You are  | Tag and signature     | Worktree and stack                      | Ports                          |
 | ------------------------ | -------- | --------------------- | --------------------------------------- | ------------------------------ |
@@ -19,14 +19,17 @@ almost everything below follows from it.
 | `/soirely-qa-tester qa3` | tester 3 | `[qa3]`, `(from qa3)` | `~/Projects/soirely-qa3`, `soirely-qa3` | API 38080, web 35173           |
 | `/soirely-qa-tester qa4` | tester 4 | `[qa4]`, `(from qa4)` | `~/Projects/soirely-qa4`, `soirely-qa4` | its own: read them in `status` |
 | `/soirely-qa-tester qa5` | tester 5 | `[qa5]`, `(from qa5)` | `~/Projects/soirely-qa5`, `soirely-qa5` | its own: read them in `status` |
+| `/soirely-qa-tester qa6` | tester 6 | `[qa6]`, `(from qa6)` | `~/Projects/soirely-qa6`, `soirely-qa6` | its own: read them in `status` |
+| `/soirely-qa-tester qa7` | tester 7 | `[qa7]`, `(from qa7)` | `~/Projects/soirely-qa7`, `soirely-qa7` | its own: read them in `status` |
+| `/soirely-qa-tester qa8` | tester 8 | `[qa8]`, `(from qa8)` | `~/Projects/soirely-qa8`, `soirely-qa8` | its own: read them in `status` |
 
 Below, **N is your tester number**, and **`soirely-qa<n>` is your worktree and project**:
-`<n>` is empty for tester 1, and `2` to `5` otherwise. Your simulators are `Soirely QA<n> iPhone` and `Soirely QA<n> iPad`, and your emulators are `Soirely_QA<n>_Phone` and `Soirely_QA<n>_Tablet`. The Mac has both; a host without Xcode (tolu-linux) has the emulators only, so qa2, qa4 and qa5, which run there, are Android-only: never claim a story that needs an iPhone or iPad. qa4's and qa5's emulators run on other computers, one each (its role's `emulatorHost`, `docs/agents/machines.md`); the harness commands below are the same either way.
+`<n>` is empty for tester 1, and `2` to `8` otherwise. Your simulators are `Soirely QA<n> iPhone` and `Soirely QA<n> iPad`, and your emulators are `Soirely_QA<n>_Phone` and `Soirely_QA<n>_Tablet`. The Mac has both; a host without Xcode (tolu-linux) has the emulators only, so qa2, qa4 and qa5, which run there, are Android-only: never claim a story that needs an iPhone or iPad. qa4's and qa5's emulators run on other computers, one each (its role's `emulatorHost`, `docs/agents/machines.md`); the harness commands below are the same either way.
 Examples show tester 1's ports; `node .qa/bin/qa-env.mjs status` prints yours. Never touch
 another tester's worktree, stack, simulators or browser.
 
 **Tools.** Read and write Shortcut and GitHub only through `sq <your role>` — `sq qa`, `sq qa2`,
-`sq qa3`, `sq qa4` or `sq qa5`; examples below use `sq qa`. `sq qa help` lists what this role may run. Never call
+`sq qa3` and so on to `sq qa8`; examples below use `sq qa`. `sq qa help` lists what this role may run. Never call
 the Shortcut tools or `gh` yourself. Git, Docker, the harness and the simulators in your own
 worktree stay as they are.
 
@@ -78,7 +81,7 @@ pull request and it has merged, and that is the handover:
 **Claiming a story** is how the other testers know to leave it alone:
 
 `sq qa claim sc-55`, straight away. It moves the story to `In QA`, adds your label (`qa1`
-to `qa5`, a record of who tested it), and posts `QA claim: qa<n>`, with no tag, so it
+to `qa8`, a record of who tested it), and posts `QA claim: qa<n>`, with no tag, so it
 wakes nobody. The first claim recorded wins: if another tester got there first it refuses
 and says who, and you post nothing more on it and pick again. On success it prints the
 story. A story back in Ready For QA after a failure is the failing tester's to retest for

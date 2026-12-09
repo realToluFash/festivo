@@ -2079,7 +2079,7 @@ describe('the branch for a story', () => {
   });
 });
 
-// Five testers run at once. A port two stacks share is one tester's stack failing to
+// Eight testers run at once. A port two stacks share is one tester's stack failing to
 // start, and a shared project name is one tester's reset dropping another's database.
 describe('the QA testers', () => {
   const configs = TESTERS.map((tester) => qaConfig(tester));
@@ -2183,8 +2183,8 @@ describe('the QA testers', () => {
     expect(result.stderr).toContain('unknown command no-such-command');
   });
 
-  it('stop at five', () => {
-    expect(() => qaConfig(6)).toThrow(/no QA tester 6/);
+  it('stop at eight', () => {
+    expect(() => qaConfig(9)).toThrow(/no QA tester 9/);
   });
 
   it('keep testers 1 to 3 and the lan stack where they were when tester 4 came', () => {
@@ -2235,6 +2235,22 @@ describe('the QA testers', () => {
     });
     expect(testerOf('/Users/x/Projects/soirely-qa5')).toBe(5);
     expect(testerRole(5)).toBe('qa5');
+  });
+
+  it('give testers 6 to 8 the next blocks, and tester 8 a console below tester 1', () => {
+    expect(
+      [6, 7, 8].map((t) => {
+        const c = qaConfig(t);
+        return [c.project, c.ports.API_PORT, c.emulatorPort, c.chromePort, c.driverPort];
+      }),
+    ).toEqual([
+      ['soirely-qa6', 13480, 5582, 9228, 22094],
+      ['soirely-qa7', 13580, 5584, 9229, 22095],
+      ['soirely-qa8', 13680, 5556, 9230, 22096],
+    ]);
+    expect(qaConfig(8).simulators.phone.name).toBe('Soirely QA8 iPhone');
+    expect(testerOf('/Users/x/Projects/soirely-qa8')).toBe(8);
+    expect(testerRole(8)).toBe('qa8');
   });
 });
 

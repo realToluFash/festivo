@@ -335,6 +335,8 @@
     "audit.what.service.not_yet": "Put off the suggestion to fire a course",
     "audit.what.service.not_now": "Dismissed the prompt to fire a course",
     "audit.what.service.ended": "Ended service",
+    "audit.what.service.queue_moved": "Moved a table in a section’s queue",
+    "audit.what.service.queue_built": "Built a section’s queue",
     "audit.what.staff.added": "Added {target} to the staff",
     "audit.what.staff.edited": "Changed {target}’s details",
     "audit.what.staff.removed": "Removed {target} from the staff",

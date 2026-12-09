@@ -400,6 +400,43 @@ describe('New enquiry (sc-31226)', () => {
     expect((screen.getByLabelText(/^Email/u) as HTMLInputElement).value).toBe('ama@example.com');
   });
 
+  it('opens Assigned to on the person creating it, and sends them', async () => {
+    signedIn();
+    const fetched = answering((path, _url, init) => {
+      if (path === '/api/orgs/org_1/enquiries/assignees')
+        return {
+          status: 200,
+          body: {
+            assignees: [
+              { membershipId: 'm9', name: 'Folake Adeyemi', you: true },
+              { membershipId: 'm1', name: 'Kemi Ojo', you: false },
+            ],
+          },
+        };
+      if (path === '/api/orgs/org_1/enquiries' && init?.method === 'POST')
+        return { status: 201, body: ADA };
+
+      return null;
+    });
+    at('/app/enquiries/new');
+
+    const assigned = (await screen.findByLabelText('Assigned to')) as HTMLSelectElement;
+    await waitFor(() => expect(assigned.value).toBe('m9'));
+    expect(assigned.selectedOptions[0]?.textContent).toBe('Folake Adeyemi (you)');
+
+    fireEvent.change(screen.getByLabelText('Client’s name'), { target: { value: 'Ama Mensah' } });
+    fireEvent.change(screen.getByLabelText(/^Email/u), { target: { value: 'ama@example.com' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save enquiry' }));
+
+    await waitFor(() => {
+      const sent = fetched.mock.calls.find(
+        ([input, init]) =>
+          String(input).endsWith('/api/orgs/org_1/enquiries') && init?.method === 'POST',
+      );
+      expect(JSON.parse(String(sent?.[1]?.body)).assignedTo).toBe('m9');
+    });
+  });
+
   it('keeps a Member’s form free of Assigned to', async () => {
     signedIn(MEMBER);
     answering(() => null);

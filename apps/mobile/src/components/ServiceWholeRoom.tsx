@@ -80,6 +80,7 @@ import { blockName } from '../kit/blockName.ts';
 import { flagWords } from '../kit/flagWords.ts';
 import { alertWords } from '../kit/goingWords.ts';
 import { ServiceGoing } from './ServiceGoing.tsx';
+import { ServiceQueue } from './ServiceQueue.tsx';
 
 const VIEW_KEY = 'soirely.serviceRoom.view';
 
@@ -334,6 +335,12 @@ function Room({
   const alerts = read.manage && started ? roomAlerts(read) : [];
   const openTable = tables.find((one) => one.key === open?.key) ?? null;
   const online = floor.freshness.state !== 'noConnection';
+  const [queueChosen, setQueueChosen] = useState<string | null>(null);
+  const queues = read.queues ?? [];
+  const queueSection =
+    queues.find((one) => one.section.id === queueChosen)?.section.id ??
+    queues.find((one) => one.places.length > 0)?.section.id ??
+    null;
 
   useReadOut(say, { answer: said });
 
@@ -424,18 +431,42 @@ function Room({
     column && openTable != null && refusedInCard,
   );
   const views = <Views view={view} manage={read.manage} shape={shape} onChoose={choose} />;
+  const layout = column ? 'portrait' : 'landscape';
   const going = (
-    <ServiceGoing
-      eventId={eventId}
-      online={online}
-      wide={!column}
-      giveFirst={giveFirst}
-      onGiveOpened={() => setGiveFirst(null)}
-      onGoToTable={(alert) => {
-        choose(hasPlan ? 'plan' : 'list');
-        openPanel(alert.table, alert.kind === 'request' ? alert.request : null);
-      }}
-    />
+    <>
+      <ServiceGoing
+        eventId={eventId}
+        online={online}
+        wide={!column}
+        giveFirst={giveFirst}
+        onGiveOpened={() => setGiveFirst(null)}
+        onGoToTable={(alert) => {
+          choose(hasPlan ? 'plan' : 'list');
+          openPanel(alert.table, alert.kind === 'request' ? alert.request : null);
+        }}
+        queue={
+          read.manage && started
+            ? {
+                selected: queueSection,
+                sections: queues.map((one) => one.section.id),
+                onSelect: setQueueChosen,
+                panel: (
+                  <ServiceQueue
+                    eventId={eventId}
+                    manage={read.manage}
+                    online={online}
+                    layout={layout}
+                    picked={{ section: queueSection }}
+                  />
+                ),
+              }
+            : undefined
+        }
+      />
+      {read.manage && !started && (
+        <ServiceQueue eventId={eventId} manage={read.manage} online={online} layout={layout} />
+      )}
+    </>
   );
   const sectionCards = <Sections sections={sections} column={column} />;
   const plan = hasPlan ? (

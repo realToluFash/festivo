@@ -15,7 +15,7 @@ BUILD_QUEUE = ["Failed Code Review", "Failed QA", "In Progress", "Ready For Dev"
 PARALLEL = ("pm", "ux", "bm", "cd", "lead")
 # Taken epic by epic: the build, and the stories the product manager grooms for it.
 EPIC_ORDERED = (*BUILD_QUEUE, "To Do", "Backlog")
-TESTERS_LABELS = {"qa": "qa1", "qa2": "qa2", "qa3": "qa3", "qa4": "qa4", "qa5": "qa5"}
+TESTERS_LABELS = {"qa": "qa1", **{f"qa{n}": f"qa{n}" for n in range(2, 9)}}
 # A story failed and sent back is offered first to the tester who failed it, for this long.
 RETEST_MINUTES = 30
 
@@ -110,6 +110,15 @@ ROLES = {
     "qa5": {"skill": "soirely-qa-tester", "invoke": "/soirely-qa-tester qa5",
             "queue": ["Ready For QA"], "filter": everything, "heartbeat": 30, "offset": 4,
             "memoryMax": "8G", "background": True},
+    "qa6": {"skill": "soirely-qa-tester", "invoke": "/soirely-qa-tester qa6",
+            "queue": ["Ready For QA"], "filter": everything, "heartbeat": 30, "offset": 5,
+            "memoryMax": "8G", "background": True},
+    "qa7": {"skill": "soirely-qa-tester", "invoke": "/soirely-qa-tester qa7",
+            "queue": ["Ready For QA"], "filter": everything, "heartbeat": 30, "offset": 6,
+            "memoryMax": "8G", "background": True},
+    "qa8": {"skill": "soirely-qa-tester", "invoke": "/soirely-qa-tester qa8",
+            "queue": ["Ready For QA"], "filter": everything, "heartbeat": 30, "offset": 7,
+            "memoryMax": "8G", "background": True},
     "lead": {"skill": "soirely-tech-lead", "queue": [], "filter": everything,
              "heartbeat": 30, "reviews": True, "background": True},
     "bm": {"skill": "soirely-business-manager", "queue": ["Backlog"],
@@ -182,7 +191,7 @@ def author(text):
 
 # Every role that opens pull requests merges its own, once the lead has passed it.
 BUILDERS = DEVS + ("l10n", "ops", "ux")
-TESTERS = ("qa", "qa2", "qa3", "qa4", "qa5")
+TESTERS = ("qa", "qa2", "qa3", "qa4", "qa5", "qa6", "qa7", "qa8")
 LINGUISTS = ("l10n",)
 
 # The designer builds a story's boards, working, in the dev-only design demos (the app's,

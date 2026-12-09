@@ -612,7 +612,7 @@ function EnquiryLoaded({
       title={enquiry.clientName ?? ''}
       titleRef={titleRef}
       offline={stale}
-      back={back}
+      back={{ ...back, overTop: true }}
       underTitle={<StatusLine lost={enquiry.status === 'lost'} words={status} />}
       listUnderTabs
     >
@@ -800,7 +800,7 @@ function ErasedEnquiry({
       title={t('enquiries.erased.title')}
       titleRef={titleRef}
       offline={stale}
-      back={back}
+      back={{ ...back, overTop: true }}
       underTitle={<StatusLine lost words={status} />}
       listUnderTabs
     >

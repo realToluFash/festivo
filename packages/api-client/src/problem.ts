@@ -74,6 +74,8 @@ export interface Problem {
   worksAt?: 'floor' | 'pass';
   /** On a seating plan's or a Scheduled message's `precondition_failed`: who changed it since (sc-3998, sc-3963). */
   changedBy?: string;
+  /** On a 412 saving a section's queue: the queue as it stands now (sc-36033). */
+  queue?: unknown;
   /** On a Floor plan step's `precondition_failed`: every item a colleague changed since, so the whole step was refused (sc-5028). */
   stale?: string[];
   /** On `seating_items_outside`: the tables the refused room size would leave outside it (sc-4000). */

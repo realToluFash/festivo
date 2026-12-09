@@ -392,6 +392,8 @@ const GLYPHS = {
     { d: 'M9 12h6' },
   ],
   choiceOn: [{ x: 4, y: 4, w: 16, h: 16, rx: 3 }, { d: 'M8 12.5l2.5 2.5L16 9.5' }],
+  bringForward: [{ d: 'M5 4h14' }, { d: 'M12 20V9' }, { d: 'm7 13 5-5 5 5' }],
+  tray: [{ d: 'M4 16h16' }, { d: 'M6 16a6 6 0 0 1 12 0' }],
 } satisfies Record<string, readonly Shape[]>;
 
 export type GlyphName = keyof typeof GLYPHS;

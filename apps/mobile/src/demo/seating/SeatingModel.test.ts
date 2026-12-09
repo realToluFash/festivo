@@ -58,6 +58,13 @@ import {
   platedNames,
   plateLabels,
   wordsApart,
+  ROOM_RING_STEP,
+  clearStack,
+  ringPills,
+  stackPlaces,
+  ringAt,
+  ringOut,
+  stackOn,
 } from './SeatingGeometry.ts';
 import {
   SEATING_STATES,
@@ -69,6 +76,7 @@ import {
   chairMarks,
   onChair,
   choicesOn,
+  ringsOf,
   editable,
   freeCount,
   handlesLive,
@@ -92,8 +100,9 @@ import {
   partyOf,
   seatedId,
   swapLine,
+  namedOn,
 } from './SeatingModel.ts';
-import { COMING, ROOM } from './SeatingSample.ts';
+import { ANA, COMING, PRIYA, ROOM, SADE } from './SeatingSample.ts';
 import { blank, startOf } from './SeatingStart.ts';
 import { SEATING_BOARDS } from './SeatingBoards.ts';
 import { W, say } from './SeatingWords.ts';
@@ -115,7 +124,7 @@ const item = (m: Seating, id: string) => {
 
 describe('the states', () => {
   it('are seating-a-spec §6’s, by the names both demos use', () => {
-    expect(SEATING_STATES).toHaveLength(124);
+    expect(SEATING_STATES).toHaveLength(128);
     expect(new Set(SEATING_STATES).size).toBe(SEATING_STATES.length);
     expect(SEATING_STATES.slice(0, 5)).toEqual([
       'plan',
@@ -275,11 +284,11 @@ describe('the iPad room’s words below 50% (sc-31783)', () => {
   const t7 = upright.items.find((it) => it.id === 't7');
   const t9 = upright.items.find((it) => it.id === 't9');
   const marksOf = (m: Seating) => {
-    const marks: Record<string, { ring?: true; lit?: true }> = {};
-    const add = (id: string, mark: { ring?: true; lit?: true }) =>
+    const marks: Record<string, { rings?: readonly Choice[]; lit?: true }> = {};
+    const add = (id: string, mark: { rings?: readonly Choice[]; lit?: true }) =>
       (marks[id] = { ...marks[id], ...mark });
     [...m.lit, ...(m.chosen == null ? [] : [m.chosen])].forEach((id) => add(id, { lit: true }));
-    Object.keys(m.rings).forEach((id) => choicesOn(m, id).length > 0 && add(id, { ring: true }));
+    Object.keys(m.rings).forEach((id) => add(id, { rings: choicesOn(m, id) }));
     return marks;
   };
   const says = (m: Seating, s: number) =>
@@ -1889,5 +1898,160 @@ describe('a colleague’s pill on an iPad card (sc-60717)', () => {
     for (const k of [0, 1, 2]) {
       expect(cardPillLeft(k + 1)).toBeGreaterThanOrEqual(cardPillLeft(k) + PILL_W);
     }
+  });
+});
+
+describe('the tablet Floor plan’s stacked rings (sc-140932)', () => {
+  const stack = startOf('presenceStack', 'landscape');
+  const names = (choices: readonly Choice[]) => choices.map((one) => one.who.name);
+
+  it('ring every colleague on an item, in the order they chose it, with no cap', () => {
+    const rings = ringsOf(stack);
+    expect(names(rings['t7'] ?? [])).toEqual(['Priya Shah', 'Ana Souza']);
+    expect(stackOn(rings['t10'] ?? [], 'fit')).toHaveLength(5);
+    expect(stackOn(rings['t10'] ?? [], 'out')).toHaveLength(5);
+  });
+
+  it('put a seat’s choosers on its chair from 50%, and in the table’s stack below it, in the order they chose', () => {
+    const t4 = choicesOn(stack, 't4');
+    expect(names(stackOn(t4, 'fit'))).toEqual(['Lena Fischer']);
+    expect(names(onChair(t4, 1))).toEqual(['Sofia Rossi', 'Yuki Tanaka']);
+    expect(names(stackOn(t4, 'out'))).toEqual(['Lena Fischer', 'Sofia Rossi', 'Yuki Tanaka']);
+    expect(accName(stack, item(stack, 't4'))).toMatch(
+      /, chosen by Lena Fischer, seat 2 chosen by Sofia Rossi and Yuki Tanaka$/u,
+    );
+  });
+
+  it('draw each ring 5 px outside the one before, a 2 px white gap between, the same at every zoom', () => {
+    const t7 = item(stack, 't7');
+    const t9 = item(stack, 't9');
+    for (const s of [0.13, 0.2, 0.26, 0.375, 1]) {
+      const detail = detailOf(s);
+      const round = ringAbout(t7, s, detail, false);
+      const square = ringAbout(t9, s, detail, true);
+      for (let k = 1; k < 5; k += 1) {
+        expect(ringOut(round, k).r - ringOut(round, k - 1).r).toBeCloseTo(ROOM_RING_STEP);
+        expect(ringOut(square, k).gw - ringOut(square, k - 1).gw).toBeCloseTo(ROOM_RING_STEP);
+        expect(ringOut(round, k).r - (ringOut(round, k - 1).r + 3)).toBeCloseTo(2);
+      }
+      expect(ringAt(t7, 0, 0, round, 5).hy).toBeCloseTo(round.hy + 4 * ROOM_RING_STEP);
+    }
+  });
+
+  it('move every outer ring one place in when the inner of two clears, keeping its order', () => {
+    const t7 = item(stack, 't7');
+    const size = ringAbout(t7, 0.375, 'fit', false);
+    const pills = (choices: readonly Choice[]) =>
+      choices.map((_, k) => ringPills(t7, 0, 0, size, k, 30, 22));
+    const before = stackOn(ringsOf(stack)['t7'] ?? [], 'fit');
+    const cleared = { ...stack, rings: { ...stack.rings, t7: [{ who: ANA }] } };
+    const after = stackOn(ringsOf(cleared)['t7'] ?? [], 'fit');
+    expect(names(after)).toEqual(['Ana Souza']);
+    expect(ringAt(t7, 0, 0, size, before.length).hx).toBeCloseTo(ringOut(size, 1).hx);
+    expect(ringAt(t7, 0, 0, size, after.length).hx).toBeCloseTo(ringOut(size, 0).hx);
+    expect(ringAt(t7, 0, 0, size, after.length).stroke).toBe(5);
+    expect(pills(before)[1]).not.toEqual(pills(before)[0]);
+    expect(pills(after)[names(after).indexOf('Ana Souza')]).toEqual(pills(before)[0]);
+
+    const t10 = item(stack, 't10');
+    const square = ringAbout(t10, 0.375, 'fit', false);
+    const left = {
+      ...stack,
+      rings: {
+        ...stack.rings,
+        t10: (stack.rings['t10'] ?? []).filter((one) => one.who.name !== 'Tom Baker'),
+      },
+    };
+    const rest = stackOn(ringsOf(left)['t10'] ?? [], 'fit');
+    expect(names(rest)).toEqual(['Julien Moreau', 'Ngozi Eze', 'Diego Ruiz', 'Bea Costa']);
+    expect(ringAt(t10, 0, 0, square, rest.length).hx).toBeCloseTo(ringOut(square, 3).hx);
+  });
+
+  it('stack the pills, each at least a pill and a 2 px gap above the one inside it, at every place the stack may take', () => {
+    const t7 = item(stack, 't7');
+    const t9 = item(stack, 't9');
+    const round = ringAbout(t7, 0.375, 'fit', false);
+    const square = ringAbout(t9, 0.375, 'fit', false);
+    const stacks = (deep: number) => [
+      Array.from({ length: deep }, (_, k) => ringPills(t7, 400, 400, round, k, 30, 22)),
+      Array.from({ length: deep }, (_, k) => ringPills(t9, 400, 400, square, k, 30, 22)),
+      Array.from({ length: deep }, (_, k) =>
+        ringPlaces(400, 400, 9 + ROOM_RING_STEP * k + 1.5, 30, 22),
+      ),
+    ];
+    for (const deep of [2, 5]) {
+      for (const corners of stacks(deep)) {
+        for (let i = 0; i < 6; i += 1) {
+          const placed = stackPlaces(corners, i, 22);
+          expect(placed).toHaveLength(deep);
+          placed.slice(1).forEach((p, k) => {
+            expect((placed[k]?.y ?? 0) - p.y).toBeGreaterThanOrEqual(24);
+          });
+        }
+      }
+    }
+    for (const corners of stacks(2).slice(0, 2)) {
+      const tops = corners.flatMap((places) =>
+        places.slice(0, 2).map((p) => ({ x: p.x, y: p.y, w: 30, h: 22 })),
+      );
+      const i = clearStack(corners, 30, 22, tops);
+      expect(i).toBeGreaterThanOrEqual(2);
+      const [inner, outer] = stackPlaces(corners, i, 22);
+      expect((inner?.y ?? 0) - (outer?.y ?? 0)).toBeGreaterThanOrEqual(24);
+      for (const p of [inner, outer])
+        for (const word of tops)
+          expect(
+            (p?.x ?? 0) >= word.x + word.w ||
+              word.x >= (p?.x ?? 0) + 30 ||
+              (p?.y ?? 0) >= word.y + word.h ||
+              word.y >= (p?.y ?? 0) + 22,
+          ).toBe(true);
+      expect(clearStack(corners, 30, 22, [])).toBe(0);
+    }
+  });
+
+  it('keep your own Tint nearest the item, every colleague’s ring outside it', () => {
+    const mine = startOf('presenceStackChosen', 'landscape');
+    expect(mine.chosen).toBe('t4');
+    const t4 = item(mine, 't4');
+    const lit = ringAbout(t4, 0.26, 'fit', true);
+    expect(lit.r - 2).toBeGreaterThan(litAbout(t4, 0.26, 'fit').x);
+  });
+
+  it('ring nobody while reconnecting, and only from who has chosen what now after', () => {
+    const down = { ...stack, presence: 'reconnecting' as const };
+    for (const id of ['t4', 't7', 't10']) expect(choicesOn(down, id)).toEqual([]);
+    expect(names(choicesOn({ ...down, presence: 'chips' }, 't7'))).toEqual([
+      'Priya Shah',
+      'Ana Souza',
+    ]);
+  });
+
+  it('never ring a viewer, however many editors share the item', () => {
+    const shared = { ...stack, rings: { t7: [{ who: PRIYA }, { who: SADE }, { who: ANA }] } };
+    expect(names(choicesOn(shared, 't7'))).toEqual(['Priya Shah', 'Ana Souza']);
+  });
+
+  it('give the panel one “has chosen this too” for each whole-table chooser, in the order they chose', () => {
+    expect(namedOn(choicesOn(stack, 't7'))).toEqual(['Priya Shah', 'Ana Souza']);
+    const mine = startOf('presenceStackChosen', 'portrait');
+    expect(names(choicesOn(mine, 't4'))).toEqual(['Lena Fischer', 'Sofia Rossi', 'Yuki Tanaka']);
+    expect(namedOn(choicesOn(mine, 't4'))).toEqual(['Lena Fischer']);
+    const panel = readFileSync(join(__dirname, 'SeatingPanel.tsx'), 'utf8');
+    expect(panel).toContain('const names = namedOn(choicesOn(m, it.id));');
+    expect(panel).toContain('names.map((name) => <Notice key={name} words={say.bothChose(name)}');
+  });
+
+  it('open in the iPad’s two layouts', () => {
+    for (const state of [
+      'presenceStack',
+      'presenceStackOut',
+      'presenceStackSeat',
+      'presenceStackChosen',
+    ] as const)
+      for (const layout of ['landscape', 'portrait'] as const)
+        expect(names(choicesOn(startOf(state, layout), 't4'))).toHaveLength(3);
+    expect(detailOf(startOf('presenceStackOut', 'landscape').zoom?.s ?? 1)).toBe('out');
+    expect(detailOf(startOf('presenceStackSeat', 'landscape').zoom?.s ?? 0)).toBe('fit');
   });
 });

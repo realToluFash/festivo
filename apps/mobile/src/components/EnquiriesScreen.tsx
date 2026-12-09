@@ -463,7 +463,7 @@ function EnquiryResults({
 }
 
 const styles = StyleSheet.create({
-  stack: { gap: tokens.spaceMd },
+  stack: { gap: LIST_GAP },
   figures: { fontVariant: ['tabular-nums'] },
   emptyTitle: { letterSpacing: -0.18, lineHeight: 18 * 1.25 },
   emptyLine: { lineHeight: 15 * 1.45 },

@@ -74,6 +74,8 @@ final class AuditTypeTest extends TestCase
         'staff_rate.set',
         'service.next_course',
         'service.suggest_at',
+        'service.queue_moved',
+        'service.queue_built',
         'guests.exported',
         'guest.data_exported',
         'guest.data_downloaded',
@@ -192,7 +194,7 @@ final class AuditTypeTest extends TestCase
     public function messagesAndServiceEachHoldExactlyTheirOwnCodes(): void
     {
         self::assertSame(['guest_message.sent'], AuditType::actions(AuditType::Messages));
-        self::assertSame(['service.started', 'service.fired', 'service.next_course', 'service.suggest_at', 'service.not_yet', 'service.not_now', 'service.ended'], AuditType::actions(AuditType::Service));
+        self::assertSame(['service.started', 'service.fired', 'service.next_course', 'service.suggest_at', 'service.not_yet', 'service.not_now', 'service.ended', 'service.queue_moved', 'service.queue_built'], AuditType::actions(AuditType::Service));
         self::assertNotContains('guest_message.sent', AuditType::actions(AuditType::Guests));
         self::assertSame([], Vec\values(Vec\filter(AuditType::actions(AuditType::Schedule), static fn (string $code): bool => 'run_of_show' !== self::area($code))), 'Schedule holds an action outside run_of_show');
         self::assertTrue(AuditType::Messages->isAnEventSection());

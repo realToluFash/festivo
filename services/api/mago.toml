@@ -504,6 +504,7 @@ permit = [
 namespace = "App\\Domain\\Service\\"
 permit = [
     "App\\Domain\\RunOfShow\\Interfaces\\ScheduleRanInterface",
+    "App\\Domain\\Seating\\Interfaces\\SectionsFollowerInterface",
     "@layer:native",
     "@layer:external",
     "@layer:shared",
