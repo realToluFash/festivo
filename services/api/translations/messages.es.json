@@ -768,5 +768,15 @@
     "guest.erased_name": "Invitado borrado",
     "enquiries.erased": "Los datos del cliente de esta consulta se borraron, así que ya no puede cambiar.",
     "enquiries.delete_refused": "Solo alguien con el rol Propietario o Administrador puede eliminar una consulta.",
-    "enquiries.has_event": "Para eliminar esta consulta, elimine primero su evento."
+    "enquiries.has_event": "Para eliminar esta consulta, elimine primero su evento.",
+    "service.team_moved": "{lead} acaba de pasar a {name} a {station}.",
+    "service.station_not_worked": "El acceso de {name} no incluye {station}.",
+    "service.team_not_here": "Elija a alguien que haya fichado la entrada.",
+    "service.team_already_on": "Ya está en {station}.",
+    "service.team_not_a_station": "Elija una zona o una zona de cocina.",
+    "service.team_two_most": "Dos zonas es el máximo, así que será «En su lugar».",
+    "guest_data.owner_required": "Only an owner can change this.",
+    "guest_data.period_unknown": "Choose Off, 30 days, 90 days, 180 days or 365 days.",
+    "guest_data.not_in_next_run": "That event is not in the next run.",
+    "guest_data.not_held": "That event is not held back."
 }

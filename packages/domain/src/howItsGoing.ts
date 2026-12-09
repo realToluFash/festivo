@@ -90,6 +90,20 @@ export function alertButton(alert: RoomAlertRead, teamLanded = false): AlertButt
   }
 }
 
+/** The place an alert's Team opens on (sc-36034): its section or station, and the Pass for an item held up there. */
+export function alertTeamPlace(alert: RoomAlertRead, passId: string | null): string | null {
+  switch (alert.kind) {
+    case 'nobody':
+      return alert.section.id;
+    case 'stationNobody':
+      return alert.station.id;
+    case 'heldUp':
+      return alert.station?.id ?? passId;
+    default:
+      return null;
+  }
+}
+
 export interface GiveCandidate {
   user: string;
   name: string;
@@ -117,7 +131,7 @@ export function goingSectionOf(read: HowItsGoingRead, table: string): GoingSecti
   return read.sections.find((one) => one.id === id) ?? null;
 }
 
-export type ServiceView = 'going' | 'plan' | 'list';
+export type ServiceView = 'going' | 'plan' | 'list' | 'team';
 
 /** With service.manage the page opens on How it's going, then on the view last chosen on this device; without it, as sc-4026 has it. */
 export function openingServiceView(
@@ -126,6 +140,7 @@ export function openingServiceView(
   manage: boolean,
 ): ServiceView {
   if (manage && (stored == null || stored === 'going')) return 'going';
+  if (manage && stored === 'team') return 'team';
   if (!hasPlan) return 'list';
 
   return stored === 'list' ? 'list' : 'plan';

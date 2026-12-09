@@ -103,6 +103,8 @@ export interface KitchenStationsRead {
   }[];
   /** The station the reader is on, by the roster; null on none. */
   yours: string | null;
+  /** Every station the reader is on: their own, and one Team added As well (sc-36034). */
+  allYours: string[];
   fired: { id: string; name: string; firedAt: string }[];
 }
 
@@ -332,5 +334,12 @@ export function asKitchenStationsRead(raw: unknown): KitchenStationsRead | null 
   const you = text(raw.you);
   if (stations == null || fired == null || event == null || you == null) return null;
 
-  return { event, you, stations, yours: text(raw.yours), fired };
+  const yours = text(raw.yours);
+  const allYours = Array.isArray(raw.allYours)
+    ? raw.allYours.filter((one): one is string => typeof one === 'string')
+    : yours == null
+      ? []
+      : [yours];
+
+  return { event, you, stations, yours, allYours, fired };
 }

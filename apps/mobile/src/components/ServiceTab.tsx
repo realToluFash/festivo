@@ -107,6 +107,7 @@ export function ServiceTab({
   manage,
   back,
   onGoToTable,
+  onTeam,
 }: {
   eventId: string;
   event: string;
@@ -115,6 +116,7 @@ export function ServiceTab({
   back: BackTo;
   /** An alert's Go to table on the phone, which opens that table on Floor (sc-34107). */
   onGoToTable: (table: string) => void;
+  onTeam?: ((place: string) => void) | undefined;
 }) {
   const { t } = useTranslation();
   const { seen, freshness, happening, answered, retry } = useServiceRoom(eventId);
@@ -149,11 +151,12 @@ export function ServiceTab({
       answered={answered}
       reread={retry}
       onGoToTable={onGoToTable}
+      onTeam={onTeam}
     />
   );
 }
 
-function BackLink({ back }: { back: BackTo }) {
+export function BackLink({ back }: { back: BackTo }) {
   return (
     <Pressable
       onPress={back.onBack}
@@ -187,6 +190,7 @@ function Room({
   answered,
   reread,
   onGoToTable,
+  onTeam,
 }: {
   eventId: string;
   event: string;
@@ -198,6 +202,7 @@ function Room({
   answered: (room: ServiceRoom) => void;
   reread: () => void;
   onGoToTable: (table: string) => void;
+  onTeam?: ((place: string) => void) | undefined;
 }) {
   const { t, word, language } = useWords();
   const kind = useLayout().kind;
@@ -509,6 +514,7 @@ function Room({
           shape={shape}
           top={top}
           contentStyle={contentStyle}
+          onTeam={onTeam}
         />
       ) : (
         <ScrollView contentContainerStyle={contentStyle} testID="service.room">
@@ -519,6 +525,7 @@ function Room({
               online={online}
               wide={false}
               onGoToTable={(alert) => onGoToTable(alert.table)}
+              onTeam={onTeam}
               queue={{
                 selected: null,
                 onSelect: (section, row) => {

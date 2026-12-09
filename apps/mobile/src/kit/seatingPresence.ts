@@ -45,9 +45,21 @@ export function tabletChoiceOf(
   return ownChoiceOf(rows, opened.id, opened.chair);
 }
 
-/** The first colleague to choose an item, whole or by a chair, is the one its ring shows. */
-export function ringedBy(rings: readonly ColleagueRing[] | undefined): ColleagueRing | null {
-  return rings?.[0] ?? null;
+/** The colleagues ringed about an item itself, in the order they chose it: where chairs are drawn, those who chose all of it, since a seat's choosers ring that chair; where they are hidden, every one of them in one stack (sc-140932). */
+export function stackOn<T extends { chair: number | null }>(
+  rings: readonly T[] | undefined,
+  chairs: boolean,
+): readonly T[] {
+  if (rings == null) return [];
+
+  return chairs ? rings.filter((one) => one.chair == null) : rings;
+}
+
+/** The colleagues the panel's note names for an item, as the desk's: those who chose all of it, in the order they chose it; a seat's choosers are ringed but not named (sc-140932). */
+export function namedOn<T extends { chair: number | null }>(
+  rings: readonly T[] | undefined,
+): readonly T[] {
+  return stackOn(rings, true);
 }
 
 /** The tablet's words for who chose an item or a seat. */

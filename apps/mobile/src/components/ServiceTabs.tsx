@@ -11,6 +11,7 @@ import { tokens } from '../theme/tokens.ts';
 import { FloorScreen } from './FloorScreen.tsx';
 import { NextScreen } from './NextScreen.tsx';
 import { ServiceTab } from './ServiceTab.tsx';
+import { TeamTab } from './TeamTab.tsx';
 import { Text } from './Text.tsx';
 import { TAB_GAP, TAB_PAD, useTabLabels } from './UndoBand.tsx';
 import { useShownTitle } from './useShownTitle.ts';
@@ -19,6 +20,7 @@ const TAB_WORD = {
   next: 'service.next.title',
   floor: 'service.floor.title',
   service: 'service.run.title',
+  team: 'service.team.title',
 } as const;
 
 interface Read {
@@ -53,6 +55,7 @@ export function ServiceTabs({
   const tabs = serviceTabsFor({ phone: kind === 'phone', manage: read?.manage ?? true });
   const [floorTitle, setFloorTitle] = useState<string | null>(null);
   const [opens, setOpens] = useState<{ key: string; at: number } | null>(null);
+  const [teamOn, setTeamOn] = useState<{ place: string; at: number } | null>(null);
   const { t } = useTranslation();
 
   useEffect(() => {
@@ -129,7 +132,22 @@ export function ServiceTabs({
                   setOpens({ key, at: Date.now() });
                   pick('floor');
                 }}
+                onTeam={
+                  tabs.includes('team')
+                    ? (place) => {
+                        setTeamOn({ place, at: Date.now() });
+                        pick('team');
+                      }
+                    : undefined
+                }
               />
+            </View>
+          )}
+          {tabs.includes('team') && (
+            <View
+              style={[styles.page, { paddingTop: insets.top }, chosen !== 'team' && styles.hidden]}
+            >
+              <TeamTab eventId={eventId} back={back} opens={teamOn} />
             </View>
           )}
           {bar}

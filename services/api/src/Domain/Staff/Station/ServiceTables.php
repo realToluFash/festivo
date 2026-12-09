@@ -66,6 +66,12 @@ final readonly class ServiceTables
         return Iter\any($this->onSection($section), fn (StaffMember $entry): bool => $this->isTheirs($entry, $user));
     }
 
+    /** Whether the section is the one Team added As well (sc-36034), so Next puts their own section first on a tie. */
+    public function isOnAsWell(SeatingSection $section, User $user): bool
+    {
+        return Iter\any($this->onSection($section), fn (StaffMember $entry): bool => $entry->getAsWellStation()?->getSection() === $section && $this->isTheirs($entry, $user));
+    }
+
     private function reaches(Grants $grants, User $user, ?SeatingSection $section): bool
     {
         if ($grants->holds(Permission::ServiceManage)) {

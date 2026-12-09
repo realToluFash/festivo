@@ -166,12 +166,55 @@ function withoutBackwardEnd(kept: Proposal[], now: Values): Proposal[] {
   return kept.filter((one) => one.field !== (end == null ? 'start' : 'end'));
 }
 
+/** sc-3989's numbers for a draft: the included drafts left of this month's `total`, then credits. A `total` of null is a plan whose included drafts have no cap. */
+export interface Allowance {
+  total: number | null;
+  included: number;
+  credits: number;
+}
+
+export const DRAFT_CREDITS = 13;
+
+export const ALLOWANCE = {
+  included: { total: 100, included: 12, credits: 240 },
+  credits: { total: 100, included: 0, credits: 240 },
+  uncapped: { total: null, included: 0, credits: 240 },
+} as const satisfies Record<string, Allowance>;
+
+/** The line under Draft with the assistant, before it is pressed: none on a plan with no cap. */
+export function costLine(allowance: Allowance, locale: string): string | null {
+  if (allowance.total == null) return null;
+  const count = (n: number) => n.toLocaleString(locale);
+  if (allowance.included > 0)
+    return AD.includedLeft(
+      count(allowance.included),
+      count(allowance.total),
+      allowance.total === 1,
+    );
+
+  return AD.costs(DRAFT_CREDITS, count(allowance.credits), allowance.credits === 1);
+}
+
+/** A delivered draft is charged: an included draft while any are left, then its credits. */
+export function charged(allowance: Allowance): Allowance {
+  if (allowance.total == null) return allowance;
+  if (allowance.included > 0) return { ...allowance, included: allowance.included - 1 };
+
+  return { ...allowance, credits: Math.max(0, allowance.credits - DRAFT_CREDITS) };
+}
+
+/** No included draft and too few credits for one: Draft with the assistant is not shown. */
+export function spent(allowance: Allowance): boolean {
+  return allowance.total != null && allowance.included === 0 && allowance.credits < DRAFT_CREDITS;
+}
+
 export type Mark = 'proposed' | 'accepted' | 'dismissed' | 'edited';
 export type Phase = 'ready' | 'drafting' | 'drafted' | 'failed' | 'off';
 
 export interface Assist {
   phase: Phase;
   drafts: number;
+  allowance: Allowance;
   before: Values;
   marks: Partial<Record<AssistField, Mark>>;
   proposals: Partial<Record<AssistField, Proposal>>;
@@ -181,10 +224,11 @@ export interface Assist {
   said: string | null;
 }
 
-export function assistFor(before: Values): Assist {
+export function assistFor(before: Values, allowance: Allowance = ALLOWANCE.included): Assist {
   return {
     phase: 'ready',
     drafts: 0,
+    allowance,
     before,
     marks: {},
     proposals: {},
@@ -235,6 +279,7 @@ export function delivered(
       ...assist,
       phase: 'drafted',
       drafts: assist.drafts + 1,
+      allowance: charged(assist.allowance),
       marks,
       proposals: shown,
       changing: [],
@@ -301,6 +346,10 @@ export function sourceLine(source: Source, locale: string): string {
 
 export const AD = {
   draft: 'Draft with the assistant',
+  includedLeft: (n: string, total: string, one: boolean) =>
+    `${n} of ${total} included ${one ? 'draft' : 'drafts'} left this month`,
+  costs: (credits: number, left: string, one: boolean) =>
+    `A draft costs ${credits} ${credits === 1 ? 'credit' : 'credits'} · ${left} ${one ? 'credit' : 'credits'} left`,
   again: 'Draft again',
   drafting: (client: string) => `Drafting from ${client}’s enquiry…`,
   proposed: 'Proposed',
@@ -439,6 +488,8 @@ export const LUCIA_ANSWER: Answer = {
 
 export const ASSIST_STATES = [
   'ready',
+  'ready-credits',
+  'ready-uncapped',
   'drafting',
   'proposed',
   'accepted-dismissed',
@@ -454,6 +505,8 @@ export type AssistSource = 'ada' | 'bisi' | 'lucia';
 
 export const ASSIST_SOURCE: Record<AssistState, AssistSource> = {
   ready: 'ada',
+  'ready-credits': 'ada',
+  'ready-uncapped': 'ada',
   drafting: 'ada',
   proposed: 'ada',
   'accepted-dismissed': 'ada',
@@ -479,8 +532,16 @@ export interface Opening {
 
 export function openingOf(state: AssistState, before: Values, client: string): Opening {
   const sample = ASSIST_SAMPLE[ASSIST_SOURCE[state]];
-  const fresh = assistFor(before);
-  if (state === 'ready') return { assist: fresh, values: before, asking: false };
+  const fresh = assistFor(
+    before,
+    state === 'ready-credits'
+      ? ALLOWANCE.credits
+      : state === 'ready-uncapped'
+        ? ALLOWANCE.uncapped
+        : ALLOWANCE.included,
+  );
+  if (state === 'ready' || state === 'ready-credits' || state === 'ready-uncapped')
+    return { assist: fresh, values: before, asking: false };
   if (state === 'drafting')
     return { assist: drafting(fresh, client), values: before, asking: false };
   if (state === 'failed' || state === 'failed-off')
@@ -502,7 +563,9 @@ export const assistStateOf = (raw: string | null): AssistState | null =>
   ASSIST_STATES.find((one) => one === raw) ?? null;
 
 const NAMES: Record<AssistState, string> = {
-  ready: 'Draft with the assistant, on Ada Okafor’s wedding',
+  ready: 'Draft with the assistant, on Ada Okafor’s wedding: 12 of 100 included drafts left',
+  'ready-credits': 'Included drafts used up: A draft costs 13 credits · 240 credits left',
+  'ready-uncapped': 'A plan with no cap on drafts: no cost line',
   drafting: 'Drafting from Ada Okafor’s enquiry…, the form still editable',
   proposed: '6 fields proposed, the latest note moving it to the 19th',
   'accepted-dismissed': 'One accepted, one dismissed back to 12 June, one edited',

@@ -15,6 +15,7 @@ import {
   type ServicePlateRead,
   type ServiceView,
   alertButton,
+  alertTeamPlace,
   openingServiceView,
   DECLINE_REASON_MAX,
   ariaSort,
@@ -49,6 +50,7 @@ import { FlagLine } from './FlagLine.tsx';
 import { HowItsGoing } from './HowItsGoing.tsx';
 import { alertWords } from './howItsGoingRead.ts';
 import { SectionQueues } from './SectionQueue.tsx';
+import { TeamView } from './TeamView.tsx';
 import { servingTableName } from './servingTableName.ts';
 import './room.css';
 
@@ -240,7 +242,9 @@ function Views({
   onChoose: (view: ServiceView) => void;
 }) {
   const { t } = useTranslation();
-  const views: readonly ServiceView[] = manage ? ['going', 'plan', 'list'] : ['plan', 'list'];
+  const views: readonly ServiceView[] = manage
+    ? ['going', 'plan', 'list', 'team']
+    : ['plan', 'list'];
 
   return (
     <div className="rk-views" role="group" aria-label={t('service.room.show')}>
@@ -311,6 +315,7 @@ function Room({
   );
   const [giveFirst, setGiveFirst] = useState<string | null>(null);
   const [queueChosen, setQueueChosen] = useState<string | null>(null);
+  const [teamOn, setTeamOn] = useState<{ place: string; at: number } | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [top, setTop] = useState<string | null>(null);
   const [last, setLast] = useState<string | null>(null);
@@ -351,6 +356,11 @@ function Room({
   function choose(next: ServiceView): void {
     setView(next);
     storeView(next);
+  }
+
+  function team(place: string): void {
+    setTeamOn({ place, at: Date.now() });
+    choose('team');
   }
 
   function openPanel(key: string, request: string | null = null): void {
@@ -420,11 +430,14 @@ function Room({
         </div>
       )}
       <Views view={view} manage={read.manage} onChoose={choose} />
-      {view === 'going' ? (
+      {view === 'team' && read.manage ? (
+        <TeamView eventId={eventId} online={online} opens={teamOn} />
+      ) : view === 'going' ? (
         <>
           <HowItsGoing
             eventId={eventId}
             online={online}
+            onTeam={read.manage ? team : undefined}
             giveFirst={giveFirst}
             onGiveOpened={() => setGiveFirst(null)}
             onGoToTable={(alert) => {
@@ -527,6 +540,7 @@ function Room({
                   setGiveFirst(alert.id);
                   choose('going');
                 }}
+                onTeam={team}
               />
             )
           )}
@@ -798,12 +812,14 @@ function Alerts({
   read,
   onGo,
   onGive,
+  onTeam,
 }: {
   alerts: readonly RoomAlertRead[];
   tables: readonly FloorTable[];
   read: FloorRead;
   onGo: (alert: RoomAlertRead & { table: string }) => void;
   onGive: (alert: RoomAlertRead) => void;
+  onTeam: (place: string) => void;
 }) {
   const { t } = useTranslation();
   const nameOf = (key: string) => {
@@ -851,6 +867,14 @@ function Alerts({
                     onClick={() => onGive(alert)}
                   >
                     {t('service.room.alerts.giveTo')}
+                  </button>
+                ) : alertButton(alert, true) === 'team' && alertTeamPlace(alert, '') != null ? (
+                  <button
+                    className="button sr-go"
+                    type="button"
+                    onClick={() => onTeam(alertTeamPlace(alert, '') ?? '')}
+                  >
+                    {t('service.team.title')}
                   </button>
                 ) : (
                   alertButton(alert) === 'goToTable' &&

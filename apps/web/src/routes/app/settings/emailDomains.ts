@@ -1,4 +1,9 @@
-import type { EmailDomain, EmailDomainsPage, OrganisationExportPage } from '@soirely/api-client';
+import type {
+  EmailDomain,
+  EmailDomainsPage,
+  GuestDataRetentionPage,
+  OrganisationExportPage,
+} from '@soirely/api-client';
 import { listFormat } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
@@ -243,13 +248,15 @@ export function domainsRow(
 
 export type HubAsk =
   | { at: string; does: 'download'; says: string; line: string }
-  | { at: string; does: 'record'; domain: string; says: string; line: string };
+  | { at: string; does: 'record'; domain: string; says: string; line: string }
+  | { at: string; does: 'checkRun'; count: number; says: string; line: string };
 
-/** What asks something of the reader now, the soonest first: their ready export, a waiting record before its checks stop, a missing one before it lapses. */
+/** What asks something of the reader now, the soonest first: their ready export, a waiting record before its checks stop, a missing one before it lapses, the next run's events before it erases them (sc-30194). */
 function soonestAsk(
   t: TFunction,
   exported: OrganisationExportPage,
   domains: EmailDomainsPage,
+  guestData: GuestDataRetentionPage,
 ): HubAsk | null {
   const asks: HubAsk[] = [];
   const ready = exported.export;
@@ -281,6 +288,16 @@ function soonestAsk(
       });
     }
 
+  const run = guestData.plan === 'enterprise' ? guestData.nextRun : null;
+  if (run != null && run.events.length > 0)
+    asks.push({
+      at: run.at,
+      does: 'checkRun',
+      count: run.events.length,
+      says: t('dataControl.runSays', { when: run.written }),
+      line: t('dataControl.runLine', { count: run.events.length }),
+    });
+
   return asks.sort((one, other) => Date.parse(one.at) - Date.parse(other.at))[0] ?? null;
 }
 
@@ -292,10 +309,11 @@ export function hubCard(
   t: TFunction,
   exported: OrganisationExportPage,
   domains: EmailDomainsPage,
+  guestData: GuestDataRetentionPage,
   organisation: string,
   locale: string,
 ): HubCard {
-  const ask = soonestAsk(t, exported, domains);
+  const ask = soonestAsk(t, exported, domains, guestData);
 
   if (ask != null) return ask;
   if (domains.plan === 'free')

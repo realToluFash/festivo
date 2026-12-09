@@ -10,7 +10,7 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Uid\Uuid;
 
-/** One erasure on a guest's request (sc-30193): the covered guests' ids, fixed when its question was confirmed, and whether every one of them is erased yet. No name or contact detail. */
+/** One erasure on a guest's request (sc-30193), or one guest data run, which nobody asks (sc-30194): the covered guests' ids, fixed when its question was confirmed, and whether every one of them is erased yet. No name or contact detail. */
 #[ORM\Entity]
 #[ORM\HasLifecycleCallbacks]
 #[ORM\Table(name: 'guest_erasures')]
@@ -60,7 +60,7 @@ class GuestErasure
      * @param list<string> $guestIds
      * @param list<string> $eventIds
      */
-    public function __construct(Organisation $organisation, User $askedBy, DateTimeImmutable $askedAt, array $guestIds, array $eventIds)
+    public function __construct(Organisation $organisation, ?User $askedBy, DateTimeImmutable $askedAt, array $guestIds, array $eventIds)
     {
         $this->id = Uuid::v7();
         $this->organisation = $organisation;
