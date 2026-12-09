@@ -24,7 +24,6 @@ appId: host.exp.Exponent
       TOKEN: ${TOKEN}
       EVENT_ID: ${EVENT_ID}
       PAY_ID: ${PAY_ID}
-      TODAY: ${TODAY}
 - tapOn:
     id: 'budget.mark.send'
 - waitForAnimationToEnd
