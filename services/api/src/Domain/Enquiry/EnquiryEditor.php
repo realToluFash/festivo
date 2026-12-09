@@ -24,6 +24,7 @@ use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Dict;
 use Psl\Iter;
+use Psl\Type;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\Uid\Uuid;
 
@@ -267,7 +268,7 @@ final readonly class EnquiryEditor
         $currency = $enquiry->getBudgetCurrency();
 
         return [
-            'clientName' => $enquiry->getClientName(),
+            'clientName' => Type\string()->assert($enquiry->getClientName()),
             'phoneNumber' => $enquiry->getPhone(),
             'phoneCountryCode' => $enquiry->getPhoneCountryCode(),
             'email' => $enquiry->getEmail(),

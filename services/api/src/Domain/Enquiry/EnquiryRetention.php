@@ -13,6 +13,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
+use Psl\Iter;
 use Psl\Type;
 use Psr\Clock\ClockInterface;
 
@@ -54,8 +55,8 @@ final readonly class EnquiryRetention
             }
 
             $this->entityManager->flush();
-            $erased += \count($due);
-        } while (self::BATCH === \count($due));
+            $erased += Iter\count($due);
+        } while (self::BATCH === Iter\count($due));
 
         return $erased;
     }
