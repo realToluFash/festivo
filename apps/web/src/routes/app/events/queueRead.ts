@@ -112,27 +112,6 @@ export function placeLine(t: TFunction, place: QueuePlaceRead): string {
     .join(' · ');
 }
 
-/** Each flag at a place with how many guests carry it, allergies first. */
-export function flagLine(t: TFunction, language: string, place: QueuePlaceRead): string {
-  const counts = new Map<string, number>();
-  const add = (word: string) => counts.set(word, (counts.get(word) ?? 0) + 1);
-
-  for (const guest of place.flags) {
-    guest.allergens.forEach((code) => add(t(`guestNeeds.allergen.${code}`)));
-    if (guest.allergenOther != null) add(guest.allergenOther);
-  }
-  for (const guest of place.flags) {
-    guest.diet.forEach((code) => add(t(`guestNeeds.dietName.${code}`)));
-    if (guest.dietOther != null) add(guest.dietOther);
-  }
-
-  return listFormat(dateLocale(), { type: 'unit', style: 'short' }).format(
-    [...counts].map(([flag, count]) =>
-      t('service.queue.flag', { count, flag: flag.toLocaleLowerCase(language) }),
-    ),
-  );
-}
-
 export function onItWords(t: TFunction, section: QueueBoardSection, line: OnItLine): string {
   switch (line.kind) {
     case 'serving':

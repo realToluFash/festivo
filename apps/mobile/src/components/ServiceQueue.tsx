@@ -3,6 +3,7 @@ import {
   type QueueBoardSection,
   type QueueMove,
   type QueuePlaceRead,
+  numberFormat,
   queueUpNext,
 } from '@soirely/domain';
 import { type RefObject, useEffect, useRef, useState } from 'react';
@@ -43,7 +44,7 @@ import {
 } from '../kit/queueBoard.ts';
 import { useQueueBoard } from '../kit/useQueueBoard.ts';
 import { tokens } from '../theme/tokens.ts';
-import { PrimaryButton, QuietButton } from './Buttons.tsx';
+import { PrimaryButton, QuietButton, SecondaryButton } from './Buttons.tsx';
 import { Glyph } from './Glyph.tsx';
 import { ControlButton, ControlGap, PlaceNumber, TagPill } from './QueueParts.tsx';
 import { useReadOut } from './ReadOut.tsx';
@@ -53,6 +54,11 @@ import { Text } from './Text.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 
 export type QueueLayout = 'phone' | 'portrait' | 'landscape';
+
+export interface QueuePicked {
+  section: string | null;
+  sheet?: { open: boolean; onClose: () => void; opener: RefObject<ViewInstance | null> };
+}
 
 const hidden = {
   accessibilityElementsHidden: true,
@@ -65,14 +71,17 @@ export function ServiceQueue({
   manage,
   online,
   layout,
+  picked,
 }: {
   eventId: string;
   manage: boolean;
   online: boolean;
   layout: QueueLayout;
+  /** How it's going's Sections card picks the section, and on a phone opens it as a sheet; left out before service starts, when that card is not drawn and Queue lists the sections itself. */
+  picked?: QueuePicked;
 }) {
   const { t } = useTranslation();
-  const { seen, keep } = useQueueBoard(eventId, manage);
+  const { seen, keep, readAgain } = useQueueBoard(eventId, manage);
   const [panel, setPanel] = useState<QueuePanel>(QUEUE_PANEL);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -81,6 +90,11 @@ export function ServiceQueue({
   if (online !== wasOnline) {
     setWasOnline(online);
     if (online) setPanel(backOnline);
+  }
+  const [wasPicked, setWasPicked] = useState(picked?.section ?? null);
+  if (picked != null && picked.section != null && picked.section !== wasPicked) {
+    setWasPicked(picked.section);
+    setPanel((was) => chooseSection(was, picked.section ?? ''));
   }
   const controls = useRef(new Map<string, ViewInstance>());
   const rows = useRef(new Map<string, ViewInstance>());
@@ -111,15 +125,25 @@ export function ServiceQueue({
   if (seen.kind === 'loading' || seen.kind === 'refused') return null;
   if (seen.kind === 'failed')
     return (
-      <View accessibilityRole="alert" style={styles.notice} testID="queue.failed">
-        <Text size={15} weight="semibold">
-          {t('service.queue.loadFailed')}
-        </Text>
+      <View style={styles.failed} testID="queue.failed">
+        <View accessibilityRole="alert" style={styles.notice}>
+          <Text size={15} weight="semibold">
+            {t('service.queue.loadFailed')}
+          </Text>
+        </View>
+        <SecondaryButton
+          label={t('service.queue.tryAgain')}
+          onPress={() => void readAgain()}
+          testID="queue.tryAgain"
+        />
       </View>
     );
 
   const board = seen.board;
-  const section = shownSection(board, panel);
+  const section = shownSection(
+    board,
+    picked == null ? panel : { ...panel, section: picked.section },
+  );
   if (section == null) return null;
 
   function announce(words: string): void {
@@ -132,7 +156,7 @@ export function ServiceQueue({
     );
     setPanel((was) => afterMove(was, answer));
     if (answer.kind === 'offline') announce(t('service.queue.offline'));
-    else if (answer.kind === 'failed') announce(t('service.queue.failed'));
+    else if (answer.kind === 'failed') announce(t('service.queue.moveFailed'));
     else {
       keep(answer.queue);
       announce(movedSaid(t, placeName(t, place), answer.at, answer.queue.places.length));
@@ -158,7 +182,8 @@ export function ServiceQueue({
       announce(now == null ? '' : savedSaid(t, now));
     } else if (answer.kind === 'changed')
       announce(noticeWords(t, { kind: 'conflict', section: at.id, by: answer.by }));
-    else announce(t(answer.kind === 'offline' ? 'service.queue.offline' : 'service.queue.failed'));
+    else
+      announce(t(answer.kind === 'offline' ? 'service.queue.offline' : 'service.queue.saveFailed'));
   }
 
   const body = (
@@ -178,6 +203,50 @@ export function ServiceQueue({
       onCancel={() => setPanel(cancelBuild)}
     />
   );
+
+  const heading = (
+    <>
+      <Text size={22} weight="bold" accessibilityRole="header">
+        {section.name}
+      </Text>
+      <Text size={15} weight="medium" style={styles.secondary}>
+        {sectionLine(t, dateLocale(), section)}
+      </Text>
+    </>
+  );
+  const sheet = (open: boolean, onClose: () => void, from: RefObject<ViewInstance | null>) => (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      scrimLabel={t('service.queue.closeSection')}
+      opener={from}
+      testID="queue.sheet"
+    >
+      <SheetScrollView
+        holdsHeading
+        style={styles.sheetScroll}
+        contentContainerStyle={styles.sheet}
+        bounces={false}
+        keyboardShouldPersistTaps="handled"
+        testID="queue.sheet.scroll"
+      >
+        {heading}
+        {body}
+      </SheetScrollView>
+    </Sheet>
+  );
+
+  if (picked != null)
+    return picked.sheet != null ? (
+      <View testID="queue">
+        {sheet(picked.sheet.open, picked.sheet.onClose, picked.sheet.opener)}
+      </View>
+    ) : (
+      <View style={styles.stack} testID="queue">
+        {heading}
+        {body}
+      </View>
+    );
 
   const sections = (
     <Sections
@@ -213,30 +282,7 @@ export function ServiceQueue({
   return (
     <View testID="queue">
       {sections}
-      <Sheet
-        open={sheetOpen}
-        onClose={() => setSheetOpen(false)}
-        scrimLabel={t('service.queue.closeSection')}
-        opener={opener}
-        testID="queue.sheet"
-      >
-        <SheetScrollView
-          holdsHeading
-          style={styles.sheetScroll}
-          contentContainerStyle={styles.sheet}
-          bounces={false}
-          keyboardShouldPersistTaps="handled"
-          testID="queue.sheet.scroll"
-        >
-          <Text size={22} weight="bold" accessibilityRole="header">
-            {section.name}
-          </Text>
-          <Text size={15} weight="medium" style={styles.secondary}>
-            {sectionLine(t, dateLocale(), section)}
-          </Text>
-          {body}
-        </SheetScrollView>
-      </Sheet>
+      {sheet(sheetOpen, () => setSheetOpen(false), opener)}
     </View>
   );
 }
@@ -527,7 +573,7 @@ function Build({
             <View style={[styles.pickDisc, at >= 0 ? styles.pickOn : styles.pickOff]} {...hidden}>
               {at >= 0 && (
                 <Text size={16} weight="bold" accessible={false} style={styles.onAccent}>
-                  {new Intl.NumberFormat(dateLocale()).format(at + 1)}
+                  {numberFormat(dateLocale()).format(at + 1)}
                 </Text>
               )}
             </View>
@@ -558,6 +604,7 @@ function Build({
 }
 
 const styles = StyleSheet.create({
+  failed: { gap: 12 },
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },
   onAccent: { color: tokens.colorInkOnDark },

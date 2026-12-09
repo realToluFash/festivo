@@ -8797,9 +8797,6 @@
         "owed_other": "{{count, number}} dues",
         "owed_many": "{{count, number}} dues"
       },
-      "flag_one": "{{count, number}} {{flag}}",
-      "flag_other": "{{count, number}} {{flag}}",
-      "flag_many": "{{count, number}} {{flag}}",
       "forward": "Avancer",
       "up": "Monter",
       "down": "Descendre",
@@ -8818,7 +8815,13 @@
       "picked": "{{table}}, numéro {{n, number}} dans la nouvelle file",
       "notPicked": "{{table}}, pas encore placée",
       "saved": "File de {{section}} enregistrée",
-      "savedNext": "File de {{section}} enregistrée · {{table}} est la prochaine"
+      "savedNext": "File de {{section}} enregistrée · {{table}} est la prochaine",
+      "selected": "Selected",
+      "showSection": "Show {{section}} in Queue",
+      "moveFailed": "Not moved. Try again in a moment.",
+      "saveFailed": "Not saved. Try again in a moment.",
+      "loadFailed": "The queue did not load. Try again in a moment.",
+      "tryAgain": "Try again"
     }
   },
   "checkIn": {

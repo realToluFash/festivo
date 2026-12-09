@@ -4385,14 +4385,18 @@
       "offline": "Changing the queue needs a connection.",
       "conflict": "{{name}} changed this queue while you were building it.",
       "conflictUnnamed": "Another lead changed this queue while you were building it.",
-      "failed": "That didn’t go through. Try again.",
-      "loadFailed": "The queue couldn’t load. It tries again by itself.",
+      "loadFailed": "The queue did not load. Try again in a moment.",
       "told": "{{name}} changed your queue · {{table}} is next",
       "movedBy": "Moved up by {{name}}",
       "owedTag": "Owed",
       "owedSince_one": "{{count, number}} plate owed since {{time}}",
       "owedSince_other": "{{count, number}} plates owed since {{time}}",
-      "inSection": "{{section}} · {{line}}"
+      "inSection": "{{section}} · {{line}}",
+      "selected": "Selected",
+      "showSection": "Show {{section}} in Queue",
+      "moveFailed": "Not moved. Try again in a moment.",
+      "saveFailed": "Not saved. Try again in a moment.",
+      "tryAgain": "Try again"
     }
   },
   "myNight": {

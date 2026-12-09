@@ -4608,15 +4608,19 @@
       "offline": "Alterar a fila requer ligação.",
       "conflict": "{{name}} alterou esta fila enquanto a montava.",
       "conflictUnnamed": "Outro responsável alterou esta fila enquanto a montava.",
-      "failed": "Não foi possível concluir. Tente novamente.",
-      "loadFailed": "Não foi possível carregar a fila. Tenta de novo sozinha.",
+      "loadFailed": "The queue did not load. Try again in a moment.",
       "told": "{{name}} alterou a sua fila · {{table}} é a seguinte",
       "movedBy": "Adiantada por {{name}}",
       "owedTag": "Por entregar",
       "owedSince_one": "{{count, number}} prato por entregar desde {{time}}",
       "owedSince_other": "{{count, number}} pratos por entregar desde {{time}}",
       "owedSince_many": "{{count, number}} de pratos por entregar desde {{time}}",
-      "inSection": "{{section}} · {{line}}"
+      "inSection": "{{section}} · {{line}}",
+      "selected": "Selected",
+      "showSection": "Show {{section}} in Queue",
+      "moveFailed": "Not moved. Try again in a moment.",
+      "saveFailed": "Not saved. Try again in a moment.",
+      "tryAgain": "Try again"
     }
   },
   "myNight": {

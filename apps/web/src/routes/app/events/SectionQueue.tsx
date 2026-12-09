@@ -27,7 +27,6 @@ import { offButton } from '../../../offButton.ts';
 import { sectionName } from '../../../sectionName.ts';
 import {
   buildWords,
-  flagLine,
   keyName,
   onItWords,
   placeLine,
@@ -52,7 +51,7 @@ const TAG_GLYPH: Record<QueueTag['kind'], GlyphName> = {
 type Notice =
   | { kind: 'offline' }
   | { kind: 'conflict'; by: string | null; section: string }
-  | { kind: 'failed'; section: string };
+  | { kind: 'failed'; did: 'move' | 'save'; section: string };
 
 interface Building {
   section: string;
@@ -63,11 +62,22 @@ interface Building {
 const BUILD = '#qu-build';
 const FIRST_PICK = '.qu-pick';
 
-/** A section's Queue on Service (sc-36033): the order its trays reach its tables, set by a lead with service.manage. */
-export function SectionQueues({ eventId, online }: { eventId: string; online: boolean }) {
+/** A section's Queue on Service (sc-36033): the order its trays reach its tables, set by a lead with service.manage. How it's going's Sections card picks the section; before service starts, when that card is not drawn, the queue lists the sections itself. */
+export function SectionQueues({
+  eventId,
+  online,
+  selected,
+  withList,
+}: {
+  eventId: string;
+  online: boolean;
+  selected: string | null;
+  withList: boolean;
+}) {
   const { t } = useTranslation();
   const { seen, readAgain, answered } = useQueueBoard(eventId);
   const [chosen, setChosen] = useState<string | null>(null);
+  const [shownSection, setShownSection] = useState<string | null>(null);
   const [build, setBuild] = useState<Building | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [say, setSay] = useState('');
@@ -75,21 +85,44 @@ export function SectionQueues({ eventId, online }: { eventId: string; online: bo
   const handOver = useHandOver();
 
   if (online && notice?.kind === 'offline') setNotice(null);
+  if (seen.kind === 'failed')
+    return (
+      <div className="qu-failed" role="alert">
+        <p className="qu-notice">
+          <Glyph name="alert" size={18} />
+          <span>{t('service.queue.loadFailed')}</span>
+        </p>
+        <button className="button" type="button" onClick={() => void readAgain()}>
+          {t('service.queue.tryAgain')}
+        </button>
+      </div>
+    );
   if (seen.kind !== 'shown' || seen.read.sections.length === 0) return null;
   const { sections } = seen.read;
-  const section = sections.find((one) => one.id === chosen) ?? sections[0];
+  const section =
+    sections.find((one) => one.id === (withList ? chosen : selected)) ??
+    sections.find((one) => one.places.length > 0) ??
+    sections[0];
   if (section == null) return null;
+  if (section.id !== shownSection) {
+    setShownSection(section.id);
+    if (notice != null && notice.kind !== 'offline') setNotice(null);
+  }
   const building = build?.section === section.id ? build : null;
   const shownNotice =
     notice?.kind === 'offline'
       ? t('service.queue.offline')
       : notice != null && notice.section === section.id
         ? notice.kind === 'failed'
-          ? t('service.going.failed')
+          ? failedLine(notice.did)
           : notice.by == null
             ? t('service.queue.conflictSomeone')
             : t('service.queue.conflict', { name: notice.by })
         : null;
+  function failedLine(did: 'move' | 'save'): string {
+    return t(did === 'move' ? 'service.queue.moveFailed' : 'service.queue.saveFailed');
+  }
+
   const query = (selector: string) => () => document.querySelector<HTMLElement>(selector);
 
   function keep(key: string, element: HTMLButtonElement | null): void {
@@ -110,9 +143,9 @@ export function SectionQueues({ eventId, online }: { eventId: string; online: bo
     if (notice?.kind !== 'offline') setNotice(null);
   }
 
-  function failed(id: string): void {
-    setNotice({ kind: 'failed', section: id });
-    setSay(t('service.going.failed'));
+  function failed(id: string, did: 'move' | 'save'): void {
+    setNotice({ kind: 'failed', did, section: id });
+    setSay(failedLine(did));
   }
 
   async function move(on: QueueBoardSection, place: QueuePlaceRead, pressed: QueueMove) {
@@ -122,7 +155,7 @@ export function SectionQueues({ eventId, online }: { eventId: string; online: bo
     try {
       queue = await api.moveQueueTable(eventId, on.id, place.key, pressed);
     } catch {
-      failed(on.id);
+      failed(on.id, 'move');
       return;
     }
     const at = queue.places.indexOf(place.key);
@@ -155,7 +188,7 @@ export function SectionQueues({ eventId, online }: { eventId: string; online: bo
     try {
       answer = await api.saveQueue(eventId, on.id, builtQueue(keys, picked), built.version);
     } catch {
-      failed(on.id);
+      failed(on.id, 'save');
       return;
     }
     setBuild(null);
@@ -187,28 +220,30 @@ export function SectionQueues({ eventId, online }: { eventId: string; online: bo
   const name = sectionName(t, section);
 
   return (
-    <div className="qu-body">
-      <nav className="qu-sections" aria-labelledby="qu-sections-heading">
-        <h2 id="qu-sections-heading" className="qu-label">
-          {t('service.going.sections')}
-        </h2>
-        <div className="qu-section-list">
-          {sections.map((each) => (
-            <button
-              key={each.id}
-              className="qu-section"
-              type="button"
-              aria-current={each.id === section.id || undefined}
-              onClick={() => choose(each.id)}
-            >
-              <span className="qu-section-name">{sectionName(t, each)}</span>
-              <span className="qu-meta">
-                <SectionLine section={each} />
-              </span>
-            </button>
-          ))}
-        </div>
-      </nav>
+    <div className="qu-body" data-list={withList || undefined}>
+      {withList && (
+        <nav className="qu-sections" aria-labelledby="qu-sections-heading">
+          <h2 id="qu-sections-heading" className="qu-label">
+            {t('service.going.sections')}
+          </h2>
+          <div className="qu-section-list">
+            {sections.map((each) => (
+              <button
+                key={each.id}
+                className="qu-section"
+                type="button"
+                aria-current={each.id === section.id || undefined}
+                onClick={() => choose(each.id)}
+              >
+                <span className="qu-section-name">{sectionName(t, each)}</span>
+                <span className="qu-meta">
+                  <SectionLine section={each} />
+                </span>
+              </button>
+            ))}
+          </div>
+        </nav>
+      )}
       <div className="qu-panel">
         <div>
           <h2 className="qu-panel-title">{name}</h2>
@@ -340,11 +375,11 @@ function Row({
   onControl: (key: string, element: HTMLButtonElement | null) => void;
   onMove: (move: QueueMove) => void;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const count = section.places.length;
   const table = placeName(t, place);
   const line = placeLine(t, place);
-  const flags = flagLine(t, i18n.language, place);
+  const flagged = place.flags.length;
 
   return (
     <li className="qu-row">
@@ -371,10 +406,13 @@ function Row({
           ))}
         </div>
         {line !== '' && <div className="qu-meta">{line}</div>}
-        {flags !== '' && (
+        {flagged > 0 && (
           <div className="qu-flag">
             <Glyph name="flag" size={12} />
-            {flags}
+            <span aria-hidden="true">{t('service.floor.flagged', { count: flagged })}</span>
+            <span className="visually-hidden">
+              {t('service.floor.flaggedSaid', { count: flagged })}
+            </span>
           </div>
         )}
       </div>

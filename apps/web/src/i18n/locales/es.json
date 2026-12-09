@@ -8797,9 +8797,6 @@
         "owed_other": "{{count, number}} pendientes",
         "owed_many": "{{count, number}} pendientes"
       },
-      "flag_one": "{{count, number}} {{flag}}",
-      "flag_other": "{{count, number}} {{flag}}",
-      "flag_many": "{{count, number}} {{flag}}",
       "forward": "Adelantar",
       "up": "Subir",
       "down": "Bajar",
@@ -8818,7 +8815,13 @@
       "picked": "{{table}}, número {{n, number}} en la nueva cola",
       "notPicked": "{{table}}, aún sin puesto",
       "saved": "Cola de {{section}} guardada",
-      "savedNext": "Cola de {{section}} guardada · {{table}} es la siguiente"
+      "savedNext": "Cola de {{section}} guardada · {{table}} es la siguiente",
+      "selected": "Selected",
+      "showSection": "Show {{section}} in Queue",
+      "moveFailed": "Not moved. Try again in a moment.",
+      "saveFailed": "Not saved. Try again in a moment.",
+      "loadFailed": "The queue did not load. Try again in a moment.",
+      "tryAgain": "Try again"
     }
   },
   "checkIn": {

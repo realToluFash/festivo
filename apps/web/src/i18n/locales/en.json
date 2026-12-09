@@ -8324,8 +8324,6 @@
         "owed_one": "{{count, number}} owed",
         "owed_other": "{{count, number}} owed"
       },
-      "flag_one": "{{count, number}} {{flag}}",
-      "flag_other": "{{count, number}} {{flag}}",
       "forward": "Bring forward",
       "up": "Move up",
       "down": "Move down",
@@ -8343,7 +8341,13 @@
       "picked": "{{table}}, number {{n, number}} in the new queue",
       "notPicked": "{{table}}, not placed yet",
       "saved": "{{section}} queue saved",
-      "savedNext": "{{section}} queue saved · {{table}} is next"
+      "savedNext": "{{section}} queue saved · {{table}} is next",
+      "selected": "Selected",
+      "showSection": "Show {{section}} in Queue",
+      "moveFailed": "Not moved. Try again in a moment.",
+      "saveFailed": "Not saved. Try again in a moment.",
+      "loadFailed": "The queue did not load. Try again in a moment.",
+      "tryAgain": "Try again"
     }
   },
   "checkIn": {

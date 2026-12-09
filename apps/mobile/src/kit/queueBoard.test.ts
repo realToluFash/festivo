@@ -99,7 +99,7 @@ describe('a move', () => {
     expect(answer).toEqual({ kind: 'offline' });
     expect(send).not.toHaveBeenCalled();
     const panel = afterMove(QUEUE_PANEL, answer);
-    expect(noticeWords(i18n.t, noticeShown(panel, 'D') ?? { kind: 'failed' })).toBe(
+    expect(noticeWords(i18n.t, noticeShown(panel, 'D') ?? { kind: 'failed', did: 'move' })).toBe(
       'Changing the queue needs a connection.',
     );
     expect(backOnline(panel).notice).toBeNull();
@@ -176,7 +176,7 @@ describe('Build the queue', () => {
     const panel = afterSave(built, answer);
 
     expect(panel.build).toBeNull();
-    expect(noticeWords(i18n.t, noticeShown(panel, 'D') ?? { kind: 'failed' })).toBe(
+    expect(noticeWords(i18n.t, noticeShown(panel, 'D') ?? { kind: 'failed', did: 'move' })).toBe(
       'Tobi Adeyemi changed this queue while you were building it.',
     );
     expect(noticeShown(chooseSection(panel, 'B'), 'D')).toBeNull();

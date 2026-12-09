@@ -28,7 +28,7 @@ export type QueueSeen =
 export type QueueNotice =
   | { kind: 'offline' }
   | { kind: 'conflict'; section: string; by: string | null }
-  | { kind: 'failed' };
+  | { kind: 'failed'; did: 'move' | 'save' };
 
 export interface QueueBuild {
   section: string;
@@ -74,7 +74,10 @@ export function newerBoard(was: QueueBoardRead | null, read: QueueBoardRead): Qu
 
 export function shownSection(board: QueueBoardRead, panel: QueuePanel): QueueBoardSection | null {
   return (
-    board.sections.find((section) => section.id === panel.section) ?? board.sections[0] ?? null
+    board.sections.find((section) => section.id === panel.section) ??
+    board.sections.find((section) => section.places.length > 0) ??
+    board.sections[0] ??
+    null
   );
 }
 
@@ -192,14 +195,14 @@ export function afterSave(panel: QueuePanel, answer: SaveAnswer): QueuePanel {
         notice: { kind: 'conflict', section: answer.queue.section.id, by: answer.by },
       };
     case 'failed':
-      return { ...panel, notice: { kind: 'failed' } };
+      return { ...panel, notice: { kind: 'failed', did: 'save' } };
   }
 }
 
 export function afterMove(panel: QueuePanel, answer: MoveAnswer): QueuePanel {
   if (answer.kind === 'offline') return refusedOffline(panel);
 
-  return { ...panel, notice: answer.kind === 'failed' ? { kind: 'failed' } : null };
+  return { ...panel, notice: answer.kind === 'failed' ? { kind: 'failed', did: 'move' } : null };
 }
 
 /** Each control's slot in a row: the move, or null where it cannot act and its slot stays empty. */
@@ -286,7 +289,7 @@ export function noticeWords(t: TFunction, notice: QueueNotice): string {
     case 'offline':
       return t('service.queue.offline');
     case 'failed':
-      return t('service.queue.failed');
+      return t(notice.did === 'move' ? 'service.queue.moveFailed' : 'service.queue.saveFailed');
     case 'conflict':
       return notice.by == null
         ? t('service.queue.conflictUnnamed')

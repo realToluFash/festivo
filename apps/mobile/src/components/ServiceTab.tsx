@@ -209,6 +209,8 @@ function Room({
   const [result, setResult] = useState<string[]>([]);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [say, setSay] = useState<{ words: string; n: number } | null>(null);
+  const [queueSheet, setQueueSheet] = useState<string | null>(null);
+  const queueOpener = useRef<ViewInstance | null>(null);
   const [offlineTried, setOfflineTried] = useState(false);
   const [thresholdsOpen, setThresholdsOpen] = useState(false);
   const [now, setNow] = useState(() => new Date());
@@ -517,9 +519,32 @@ function Room({
               online={online}
               wide={false}
               onGoToTable={(alert) => onGoToTable(alert.table)}
+              queue={{
+                selected: null,
+                onSelect: (section, row) => {
+                  queueOpener.current = row;
+                  setQueueSheet(section);
+                },
+                panel: (
+                  <ServiceQueue
+                    eventId={eventId}
+                    manage={manage}
+                    online={online}
+                    layout="phone"
+                    picked={{
+                      section: queueSheet,
+                      sheet: {
+                        open: queueSheet != null,
+                        onClose: () => setQueueSheet(null),
+                        opener: queueOpener,
+                      },
+                    }}
+                  />
+                ),
+              }}
             />
           )}
-          {manage && (
+          {manage && room.phase !== 'on' && (
             <ServiceQueue eventId={eventId} manage={manage} online={online} layout="phone" />
           )}
         </ScrollView>

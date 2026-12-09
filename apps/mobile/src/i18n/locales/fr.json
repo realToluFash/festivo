@@ -4608,15 +4608,19 @@
       "offline": "Modifier la file nécessite une connexion.",
       "conflict": "{{name}} a modifié cette file pendant que vous la composiez.",
       "conflictUnnamed": "Un autre responsable a modifié cette file pendant que vous la composiez.",
-      "failed": "Ça n’a pas abouti. Réessayez.",
-      "loadFailed": "La file n’a pas pu se charger. Nouvel essai automatique.",
+      "loadFailed": "The queue did not load. Try again in a moment.",
       "told": "{{name}} a modifié votre file · {{table}} est la prochaine",
       "movedBy": "Avancée par {{name}}",
       "owedTag": "Dues",
       "owedSince_one": "{{count, number}} assiette due depuis {{time}}",
       "owedSince_other": "{{count, number}} assiettes dues depuis {{time}}",
       "owedSince_many": "{{count, number}} d’assiettes dues depuis {{time}}",
-      "inSection": "{{section}} · {{line}}"
+      "inSection": "{{section}} · {{line}}",
+      "selected": "Selected",
+      "showSection": "Show {{section}} in Queue",
+      "moveFailed": "Not moved. Try again in a moment.",
+      "saveFailed": "Not saved. Try again in a moment.",
+      "tryAgain": "Try again"
     }
   },
   "myNight": {

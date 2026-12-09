@@ -8797,9 +8797,6 @@
         "owed_other": "{{count, number}} por entregar",
         "owed_many": "{{count, number}} por entregar"
       },
-      "flag_one": "{{count, number}} {{flag}}",
-      "flag_other": "{{count, number}} {{flag}}",
-      "flag_many": "{{count, number}} {{flag}}",
       "forward": "Adiantar",
       "up": "Subir",
       "down": "Descer",
@@ -8818,7 +8815,13 @@
       "picked": "{{table}}, número {{n, number}} na nova fila",
       "notPicked": "{{table}}, ainda sem lugar",
       "saved": "Fila de {{section}} guardada",
-      "savedNext": "Fila de {{section}} guardada · {{table}} é a seguinte"
+      "savedNext": "Fila de {{section}} guardada · {{table}} é a seguinte",
+      "selected": "Selected",
+      "showSection": "Show {{section}} in Queue",
+      "moveFailed": "Not moved. Try again in a moment.",
+      "saveFailed": "Not saved. Try again in a moment.",
+      "loadFailed": "The queue did not load. Try again in a moment.",
+      "tryAgain": "Try again"
     }
   },
   "checkIn": {

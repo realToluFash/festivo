@@ -1,4 +1,4 @@
-import type { QueueMove, QueueTag } from '@soirely/domain';
+import { type QueueMove, type QueueTag, numberFormat } from '@soirely/domain';
 import type { Ref } from 'react';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
@@ -116,7 +116,7 @@ export function PlaceNumber({ n, next }: { n: number; next: boolean }) {
   return (
     <View {...hidden} style={[styles.number, next ? styles.numberNext : styles.numberPlain]}>
       <Text size={16} weight="bold" accessible={false} style={next ? styles.onAccent : styles.ink}>
-        {new Intl.NumberFormat(dateLocale()).format(n)}
+        {numberFormat(dateLocale()).format(n)}
       </Text>
     </View>
   );

@@ -84,7 +84,7 @@ final readonly class ServiceQueues
     }
 
     /** @param list<string> $places */
-    public function replace(SeatingSection $section, array $places, ?string $ifMatch, User $by): array
+    public function rebuild(SeatingSection $section, array $places, ?string $ifMatch, User $by): array
     {
         $event = $section->getPlan()->getEvent();
 

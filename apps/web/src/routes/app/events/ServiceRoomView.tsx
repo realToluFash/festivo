@@ -310,6 +310,7 @@ function Room({
     openingServiceView(storedView(), hasPlan, read.manage),
   );
   const [giveFirst, setGiveFirst] = useState<string | null>(null);
+  const [queueChosen, setQueueChosen] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [top, setTop] = useState<string | null>(null);
   const [last, setLast] = useState<string | null>(null);
@@ -323,6 +324,11 @@ function Room({
   const alerts = read.manage && started ? roomAlerts(read) : [];
   const openTable = tables.find((one) => one.key === open) ?? null;
   const online = floor.freshness.state !== 'noConnection';
+  const queues = read.queues ?? [];
+  const queueSection =
+    queues.find((one) => one.section.id === queueChosen)?.section.id ??
+    queues.find((one) => one.places.length > 0)?.section.id ??
+    null;
 
   useEffect(() => {
     if (focusTo.current === '') return;
@@ -425,8 +431,27 @@ function Room({
               choose(hasPlan ? 'plan' : 'list');
               openPanel(alert.table, alert.kind === 'request' ? alert.request : null);
             }}
+            queue={
+              read.manage && started
+                ? {
+                    selected: queueSection,
+                    sections: queues.map((one) => one.section.id),
+                    onSelect: setQueueChosen,
+                    panel: (
+                      <SectionQueues
+                        eventId={eventId}
+                        online={online}
+                        selected={queueSection}
+                        withList={false}
+                      />
+                    ),
+                  }
+                : undefined
+            }
           />
-          {read.manage && <SectionQueues eventId={eventId} online={online} />}
+          {read.manage && !started && (
+            <SectionQueues eventId={eventId} online={online} selected={null} withList />
+          )}
         </>
       ) : (
         <div className="sr-room" data-panel={openTable != null || undefined}>

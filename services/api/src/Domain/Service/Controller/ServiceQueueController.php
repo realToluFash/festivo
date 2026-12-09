@@ -56,11 +56,11 @@ final readonly class ServiceQueueController
 
     #[Route('/api/events/{eventId}/service/queues/{sectionId}', name: 'service_queue_replace', methods: ['PUT'])]
     #[InEvent(Permission::ServiceManage)]
-    public function replace(Request $request, string $eventId, #[InThisEvent('sectionId')] SeatingSection $section): JsonResponse
+    public function rebuild(Request $request, string $eventId, #[InThisEvent('sectionId')] SeatingSection $section): JsonResponse
     {
         $body = Input::body($request, Type\shape(['places' => Type\vec(Type\non_empty_string())]));
 
-        return $this->answered($this->serviceQueues->replace($section, $body['places'], $request->headers->get('If-Match'), $this->user()));
+        return $this->answered($this->serviceQueues->rebuild($section, $body['places'], $request->headers->get('If-Match'), $this->user()));
     }
 
     private function answered(array $queue): JsonResponse

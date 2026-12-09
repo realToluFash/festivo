@@ -93,7 +93,7 @@ function answers(order: number[], version = 4): SectionQueueRead {
 
 async function show(online = true) {
   const read = vi.spyOn(api, 'queueBoard').mockImplementation(async () => board(now));
-  const view = render(<SectionQueues eventId="e1" online={online} />);
+  const view = render(<SectionQueues eventId="e1" online={online} selected={null} withList />);
   await screen.findByRole('heading', { level: 2, name: 'Queue' });
 
   return { read, view };
@@ -124,7 +124,8 @@ describe('A section’s Queue (sc-36033)', () => {
     expect(within(second!).getByText('3 of 10 served · 3 on a tray')).toBeTruthy();
     expect(within(third!).getByText('Up next')).toBeTruthy();
     expect(third!.querySelector('.qu-n')?.hasAttribute('data-next')).toBe(true);
-    expect(within(third!).getByText('1 vegan')).toBeTruthy();
+    expect(within(third!).getByText('1 flagged')).toBeTruthy();
+    expect(within(third!).getByText('1 flagged guest still to serve')).toBeTruthy();
     expect(within(fourth!).getByText('Owed · goes first')).toBeTruthy();
     expect(screen.getByText('Serving Table 16 · 3 plates')).toBeTruthy();
     expect(screen.getByText('Chidi Okafor · 5 tables', { selector: 'p' })).toBeTruthy();
@@ -208,7 +209,7 @@ describe('A section’s Queue (sc-36033)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Build the queue' }));
     expect(screen.queryByRole('button', { name: /not placed yet/u })).toBeNull();
 
-    view.rerender(<SectionQueues eventId="e1" online />);
+    view.rerender(<SectionQueues eventId="e1" online selected={null} withList />);
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -295,5 +296,51 @@ describe('A section’s Queue (sc-36033)', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Section C/u }));
     fireEvent.click(screen.getByRole('button', { name: /^Section D/u }));
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('shows the section How it’s going picked, the first with tables when none is, and lists none itself', async () => {
+    vi.spyOn(api, 'queueBoard').mockImplementation(async () => {
+      const read = board(now);
+
+      return { ...read, sections: [read.sections[2]!, ...read.sections.slice(0, 2)] };
+    });
+    const view = render(<SectionQueues eventId="e1" online selected={null} withList={false} />);
+
+    expect(await screen.findByRole('heading', { level: 2, name: 'Section D' })).toBeTruthy();
+    expect(screen.queryByRole('navigation')).toBeNull();
+
+    view.rerender(<SectionQueues eventId="e1" online selected="c" withList={false} />);
+    expect(screen.getByRole('heading', { level: 2, name: 'Section C' })).toBeTruthy();
+  });
+
+  it('says a failed move and a failed save under the heading', async () => {
+    await show();
+    vi.spyOn(api, 'moveQueueTable').mockRejectedValue(new Error('down'));
+    vi.spyOn(api, 'saveQueue').mockRejectedValue(new Error('down'));
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Move Table 17 up' }));
+    });
+    expect(screen.getByRole('alert').textContent).toBe('Not moved. Try again in a moment.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Build the queue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Table 19, not placed yet' }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Save the queue · Table 19 first' }));
+    });
+    expect(screen.getByRole('alert').textContent).toBe('Not saved. Try again in a moment.');
+  });
+
+  it('says the queue did not load in its place, and reads it again on Try again', async () => {
+    const read = vi.spyOn(api, 'queueBoard').mockRejectedValue(new Error('down'));
+    render(<SectionQueues eventId="e1" online selected={null} withList={false} />);
+
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'The queue did not load. Try again in a moment.',
+    );
+    read.mockImplementation(async () => board(now));
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByRole('heading', { level: 2, name: 'Queue' })).toBeTruthy();
   });
 });

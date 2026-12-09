@@ -115,6 +115,7 @@ final readonly class QueueBoard
         $ofCourse = null === $course ? [] : Vec\filter($orders, static fn (ServicePlate $plate): bool => $plate->getCourse()->getId()->equals($course->getId()));
         $counts = ServiceCounts::of($ofCourse, [] === $ofCourse ? [] : $stateOf($ofCourse[0]));
         $waiting = Vec\filter($plates, static fn (ServicePlate $plate): bool => ServiceRules::isWaiting($plate, $stateOf($plate)));
+        $toServe = Dict\from_keys(Vec\map($waiting, static fn (ServicePlate $plate): string => $plate->getGuest()->getId()->toRfc4122()), static fn (): bool => true);
         $owed = Vec\filter($waiting, static fn (ServicePlate $plate): bool => $plate->isOwed());
         $owedSince = Vec\sort(Vec\filter_nulls(Vec\map($owed, static fn (ServicePlate $plate): ?string => $plate->getOwedAt()?->format(\DATE_RFC3339_EXTENDED))));
         $onTrays = Dict\unique(Vec\filter_nulls(Vec\map(
@@ -140,7 +141,10 @@ final readonly class QueueBoard
                 'kitchen' => $counts['held'],
             ],
             'flags' => Vec\filter(
-                Vec\map($table->guests, static fn (array $at): array => ServiceRules::flags($needs[$at['guest']->getId()->toRfc4122()] ?? GuestNeeds::none())),
+                Vec\map(
+                    Vec\filter($table->guests, static fn (array $at): bool => Iter\contains_key($toServe, $at['guest']->getId()->toRfc4122())),
+                    static fn (array $at): array => ServiceRules::flags($needs[$at['guest']->getId()->toRfc4122()] ?? GuestNeeds::none()),
+                ),
                 static fn (array $flags): bool => [] !== $flags['allergens'] || [] !== $flags['diet'] || null !== $flags['allergenOther'] || null !== $flags['dietOther'],
             ),
         ];
