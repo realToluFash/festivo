@@ -10,6 +10,7 @@ import {
   type NextPlate,
   type NextView,
   type PlateStage,
+  type QueueMoved,
   DECLINE_REASON_MAX,
   NEEDS_CONNECTION_KEYS,
   PLATES_PER_TRIP,
@@ -33,6 +34,8 @@ import { blockName } from '../kit/blockName.ts';
 import { type RequestLine, cardActions, refusalWords } from '../kit/floorRequestWords.ts';
 import { type UndoKept, keptSubjects, undoLasts } from '../kit/nextUndo.ts';
 import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
+import { toastFor } from '../kit/queueFollow.ts';
+import { useHearQueue, useQueueFollow } from '../kit/useQueueFollow.ts';
 import { undoDocks } from '../layout/undoBand.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
@@ -42,7 +45,9 @@ import { FlagWords, Moved, NotSent, Strip, UndoLine, clock, movedLine } from './
 import { UndoBand, useBandFoot } from './UndoBand.tsx';
 import { Glyph } from './Glyph.tsx';
 import { NextTrayInHand, type TrayStep, Waiting, Who, dishOf } from './NextTrayInHand.tsx';
+import { MOVED_UP_PATHS, QueueGlyph, TagPill } from './QueueParts.tsx';
 import { ReadOut, useReadOut } from './ReadOut.tsx';
+import { PageToast } from './Summary.tsx';
 import { Text } from './Text.tsx';
 
 interface NextUndo extends UndoKept {
@@ -114,6 +119,15 @@ export function NextScreen({
   const view: NextView | null = read == null ? null : nextView(read, locale);
   const inHand = view?.tray ?? null;
   const keptOn = keptSubjects(floor.kept);
+  useHearQueue(eventId, read);
+  const queue = useQueueFollow(eventId);
+  const [toastN, setToastN] = useState(() => queue.told?.n ?? 0);
+  const [toast, setToast] = useState<QueueMoved | null>(null);
+  const toastNow = toastFor(queue.told, toastN, saysMoved);
+  if (toastNow.shownN !== toastN) {
+    setToastN(toastNow.shownN);
+    setToast(toastNow.show);
+  }
 
   useEffect(() => {
     if (read == null) return;
@@ -441,10 +455,20 @@ export function NextScreen({
     />
   );
 
+  const toastPart = toast != null && saysMoved && (
+    <PageToast
+      words={t('service.queue.told', { name: toast.by, table: blockName(t, toast.table) })}
+      id={`${toastN}`}
+      onClose={() => setToast(null)}
+      bottom={tokens.spaceLg}
+    />
+  );
+
   const list = (
     <List
       view={view}
       read={read}
+      movedBy={queue.follow.moved}
       phone={phone}
       withTray={!wide}
       trayPart={trayPart}
@@ -479,6 +503,7 @@ export function NextScreen({
             </Text>
           )}
         </ScrollView>
+        {toastPart}
       </View>
     );
   }
@@ -497,6 +522,7 @@ export function NextScreen({
         </ScrollView>
         {band}
       </View>
+      {toastPart}
     </View>
   );
 }
@@ -521,6 +547,7 @@ function WhoLine({ read }: { read: FloorRead }) {
 function List({
   view,
   read,
+  movedBy,
   phone,
   withTray,
   trayPart,
@@ -535,6 +562,7 @@ function List({
 }: {
   view: NextView;
   read: FloorRead;
+  movedBy: QueueMoved | null;
   phone: boolean;
   withTray: boolean;
   trayPart: React.ReactNode;
@@ -575,6 +603,8 @@ function List({
       {view.offer != null && view.onSection && (
         <Offer
           offer={view.offer}
+          movedBy={movedBy?.table.key === view.offer.table.key ? movedBy.by : null}
+          section={read.yours.length > 1 ? (view.offer.table.section?.name ?? null) : null}
           perTrip={view.platesPerTrip}
           phone={phone}
           starting={starting}
@@ -647,6 +677,8 @@ function HeldLines({ held }: { held: NextHeld }) {
 
 function Offer({
   offer,
+  movedBy,
+  section,
   perTrip,
   phone,
   starting,
@@ -655,6 +687,8 @@ function Offer({
   onPerTrip,
 }: {
   offer: NextOffer;
+  movedBy: string | null;
+  section: string | null;
   perTrip: number;
   phone: boolean;
   starting: boolean;
@@ -666,6 +700,15 @@ function Offer({
   const side = phone ? tokens.sizeHitPhonePrimary : tokens.sizeHit;
   const least = perTrip <= PLATES_PER_TRIP.least;
   const most = perTrip >= PLATES_PER_TRIP.most;
+  const owed = offer.plates.filter((one) => one.owed);
+  const owedSince = owed
+    .map((one) => one.plate.owedAt ?? '')
+    .filter((at) => at !== '')
+    .sort()[0];
+  const line =
+    owedSince == null
+      ? t('service.next.plates', { count: offer.plates.length })
+      : t('service.queue.owedSince', { count: owed.length, time: clock(new Date(owedSince)) });
 
   return (
     <View style={[styles.card, styles.offer]} testID="next.offer">
@@ -699,14 +742,25 @@ function Offer({
           <Step side={side} plus off={most} onPress={() => onPerTrip(perTrip + 1)} />
         </View>
       </View>
-      <Text size={13} weight="bold" style={styles.secondary}>
-        {t('service.next.nextTray')}
-      </Text>
+      <View style={styles.kickerRow}>
+        <Text size={13} weight="bold" style={styles.secondary}>
+          {t('service.next.nextTray')}
+        </Text>
+        {owed.length > 0 && <TagPill kind="owed" label={t('service.queue.owedTag')} />}
+      </View>
       <Text size={28} weight="bold" accessibilityRole="header">
         {blockName(t, offer.table)}
       </Text>
+      {movedBy != null && (
+        <View style={styles.movedUp} testID="next.movedUp">
+          <QueueGlyph paths={MOVED_UP_PATHS} ink={tokens.colorAccentText} side={15} />
+          <Text size={15} weight="semibold" style={styles.accent}>
+            {t('service.queue.movedBy', { name: movedBy })}
+          </Text>
+        </View>
+      )}
       <Text size={15} style={styles.secondary}>
-        {t('service.next.plates', { count: offer.plates.length })}
+        {section == null ? line : t('service.queue.inSection', { section, line })}
       </Text>
       {offer.plates.map((one) => (
         <View key={one.plate.id} style={styles.offerPlate}>
@@ -992,7 +1046,10 @@ const styles = StyleSheet.create({
   body: { padding: tokens.space3xl, gap: tokens.spaceXl, paddingBottom: tokens.space6xl },
   bodyPhone: { paddingHorizontal: tokens.spaceXl },
   head: { gap: tokens.spaceXs },
+  kickerRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm, flexWrap: 'wrap' },
+  movedUp: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   secondary: { color: tokens.colorInkSecondary },
+  accent: { color: tokens.colorAccentText },
   notice: {
     flexDirection: 'row',
     alignItems: 'center',

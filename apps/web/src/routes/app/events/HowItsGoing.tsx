@@ -9,7 +9,7 @@ import {
   giveCandidates,
   goingSectionOf,
 } from '@soirely/domain';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
@@ -19,6 +19,14 @@ import { FlagLine } from './FlagLine.tsx';
 import { servingTableName } from './servingTableName.ts';
 import { alertWords, givenLine, itemName, useHowItsGoing } from './howItsGoingRead.ts';
 import './going.css';
+
+/** The section Queue shows (sc-36033): with service.manage, each section row with a queue picks it, and the queue sits beside the card. */
+export interface GoingQueue {
+  selected: string | null;
+  sections: readonly string[];
+  onSelect: (section: string) => void;
+  panel: ReactNode;
+}
 
 const ALERT_GLYPH: Record<RoomAlertRead['kind'], GlyphName> = {
   request: 'bubble',
@@ -37,9 +45,11 @@ export function HowItsGoing({
   giveFirst = null,
   onGiveOpened,
   onGoToTable,
+  queue,
 }: {
   eventId: string;
   online: boolean;
+  queue?: GoingQueue | undefined;
   /** A paused tray's alert pressed on Plan or List, whose Give to… opens once the read is in. */
   giveFirst?: string | null;
   onGiveOpened?: () => void;
@@ -113,7 +123,7 @@ export function HowItsGoing({
           <span>{refused}</span>
         </div>
       )}
-      <div className="hg-grid">
+      <div className="hg-grid" data-queue={queue != null || undefined}>
         <Course read={going} />
         <section className="hg-card hg-sections" aria-labelledby="hg-sections-heading">
           <h2 id="hg-sections-heading" className="hg-card-title">
@@ -127,10 +137,17 @@ export function HowItsGoing({
                 section={section}
                 nameOf={nameOf}
                 onPause={(waiter, tray) => void pause(waiter, tray)}
+                selected={
+                  queue != null && queue.sections.includes(section.id)
+                    ? section.id === queue.selected
+                    : null
+                }
+                onSelect={() => queue?.onSelect(section.id)}
               />
             ))}
           </ul>
         </section>
+        {queue != null && <div className="hg-queue">{queue.panel}</div>}
         <Kitchen items={going.kitchen} />
         <section className="hg-card hg-alerts" aria-labelledby="hg-alerts-heading">
           <h2 id="hg-alerts-heading" className="hg-card-title">
@@ -255,16 +272,27 @@ function SectionRow({
   section,
   nameOf,
   onPause,
+  selected,
+  onSelect,
 }: {
   section: GoingSection;
   nameOf: (key: string) => string;
   onPause: (waiter: GoingWaiter, tray: GoingTray) => void;
+  /** Whether Queue shows this section; null when it has no queue to pick. */
+  selected: boolean | null;
+  onSelect: () => void;
 }) {
   const { t } = useTranslation();
   const nobody = section.people === 0;
+  const title = t('service.room.sectionLine', {
+    section: section.name,
+    people: nobody
+      ? t('service.going.nobodyOnIt')
+      : t('service.going.people', { count: section.people }),
+  });
 
   return (
-    <li className="hg-section">
+    <li className="hg-section" data-selected={selected === true || undefined}>
       <span className="hg-tile" data-nobody={nobody || undefined} aria-hidden="true">
         {nobody ? <Glyph name="userX" size={18} /> : section.name.slice(-1)}
       </span>
@@ -272,14 +300,25 @@ function SectionRow({
         <div className="hg-section-head">
           <div className="hg-section-words">
             <div className="hg-title">
-              <strong>
-                {t('service.room.sectionLine', {
-                  section: section.name,
-                  people: nobody
-                    ? t('service.going.nobodyOnIt')
-                    : t('service.going.people', { count: section.people }),
-                })}
-              </strong>
+              {selected == null ? (
+                <strong>{title}</strong>
+              ) : (
+                <button
+                  className="hg-select"
+                  type="button"
+                  aria-pressed={selected}
+                  aria-label={t('service.queue.showSection', { section: section.name })}
+                  onClick={onSelect}
+                >
+                  {title}
+                </button>
+              )}
+              {selected === true && (
+                <span className="hg-chip hg-selected">
+                  <Glyph name="tick" size={12} />
+                  {t('service.queue.selected')}
+                </span>
+              )}
               {section.behind && (
                 <span className="hg-chip">
                   <Glyph name="behind" size={12} />

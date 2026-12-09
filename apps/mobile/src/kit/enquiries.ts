@@ -141,14 +141,15 @@ export function personWords(person: EnquiryPerson | null, t: TFunction, marksYou
 }
 
 export function moneyWords(budget: { amount: string; currency: string }, locale: string): string {
-  const digits = minorUnits(budget.currency);
+  const amount = Number(budget.amount);
+  const digits = Number.isInteger(amount) ? 0 : minorUnits(budget.currency);
 
   return numberFormat(locale, {
     style: 'currency',
     currency: budget.currency,
-    minimumFractionDigits: budget.amount.includes('.') ? digits : 0,
+    minimumFractionDigits: digits,
     maximumFractionDigits: digits,
-  }).format(Number(budget.amount));
+  }).format(amount);
 }
 
 export const BEST_WAY_KEYS: Record<EnquiryReach, string> = {
