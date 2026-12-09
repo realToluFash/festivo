@@ -9,15 +9,8 @@ import {
 import type { ReactNode } from 'react';
 import { Circle, G, Path, Rect } from 'react-native-svg';
 
-import {
-  CHAIRS_FROM,
-  LIT_PAD,
-  RING,
-  colleagueRing,
-  isRound,
-  litHalf,
-} from '../../kit/seatingRing.ts';
-import { chairPlaces, rotationOf, turn } from '../../kit/seatingRoom.ts';
+import { LIT_PAD, RING, colleagueRing, isRound, litHalf } from '../../kit/seatingRing.ts';
+import { CHAIRS_FROM_SCALE, chairPlaces, rotationOf, turn } from '../../kit/seatingRoom.ts';
 import type { ShapeLabel } from '../../kit/seatingRoomWords.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { SECTION_INK } from './SeatingMarks.tsx';
@@ -138,7 +131,7 @@ export function placeShape({
   const rotation = rotationOf(item);
   const turned = `translate(${cx} ${cy}) rotate(${rotation})`;
   const col = colourOf(plan, item);
-  const chairs = s >= CHAIRS_FROM;
+  const chairs = s >= CHAIRS_FROM_SCALE;
   const chairEdge = s >= NEAR_FROM ? 2 : 1.4;
   const round = isRound(item);
   const out: ReactNode[] = [];

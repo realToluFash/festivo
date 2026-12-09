@@ -1,10 +1,9 @@
 import { CHAIR_RADIUS_CM, type FloorItem, isRoundShape, tableExtent } from '@soirely/domain';
 
 import type { Box } from './seatingCard.ts';
-import { rotationOf } from './seatingRoom.ts';
+import { CHAIRS_FROM_SCALE, rotationOf } from './seatingRoom.ts';
 
 export const LIT_PAD = 10;
-export const CHAIRS_FROM = 0.25;
 export const RING = 3;
 
 export function isRound(item: FloorItem): boolean {
@@ -29,7 +28,7 @@ export function colleagueRing(
   s: number,
   lit: boolean,
 ): { gw: number; gh: number } {
-  const chairs = s >= CHAIRS_FROM;
+  const chairs = s >= CHAIRS_FROM_SCALE;
   const [hx, hy] = litHalf(item, chairs);
   const pad = (lit ? LIT_PAD : chairs ? 2 : 0) + (isRound(item) ? 3.5 : 2);
 
