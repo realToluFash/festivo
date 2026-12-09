@@ -33,7 +33,7 @@ vi.mock('react', () => ({
   useEffect: (effect: () => (() => void) | undefined) => react.effects.push(effect),
   useRef: (current: unknown) => ({ current }),
   useState: (initial: unknown) => {
-    const at = react.values.push(initial) - 1;
+    const at = react.values.push(typeof initial === 'function' ? initial() : initial) - 1;
 
     return [initial, (next: unknown) => (react.values[at] = next)];
   },
@@ -46,8 +46,14 @@ vi.mock('react-native', () => ({
   codegenNativeCommands: () => native.commands,
 }));
 
-const { inertUnderAsk, letGoInert, useKeysCover, useOnScreenKeysUp, watchKeyboardTop } =
-  await import('./keyboardWatch.ts');
+const {
+  inertUnderAsk,
+  letGoInert,
+  useKeyboardTopAhead,
+  useKeysCover,
+  useOnScreenKeysUp,
+  watchKeyboardTop,
+} = await import('./keyboardWatch.ts');
 
 const SCREEN = 667;
 
@@ -104,6 +110,60 @@ describe('watchKeyboardTop on an iPad (sc-67886)', () => {
     changed.mockClear();
     send('keyboardDidChangeFrame', BAR_TOP);
     expect(changed).not.toHaveBeenCalled();
+  });
+});
+
+describe('useKeyboardTopAhead on an iPad (sc-103134)', () => {
+  beforeEach(() => {
+    native.listeners.clear();
+    native.keyboard.isVisible.mockReturnValue(false);
+    react.values.length = 0;
+    react.effects.length = 0;
+  });
+
+  function useTopAhead(): () => number | null {
+    useKeyboardTopAhead();
+    react.effects.forEach((effect) => effect());
+
+    return () => react.values[0] as number | null;
+  }
+
+  it('places the keys as they start to rise, and lets them go as they start down', () => {
+    const top = useTopAhead();
+
+    send('keyboardDidShow', KEYS_TOP);
+    expect(top()).toBeNull();
+
+    send('keyboardWillShow', KEYS_TOP);
+    expect(top()).toBe(KEYS_TOP);
+
+    send('keyboardWillHide');
+    expect(top()).toBeNull();
+  });
+
+  it('follows the hide key down to the bar, so the sheet is covered by nothing', () => {
+    const top = useTopAhead();
+
+    send('keyboardWillShow', KEYS_TOP);
+    expect(cover(top())).toBe(164);
+
+    send('keyboardWillChangeFrame', BAR_TOP);
+    expect(top()).toBe(BAR_TOP);
+    expect(cover(top())).toBe(0);
+  });
+
+  it('places no keys for the screenY of 0 that Prefer Cross-Fade Transitions reports', () => {
+    const top = useTopAhead();
+
+    send('keyboardWillShow', 0);
+    expect(top()).toBeNull();
+  });
+
+  it('ignores a frame change while the keys are down', () => {
+    const top = useTopAhead();
+
+    send('keyboardWillChangeFrame', KEYS_TOP);
+    expect(top()).toBeNull();
   });
 });
 
