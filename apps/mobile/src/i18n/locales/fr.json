@@ -6622,6 +6622,76 @@
       "noMatch": "Aucune demande ne correspond",
       "searched": "Vous avez cherché « {{search}} ».",
       "failed": "La recherche n’a pas pu être chargée. Réessayez dans un instant."
+    },
+    "tell": {
+      "tell": "Tell {{client}}",
+      "title": "Tell {{client}}",
+      "close": "Close",
+      "language": "Language",
+      "message": "The message",
+      "ways": {
+        "whatsapp": "Send on WhatsApp",
+        "email": "Send by email",
+        "copy": "Copy message"
+      },
+      "waysTo": {
+        "whatsapp": "Send on WhatsApp to {{client}}",
+        "email": "Send by email to {{client}}",
+        "copy": "Copy message for {{client}}"
+      },
+      "subjectLine": "Subject: {{subject}}",
+      "copied": "Copied",
+      "notCopied": "Press and hold the message to copy it.",
+      "offerLine": {
+        "booked": "Let {{client}} know when and how.",
+        "changed": "Let {{client}} know what changed.",
+        "cancelled": "Let {{client}} know it is cancelled."
+      },
+      "done": "Done",
+      "fromNotification": "Opened from the notification: “{{words}}”",
+      "messages": {
+        "booked": {
+          "video_one": "Hello {{client}}, this is {{org}}, confirming our consultation: {{day}} at {{time}} {{city}} time, for {{minutes}} minutes, by video call. The link: {{link}}",
+          "video_many": "Hello {{client}}, this is {{org}}, confirming our consultation: {{day}} at {{time}} {{city}} time, for {{minutes}} minutes, by video call. The link: {{link}}",
+          "video_other": "Hello {{client}}, this is {{org}}, confirming our consultation: {{day}} at {{time}} {{city}} time, for {{minutes}} minutes, by video call. The link: {{link}}",
+          "videoNoLink_one": "Hello {{client}}, this is {{org}}, confirming our consultation: {{day}} at {{time}} {{city}} time, for {{minutes}} minutes, by video call.",
+          "videoNoLink_many": "Hello {{client}}, this is {{org}}, confirming our consultation: {{day}} at {{time}} {{city}} time, for {{minutes}} minutes, by video call.",
+          "videoNoLink_other": "Hello {{client}}, this is {{org}}, confirming our consultation: {{day}} at {{time}} {{city}} time, for {{minutes}} minutes, by video call.",
+          "inPerson_one": "Hello {{client}}, this is {{org}}, confirming our consultation: {{day}} at {{time}} {{city}} time, for {{minutes}} minutes, in person at {{where}}.",
+          "inPerson_many": "Hello {{client}}, this is {{org}}, confirming our consultation: {{day}} at {{time}} {{city}} time, for {{minutes}} minutes, in person at {{where}}.",
+          "inPerson_other": "Hello {{client}}, this is {{org}}, confirming our consultation: {{day}} at {{time}} {{city}} time, for {{minutes}} minutes, in person at {{where}}.",
+          "inPersonNoWhere_one": "Hello {{client}}, this is {{org}}, confirming our consultation: {{day}} at {{time}} {{city}} time, for {{minutes}} minutes, in person.",
+          "inPersonNoWhere_many": "Hello {{client}}, this is {{org}}, confirming our consultation: {{day}} at {{time}} {{city}} time, for {{minutes}} minutes, in person.",
+          "inPersonNoWhere_other": "Hello {{client}}, this is {{org}}, confirming our consultation: {{day}} at {{time}} {{city}} time, for {{minutes}} minutes, in person.",
+          "phone_one": "Hello {{client}}, this is {{org}}, confirming our consultation: {{day}} at {{time}} {{city}} time, for {{minutes}} minutes, by phone. We’ll call you.",
+          "phone_many": "Hello {{client}}, this is {{org}}, confirming our consultation: {{day}} at {{time}} {{city}} time, for {{minutes}} minutes, by phone. We’ll call you.",
+          "phone_other": "Hello {{client}}, this is {{org}}, confirming our consultation: {{day}} at {{time}} {{city}} time, for {{minutes}} minutes, by phone. We’ll call you."
+        },
+        "changed": {
+          "video_one": "Hello {{client}}, this is {{org}}. Our consultation has changed. It is now {{day}} at {{time}} {{city}} time, for {{minutes}} minutes, by video call. The link: {{link}}",
+          "video_many": "Hello {{client}}, this is {{org}}. Our consultation has changed. It is now {{day}} at {{time}} {{city}} time, for {{minutes}} minutes, by video call. The link: {{link}}",
+          "video_other": "Hello {{client}}, this is {{org}}. Our consultation has changed. It is now {{day}} at {{time}} {{city}} time, for {{minutes}} minutes, by video call. The link: {{link}}",
+          "videoNoLink_one": "Hello {{client}}, this is {{org}}. Our consultation has changed. It is now {{day}} at {{time}} {{city}} time, for {{minutes}} minutes, by video call.",
+          "videoNoLink_many": "Hello {{client}}, this is {{org}}. Our consultation has changed. It is now {{day}} at {{time}} {{city}} time, for {{minutes}} minutes, by video call.",
+          "videoNoLink_other": "Hello {{client}}, this is {{org}}. Our consultation has changed. It is now {{day}} at {{time}} {{city}} time, for {{minutes}} minutes, by video call.",
+          "inPerson_one": "Hello {{client}}, this is {{org}}. Our consultation has changed. It is now {{day}} at {{time}} {{city}} time, for {{minutes}} minutes, in person at {{where}}.",
+          "inPerson_many": "Hello {{client}}, this is {{org}}. Our consultation has changed. It is now {{day}} at {{time}} {{city}} time, for {{minutes}} minutes, in person at {{where}}.",
+          "inPerson_other": "Hello {{client}}, this is {{org}}. Our consultation has changed. It is now {{day}} at {{time}} {{city}} time, for {{minutes}} minutes, in person at {{where}}.",
+          "inPersonNoWhere_one": "Hello {{client}}, this is {{org}}. Our consultation has changed. It is now {{day}} at {{time}} {{city}} time, for {{minutes}} minutes, in person.",
+          "inPersonNoWhere_many": "Hello {{client}}, this is {{org}}. Our consultation has changed. It is now {{day}} at {{time}} {{city}} time, for {{minutes}} minutes, in person.",
+          "inPersonNoWhere_other": "Hello {{client}}, this is {{org}}. Our consultation has changed. It is now {{day}} at {{time}} {{city}} time, for {{minutes}} minutes, in person.",
+          "phone_one": "Hello {{client}}, this is {{org}}. Our consultation has changed. It is now {{day}} at {{time}} {{city}} time, for {{minutes}} minutes, by phone. We’ll call you.",
+          "phone_many": "Hello {{client}}, this is {{org}}. Our consultation has changed. It is now {{day}} at {{time}} {{city}} time, for {{minutes}} minutes, by phone. We’ll call you.",
+          "phone_other": "Hello {{client}}, this is {{org}}. Our consultation has changed. It is now {{day}} at {{time}} {{city}} time, for {{minutes}} minutes, by phone. We’ll call you."
+        },
+        "cancelled_one": "Hello {{client}}, this is {{org}}. Our consultation on {{day}} at {{time}} {{city}} time is cancelled.",
+        "cancelled_many": "Hello {{client}}, this is {{org}}. Our consultation on {{day}} at {{time}} {{city}} time is cancelled.",
+        "cancelled_other": "Hello {{client}}, this is {{org}}. Our consultation on {{day}} at {{time}} {{city}} time is cancelled."
+      },
+      "subject": {
+        "booked": "Consultation with {{org}}, {{day}}",
+        "cancelled": "Consultation cancelled, {{day}}"
+      }
     }
   }
 }
