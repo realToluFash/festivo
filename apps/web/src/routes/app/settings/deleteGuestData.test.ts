@@ -3,7 +3,15 @@ import i18next from 'i18next';
 import { describe, expect, it } from 'vitest';
 
 import '../../../i18n/index.ts';
-import { cardOf, guestDataRow, questionOf, reasonFault, releasedWords } from './deleteGuestData.ts';
+import {
+  cardOf,
+  guestDataRow,
+  holdRefusalWords,
+  pageRefusalWords,
+  questionOf,
+  reasonFault,
+  releasedWords,
+} from './deleteGuestData.ts';
 import { hubCard } from './emailDomains.ts';
 
 const t = i18next.getFixedT('en');
@@ -156,21 +164,57 @@ describe('the card and the hub row', () => {
 });
 
 describe('a release', () => {
-  it('is named in the next run’s notice and erased in the run that notice announces, a week later', () => {
-    const on = page({
+  const tola = { eventId: 'tola', name: 'Tola & Seun’s wedding' };
+  const on = (events: RunEvent[]) =>
+    page({
       periodDays: 90,
-      nextRun: { at: 'x', written: RUN, followingAt: 'y', following: FOLLOWING, events: [] },
+      nextRun: { at: 'x', written: RUN, followingAt: 'y', following: FOLLOWING, events },
     });
 
-    expect(releasedWords(t, on, 'Tola & Seun’s wedding')).toBe(
+  it('is named in the next run’s notice and erased in the run that notice announces, a week later', () => {
+    expect(releasedWords(t, on([WEDDING]), tola)).toBe(
       `Released. Tola & Seun’s wedding is named in the next notice, on ${RUN}, and erased in the run on ${FOLLOWING}.`,
     );
   });
 
+  it('is erased in the next run when it was held and released before that run went', () => {
+    expect(releasedWords(t, on([WEDDING]), { eventId: WEDDING.id, name: WEDDING.name })).toBe(
+      `Released. Adunni & Femi’s wedding is erased in the run on ${RUN}.`,
+    );
+  });
+
   it('only says it is no longer held while it is Off', () => {
-    expect(releasedWords(t, page(), 'Tola & Seun’s wedding')).toBe(
+    expect(releasedWords(t, page(), tola)).toBe(
       'Released. Tola & Seun’s wedding is no longer held back.',
     );
+  });
+});
+
+describe('a refusal (sc-30194)', () => {
+  it('says a refused Turn off or Release on the card', () => {
+    expect(pageRefusalWords(t, 'owner_required', WEDDING.name)).toEqual({
+      title: 'Only an owner can change this.',
+      line: 'Nothing changed.',
+    });
+    expect(pageRefusalWords(t, 'plan_required', WEDDING.name)).toEqual({
+      title: 'Available on Enterprise',
+      line: 'Nothing changed.',
+    });
+    expect(pageRefusalWords(t, 'not_held', WEDDING.name)).toEqual({
+      title: 'Already released',
+      line: 'Adunni & Femi’s wedding is no longer held back.',
+    });
+  });
+
+  it('says a refused Hold back in its dialog', () => {
+    expect(holdRefusalWords(t, 'plan_required', WEDDING.name)).toEqual({
+      title: 'Available on Enterprise',
+      line: 'Nothing was held back.',
+    });
+    expect(holdRefusalWords(t, 'not_in_next_run', WEDDING.name)).toEqual({
+      title: 'No longer in the next run',
+      line: 'Adunni & Femi’s wedding is no longer in the next run, so nothing was held back.',
+    });
   });
 });
 

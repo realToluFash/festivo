@@ -177,6 +177,23 @@ final class GuestDataRetentionTest extends ApiTestCase
     }
 
     #[Test]
+    public function anEventHeldAndReleasedBeforeItsRunIsErasedInThatRun(): void
+    {
+        $old = $this->ended("Adunni & Femi's wedding", '2026-03-14T22:00:00+00:00');
+        $guest = $this->guest($old, 'Adaeze Okonkwo', 'adaeze@example.com');
+        $this->as($this->owner, 'PUT', $this->path(), ['periodDays' => 90]);
+        $this->as($this->owner, 'POST', $this->path('/holds'), ['eventId' => $old, 'reason' => 'The caterer’s claim is still open.']);
+
+        $released = $this->as($this->owner, 'DELETE', $this->path('/holds/' . $old));
+
+        self::assertSame(200, $this->statusCode(), Json\encode($released));
+        self::assertSame([$old], $this->nextRunIds($released), 'its notice already named it');
+        self::mockTime(new DateTimeImmutable(self::RUN_AT));
+        self::service(GuestDataRetentions::class)->runDue();
+        self::assertNull($this->guestRow($guest)['full_name']);
+    }
+
+    #[Test]
     public function offCancelsTheNextRunKeepsEveryHoldAndAReleaseStillWorks(): void
     {
         $old = $this->ended("Adunni & Femi's wedding", '2026-03-14T22:00:00+00:00');

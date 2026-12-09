@@ -1,4 +1,9 @@
-import type { GuestDataPeriod, GuestDataRetentionPage, RunEvent } from '@soirely/api-client';
+import type {
+  GuestDataHold,
+  GuestDataPeriod,
+  GuestDataRetentionPage,
+  RunEvent,
+} from '@soirely/api-client';
 import type { TFunction } from 'i18next';
 
 export const REASON_MOST = 500;
@@ -18,15 +23,49 @@ export function reasonFault(reason: string): 'blank' | 'long' | null {
   return [...trimmed].length > REASON_MOST ? 'long' : null;
 }
 
-/** A release does not move the next run: the event is named in that run's notice and erased in the run it announces, a week later. */
-export function releasedWords(t: TFunction, page: GuestDataRetentionPage, event: string): string {
-  return page.nextRun == null
-    ? t('guestData.releasedOff', { event })
-    : t('guestData.released', {
-        event,
-        notice: page.nextRun.written,
-        run: page.nextRun.following,
-      });
+/** Read from the page the release returned: an event held from the next run's list is still in that run, so it goes in it; otherwise the next notice names it and the run a week later erases it. */
+export function releasedWords(
+  t: TFunction,
+  page: GuestDataRetentionPage,
+  hold: Pick<GuestDataHold, 'eventId' | 'name'>,
+): string {
+  const event = hold.name;
+
+  if (page.nextRun == null) return t('guestData.releasedOff', { event });
+  if (page.nextRun.events.some((one) => one.id === hold.eventId))
+    return t('guestData.releasedInRun', { event, run: page.nextRun.written });
+
+  return t('guestData.released', {
+    event,
+    notice: page.nextRun.written,
+    run: page.nextRun.following,
+  });
+}
+
+export type PageRefusal = 'owner_required' | 'plan_required' | 'not_held';
+
+export type HoldRefusal = 'plan_required' | 'not_in_next_run';
+
+export interface RefusalWords {
+  title: string;
+  line: string;
+}
+
+/** Turn off and Release have no dialog, and the redrawn page may no longer show the control, so their refusal is said on the card. */
+export function pageRefusalWords(t: TFunction, refusal: PageRefusal, event: string): RefusalWords {
+  if (refusal === 'not_held')
+    return { title: t('guestData.releaseGone'), line: t('guestData.releaseGoneLine', { event }) };
+
+  return {
+    title: refusal === 'owner_required' ? t('guestData.refusedOwner') : t('guestData.refusedPlan'),
+    line: t('guestData.nothingChanged'),
+  };
+}
+
+export function holdRefusalWords(t: TFunction, refusal: HoldRefusal, event: string): RefusalWords {
+  return refusal === 'plan_required'
+    ? { title: t('guestData.refusedPlan'), line: t('guestData.nothingHeld') }
+    : { title: t('guestData.holdGone'), line: t('guestData.holdGoneLine', { event }) };
 }
 
 export interface Question {

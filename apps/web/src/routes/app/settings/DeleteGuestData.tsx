@@ -7,7 +7,7 @@ import {
   type Membership,
   type RunEvent,
 } from '@soirely/api-client';
-import { type RefObject, useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 
@@ -40,8 +40,12 @@ import { can, useSession } from '../../../session.ts';
 import { Forbidden } from '../Forbidden.tsx';
 import {
   type DayWords,
+  type HoldRefusal,
   REASON_MOST,
+  type RefusalWords,
   cardOf,
+  holdRefusalWords,
+  pageRefusalWords,
   periodWords,
   questionOf,
   reasonFault,
@@ -136,6 +140,8 @@ function Loaded({
   const [menu, setMenu] = useState(false);
   const [asking, setAsking] = useState<GuestDataPeriod | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
+  const [refused, setRefused] = useState<RefusalWords | null>(null);
+  const [holdRefused, setHoldRefused] = useState<RefusalWords | null>(null);
   const [busy, setBusy] = useState(false);
   const [holding, setHolding] = useState<RunEvent | null>(null);
   const period = useRef<HTMLButtonElement>(null);
@@ -156,8 +162,15 @@ function Loaded({
       return true;
     } catch (error) {
       if (error instanceof ApiError && (error.is('owner_required') || error.is('plan_required'))) {
-        setRefusal(error.code as Refusal);
-        if (days == null) onStale();
+        const code = error.code as Refusal;
+
+        if (days != null) setRefusal(code);
+        else {
+          setSaid(null);
+          setRefused(pageRefusalWords(t, code, ''));
+          onStale();
+          toSaid();
+        }
       }
 
       return false;
@@ -168,6 +181,7 @@ function Loaded({
 
   const pick = (picked: GuestDataPeriod | null) => {
     setMenu(false);
+    setRefused(null);
     if (picked === page.periodDays) return;
     if (picked != null) {
       setRefusal(null);
@@ -186,38 +200,70 @@ function Loaded({
   /** A refusal draws the page again as it now is; a call that did not arrive leaves it as it was, to press again. */
   async function send(
     call: () => Promise<GuestDataRetentionPage>,
-  ): Promise<'done' | 'refused' | 'lost'> {
+  ): Promise<GuestDataRetentionPage | ApiError | null> {
     setBusy(true);
 
     try {
-      onPage(await call());
+      const answer = await call();
 
-      return 'done';
+      onPage(answer);
+
+      return answer;
     } catch (error) {
-      if (!(error instanceof ApiError)) return 'lost';
+      if (!(error instanceof ApiError)) return null;
       onStale();
 
-      return 'refused';
+      return error;
     } finally {
       setBusy(false);
     }
   }
 
   async function release(hold: GuestDataHold): Promise<void> {
-    if ((await send(() => api.releaseGuestData(organisation.id, hold.eventId))) !== 'done') return;
-    setSaid(releasedWords(t, page, hold.name));
+    setRefused(null);
+    const sent = await send(() => api.releaseGuestData(organisation.id, hold.eventId));
+
+    if (sent == null) return;
+    if (sent instanceof ApiError) {
+      const code = sent.is('not_found') ? 'not_held' : sent.code;
+
+      if (code === 'not_held' || code === 'owner_required' || code === 'plan_required') {
+        setSaid(null);
+        setRefused(pageRefusalWords(t, code, hold.name));
+        toSaid();
+      }
+
+      return;
+    }
+    setSaid(releasedWords(t, sent, hold));
     toSaid();
   }
 
   async function hold(event: RunEvent, reason: string): Promise<void> {
     const sent = await send(() => api.holdGuestData(organisation.id, event.id, reason.trim()));
 
-    if (sent === 'lost') return;
+    if (sent == null) return;
+    if (sent instanceof ApiError) {
+      const code: HoldRefusal | null = sent.is('not_found')
+        ? 'not_in_next_run'
+        : sent.is('plan_required')
+          ? 'plan_required'
+          : null;
+
+      if (code != null) setHoldRefused(holdRefusalWords(t, code, event.name));
+      else setHolding(null);
+
+      return;
+    }
     setHolding(null);
-    if (sent === 'refused') return;
     setSaid(t('guestData.heldBack', { event: event.name }));
     toSaid();
   }
+
+  const closeHold = () => {
+    setHolding(null);
+    setHoldRefused(null);
+  };
 
   return (
     <>
@@ -226,6 +272,7 @@ function Loaded({
           <Says>{card.says}</Says>
           <OnCard>{card.line}</OnCard>
         </div>
+        {refused != null && <Refused words={refused} />}
         {card.step === 'contact' && <EnterpriseLockStep page="guest_data_deletion" />}
         {card.step === 'choose' && (
           <CardStep label={t('guestData.choose')} onClick={() => setMenu(true)} />
@@ -259,7 +306,15 @@ function Loaded({
       {!locked && page.nextRun != null && (
         <section className="desk-block">
           <Head title={t('guestData.nextRun', { when: page.nextRun.written })} />
-          <NextRun run={page.nextRun.events} ended={ended} busy={busy} onHold={setHolding} />
+          <NextRun
+            run={page.nextRun.events}
+            ended={ended}
+            busy={busy}
+            onHold={(event) => {
+              setRefused(null);
+              setHolding(event);
+            }}
+          />
           {page.nextRun.events.length > 0 && <p className="desk-foot">{t('guestData.holdFoot')}</p>}
         </section>
       )}
@@ -306,7 +361,8 @@ function Loaded({
           event={holding}
           ended={ended}
           busy={busy}
-          onCancel={() => setHolding(null)}
+          refused={holdRefused}
+          onCancel={closeHold}
           onHold={(reason) => hold(holding, reason)}
         />
       )}
@@ -555,18 +611,9 @@ function QuestionDialog({
         onPick={(name) => onPick(Number(name) as GuestDataPeriod)}
       />
       {refusal != null ? (
-        <div className="data-refusal" role="alert">
-          <Glyph name="alert" size={20} weight={2.2} />
-          <div className="desk-after">
-            <p className="desk-empty-title">
-              {refusal === 'owner_required'
-                ? t('guestData.refusedOwner')
-                : t('guestData.refusedPlan')}
-            </p>
-            <p className="desk-line">{t('guestData.nothingChanged')}</p>
-            {refusal === 'plan_required' && <EnterpriseLockStep page="guest_data_deletion" />}
-          </div>
-        </div>
+        <Refused words={pageRefusalWords(t, refusal, '')}>
+          {refusal === 'plan_required' && <EnterpriseLockStep page="guest_data_deletion" />}
+        </Refused>
       ) : same ? (
         <Note>{t('guestData.samePeriod')}</Note>
       ) : (
@@ -592,17 +639,19 @@ function QuestionDialog({
   );
 }
 
-/** A blank or too long reason sends nothing: the field says so beside it and takes the focus, and keeps every character. */
+/** A blank or too long reason sends nothing: the field says so beside it and takes the focus, and keeps every character. A refused hold has nothing left to hold, so it says why with the verb off and no field. */
 function HoldDialog({
   event,
   ended,
   busy,
+  refused,
   onCancel,
   onHold,
 }: {
   event: RunEvent;
   ended: (event: RunEvent) => string;
   busy: boolean;
+  refused: RefusalWords | null;
   onCancel: () => void;
   onHold: (reason: string) => Promise<void>;
 }) {
@@ -619,10 +668,11 @@ function HoldDialog({
       <Dialog
         title={t('guestData.holdTitle')}
         verb={t('guestData.holdBack')}
-        on={!busy}
-        first={input}
-        onDismiss={() => (blank ? onCancel() : setDiscarding(true))}
+        on={!busy && refused == null}
+        first={refused == null ? input : undefined}
+        onDismiss={() => (blank || refused != null ? onCancel() : setDiscarding(true))}
         onConfirm={() => {
+          if (refused != null) return;
           if (fault != null) {
             setPressed(true);
             input.current?.focus();
@@ -633,21 +683,27 @@ function HoldDialog({
           <Note strong>{event.name}</Note>
           <Note>{ended(event)}</Note>
         </div>
-        <Note>{t('guestData.holdLine')}</Note>
-        <Field
-          label={t('guestData.reason')}
-          value={reason}
-          onChange={setReason}
-          inputRef={input}
-          help={t('guestData.reasonHelp', { count: REASON_MOST })}
-          error={
-            !pressed || fault == null
-              ? null
-              : fault === 'long'
-                ? t('guestData.reasonLong', { count: REASON_MOST })
-                : t('guestData.reasonBlank')
-          }
-        />
+        {refused != null ? (
+          <Refused words={refused} />
+        ) : (
+          <>
+            <Note>{t('guestData.holdLine')}</Note>
+            <Field
+              label={t('guestData.reason')}
+              value={reason}
+              onChange={setReason}
+              inputRef={input}
+              help={t('guestData.reasonHelp', { count: REASON_MOST })}
+              error={
+                !pressed || fault == null
+                  ? null
+                  : fault === 'long'
+                    ? t('guestData.reasonLong', { count: REASON_MOST })
+                    : t('guestData.reasonBlank')
+              }
+            />
+          </>
+        )}
       </Dialog>
       {discarding && (
         <Ask
@@ -660,5 +716,18 @@ function HoldDialog({
         />
       )}
     </>
+  );
+}
+
+function Refused({ words, children }: { words: RefusalWords; children?: ReactNode }) {
+  return (
+    <div className="data-refusal" role="alert">
+      <Glyph name="alert" size={20} weight={2.2} />
+      <div className="desk-after">
+        <p className="desk-empty-title">{words.title}</p>
+        <p className="desk-line">{words.line}</p>
+        {children}
+      </div>
+    </div>
   );
 }
