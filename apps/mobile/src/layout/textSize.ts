@@ -173,18 +173,27 @@ export function drawsBelowScale(os: PlatformOSType, fontScale: number): boolean 
   return os === 'android' && fontScale > 1;
 }
 
-/** How a text of `size` stepped to `drawn` from `start` is drawn. One Android steps down below its start is drawn unscaled at the size it fitted, as Android grows a scaled line height on its own curve, past the cap its size keeps (sc-131078). */
+/** Whether a text of `size` drawn at `drawn` is drawn unscaled at that size: on Android, wherever it draws under the full `size × fontScale`, stepped down or capped under a title, as Android grows a scaled line height to the full scale past the cap its letters keep (sc-131078, sc-140670). */
+export function drawsUnscaled(
+  os: PlatformOSType,
+  fontScale: number,
+  size: number,
+  drawn: number,
+): boolean {
+  return drawsBelowScale(os, fontScale) && drawn < size * fontScale - 0.01;
+}
+
+/** How a text of `size` drawn at `drawn` is drawn: unscaled where `drawsUnscaled` says, its lines spaced from the size its letters draw at (sc-131078, sc-140670). */
 export function wholeWordsDrawing(
   os: PlatformOSType,
   fontScale: number,
   size: number,
   drawn: number,
-  start: number,
   line = LABEL_LINE,
 ):
   | { size: number; allowFontScaling: false; lineHeight: number }
   | { size: number; maxFontSizeMultiplier: number; lineHeight: number } {
-  if (drawsBelowScale(os, fontScale) && drawn < start)
+  if (drawsUnscaled(os, fontScale, size, drawn))
     return {
       size: drawn,
       allowFontScaling: false,

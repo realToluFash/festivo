@@ -10,6 +10,7 @@ import {
   drawnLine,
   drawnSize,
   drawsBelowScale,
+  drawsUnscaled,
   cutRoom,
   fitAsDrawn,
   wholePixelRoom,
@@ -354,27 +355,51 @@ describe('drawsBelowScale (sc-131074)', () => {
   });
 });
 
-describe('wholeWordsDrawing (sc-131078)', () => {
+describe('wholeWordsDrawing (sc-131078, sc-140670)', () => {
   it("draws a host's name stepped down to 16 at 200% on Android unscaled, its lines 20 apart", () => {
-    expect(wholeWordsDrawing('android', 2, 16, 16, 32)).toEqual({
+    expect(wholeWordsDrawing('android', 2, 16, 16)).toEqual({
       size: 16,
       allowFontScaling: false,
       lineHeight: 20,
     });
   });
 
-  it('keeps the scale, and its line height, for a text drawn at its start, at 100%, and on iOS', () => {
+  // Settings' organisation line, 13, capped under its title's 17 at 200% on a 320 dp Android phone.
+  it('draws a line capped under its title on Android unscaled, its lines spaced from the capped size', () => {
+    expect(wholeWordsDrawing('android', 2, 13, 17)).toEqual({
+      size: 17,
+      allowFontScaling: false,
+      lineHeight: Math.ceil(17 * LABEL_LINE),
+    });
+  });
+
+  it('keeps the scale, and its line height, for a text at the full scale, at 100%, and on iOS', () => {
     for (const [os, fontScale, drawn] of [
       ['android', 2, 32],
       ['android', 1, 16],
       ['ios', 2, 16],
+      ['ios', 2, 24],
     ] as const) {
-      expect(wholeWordsDrawing(os, fontScale, 16, drawn, 32)).toEqual({
+      expect(wholeWordsDrawing(os, fontScale, 16, drawn)).toEqual({
         size: 16,
         maxFontSizeMultiplier: drawn / 16,
         lineHeight: wholeLineHeight(16, drawn),
       });
     }
+  });
+});
+
+describe('drawsUnscaled (sc-140670)', () => {
+  it('is true on Android above 100% for a text under its full scale, stepped down or capped', () => {
+    expect(drawsUnscaled('android', 2, 13, 17)).toBe(true);
+    expect(drawsUnscaled('android', 1.8, 16, 16)).toBe(true);
+  });
+
+  it('is false at the full scale, at 100% and on iOS', () => {
+    expect(drawsUnscaled('android', 2, 16, 32)).toBe(false);
+    expect(drawsUnscaled('android', 1.3, 15, 15 * 1.3)).toBe(false);
+    expect(drawsUnscaled('android', 1, 16, 16)).toBe(false);
+    expect(drawsUnscaled('ios', 2, 13, 17)).toBe(false);
   });
 });
 

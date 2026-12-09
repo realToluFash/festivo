@@ -23,6 +23,7 @@ import {
   cutRoom,
   type DrawnTitle,
   drawsBelowScale,
+  drawsUnscaled,
   fitAsDrawn,
   lineStart,
   piecesIn,
@@ -189,8 +190,10 @@ export function useWholeWords(
   // A width read back can hide a word the platform's line will not fit, so a word the drawn lines cut narrows the room to them (sc-131074).
   const proven = cut?.key === seenKey ? Math.min(slot, cut.width) : slot;
   const fitsIn = Platform.OS === 'android' ? wholePixelRoom(proven, PixelRatio.get()) : proven;
+  // A start capped under a title is drawn unscaled at exactly that size, so its words fit as measured there (sc-140670).
+  const asDrawn = drawsUnscaled(Platform.OS, fontScale, size, start) ? atStart : widths;
   const drawn = fitted
-    ? fitAsDrawn(size, start, Math.max(...widths), Math.max(...atStart), fitsIn)
+    ? fitAsDrawn(size, start, Math.max(...asDrawn), Math.max(...atStart), fitsIn)
     : start;
 
   // Kept under its `wordsRoomKey`, the start, window and reported room, so it outlives a change of the texts.
@@ -224,7 +227,7 @@ export function useWholeWords(
     />
   );
 
-  const draw = wholeWordsDrawing(Platform.OS, fontScale, size, drawn, start, look.line);
+  const draw = wholeWordsDrawing(Platform.OS, fontScale, size, drawn, look.line);
 
   return {
     measure: (
