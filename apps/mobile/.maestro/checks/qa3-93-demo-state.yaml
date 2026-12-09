@@ -8,7 +8,7 @@ appId: host.exp.Exponent
     timeout: 20000
 - takeScreenshot: ${LAYOUT}-${STATE}-top
 - scroll
-- waitForAnimationToEnd
+- waitForAnimationToEnd: { timeout: 2000 }
 - extendedWaitUntil:
     visible: '.*'
     timeout: 5000
