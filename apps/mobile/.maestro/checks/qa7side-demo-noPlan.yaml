@@ -1,0 +1,14 @@
+# sc-5033: the app's design demo, Seating A, state noPlan, on the tablet in ${ORIENT}. Vars: METRO_URL, ORIENT, STATE.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /landscape
+- waitForAnimationToEnd:
+    timeout: 3000
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=noPlan
+- extendedWaitUntil: { visible: '.*Seating.*', timeout: 40000 }
+- waitForAnimationToEnd
+- takeScreenshot: demo-noPlan
