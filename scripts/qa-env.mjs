@@ -81,17 +81,17 @@ export function lanAddress(env = process.env, interfaces = networkInterfaces()) 
   return found;
 }
 
+// Only a build that carries Google's account chooser takes it: Expo Go has no such module, and
+// the id would send its Google sign-in to a chooser it cannot show (sc-135116).
+export const TESTING_GOOGLE_WEB_CLIENT_ID =
+  '264396322822-kvqpve6ggmr4fmdf2p7erub7gpglmgss.apps.googleusercontent.com';
+
 // 127.0.0.1, not localhost: a cookie ignores the port, so a QA browser on localhost
 // would overwrite a developer's session. One host for web and API keeps SameSite.
 // A phone passes the machine's network address instead: on a phone, 127.0.0.1 is the phone.
 // WebAuthn refuses an address, so a browser host names what a browser reaches. The app, the
 // harness and the store stay on the address: a simulator may not resolve the name.
 // One compose project with every port moved up by offset. QA and the second developer use it.
-// Only a build that carries Google's account chooser takes it: Expo Go has no such module, and
-// the id would send its Google sign-in to a chooser it cannot show (sc-135116).
-export const TESTING_GOOGLE_WEB_CLIENT_ID =
-  '264396322822-kvqpve6ggmr4fmdf2p7erub7gpglmgss.apps.googleusercontent.com';
-
 export function stackConfig(
   project,
   offset,
