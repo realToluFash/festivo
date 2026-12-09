@@ -7,7 +7,6 @@ namespace App\Repository;
 use App\Entity\Event;
 use App\Entity\ServicePlate;
 use App\Entity\ServiceTray;
-use App\Entity\User;
 use App\Enum\PlateStage;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
@@ -37,15 +36,14 @@ final class ServiceTrayRepository extends ServiceEntityRepository
         return [] === $ids ? [] : $this->findBy(['id' => $ids], ['id' => 'ASC']);
     }
 
-    /** @return list<ServiceTray> the waiter's trays with a plate still to serve, oldest first */
-    public function findOpenOf(Event $event, User $waiter): array
+    /** @return list<ServiceTray> the event's trays with a plate still to serve, oldest first */
+    public function findOpenOn(Event $event): array
     {
         /** @var list<ServiceTray> */
         return $this->createQueryBuilder('t')
-            ->where('t.event = :event AND t.waiter = :waiter')
+            ->where('t.event = :event')
             ->andWhere(Str\format('EXISTS (SELECT 1 FROM %s p WHERE p.tray = t AND p.stage <> :served)', ServicePlate::class))
             ->setParameter('event', $event)
-            ->setParameter('waiter', $waiter)
             ->setParameter('served', PlateStage::Served)
             ->orderBy('t.id', 'ASC')
             ->getQuery()

@@ -12,6 +12,7 @@ use App\Domain\Staff\WhosHere\Model\WhosHerePlace;
 use App\Domain\Staff\WhosHere\WhosHereReader;
 use App\Entity\Event;
 use App\Entity\SeatingSection;
+use App\Entity\ServiceTray;
 use App\Entity\StaffMember;
 use App\Entity\StaffStation;
 use App\Entity\User;
@@ -65,16 +66,16 @@ final readonly class TeamBoard
     /** Whether the account they work with opens the half of the service the place is in (sc-4002); someone with no account works neither. */
     public function works(StaffMember $person, string $kind): bool
     {
+        return Iter\contains($this->halvesOf($person, $this->rosterNames->accountOf($person->getEvent())($person)), $kind);
+    }
+
+    /** @return list<'section'|'kitchen'> */
+    private function halvesOf(StaffMember $person, ?User $account): array
+    {
         $event = $person->getEvent();
-        $account = $this->rosterNames->accountOf($event)($person);
+        $grants = null === $account ? null : $this->membershipDirectory->grantsOnEvent($account, $event->getOrganisation()->getId(), $event->getId());
 
-        if (null === $account) {
-            return false;
-        }
-
-        $grants = $this->membershipDirectory->grantsOnEvent($account, $event->getOrganisation()->getId(), $event->getId());
-
-        return true === $grants?->servesAt('section' === $kind ? ServicePlace::Floor : ServicePlace::Pass);
+        return null === $grants ? [] : Vec\filter(['section', 'kitchen'], static fn (string $kind): bool => $grants->servesAt('section' === $kind ? ServicePlace::Floor : ServicePlace::Pass));
     }
 
     /** @return array<string, mixed> */
@@ -84,6 +85,7 @@ final readonly class TeamBoard
         $roster = $this->staffMemberRepository->findOnEvent($event);
         $isViewer = $this->rosterNames->isTheirs($event, $viewer);
         $accountOf = $this->rosterNames->accountOf($event);
+        $trays = $this->openTraysByWaiter($event);
         $ref = static fn (StaffStation $station): array => ['id' => self::idOf($station), 'name' => $station->getSection()?->getName() ?? $station->getName()];
         $on = static fn (string $id): array => Vec\filter($roster, static fn (StaffMember $one): bool => Iter\any(self::stationsOf($one), static fn (StaffStation $station): bool => self::idOf($station) === $id));
 
@@ -98,27 +100,38 @@ final readonly class TeamBoard
             ]),
             'here' => Vec\map(
                 Vec\sort_by($this->whosHereReader->here($event), static fn (WhosHerePlace $one): string => $one->person->getFullName()),
-                function (WhosHerePlace $one) use ($event, $isViewer, $accountOf, $ref): array {
+                function (WhosHerePlace $one) use ($event, $isViewer, $accountOf, $ref, $trays): array {
                     $person = $one->person;
+                    $account = $accountOf($person);
 
                     return [
                         'id' => $person->getId()->toRfc4122(),
                         'name' => $person->getFullName(),
                         'you' => $isViewer($person),
                         'stations' => Vec\map(self::stationsOf($person), $ref),
-                        'works' => Vec\filter(['section', 'kitchen'], fn (string $kind): bool => $this->works($person, $kind)),
-                        'tray' => $this->startedTray($event, $accountOf($person)),
+                        'works' => $this->halvesOf($person, $account),
+                        'tray' => $this->startedTray($event, null === $account ? null : $trays[$account->getId()->toRfc4122()] ?? null),
                     ];
                 },
             ),
         ];
     }
 
-    /** @return array{table: string}|null the tray they started and haven't finished, which stays theirs after Instead */
-    private function startedTray(Event $event, ?User $account): ?array
+    /** @return array<string, ServiceTray> each waiter's oldest tray still to finish, by their account's id, in one query */
+    private function openTraysByWaiter(Event $event): array
     {
-        $tray = null === $account ? null : Iter\first($this->serviceTrayRepository->findOpenOf($event, $account));
+        $byWaiter = [];
 
+        foreach ($this->serviceTrayRepository->findOpenOn($event) as $tray) {
+            $byWaiter[$tray->getWaiter()->getId()->toRfc4122()] ??= $tray;
+        }
+
+        return $byWaiter;
+    }
+
+    /** @return array{table: string}|null the tray they started and haven't finished, which stays theirs after Instead */
+    private function startedTray(Event $event, ?ServiceTray $tray): ?array
+    {
         if (null === $tray) {
             return null;
         }
