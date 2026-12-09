@@ -61,7 +61,7 @@ Two things to hold onto throughout:
    where they are, read them as the example of finish. Events home and Event view, each
    as its three boards. Read `project/canvas.json`, then `EventsHome.dc.html`,
    `EventsHome-fd.dc.html` and `EventsHome-App.dc.html`. Where the read is refused or finds
-   no such board, read page `32 · Menu` of the new artifact
+   no such board, read page `32 · Menu` of "Soirely Settings · Summary first"
    (https://claude.ai/artifact/M2NtaKFfJZMku2AFZ28jBW) instead: `SeePicks.dc.html`,
    `MenuPicksCard.dc.html` and `SeePicks-fd.dc.html`, drawn there on 22 Nov 2026 for
    sc-3909. **Match their style, their density, and their level of finish.** Reading them
