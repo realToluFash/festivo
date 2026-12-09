@@ -38,6 +38,7 @@ import { offButton } from '../../../offButton.ts';
 import { phoneProblemMessage } from '../../../phoneProblem.ts';
 import { can, useSession } from '../../../session.ts';
 import { TheirData } from '../settings/TheirData.tsx';
+import { erasedWhen } from '../settings/theirData.ts';
 import {
   ChoseNote,
   CompanionField,
@@ -671,12 +672,14 @@ function GuestView({
   const organisation = session.organisation;
   // A guest's request is answered by an Owner or an Admin, whatever their role on the event (sc-30193).
   const answers = can(session, 'organisation.manage');
+  const erasedAt = guest.erasedAt ?? null;
+  const acts = manages && erasedAt == null;
   const shown: Removing | null =
     gone && removing?.kind === 'asking' && !removing.busy ? { kind: 'gone' } : removing;
   const notFound = useEffectEvent(onNotFound);
   const [link, setLink] = useState<string | null>(null);
   const [linkTurn, setLinkTurn] = useState(0);
-  const sends = manages && invites && guest.mobile != null;
+  const sends = acts && invites && guest.mobile != null;
   const fetchLink = useEffectEvent(onLink);
 
   useEffect(() => {
@@ -801,12 +804,15 @@ function GuestView({
   const stays = staysBecause(guest);
   const notYet = reply === 'notYetInvited';
   const closed = notYet ? null : closedLine(t, guest, replies, manages, timeZone, dateLocale());
-  const reopens = manages && !notYet && replies.closedOn != null && guest.repliesReopened == null;
-  const records = manages && !notYet && !draft && !reopens;
+  const reopens = acts && !notYet && replies.closedOn != null && guest.repliesReopened == null;
+  const records = acts && !notYet && !draft && !reopens;
   const recordedBy = guest.replyRecorded;
   const decides =
     askAgainLine(t, guest, dateLocale()) ?? decideBy(t, guest, replies.replyBy, dateLocale());
   const cardLine =
+    (erasedAt == null
+      ? null
+      : t('theirData.erased', { when: erasedWhen(erasedAt, dateLocale()) })) ??
     closed ??
     (replied != null
       ? recordedBy != null
@@ -888,7 +894,7 @@ function GuestView({
             {guest.fullName}
           </h2>
           {cardLine != null && <p className="desk-on-card">{cardLine}</p>}
-          {manages && invites && notYet && !asked && (
+          {acts && invites && notYet && !asked && (
             <div className="ev-card-foot" data-focus="step">
               <CardStep label={t('guestList.markAsInvited')} onClick={() => setMarking(true)} />
             </div>
@@ -909,9 +915,7 @@ function GuestView({
           )}
         </div>
       </section>
-      {manages && flagged && (
-        <WrongPerson name={guest.fullName} heading={heading} onReplace={ask} />
-      )}
+      {acts && flagged && <WrongPerson name={guest.fullName} heading={heading} onReplace={ask} />}
       {replace.kind === 'failed' && (
         <p className="desk-error gs-refused" role="alert">
           <Glyph name="alert" size={15} weight={2.2} />
@@ -979,7 +983,7 @@ function GuestView({
       {seatSection}
       <section className="desk-block" aria-labelledby={`${heading}-details`}>
         <Head level={3} title={<span id={`${heading}-details`}>{t('guestList.details')}</span>}>
-          {manages && guest.erased !== true && (
+          {acts && (
             <button type="button" className="desk-text" data-focus="edit" onClick={onEdit}>
               {t('guestList.edit')}
             </button>
@@ -997,7 +1001,7 @@ function GuestView({
               lines={[t('guestList.greetAs')]}
             />
           </li>
-          {manages && (
+          {acts && (
             <>
               <li className={guest.email == null ? 'desk-row is-none' : 'desk-row'}>
                 <IconLead name="mail" />
@@ -1127,7 +1131,7 @@ function GuestView({
             </li>
           )}
         </ul>
-        {manages && (
+        {acts && (
           <div className="gr-foot">
             {stays == null ? (
               <button
@@ -1150,7 +1154,7 @@ function GuestView({
           </div>
         )}
       </section>
-      {manages && (
+      {acts && (
         <NeedsBlock
           guest={guest}
           heading={heading}
@@ -1158,7 +1162,7 @@ function GuestView({
           timeZone={timeZone}
         />
       )}
-      {manages || !draft ? (
+      {erasedAt == null && (manages || !draft) ? (
         <Invitation
           guest={guest}
           timeZone={timeZone}
@@ -1195,7 +1199,7 @@ function GuestView({
           onRecord={onRecord}
         />
       ) : (
-        <p className="gs-inset gs-read-only">{t('guestList.readOnlyInvited')}</p>
+        !manages && <p className="gs-inset gs-read-only">{t('guestList.readOnlyInvited')}</p>
       )}
       {answers && organisation != null && (
         <TheirData
@@ -1204,7 +1208,7 @@ function GuestView({
           start={{ guest: guest.id }}
           level={3}
           onErased={() => {
-            if (guest.erased !== true) void onReadAgain().catch(() => undefined);
+            if (erasedAt == null) void onReadAgain().catch(() => undefined);
           }}
         />
       )}
