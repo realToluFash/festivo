@@ -48,6 +48,8 @@ import {
   litAbout,
   outWords,
   roomWords,
+  platedNames,
+  plateLabels,
 } from './SeatingGeometry.ts';
 import {
   type Seating,
@@ -106,6 +108,7 @@ interface Label {
   bold: boolean;
   ink: string;
   start?: boolean;
+  plate?: boolean;
 }
 
 function colourOf(m: Seating, it: Item): string {
@@ -499,7 +502,7 @@ function addWords(
     return;
   }
   if (it.kind === 'row') return;
-  labels.push({ ...name, x: cx, y: nameAt(it, cy, s, floor) });
+  labels.push({ ...name, x: cx, y: nameAt(it, cy, s, floor, clear) });
 }
 
 function Bars({
@@ -631,6 +634,7 @@ export function RoomDrawing({
         ink: tokens.colorInk,
       });
   });
+  if (placed == null) plateLabels(labels, platedNames(items, looks, v, m.room));
   const taken = labels.map((l) => wordsBox(l.x, l.y, l.words, l.size, l.start === true));
   const pills = badges.map((b) => {
     const at = clearCorner(b.corners, BADGE_W, BADGE_H, taken);
@@ -711,7 +715,7 @@ export function RoomDrawing({
               allowFontScaling={false}
               numberOfLines={1}
               accessible={false}
-              style={[{ color: label.ink }, styles.figures]}
+              style={[{ color: label.ink }, styles.figures, label.plate === true && styles.plate]}
             >
               {label.words}
             </Text>
@@ -1210,6 +1214,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   figures: { fontVariant: ['tabular-nums'] },
+  plate: { backgroundColor: tokens.colorCard, paddingHorizontal: 3, borderRadius: 2 },
   roomLine: { position: 'absolute', color: tokens.colorInkSecondary },
   roomLineOver: {
     paddingHorizontal: tokens.spaceSm,

@@ -4,28 +4,40 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\AI\Availability;
+use App\AI\InteractionRecorder;
 use App\AI\Interfaces\AssistantInterface;
 use App\AI\Model\Answer;
 use App\AI\Model\Ask;
+use App\AI\SystemPrompt;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Entity\AssistantInteraction;
 use App\Entity\Event;
 use App\Entity\Membership;
 use App\Entity\Organisation;
+use App\Enum\Actor;
 use App\Enum\ErrorCode;
 use App\Enum\EventType;
+use App\Integrations\Anthropic\AnthropicAssistant;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\RefusingRateLimiterFactory;
 use App\Tests\Traits\OnboardsAccounts;
+use App\Tests\Traits\RunsReplayServer;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use LogicException;
+use Monolog\Handler\TestHandler;
+use Monolog\Level;
+use Monolog\Logger;
+use Monolog\LogRecord;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Json;
+use Psl\Str;
 use Psl\Vec;
+use Symfony\Component\Clock\MockClock;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
 
 /**
@@ -38,6 +50,9 @@ use Symfony\Component\RateLimiter\RateLimiterFactory;
 final class AssistantTest extends ApiTestCase
 {
     use OnboardsAccounts;
+    use RunsReplayServer;
+
+    private static int $anthropicPort;
 
     private EntityManagerInterface $em;
 
@@ -45,6 +60,24 @@ final class AssistantTest extends ApiTestCase
 
     /** @mago-expect lint:no-literal-password */
     private const string PASSWORD = 'a decent passphrase';
+
+    public static function setUpBeforeClass(): void
+    {
+        parent::setUpBeforeClass();
+        self::$anthropicPort = self::startReplay(\dirname(__DIR__) . '/Fixtures/AnthropicAnswers/replay.php');
+    }
+
+    public static function tearDownAfterClass(): void
+    {
+        self::stopReplay();
+        parent::tearDownAfterClass();
+    }
+
+    protected function tearDown(): void
+    {
+        unset($_ENV['ANTHROPIC_BASE_URL']);
+        parent::tearDown();
+    }
 
     /** The assistant needs an account, so every request here carries one. */
     protected function setUp(): void
@@ -182,18 +215,13 @@ final class AssistantTest extends ApiTestCase
      * Everything a client controls the size of has a ceiling.
      *
      * All of it lands in the prompt and the prompt is what we are billed for,
-     * so unbounded means a client sets our provider bill — and stores it: the
-     * resource context is written to a column on every row.
+     * so unbounded means a client sets our provider bill. Resources are bounded
+     * in AssistantResourcesTest.
      */
     #[Test]
     public function anOversizedRequestIsRefusedWithTheFieldNamed(): void
     {
         $cases = [
-            'resourceContext' => [
-                'context' => 'organiser',
-                'messages' => [['role' => 'user', 'content' => 'hello']],
-                'resourceContext' => \str_repeat('a', 16385),
-            ],
             'messages' => [
                 'context' => 'organiser',
                 'messages' => \array_fill(0, 201, ['role' => 'user', 'content' => 'hello']),
@@ -228,8 +256,8 @@ final class AssistantTest extends ApiTestCase
     {
         $this->chat([
             'context' => 'organiser',
-            'messages' => [['role' => 'user', 'content' => 'hello']],
-            'resourceContext' => \str_repeat('a', 16384),
+            'messages' => Vec\fill(200, ['role' => 'user', 'content' => 'hello']),
+            'tools' => Vec\map(Vec\range(1, 64), static fn (int $i): array => ['name' => 'tool_' . $i, 'description' => 'x']),
         ]);
 
         self::assertResponseIsSuccessful();
@@ -415,6 +443,70 @@ final class AssistantTest extends ApiTestCase
         self::assertSame(ErrorCode::AssistantUnavailable->type(), $body['type']);
     }
 
+    /** sc-80876: no retry works at the spend limit until it is raised, so the host is told the assistant is off. */
+    #[Test]
+    #[DataProvider('spendLimitRefusals')]
+    public function anthropicsSpendLimitSwitchesTheAssistantOffRatherThanBusy(string $fixture, string $line): void
+    {
+        $log = $this->anthropicAnswering($fixture);
+
+        $body = $this->chat(['context' => 'organiser', 'messages' => [
+            ['role' => 'user', 'content' => 'How many guests said yes to the Adeyemi wedding?'],
+        ]]);
+
+        self::assertResponseStatusCodeSame(503);
+        self::assertSame(ErrorCode::AssistantUnavailable->type(), $body['type']);
+        self::assertSame('unavailable', $this->lastInteraction()->getOutcome());
+        self::assertTrue($log->hasErrorThatContains('The assistant is not available.'), 'the request wrote nothing, so nothing was checked');
+        $critical = $this->criticalLines($log);
+        self::assertSame([$line], Vec\map($critical, static fn (LogRecord $record): string => $record->message));
+        self::assertSame([], $critical[0]->context, 'no question, answer or event detail rides on the line');
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function spendLimitRefusals(): iterable
+    {
+        yield 'documented, 400 invalid_request_error' => ['spend_limit', AnthropicAssistant::SPEND_LIMIT_REACHED];
+        yield 'the same message on a 429' => ['spend_limit_429', AnthropicAssistant::SPEND_LIMIT_REACHED];
+        yield 'the tier\'s monthly cap, 429 enforced_spend_limit_reached' => ['tier_limit', AnthropicAssistant::TIER_LIMIT_REACHED];
+    }
+
+    #[Test]
+    #[DataProvider('passingRefusals')]
+    public function aRateLimitOrAnOverloadIsStillBusyAndAlertsNobody(string $fixture, string $code): void
+    {
+        $log = $this->anthropicAnswering($fixture);
+
+        $body = $this->chat(['context' => 'organiser', 'messages' => [['role' => 'user', 'content' => 'hello']]]);
+
+        self::assertSame($code, $body['type']);
+        self::assertTrue($log->hasErrorRecords(), 'the request wrote nothing, so nothing was checked');
+        self::assertSame([], $this->criticalLines($log));
+    }
+
+    /** sc-80876's third busy error: nothing answers, so the SDK never gets an HTTP status to judge. */
+    #[Test]
+    public function aLostConnectionIsStillBusyAndAlertsNobody(): void
+    {
+        $log = $this->anthropicAt(Str\format('http://127.0.0.1:%d', self::freePort()));
+
+        $body = $this->chat(['context' => 'organiser', 'messages' => [['role' => 'user', 'content' => 'hello']]]);
+
+        self::assertResponseStatusCodeSame(503);
+        self::assertSame(ErrorCode::AssistantBusy->type(), $body['type']);
+        self::assertSame(InteractionRecorder::UNAVAILABLE, $this->lastInteraction()->getOutcome());
+        self::assertTrue($log->hasWarning('Assistant provider unavailable'), 'the request wrote nothing, so nothing was checked');
+        self::assertSame([], $this->criticalLines($log));
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function passingRefusals(): iterable
+    {
+        yield 'rate limit, 429' => ['rate_limited', ErrorCode::AssistantBusy->type()];
+        yield 'overloaded, 529' => ['overloaded', ErrorCode::AssistantBusy->type()];
+        yield 'credit balance, 400' => ['credit_balance', ErrorCode::InternalError->type()];
+    }
+
     /**
      * The limiter is swapped for one with nothing left: the configured pool is tagged `kernel.reset`, so its
      * budget is full again on every request. That the configured numbers are real is the test below.
@@ -461,6 +553,25 @@ final class AssistantTest extends ApiTestCase
         }
 
         self::assertSame(20, $accepted);
+    }
+
+    /** sc-79: a call to the server's tools is traced to the answer by its call id, and to the person who asked. */
+    #[Test]
+    public function aTurnIsRecordedAsThePersonWhoAskedWithTheCallIdItIssued(): void
+    {
+        $this->chat([
+            'context' => 'organiser',
+            'sessionId' => 'session-79',
+            'messages' => [['role' => 'user', 'content' => '!tool count_replies']],
+            'tools' => [['name' => 'count_replies']],
+        ]);
+
+        self::assertResponseIsSuccessful();
+        $recorded = $this->lastInteraction();
+        $asker = $this->em->getRepository(Membership::class)->findOneBy(['organisation' => $this->organisation->getId()]) ?? self::fail('no membership');
+        self::assertSame(Actor::User, $recorded->getActorType());
+        self::assertEquals($asker->getUser()->getId(), $recorded->getActorId());
+        self::assertSame('scripted_call_1', $recorded->getToolCallId());
     }
 
     /** sc-127459: without the organisation and event on the row, nothing could find them to erase early. */
@@ -545,6 +656,37 @@ final class AssistantTest extends ApiTestCase
         $this->em->flush();
 
         return $event;
+    }
+
+    private function anthropicAnswering(string $fixture): TestHandler
+    {
+        return $this->anthropicAt(Str\format('http://127.0.0.1:%d/%s', self::$anthropicPort, $fixture));
+    }
+
+    /** The application's own log, the framework's request channel with it, so a second line from either shows. */
+    private function anthropicAt(string $baseUrl): TestHandler
+    {
+        $_ENV['ANTHROPIC_BASE_URL'] = $baseUrl;
+        $log = new TestHandler();
+        foreach (['logger', 'monolog.logger.request'] as $channel) {
+            self::serviceById($channel, Logger::class)->pushHandler($log);
+        }
+
+        self::getContainer()->set(AssistantInterface::class, new AnthropicAssistant(
+            new Availability('anthropic', 'sk-synthetic', true),
+            new SystemPrompt(new MockClock('2026-12-07 09:00:00')),
+            self::serviceById('logger', Logger::class),
+            'sk-synthetic',
+            'claude-opus-5-5',
+        ));
+
+        return $log;
+    }
+
+    /** @return list<LogRecord> */
+    private function criticalLines(TestHandler $log): array
+    {
+        return Vec\filter($log->getRecords(), static fn (LogRecord $record): bool => Level::Critical->includes($record->level));
     }
 
     private function interactionCount(): int

@@ -3,7 +3,7 @@ import type { LinkStatus, Trail } from '../staffLink/StaffLinkModel.ts';
 import { type OnRoster, rosterOrder, sampleRoster } from '../staffLink/StaffRosterModel.ts';
 import { TW } from '../staffLink/StaffTextModel.ts';
 
-/** The briefing on the event's Staff page on a tablet (sc-3917, Staffing.dc.html › Tweaks › Briefing, rows two and four), the web's demo rules on the app's roster sample. */
+/** The briefing on the event's Staff page on every layout (sc-3917, sc-138190, Staffing.dc.html › Tweaks › Briefing, rows two and four), the web's demo rules on the app's roster sample. */
 export type Brief = 'read' | 'sent' | 'none' | 'changed';
 
 export interface Person extends OnRoster {
@@ -109,7 +109,6 @@ export const BW = {
       '{n} WhatsApp messages will wait for credits.',
     ),
   noMobileCount: (m: number) => plural(m, '1 has no mobile number.', '{n} have no mobile number.'),
-  usage: '[Shows as Staff briefing in usage.]',
   notInApp: 'Credits cannot be added in the app.',
   askOwner: 'Ask an owner',
   working: '[Working out the cost…]',
@@ -421,7 +420,6 @@ export interface BriefingStart {
   /** 22:40 the night before (sc-3946): every shift starts after 09:00 and the event is not Happening now, so texts wait. */
   quiet: boolean;
   result: { lines: string[]; held: string[] } | null;
-  anyLayout?: boolean;
 }
 
 function start(o: Partial<BriefingStart> & Pick<BriefingStart, 'title' | 'what'>): BriefingStart {

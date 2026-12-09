@@ -29,6 +29,14 @@ enum AssistantContext: string
         };
     }
 
+    /** @return list<string> the resource URI templates a chat in this context may name (sc-78) */
+    public function resourceTemplates(): array
+    {
+        return match ($this) {
+            self::Organiser => ['soirely://events/{eventId}'],
+        };
+    }
+
     public function usageFeature(): string
     {
         return match ($this) {

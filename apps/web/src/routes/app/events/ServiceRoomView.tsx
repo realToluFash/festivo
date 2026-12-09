@@ -1208,9 +1208,8 @@ function RequestCard({
   const [wrong, setWrong] = useState(false);
   const reasonRef = useRef<HTMLTextAreaElement>(null);
   const shown = line ?? request.plate?.blocked ?? undefined;
-  const refusedPlate = shown === 'stage' || shown === 'flag';
   const actions: RequestAction[] = read.manage
-    ? requestActions(request).filter((one) => !refusedPlate || one === 'decline')
+    ? requestActions(request, shown === 'stage' || shown === 'flag' ? shown : null)
     : [];
   const notice = cardNotice(t, request, shown);
   const reasonId = `sr-reason-${request.id}`;

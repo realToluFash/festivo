@@ -153,15 +153,24 @@ export function presenceInk(tone: number): string {
 }
 
 /** A table's, row's or seat's shape on a tile, drawn in its section's colour. */
-export function ShapeTile({ plan, item }: { plan: SeatingPlan; item: FloorItem }) {
+export function ShapeTile({
+  plan,
+  item,
+  side = TILE_SIDE,
+}: {
+  plan: SeatingPlan;
+  item: FloorItem;
+  side?: number;
+}) {
   const shape = item.kind === 'table' ? item.one.shape : item.kind;
   const colour = plan.sections.find((one) => one.id === item.one.sectionId)?.colour;
+  const mark = Math.round(side * 0.6);
 
   return (
-    <View {...hidden} style={styles.tile}>
+    <View {...hidden} style={[styles.tile, { width: side, height: side }]}>
       <Svg
-        width={24}
-        height={24}
+        width={mark}
+        height={mark}
         viewBox="0 0 24 24"
         fill="none"
         stroke={colour == null ? tokens.colorInkSecondary : SECTION_INK[colour]}

@@ -49,7 +49,7 @@ final readonly class RoomWaits
     /**
      * @param ?array{alerts: list<array<string, mixed>>, ...} $figures the current course's from CourseFigures, when the caller has them already
      *
-     * @return array{tables: list<array{key: string, wait: ?int, behind: bool}>, sections: list<array{id: string, behind: bool}>, behindAfter: int, alerts: ?list<array<string, mixed>>} alerts only for the floor lead
+     * @return array{tables: list<array{key: string, wait: ?int, behind: bool}>, sections: list<array{id: ?string, behind: bool}>, behindAfter: int, alerts: ?list<array<string, mixed>>} tables in no section are one section with no id; alerts only for the floor lead
      */
     public function of(Event $event, bool $manage, ?array $figures = null): array
     {
@@ -71,12 +71,9 @@ final readonly class RoomWaits
         $sections = [];
 
         foreach ($tables as $table) {
-            if (null === $table->section) {
-                continue;
-            }
-
-            $id = $table->section->getId()->toRfc4122();
-            $sections[$id] ??= ['id' => $id, 'section' => $table->section, 'name' => $table->section->getName(), 'behind' => false, 'longest' => null, 'since' => null];
+            $sectionId = $table->section?->getId()->toRfc4122();
+            $id = $sectionId ?? '';
+            $sections[$id] ??= ['id' => $sectionId, 'section' => $table->section, 'name' => $table->section?->getName(), 'behind' => false, 'longest' => null, 'since' => null];
             $wait = $waits[$table->key];
             $behindSince = $wait['behindSince'];
 
@@ -94,7 +91,7 @@ final readonly class RoomWaits
         foreach ($sections as $id => $section) {
             if (null !== $section['since']) {
                 $sections[$id]['since'] = $this->serviceSectionBehindRepository->keep($event, $section['section'], $section['since']);
-                $behind[] = $id;
+                $behind[] = $section['id'];
             }
         }
 
@@ -187,9 +184,9 @@ final readonly class RoomWaits
     }
 
     /**
-     * @param list<array{id: string, section: SeatingSection, name: string, behind: bool, longest: ?TableWait, since: ?DateTimeImmutable}> $sections
-     * @param list<ServicePlate>                                                                                                           $plates
-     * @param list<array<string, mixed>>                                                                                                   $more     the alerts only the current course's figures raise (sc-34107)
+     * @param list<array{id: ?string, section: ?SeatingSection, name: ?string, behind: bool, longest: ?TableWait, since: ?DateTimeImmutable}> $sections
+     * @param list<ServicePlate>                                                                                                              $plates
+     * @param list<array<string, mixed>>                                                                                                      $more     the alerts only the current course's figures raise (sc-34107)
      *
      * @return list<array<string, mixed>>
      */
@@ -201,7 +198,7 @@ final readonly class RoomWaits
             $longest = $section['longest'];
 
             if (null !== $longest && null !== $section['since']) {
-                $alerts[] = ['kind' => 'behind', 'id' => 'behind:' . $section['id'], 'table' => $longest['key'], 'section' => ['id' => $section['id'], 'name' => $section['name']], 'wait' => $longest['wait'], 'since' => $section['since']];
+                $alerts[] = ['kind' => 'behind', 'id' => 'behind:' . ($section['id'] ?? 'none'), 'table' => $longest['key'], 'section' => null === $section['id'] ? null : ['id' => $section['id'], 'name' => $section['name']], 'wait' => $longest['wait'], 'since' => $section['since']];
             }
         }
 

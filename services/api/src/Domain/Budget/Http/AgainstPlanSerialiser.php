@@ -57,7 +57,7 @@ final readonly class AgainstPlanSerialiser
     /** @return Comparison|Planning */
     public function read(Event $event): array
     {
-        if (!$this->planFeatures->unlocks($event->getOrganisation()->getId(), PlanFeature::Vendors)) {
+        if (!$this->planFeatures->unlocksOn($event, PlanFeature::Vendors)) {
             $planning = $this->budgetSerialiser->range($event);
 
             return [
@@ -87,8 +87,7 @@ final readonly class AgainstPlanSerialiser
             'payments' => ['paid' => $figures->paidPayments, 'outstanding' => $figures->outstandingPayments],
         ];
         $quote = static function (PlanQuote $quote) use ($figures, $line, $money): array {
-            $variance = $quote->varianceMinor();
-            $percent = $quote->variancePercent();
+            $variance = $quote->variance();
 
             return [
                 'id' => $quote->engagement->getId()->toRfc4122(),
@@ -96,7 +95,7 @@ final readonly class AgainstPlanSerialiser
                 'categories' => Vec\map($quote->categories, static fn (CostCategory $category): string => $category->value),
                 ...$figures($quote->figures),
                 'planned' => $quote->coversNoLine() ? null : $money($quote->figures->plannedMinor),
-                'variance' => null === $variance ? null : ['amount' => $money($variance), 'percent' => null === $percent ? null : (string) $percent],
+                'variance' => null === $variance ? null : ['amount' => $money($variance->amountMinor), 'percent' => null === $variance->percent ? null : (string) $variance->percent],
                 'lines' => Vec\map($quote->lines, $line),
             ];
         };

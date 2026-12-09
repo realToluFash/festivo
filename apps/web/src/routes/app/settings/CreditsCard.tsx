@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
+import { CardLedger } from './CreditLines.tsx';
 import { openHostedCheckout } from '../../../paddle.ts';
 import { money, riseLines } from './planAndBilling.ts';
 import { type PackPurchase, keepPackPurchases, readPackPurchases } from './packPurchases.ts';
@@ -14,6 +15,8 @@ const POLL_MS = 3000;
 /** Credits' card (sc-3934) with Add credits and its packs for billing.manage (sc-3932), as the web demo's /demo/settings/plan-and-billing draws them. */
 export function CreditsCard({
   organisationId,
+  organisation,
+  sharedBy,
   credits,
   manages,
   locale,
@@ -21,6 +24,9 @@ export function CreditsCard({
   onNotOpened,
 }: {
   organisationId: string;
+  organisation: string;
+  /** How many organisations the billing account pays for (sc-3944); with more than one the included line names this one. */
+  sharedBy: number;
   credits: BillingCredits;
   manages: boolean;
   locale: string;
@@ -40,6 +46,15 @@ export function CreditsCard({
   const pills = useRef<(HTMLButtonElement | null)[]>([]);
   const pressed = useRef(0);
   const disclosure = useRef<HTMLButtonElement>(null);
+  const [seen, setSeen] = useState(() => new Set(credits.lines.map((line) => line.key)));
+  const [dropped, setDropped] = useState<string | null>(null);
+
+  // A line that arrives with a re-read drops in at the top, as the demo's bought line does.
+  if (credits.lines.some((line) => !seen.has(line.key))) {
+    const top = credits.lines[0];
+    setDropped(top != null && !seen.has(top.key) ? top.key : null);
+    setSeen(new Set([...seen, ...credits.lines.map((line) => line.key)]));
+  }
 
   const waitsFor = (next: PackPurchase[]) => {
     keepPackPurchases(organisationId, next);
@@ -132,7 +147,12 @@ export function CreditsCard({
         {t('planAndBilling.balance', { count: credits.balance })}
       </p>
       <p className="desk-line">
-        {t('planAndBilling.eachPeriod', { count: credits.includedEachPeriod })}
+        {sharedBy > 1
+          ? t('planAndBilling.account.includes', {
+              organisation,
+              count: credits.includedEachPeriod,
+            })
+          : t('planAndBilling.eachPeriod', { count: credits.includedEachPeriod })}
       </p>
       {rise != null && (
         <div className="pb-rise">
@@ -225,6 +245,13 @@ export function CreditsCard({
           </div>
         </>
       )}
+      <CardLedger
+        lines={credits.lines}
+        more={credits.more}
+        timeZone={credits.timeZone}
+        locale={locale}
+        dropped={dropped}
+      />
     </>
   );
 }

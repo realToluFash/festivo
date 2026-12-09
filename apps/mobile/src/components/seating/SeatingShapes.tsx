@@ -5,36 +5,27 @@ import {
   chairStateOf,
   isRoundShape,
   rowTabAt,
-  tableExtent,
 } from '@soirely/domain';
 import type { ReactNode } from 'react';
 import { Circle, G, Path, Rect } from 'react-native-svg';
 
-import { chairPlaces, rotationOf, turn } from '../../kit/seatingRoom.ts';
+import { LIT_PAD, RING, colleagueRing, isRound, litHalf } from '../../kit/seatingRing.ts';
+import { CHAIRS_FROM_SCALE, chairPlaces, rotationOf, turn } from '../../kit/seatingRoom.ts';
+import type { ShapeLabel } from '../../kit/seatingRoomWords.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { SECTION_INK } from './SeatingMarks.tsx';
 
-const LIT_PAD = 10;
 const LIT_CORNER = 12;
 const TAB_WIDTH = 24;
 const TAB_CORNER = 6;
 const MIN_TAB = 20;
-const CHAIRS_FROM = 0.25;
 const NEAR_FROM = 0.75;
-const RING = 3;
 const GAP = 4;
 
 export const hidden = {
   accessibilityElementsHidden: true,
   importantForAccessibility: 'no-hide-descendants',
 } as const;
-
-export interface ShapeLabel {
-  key: string;
-  x: number;
-  y: number;
-  words: string;
-}
 
 export interface ShapeLook {
   lit?: boolean;
@@ -44,11 +35,13 @@ export interface ShapeLook {
   colleague?: { ink: string; initials: string };
 }
 
-/** A colleague's initials where their ring's top left corner is. */
+export const PILL_WIDTH = 30;
+export const PILL_HEIGHT = 22;
+
+/** A colleague's initials, at the first of its places, each a top left, that covers no words. */
 export interface ShapePill {
   key: string;
-  x: number;
-  y: number;
+  places: { x: number; y: number }[];
   ink: string;
   words: string;
 }
@@ -57,18 +50,6 @@ function colourOf(plan: SeatingPlan, item: FloorItem): string {
   const colour = plan.sections.find((one) => one.id === item.one.sectionId)?.colour;
 
   return colour == null ? tokens.seatEdge : SECTION_INK[colour];
-}
-
-function litHalf(item: FloorItem, chairs: boolean): [number, number] {
-  if (item.kind === 'table') {
-    if (chairs) return tableExtent(item.one);
-    return isRoundShape(item.one.shape)
-      ? [item.one.widthCm / 2, item.one.widthCm / 2]
-      : [item.one.widthCm / 2, item.one.lengthCm / 2];
-  }
-  if (item.kind === 'row')
-    return [((item.one.seats - 1) / 2) * item.one.spacingCm + CHAIR_RADIUS_CM, CHAIR_RADIUS_CM];
-  return [CHAIR_RADIUS_CM, CHAIR_RADIUS_CM];
 }
 
 function Chair({
@@ -150,9 +131,9 @@ export function placeShape({
   const rotation = rotationOf(item);
   const turned = `translate(${cx} ${cy}) rotate(${rotation})`;
   const col = colourOf(plan, item);
-  const chairs = s >= CHAIRS_FROM;
+  const chairs = s >= CHAIRS_FROM_SCALE;
   const chairEdge = s >= NEAR_FROM ? 2 : 1.4;
-  const round = item.kind !== 'row' && (item.kind === 'seat' || isRoundShape(item.one.shape));
+  const round = isRound(item);
   const out: ReactNode[] = [];
 
   if (look.lit === true || look.chosen === true) {
@@ -301,39 +282,48 @@ export function placeShape({
   }
 
   if (look.colleague != null) {
-    const [hx, hy] = litHalf(item, chairs);
-    const gw = hx * s + LIT_PAD + GAP / 2;
-    const gh = hy * s + LIT_PAD + GAP / 2;
-    const gap = { fill: 'none', stroke: tokens.colorCard, strokeWidth: GAP };
+    const { gw, gh } = colleagueRing(item, s, look.lit === true || look.chosen === true);
     const line = { fill: 'none', stroke: look.colleague.ink, strokeWidth: RING };
     out.push(
       round ? (
         <G key="colleague">
-          <Circle cx={cx} cy={cy} r={gw} {...gap} />
-          <Circle cx={cx} cy={cy} r={gw + GAP / 2 + RING / 2} {...line} />
+          <Circle cx={cx} cy={cy} r={gw} fill="none" stroke={tokens.colorCard} strokeWidth={GAP} />
+          <Circle cx={cx} cy={cy} r={gw + RING / 2} {...line} />
         </G>
       ) : (
-        <G key="colleague" transform={turned}>
-          <Rect x={-gw} y={-gh} width={2 * gw} height={2 * gh} rx={LIT_CORNER} {...gap} />
-          <Rect
-            x={-gw - GAP / 2 - RING / 2}
-            y={-gh - GAP / 2 - RING / 2}
-            width={2 * gw + GAP + RING}
-            height={2 * gh + GAP + RING}
-            rx={LIT_CORNER + 2}
-            {...line}
-          />
-        </G>
+        <Rect
+          key="colleague"
+          x={-gw - RING / 2}
+          y={-gh - RING / 2}
+          width={2 * gw + RING}
+          height={2 * gh + RING}
+          rx={LIT_PAD}
+          transform={turned}
+          {...line}
+        />
       ),
     );
-    const reach = gw + GAP / 2 + RING;
-    const [px, py] = round
-      ? [-reach * 0.72, -reach * 0.72]
-      : turn([-reach, -(gh + GAP / 2 + RING)], rotation);
+    const rx = gw + RING / 2;
+    const [dx, dy] = round ? [gw * 0.72, gw * 0.72] : [gw, gh];
+    const corner = ([px, py]: [number, number]) => ({
+      x: cx + px + (px < 0 ? -4 : 4 - PILL_WIDTH),
+      y: cy + py - PILL_HEIGHT / 2,
+    });
+    const side = ([px, py]: [number, number]) => ({
+      x: cx + px - PILL_WIDTH / 2,
+      y: cy + py - PILL_HEIGHT / 2,
+    });
+    const at = (p: [number, number]) => (round ? p : turn(p, rotation));
     pills.push({
       key: `${item.one.id}.colleague`,
-      x: cx + px,
-      y: cy + py,
+      places: [
+        corner(at([-dx, -dy])),
+        corner(at([dx, -dy])),
+        corner(at([-dx, dy])),
+        corner(at([dx, dy])),
+        side(at([rx, 0])),
+        side(at([-rx, 0])),
+      ],
       ink: look.colleague.ink,
       words: look.colleague.initials,
     });

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { Ask, TextAction } from '../../../components/SettingsParts.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
+import { offButton } from '../../../offButton.ts';
 import {
   byLine,
   changedWords,
@@ -41,7 +42,7 @@ export function AutoSeatBlock({ plan, acts }: { plan: SeatingPlan; acts: AutoSea
       <button
         type="button"
         className="button st-auto-go"
-        disabled={n === 0}
+        {...offButton(n === 0)}
         aria-describedby={n === 0 ? TRAY_SAID : undefined}
         onClick={() => setAsking(true)}
       >

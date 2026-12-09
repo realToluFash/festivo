@@ -31,7 +31,7 @@ final class AuditTypeTest extends TestCase
     /** Codes and areas the scan finds that name something other than an audited action. */
     private const array NOT_ACTIONS = ['sign_in_rules.notice', 'budget.payment_reminder', 'billing.usage_warning', 'billing.status', 'catalogue.versions', 'replies.close', 'example.com', 'group.id', 'group.name', 'event_changes', 'event_day', 'guest_replies', 'app',
         'guests.host_message', 'guests.host_message_countdown', 'guests.host_message_later', 'guests.answer_reminder', 'menu.final_numbers', 'menu.kitchen_changes', 'menu.picks_close', 'run_of_show.card', 'run_of_show.cue_soon', 'seating.share_tables',
-        'staff.shift_absence', 'staff.shift_concluded', 'staff.shift_changed', 'staff.shift_reminder', 'staff.removed_from_event'];
+        'staff.link_text', 'staff.shift_absence', 'staff.shift_concluded', 'staff.shift_changed', 'staff.shift_reminder', 'staff.removed_from_event'];
 
     /** Recorded codes that are also error keys, which the scan would otherwise take for translation keys. */
     private const array ALSO_KEYS = ['guest.arrived', 'run_of_show.item_started', 'run_of_show.item_finished', 'service.ended'];
@@ -47,6 +47,7 @@ final class AuditTypeTest extends TestCase
         'membership.restored', 'membership.role_changed', 'membership.removed', 'membership.left', 'membership.work_handed_over',
         'owner_claim.found', 'owner_claim.stopped', 'owner_claim.withdrawn', 'owner_claim.lapsed', 'owner_claim.passed', 'owner_claim.ended',
         'sign_in_rules.changed', 'sign_in_rules.two_factor_held',
+        'enquiry.updated', 'enquiry.assigned', 'enquiry.closed_as_lost', 'enquiry.reopened',
         'email_domain.proved', 'email_domain.failed', 'email_domain.record_missing', 'email_domain.lapsed',
         'email_domain.only_ours_on', 'email_domain.only_ours_notice_sent', 'email_domain.only_ours_applied', 'email_domain.only_ours_cancelled', 'email_domain.only_ours_off',
         'sso.changed', 'sso.tested', 'sso.test_failed', 'sso.switched_on', 'sso.switched_off', 'sso.required_on', 'sso.required_off', 'sso.sign_in_failed',
@@ -73,6 +74,9 @@ final class AuditTypeTest extends TestCase
         'service.next_course',
         'service.suggest_at',
         'guests.exported',
+        'guest.data_exported',
+        'guest.data_downloaded',
+        'guest.erased',
         'guests.imported',
         'guest.arrived',
         'guest.arrival_undone',
@@ -129,6 +133,8 @@ final class AuditTypeTest extends TestCase
         'budget_line.payers_chosen',
         'budget_markup.set',
         'budget_markup.cleared',
+        'budget_ceiling.set',
+        'budget_ceiling.cleared',
         'quote.revised',
         'quote.corrected',
         'scheduled_payment.amended',

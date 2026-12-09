@@ -10,25 +10,6 @@ import type { TFunction } from 'i18next';
 
 import type { ToChoice, Written } from './guestMessages.ts';
 
-export const COUNTDOWN_SECONDS = 10;
-
-/** The second the countdown shows: 10 when it starts, never below 1 while it runs. */
-export function secondsLeft(sendsAt: string, now: number): number {
-  const left = Math.ceil((Date.parse(sendsAt) - now) / 1000);
-
-  return Math.min(COUNTDOWN_SECONDS, Math.max(1, left));
-}
-
-/** The moments a countdown's second changes, so a list row counts down with its message rather than on the list's own clock. */
-export function countdownEdges(sendsAts: readonly string[]): number[] {
-  return sendsAts.flatMap((sendsAt) =>
-    Array.from(
-      { length: COUNTDOWN_SECONDS - 1 },
-      (_, back) => Date.parse(sendsAt) - (back + 1) * 1000,
-    ),
-  );
-}
-
 /** A message that has not gone and will not go as it stands: Scheduled, or ended without going (sc-3963). */
 export function unsent(state: GuestMessageState): boolean {
   return (

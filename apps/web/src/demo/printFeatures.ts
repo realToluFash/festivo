@@ -1,3 +1,4 @@
+import { semiBold } from './instrumentSans.ts';
 import { letterEm } from './letterEm.ts';
 import {
   type Feature,
@@ -63,13 +64,21 @@ export function floorFit(room: Room, size: readonly [number, number]): Fit {
   return { s, ox: (w - room.w * s) / 2, oy: TOP, w, h };
 }
 
-/** Instrument Sans 600 at 12 pt, near enough to keep labels apart; the server measures the embedded font. */
+/** letterEm's estimate, for the key and the parts sheet; a name, a chip or the scale on the plan is measured with semiBold, the build's one table. */
 export function textWidth(text: string, px = 12): number {
   let em = 0;
 
   for (const one of text) em += letterEm(one);
   return em * px;
 }
+
+/** The build's spacing, which stands (pm, sc-126590 'Decided, 6 Dec 2026'): a name 1.6 mm under its chairs, a section's line 13.8 pt under it. */
+export const NAME_GAP = (1.6 / 25.4) * 72;
+export const SECTION_PITCH = 13.8;
+
+/** The build's single seat (FloorPlanPaper::besideOf): its name starts 6 cm past the chair's edge, and its first line sets 14 cm above the seat's middle. */
+const BESIDE_GAP = 6;
+const BESIDE_HALF = 14;
 
 export interface Label {
   id: string;
@@ -98,11 +107,12 @@ export function labelsOf(plan: Plan, fit: Fit): Label[] {
               2 +
               50) *
               fit.s +
-            9;
-    const x = single ? cx + 8 : cx;
-    const y = cy + below;
-    const section = item.sec ? { text: sectionName(plan, item), y: y + 13 } : undefined;
-    const wide = Math.max(textWidth(text), section ? textWidth(section.text) : 0);
+            7 +
+            NAME_GAP;
+    const x = single ? cx + (CHAIR_R + BESIDE_GAP) * fit.s : cx;
+    const y = single ? cy - BESIDE_HALF * fit.s + SECTION_PITCH / 2 : cy + below;
+    const section = item.sec ? { text: sectionName(plan, item), y: y + SECTION_PITCH } : undefined;
+    const wide = Math.max(semiBold(text), section ? semiBold(section.text) : 0);
     const x0 = single ? x : x - wide / 2;
 
     return {
@@ -236,7 +246,7 @@ export function chipLines(words: string, most = CHIP_MOST): string[] {
   for (const word of words.split(' ')) {
     const last = lines.at(-1);
 
-    if (last != null && textWidth(`${last} ${word}`) <= most)
+    if (last != null && semiBold(`${last} ${word}`) <= most)
       lines[lines.length - 1] = `${last} ${word}`;
     else lines.push(word);
   }
@@ -304,7 +314,7 @@ export function segmentsOf(leader: readonly Point[] | null): Segment[] {
 function sized(feature: Feature): Pick<Chip, 'lines' | 'w' | 'h'> {
   const exit = feature.kind === 'exit';
   const lines = exit ? [FW.exit] : chipLines(nameOf(feature));
-  const text = Math.max(...lines.map((line) => textWidth(line)));
+  const text = Math.max(...lines.map((line) => semiBold(line)));
 
   return {
     lines,
@@ -533,7 +543,7 @@ export function scaleBar(fit: Fit, walls: Box): ScaleBar {
   return {
     bar: { x: fit.ox, y, w, h: 5 },
     label,
-    box: { x0: fit.ox, y0: y - 5, x1: label.x + textWidth(label.text), y1: y + 10 },
+    box: { x0: fit.ox, y0: y - 5, x1: label.x + semiBold(label.text), y1: y + 10 },
   };
 }
 
@@ -807,11 +817,20 @@ export function overrun(chips: readonly Chip[], fit: Fit): number {
   );
 }
 
+/** The build's wall, which a keyed plan's move keeps on the paper as it does a name (KeyedSheet::over). */
+const WALL_PT = 3;
+
 /** sc-111738: beside a key the plan moves away from the side a margin name runs over, and draws smaller only by what still does not fit; drawing smaller never frees a name the references hem in, so it stops there. */
 function besideKey(fit: Fit, chips: readonly Chip[], roomW: number): Fit | null {
-  const left = Math.max(...chips.map((one) => PRINTABLE - (one.x - one.w / 2)));
-  const right = Math.max(...chips.map((one) => one.x + one.w / 2 - rightOf(fit)));
   const wide = roomW * fit.s;
+  const left = Math.max(
+    PRINTABLE - (fit.ox - WALL_PT),
+    ...chips.map((one) => PRINTABLE - (one.x - one.w / 2)),
+  );
+  const right = Math.max(
+    fit.ox + wide + WALL_PT - rightOf(fit),
+    ...chips.map((one) => one.x + one.w / 2 - rightOf(fit)),
+  );
 
   if (left <= 0 && right <= 0) return null;
   if (left + right < 0) {
@@ -945,8 +964,19 @@ function changed(plan: Plan, id: string, change: Partial<Feature>): Plan {
   };
 }
 
+const SECOND_ROW = new Set(['t6', 't7', 't8', 't9', 't10']);
+
+/** sc-5032's floor sheet: the build sets a name 1.6 mm under its chairs and a section 13.8 pt under that, which reaches the second row in the sample room and keys it, so the paper states space that row 40 cm further down and print named in both (pm #133593). */
+export function spacedRoom(plan: Plan = samplePlan()): Plan {
+  return {
+    ...plan,
+    items: plan.items.map((item) => (SECOND_ROW.has(item.id) ? { ...item, y: item.y + 40 } : item)),
+  };
+}
+
+/** The build keys the sample room with its sections: Table 1's section line ends 0.33 pt above Table 6 here and touches it at the build's 13.8 pt line pitch, so every features sheet is drawn on the room without them (qa5, 5 Dec; qa2 #133546). */
 export function printedRoom(plan: Plan = samplePlan()): Plan {
-  return featured(plan);
+  return unsectioned(featured(plan));
 }
 
 export function withSpaces(plan?: Plan): Plan {
@@ -986,22 +1016,21 @@ export function crowded(plan?: Plan): Plan {
   return changed(printedRoom(plan), 'f3', { x: 2050, y: 1200, w: 500 });
 }
 
-/** A 30 cm pillar whose top edge Table 9's name covers: the only clear spot above it is beyond that name, so its name goes to the margin. */
+/** A 70 cm pillar whose top edge Table 9's name covers: the only clear spot above it is beyond that name, so its name goes to the margin. */
 export function edgePillar(plan?: Plan): Plan {
-  return changed(printedRoom(plan), 'f6', { x: 1480, y: 1250, w: 30, l: 30 });
+  return changed(printedRoom(plan), 'f6', { x: 1500, y: 1205, w: 70, l: 70 });
 }
 
 /** A pillar whose top-left corner Table 2's name clips: the chip below it reaches the uncovered part with nothing between, so it stays beside. */
 export function cornerPillar(plan?: Plan): Plan {
-  return changed(printedRoom(plan), 'f6', { x: 985, y: 905 });
+  return changed(printedRoom(plan), 'f6', { x: 985, y: 845 });
 }
 
-/** A 6 cm pillar just under Table 9's name: every spot within 44 pt has Table 9's name or the Dance floor's between it and the pillar, so its name goes to the margin. */
+/** A 30 cm pillar, the smallest the API takes, just under Table 9's name: every spot within 44 pt has Table 9's name or the Dance floor's between it and the pillar, so its name goes to the margin. */
 export function hemmedPillar(plan?: Plan): Plan {
-  return changed(printedRoom(plan), 'f6', { x: 1480, y: 1260, w: 6, l: 6 });
+  return changed(printedRoom(plan), 'f6', { x: 1480, y: 1220, w: 30, l: 30 });
 }
 
-/** The build keys a sheet whose room has sections, so the unkeyed sheet sc-126585 changes is drawn on the room without them (qa5, 5 Dec). */
 function unsectioned(plan: Plan): Plan {
   return { ...plan, sections: [], items: plan.items.map((item) => ({ ...item, sec: null })) };
 }
@@ -1009,7 +1038,7 @@ function unsectioned(plan: Plan): Plan {
 /** A 30 cm pillar just left of Table 7, whose chair 9 there is a wheelchair space: the name's first spot beside the pillar would cover it, so the name takes the next (sc-126585). */
 export function spacePillar(plan?: Plan, taken = false): Plan {
   const spaced = withSpace(
-    changed(unsectioned(printedRoom(plan)), 'f6', { x: 575, y: 980, w: 30, l: 30 }),
+    changed(printedRoom(plan), 'f6', { x: 575, y: 980, w: 30, l: 30 }),
     't7',
     8,
   );
@@ -1019,16 +1048,12 @@ export function spacePillar(plan?: Plan, taken = false): Plan {
 
 /** The same pillar with no wheelchair space beside it: its name keeps the spot sc-110753 gives it. */
 export function plainPillar(plan?: Plan): Plan {
-  return changed(unsectioned(printedRoom(plan)), 'f6', { x: 575, y: 980, w: 30, l: 30 });
+  return changed(printedRoom(plan), 'f6', { x: 575, y: 980, w: 30, l: 30 });
 }
 
 /** A 30 cm pillar below and left of Table 5, whose chair 8 is a wheelchair space: every spot within 44 pt covers it or a name, so the name goes to the margin, where with chair 8 a plain chair it stays beside. */
 export function boxedPillar(plan?: Plan): Plan {
-  return withSpace(
-    changed(unsectioned(printedRoom(plan)), 'f6', { x: 1870, y: 750, w: 30, l: 30 }),
-    't5',
-    7,
-  );
+  return withSpace(changed(printedRoom(plan), 'f6', { x: 1870, y: 750, w: 30, l: 30 }), 't5', 7);
 }
 
 function seatedIn(plan: Plan, table: string, chair: number): Plan {
@@ -1064,7 +1089,7 @@ function round(id: string, name: string, x: number, y: number, taken: number): I
 }
 
 const DENSE_ROOM: Room = { name: 'Grand ballroom', w: 7800, l: 4900 };
-const DENSE_PITCH = { x: 600, y: 440, left: 300, top: 640 } as const;
+const DENSE_PITCH = { x: 600, y: 462, left: 300, top: 585 } as const;
 
 function feature(
   id: string,

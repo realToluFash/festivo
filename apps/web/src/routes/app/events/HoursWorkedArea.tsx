@@ -33,6 +33,7 @@ import {
 import { PanelFoot, PanelTop, When } from './JobsShiftsArea.tsx';
 import { StaffTabs } from './StaffTabs.tsx';
 import { rangeWords, staffTimes } from './staffTimes.ts';
+import { MovedHere } from './MovedHere.tsx';
 import '../../../components/SettingsParts.css';
 import '../../../components/eventsDesk.css';
 import '../../../components/eventPage.css';
@@ -104,6 +105,7 @@ export function HoursWorkedArea({ event }: { event: OrganisationEvent }) {
           </nav>
           {desk.bell}
         </div>
+        <MovedHere />
         <header className="gs-top">
           <div className="mn-head">
             <h1 className="gs-title">{t('roster.title')}</h1>

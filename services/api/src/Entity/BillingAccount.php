@@ -6,6 +6,7 @@ namespace App\Entity;
 
 use App\Doctrine\Traits\Timestampable;
 use App\Enum\PaymentMethodType;
+use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Uid\Uuid;
@@ -71,6 +72,10 @@ class BillingAccount
 
     #[ORM\Column(type: Types::SMALLINT, nullable: true)]
     private ?int $cardExpiryYear = null;
+
+    /** When it last stopped paying for any organisation, its credits carried to the account the last one joined (sc-3944). */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $closedAt = null;
 
     public function __construct(string $contactEmail, string $currency, string $countryCode)
     {
@@ -196,5 +201,15 @@ class BillingAccount
         $this->cardLast4 = $cardLast4;
         $this->cardExpiryMonth = $cardExpiryMonth;
         $this->cardExpiryYear = $cardExpiryYear;
+    }
+
+    public function getClosedAt(): ?DateTimeImmutable
+    {
+        return $this->closedAt;
+    }
+
+    public function close(DateTimeImmutable $at): void
+    {
+        $this->closedAt = $at;
     }
 }

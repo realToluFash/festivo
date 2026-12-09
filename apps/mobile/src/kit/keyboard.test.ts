@@ -8,7 +8,9 @@ import {
   endRaiseWatch,
   holdKeysForAsk,
   focusWaitsForArrival,
+  hiddenAtFoot,
   keysOnScreen,
+  stepAvoidsKeys,
   offsetShowingFoot,
   offsetShowingList,
 } from './keyboard.ts';
@@ -389,5 +391,36 @@ describe('offsetShowingList (sc-123666)', () => {
 
   it('stays put when the field already rests at the top', () => {
     expect(offsetShowingList({ ...under, offset: 784 }, true)).toBeNull();
+  });
+});
+
+describe('hiddenAtFoot (sc-137714)', () => {
+  const scroll = { y: 100, height: 200 };
+
+  it('hides nothing when what sits below starts at the scroll view’s foot or under it', () => {
+    expect(hiddenAtFoot(scroll, [300, null])).toBe(0);
+    expect(hiddenAtFoot(scroll, [320, 400])).toBe(0);
+  });
+
+  it('counts the composer reaching into the scroll view', () => {
+    expect(hiddenAtFoot(scroll, [260, null])).toBe(40);
+  });
+
+  it('counts the keyboard as well, whichever reaches higher', () => {
+    expect(hiddenAtFoot(scroll, [260, 230])).toBe(70);
+    expect(hiddenAtFoot(scroll, [230, 260])).toBe(70);
+  });
+
+  it('hides the whole view at most', () => {
+    expect(hiddenAtFoot(scroll, [50, null])).toBe(200);
+  });
+});
+
+describe('a step and the keys (sc-82164)', () => {
+  it('lifts with the avoiding view only on an iPhone', () => {
+    expect(stepAvoidsKeys('ios', true)).toBe(true);
+    expect(stepAvoidsKeys('ios', false)).toBe(false);
+    expect(stepAvoidsKeys('android', true)).toBe(false);
+    expect(stepAvoidsKeys('android', false)).toBe(false);
   });
 });

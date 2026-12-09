@@ -12,6 +12,7 @@ use App\Entity\PhoneCodeDelivery;
 use App\Entity\PhoneNumber;
 use App\Entity\VerificationChallenge;
 use App\Enum\ErrorCode;
+use App\Enum\TextPayer;
 use App\Tests\ApiTestCase;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
@@ -283,7 +284,7 @@ final class PhoneCodeWhatsAppTest extends ApiTestCase
         return self::service(RecordingWhatsAppSender::class);
     }
 
-    /** @return list<array{to: string, body: string, statusCallback: string|null, from: string|null}> */
+    /** @return list<array{to: string, body: string, statusCallback: string|null, from: string|null, payer: TextPayer}> */
     private function texts(): array
     {
         return self::service(RecordingTextMessageSender::class)->sent;

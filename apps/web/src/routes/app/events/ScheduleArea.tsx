@@ -25,7 +25,7 @@ import { Toast } from '../../../components/Toast.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { canOn } from '../../../session.ts';
-import { landOnNotice, useFocusOnceShown } from '../../../stepFocus.ts';
+import { landOnControl, landOnNotice, useFocusOnceShown } from '../../../stepFocus.ts';
 import { FieldWrong } from './GuestFields.tsx';
 import {
   API_FIELDS,
@@ -61,6 +61,7 @@ import { NightSwitch } from './NightSwitch.tsx';
 import { ShowOnScreen } from './ShowOnScreen.tsx';
 import { CueLinks } from './CueLinks.tsx';
 import { useHubTopics } from './useHubTopics.ts';
+import { MovedHere } from './MovedHere.tsx';
 import { useDeskTop } from '../../../deskTop.ts';
 import '../../../components/SettingsParts.css';
 import '../../../components/eventsDesk.css';
@@ -187,27 +188,30 @@ function Crumbs({
   const desk = useDeskTop();
 
   return (
-    <div className={chrome ? 'ev-crumb-row ro-chrome' : 'ev-crumb-row'}>
-      <nav className="ev-crumb" aria-label={t('schedule.crumb')}>
-        <ol>
-          <li className="ev-crumb-part">
-            <Link to="/app/events">{t('schedule.events')}</Link>
-          </li>
-          <li className="ev-crumb-part">
-            <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
-            <Link className="ev-crumb-name" to={`/app/events/${encodeURIComponent(event.id)}`}>
-              {event.name}
-            </Link>
-          </li>
-          <li className="ev-crumb-part" aria-current="page">
-            <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
-            <span className="ev-crumb-name">{t('schedule.title')}</span>
-          </li>
-        </ol>
-      </nav>
-      {night && <NightSwitch eventId={event.id} on="schedule" />}
-      {desk.bell}
-    </div>
+    <>
+      <div className={chrome ? 'ev-crumb-row ro-chrome' : 'ev-crumb-row'}>
+        <nav className="ev-crumb" aria-label={t('schedule.crumb')}>
+          <ol>
+            <li className="ev-crumb-part">
+              <Link to="/app/events">{t('schedule.events')}</Link>
+            </li>
+            <li className="ev-crumb-part">
+              <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
+              <Link className="ev-crumb-name" to={`/app/events/${encodeURIComponent(event.id)}`}>
+                {event.name}
+              </Link>
+            </li>
+            <li className="ev-crumb-part" aria-current="page">
+              <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
+              <span className="ev-crumb-name">{t('schedule.title')}</span>
+            </li>
+          </ol>
+        </nav>
+        {night && <NightSwitch eventId={event.id} on="schedule" />}
+        {desk.bell}
+      </div>
+      <MovedHere />
+    </>
   );
 }
 
@@ -249,7 +253,8 @@ function ScheduleView({
   const [courses, setCourses] = useState<readonly MenuCourse[] | null>(null);
   const [courseOpen, setCourseOpen] = useState(false);
   const [moveTo, setMoveTo] = useState<string | null>(null);
-  const [notDismissed, setNotDismissed] = useState<NotDismissed | null>(null);
+  const [notDismissed, setNotDismissed] = useState<readonly NotDismissed[]>([]);
+  const presses = useRef(0);
   const seesMenu = manage && canOn(event, 'menu.read');
   const focusAfter = useRef<string | null>(null);
   const land = useFocusOnceShown();
@@ -283,11 +288,9 @@ function ScheduleView({
   const shownPlace = picked != null && places.includes(picked) ? picked : (places[0] ?? main);
   const line = headingLine(schedule, day, reader, main, t);
 
-  if (
-    notDismissed != null &&
-    !items.some((one) => one.id === notDismissed.id && one.courseNotice)
-  ) {
-    setNotDismissed(null);
+  const stillNoticed = new Set(items.filter((one) => one.courseNotice).map((one) => one.id));
+  if (notDismissed.some((failed) => !stillNoticed.has(failed.id))) {
+    setNotDismissed(notDismissed.filter((failed) => stillNoticed.has(failed.id)));
   }
 
   async function dismiss(one: ScheduleItem) {
@@ -297,7 +300,13 @@ function ScheduleView({
       onSchedule((await api.dismissCourseNotice(event.id, one.id)).schedule);
       land(() => afterUnlinked(under));
     } catch (error) {
-      setNotDismissed({ id: one.id, why: neverReached(error) ? 'offline' : 'refused' });
+      presses.current += 1;
+      const failure: NotDismissed = {
+        id: one.id,
+        why: neverReached(error) ? 'offline' : 'refused',
+        press: presses.current,
+      };
+      setNotDismissed((was) => [...was.filter((each) => each.id !== one.id), failure]);
     }
   }
 
@@ -618,29 +627,37 @@ function ScheduleView({
         {manage &&
           items
             .filter((one) => one.courseNotice)
-            .map((one) => (
-              <div key={one.id} className="sn-alert ro-unlinked ro-chrome" role="status">
-                <Glyph name="warn" size={18} weight={2.2} />
+            .map((one) => {
+              const failed = notDismissed.find((each) => each.id === one.id);
+              return (
                 <div
-                  id={`ro-unlinked-${one.id}`}
-                  className="ro-unlinked-words"
-                  data-notice-lead
-                  tabIndex={-1}
+                  key={one.id}
+                  className="sn-alert ro-unlinked ro-chrome"
+                  role="status"
+                  aria-atomic="false"
                 >
-                  <p className="ro-unlinked-title">
-                    {t('schedule.unlinked', { title: one.title })}
-                  </p>
-                  <p className="desk-help">{t('schedule.unlinkedWhy')}</p>
-                  {notDismissed?.id === one.id && (
-                    <p className="desk-error ro-not-dismissed" role="alert">
-                      <Glyph name="alert" size={15} weight={2.2} />
-                      {t(NOT_DISMISSED[notDismissed.why])}
+                  <Glyph name="warn" size={18} weight={2.2} />
+                  <div
+                    id={`ro-unlinked-${one.id}`}
+                    className="ro-unlinked-words"
+                    data-notice-lead
+                    tabIndex={-1}
+                  >
+                    <p className="ro-unlinked-title">
+                      {t('schedule.unlinked', { title: one.title })}
                     </p>
-                  )}
+                    <p className="desk-help">{t('schedule.unlinkedWhy')}</p>
+                    {failed != null && (
+                      <p key={failed.press} className="desk-error ro-not-dismissed" role="alert">
+                        <Glyph name="alert" size={15} weight={2.2} />
+                        {t(NOT_DISMISSED[failed.why])}
+                      </p>
+                    )}
+                  </div>
+                  <TextAction label={t('schedule.dismiss')} onClick={() => void dismiss(one)} />
                 </div>
-                <TextAction label={t('schedule.dismiss')} onClick={() => void dismiss(one)} />
-              </div>
-            ))}
+              );
+            })}
         <div className="mn-split">
           <div
             id="ro-tables"
@@ -792,9 +809,11 @@ function ScheduleView({
   );
 }
 
+/** A notice's failed Dismiss, keyed by its press so each failure is a new line, read once (sc-134826). */
 interface NotDismissed {
   id: string;
   why: 'offline' | 'refused';
+  press: number;
 }
 
 const NOT_DISMISSED = {
@@ -809,7 +828,7 @@ function afterUnlinked(under: string | null): HTMLElement | null {
 
   const picker = document.getElementById('ro-picker');
   if (picker != null && (picker.checkVisibility?.() ?? picker.getClientRects().length > 0)) {
-    return picker;
+    return landOnControl(picker);
   }
 
   const heading = document.getElementById('ro-place-0') ?? document.getElementById('ro-empty');

@@ -49,7 +49,7 @@ final readonly class HowItsGoing
         }
 
         $room = $this->roomWaits->of($event, true, $figures);
-        $behind = Dict\from_entries(Vec\map($room['sections'], static fn (array $one): array => [$one['id'], $one['behind']]));
+        $behind = Dict\from_entries(Vec\map($room['sections'], static fn (array $one): array => [$one['id'] ?? '', $one['behind']]));
         $trays = $figures['trays'];
         $plates = $figures['plates'];
         $accountOf = $figures['accountOf'];

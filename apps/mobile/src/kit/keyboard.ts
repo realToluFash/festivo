@@ -18,6 +18,11 @@ export interface Rect {
   height: number;
 }
 
+/** Only an iPhone's step is lifted by the avoiding view, which never hears of keys already up as a step opens. Android's and an iPad's, a sheet or full screen, pad by what the keys cover of the measured page (sc-82164). */
+export function stepAvoidsKeys(os: string, phone: boolean): boolean {
+  return phone && os === 'ios';
+}
+
 /** Where the scroll view's visible area ends: at the keys, or above them where a bar docked on the keys ends it. */
 export function shownEnd(keyboardTop: number, scrollView: Rect): number {
   return Math.min(keyboardTop, scrollView.y + scrollView.height);
@@ -156,6 +161,14 @@ export function groupInWindow({ scrollTop, contentY, offset }: GroupInScroll): n
 /** The keyboard's top in measureInWindow's frame, which on Android can start below the status bar. */
 export function keyboardInWindow(screenY: number, origin: number): number {
   return screenY + origin;
+}
+
+/** How much of a scroll view's foot the first of `tops` to reach into it hides: a composer's top edge, the keyboard's (null while down). */
+export function hiddenAtFoot(scrollView: Rect, tops: readonly (number | null)[]): number {
+  const reached = tops.filter((top): top is number => top != null);
+  const end = reached.length === 0 ? null : Math.min(...reached);
+
+  return scrollView.height - shownAboveKeys(end, scrollView);
 }
 
 /** A view's distance from the window's bottom that keeps it `gap` above the keys while they are up, and never lower than `rest`. */

@@ -37,9 +37,9 @@ describe('templates and calibration (sc-96, Budget-A-Templates)', () => {
   it('lists the same type first, each with what it brings', () => {
     expect(SOURCES.map((one) => [one.name, sourceLine(one)])).toEqual([
       ['Wedding, London', 'A template · 9 costs · in pounds'],
-      ['Rafael & Inês’s wedding', 'Sat, Oct 17 · Lisbon · 11 costs · in euros'],
-      ['Chidi’s 30th', 'Sat, Sep 26 · London · 6 costs · in pounds'],
-      ['Ire Events summer party', 'Sat, Aug 22 · London · 8 costs · in pounds'],
+      ['Rafael & Inês’s wedding', 'Oct 17, 2026 · Lisbon · 11 costs · in euros'],
+      ['Chidi’s 30th', 'Sep 26, 2026 · London · 6 costs · in pounds'],
+      ['Ire Events summer party', 'Aug 22, 2026 · London · 8 costs · in pounds'],
     ]);
     expect(SOURCES.filter((one) => one.wedding)).toHaveLength(2);
   });

@@ -12,6 +12,7 @@ export function membership(overrides: Partial<Membership> = {}): Membership {
     locale: 'en',
     plan: 'free',
     subscription: { status: 'active', periodEnd: null, retryAt: null, readOnlyAt: null },
+    features: [],
     role: { id: 'role_1', seededAs: 'owner', name: null },
     permissions: OWNER_PERMISSIONS,
     withheldUntilTwoFactor: [],

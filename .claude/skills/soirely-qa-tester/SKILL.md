@@ -346,6 +346,8 @@ node .qa/bin/qa-env.mjs release [--offline] [--ipad | --se] [--link <url>] # a r
 node .qa/bin/qa-env.mjs maestro sign-in EMAIL=… PASSWORD=…        # one flow, on the phone
 node .qa/bin/qa-env.mjs maestro sign-in --ipad EMAIL=… PASSWORD=… # on the tablet
 node .qa/bin/qa-env.mjs hierarchy [--ipad | --se | --android]    # what is on screen, for writing a flow
+node .qa/bin/qa-env.mjs keys off [--ipad | --se | <UDID>]   # no on-screen keys on that booted simulator, as with a hardware keyboard (run after ios)
+node .qa/bin/qa-env.mjs keys on [--ipad | --se | <UDID>]    # the full keys back; the next ios also puts them back
 ```
 
 Never a bare `maestro --device …` on iOS. Maestro's iOS driver answers on one port, so a
@@ -413,6 +415,7 @@ node .qa/bin/qa-env.mjs batch <name> <check>… EMAIL=… PASSWORD=… [TOTP_SEC
 node .qa/bin/qa-env.mjs batch <name>-<check> <check> --cold EMAIL=… PASSWORD=…   # one check alone, cold
 node .qa/bin/qa-env.mjs code EMAIL=… TOTP_SECRET=…        # the next code, for a two-factor sign-in on the web
 node .qa/bin/qa-env.mjs paddle subscription.created ORG=… [PLAN=enterprise] [INTERVAL=year] [DECLINED=true]   # a paid plan, without the checkout
+node .qa/bin/qa-env.mjs plans enterprise=contract       # sell a plan by contract (or self_serve) until the next setup
 node .qa/bin/qa-env.mjs whatsapp-delivered [ID=…] [STATUS=delivered]   # keep the newest WhatsApp code on WhatsApp
 ```
 
@@ -426,6 +429,10 @@ subscription, so later events move the same one. `DECLINED=true` makes it a subs
 whose card is declined: a switch to yearly then shows the refused-payment state. Later events
 without `DECLINED` follow the organisation's declined subscription, so a cancel reaches it; pass
 `DECLINED=false` to replace it with a card that pays.
+`plans enterprise=contract` publishes a plans version selling it by contract, for "Sold by
+contract" and the founding price; `setup` sells it self-serve again. Paddle's tax preview
+taxes GB, NG, FR, ES and PT at a fixed rate; any other country, such as US, gets Pricing's
+"plus VAT" form.
 
 A check is a file in `apps/mobile/.maestro/checks/` (its README says how one is written).
 A batch launches Expo Go once, signs in only when it is not already signed in as that account
@@ -691,11 +698,10 @@ new story, and never by stopping a pass you are in.
        words they see.
      - Then the web address opens in Safari with no warning. A warning means the
        certificate is not trusted yet: they stop and say so, and report no FAIL.
-     - **The app half needs an iPhone or iPad.** Android apps do not trust a CA the user
-       installed, so Expo Go on Android fails every API call on this stack even when
-       Chrome opens the web without a warning. Give a tester with only an Android phone
-       the web steps alone, and say the app steps wait for an iPhone or iPad. An Android
-       API failure is a setup limit, never a FAIL.
+     - **An Android phone installs no certificate.** Android apps ignore a CA the user
+       installed, so for the app they open the **Android** line `serve` printed (plain http
+       for the API, Mercure and the sign-in sandbox only) in Expo Go. The web steps still
+       need the CA in the phone's browser.
    - **The accounts**, one line each, ready to copy: what it is for (which steps, on which
      device), the email, the password, and, for a two-factor account, its `TOTP_SECRET` as
      the setup key to add to an authenticator app by "enter a setup key". Say where any

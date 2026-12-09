@@ -37,17 +37,9 @@ final readonly class IncludedCredits
     /** @return array{lapsed: int, renewed: int} how many months lapsed and how many began */
     public function bringUpToDate(): array
     {
+        $lapsed = $this->lapseEnded();
         $now = $this->now();
         $connection = $this->entityManager->getConnection();
-        $ended = Type\vec(Type\string())->coerce($connection->fetchFirstColumn(
-            'SELECT id FROM included_credit_grants WHERE lapsed_at IS NULL AND period_end <= :now ORDER BY period_end, id',
-            ['now' => $now],
-            ['now' => Types::DATETIME_IMMUTABLE],
-        ));
-
-        foreach ($ended as $id) {
-            $this->lapse($id, $now);
-        }
 
         $due = Type\vec(Type\string())->coerce($connection->fetchFirstColumn(
             <<<'SQL'
@@ -69,7 +61,24 @@ final readonly class IncludedCredits
             $renewed += $this->renew($this->subscriptionRepository->findCurrentOf(Uuid::fromString($organisationId)), $now) ? 1 : 0;
         }
 
-        return ['lapsed' => Iter\count($ended), 'renewed' => $renewed];
+        return ['lapsed' => $lapsed, 'renewed' => $renewed];
+    }
+
+    /** @return int how many months lapsed */
+    public function lapseEnded(): int
+    {
+        $now = $this->now();
+        $ended = Type\vec(Type\string())->coerce($this->entityManager->getConnection()->fetchFirstColumn(
+            'SELECT id FROM included_credit_grants WHERE lapsed_at IS NULL AND period_end <= :now ORDER BY period_end, id',
+            ['now' => $now],
+            ['now' => Types::DATETIME_IMMUTABLE],
+        ));
+
+        foreach ($ended as $id) {
+            $this->lapse($id, $now);
+        }
+
+        return Iter\count($ended);
     }
 
     /** @return bool whether a month began for it now */

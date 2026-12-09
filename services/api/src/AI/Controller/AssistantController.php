@@ -7,13 +7,17 @@ namespace App\AI\Controller;
 use App\AI\Availability;
 use App\AI\Exception\AssistantFailed;
 use App\AI\Exception\AssistantRefused;
+use App\AI\Exception\AssistantSwitchedOff;
 use App\AI\Exception\AssistantUnavailable;
 use App\AI\InteractionRecorder;
 use App\AI\Interfaces\AssistantInterface;
 use App\AI\Model\Ask;
 use App\AI\Model\ToolDefinition;
 use App\AI\Model\Turn;
+use App\AI\Resource\ResourceReader;
 use App\AI\SystemPrompt;
+use App\AI\Tool\ToolScope;
+use App\Entity\User;
 use App\Enum\AssistantContext;
 use App\Enum\ErrorCode;
 use App\Enum\Permission;
@@ -27,6 +31,7 @@ use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use Psr\Log\LoggerInterface;
+use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
@@ -38,7 +43,8 @@ final class AssistantController
     /** @var list<string> */
     private const FORBIDDEN = ['system', 'systemPrompt', 'system_prompt', 'instructions'];
 
-    private const MAX_RESOURCE_CONTEXT = 16384;
+    /** An area names what is on its screen: an event and, from sc-3984, its guests, tables, messages or budget. Twenty is several times that, and each resource here is a fixed set of fields (sc-78). */
+    private const MAX_RESOURCES = 20;
     private const MAX_MESSAGES = 200;
     private const MAX_TOOLS = 64;
 
@@ -51,6 +57,8 @@ final class AssistantController
         private readonly LoggerInterface $logger,
         private readonly RateLimiterFactoryInterface $assistantChatLimiter,
         private readonly EventDirectoryInterface $eventDirectory,
+        private readonly Security $security,
+        private readonly ResourceReader $resourceReader,
     ) {
     }
 
@@ -91,6 +99,13 @@ final class AssistantController
 
         try {
             $answer = $this->assistant->chat($ask);
+        } catch (AssistantSwitchedOff $e) {
+            throw $this->recordAndRethrow(
+                $ask,
+                $prompt,
+                InteractionRecorder::UNAVAILABLE,
+                new ApiException(ErrorCode::AssistantUnavailable, 'The assistant is not available.', [], $e),
+            );
         } catch (AssistantUnavailable $e) {
             throw $this->recordAndRethrow(
                 $ask,
@@ -116,7 +131,7 @@ final class AssistantController
             );
         }
 
-        $this->interactions->record($ask, $this->assistant, $prompt, InteractionRecorder::outcomeOf($answer), $answer);
+        $this->interactions->record($ask, $this->user(), $this->assistant, $prompt, InteractionRecorder::outcomeOf($answer), $answer);
         $this->entityManager->flush();
 
         return new JsonResponse([
@@ -132,6 +147,7 @@ final class AssistantController
                     'inputTokens' => $answer->inputTokens,
                     'outputTokens' => $answer->outputTokens,
                 ],
+                'resources' => $ask->resources,
             ],
         ]);
     }
@@ -153,7 +169,8 @@ final class AssistantController
                 'description' => Type\optional(Type\string()),
                 'inputSchema' => Type\optional(Type\dict(Type\string(), Type\mixed())),
             ], allowUnknownFields: true))),
-            'resourceContext' => Type\optional(Type\nullable(Type\string())),
+            'resources' => Type\optional(Type\vec(Type\string())),
+            'resourceContext' => Type\optional(Type\mixed()),
             'sessionId' => Type\optional(Type\nullable(Type\string())),
         ], allowUnknownFields: true));
 
@@ -161,6 +178,10 @@ final class AssistantController
             if (\array_key_exists($key, $body)) {
                 throw new ApiException(ErrorCode::BadRequest, 'assistant.system_prompt_forbidden', parameters: ['{field}' => $key]);
             }
+        }
+
+        if (\array_key_exists('resourceContext', $body)) {
+            throw new ApiException(ErrorCode::BadRequest, 'assistant.resource_context_removed');
         }
 
         $this->refuseOversized($body);
@@ -172,6 +193,8 @@ final class AssistantController
                 '{known}' => Str\join(Vec\map(AssistantContext::cases(), static fn (AssistantContext $c): string => $c->value), ', '),
             ]);
         }
+
+        $read = $this->resourceReader->read(new ToolScope($this->user(), $organisationId, $eventId), $context, $body['resources'] ?? []);
 
         return new Ask(
             context: $context,
@@ -185,10 +208,11 @@ final class AssistantController
                 $body['tools'] ?? [],
             ),
             locale: $request->getLocale(),
-            resourceContext: $body['resourceContext'] ?? null,
+            resourceContext: $read->section,
             sessionId: $body['sessionId'] ?? null,
             organisationId: $organisationId,
             eventId: $eventId,
+            resources: $read->uris,
         );
     }
 
@@ -221,15 +245,14 @@ final class AssistantController
             ];
         }
 
-        $resourceContext = $body['resourceContext'] ?? null;
-        if (null !== $resourceContext && \mb_strlen($resourceContext) > self::MAX_RESOURCE_CONTEXT) {
+        if (\count($body['resources'] ?? []) > self::MAX_RESOURCES) {
             $oversized[] = [
-                'propertyPath' => 'resourceContext',
-                'message' => 'assistant.resource_context_too_long',
+                'propertyPath' => 'resources',
+                'message' => 'assistant.too_many_resources',
                 'code' => 'too_large',
                 'parameters' => [
-                    '{most}' => (string) self::MAX_RESOURCE_CONTEXT,
-                    '{count}' => (string) \mb_strlen($resourceContext),
+                    '{most}' => (string) self::MAX_RESOURCES,
+                    '{count}' => (string) \count($body['resources'] ?? []),
                 ],
             ];
         }
@@ -266,10 +289,17 @@ final class AssistantController
     /** @param array{cacheable: list<string>, perRequest: list<string>} $prompt */
     private function recordAndRethrow(Ask $ask, array $prompt, string $outcome, ApiException $e): ApiException
     {
-        $this->interactions->record($ask, $this->assistant, $prompt, $outcome);
+        $this->interactions->record($ask, $this->user(), $this->assistant, $prompt, $outcome);
         $this->entityManager->flush();
 
         return $e;
+    }
+
+    private function user(): User
+    {
+        $user = $this->security->getUser();
+
+        return $user instanceof User ? $user : throw new ApiException(ErrorCode::Unauthenticated, 'access.sign_in');
     }
 
     private function limit(Request $request): void

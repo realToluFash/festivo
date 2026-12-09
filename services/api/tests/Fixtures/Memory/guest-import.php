@@ -66,7 +66,9 @@ try {
     // @mago-expect lint:no-ini-set the limit a request starts under, once the kernel is booted as a server's worker would have it
     \ini_set('memory_limit', $limit);
     \memory_reset_peak_usage();
+    $sent = \hrtime(true);
     $response = $kernel->handle($request);
+    $seconds = (\hrtime(true) - $sent) / 1e9;
     $answered = \memory_get_peak_usage();
     $kernel->terminate($request, $response);
 
@@ -75,6 +77,7 @@ try {
         'status' => $response->getStatusCode(),
         'created' => Type\shape(['created' => Type\vec(Type\string())], true)->matches($body) ? Iter\count($body['created']) : 0,
         'body' => 201 === $response->getStatusCode() ? null : $body,
+        'seconds' => $seconds,
         'answered' => $answered,
         'peak' => \memory_get_peak_usage(),
     ]));

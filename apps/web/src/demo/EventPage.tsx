@@ -158,20 +158,14 @@ import {
 import { JustForYou } from '../components/JustForYou.tsx';
 import { GuestsCanWrite } from './GuestsCanWrite.tsx';
 import type { Tell } from '../components/SettingsParts.tsx';
-import { linkStart, switchTo, useSwitcherStart, useWhere } from './switcher.ts';
+import { useSwitcherStart } from './switcher.ts';
 import { Switched } from './OrgSwitcher.tsx';
 import { EventLoading, EventUnavailable } from './EventLinkStates.tsx';
-import { MessagesEventLoad } from './MessagesEventLoad.tsx';
+import { MessagesEventLoad, MessagesWaiting } from './MessagesEventLoad.tsx';
+import { MessagesRefused } from './MessagesLinkStates.tsx';
+import { useLinkLoad } from './useLinkLoad.ts';
 import { eventLoadOf } from './messagesEventLoad.ts';
-import {
-  type LinkState,
-  type Load,
-  LOAD_MS,
-  answerOf,
-  eventOrgOf,
-  linkStateOf,
-  moveOf,
-} from './eventLink.ts';
+import { type AreaLinkState, type LinkState, areaLinkStateOf, linkStateOf } from './eventLink.ts';
 import { useLeaveAsk } from './useLeaveAsk.ts';
 import { MakeLiveAsk } from './EventMakeLive.tsx';
 import { FromEnquiryRow } from './EventFromEnquiry.tsx';
@@ -291,6 +285,11 @@ export function EventPage({
 
   if (link != null && id != null) return <EventLink key={`${id}|${link}`} id={id} state={link} />;
 
+  const areaLink = messages && !automatic ? areaLinkStateOf(params.get('link')) : null;
+
+  if (areaLink != null && id != null)
+    return <MessagesLink key={`${id}|${areaLink}`} id={id} state={areaLink} />;
+
   if (outside != null && id != null && isOutsideId(id))
     return (
       <OutsideEventPage
@@ -335,37 +334,11 @@ export function EventPage({
 
 /** /demo/events/:id?link= for an event's link opened while working in Ire Events: the account moves only once the event has loaded (sc-80863). */
 function EventLink({ id, state }: { id: string; state: LinkState }) {
-  const { pathname } = useLocation();
-  useState(linkStart);
-  const where = useWhere();
-  const [attempt, setAttempt] = useState(0);
-  const [load, setLoad] = useState<Load>('loading');
-  const to = moveOf(load, eventOrgOf(state), where.current);
-
-  useEffect(() => {
-    if (load !== 'loading') return undefined;
-    const later = window.setTimeout(() => setLoad(answerOf(state, attempt)), LOAD_MS);
-
-    return () => window.clearTimeout(later);
-  }, [load, state, attempt]);
-
-  useEffect(() => {
-    const place = where.places.find((one) => one.id === to);
-    if (place != null) switchTo(place, pathname);
-  }, [to, where.places, pathname]);
+  const { load, retry } = useLinkLoad(state);
 
   if (load === 'loading') return <EventLoading id={id} />;
   if (load === 'unavailable') return <EventUnavailable id={id} />;
-  if (load === 'failed')
-    return (
-      <EventNotLoaded
-        id={id}
-        onRetry={() => {
-          setAttempt((count) => count + 1);
-          setLoad('loading');
-        }}
-      />
-    );
+  if (load === 'failed') return <EventNotLoaded id={id} onRetry={retry} />;
 
   return (
     <EventAt
@@ -375,6 +348,28 @@ function EventLink({ id, state }: { id: string; state: LinkState }) {
       area="overview"
       dates={false}
       messages={false}
+      linked
+    />
+  );
+}
+
+/** /demo/events/:id/messages?link= for a link to the event's Messages opened while working in Ire Events: Messages' own panes while it loads, then the move and Messages, or Messages' own refusal for a role there that may not open it (sc-133431). */
+function MessagesLink({ id, state }: { id: string; state: AreaLinkState }) {
+  const { load, retry } = useLinkLoad(state);
+
+  if (load === 'loading') return <MessagesWaiting id={id} automatic={false} />;
+  if (load === 'unavailable') return <EventUnavailable id={id} />;
+  if (load === 'failed') return <EventNotLoaded id={id} onRetry={retry} />;
+  if (state === 'refused') return <MessagesRefused id={id} />;
+
+  return (
+    <EventAt
+      id={id}
+      raw={null}
+      keptStart={tabStartOf(null, null)}
+      area="messages"
+      dates={false}
+      messages
       linked
     />
   );
@@ -397,7 +392,7 @@ function EventAt({
   dates: boolean;
   messages: boolean;
   auto?: AutoStateName | null;
-  /** Opened from its link (sc-80863): a move is said under the crumb. */
+  /** Opened from its link (sc-80863): a move is said under the crumb, or across Messages' panes (sc-133431). */
   linked?: boolean;
 }) {
   const location = useLocation();
@@ -470,6 +465,7 @@ function EventAt({
           state={said}
           now={clockOf(null)}
           auto={auto}
+          linked={linked}
         />
       </KeptProvider>
     );

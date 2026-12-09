@@ -1,8 +1,8 @@
-import { type MoneyLanguage, numberFormat, readAmount } from '@soirely/domain';
+import { type MoneyLanguage, numberFormat, readAmount, lengthOf } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
 import { amountOfMinor, minorMoney, minorOf } from './budgetArea.ts';
-import { QUOTE_LIMITS, lengthOf } from './quotesArea.ts';
+import { QUOTE_LIMITS } from './quotesArea.ts';
 
 export type Shape = 'deposit' | 'instalments' | 'before' | 'after' | 'rows';
 

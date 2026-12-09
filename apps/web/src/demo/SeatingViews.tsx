@@ -9,6 +9,7 @@ import {
   type Plan,
   SW,
   cardScale,
+  chairMarksOf,
   chairWord,
   chairsFit,
   chairsOf,
@@ -140,19 +141,31 @@ function CardDrawing({
           const x = cx + px * s;
           const y = cy + py * s;
 
-          return choices
-            .filter((one) => one.seat === index)
-            .map(({ who }, k) => {
-              const rr = r + 5.5 + RING_STEP * k;
+          const { rings, more } = chairMarksOf(choices, index);
+
+          const at = (k: number) => {
+            const rr = r + 5.5 + RING_STEP * k;
+
+            return { rr, px: x - rr * 0.72, py: y - rr * 0.72 - PILL_STEP * k };
+          };
+          const last = at(rings.length);
+
+          return [
+            ...rings.map(({ who }, k) => {
+              const { rr, px, py } = at(k);
 
               return (
                 <g key={`seat${index}.${k}`} className={`st-ring p${who.tone}`}>
                   <circle className="st-ring-gap" cx={x} cy={y} r={rr} />
                   <circle className="st-ring-line" cx={x} cy={y} r={rr + 1.5} />
-                  <Pill x={x - rr * 0.72} y={y - rr * 0.72 - PILL_STEP * k} words={who.initials} />
+                  <Pill x={px} y={py} words={who.initials} />
                 </g>
               );
-            });
+            }),
+            more > 0 && (
+              <Pill key={`seat${index}.more`} x={last.px} y={last.py} words={`+${more}`} more />
+            ),
+          ];
         })}
       </g>
       {chairs != null &&
@@ -311,13 +324,12 @@ export function TablesView() {
                 />
                 <CardNotes broken={broken.get(item.id) ?? []} needs={needsAt(needs, item.id)} />
               </div>
-              {marks.map(({ who }, k) => (
-                <span
-                  key={k}
-                  className={`st-card-ring is-k${Math.min(k, 3)} p${who.tone}`}
-                  aria-hidden="true"
-                >
+              {marks.slice(0, CARD_RINGS).map(({ who }, k) => (
+                <span key={k} className={`st-card-ring is-k${k} p${who.tone}`} aria-hidden="true">
                   <span className="st-who">{who.initials}</span>
+                  {k === CARD_RINGS - 1 && marks.length > CARD_RINGS && (
+                    <span className="st-who is-more">+{marks.length - CARD_RINGS}</span>
+                  )}
                 </span>
               ))}
             </li>
@@ -327,6 +339,9 @@ export function TablesView() {
     </div>
   );
 }
+
+/** A card has room for four colleagues' rings before the next card's; from the fifth they are a +n on the fourth ring, as the header's chips end in +n (sc-60717). */
+const CARD_RINGS = 4;
 
 function tabOf(ui: { listTab: ListTab | null; plan: Plan }): ListTab {
   if (ui.listTab != null) return ui.listTab;

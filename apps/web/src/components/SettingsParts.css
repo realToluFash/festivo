@@ -44,7 +44,8 @@
   margin-block: 1em;
 }
 
-.desk :is(button, a, input, [tabindex='0']):focus-visible {
+.desk :is(button, a, input, [tabindex='0']):focus-visible,
+.desk [data-control-landing]:focus {
   outline: none;
   box-shadow: var(--deskRing);
 }
@@ -1154,8 +1155,9 @@
   }
 }
 
-/* The way back can name a person: a long name wraps inside it, centred, as sc-14816 settled for the Roles buttons. */
-.desk-text.desk-ask-keep {
+/* Both buttons of a dialog can name someone (the way back a person, the verb an organisation, the demo's delete dialog an event): a long name wraps inside its button, centred, as sc-14816 settled for the Roles buttons (sc-136204). A fitted pair's verb keeps its own rules below (sc-124625). */
+.desk-ask-pair:not(.is-fit) > .desk-text,
+.desk-ask-pair > .desk-text.desk-ask-keep {
   flex: 0 1 auto;
   min-width: 0;
   padding-block: var(--spaceSm);

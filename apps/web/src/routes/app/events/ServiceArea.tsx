@@ -36,6 +36,7 @@ import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { canOn } from '../../../session.ts';
 import { ServiceRoomView } from './ServiceRoomView.tsx';
 import { useServiceRoom } from './useServiceRoom.ts';
+import { MovedHere } from './MovedHere.tsx';
 import '../../../components/eventsDesk.css';
 import '../../../components/eventPage.css';
 import './service.css';
@@ -135,6 +136,7 @@ export function ServiceArea({ event }: { event: OrganisationEvent }) {
           </nav>
           {desk.bell}
         </div>
+        <MovedHere />
         {seen.kind === 'loading' && (
           <Skeleton words={t('service.run.loading')} shape="rows" rowHeight={56} rows={3} />
         )}

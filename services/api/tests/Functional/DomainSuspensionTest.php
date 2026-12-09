@@ -456,7 +456,7 @@ final class DomainSuspensionTest extends ApiTestCase
 
         $mailer = self::service(UserMailer::class);
         $at = $membership->getRemovesAt() ?? self::fail('no removal');
-        self::assertSame('Monday 16 Nov at 14:20 WAT', $mailer->deadline($at, $lagos, 'en'));
+        self::assertSame('Monday 16 Nov at 14:20 GMT+1', $mailer->deadline($at, $lagos, 'en'));
         self::assertSame('Monday 16 Nov at 13:20 GMT', $mailer->deadline($at, $london, 'en'));
     }
 
@@ -546,7 +546,7 @@ final class DomainSuspensionTest extends ApiTestCase
         );
         $row = Iter\search($members, static fn (array $member): bool => $member['id'] === $membership->getId()->toRfc4122()) ?? self::fail('not listed');
         self::assertSame($suspension($owner), $row['suspension']);
-        self::assertStringEndsWith(' WAT', $suspension($owner)['removesAt']['written']);
+        self::assertStringEndsWith(' GMT+1', $suspension($owner)['removesAt']['written']);
     }
 
     /** sc-9267: both readers' lines are written in the language the request asks for, not the one they saved. */

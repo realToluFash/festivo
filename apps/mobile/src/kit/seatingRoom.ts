@@ -21,7 +21,7 @@ export const LARGEST_SCALE = 4 * AT_100;
 export const ZOOM_STEPS = [25, 33, 40, 50, 67, 75, 100, 150, 200, 300, 400] as const;
 
 /** Below 50% the room is drawn without chairs; from 150% each chair is a target of its own. */
-const CHAIRS_FROM_SCALE = 0.25;
+export const CHAIRS_FROM_SCALE = 0.25;
 const CHAIR_TARGETS_FROM_SCALE = 0.75;
 export const SMALL_MAP_FROM = 200;
 

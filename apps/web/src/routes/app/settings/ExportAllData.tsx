@@ -22,6 +22,7 @@ import { useDeskTop } from '../../../deskTop.ts';
 import { focusWhenFree, useDeskLayers } from '../../../layers.ts';
 import { can, useSession } from '../../../session.ts';
 import { Forbidden } from '../Forbidden.tsx';
+import { hasEnquiries } from '../enquiries/enquiryWords.ts';
 import { type ExportStep, exportCard, saveArchive } from './exportAllData.ts';
 import { useOrganisationExport } from './useOrganisationExport.ts';
 import '../../../components/SettingsParts.css';
@@ -124,6 +125,7 @@ function ExportDesk({ organisation, email }: { organisation: Membership; email: 
           <Loaded
             page={load.page}
             organisation={organisation.name}
+            enquiries={hasEnquiries(organisation)}
             email={email}
             told={told}
             busy={busy}
@@ -139,6 +141,7 @@ function ExportDesk({ organisation, email }: { organisation: Membership; email: 
 function Loaded({
   page,
   organisation,
+  enquiries,
   email,
   told,
   busy,
@@ -147,6 +150,7 @@ function Loaded({
 }: {
   page: OrganisationExportPage;
   organisation: string;
+  enquiries: boolean;
   email: string;
   told: Told;
   busy: boolean;
@@ -171,6 +175,7 @@ function Loaded({
     t('exportAllData.holdsStaff'),
     t('exportAllData.holdsCostLines'),
     t('exportAllData.holdsVendors'),
+    ...(enquiries ? [t('exportAllData.holdsEnquiries')] : []),
   ];
 
   return (

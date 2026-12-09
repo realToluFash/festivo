@@ -28,6 +28,7 @@ import { OfflineBand } from '../../components/OfflineBand.tsx';
 import { useKeysUp } from '../../components/keyboardWatch.ts';
 import { readOut } from '../../components/ReadOut.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
+import { SwitchedNotice } from '../../components/SwitchedNotice.tsx';
 import {
   type ScreenReaderTarget,
   moveScreenReaderFocus,
@@ -188,6 +189,7 @@ export function MessagesScreen({
   start,
   extra,
   auto = null,
+  linked = false,
 }: {
   m: Messages;
   dispatch: (action: Action) => void;
@@ -202,6 +204,8 @@ export function MessagesScreen({
   extra?: ReactNode;
   /** Automatic messages open at this state (sc-3974, #107681): in the pane in landscape, else on its own screen. */
   auto?: AutoStateName | null;
+  /** Opened from its link in another organisation, the account moved (sc-133431): Now working in ‹name›. at the head of Messages, until the person moves on. */
+  linked?: boolean;
 }) {
   const shell = useShell();
   const locale = formattingLocale('en', getLocales()[0]?.languageTag);
@@ -288,6 +292,9 @@ export function MessagesScreen({
   };
   const heldList = heldOf(m.held);
   const [heldOpen, setHeldOpen] = useState(() => auto == null && heldOpens(m.held));
+  const [movedOn, setMovedOn] = useState(false);
+  if (linked && !movedOn && (m.open != null || autoOpen || heldOpen)) setMovedOn(true);
+  const notice = linked && !movedOn ? <SwitchedNotice /> : null;
   const openHeld = () => {
     from('row.held');
     if (m.open != null) dispatch({ type: 'back' });
@@ -340,6 +347,16 @@ export function MessagesScreen({
 
     return () => clearInterval(tick);
   }, [ticking, dispatch]);
+  // sc-134137: the cancelled line only once Soirely has answered the Cancel, never at the press.
+  const wasStep = useRef(step);
+  useEffect(() => {
+    const was = wasStep.current;
+    wasStep.current = step;
+    if (was !== 'countdown' || step !== 'write' || draft?.cancelled !== true) return;
+    if (phone) dispatch({ type: 'told', words: W.cancelled });
+    else readOut(W.cancelled);
+    setTimeout(() => focusChecked(bodyRef), 350);
+  }, [step, draft?.cancelled, phone, dispatch]);
   useEffect(() => {
     if (step === 'countdown' && seconds != null) {
       const words = spokenAt(seconds, count);
@@ -568,12 +585,7 @@ export function MessagesScreen({
     },
     onRetry: () => dispatch({ type: 'retry' }),
     onConfirm: () => dispatch({ type: 'confirm' }),
-    onCancelCountdown: () => {
-      dispatch({ type: 'cancelCountdown' });
-      if (phone) dispatch({ type: 'told', words: W.cancelled });
-      else readOut(W.cancelled);
-      setTimeout(() => focusChecked(bodyRef), 350);
-    },
+    onCancelCountdown: () => dispatch({ type: 'cancelCountdown' }),
     onChangeIt: () => {
       dispatch({ type: 'changeIt' });
       setTimeout(() => moveScreenReaderFocus(refs.current.send ?? null), 350);
@@ -663,6 +675,7 @@ export function MessagesScreen({
             }
       }
       onLoadAgain={() => dispatch({ type: 'loadAgain' })}
+      said={shell.layout === 'portrait' ? null : notice}
     />
   );
   const autoSentOpen = m.open?.kind === 'many' && m.open.key === 'auto';
@@ -979,7 +992,7 @@ export function MessagesScreen({
         }
       >
         {m.forbidden ? (
-          <Refusal />
+          <Refusal said={notice} />
         ) : phonePage === false ? (
           <PhoneList list={list} onNew={onNew} closed={closed} readOnly={reading} />
         ) : (
@@ -1054,11 +1067,12 @@ export function MessagesScreen({
         pushedPage
       ) : m.forbidden ? (
         <View style={[styles.fill, !landscape && styles.panesUp]}>
-          <Refusal />
+          <Refusal said={notice} />
         </View>
       ) : (
         <>
           {band}
+          {!landscape && notice != null && <View style={styles.across}>{notice}</View>}
           <View style={[styles.panes, !landscape && styles.panesUp]}>
             <ScrollView
               style={[styles.listPane, { width: landscape ? 330 : 320 }]}
@@ -1085,9 +1099,9 @@ export function MessagesScreen({
   );
 }
 
-/** Without messages.read (sc-3976, Decided 1 Nov, point 3): the app's refusal, with no button, no count and no list. */
-function Refusal() {
-  return (
+/** Without messages.read (sc-3976, Decided 1 Nov, point 3): the app's refusal, with no button, no count and no list. A link that moved the account says so above it (sc-133431). */
+function Refusal({ said = null }: { said?: ReactNode }) {
+  const refusal = (
     <View style={styles.refusal} testID="messages.forbidden">
       <Text size={22} weight="bold" accessibilityRole="header" style={styles.refusalTitle}>
         {W.forbiddenTitle}
@@ -1095,6 +1109,15 @@ function Refusal() {
       <Text size={15} weight="medium" style={[styles.secondary, styles.refusalBody]}>
         {W.forbiddenBody}
       </Text>
+    </View>
+  );
+
+  if (said == null) return refusal;
+
+  return (
+    <View style={styles.fill}>
+      <View style={styles.across}>{said}</View>
+      {refusal}
     </View>
   );
 }
@@ -1479,6 +1502,7 @@ const styles = StyleSheet.create({
   reachedTop: { minHeight: 48, flexDirection: 'row', alignItems: 'center' },
   reachedTitle: { gap: tokens.spaceXxs },
   panes: { flex: 1, flexDirection: 'row' },
+  across: { paddingHorizontal: tokens.spaceXxl, paddingTop: tokens.spaceLg },
   panesUp: { borderTopWidth: 1, borderTopColor: tokens.colorBorder, marginTop: tokens.spaceSm },
   listPane: { flexGrow: 0, borderRightWidth: 1, borderRightColor: tokens.colorBorder },
   listBody: { paddingTop: 22, paddingHorizontal: tokens.spaceXxl, paddingBottom: 14 },

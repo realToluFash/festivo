@@ -440,7 +440,7 @@ function ContactsCard({
                         email ? `/verify-email?address=${row.id}` : `/verify-phone?phone=${row.id}`
                       }
                     >
-                      {t('contacts.sendCode')}
+                      {t('contacts.verify')}
                     </Link>
                   )}
                   {offers.makePrimary && (

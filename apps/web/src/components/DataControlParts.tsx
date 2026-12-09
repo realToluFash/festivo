@@ -106,6 +106,16 @@ export function NoTag({ word }: { word: string }) {
   );
 }
 
+/** Work under way in the background, where the actions stand until it ends. */
+export function Turning({ words }: { words: string }) {
+  return (
+    <p className="dc-turning" role="status">
+      <span className="pending-spinner desk-turning" aria-hidden="true" />
+      {words}
+    </p>
+  );
+}
+
 export function PageLoading({ words }: { words: string }) {
   return (
     <p className="dc-loading" role="status">

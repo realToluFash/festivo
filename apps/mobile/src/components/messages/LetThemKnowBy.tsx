@@ -30,11 +30,13 @@ function ChannelTick({
   channel,
   on,
   onPress,
+  off,
   testID,
 }: {
   channel: GuestMessageChannel;
   on: boolean;
   onPress: () => void;
+  off: boolean;
   testID: string;
 }) {
   const { t } = useTranslation();
@@ -43,6 +45,7 @@ function ChannelTick({
   return (
     <Pressable
       onPress={onPress}
+      disabled={off}
       style={({ pressed }) => [
         styles.tick,
         on ? styles.tickOn : styles.tickOff,
@@ -50,7 +53,7 @@ function ChannelTick({
       ]}
       accessibilityRole="checkbox"
       accessibilityLabel={word}
-      accessibilityState={{ checked: on }}
+      accessibilityState={{ checked: on, disabled: off }}
       testID={testID}
     >
       {on && <Glyph name="tick" size={15} ink={tokens.colorAccentText} weight={2.8} />}
@@ -71,11 +74,14 @@ export function ChannelTicks({
   channels,
   onChange,
   at,
+  off = false,
 }: {
   channels: readonly GuestMessageChannel[];
   onChange: (next: GuestMessageChannel[]) => void;
   /** Where the chips are, for their test ids: under To, or in the check. */
   at: 'channel' | 'check';
+  /** Held as they are while Soirely answers Send (sc-134695). */
+  off?: boolean;
 }) {
   return (
     <View style={styles.ticks}>
@@ -85,6 +91,7 @@ export function ChannelTicks({
           channel={channel}
           on={channels.includes(channel)}
           onPress={() => onChange(toggled(channels, channel))}
+          off={off}
           testID={`messages.${at}.${channel}`}
         />
       ))}

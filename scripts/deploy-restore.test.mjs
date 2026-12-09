@@ -61,6 +61,17 @@ describe('the restore (sc-30204)', () => {
     );
   });
 
+  it('replays the record of erasures before the API serves, a step the scheduler never runs', () => {
+    const { calls } = restore(['postgres', 'api']);
+    const run = calls.findIndex((call) => call.includes('app:replay-guest-erasures'));
+
+    expect(run).toBeGreaterThan(-1);
+    expect(calls.findIndex((call) => call.includes(' up -d --wait'))).toBeGreaterThan(run);
+    expect(readFileSync('services/api/config/crontab', 'utf8')).not.toContain(
+      'app:replay-guest-erasures',
+    );
+  });
+
   it('stops only those the project has', () => {
     const { calls } = restore(['postgres', 'api', 'scheduler']);
 

@@ -22,6 +22,7 @@ import { type BriefingState, briefingStart } from '../briefing/briefingModel.ts'
 import { useShiftNotices } from '../shiftNotices/ShiftNotices.tsx';
 import { type ShiftState, briefingFor, shiftStart } from '../shiftNotices/shiftNoticesModel.ts';
 import { ISSUE_MS as SEND_MS, SHOWN_WORDS, shownOf } from './StaffLinkModel.ts';
+import { QuietLine } from '../messages/QuietLine.tsx';
 import { StatusShape } from './StaffLinkScreen.tsx';
 import {
   LIVE_CHANGE,
@@ -54,7 +55,7 @@ const RETRY_MS = 1200;
 
 type Phase = 'loading' | 'failed' | 'ready';
 
-/** The event's Staff in the app (sc-77903): the roster to read, in sc-3906's order, each person opening their own link, with sc-3917's briefing on it on a tablet, or sc-4333's reminder card and shift notices with it on every layout. */
+/** The event's Staff in the app (sc-77903): the roster to read, in sc-3906's order, each person opening their own link, with sc-3917's briefing on it, and sc-4333's reminder card and shift notices with it on every layout. */
 export function StaffRoster({
   state,
   briefing = null,
@@ -514,11 +515,7 @@ function CheckBody({
           ) : (
             <QuietButton label={TW.askOwner} onPress={onAsk} testID="staff.check.ask" />
           ))}
-        {quiet && (
-          <Text size={15} style={styles.secondary}>
-            {TW.quiet(check.n, QUIET_ENDS)}
-          </Text>
-        )}
+        {quiet && <QuietLine line={TW.quiet(check.n, QUIET_ENDS)} testID="staff.check.quiet" />}
       </View>
       <SheetActions>
         {phone ? (

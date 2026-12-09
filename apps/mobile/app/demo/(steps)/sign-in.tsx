@@ -11,6 +11,7 @@ import {
 import { PrimaryButton, QuietButton } from '../../../src/components/Buttons.tsx';
 import { withBoldText } from '../../../src/demo/boldText/BoldTextSwitch.tsx';
 import { DemoScreen, NavBar, finish, goBack, useInSheet } from '../../../src/demo/DemoScreen.tsx';
+import { GOOGLE_FAILED } from '../../../src/demo/googleChooser/googleChooser.ts';
 import {
   BreakGlass,
   SsoHandoff,
@@ -38,6 +39,7 @@ function SignIn() {
     after?: string;
     timedOut?: string;
     state?: string;
+    google?: string;
   }>();
   const sso = signInSsoOf(params.state);
   const [anotherWay, setAnotherWay] = useState(false);
@@ -130,6 +132,7 @@ function SignIn() {
       {params.timedOut != null && (
         <Says words="That sign-in timed out. Sign in again to carry on." quiet />
       )}
+      {params.google === 'noPlay' && <Says words={`${GOOGLE_FAILED[0]}. ${GOOGLE_FAILED[1]}`} />}
       <Animated.View style={[styles.first, shaken]}>
         <InsideField
           ref={emailField}

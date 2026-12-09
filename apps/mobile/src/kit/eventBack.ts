@@ -57,6 +57,7 @@ export const OUTSIDE_THE_APP: ReadonlySet<string> = new Set([
   'unreachable',
   'join/[token]',
   'oauth/apple/app',
+  'oauth/google/app',
   '+native-intent',
 ]);
 

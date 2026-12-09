@@ -1,9 +1,12 @@
-import type { SeatingPlan } from '@soirely/api-client';
+import { type ColleagueRing, type SeatingPlan, chairChosenBy } from '@soirely/api-client';
 import type { WaitingParty } from '@soirely/domain';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { dateLocale } from '../../i18n/index.ts';
 import type { ListRow } from '../../kit/seatingList.ts';
+import { chairOffer } from '../../kit/seatingListOpen.ts';
+import { sayChosen } from '../../kit/seatingPresence.ts';
 import { moveTargets, sheetChairs } from '../../kit/seatingActs.ts';
 import { freeWords, kindWords, placeName, sectionWords } from '../../kit/seatingWords.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -15,6 +18,7 @@ import { SheetScrollView } from '../Sheet.tsx';
 import { Row, RowList, TextAction } from '../SummaryRows.tsx';
 import { Text } from '../Text.tsx';
 import { CHAIR_SIDE, ChairMark, ShapeTile, TILE_SIDE } from './SeatingMarks.tsx';
+import { WhoPill } from './SeatingTables.tsx';
 
 export type ChairAct = 'unseat' | 'move' | 'mark' | 'seat' | 'swap';
 
@@ -39,10 +43,11 @@ function Title({ words, onClose }: { words: string; onClose: () => void }) {
   );
 }
 
-/** A table's, row's or single seat's guests in chair order, with each chair's actions, or Seat here and Swap while a guest is picked. */
+/** A table's, row's or single seat's guests in chair order, with each chair's actions, or Seat here and Swap while a guest is picked. A chair a colleague chose carries their initials after its word (sc-60717). */
 export function PlaceSheet({
   plan,
   row,
+  rings,
   party,
   chair,
   refused,
@@ -53,6 +58,7 @@ export function PlaceSheet({
 }: {
   plan: SeatingPlan;
   row: ListRow;
+  rings: readonly ColleagueRing[];
   party: WaitingParty | null;
   chair: number | null;
   /** Under the chosen chair: why Mark unusable was refused. */
@@ -94,8 +100,22 @@ export function PlaceSheet({
             ? (guest?.fullName ?? t('seating.taken'))
             : t(`seating.${state}` as const);
         const open = chair === seat && party == null;
-        const label = t('seating.seatSaid', { seat, state: words });
-        const picks = party != null && !readOnly && (state === 'empty' || state === 'taken');
+        const label = chairChosenBy(
+          sayChosen(t),
+          dateLocale(),
+          t('seating.seatSaid', { seat, state: words }),
+          rings,
+          seat,
+        );
+        const choosers = rings.filter((ring) => ring.chair === seat);
+        const offer = chairOffer({
+          state,
+          guestId: guest?.id ?? null,
+          party,
+          editable: !readOnly,
+          chosen: open,
+        });
+        const pill = offer.pill === 'beingMoved' ? null : offer.pill;
 
         return (
           <View key={seat}>
@@ -103,43 +123,52 @@ export function PlaceSheet({
               title={t('seating.seatN', { n: seat })}
               line={words}
               lead={<ChairMark state={state} />}
+              beside={
+                choosers.length === 0 ? undefined : (
+                  <View style={styles.whos}>
+                    {choosers.map((ring) => (
+                      <WhoPill key={ring.userId} ring={ring} />
+                    ))}
+                  </View>
+                )
+              }
               selected={open}
               pad={6}
               trail={
-                picks && guest?.id !== party.lead.id ? (
+                pill == null ? undefined : (
                   <Pill
-                    label={t(state === 'empty' ? 'seating.seatHere' : 'seating.swap')}
-                    kind={state === 'empty' ? 'primary' : 'secondary'}
+                    label={t(pill === 'seat' ? 'seating.seatHere' : 'seating.swap')}
+                    kind={pill === 'seat' ? 'primary' : 'secondary'}
                     full={false}
                     height={tokens.sizeHitPhonePrimary}
                     grows
-                    accessibilityLabel={`${t(state === 'empty' ? 'seating.seatHere' : 'seating.swap')}, ${label}`}
-                    onPress={() => onAct(state === 'empty' ? 'seat' : 'swap', seat)}
-                    testID={`seating.sheet.${state === 'empty' ? 'seatHere' : 'swap'}.${seat}`}
+                    accessibilityLabel={`${t(pill === 'seat' ? 'seating.seatHere' : 'seating.swap')}, ${label}`}
+                    onPress={() => onAct(pill, seat)}
+                    testID={`seating.sheet.${pill === 'seat' ? 'seatHere' : 'swap'}.${seat}`}
                   />
-                ) : undefined
+                )
               }
-              {...(party == null && !readOnly
+              {...(offer.choosable
                 ? {
                     onPress: () => onChair(open ? null : seat),
                     accessibilityLabel: label,
                     accessibilityState: { expanded: open },
                   }
-                : picks
+                : offer.pill != null
                   ? {}
                   : { accessibilityLabel: label })}
               testID={`seating.chair.${seat}`}
             />
-            {open && !readOnly && (
+            {offer.acts.length > 0 && (
               <View style={styles.actions}>
-                {state === 'taken' && (
+                {offer.acts.includes('unseat') && (
                   <TextAction
                     label={t('seating.unseat')}
                     onPress={() => onAct('unseat', seat)}
                     testID="seating.sheet.unseat"
                   />
                 )}
-                {state === 'taken' && (
+                {offer.acts.includes('move') && (
                   <TextAction
                     label={t('seating.moveTo')}
                     onPress={() => onAct('move', seat)}
@@ -258,6 +287,7 @@ export function ChoiceSheet({
 }
 
 const styles = StyleSheet.create({
+  whos: { flexDirection: 'row', gap: 4 },
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },
   note: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },

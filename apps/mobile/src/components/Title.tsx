@@ -1,4 +1,12 @@
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
+import {
+  type ComponentProps,
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+} from 'react';
 import {
   PixelRatio,
   Platform,
@@ -12,6 +20,7 @@ import {
 import { type WeightName } from '../theme/fonts.ts';
 import {
   atAccessibilitySizes,
+  cutRoom,
   type DrawnTitle,
   drawsBelowScale,
   fitAsDrawn,
@@ -24,7 +33,7 @@ import {
   windowAt,
   wordsIn,
   wordsRoomKey,
-  wholeLineHeight,
+  wholeWordsDrawing,
   wholePixelRoom,
   wordsSlot,
 } from '../layout/textSize.ts';
@@ -82,7 +91,7 @@ export function MeasuredWords({
   );
 }
 
-/** Each of `words` measured hidden in `weight` (SemiBold unless said) at exactly `start`, unscaled: its width, or undefined until it has been laid out. Widths filed in `kept` outlive the caller, and stand until it measures its own. */
+/** Each of `words` measured hidden in `weight` (SemiBold unless said) at exactly `start`, unscaled: its width, or undefined until it has been laid out. Widths filed in `kept` outlive the caller, and stand until it measures its own. Take useDrawnWidths instead for words drawn in a look of their own (a style, a medium weight) or scaled by the OS from `size`. */
 export function useMeasuredAt(
   start: number,
   words: readonly string[],
@@ -109,6 +118,36 @@ export function useMeasuredAt(
   };
 }
 
+/** Each piece of `texts` measured hidden as drawn at `start` in `look`, scaled by the OS from `size` when the look allows it, split after a hyphen where the platform breaks there, and a text's widest piece there (sc-131078). Take useMeasuredAt for plain words at exactly `start`, unscaled. */
+export function useDrawnWidths(
+  texts: readonly string[],
+  size: number,
+  start: number,
+  look: Pick<TextProps, 'weight' | 'style' | 'allowFontScaling'>,
+) {
+  const [measured, setMeasured] = useState<Readonly<Record<string, number>>>({});
+  const pieces = piecesIn(texts, Platform.OS);
+  const at = (piece: string) => measured[`${start}|${piece}`];
+
+  return {
+    ready: pieces.every((piece) => at(piece) != null),
+    widest: (text: string) =>
+      Math.max(0, ...piecesIn([text], Platform.OS).map((piece) => at(piece) ?? 0)),
+    measure: (
+      <MeasuredWords
+        words={pieces}
+        {...look}
+        size={size}
+        maxFontSizeMultiplier={start / size}
+        onWidth={(piece, width) => {
+          const key = `${start}|${piece}`;
+          setMeasured((now) => (now[key] === width ? now : { ...now, [key]: width }));
+        }}
+      />
+    ),
+  };
+}
+
 /** One size for several texts, from their words measured hidden at `start`, never below `size` (sc-13496). */
 export function useWholeWords(
   size: number,
@@ -127,6 +166,7 @@ export function useWholeWords(
   const [room, setRoom] = useState<{ key: string; width: number } | null>(null);
   const [reported, setReported] = useState<number | null>(null);
   const [seen, setSeen] = useState<{ key: string; width: number } | null>(null);
+  const [cut, setCut] = useState<{ key: string; width: number } | null>(null);
   const widths = words.map((word) => measured[`${start}|${word}`]).filter((width) => width != null);
   const natural = texts.map((text) => measured[`${start}|${text}`]);
   // A text drawn at the start is as wide as its room only when it wrapped, so a narrower reading says nothing of the room.
@@ -146,7 +186,9 @@ export function useWholeWords(
     ? words.map((word) => measured[`at|${start}|${word}`]).filter((width) => width != null)
     : widths;
   const fitted = slot > 0 && widths.length === words.length && atStart.length === words.length;
-  const fitsIn = Platform.OS === 'android' ? wholePixelRoom(slot, PixelRatio.get()) : slot;
+  // A width read back can hide a word the platform's line will not fit, so a word the drawn lines cut narrows the room to them (sc-131074).
+  const proven = cut?.key === seenKey ? Math.min(slot, cut.width) : slot;
+  const fitsIn = Platform.OS === 'android' ? wholePixelRoom(proven, PixelRatio.get()) : proven;
   const drawn = fitted
     ? fitAsDrawn(size, start, Math.max(...widths), Math.max(...atStart), fitsIn)
     : start;
@@ -182,6 +224,8 @@ export function useWholeWords(
     />
   );
 
+  const draw = wholeWordsDrawing(Platform.OS, fontScale, size, drawn, start, look.line);
+
   return {
     measure: (
       <>
@@ -190,15 +234,24 @@ export function useWholeWords(
       </>
     ),
     drawnAtStart: drawn === start,
+    drawn,
+    /** The props to draw the text with: its size, its scaling and its line height (sc-131078). */
+    draw,
     maxFontSizeMultiplier: drawn / size,
     /** A text given a `room` is not drawn until it is fitted, so no frame cuts a word; one given no room never waits (sc-69816). */
     pending: look.room !== undefined && !fitted,
     // A box rounded a fraction short of its last line has iOS draw that line's words clipped on the line above (sc-69816).
-    lineHeight: wholeLineHeight(size, drawn, look.line),
+    lineHeight: draw.lineHeight,
     /** The width each of the texts has, whatever the texts say, until its container reports another. */
     room: setReported,
     /** The width a text drawn at the start was laid out at, its room if it wrapped. */
     seen: (width: number) => setSeen({ key: seenKey, width }),
+    /** The lines a text drawn with `draw` was laid out in. */
+    lines: (lines: readonly { text: string; width: number }[]) => {
+      const width = cutRoom(lines);
+      if (width != null && !(cut?.key === seenKey && cut.width <= width))
+        setCut({ key: seenKey, width });
+    },
   };
 }
 
@@ -208,6 +261,7 @@ export function WholeWords({
   start,
   children,
   onLayout,
+  onTextLayout,
   onDrawn,
   room,
   breakAfterHyphens,
@@ -227,6 +281,7 @@ export function WholeWords({
     breakAfterHyphens,
     line,
   });
+  const { lineHeight, ...draw } = words.draw;
   const drawnSize = words.maxFontSizeMultiplier * size;
 
   useEffect(() => onDrawn?.(drawnSize), [onDrawn, drawnSize]);
@@ -238,17 +293,48 @@ export function WholeWords({
         {...rest}
         // A new size mounts a new Text, so iOS never draws one size in the box laid out for another (sc-69816).
         key={drawnSize}
-        size={size}
-        maxFontSizeMultiplier={words.maxFontSizeMultiplier}
-        style={[{ lineHeight: words.lineHeight }, rest.style, words.pending && styles.pending]}
+        {...draw}
+        style={[rest.style, { lineHeight }, words.pending && styles.pending]}
         onLayout={(event) => {
           onLayout?.(event);
           if (words.drawnAtStart) words.seen(event.nativeEvent.layout.width);
+        }}
+        onTextLayout={(event) => {
+          onTextLayout?.(event);
+          words.lines(event.nativeEvent.lines);
         }}
       >
         {children}
       </Text>
     </>
+  );
+}
+
+/** A text at its size × the text size, its words wrapping whole, hidden until fitted to `room` (sc-92315). */
+export function ScaledWords({
+  size,
+  scale,
+  ...rest
+}: Omit<ComponentProps<typeof WholeWords>, 'start' | 'breakAfterHyphens'> & { scale: number }) {
+  return <WholeWords size={size} start={size * scale} breakAfterHyphens {...rest} />;
+}
+
+/** A text as it was below the accessibility sizes; from AX1 at its size × the text size, wrapping between words, stepping down alone while its widest word is wider than `room`, never under its size (sc-92315, sc-135108). */
+export function GrownWords({ size, room, children, ...rest }: WholeWordsProps & { room: number }) {
+  const { fontScale } = useWindowDimensions();
+
+  if (!atAccessibilitySizes(fontScale)) {
+    return (
+      <Text size={size} {...rest}>
+        {children}
+      </Text>
+    );
+  }
+
+  return (
+    <ScaledWords size={size} scale={fontScale} room={room} {...rest}>
+      {children}
+    </ScaledWords>
   );
 }
 
@@ -277,6 +363,7 @@ export function Title({
 }: WholeWordsProps & {
   onDrawn?: ((size: number) => void) | undefined;
   room?: number | undefined;
+  line?: number | undefined;
   /** False where a title keeps its default size at every text size, as Guests' on its side with the actions under it (sc-67659). */
   grows?: boolean | undefined;
 }) {
@@ -301,7 +388,11 @@ export function usePageTitleDrawn() {
 
 /** A page's title drawn in the frame's body, as an event area's, which tells the frame the size it drew at (sc-67338). */
 export function BodyTitle(
-  props: WholeWordsProps & { room?: number | undefined; grows?: boolean | undefined },
+  props: WholeWordsProps & {
+    room?: number | undefined;
+    grows?: boolean | undefined;
+    line?: number | undefined;
+  },
 ) {
   return <Title {...props} onDrawn={usePageTitleDrawn()} />;
 }
@@ -369,8 +460,8 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     opacity: 0,
   },
-  // A caller's stretch or flex would make a word as wide as the box above, and every text would step down to its floor (sc-37693).
-  word: { flex: 0, alignSelf: 'flex-start' },
+  // A caller's stretch or flex would make a word as wide as the box above, and every text would step down to its floor (sc-37693); a caller's width, as This week's row title gives its text, would make every word as wide as the room, and none would step down (sc-131075).
+  word: { flex: 0, alignSelf: 'flex-start', width: 'auto' },
   pending: { opacity: 0 },
   // Grows across a row and stretches down a column, where flex 1 would leave it no height.
   words: { flexGrow: 1, flexShrink: 1, minWidth: 0 },

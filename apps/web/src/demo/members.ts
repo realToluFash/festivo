@@ -17,6 +17,7 @@ import { SAMPLE } from './rules.ts';
 import { type SettingsSay, type Viewer, VIEWERS } from './settings.ts';
 import { fold } from '../components/orgMenu.ts';
 import { crowdName } from './sampleNames.ts';
+import { SAMPLE_CORRELATION_ID } from './supportReference.ts';
 
 export const ORGANISATION = SAMPLE.organisation;
 export const DOMAIN = 'ire.events';
@@ -1154,7 +1155,11 @@ export interface MembersStart {
   handed: Handed | null;
   /** Remove's row checking what the person leads, held for the link to show it, before its Ask opens (sc-120407). */
   removeChecking: boolean;
+  /** Become the owner refused with `owner_claim_managed`, and the refused response's `correlationId`, null when it carried none (sc-138902). */
+  managed: { correlationId: string | null } | null;
 }
+
+export const MANAGED_REFUSAL = `${DOMAIN} is managed by another organisation. Contact Soirely support.`;
 
 export const MEMBERS_STATES = [
   'menu',
@@ -1214,6 +1219,8 @@ export const MEMBERS_STATES = [
   'found',
   'lapsed',
   'stopped',
+  'claimManaged',
+  'claimManagedNoReference',
   'handover',
   'handoverMenu',
   'handoverPicked',
@@ -1320,6 +1327,8 @@ const CLAIMS: Partial<Record<MembersState, Claim>> = {
   found: 'found',
   lapsed: 'lapsed',
   stopped: 'stopped',
+  claimManaged: 'unclaimed',
+  claimManagedNoReference: 'unclaimed',
 };
 
 function dialogOf(state: MembersState, viewer: Pick<Viewer, 'id'>): MembersDialog | null {
@@ -1638,6 +1647,7 @@ export function membersStart(name: string, viewer: Pick<Viewer, 'id' | 'manages'
     leadsLoad: 'loaded',
     handed: null,
     removeChecking: false,
+    managed: null,
   };
 
   if (state == null) return start;
@@ -1663,6 +1673,12 @@ export function membersStart(name: string, viewer: Pick<Viewer, 'id' | 'manages'
     dialog: dialog != null && 'id' in dialog && dialog.id === viewer.id ? null : dialog,
     leads: leadsOf(state, viewer),
     handed: handedOf(state, viewer),
+    managed:
+      state === 'claimManaged'
+        ? { correlationId: SAMPLE_CORRELATION_ID }
+        : state === 'claimManagedNoReference'
+          ? { correlationId: null }
+          : null,
   };
 }
 

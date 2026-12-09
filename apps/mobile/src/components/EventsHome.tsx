@@ -13,7 +13,6 @@ import {
 } from '@soirely/domain';
 import { useContext, useState } from 'react';
 import {
-  Platform,
   Pressable,
   type StyleProp,
   StyleSheet,
@@ -37,7 +36,7 @@ import {
 } from '../kit/eventsList.ts';
 import { useServerNow } from '../kit/serverNow.ts';
 import { TILE, TILES_GAP, tileRoom, tileWidth, tilesStacked } from '../layout/guestTilesFit.ts';
-import { atAccessibilitySizes, lineStart, piecesIn } from '../layout/textSize.ts';
+import { atAccessibilitySizes, lineStart } from '../layout/textSize.ts';
 import { type LayoutKind } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
 import { EventCard } from './EventCard.tsx';
@@ -45,7 +44,7 @@ import { EventGuestLine } from './EventGuestLine.tsx';
 import { EventThumb } from './EventThumb.tsx';
 import { Glyph } from './Glyph.tsx';
 import { Text, TitleCap } from './Text.tsx';
-import { CappedWholeWords, MeasuredWords } from './Title.tsx';
+import { CappedWholeWords, useDrawnWidths } from './Title.tsx';
 import {
   EmptyNote,
   EventsEmptyTab,
@@ -190,21 +189,19 @@ function GuestTiles({
     shown.map((one) => one.name),
     TILE.name,
     lineStart(TILE.name, fontScale, cap, Infinity),
-    'semibold',
+    { weight: 'semibold' },
   );
   const lines = useDrawnWidths(
     shown.map((one) => one.line),
     TILE.line,
     lineStart(TILE.line, fontScale, cap, Infinity),
-    'medium',
-    styles.figures,
+    { weight: 'medium', style: styles.figures },
   );
   const figures = useDrawnWidths(
     shown.map((one) => one.figure),
     TILE.figure,
     lineStart(TILE.figure, fontScale, cap, Infinity),
-    'bold',
-    styles.figures,
+    { weight: 'bold', style: styles.figures },
   );
   const ready = !grown || (room > 0 && names.ready && lines.ready && figures.ready);
   const stacked =
@@ -349,38 +346,6 @@ function TileWords({
       {children}
     </CappedWholeWords>
   );
-}
-
-/** Each piece of `texts` measured hidden as drawn at `start`, and a text's widest piece there. */
-function useDrawnWidths(
-  texts: readonly string[],
-  size: number,
-  start: number,
-  weight: 'medium' | 'semibold' | 'bold',
-  style?: StyleProp<TextStyle>,
-) {
-  const [measured, setMeasured] = useState<Readonly<Record<string, number>>>({});
-  const pieces = piecesIn(texts, Platform.OS);
-  const at = (piece: string) => measured[`${start}|${piece}`];
-
-  return {
-    ready: pieces.every((piece) => at(piece) != null),
-    widest: (text: string) =>
-      Math.max(0, ...piecesIn([text], Platform.OS).map((piece) => at(piece) ?? 0)),
-    measure: (
-      <MeasuredWords
-        words={pieces}
-        size={size}
-        weight={weight}
-        style={style ?? null}
-        maxFontSizeMultiplier={start / size}
-        onWidth={(piece, width) => {
-          const key = `${start}|${piece}`;
-          setMeasured((now) => (now[key] === width ? now : { ...now, [key]: width }));
-        }}
-      />
-    ),
-  };
 }
 
 /** Events as its demo draws it (sc-30413): the tabs, the soonest event as the card, then its rows; Past ten at a time. */

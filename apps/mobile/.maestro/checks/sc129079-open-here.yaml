@@ -1,0 +1,22 @@
+appId: host.exp.Exponent
+---
+- runFlow:
+    when:
+      true: ${AREA == 'schedule'}
+    commands:
+      - tapOn:
+          id: event.nav.schedule
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: ${OPEN}
+    direction: DOWN
+    centerElement: true
+    timeout: 20000
+- tapOn:
+    id: ${OPEN}
+- extendedWaitUntil:
+    visible:
+      id: ${BACK}
+    timeout: 20000
+- waitForAnimationToEnd

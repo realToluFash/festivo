@@ -37,25 +37,28 @@ export function keyboardTopNow(origin: number): number | null {
   return screenY == null ? null : keyboardInWindow(screenY, origin);
 }
 
-/** Calls `changed` with the keyboard's new top edge each time the keys go up, move or go down. Returns the unsubscribe. */
+/** Calls `changed` with the keyboard's new top edge each time the keys go up, move or go down. `ahead` hears them as iOS's avoiding view does, on the Will events, so what it pads clears the keys as they rise; there a screenY of 0 is Prefer Cross-Fade Transitions' report, which places no keys. Returns the unsubscribe. */
 export function watchKeyboardTop(
   origin: () => number,
   changed: (top: number | null) => void,
+  { ahead = false }: { ahead?: boolean } = {},
 ): () => void {
+  const ios = Platform.OS === 'ios';
+  const will = ahead && ios;
   let up = Keyboard.isVisible();
   const keysAt = (event: KeyboardEvent) => {
     up = true;
-    changed(keyboardInWindow(event.endCoordinates.screenY, origin()));
+    const { screenY } = event.endCoordinates;
+    changed(will && screenY <= 0 ? null : keyboardInWindow(screenY, origin()));
   };
-  const shown = Keyboard.addListener('keyboardDidShow', keysAt);
+  const shown = Keyboard.addListener(will ? 'keyboardWillShow' : 'keyboardDidShow', keysAt);
   // The iPad's hide key shrinks the keys to their bar and says so only as a frame change (sc-67886).
-  const moved =
-    Platform.OS === 'ios'
-      ? Keyboard.addListener('keyboardDidChangeFrame', (event) => {
-          if (up) keysAt(event);
-        })
-      : null;
-  const hidden = Keyboard.addListener('keyboardDidHide', () => {
+  const moved = ios
+    ? Keyboard.addListener(will ? 'keyboardWillChangeFrame' : 'keyboardDidChangeFrame', (event) => {
+        if (up) keysAt(event);
+      })
+    : null;
+  const hidden = Keyboard.addListener(will ? 'keyboardWillHide' : 'keyboardDidHide', () => {
     up = false;
     changed(null);
   });
@@ -72,6 +75,15 @@ export function useKeyboardTop(): number | null {
   const [top, setTop] = useState(() => keyboardTopNow(0));
 
   useEffect(() => watchKeyboardTop(() => 0, setTop), []);
+
+  return top;
+}
+
+/** `useKeyboardTop` heard `ahead`, as `watchKeyboardTop` has it. */
+export function useKeyboardTopAhead(): number | null {
+  const [top, setTop] = useState(() => keyboardTopNow(0));
+
+  useEffect(() => watchKeyboardTop(() => 0, setTop, { ahead: true }), []);
 
   return top;
 }

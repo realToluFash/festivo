@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { api } from '../../api.ts';
+import { SecondaryButton } from '../Buttons.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Glyph } from '../Glyph.tsx';
 import { ReadOut } from '../ReadOut.tsx';
@@ -21,6 +22,7 @@ export function WaysPast({
   billing,
   onWithout,
   busy = false,
+  off = false,
 }: {
   check: Pick<GuestMessageCheck, 'textsHeld' | 'whatsAppHeld'>;
   channels: readonly GuestMessageChannel[];
@@ -29,6 +31,8 @@ export function WaysPast({
   onWithout: (without: GuestMessageChannel[]) => void;
   /** Held with Send while the figures for a tick are counted. */
   busy?: boolean | undefined;
+  /** Greyed with Send while Soirely answers it (sc-134695). */
+  off?: boolean;
 }) {
   const { t } = useTranslation();
   const held =
@@ -41,7 +45,7 @@ export function WaysPast({
   const without = way != null && (
     <Pill
       label={t(`eventMessages.${way.key}`)}
-      kind="secondary"
+      kind={off ? 'off' : 'secondary'}
       height={tokens.sizeHit}
       full={false}
       busy={busy}
@@ -70,10 +74,13 @@ export function WaysPast({
 export function AskOwner({
   event,
   lead,
+  pill = false,
   testID,
 }: {
   event: { id: string; organisationId: string };
   lead?: ReactNode;
+  /** The reminder card draws it as a secondary button (sc-96965). */
+  pill?: boolean;
   testID: string;
 }) {
   const { t } = useTranslation();
@@ -92,14 +99,22 @@ export function AskOwner({
       {(Boolean(lead) || sent == null) && (
         <View style={styles.ways}>
           {lead}
-          {sent == null && (
-            <TextAction
-              label={t('eventMessages.askOwner')}
-              off={ask.now === 'sending'}
-              onPress={() => press(() => api.askOwnersForCredits(event.organisationId, event.id))}
-              testID={`${testID}.askOwner`}
-            />
-          )}
+          {sent == null &&
+            (pill ? (
+              <SecondaryButton
+                label={t('eventMessages.askOwner')}
+                off={ask.now === 'sending'}
+                onPress={() => press(() => api.askOwnersForCredits(event.organisationId, event.id))}
+                testID={`${testID}.askOwner`}
+              />
+            ) : (
+              <TextAction
+                label={t('eventMessages.askOwner')}
+                off={ask.now === 'sending'}
+                onPress={() => press(() => api.askOwnersForCredits(event.organisationId, event.id))}
+                testID={`${testID}.askOwner`}
+              />
+            ))}
         </View>
       )}
       {sent != null && (

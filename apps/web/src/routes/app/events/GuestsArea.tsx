@@ -179,6 +179,7 @@ import '../../../components/EventsList.css';
 import '../../../components/eventPage.css';
 import { DecisionAnswer } from './DecisionAnswer.tsx';
 import { useWhatAddingCosts } from './whatAddingCosts.ts';
+import { MovedHere } from './MovedHere.tsx';
 import './guests.css';
 
 type Load = { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; list: GuestList };
@@ -1237,6 +1238,7 @@ export function GuestsArea({
             </nav>
             {desk.bell}
           </div>
+          <MovedHere />
           <header className="gs-top">
             <h1 ref={heading} className="gs-title" tabIndex={-1} data-focus="title">
               {t('eventPage.guests')}

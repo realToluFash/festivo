@@ -83,7 +83,14 @@ describe('asColleagueChoice', () => {
   it('reads an item, a table’s chair, and nothing chosen', () => {
     expect(
       asColleagueChoice({ userId: 'u1', chosen: { kind: 'table', id: 't7', chair: null } }),
-    ).toEqual({ userId: 'u1', chosen: { kind: 'table', id: 't7', chair: null } });
+    ).toEqual({ userId: 'u1', chosen: { kind: 'table', id: 't7', chair: null }, since: null });
+    expect(
+      asColleagueChoice({
+        userId: 'u1',
+        chosen: { kind: 'table', id: 't7', chair: null },
+        since: '2026-12-08T17:00:00.250+00:00',
+      })?.since,
+    ).toBe('2026-12-08T17:00:00.250+00:00');
     expect(
       asColleagueChoice({ userId: 'u1', chosen: { kind: 'table', id: 't7', chair: 2 } })?.chosen
         ?.chair,
@@ -91,6 +98,7 @@ describe('asColleagueChoice', () => {
     expect(asColleagueChoice({ userId: 'u1', chosen: null })).toEqual({
       userId: 'u1',
       chosen: null,
+      since: null,
     });
   });
 

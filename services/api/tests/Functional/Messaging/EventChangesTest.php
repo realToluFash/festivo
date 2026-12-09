@@ -698,7 +698,7 @@ final class EventChangesTest extends MessagingTestCase
         self::service(EventDeleter::class)->delete($event, $this->ada, 'Gala');
         self::runUntilIdle();
 
-        self::assertSame(['title' => 'Ada Obi deleted the event', 'lines' => ['Soirely support can restore it until Wednesday 2 Dec at 10:00 WAT.'], 'category' => 'event_changes', 'muted' => false], $this->items($this->bola)[0]);
+        self::assertSame(['title' => 'Ada Obi deleted the event', 'lines' => ['Soirely support can restore it until Wednesday 2 Dec at 10:00 GMT+1.'], 'category' => 'event_changes', 'muted' => false], $this->items($this->bola)[0]);
         self::assertSame('Deleted: Gala', $this->email($this->bola)->subject);
         self::assertStringNotContainsString('Open the event', $this->email($this->bola)->body);
         self::assertNull($this->pushes($this->bola)[0]->place, "A deletion's push opens the bell.");

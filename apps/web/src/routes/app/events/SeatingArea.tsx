@@ -22,34 +22,21 @@ import {
   type SeatingNoteKind,
   type SeatingNotes,
   type SeatingGuest,
-  asColleagueChoice,
   asSeatingNumbers,
   isSeatingNumbers,
-  asPlanBeat,
-  asPlanSubscriber,
-  asPlanSubscribers,
   asSeating,
-  BEAT_MS,
-  type ColleagueChoice,
   type ColleagueRing,
-  LEAVING_HOLD_MS,
   NOBODY_ELSE,
   type OwnChoice,
-  type PlanSubscriber,
+  type PresenceController,
   type PresenceState,
-  SILENT_MS,
-  beat,
-  changed,
-  chose,
+  plainTimers,
+  presenceController,
+  subscribersOn,
   colleaguesOf,
-  departed,
-  listed,
-  quieted,
   realtimeTopic,
   ringsOf,
   subscribersTopic,
-  subscribersUrl,
-  woke,
 } from '@soirely/api-client';
 import {
   ROOM_MAXIMUM_CM,
@@ -72,6 +59,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
+  type RefObject,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -185,7 +173,7 @@ import {
   TraySwitch,
 } from './SeatingNotes.tsx';
 import { Presence } from './SeatingPresence.tsx';
-import { RingsContext } from './seatingRings.ts';
+import { ownChoiceOf, RingsContext } from './seatingRings.ts';
 import {
   type Fold,
   type GridDraft,
@@ -229,6 +217,7 @@ import { freeTags, freeTagWords } from './seatingFreeTags.ts';
 import { CAPTION_FONT, roomCaption, useFontsArrived } from './seatingCaption.ts';
 import { CHIP_FONT } from './featureChip.ts';
 import { lengthField, lengthWords, tableSizeWords } from './seatingUnits.ts';
+import { MovedHere } from './MovedHere.tsx';
 import '../../../components/SettingsParts.css';
 import './seating.css';
 
@@ -236,7 +225,6 @@ type Load = { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; seating
 
 const PLAN_FONTS = [CAPTION_FONT, CHIP_FONT];
 const RETRY_MS = 5_000;
-const WATCH_MS = 1_000;
 const RENEW_BEFORE_MS = 60_000;
 const PAN_FROM_PX = 4;
 const STEP_TRIES = 3;
@@ -263,17 +251,17 @@ interface LiveHandlers {
   onSeating: (seating: Seating) => void;
   onNumbers: (raw: unknown) => void;
   onGap: () => void;
-  onSubscribers: (list: PlanSubscriber[]) => void;
-  onSubscriber: (tab: PlanSubscriber) => void;
-  onChoice: (choice: ColleagueChoice) => void;
-  onBeat: (userId: string) => void;
-  onLost: () => void;
   /** Someone added, replaced or removed a seating note; told only to editors (sc-1364). */
   onNotes: () => void;
 }
 
-/** The room as the API holds it, published to every page open on it (sc-3998), with who else has it open and what its editors have chosen (sc-4719). */
-function useLiveSeating(eventId: string, editor: boolean, handlers: LiveHandlers) {
+/** The room as the API holds it, published to every page open on it (sc-3998), carrying who else has it open and what its editors have chosen to the plan's presence (sc-4719). */
+function useLiveSeating(
+  eventId: string,
+  editor: boolean,
+  presence: RefObject<PresenceController | null>,
+  handlers: LiveHandlers,
+) {
   const latest = useRef(handlers);
 
   useEffect(() => {
@@ -287,17 +275,14 @@ function useLiveSeating(eventId: string, editor: boolean, handlers: LiveHandlers
     const topic = realtimeTopic('EventSeating', eventId);
     let source: EventSource | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let listing: ReturnType<typeof setTimeout> | undefined;
     let stopped = false;
-    let heardAt = Date.now();
-    let open = false;
 
     const connect = async (): Promise<void> => {
       let subscription;
       try {
         subscription = await api.seatingSubscription(eventId);
       } catch {
-        latest.current.onLost();
+        presence.current?.lost();
         if (!stopped) timer = setTimeout(() => void connect(), RETRY_MS);
         return;
       }
@@ -312,46 +297,24 @@ function useLiveSeating(eventId: string, editor: boolean, handlers: LiveHandlers
       const token = subscription.token;
 
       source?.close();
-      clearTimeout(listing);
       source = new EventSource(url);
-      heardAt = Date.now();
-      open = false;
+      presence.current?.connecting(dropped);
       const opened = source;
-      const list = (): void => {
-        clearTimeout(listing);
-        fetch(subscribersUrl(hub, topic), { headers: { Authorization: `Bearer ${token}` } })
-          .then((response) => (response.ok ? response.json() : Promise.reject(new Error())))
-          .then(
-            (body: unknown) =>
-              !stopped && latest.current.onSubscribers(asPlanSubscribers(body, topic)),
-            () => {
-              if (stopped || source !== opened) return;
-              latest.current.onLost();
-              listing = setTimeout(list, RETRY_MS);
-            },
-          );
-      };
       source.onopen = () => {
-        heardAt = Date.now();
-        open = true;
-        sayHere();
+        presence.current?.opened({
+          list: () => subscribersOn(hub, topic, token),
+          reconnect: dropped,
+        });
         latest.current.onGap();
-        list();
       };
       source.onmessage = (message: MessageEvent<string>) => {
-        heardAt = Date.now();
         let data: unknown = null;
         try {
           data = JSON.parse(message.data);
         } catch {
           data = null;
         }
-        const tab = asPlanSubscriber(data, topic);
-        if (tab != null) return latest.current.onSubscriber(tab);
-        const here = asPlanBeat(data);
-        if (here != null) return latest.current.onBeat(here);
-        const choice = asColleagueChoice(data);
-        if (choice != null) return latest.current.onChoice(choice);
+        if (presence.current?.heard(data) === true) return;
         if (isSeatingNumbers(data)) return latest.current.onNumbers(data);
         if (typeof data === 'object' && data != null && 'notes' in data && data.notes === 'changed')
           return latest.current.onNotes();
@@ -371,42 +334,21 @@ function useLiveSeating(eventId: string, editor: boolean, handlers: LiveHandlers
 
     /** Closed rather than left to the browser's retry, which would present a token that may have lapsed with the reader's access. */
     const dropped = (): void => {
-      latest.current.onLost();
-      open = false;
+      presence.current?.lost();
       source?.close();
       source = null;
-      clearTimeout(listing);
       clearTimeout(timer);
       timer = setTimeout(() => void connect(), RETRY_MS);
     };
-    const sayHere = (): void => {
-      if (open) api.sayHereOnPlan(eventId).catch(() => undefined);
-    };
-    let watchedAt = Date.now();
-    const stopBeating = steadyTicks(BEAT_MS, sayHere);
-    /** A page held back past a beat, by sleep or a hidden tab without a worker, says it is here and waits to be heard again rather than reconnecting. */
-    const stopWatching = steadyTicks(WATCH_MS, () => {
-      const now = Date.now();
-      const heldBack = now - watchedAt > BEAT_MS;
-      watchedAt = now;
-      if (source == null) return;
-      if (heldBack) {
-        heardAt = now;
-        sayHere();
-      } else if (now - heardAt > SILENT_MS) dropped();
-    });
 
     void connect();
 
     return () => {
       stopped = true;
       clearTimeout(timer);
-      clearTimeout(listing);
-      stopBeating();
-      stopWatching();
       source?.close();
     };
-  }, [eventId, editor]);
+  }, [eventId, editor, presence]);
 }
 
 /** The seating notes, for someone with Manage seating alone: null for anyone else, and until the first read answers (sc-1364). */
@@ -429,80 +371,51 @@ function useNotesBook(eventId: string, editor: boolean, attempt: number) {
   return [editor ? book : null, setBook] as const;
 }
 
-/** Who else has the plan open, and telling them what you have chosen: when it changes, when you (re)connect, and when someone arrives. */
+/** Who else has the plan open, and telling them what you have chosen; its beat and watch run on steady ticks, so a hidden tab still says it is here. */
 function usePresence(event: OrganisationEvent) {
   const { t } = useTranslation();
   const me = useSession().userId;
   const editor = canOn(event, 'seating.manage');
   const [presence, setPresence] = useState<PresenceState>(NOBODY_ELSE);
-  const mine = useRef<OwnChoice | null>(null);
-  const told = useRef<string>('null');
-  const holds = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const words = useRef(t);
 
   useEffect(() => {
-    const pending = holds.current;
-    return () => pending.forEach(clearTimeout);
-  }, []);
+    words.current = t;
+  });
 
-  const tell = useCallback(
-    (chosen: OwnChoice | null, again = false) => {
-      mine.current = chosen;
-      const key = JSON.stringify(chosen);
-      if (!editor || (!again && key === told.current)) return;
-      told.current = key;
-      api.chooseOnPlan(event.id, chosen).catch(() => {
-        told.current = 'unsent';
-      });
-    },
-    [editor, event.id],
-  );
+  const controller = useRef<PresenceController | null>(null);
+  const kept = useRef<{
+    eventId: string;
+    chosen: OwnChoice | null;
+    since: string | null;
+  } | null>(null);
 
   useEffect(() => {
-    const say = (key: 'joinedPlan' | 'leftPlan', name: string) => t(`seating.${key}`, { name });
-    let tickedAt = Date.now();
-    let triedAt = tickedAt;
-    return steadyTicks(WATCH_MS, () => {
-      const now = Date.now();
-      const heldBack = now - tickedAt > BEAT_MS;
-      tickedAt = now;
-      setPresence((was) => (heldBack ? woke(was, now) : quieted(was, now, me, say)));
-      if (told.current === 'unsent' && now - triedAt >= BEAT_MS) {
-        triedAt = now;
-        tell(mine.current, true);
-      }
+    const made = presenceController({
+      eventId: event.id,
+      me,
+      editor,
+      chosen: kept.current?.eventId === event.id ? kept.current.chosen : null,
+      since: kept.current?.eventId === event.id ? kept.current.since : null,
+      choose: (chosen, since) => api.chooseOnPlan(event.id, chosen, since),
+      sayHere: () => api.sayHereOnPlan(event.id),
+      say: (key, name) => words.current(`seating.${key}`, { name }),
+      timers: { every: steadyTicks, after: plainTimers.after },
+      update: setPresence,
     });
-  }, [me, t, tell]);
+    controller.current = made;
+    const stop = made.start();
+    return () => {
+      stop();
+      kept.current = { eventId: event.id, chosen: made.chosen(), since: made.since() };
+      if (controller.current === made) controller.current = null;
+    };
+  }, [event.id, me, editor]);
 
-  const say = (key: 'joinedPlan' | 'leftPlan', name: string) => t(`seating.${key}`, { name });
-
-  const handlers: Omit<LiveHandlers, 'onSeating' | 'onGap' | 'onNumbers' | 'onNotes'> = {
-    onSubscribers: (list) => {
-      setPresence((was) => listed(was, list, Date.now()));
-      if (mine.current != null) tell(mine.current, true);
-    },
-    onSubscriber: (tab) => {
-      setPresence((was) => changed(was, tab, me, say, Date.now()));
-      if (!tab.active)
-        holds.current.push(
-          setTimeout(
-            () => setPresence((was) => departed(was, tab.subscriber, me, say)),
-            LEAVING_HOLD_MS,
-          ),
-        );
-      if (tab.active && tab.userId !== me && mine.current != null) tell(mine.current, true);
-    },
-    onChoice: (choice) => {
-      if (choice.userId !== me) setPresence((was) => chose(was, choice));
-    },
-    onBeat: (userId) => {
-      if (userId !== me) setPresence((was) => beat(was, userId, Date.now(), say));
-    },
-    onLost: () =>
-      setPresence((was) => (was.connection === 'lost' ? was : { ...was, connection: 'lost' })),
-  };
+  const tell = useCallback((chosen: OwnChoice | null) => controller.current?.tell(chosen), []);
 
   return {
-    handlers,
+    controller,
     tell,
     people: colleaguesOf(presence, me),
     rings: ringsOf(presence, me),
@@ -699,7 +612,7 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
     if (comingNow != null) comingSeen.current = comingNow;
   }, [comingNow]);
 
-  useLiveSeating(event.id, editor, {
+  useLiveSeating(event.id, editor, presence.controller, {
     onSeating: take,
     onNumbers: (raw) => {
       takeNumbers(raw);
@@ -711,7 +624,6 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
     },
     onGap: () => setAttempt((n) => n + 1),
     onNotes: () => void api.seatingNotes(event.id).then(setNotes, () => undefined),
-    ...presence.handlers,
   });
 
   const band = (summary: ReactNode) => (
@@ -738,7 +650,12 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
       {desk.bell}
     </header>
   );
-  const crumb = band(null);
+  const crumb = (
+    <>
+      {band(null)}
+      <MovedHere />
+    </>
+  );
 
   if (load.kind === 'loading')
     return (
@@ -783,7 +700,14 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
 
   return (
     <div className="desk st">
-      {load.seating.plan != null ? band(<SummaryLine numbers={numbers} />) : crumb}
+      {load.seating.plan != null ? (
+        <>
+          {band(<SummaryLine numbers={numbers} />)}
+          <MovedHere />
+        </>
+      ) : (
+        crumb
+      )}
       <Plan
         event={event}
         seating={load.seating}
@@ -1087,12 +1011,10 @@ function Plan({
   const chosenItems = several.length > 1 ? several.flatMap((id) => itemOf(id) ?? []) : [];
   const ownLead = shownPanel?.kind === 'chair' ? null : (chosenIds[0] ?? null);
   const ownKind = ownLead == null ? null : (itemOf(ownLead)?.kind ?? null);
-  const ownChoice: OwnChoice | null =
-    shownPanel?.kind === 'chair'
-      ? { kind: 'table', id: shownPanel.id, chair: shownPanel.seat }
-      : ownLead == null || ownKind == null
-        ? null
-        : { kind: ownKind, id: ownLead, chair: null };
+  const ownChoice = ownChoiceOf(
+    shownPanel,
+    ownLead == null || ownKind == null ? null : { id: ownLead, kind: ownKind },
+  );
   const ownKey = JSON.stringify(ownChoice);
   const tellChosen = useEffectEvent(() => onChosen(ownChoice));
 

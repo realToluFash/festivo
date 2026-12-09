@@ -13,6 +13,7 @@ import {
   fixedLeaderWords,
   instantOf,
   isHttps,
+  mayBook,
   mayEdit,
   nextOf,
   openOrder,
@@ -191,5 +192,28 @@ describe('who may change them', () => {
     );
     expect(fixedLeaderWords({ ...changed, ledBy: null }, PEOPLE.tunde)).toBe(CW.nobodyLeading);
     expect(problemsOf({ ...changed, ledBy: null }, false, NOW, false).ledBy).toBeUndefined();
+  });
+});
+
+describe('booking on an enquiry that is not Open', () => {
+  it('is offered only on an Open one', () => {
+    expect(mayBook('open')).toBe(true);
+    expect(mayBook('won')).toBe(false);
+    expect(mayBook('lost')).toBe(false);
+  });
+
+  it('starts the out-of-date page Open, with the enquiry Won behind it', () => {
+    const start = consultationStart('notOpen');
+
+    expect(start.status).toBe('open');
+    expect(start.becameMeanwhile).toBe('won');
+    expect(start.panel.kind).toBe('book');
+  });
+
+  it('keeps a Won enquiry’s booked ones changeable', () => {
+    const start = consultationStart('wonBooked');
+
+    expect(start.status).toBe('won');
+    expect(start.list.some((one) => changeable(one))).toBe(true);
   });
 });

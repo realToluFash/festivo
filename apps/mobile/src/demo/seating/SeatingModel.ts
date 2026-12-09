@@ -1,4 +1,6 @@
 import {
+  CARD_RINGS,
+  CHAIR_MARKS,
   type Pad,
   type Point,
   type Room,
@@ -99,12 +101,16 @@ export const SEATING_STATES = [
   'presenceOne',
   'presenceChose',
   'presenceBoth',
+  'presenceChoseFit',
+  'presenceBothFit',
   'presenceSix',
   'presenceViewer',
   'presenceSeatTables',
   'presenceSeatList',
   'presenceTwoTables',
   'presenceTwoList',
+  'presenceFiveTables',
+  'presenceChairFive',
   'presenceBothTables',
   'reconnecting',
   'left',
@@ -130,6 +136,11 @@ export const SEATING_STATES = [
   'tablesPicked',
   'list',
   'listOpen',
+  'listSwap',
+  'listChair',
+  'listRefused',
+  'listReadOnly',
+  'listShort',
   'print',
   'printPreparing',
   'printDone',
@@ -200,18 +211,42 @@ export function choicesOn(m: Seating, id: string): readonly Choice[] {
   return (m.rings[id] ?? []).filter((one) => !one.who.viewer);
 }
 
+/** What a Tables card draws for its colleagues: a ring for each of the first four, in the order they chose it, and how many more the fourth ring's +n counts (sc-138508). */
+export function cardMarks(choices: readonly Choice[]): { rings: readonly Choice[]; more: number } {
+  return {
+    rings: choices.slice(0, CARD_RINGS),
+    more: Math.max(0, choices.length - CARD_RINGS),
+  };
+}
+
+/** Every colleague on one chair, uncapped, as the List's chair line shows and names them; only a card's drawing caps them (sc-139836). */
+export function onChair(choices: readonly Choice[], seat: number): readonly Choice[] {
+  return choices.filter((one) => one.seat === seat);
+}
+
+/** What a chair on a Tables card's drawing marks: up to three colleagues ringed; from the fourth, the first two ringed and how many more the +n in the third pill's place counts (sc-139836). */
+export function chairMarks(
+  choices: readonly Choice[],
+  seat: number,
+): { rings: readonly Choice[]; more: number } {
+  const on = onChair(choices, seat);
+  const ringed = on.length > CHAIR_MARKS ? CHAIR_MARKS - 1 : on.length;
+  return { rings: on.slice(0, ringed), more: on.length - ringed };
+}
+
 /** ", chosen by Priya Shah and Ana Souza, seat 2 chosen by Julien Moreau", what a marked card, row or room item adds to its name. */
 export function chosenWords(choices: readonly Choice[]): string {
   const whole = choices.filter((one) => one.seat == null).map((one) => one.who.name);
-  const seats = choices.flatMap((one) =>
-    one.seat == null ? [] : [say.seatChosenBy(one.seat + 1, one.who.name)],
+  const seats = [...new Set(choices.flatMap((one) => (one.seat == null ? [] : [one.seat])))].map(
+    (seat) =>
+      say.seatChosenBy(seat + 1, say.names(onChair(choices, seat).map((one) => one.who.name))),
   );
   return (whole.length === 0 ? '' : say.chosenBy(say.names(whole))) + seats.join('');
 }
 
 /** What a chair adds to its name when colleagues chose it. */
 export function chairChosenWords(choices: readonly Choice[], seat: number): string {
-  const names = choices.filter((one) => one.seat === seat).map((one) => one.who.name);
+  const names = onChair(choices, seat).map((one) => one.who.name);
   return names.length === 0 ? '' : say.chosenBy(say.names(names));
 }
 
@@ -275,6 +310,8 @@ export interface Seating {
   snap: boolean;
   listTab: ListTab;
   listOpen: string | null;
+  /** Where a screen reader goes once the open row leaves its tab: the next row, the one before, or the tab's empty line (sc-138425). */
+  listFocus: { to: string; n: number } | null;
   tableFilter: string | null;
   trayOpen: boolean;
   search: string;

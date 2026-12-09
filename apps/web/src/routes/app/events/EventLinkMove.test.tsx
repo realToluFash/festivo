@@ -80,8 +80,8 @@ function workingIn(): string | null {
   return screen.getByTestId('working-in').textContent;
 }
 
-function openLink(): void {
-  const router = createMemoryRouter(routes, { initialEntries: ['/app/events/ev_1'] });
+function openLink(at = '/app/events/ev_1'): void {
+  const router = createMemoryRouter(routes, { initialEntries: [at] });
 
   render(
     <>
@@ -176,5 +176,98 @@ describe("an event's link from another of the account's organisations (sc-80863)
     await act(async () => settle(json({ event: event('org_1') })));
 
     expect(await screen.findByRole('link', { name: /Guests/u })).toBeTruthy();
+  });
+});
+
+describe("a link to an area of an event in another of the account's organisations (sc-133431)", () => {
+  it.each([
+    ['guests', 'Guests'],
+    ['people', 'People'],
+    ['budget', 'Budget'],
+    ['staff/roster', 'Staff'],
+  ])(
+    'moves the account into it from /%s and opens %s, saying so under its crumb',
+    async (area, name) => {
+      signedIn();
+      answering(() => json({ event: event('org_2') }));
+      openLink(`/app/events/ev_1/${area}`);
+
+      const notice = await screen.findByText('Now working in Casa Lumen Eventos.');
+      expect(notice.closest('[role="status"]')).toBeTruthy();
+      const here = document.querySelector('.ev-crumb [aria-current="page"]');
+      expect(here?.textContent).toBe(name);
+      expect(here?.compareDocumentPosition(notice)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(workingIn()).toBe('org_2');
+      expect(screen.queryByText('This event is not available')).toBeNull();
+    },
+  );
+
+  it.each(['messages', 'messages/automatic'])(
+    'moves the account into it from /%s and opens Messages, saying so',
+    async (area) => {
+      signedIn();
+      answering(() => json({ event: event('org_2') }));
+      openLink(`/app/events/ev_1/${area}`);
+
+      const notice = await screen.findByText('Now working in Casa Lumen Eventos.');
+      expect(notice.closest('[role="status"]')).toBeTruthy();
+      expect(screen.getByRole('heading', { level: 1, name: 'Messages' })).toBeTruthy();
+      expect(workingIn()).toBe('org_2');
+      expect(screen.queryByText('This event is not available')).toBeNull();
+    },
+  );
+
+  it("moves a role that may not open Messages, and shows Messages' own refusal", async () => {
+    signedIn();
+    answering(() =>
+      json({
+        event: {
+          ...event('org_2'),
+          permissions: OWNER_PERMISSIONS.filter((one) => !one.startsWith('messages.')),
+        },
+      }),
+    );
+    openLink('/app/events/ev_1/messages');
+
+    expect(await screen.findByText('You do not have access to this')).toBeTruthy();
+    expect(screen.getByText('Now working in Casa Lumen Eventos.')).toBeTruthy();
+    expect(workingIn()).toBe('org_2');
+  });
+
+  it('is not available, and moves nothing, for an organisation the account is not in', async () => {
+    signedIn([IRE]);
+    answering(() => json({ event: event('org_2') }));
+    openLink('/app/events/ev_1/messages');
+
+    expect(await screen.findByText('This event is not available')).toBeTruthy();
+    expect(workingIn()).toBe('org_1');
+  });
+
+  it('opens an area of the organisation worked in as before, with no notice', async () => {
+    signedIn();
+    answering(() => json({ event: event('org_1') }));
+    openLink('/app/events/ev_1/people');
+
+    expect((await screen.findAllByText('Adaeze and Tunde')).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Now working in/)).toBeNull();
+    expect(workingIn()).toBe('org_1');
+  });
+
+  it('stays put while the event fails to load, and moves once Try again loads it', async () => {
+    signedIn();
+    let reads = 0;
+    answering(() => {
+      reads += 1;
+
+      return reads === 1 ? json({}, 500) : json({ event: event('org_2') });
+    });
+    openLink('/app/events/ev_1/budget');
+
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+    expect(workingIn()).toBe('org_1');
+    fireEvent.click(retry);
+
+    await waitFor(() => expect(workingIn()).toBe('org_2'));
+    expect(await screen.findByText('Now working in Casa Lumen Eventos.')).toBeTruthy();
   });
 });

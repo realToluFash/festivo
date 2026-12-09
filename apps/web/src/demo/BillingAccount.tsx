@@ -17,6 +17,7 @@ import {
   byName,
   isoMoney,
   keepsHere,
+  leavesNow,
   orgOf,
   ordered,
   paidFor,
@@ -24,7 +25,7 @@ import {
 } from './billingAccount.ts';
 import { A_WORDS } from './planBillingA.ts';
 import '../components/orgMenu.css';
-import './billingAccount.css';
+import '../routes/app/settings/billingAccount.css';
 
 const LOAD_MS = 900;
 const ANSWER_MS = 1200;
@@ -43,6 +44,7 @@ export function BillingAccount({
   place,
   method,
   onCount,
+  onAlone,
 }: {
   start: BaStart;
   lang: Lang;
@@ -52,6 +54,8 @@ export function BillingAccount({
   /** The account's payment method as a question names it, such as "Visa ending 5556". */
   method: string;
   onCount: (count: number) => void;
+  /** This organisation, on Free, has just left for an account of its own. */
+  onAlone: () => void;
 }) {
   const w = BA_WORDS[lang];
   const [rows, setRows] = useState(start.rows);
@@ -148,6 +152,14 @@ export function BillingAccount({
             : { kind: 'added', org: org.name, date: org.plan === 'free' ? null : org.renews },
         );
         focusLater(addButton);
+        return;
+      }
+      if (leavesNow(org)) {
+        const self = org.id === start.here;
+        setRows((all) => all.filter((row) => (row.org.id === org.id) === self));
+        setSaid({ kind: 'leftNow', org: org.name });
+        if (self) onAlone();
+        focusLater(head);
         return;
       }
       setRows((all) =>
@@ -347,6 +359,8 @@ function statusWords(said: Said, lang: Lang, locale: string): string {
       return w.addedOpen(said.org);
     case 'left':
       return w.left(said.org, rowDate(said.date, locale));
+    case 'leftNow':
+      return w.leftNow(said.org);
     case 'kept':
       return w.kept(said.org, rowDate(said.date, locale));
     default:
@@ -358,7 +372,7 @@ function alertWords(said: Said, lang: Lang, locale: string): string | null {
   const w = BA_WORDS[lang].said;
   switch (said.kind) {
     case 'keep403':
-      return said.leaver ? w.keep403Leaver(said.org) : w.keep403Payer(said.org);
+      return said.leaverAsked ? w.keep403Leaver(said.org) : w.keep403Payer(said.org);
     case 'keep409Kept':
       return w.keep409Kept(said.org);
     case 'keep409Past':
@@ -521,10 +535,11 @@ function Question({
     return (
       <Ask
         title={w.leaveTitle(org.name)}
-        line={refusal ?? w.leaveLine(org.name, date)}
+        line={refusal ?? (leavesNow(org) ? w.leaveLineNow(org.name) : w.leaveLine(org.name, date))}
         keep={refusal == null ? w.keep : w.close}
         go={refusal == null ? w.leaveGo(org.name) : undefined}
         red={false}
+        fits
         busy={busy ? w.taking : undefined}
         onKeep={onKeep}
         onGo={onGo}
@@ -555,6 +570,7 @@ function Question({
       keep={refusal == null ? w.cancel : w.close}
       go={refusal == null ? w.addGo(org.name) : undefined}
       red={false}
+      fits
       titleFirst={refusal == null}
       busy={busy ? w.adding : undefined}
       onKeep={onKeep}
@@ -566,15 +582,23 @@ function Question({
             <dl className="ba-prices">
               <div>
                 <dt>{w.now}</dt>
-                <dd>{w.priceLine(plan, isoMoney(org.price, org.currency, locale))}</dd>
+                <dd>{w.priceLine(plan, isoMoney(org.price, org.currency, locale), org.period)}</dd>
               </div>
               <div>
                 <dt>{w.from(date)}</dt>
-                <dd>{w.priceLine(plan, isoMoney(ACCOUNT.price, ACCOUNT.currency, locale))}</dd>
+                <dd>
+                  {w.priceLine(
+                    plan,
+                    isoMoney(ACCOUNT.price[org.period], ACCOUNT.currency, locale),
+                    org.period,
+                  )}
+                </dd>
               </div>
             </dl>
           ) : (
-            org.plan !== 'free' && <p>{w.stays(plan, isoMoney(org.price, org.currency, locale))}</p>
+            org.plan !== 'free' && (
+              <p>{w.stays(plan, isoMoney(org.price, org.currency, locale), org.period)}</p>
+            )
           )}
           <p>{org.plan === 'free' ? w.paysNow(method) : w.pays(method)}</p>
           {org.plan !== 'free' && <p>{w.until}</p>}

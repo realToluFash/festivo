@@ -34,6 +34,7 @@ import { domainsRow, hubCard } from './emailDomains.ts';
 import { EMAIL_DOMAINS } from './EmailDomains.tsx';
 import { exportRow, saveArchive } from './exportAllData.ts';
 import { DATA_AND_CONTROL } from './ExportAllData.tsx';
+import { GUEST_REQUEST } from './GuestRequest.tsx';
 import { useEmailDomains } from './useEmailDomains.ts';
 import { useOrganisationExport } from './useOrganisationExport.ts';
 import '../../../components/SettingsParts.css';
@@ -202,6 +203,18 @@ function Loaded({
                 title={t('exportAllData.title')}
                 tag={row.ready && <Tag kind="yes" word={t('dataControl.ready')} />}
                 lines={[row.line]}
+              />
+              <Chevron />
+            </Link>
+          </li>
+          <li>
+            <Link className="desk-row dc-row" to={GUEST_REQUEST}>
+              <span className="dc-lead" aria-hidden="true">
+                <Glyph name="users" size={22} />
+              </span>
+              <RowWords
+                title={t('guestRequest.title')}
+                lines={[t('dataControl.guestRequestLine')]}
               />
               <Chevron />
             </Link>

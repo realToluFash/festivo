@@ -196,6 +196,11 @@ onFlowComplete:
 ---
 ```
 
+A check that needs Soirely to answer with a failure asks `ASK: /db?to=down`, which stops the QA
+stack's `postgres`; `ASK: /db?to=up`, or any `/api?to=up`, starts it again, so the same
+`onFlowComplete` covers it. Starting it again also restarts the services labelled
+`soirely.after-migrations` and waits until they are healthy.
+
 `up` answers once `/api/health` does, from paused as from stopped. `paused` to `stopped` kills
 the paused container: `docker stop` would thaw it to deliver SIGTERM, and the API answers the
 held request while it drains. `stopped` to `paused` passes through
@@ -229,6 +234,14 @@ for the batch, with the account an administrator in it, and answers its id (`swi
 Then `change=pause` (through the domain, written in the database), `suspend`, `remove` or `delete`
 with the same `org`. Before each check `batch/reset.yaml` deletes what the last one joined, so
 Access paused never outlives its check. sc-28178's checks are the example.
+
+A check that needs a colleague with the seating plan open asks
+`ASK: /colleague?event=<id>&to=here` once the plan is on screen. The harness makes a second account
+(kept in `.qa/qa-colleague.json`) an administrator in the event's organisation, opens its hub line on
+the plan and says it is here every five seconds, so the plan shows its chip, and answers its id
+(`output.helper.userId`, the chip's `seating.person.<id>`). `to=gone` closes the line
+and takes the membership away; the check asks it in its `onFlowComplete`, and the batch asks it again
+when it ends. sc133063-tablet-on-plan is the example.
 
 sc-95859's day sheet checks need an account no fresh `qa-account.mjs` gives: a QA Organisation
 with 12 or more events on 25 Nov (the long day) and one on 27 Nov, made through
@@ -406,7 +419,7 @@ link, which in Expo Go lands on Home (sc-22740): each starts from Home or from a
   late, which no `batch/helper.js` path sets, and it only screenshots for a person to read.
   `sc123666-tap-as-arrives-android.sh` is an Android-only hand run, not a check (decided with qa, 6 Dec): the text and the
   tap leave one `adb shell`, the tap 0.9 s after the last letter, aimed at the list's expected arrival and not tied to it (Maestro cannot tap that soon after its own `inputText`; iOS has no way to). It has not been shown to go red with `PICKS_HELD_MS` at 0, so a slow lookup passes it too; it is
-  not in `checks/`, so no batch runs it. A green run counts only if a person saw the list on screen when the tap landed (watch the emulator, or the screenshot the read step takes). Its two Maestro steps are `sc123666-tap-as-arrives-android-{focus,read}.yaml`.
+  not in `checks/`, so no batch runs it. A green run counts only if a person saw the list on screen when the tap landed (watch the emulator, or the screenshot the read step takes). Its two Maestro steps are `sc123666-tap-as-arrives-android-{focus,read}.yaml`, run through `qa-env.mjs maestro --android` from the QA checkout. The tap point is read before the form scrolls the arriving list into view, so where it lands against the list shows only on screen.
   The tap point is read from Address's bounds and is unverified on a device: set `TAP_X` and `TAP_Y` if it misses.
 - **The `_sc4235q1-*` flows are sc-4235's qa1 app checks**, run in this order on qa1's stack.
   `_sc4235q1-again` (`CODE`, `CAP`, `CAP2`, `TITLE`) then `_sc4235q1-holder` (`CODE`, `CAP`,

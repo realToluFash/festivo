@@ -2402,7 +2402,8 @@ span {
   margin-bottom: var(--space3xl);
 }
 
-[data-notice-landing] {
+[data-notice-landing],
+[data-control-landing] {
   scroll-margin-block: var(--spaceLg);
 }
 

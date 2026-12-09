@@ -4,6 +4,7 @@ import type { TFunction } from 'i18next';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { api } from '../../../api.ts';
+import { sectionName } from '../../../sectionName.ts';
 import { useHubTopics } from './useHubTopics.ts';
 
 const REREAD_MS = 30_000;
@@ -59,7 +60,7 @@ export function alertWords(
   switch (alert.kind) {
     case 'behind':
       return {
-        title: t('service.room.alerts.behind', { section: alert.section.name }),
+        title: t('service.room.alerts.behind', { section: sectionName(t, alert.section) }),
         line: t('service.room.alerts.behindLine', {
           table: nameOf(alert.table),
           count: alert.wait,
@@ -77,7 +78,7 @@ export function alertWords(
       return { title: t('service.room.alerts.allergy'), line: nameOf(alert.table) };
     case 'nobody':
       return {
-        title: t('service.room.alerts.nobody', { section: alert.section.name }),
+        title: t('service.room.alerts.nobody', { section: sectionName(t, alert.section) }),
         line: t('service.room.alerts.nobodyLine'),
       };
     case 'heldUp':

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Organisation\Members;
 
 use App\Audit\Auditor;
+use App\Domain\Enquiry\EnquiryEditor;
 use App\Domain\Organisation\DomainJoining\JoinOfferFinder;
 use App\Domain\Organisation\DomainJoining\RemovalClock;
 use App\Domain\Organisation\EmailDomains\ManagedAccounts;
@@ -20,6 +21,7 @@ use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
 use App\Enum\Suspension;
 use App\Http\Exception\ApiException;
+use App\Repository\EnquiryRepository;
 use App\Repository\EventPersonRepository;
 use App\Repository\MembershipRepository;
 use DateTimeImmutable;
@@ -40,6 +42,8 @@ final readonly class MembershipMachine
         private EventPersonRepository $eventPersonRepository,
         private Auditor $auditor,
         private ManagedAccounts $managedAccounts,
+        private EnquiryRepository $enquiryRepository,
+        private EnquiryEditor $enquiryEditor,
     ) {
     }
 
@@ -109,6 +113,11 @@ final readonly class MembershipMachine
                     'membershipStatus' => [$from->value, $to->value],
                 ]);
                 $this->entityManager->remove($person);
+            }
+
+            // Their enquiries are assigned to nobody, and show Not assigned to an Owner or an Admin (sc-31226).
+            foreach ($this->enquiryRepository->findAssignedTo($membership) as $enquiry) {
+                $this->enquiryEditor->unassign($enquiry, $membership, null === $actor ? Actor::System : Actor::User, $actor?->getId(), $actor?->getName());
             }
         }
 

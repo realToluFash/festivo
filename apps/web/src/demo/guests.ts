@@ -846,11 +846,12 @@ function lowerFirst(text: string): string {
   return text.charAt(0).toLowerCase() + text.slice(1);
 }
 
-export function cardLine(one: Guest, replyBy: string | null): string {
+/** The details' summary line keeps "replied {date}"; sc-3780's and sc-1363's tails show in its Reply section. */
+export function cardLine(one: Guest): string {
   if (one.reply === 'noReply') return invitedLine(one.invited ?? BY_MESSAGE);
   if (one.reply === 'notYet') return GW.copyFirst;
 
-  return replyLine(one, replyBy);
+  return replyLine({ ...one, askAgain: null }, null);
 }
 
 export interface ListRow {
