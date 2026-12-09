@@ -103,7 +103,7 @@ final class NameSwap
 
             $words = Vec\map(Vec\range(0, $n - 1), static fn (int $k): string => $parts[$at + (2 * $k)]);
 
-            foreach (self::trimmings($words) as [$before, $name, $after]) {
+            foreach (self::trimmings(...$words) as [$before, $name, $after]) {
                 $key = Str\join(Vec\map($name, self::fold(...)), ' ');
                 $guests = [...$this->named[$key] ?? [], ...1 === $n && self::capitalised($name[0]) ? $this->firstNamed[$key] ?? [] : []];
 
@@ -116,15 +116,10 @@ final class NameSwap
         return [[], 0, '', ''];
     }
 
-    /**
-     * The words as typed first, then without an elided article before them ("d’Adaeze") and a possessive after them ("Grace’s"), so a name holding an apostrophe of its own (O’Brien) still matches whole.
-     *
-     * @param non-empty-list<string> $words
-     *
-     * @return list<array{string, non-empty-list<string>, string}>
-     */
-    private static function trimmings(array $words): array
+    /** @return list<array{string, non-empty-list<string>, string}> as typed first, then without an elision before and a possessive after */
+    private static function trimmings(string $first, string ...$rest): array
     {
+        $words = [$first, ...$rest];
         $last = Iter\count($words) - 1;
         $elided = Regex\first_match($words[0], self::ELISION);
         $possessive = Regex\first_match($words[$last], self::POSSESSIVE);
