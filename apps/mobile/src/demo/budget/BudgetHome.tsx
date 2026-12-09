@@ -333,7 +333,7 @@ function Ceiling({
       <Section title={W.ceiling}>
         <Wash on={washes(m, 'ceiling')} onDone={onWashed}>
           <MoneyRow
-            title={say.ceilingRow(money(limit, locale))}
+            title={say.ceilingRow(whole(limit, locale))}
             line={sentence}
             lead={
               <CeilingMark
