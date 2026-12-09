@@ -104,9 +104,28 @@ describe('every colleague’s ring on the tablet’s floor plan (sc-140932)', ()
   });
 
   it('moves each outer ring one place in when the inner of two is cleared', () => {
-    const on = [ring('Priya Shah', null), ring('Ana Souza', null), ring('Kemi Adeyemi', null)];
+    const tab = (userId: string, name: string) => ({
+      subscriber: `${userId}.tab`,
+      userId,
+      name,
+      editor: true,
+      active: true,
+    });
+    const here = [
+      tab('me', 'Ngozi Eze'),
+      tab('priya', 'Priya Shah'),
+      tab('ana', 'Ana Souza'),
+      tab('kemi', 'Kemi Adeyemi'),
+    ];
+    const t7 = { kind: 'table' as const, id: 't7', chair: null };
+    const state = [
+      { userId: 'priya', chosen: t7, since: '2026-12-09T10:00:00Z' },
+      { userId: 'ana', chosen: t7, since: '2026-12-09T10:01:00Z' },
+      { userId: 'kemi', chosen: t7, since: '2026-12-09T10:02:00Z' },
+      { userId: 'priya', chosen: null, since: null },
+    ].reduce(chose, listed(NOBODY_ELSE, here, 0));
 
-    expect(names(stackOn(on.slice(1), true))).toEqual(['Ana Souza', 'Kemi Adeyemi']);
+    expect(names(stackOn(ringsOf(state, 'me')['t7'], true))).toEqual(['Ana Souza', 'Kemi Adeyemi']);
   });
 
   it('rings a seat’s choosers on that chair from 50%, not on the table', () => {
