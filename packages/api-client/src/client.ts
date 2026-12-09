@@ -109,6 +109,7 @@ import {
   vendorsQuery,
 } from './vendors.ts';
 import { type WhatIf, type WhatIfChange, asWhatIf } from './budget.ts';
+import { type TeamMoveResult, type TeamRead, beatenOf, teamOf } from './team.ts';
 import {
   ApiError,
   ApiUnreachableError,
@@ -5659,6 +5660,40 @@ export class ApiClient {
           queue: error.problem.queue as SectionQueueRead,
           by: error.problem.changedBy ?? null,
         };
+      throw error;
+    }
+  }
+
+  /** Team (sc-36034): tonight's places and who is on each, and who is in Here; 403 without service.manage. */
+  async team(
+    eventId: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<TeamRead> {
+    return teamOf(
+      await this.get<unknown>(
+        `${this.servicePath(eventId)}/team`,
+        signal == null ? undefined : { signal },
+      ),
+    );
+  }
+
+  /** Team's move, sent at once and never kept: `seen` is the person's stations as Team showed them, `instead` left out for someone on no station. A 409 answers who moved them first. */
+  async moveOnTeam(
+    eventId: string,
+    move: { person: string; station: string; instead: boolean | null; seen: string[] },
+  ): Promise<TeamMoveResult> {
+    const { instead, ...rest } = move;
+
+    try {
+      const team = await this.post<unknown>(
+        `${this.servicePath(eventId)}/team/moves`,
+        instead == null ? rest : { ...rest, instead },
+      );
+
+      return { kind: 'moved', team: teamOf(team) };
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409 && error.code === 'team_moved')
+        return { kind: 'beaten', ...beatenOf(error.problem as unknown as Record<string, unknown>) };
       throw error;
     }
   }

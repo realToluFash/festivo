@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  alertTeamPlace,
   type HowItsGoingRead,
   alertButton,
   giveCandidates,
@@ -97,7 +98,34 @@ describe('How it’s going (sc-34107)', () => {
   it('opens on How it’s going with service.manage, then on the view last chosen', () => {
     expect(openingServiceView(null, true, true)).toBe('going');
     expect(openingServiceView('list', true, true)).toBe('list');
+    expect(openingServiceView('team', true, true)).toBe('team');
+    expect(openingServiceView('team', true, false)).toBe('plan');
     expect(openingServiceView('going', true, false)).toBe('plan');
     expect(openingServiceView(null, false, false)).toBe('list');
+  });
+});
+
+describe('the place an alert’s Team opens on (sc-36034)', () => {
+  const since = '2026-12-09T19:00:00Z';
+
+  it('is the section with nobody, the station with nobody, and the held-up item’s station or the Pass', () => {
+    expect(
+      alertTeamPlace({ kind: 'nobody', id: 'n', section: { id: 'a', name: 'A' }, since }, 'pass'),
+    ).toBe('a');
+    expect(
+      alertTeamPlace(
+        { kind: 'stationNobody', id: 's', station: { id: 'g', name: 'Grill' }, since },
+        'pass',
+      ),
+    ).toBe('g');
+    const held = {
+      kind: 'heldUp' as const,
+      id: 'h',
+      item: { key: 'jollof', name: 'Jollof' },
+      minutes: 4,
+      since,
+    };
+    expect(alertTeamPlace({ ...held, station: { id: 'g', name: 'Grill' } }, 'pass')).toBe('g');
+    expect(alertTeamPlace({ ...held, station: null }, 'pass')).toBe('pass');
   });
 });

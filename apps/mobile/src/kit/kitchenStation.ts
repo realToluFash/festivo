@@ -76,6 +76,8 @@ export interface StationTray {
   hereSince: string | null;
   /** Paused by its waiter or a lead, so its disher doesn't wait for it (sc-34107). */
   paused: boolean;
+  /** The station it heads to, named for a disher on two (sc-36034). */
+  station?: string;
 }
 
 export interface StationView {
@@ -375,6 +377,41 @@ export function stationView(
   here.sort((a, b) => time(a.tray.hereSince) - time(b.tray.hereSince));
 
   return { fired: true, pass: isPass, latest: latest.course.name, left, heading, here };
+}
+
+/** A disher on two stations (sc-36034) sees the trays heading to each, each naming its station. */
+export function stationsView(
+  stations: readonly { id: string; name: string }[],
+  fired: readonly ServiceRead[],
+  now: Date,
+  t: TFunction,
+  passId: string | null,
+): StationView {
+  const views = stations.map((one) => {
+    const view = stationView(one.id, fired, now, t, passId);
+    const named = (tray: StationTray): StationTray => ({ ...tray, station: one.name });
+
+    return {
+      ...view,
+      heading: view.heading.map(named),
+      here: view.here.map((here) => ({ ...here, tray: named(here.tray) })),
+    };
+  });
+  const first = views[0] ?? stationView('', fired, now, t, passId);
+  const time = (at: string | null) => (at == null ? 0 : new Date(at).getTime());
+
+  return {
+    fired: views.some((view) => view.fired),
+    pass: views.every((view) => view.pass),
+    latest: first.latest,
+    left: views.flatMap((view) => view.left),
+    heading: views
+      .flatMap((view) => view.heading)
+      .sort((a, b) => time(a.startedAt) - time(b.startedAt)),
+    here: views
+      .flatMap((view) => view.here)
+      .sort((a, b) => time(a.tray.hereSince) - time(b.tray.hereSince)),
+  };
 }
 
 /** Where a station's screen opens (sc-4015): the roster's station always; on none, the last one picked on this device for the event if it is still a kitchen station; else the list. */

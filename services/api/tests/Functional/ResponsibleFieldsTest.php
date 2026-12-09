@@ -191,6 +191,7 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         StaffLinkText::class . '::sentBy' => self::HISTORY,
         StaffMember::class . '::member' => self::ROSTER,
         StaffMember::class . '::walkOnBy' => self::HISTORY,
+        StaffMember::class . '::stationsBy' => self::HISTORY,
         StaffRate::class . '::setBy' => self::HISTORY,
         SupportGrant::class . '::user' => self::ACCOUNT,
         TwoFactorChallenge::class . '::user' => self::ACCOUNT,

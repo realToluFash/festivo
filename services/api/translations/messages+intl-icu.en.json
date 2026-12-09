@@ -377,6 +377,7 @@
     "audit.what.stations.item_dished_at": "Chose where {target} is dished",
     "audit.what.stations.walk_ordered": "Set the walk order",
     "audit.what.stations.covered": "Moved {target} to cover a station",
+    "audit.what.stations.team_moved": "Moved {target} on Team",
     "audit.what.staff_rate.set": "Set a pay rate",
     "audit.what.staff_rate.removed": "Removed a pay rate",
     "audit.what.budget_line.added": "Added {target} to the budget",
