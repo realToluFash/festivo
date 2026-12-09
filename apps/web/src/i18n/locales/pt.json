@@ -6829,7 +6829,7 @@
       "eachCategory": "Cada categoria, opcional",
       "save": "Guardar o teto",
       "saved": "Teto guardado.",
-      "notSaved_one": "Há {{count, number}} campo por corrigir, por isso nada foi guardado.",
+      "notSaved_one": "Há um campo por corrigir, por isso nada foi guardado.",
       "notSaved_many": "Há {{count, number}} de campos por corrigir, por isso nada foi guardado.",
       "notSaved_other": "Há {{count, number}} campos por corrigir, por isso nada foi guardado.",
       "negative": "O teto não pode ser inferior a 0. Introduza 0 ou mais.",
