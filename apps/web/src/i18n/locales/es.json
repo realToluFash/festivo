@@ -5969,9 +5969,9 @@
     "runLine_one": "{{count, number}} evento está en la próxima ejecución.",
     "runLine_other": "{{count, number}} eventos están en la próxima ejecución.",
     "runLine_many": "{{count, number}} de eventos están en la próxima ejecución.",
-    "checkRun_one": "Revisar {{count, number}} evento",
-    "checkRun_other": "Revisar {{count, number}} eventos",
-    "checkRun_many": "Revisar {{count, number}} de eventos"
+    "checkRun_one": "Revisar el evento",
+    "checkRun_other": "Revisar los {{count, number}} eventos",
+    "checkRun_many": "Revisar los {{count, number}} de eventos"
   },
   "emailDomains": {
     "title": "Dominios de correo",
@@ -10698,7 +10698,7 @@
     "refusedOwner": "Solo un propietario puede cambiar esto.",
     "refusedPlan": "Disponible con Enterprise",
     "nothingChanged": "No ha cambiado nada.",
-    "nothingHeld": "No se ha retenido nada.",
+    "nothingHeld": "No había nada retenido.",
     "releaseGone": "Ya liberado",
     "releaseGoneLine": "{{event}} ya no está retenido.",
     "holdGone": "Ya no está en la próxima ejecución",
