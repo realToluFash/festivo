@@ -335,6 +335,7 @@ services:
     App\Http\Access\Interfaces\OnboardingGateInterface: '@App\Domain\User\Onboarding\OnboardingGate'
 
     App\Http\Access\Interfaces\EventDirectoryInterface: '@App\Domain\Event\EventDirectory'
+    App\AI\Interfaces\ReachedEventLoaderInterface: '@App\Domain\Event\Assistant\ReachedEventLoader'
     App\Http\Access\Interfaces\PlanFeaturesInterface: '@App\Domain\Billing\PlanFeatures'
 
     App\Domain\Billing\Interfaces\HardLimitsInterface: '@App\Domain\Billing\HardLimits'
@@ -367,6 +368,13 @@ when@dev:
 
 when@test:
     services:
+        # Two assistant tools only the suite has: a read tool that writes and a write tool (sc-79).
+        App\Tests\Double\Assistant\WritingReadTool:
+            autowire: true
+            autoconfigure: true
+        App\Tests\Double\Assistant\RenamingWriteTool:
+            autowire: true
+            autoconfigure: true
         # No notification type has merged yet (sc-104 is the machine); the suite schedules these.
         test.email_sender:
             class: App\Domain\Messaging\Channel\EmailSender
