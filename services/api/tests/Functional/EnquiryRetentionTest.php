@@ -26,6 +26,7 @@ use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
+use Psl\Dict;
 use Psl\File;
 use Psl\Json;
 use Psl\Regex;
@@ -107,10 +108,9 @@ final class EnquiryRetentionTest extends ApiTestCase
                 'notes' => [],
                 'may' => ['edit' => false, 'assign' => false, 'delete' => true],
             ],
-            Vec\reduce(
+            Dict\from_keys(
                 ['status', 'clientName', 'eventType', 'date', 'month', 'phone', 'email', 'bestWay', 'guests', 'where', 'budget', 'foundVia', 'lost', 'createdAt', 'closedAt', 'notes', 'may'],
-                static fn (array $kept, string $key): array => [...$kept, $key => $shown[$key]],
-                [],
+                static fn (string $key): mixed => $shown[$key],
             ),
         );
         self::assertSame('Folake Ade', Type\shape(['name' => Type\string()], true)->coerce($shown['assignedTo'])['name']);

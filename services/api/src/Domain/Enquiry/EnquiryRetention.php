@@ -85,7 +85,6 @@ final readonly class EnquiryRetention
                 ->setParameter('statuses', [EnquiryStatus::Open->value, EnquiryStatus::Lost->value])
                 ->setParameter('before', $now->modify('-12 months'), Types::DATETIME_IMMUTABLE)
                 ->orderBy('e.changedAt')
-                ->addOrderBy('e.id')
                 ->setMaxResults(self::BATCH)
                 ->getQuery()
                 ->getResult(),
