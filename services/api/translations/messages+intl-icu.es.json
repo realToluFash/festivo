@@ -373,6 +373,7 @@
     "audit.what.stations.item_dished_at": "Eligió desde qué zona sale {target}",
     "audit.what.stations.walk_ordered": "Fijó el orden del recorrido",
     "audit.what.stations.covered": "Pasó a {target} a cubrir una zona de servicio",
+    "audit.what.stations.team_moved": "Moved {target} on Team",
     "audit.what.staff_rate.set": "Fijó una tarifa del personal",
     "audit.what.staff_rate.removed": "Quitó una tarifa del personal",
     "audit.what.budget_line.added": "Añadió {target} al presupuesto",

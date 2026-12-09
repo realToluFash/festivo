@@ -185,6 +185,7 @@ enum AuditType: string
         'stations.item_dished_at' => self::Staff,
         'stations.walk_ordered' => self::Staff,
         'stations.covered' => self::Staff,
+        'stations.team_moved' => self::Staff,
         'budget_line.added' => self::Budget,
         'budget_line.changed' => self::Budget,
         'budget_line.removed' => self::Budget,

@@ -767,5 +767,11 @@
     "their_data.covered_records_changed": "The records this covers have changed. Check them, then ask again.",
     "their_data.guest_erased": "This guest has been erased, so nothing of theirs can change.",
     "their_data.export_used": "This download has been used or has expired.",
-    "guest.erased_name": "Erased guest"
+    "guest.erased_name": "Erased guest",
+    "service.team_moved": "{lead} has just put {name} on {station}.",
+    "service.station_not_worked": "{name}'s access does not work {station}.",
+    "service.team_not_here": "Choose someone who has clocked in.",
+    "service.team_already_on": "They are already on {station}.",
+    "service.team_not_a_station": "Choose a section or a kitchen station.",
+    "service.team_two_most": "Two stations is the most, so this is Instead."
 }

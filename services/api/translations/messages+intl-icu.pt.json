@@ -373,6 +373,7 @@
     "audit.what.stations.item_dished_at": "Escolheu de que posto sai {target}",
     "audit.what.stations.walk_ordered": "Definiu a ordem do percurso",
     "audit.what.stations.covered": "Mandou {target} cobrir um posto",
+    "audit.what.stations.team_moved": "Moved {target} on Team",
     "audit.what.staff_rate.set": "Definiu uma tarifa da equipa",
     "audit.what.staff_rate.removed": "Removeu uma tarifa da equipa",
     "audit.what.budget_line.added": "Adicionou {target} ao orçamento",

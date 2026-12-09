@@ -373,6 +373,7 @@
     "audit.what.stations.item_dished_at": "A choisi le poste d’où part {target}",
     "audit.what.stations.walk_ordered": "A fixé l’ordre de passage",
     "audit.what.stations.covered": "A envoyé {target} couvrir un poste",
+    "audit.what.stations.team_moved": "Moved {target} on Team",
     "audit.what.staff_rate.set": "A fixé un tarif du personnel",
     "audit.what.staff_rate.removed": "A retiré un tarif du personnel",
     "audit.what.budget_line.added": "A ajouté {target} au budget",
