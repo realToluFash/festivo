@@ -173,14 +173,16 @@ class Consultation
         return $this->link;
     }
 
-    /** Only the one for How is kept. A place or a link given where the booking had none joins what the client was told: adding it is no change (pm, 18 Nov). */
+    /** Only the one for How is kept. A place or a link given where the booking had none, while How is still the booked one, joins what the client was told: adding it is no change (pm, 18 Nov). */
     public function setHow(ConsultationHow $how, ?string $where, ?string $link): void
     {
         $this->how = $how;
         $this->where = ConsultationHow::InPerson === $how ? $where : null;
         $this->link = ConsultationHow::VideoCall === $how ? $link : null;
-        $this->bookedWhere ??= $this->where;
-        $this->bookedLink ??= $this->link;
+        if ($how === $this->bookedHow) {
+            $this->bookedWhere ??= $this->where;
+            $this->bookedLink ??= $this->link;
+        }
     }
 
     /** Which message Tell {client} writes, or null once it has started, held or cancelled. Led by is no part of it. */

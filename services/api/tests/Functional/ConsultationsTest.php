@@ -483,6 +483,12 @@ final class ConsultationsTest extends ApiTestCase
         self::assertSame('changed', $this->changeTo($enquiry, $id, [...$video, 'time' => '16:00', 'link' => 'https://meet.example.com/abc'])['told']);
         self::assertSame('changed', $this->changeTo($enquiry, $id, [...$video, 'timeZone' => 'Europe/London', 'time' => '14:00', 'link' => 'https://meet.example.com/abc'])['told'], 'the same instant in another zone is a change');
 
+        $roundTrip = $this->enquiry($this->owner, $this->owner, 'Tunde Okafor');
+        $inPerson = ['date' => '2030-11-14', 'time' => '11:00', 'timeZone' => 'Europe/Lisbon', 'how' => 'in_person'];
+        $tripId = $this->only($this->book($this->owner, $roundTrip, $inPerson))['id'];
+        self::assertSame('changed', $this->changeTo($roundTrip, $tripId, [...$inPerson, 'how' => 'video_call', 'link' => 'https://meet.example.com/abc'])['told'], 'a link on another How is a change');
+        self::assertSame('booked', $this->changeTo($roundTrip, $tripId, $inPerson)['told'], 'back to In person with no Where, it is as booked');
+
         $page = $this->send($this->owner, 'POST', $this->path($enquiry) . '/consultations/' . $id . '/cancel');
         self::assertSame('cancelled', $this->only($page)['told']);
         self::assertSame(['en' => 'Lisbon', 'es' => 'Lisboa', 'fr' => 'Lisbonne', 'pt' => 'Lisboa'], $this->only($this->book($this->owner, $this->enquiry($this->owner, $this->owner), $video))['cities']);
