@@ -59,16 +59,11 @@ const plainOf = (typed: string): string => typed.trim().replace(/[\u00a0\u202f]/
 const figureOf = (found: [string, string] | null): Figure | null =>
   found == null ? null : { whole: found[0], fraction: found[1] };
 
-/** The whole and fraction digits a person typed in a money field: the language's own format first, then the other decimal mark. */
+/** The whole and fraction digits a person typed: the language's own format first, then the other decimal mark. */
 export function readFigure(typed: string, language: MoneyLanguage): Figure | null {
   const plain = plainOf(typed);
 
   return figureOf(ownFormat(plain, language) ?? otherMark(plain, language));
-}
-
-/** The whole and fraction digits of a figure that is not money, read only in the language's own format. */
-export function readOwnFigure(typed: string, language: MoneyLanguage): Figure | null {
-  return figureOf(ownFormat(plainOf(typed), language));
 }
 
 /** A typed money amount as the API takes it ("4500.00"), or null: never more decimals than the currency's minor unit. */

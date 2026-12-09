@@ -1,4 +1,4 @@
-import { type MoneyLanguage, numberFormat, readOwnFigure, lengthOf } from '@soirely/domain';
+import { type MoneyLanguage, numberFormat, readFigure, lengthOf } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
 import { amountOfMinor, minorMoney, minorOf } from './budgetArea.ts';
@@ -70,7 +70,7 @@ export function shapingOf(t: TFunction, shape: Shape): Shaping {
 }
 
 export function typedShare(typed: string, language: MoneyLanguage): number | null {
-  const read = readOwnFigure(typed, language);
+  const read = readFigure(typed, language);
   if (read == null || read.fraction.length > 2) return null;
   const share = Number(`${read.whole}.${read.fraction || '0'}`);
 
