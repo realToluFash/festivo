@@ -527,16 +527,46 @@ export function wordsAt(it: Item, cy: number, s: number, floor: number, clear = 
   return cy - off - 2 - depth;
 }
 
-/** Where a table's name sits from 50%, in px: on the table when it fits there, else below it, or above it when below would cross the bottom wall at floor. The name is drawn from 10 above to 6 below. */
-export function nameAt(it: Item, cy: number, s: number, floor: number): number {
+/** Where a table's name sits from 50%, in px: on the table when it fits there, else below its chairs, or above them when below would cross the bottom wall at floor; past its own colleague's ring, clear px from its centre, as below 50% (#139839). The name is drawn from 10 above to 6 below. */
+export function nameAt(it: Item, cy: number, s: number, floor: number, clear = 0): number {
   const round = it.kind === 'round' || it.kind === 'cocktail';
   const bw = (round ? it.d : it.w) * s;
   const bh = (round ? it.d : it.l) * s;
   if (wordsBox(0, 0, it.name, 12, false).w <= bw - 3 && bh >= 15) return cy;
-  const e = extent(it).y * s;
-  const below = cy + e + 10;
+  const off = Math.max(extent(it).y * s, clear + 2);
+  const below = cy + off + 10;
   if (below + 6 <= floor - 2) return below;
-  return cy - e - 8;
+  return cy - off - 8;
+}
+
+/** From 50%, the tables whose name a colleague's ring runs through, its own or a neighbour's: each is drawn on the floor's white, so the ring passes behind its letters and the name stays where it is (#139839). */
+export function platedNames(
+  items: readonly Item[],
+  marks: Readonly<Record<string, Marks>>,
+  v: View,
+  room: Room,
+): Set<string> {
+  const detail = detailOf(v.s);
+  const plated = new Set<string>();
+  if (detail === 'out') return plated;
+  const floor = v.oy + room.l * v.s;
+  const centre = (it: Item) => ({ x: v.ox + it.x * v.s, y: v.oy + it.y * v.s });
+  const rings = new Map<string, Ring>();
+  items.forEach((it) => {
+    const mark = marks[it.id];
+    if (mark?.ring == null) return;
+    const c = centre(it);
+    rings.set(it.id, ringAt(it, c.x, c.y, ringAbout(it, v.s, detail, mark.lit === true)));
+  });
+  if (rings.size === 0) return plated;
+  items.forEach((it) => {
+    if (it.kind === 'single' || it.kind === 'row' || marks[it.id]?.faint === true) return;
+    const c = centre(it);
+    const y = nameAt(it, c.y, v.s, floor, rings.get(it.id)?.hy ?? 0);
+    const box = lettersBox(c.x, y, it.name, 12, false);
+    if ([...rings.values()].some((ring) => crosses(ring, box))) plated.add(it.id);
+  });
+  return plated;
 }
 
 export function zoomAbout(view: View, factor: number, cx: number, cy: number): View {

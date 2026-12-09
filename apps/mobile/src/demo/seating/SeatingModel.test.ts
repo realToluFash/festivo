@@ -45,6 +45,7 @@ import {
   ringAbout,
   litAbout,
   roomWords,
+  platedNames,
   wordsApart,
 } from './SeatingGeometry.ts';
 import {
@@ -98,7 +99,7 @@ const item = (m: Seating, id: string) => {
 
 describe('the states', () => {
   it('are seating-a-spec §6’s, by the names both demos use', () => {
-    expect(SEATING_STATES).toHaveLength(121);
+    expect(SEATING_STATES).toHaveLength(123);
     expect(new Set(SEATING_STATES).size).toBe(SEATING_STATES.length);
     expect(SEATING_STATES.slice(0, 5)).toEqual([
       'plan',
@@ -294,6 +295,22 @@ describe('the iPad room’s words below 50% (sc-31783)', () => {
 
   it('say everything from 50%, where the room draws its chairs', () => {
     expect(says(startOf('presenceBoth', 'portrait'), 0.25)).toBe('all');
+  });
+
+  it('put a ringed table’s name below its ring from 50%, and draw a neighbour’s name its ring meets on white', () => {
+    const at52 = 0.26;
+    const chose = startOf('presenceChoseFit', 'portrait');
+    const t7c = item(chose, 't7');
+    const ring = ringAbout(t7c, at52, detailOf(at52), false);
+    const y = nameAt(t7c, t7c.y * at52, at52, chose.room.l * at52, ring.hy);
+    expect(y - 10, 'letters start past the ring').toBeGreaterThan(t7c.y * at52 + ring.hy);
+    const view = { s: at52, ox: 0, oy: 0 };
+    expect([...platedNames(chose.items, marksOf(chose), view, chose.room)]).toEqual([]);
+    const both = startOf('presenceBothFit', 'portrait');
+    expect([...platedNames(both.items, marksOf(both), view, both.room)]).toEqual(['t2']);
+    expect([...platedNames(both.items, marksOf(both), { ...view, s: 0.229 }, both.room)]).toEqual(
+      [],
+    );
   });
 
   it('go round the table alone below 50%, where its chairs are not drawn, and round its chairs from 50%', () => {
