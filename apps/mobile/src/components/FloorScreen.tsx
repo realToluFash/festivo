@@ -12,6 +12,7 @@ import {
   type Freshness,
   type HeldChoice,
   type PlateStage,
+  type QueueMoved,
   type SentBackReason,
   type ServiceGuestRead,
   type ServiceOrderRead,
@@ -61,6 +62,7 @@ import { scrollInsets } from '../kit/keyboard.ts';
 import { type QuickWords } from '../kit/quickWords.ts';
 import { floorTitle } from '../kit/serviceTabs.ts';
 import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
+import { useQueueFollow } from '../kit/useQueueFollow.ts';
 import { capInDisc } from '../layout/textSize.ts';
 import { undoDocks } from '../layout/undoBand.ts';
 import { useLayout } from '../layout/useLayout.ts';
@@ -69,6 +71,7 @@ import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
 import { AddRequestForm, RequestsPart } from './FloorRequests.tsx';
 import { undoSaid } from './floorUndoSaid.ts';
 import { Glyph } from './Glyph.tsx';
+import { MOVED_UP_PATHS, QueueGlyph } from './QueueParts.tsx';
 import { LIFT, useKeysCover } from './keyboardWatch.ts';
 import { useReadOut } from './ReadOut.tsx';
 import { ScreenScroll, useScreenScrollView } from './Screen.tsx';
@@ -221,6 +224,7 @@ export function FloorScreen({
   const [room, setRoom] = useState(0);
   const foot = useBandFoot();
   const floor = useFloor(eventId);
+  const movedUp = useQueueFollow(eventId).follow.moved;
   const [open, setOpen] = useState<string | null>(null);
   const [opened, setOpened] = useState<number | null>(null);
   if (opens != null && opens.at !== opened) {
@@ -523,6 +527,7 @@ export function FloorScreen({
                 <Group
                   key={group.kind === 'yours' ? group.section.id : group.kind}
                   group={group}
+                  movedUp={movedUp}
                   current={wide ? (shown?.key ?? null) : null}
                   phone={phone}
                   onOpen={(key) => {
@@ -905,11 +910,13 @@ export function FlagWords({ guest }: { guest: ServiceGuestRead }) {
 
 function Group({
   group,
+  movedUp,
   current,
   phone,
   onOpen,
 }: {
   group: FloorGroup;
+  movedUp: QueueMoved | null;
   current: string | null;
   phone: boolean;
   onOpen: (key: string) => void;
@@ -940,6 +947,7 @@ function Group({
         <Row
           key={table.key}
           table={table}
+          movedBy={movedUp?.table.key === table.key ? movedUp.by : null}
           other={other}
           current={current === table.key}
           phone={phone}
@@ -952,12 +960,14 @@ function Group({
 
 function Row({
   table,
+  movedBy,
   other,
   current,
   phone,
   onPress,
 }: {
   table: FloorTable;
+  movedBy: string | null;
   other: boolean;
   current: boolean;
   phone: boolean;
@@ -967,8 +977,10 @@ function Row({
   const served = t('service.floor.servedCount', { n: table.served, count: table.ordered });
   const covers = t('service.floor.covers', { count: table.covers });
   const name = tableName(t, table);
+  const moved = movedBy == null ? null : t('service.queue.movedBy', { name: movedBy });
   const said = [
     name,
+    ...(moved == null ? [] : [moved]),
     wordSaid(t, table),
     served,
     covers,
@@ -1003,6 +1015,14 @@ function Row({
             </Text>
           )}
         </View>
+        {moved != null && (
+          <View style={styles.movedUp} testID={`floor.movedUp.${name}`}>
+            <QueueGlyph paths={MOVED_UP_PATHS} ink={tokens.colorAccentText} side={15} />
+            <Text size={14} weight="semibold" style={styles.accent}>
+              {moved}
+            </Text>
+          </View>
+        )}
         <WordLine shape={SHAPE_OF_WORD[table.word]} said={wordSaid(t, table)} size={15} />
         <View style={styles.meta}>
           <Text size={14} weight="medium" style={styles.secondary}>
@@ -1593,6 +1613,7 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceSm },
   accent: { color: tokens.colorAccentText },
+  movedUp: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   secondary: { color: tokens.colorInkSecondary },
   docked: {
     width: 520,

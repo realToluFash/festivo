@@ -1781,14 +1781,14 @@ export const EVENTS_PAGES: readonly { name: string; states: readonly DemoLink[] 
     ],
   },
   {
-    name: 'The suggestions credit OpenStreetMap (sc-80918)',
+    name: 'The suggestions credit Google Maps (sc-141232)',
     states: [
-      on('venueSuggestions', 'Three suggestions, the credit at the foot of the list'),
-      on('venueOne', 'One suggestion, the credit still there'),
-      on('venueShort', 'Two letters typed: no list, no credit'),
-      on('venueNoMatch', 'Nothing matches: no credit'),
-      on('venueDown', 'Suggestions not available: no credit'),
-      on('venueFrench', 'The credit in French, whole at 320 px'),
+      on('venueSuggestions', 'Three suggestions, Google’s logo at the foot of the list'),
+      on('venueOne', 'One suggestion, the logo still there'),
+      on('venueShort', 'Two letters typed: no list, no logo'),
+      on('venueNoMatch', 'Nothing matches: no logo'),
+      on('venueDown', 'Suggestions not available: no logo'),
+      on('venueFrench', 'In French, the logo as in English, whole at 320 px'),
     ],
   },
   {

@@ -200,6 +200,7 @@ export function Segments<K extends string>({
   height = 44,
   glyphs,
   fit = false,
+  stacked = false,
   testID,
 }: {
   items: readonly { key: K; label: string }[];
@@ -208,6 +209,8 @@ export function Segments<K extends string>({
   height?: number;
   glyphs?: Partial<Record<K, keyof typeof ICONS>>;
   fit?: boolean;
+  /** One segment under another, each the control's full width, so no label breaks inside a word (sc-4027). */
+  stacked?: boolean;
   testID: string;
 }) {
   return (
@@ -215,6 +218,7 @@ export function Segments<K extends string>({
       style={[
         styles.segments,
         fit && styles.segmentsFit,
+        stacked && styles.segmentsStacked,
         { minHeight: height, borderRadius: height / 2 },
       ]}
     >
@@ -228,6 +232,7 @@ export function Segments<K extends string>({
             style={[
               styles.segment,
               fit && styles.segmentFit,
+              stacked && styles.segmentStacked,
               { minHeight: height - 8, borderRadius: (height - 8) / 2 },
               lit && styles.segmentOn,
             ]}
@@ -682,6 +687,13 @@ const styles = StyleSheet.create({
   },
   segmentsFit: { alignSelf: 'flex-start' },
   segmentFit: { flex: 0 },
+  segmentsStacked: { flexDirection: 'column' },
+  segmentStacked: {
+    flex: 0,
+    justifyContent: 'flex-start',
+    paddingHorizontal: tokens.spaceLg,
+    paddingVertical: tokens.spaceSm,
+  },
   segmentOn: {
     backgroundColor: tokens.colorCard,
     ...tokens.elevationNative.card.ios,

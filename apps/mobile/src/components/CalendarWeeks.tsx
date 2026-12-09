@@ -269,8 +269,14 @@ function Bar({
   );
 }
 
+/** A consultation's shape (sc-31228): two people, in the accent. */
+export function MeetingShape({ side }: { side: number }) {
+  return <Glyph name="users" size={side} ink={tokens.colorAccentText} weight={2.4} />;
+}
+
 function MarkShape({ item, late }: { item: Item; late: boolean }) {
   if (late) return <Glyph name="clock" size={11} ink={tokens.colorBroken} weight={2.4} />;
+  if (item.kind === 'consultation') return <MeetingShape side={12} />;
 
   return isYou(item) ? <YouDot side={8} /> : <EventSquare />;
 }
@@ -288,6 +294,7 @@ function Mark({
   locale: string;
   lateOf: LateOf;
 }) {
+  const { t } = useTranslation();
   const { rowH, gap } = look.week;
   const late = lateOf(piece.item);
 
@@ -295,6 +302,7 @@ function Mark({
     <View
       style={[
         styles.mark,
+        piece.item.kind === 'consultation' && styles.meeting,
         {
           left: piece.col * width + 5,
           top: rowsTop(look.week) + piece.lane * (rowH + gap),
@@ -318,7 +326,7 @@ function Mark({
             { lineHeight: rowH },
           ]}
         >
-          {markWords(piece.item, look.wide, locale)}
+          {markWords(piece.item, look.wide, locale, t)}
         </Text>
       )}
     </View>
@@ -704,6 +712,9 @@ const styles = StyleSheet.create({
   barSunk: { backgroundColor: tokens.colorInsetBorder },
   tint: { opacity: 0.16 },
   stripe: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 3 },
+  meeting: {
+    backgroundColor: tokens.colorAccentTint,
+  },
   mark: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXxs },
   late: { color: tokens.colorBroken },
   square: { borderRadius: 2, alignItems: 'center', justifyContent: 'center' },

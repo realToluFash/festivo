@@ -80,6 +80,7 @@ export const CATEGORY_NAMES: Record<Category, string> = {
   messages: 'Messages',
   event_day: 'Event day',
   event_changes: 'Event changes',
+  enquiries: 'Enquiries',
   money: 'Money',
   account_security: 'Account & security',
 };
@@ -94,6 +95,7 @@ export function categoryNote(category: Category, locale: string): string {
     event_day: EVENT_DAY_NOTE,
     event_changes:
       'When someone else changes whether, when or where an event you are on takes place.',
+    enquiries: 'Consultations given to you, and a reminder before each one starts.',
     money: `Payments due, usage at ${low} and ${high}, failed payments and invoices.`,
     account_security: `Sign-ins, your password, two-factor, ownership and access. ${W.locked}`,
   }[category];

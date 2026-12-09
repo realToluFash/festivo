@@ -65,7 +65,7 @@ RFC 7807, `Content-Type: application/problem+json`:
 - **`violations`** carries per-field validation failures, each with `propertyPath`,
   `message` and `code`, so a form marks the offending input rather than showing one banner.
 
-Every type comes from `App\Http\ErrorCode`. It is an enum, not a set of strings, so the
+Every type comes from `App\Enum\ErrorCode`. It is an enum, not a set of strings, so the
 list is closed and a test can walk it. **A code added without a message in all four locales
 fails `ErrorCodeCatalogueTest`** — a guard worth having because the failure is otherwise
 invisible: no exception, no log line, just `not_found` rendered as a title on a guest's

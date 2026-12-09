@@ -24,6 +24,7 @@ use App\Enum\PlanFeature;
 use App\Http\Access\Policy\InOrganisation;
 use App\Http\Exception\ApiException;
 use App\Http\Input;
+use App\Repository\ConsultationRepository;
 use App\Repository\EnquiryRepository;
 use App\Repository\MembershipRepository;
 use App\Repository\OrganisationRepository;
@@ -31,6 +32,7 @@ use Psl\Dict;
 use Psl\Iter;
 use Psl\Type;
 use Psl\Vec;
+use Psr\Clock\ClockInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -52,11 +54,13 @@ final readonly class EnquiriesController
         private EnquiryEditor $enquiryEditor,
         private EnquirySerialiser $enquirySerialiser,
         private SameClientFinder $sameClientFinder,
+        private ConsultationRepository $consultationRepository,
+        private ClockInterface $clock,
         private EnquirySearchReader $enquirySearchReader,
     ) {
     }
 
-    /** One tab at a time, with every tab's count; `mine` narrows an Owner's or an Admin's to their own, which is all a Member ever sees. */
+    /** One tab at a time, with every tab's count; Open lists those with a Next consultation first, soonest first (sc-31228), then the rest by last change; `mine` narrows an Owner's or an Admin's to their own, which is all a Member ever sees. */
     #[Route('/api/orgs/{organisationId}/enquiries', name: 'orgs_enquiries', methods: ['GET'])]
     public function list(Request $request, string $organisationId): JsonResponse
     {
@@ -68,14 +72,18 @@ final readonly class EnquiriesController
         $status = $asked['status'] ?? EnquiryStatus::Open;
         $mine = !$viewer->manages || '1' === ($asked['mine'] ?? null);
         $narrowedTo = $mine ? $viewer->membership : null;
+        $enquiries = $this->enquiryRepository->findListed($organisation, $status, $narrowedTo);
+        $next = EnquiryStatus::Open === $status ? $this->consultationRepository->nextOf($enquiries, $this->clock->now()) : [];
+        $soonest = static fn (Enquiry $enquiry): int => ($next[$enquiry->getId()->toRfc4122()] ?? null)?->getStartsAt()->getTimestamp() ?? \PHP_INT_MAX;
+        $soonestFirst = Vec\sort($enquiries, static fn (Enquiry $one, Enquiry $other): int => $soonest($one) <=> $soonest($other));
 
         return new JsonResponse([
             'status' => $status->value,
             'mine' => $mine,
             'counts' => $this->enquiryRepository->countByStatus($organisation, $narrowedTo),
             'enquiries' => Vec\map(
-                $this->enquiryRepository->findListed($organisation, $status, $narrowedTo),
-                fn (Enquiry $enquiry): array => $this->enquirySerialiser->listRow($enquiry, $viewer),
+                $soonestFirst,
+                fn (Enquiry $enquiry): array => $this->enquirySerialiser->listRow($enquiry, $viewer, $next[$enquiry->getId()->toRfc4122()] ?? null),
             ),
             'may' => ['assign' => $viewer->manages],
         ]);

@@ -106,7 +106,7 @@ final class EnquiryRetentionTest extends ApiTestCase
                 'createdAt' => '2027-01-10T09:00:00+00:00',
                 'closedAt' => '2027-01-10T09:00:00+00:00',
                 'notes' => [],
-                'may' => ['edit' => false, 'assign' => false, 'delete' => true],
+                'may' => ['edit' => false, 'assign' => false, 'delete' => true, 'book' => false, 'chooseLeader' => false],
             ],
             Dict\from_keys(
                 ['status', 'clientName', 'eventType', 'date', 'month', 'phone', 'email', 'bestWay', 'guests', 'where', 'budget', 'foundVia', 'lost', 'createdAt', 'closedAt', 'notes', 'may'],
@@ -176,6 +176,45 @@ final class EnquiryRetentionTest extends ApiTestCase
         $this->at('2028-01-11T03:54:00Z');
         self::assertSame(2, $this->runTheJob());
         self::assertSame('2028-01-11T03:54:00+00:00', $this->show($quiet)['erasedAt']);
+    }
+
+    #[Test]
+    public function aConsultationKeepsAnOpenEnquiryAsAChangeDoesAndOneStillToComeKeepsItWithNoWarning(): void
+    {
+        $started = $this->create(['clientName' => 'Bisi Adeyemi', 'email' => 'bisi@example.com'])['id'];
+        $cancelled = $this->create(['clientName' => 'Ada Obi', 'email' => 'ada@example.com'])['id'];
+        $ahead = $this->create(['clientName' => 'Chidi Okafor', 'email' => 'chidi@example.com'])['id'];
+        $this->consult($started, '2027-03-01');
+        $toCancel = $this->consult($cancelled, '2027-02-01');
+        $this->consult($ahead, '2029-06-01');
+
+        $this->at('2027-01-20T09:00:00Z');
+        $this->send('POST', $this->path() . '/' . $cancelled . '/consultations/' . $toCancel . '/cancel');
+        self::assertResponseIsSuccessful();
+
+        $this->at('2028-01-15T09:00:00Z');
+        self::assertSame(0, $this->runTheJob(), 'booked in the last 12 months');
+        self::assertSame(['2028-01-21', null, null], [$this->show($cancelled)['erasesOn'], $this->show($started)['erasesOn'], $this->show($ahead)['erasesOn']]);
+
+        $this->at('2028-01-21T03:54:00Z');
+        self::assertSame(1, $this->runTheJob(), 'cancelled 12 months ago, and nothing since');
+        self::assertNotNull($this->show($cancelled)['erasedAt']);
+
+        $this->at('2028-02-15T09:00:00Z');
+        self::assertSame('2028-03-02', $this->show($started)['erasesOn'], 'counted from its start');
+        $this->at('2028-03-01T03:54:00Z');
+        self::assertSame(0, $this->runTheJob(), 'started in the last 12 months');
+        $this->at('2028-03-02T03:54:00Z');
+        self::assertSame(1, $this->runTheJob());
+        self::assertNotNull($this->show($started)['erasedAt']);
+
+        $this->at('2029-05-01T09:00:00Z');
+        self::assertSame(0, $this->runTheJob(), 'one still to come');
+        self::assertNull($this->show($ahead)['erasesOn']);
+        $rows = Type\vec(Type\shape(['id' => Type\string(), 'erasesOn' => Type\nullable(Type\string()), 'nextConsultation' => Type\mixed()], true))->coerce($this->send('GET', $this->path())['enquiries']);
+        $row = Vec\filter($rows, static fn (array $one): bool => $ahead === $one['id'])[0] ?? self::fail('not listed');
+        self::assertNull($row['erasesOn']);
+        self::assertNotNull($row['nextConsultation']);
     }
 
     #[Test]
@@ -338,6 +377,16 @@ final class EnquiryRetentionTest extends ApiTestCase
         self::assertResponseIsSuccessful();
 
         return $id;
+    }
+
+    /** @return string the consultation's id, booked at 10:00 UTC on `$day` */
+    private function consult(string $enquiry, string $day): string
+    {
+        $page = $this->send('POST', $this->path() . '/' . $enquiry . '/consultations', ['date' => $day, 'time' => '10:00', 'timeZone' => 'UTC']);
+        self::assertResponseStatusCodeSame(201, Json\encode($page));
+        $rows = Type\shape(['consultations' => Type\vec(Type\shape(['id' => Type\string(), 'startsAt' => Type\string()], true))], true)->coerce($page)['consultations'];
+
+        return Vec\filter($rows, static fn (array $row): bool => Str\starts_with($row['startsAt'], $day))[0]['id'] ?? self::fail('not booked');
     }
 
     private function at(string $moment): void
