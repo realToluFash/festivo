@@ -980,5 +980,10 @@
     "audit.what.guest_data.period_changed": "Changed how long guest data is kept after an event",
     "audit.what.guest_data.held": "Held an event back from guest data runs",
     "audit.what.guest_data.released": "Released an event held back from guest data runs",
-    "audit.what.guest_data.ran": "Erased guest data after events"
+    "audit.what.guest_data.ran": "Erased guest data after events",
+    "audit.field.periodDays": "Delete guest data after an event",
+    "audit.field.event": "Event",
+    "audit.field.runAt": "Run",
+    "audit.field.eventCount": "Events",
+    "audit.field.guestCount": "Guests"
 }

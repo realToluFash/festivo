@@ -121,26 +121,21 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
             ]]);
         }
 
-        $noticed = $this->entityManager->wrapInTransaction(function () use ($organisation, $by, $days): ?array {
+        $this->entityManager->wrapInTransaction(function () use ($organisation, $by, $days): void {
             $this->entityManager->lock($organisation, LockMode::PESSIMISTIC_WRITE);
             $retention = $this->retentionFor($organisation);
             $was = $retention->getPeriodDays();
 
             if ($was === $days) {
-                return null;
+                return;
             }
 
             $retention->setPeriod($days);
             $noticed = null === $days ? null : $this->schedule($retention, $this->clock->now());
             $this->auditor->record(self::PERIOD_CHANGED, self::SUBJECT, $organisation->getId(), Actor::User, $by->getId(), $by->getName(), ['periodDays' => [$was, $days]]);
             $this->entityManager->flush();
-
-            return $noticed;
+            $this->notice($organisation, $noticed);
         });
-
-        if (null !== $noticed) {
-            $this->retentionNoticeMailer->send($organisation, ...$noticed);
-        }
     }
 
     /** An Owner or an Admin, from the next run's events: a blank reason, or one over 500 characters once trimmed, holds nothing (422 on `reason`). */
@@ -237,12 +232,12 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
         $eventIds = Vec\map($this->runEvents->named($retention->getRunEventIds()), static fn (RunEvent $event): string => $event->id);
         $erased = $this->guestErasures->eraseEvents($organisation, $eventIds, $runAt);
 
-        $noticed = $this->entityManager->wrapInTransaction(function () use ($retention, $organisation, $runAt, $eventIds, $erased): ?array {
+        $this->entityManager->wrapInTransaction(function () use ($retention, $organisation, $runAt, $eventIds, $erased): void {
             $this->entityManager->lock($organisation, LockMode::PESSIMISTIC_WRITE);
             $this->entityManager->refresh($retention);
 
             if ($retention->getRunAt()?->getTimestamp() !== $runAt->getTimestamp()) {
-                return null;
+                return;
             }
 
             if ([] !== $eventIds) {
@@ -256,32 +251,30 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
 
             $noticed = $this->schedule($retention, $runAt);
             $this->entityManager->flush();
-
-            return $noticed;
+            $this->notice($organisation, $noticed);
         });
-
-        if (null !== $noticed) {
-            $this->retentionNoticeMailer->send($organisation, ...$noticed);
-        }
     }
 
     private function restart(GuestDataRetention $retention): void
     {
         $organisation = $retention->getOrganisation();
-        $noticed = $this->entityManager->wrapInTransaction(function () use ($retention, $organisation): ?array {
+        $this->entityManager->wrapInTransaction(function () use ($retention, $organisation): void {
             $this->entityManager->lock($organisation, LockMode::PESSIMISTIC_WRITE);
             $this->entityManager->refresh($retention);
 
             if (null !== $retention->getRunAt() || null === $retention->getPeriodDays()) {
-                return null;
+                return;
             }
 
             $noticed = $this->schedule($retention, $this->clock->now());
             $this->entityManager->flush();
-
-            return $noticed;
+            $this->notice($organisation, $noticed);
         });
+    }
 
+    /** @param array{int, DateTimeImmutable, non-empty-list<RunEvent>}|null $noticed */
+    private function notice(Organisation $organisation, ?array $noticed): void
+    {
         if (null !== $noticed) {
             $this->retentionNoticeMailer->send($organisation, ...$noticed);
         }
