@@ -107,7 +107,14 @@ processed under Anthropic's Data Processing Addendum, outside Nigeria; whether t
 under the NDPA 2023, ss. 41–43, is counsel's answer on sc-80876. If counsel says no,
 production keeps `ASSISTANT_ENABLED=false`.
 
+Zero data retention is enabled per organisation and is not inherited by a new one. When Soirely
+Ltd's organisation exists, the owner asks Anthropic sales for it, and checks the status under
+Console → Settings → Privacy Controls → Data retention before the gate on sc-5344 opens. It
+does not cover the Batch API, the Files API, message threads, code execution, Managed Agents
+or dynamic-filtering web tools, so the assistant calls none of them with guest data.
+
 Sources: <https://www.anthropic.com/legal/commercial-terms>,
+<https://platform.claude.com/docs/en/manage-claude/api-and-data-retention>,
 <https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-your-organizations-data>.
 
 ## Smoke test after the first deploy
