@@ -151,11 +151,6 @@ function QueueLead({ start }: { start: ReturnType<typeof queueStateOf> }) {
             onPress={() => setS({ ...s, rivalFirst: !s.rivalFirst })}
             testID="queue.demo.rival"
           />
-          <SecondaryButton
-            label={s.manage ? 'View without service.manage' : 'View with service.manage'}
-            onPress={() => setS({ ...s, manage: !s.manage })}
-            testID="queue.demo.manage"
-          />
         </DemoOnly>
       </ScrollView>
       {phone && (
@@ -296,7 +291,7 @@ function QueuePanel({
         <Text size={15} style={styles.secondary}>
           No tables in {sec.name} yet. A table added to it joins the end of its queue.
         </Text>
-      ) : !s.manage ? null : (
+      ) : (
         <View style={styles.queue}>
           <View style={styles.queueHead}>
             <Text size={20} weight="bold" accessibilityRole="header" style={styles.grow}>

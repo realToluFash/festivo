@@ -40,7 +40,6 @@ import {
   type Position,
   SelectBox,
   TypeChoices,
-  VenueFieldsView,
   pickerOver,
   useEditGap,
   useEditTitle,
@@ -58,11 +57,11 @@ import {
 import { ASK_WIDTH, type AskProps, TextAction } from '../../components/Summary.tsx';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
+import { GoogleVenueFields } from './GoogleVenueFields.tsx';
 import { LONG_NOTE, ARRIVAL_NOTE, NOTE_WORDS, noteTooLong, savedNote } from './ArrivalNote.ts';
 import {
   CREDIT_TYPED,
   type CreditLanguage,
-  FRENCH_CREDIT,
   creditLanguageOf,
   isCreditState,
 } from './addressCredit.ts';
@@ -576,10 +575,10 @@ export function VenueFields({
   const found = chosen == null && !down ? suggestionsFor(address) : [];
 
   useReadOut(found.length > 0 ? say.suggestionsBelow(found.length) : null);
-  const words = useCreditWords(credit);
+  const words = useCreditLanguage(credit);
 
   const fields = (
-    <VenueFieldsView
+    <GoogleVenueFields
       name={name}
       address={address}
       onName={onName}
@@ -624,14 +623,11 @@ export function VenueFields({
   return words == null ? fields : <I18nextProvider i18n={words}>{fields}</I18nextProvider>;
 }
 
-/** sc-80918: the French state shows the fields in French, with the credit in OpenStreetMap's own French wording until the linguist's lands. */
-function useCreditWords(language: CreditLanguage) {
-  const [words] = useState(() => {
-    if (language === 'en') return null;
-    const local = i18next.cloneInstance({ lng: language, forkResourceStore: true });
-    local.addResource(language, 'translation', 'eventForm.creditOsm', FRENCH_CREDIT);
-    return local;
-  });
+/** sc-141232: the French state shows the fields in French, and Google's logo as it is in English. */
+function useCreditLanguage(language: CreditLanguage) {
+  const [words] = useState(() =>
+    language === 'en' ? null : i18next.cloneInstance({ lng: language, forkResourceStore: true }),
+  );
   return words;
 }
 

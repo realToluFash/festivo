@@ -6,6 +6,7 @@ namespace App\Domain\Seating;
 
 use App\Audit\Auditor;
 use App\Domain\Seating\Http\SeatingSerialiser;
+use App\Domain\Seating\Interfaces\SectionsFollowerInterface;
 use App\Domain\Seating\Numbers\SeatingNumbersPublisher;
 use App\Entity\Event;
 use App\Entity\SeatAssignment;
@@ -102,6 +103,7 @@ final readonly class SeatingPlanEditor
         private CheckInSignal $checkInSignal,
         private SeatingFeatureRepository $seatingFeatureRepository,
         private ClockInterface $clock,
+        private SectionsFollowerInterface $sectionsFollower,
     ) {
     }
 
@@ -1370,8 +1372,10 @@ final readonly class SeatingPlanEditor
     {
         return $this->entityManager->wrapInTransaction(function () use ($plan, $change): mixed {
             $this->entityManager->refresh($plan, LockMode::PESSIMISTIC_WRITE);
+            $followed = $this->sectionsFollower->following($plan);
             $changed = $change();
             $this->entityManager->flush();
+            $followed();
 
             return $changed;
         });

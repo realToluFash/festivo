@@ -105,10 +105,4 @@ describe('/demo/queue (sc-36033)', () => {
       ),
     ).toBeTruthy();
   });
-
-  it('draws no Queue without service.manage', async () => {
-    await open('noManage');
-    expect(queue()).toBeNull();
-    expect(screen.getByRole('region', { name: 'On it' })).toBeTruthy();
-  });
 });

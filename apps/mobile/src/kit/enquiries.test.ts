@@ -65,7 +65,10 @@ const ENQUIRY: Enquiry = {
   createdAt: '2026-12-08T08:15:00+00:00',
   closedAt: null,
   notes: [],
-  may: { edit: true, assign: true, delete: true },
+  may: { edit: true, assign: true, delete: true, book: true, chooseLeader: true },
+  consultations: [],
+  readsAsLeader: false,
+  nextConsultation: null,
 };
 
 describe('the way in', () => {
@@ -226,6 +229,7 @@ describe('the page', () => {
   it('writes money in its own currency, and links WhatsApp to the number', () => {
     expect(moneyWords({ amount: '30000', currency: 'GBP' }, 'en-GB')).toBe('£30,000');
     expect(moneyWords({ amount: '120.5', currency: 'GBP' }, 'en-GB')).toBe('£120.50');
+    expect(moneyWords({ amount: '25000.00', currency: 'GBP' }, 'en-GB')).toBe('£25,000');
     expect(whatsAppUrl('+447400123456')).toBe('https://wa.me/447400123456');
   });
 });

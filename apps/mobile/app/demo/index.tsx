@@ -2320,22 +2320,22 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       },
       {
         title: 'Venue · one suggestion, credited',
-        what: 'OpenStreetMap at the list’s foot (sc-80918)',
+        what: 'Google’s logo at the list’s foot (sc-141232)',
         href: '/demo/events/evt-wed-4?state=venueOne',
       },
       {
         title: 'Venue · two letters, no list',
-        what: 'No credit without suggestions (sc-80918)',
+        what: 'No logo without suggestions (sc-141232)',
         href: '/demo/events/evt-wed-4?state=venueShort',
       },
       {
         title: 'Venue · nothing matches',
-        what: 'No credit without suggestions (sc-80918)',
+        what: 'No logo without suggestions (sc-141232)',
         href: '/demo/events/evt-wed-4?state=venueNoMatch',
       },
       {
-        title: 'Venue · the credit in French',
-        what: 'Three suggestions, the line whole (sc-80918)',
+        title: 'Venue · in French',
+        what: 'The logo as in English, read as Google Maps (sc-141232)',
         href: '/demo/events/evt-wed-4?state=venueFrench',
       },
       {

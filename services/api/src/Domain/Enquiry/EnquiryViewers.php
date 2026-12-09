@@ -11,16 +11,18 @@ use App\Entity\User;
 use App\Enum\Permission;
 use App\Http\Access\Interfaces\MembershipDirectoryInterface;
 use App\Http\Exception\ApiException;
+use App\Repository\ConsultationRepository;
 use App\Repository\EnquiryRepository;
 use App\Repository\MembershipRepository;
 
-/** Reads the viewer once per request, and an enquiry only through them: one a Member is not assigned answers 404, as an event they are not on does (sc-29859). */
+/** Reads the viewer once per request, and an enquiry only through them: one a Member is neither assigned nor leads a consultation on answers 404, as an event they are not on does (sc-29859). */
 final readonly class EnquiryViewers
 {
     public function __construct(
         private MembershipRepository $membershipRepository,
         private MembershipDirectoryInterface $membershipDirectory,
         private EnquiryRepository $enquiryRepository,
+        private ConsultationRepository $consultationRepository,
     ) {
     }
 
@@ -36,6 +38,12 @@ final readonly class EnquiryViewers
     {
         $enquiry = $this->enquiryRepository->findOneInOrganisation($organisation, $id);
 
-        return null !== $enquiry && $viewer->sees($enquiry) ? $enquiry : throw ApiException::notFound('enquiries.not_found');
+        return null !== $enquiry && $this->reads($enquiry, $viewer) ? $enquiry : throw ApiException::notFound('enquiries.not_found');
+    }
+
+    /** Whoever sees it, and a Member who only leads a consultation on it, who reads it and changes nothing (sc-31228). */
+    public function reads(Enquiry $enquiry, EnquiryViewer $viewer): bool
+    {
+        return $viewer->sees($enquiry) || $this->consultationRepository->leadsOn($enquiry, $viewer->membership);
     }
 }

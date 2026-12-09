@@ -52,6 +52,10 @@ function answering({ reset = 'ok' }: { reset?: 'ok' | 'fail' } = {}) {
         : new Response('{}', { status: 500 });
     }
 
+    if (url.pathname === '/api/orgs/org_1/calendar/consultations') {
+      return new Response(JSON.stringify({ consultations: [] }), { status: 200 });
+    }
+
     return new Response(JSON.stringify({ events: [], total: 0 }), { status: 200 });
   });
 

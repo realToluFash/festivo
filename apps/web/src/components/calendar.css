@@ -708,6 +708,27 @@
   background-size: var(--spaceXxs) 1.4px;
 }
 
+.cal-meeting {
+  display: inline-flex;
+  flex: none;
+  color: var(--colorAccentText);
+}
+
+.cal-mark.is-consultation {
+  background: var(--colorAccentTint);
+  color: var(--colorInk);
+}
+
+.cal-tile.is-consultation {
+  background: var(--colorAccentTint);
+}
+
+.desk-tag.cal-consultation-tag {
+  gap: var(--spaceXs);
+  padding: 0 9px 0 var(--spaceSm);
+  background: var(--colorAccentTint);
+}
+
 .cal-you {
   display: inline-block;
   flex: none;

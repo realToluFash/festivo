@@ -40,7 +40,7 @@ import {
   sectionWords,
   sideWords,
 } from '../../kit/seatingWords.ts';
-import { useLayout } from '../../layout/useLayout.ts';
+import { useAccessibilitySizes, useLayout } from '../../layout/useLayout.ts';
 import { useOffline, usePullToRefresh } from '../../offline.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { bodyEdges } from '../bodyEdges.ts';
@@ -125,6 +125,7 @@ export function EventSeating({
 }) {
   const { t } = useTranslation();
   const { kind } = useLayout();
+  const grown = useAccessibilitySizes();
   const manages = event.permissions.includes('seating.manage');
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
@@ -475,6 +476,27 @@ export function EventSeating({
       />
     );
 
+    const of = (
+      <Text size={14.5} weight="semibold" accessible={false} style={styles.figures}>
+        {count}
+      </Text>
+    );
+    const buttons = picked ? (
+      <View style={styles.rowButtons}>
+        <RowButton
+          label={t('seating.seatHere')}
+          name={name}
+          on
+          offline={offline}
+          onPress={() => seatAt(row, null)}
+          testID={`seating.act.${row.id}`}
+        />
+        {seats}
+      </View>
+    ) : grown ? (
+      <View style={styles.rowButtons}>{seats}</View>
+    ) : undefined;
+
     return (
       <Row
         title={name}
@@ -484,27 +506,22 @@ export function EventSeating({
         accessibilityLabel={[name, line, count].join('. ')}
         testID={`seating.row.${row.id}`}
         below={
-          picked ? (
-            <View style={styles.rowButtons}>
-              <RowButton
-                label={t('seating.seatHere')}
-                name={name}
-                on
-                offline={offline}
-                onPress={() => seatAt(row, null)}
-                testID={`seating.act.${row.id}`}
-              />
-              {seats}
+          grown ? (
+            <View style={styles.under}>
+              {of}
+              {buttons}
             </View>
-          ) : undefined
+          ) : (
+            buttons
+          )
         }
         trail={
-          <View style={styles.trail}>
-            <Text size={14.5} weight="semibold" accessible={false} style={styles.figures}>
-              {count}
-            </Text>
-            {!picked && seats}
-          </View>
+          grown ? undefined : (
+            <View style={styles.trail}>
+              {of}
+              {!picked && seats}
+            </View>
+          )
         }
       />
     );
@@ -541,6 +558,7 @@ export function EventSeating({
         }))}
         on={shownTab}
         onPick={setTab}
+        stacked={grown}
         testID="seating.tab"
       />
       {listed.length === 0 ? (
@@ -942,6 +960,7 @@ const styles = StyleSheet.create({
     borderRadius: tokens.radiusPill,
     justifyContent: 'center',
   },
+  under: { gap: tokens.spaceXxs, paddingTop: tokens.spaceXxs },
   rowButtons: {
     flexDirection: 'row',
     flexWrap: 'wrap',
