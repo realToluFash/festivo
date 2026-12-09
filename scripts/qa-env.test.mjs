@@ -2244,9 +2244,9 @@ describe('the QA testers', () => {
         return [c.project, c.ports.API_PORT, c.emulatorPort, c.chromePort, c.driverPort];
       }),
     ).toEqual([
-      ['soirely-qa6', 13380, 5582, 9228, 22094],
-      ['soirely-qa7', 13480, 5584, 9229, 22095],
-      ['soirely-qa8', 13580, 5556, 9230, 22096],
+      ['soirely-qa6', 13480, 5582, 9228, 22094],
+      ['soirely-qa7', 13580, 5584, 9229, 22095],
+      ['soirely-qa8', 13680, 5556, 9230, 22096],
     ]);
     expect(qaConfig(8).simulators.phone.name).toBe('Soirely QA8 iPhone');
     expect(testerOf('/Users/x/Projects/soirely-qa8')).toBe(8);

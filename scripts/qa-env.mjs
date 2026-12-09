@@ -46,8 +46,8 @@ export const DEVELOPMENT_PORTS = {
 
 export const TESTERS = [1, 2, 3, 4, 5, 6, 7, 8];
 
-// At 5000, Mercure's 8000 was another project's on this machine. From tester 7, n×10000 is past the last port.
-const OFFSETS = { 4: 5100, 5: 5200, 6: 5300, 7: 5400, 8: 5500 };
+// At 5000, Mercure's 8000 was another project's on this machine. 5300 is developer 5's. From tester 7, n×10000 is past the last port.
+const OFFSETS = { 4: 5100, 5: 5200, 6: 5400, 7: 5500, 8: 5600 };
 
 export function testerOffset(tester) {
   return OFFSETS[tester] ?? tester * 10000;
