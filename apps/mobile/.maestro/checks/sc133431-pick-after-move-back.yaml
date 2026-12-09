@@ -1,6 +1,8 @@
 # sc-133431: after an area link moved the account into B, ‹ back to Today, pick ORG_A there, Today stays in A. Pass ORG_A, EVENT, ORIENT.
 appId: host.exp.Exponent
 ---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
 - runFlow: sc133431-pick-a.yaml
 - openLink: ${METRO_URL}/--/events/${EVENT}?area=guests
 - extendedWaitUntil:
@@ -28,4 +30,5 @@ appId: host.exp.Exponent
     visible:
       id: 'home.switchOrganisation'
     timeout: 10000
+- assertVisible: '.*${ORG_A}.*'
 - takeScreenshot: picked-a
