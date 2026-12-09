@@ -277,6 +277,24 @@ final class BriefingTextTest extends ApiTestCase
     }
 
     #[Test]
+    public function aChangedBriefingTextThatGoesLeavesTheLinkSentByTheFirstText(): void
+    {
+        $this->send('unsent');
+        $this->work();
+        $this->report(0, 'sent');
+        $first = $this->row($this->ada);
+
+        $this->at('2027-03-01T10:30:00Z');
+        $this->as($this->owner, 'PUT', $this->path('shifts/' . $this->shift['id']), ['startsAt' => '2027-03-06T17:00', 'endsAt' => '2027-03-06T23:00', 'needed' => 2]);
+        self::assertSame(1, $this->send('changed')['sending']);
+        $this->work();
+        $this->report(1, 'sent');
+        $after = $this->row($this->ada);
+
+        self::assertSame(['sent', 'text', $first['linkAt']], [$after['briefing'], $after['linkVia'], $after['linkAt']], 'still Texted by, never Marked as sent by');
+    }
+
+    #[Test]
     public function onceFinishedNoBriefingIsSentOrMetered(): void
     {
         $this->at('2027-03-07T03:00:00Z');

@@ -18,7 +18,7 @@ use Psl\Type;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
 
-/** What a row says about the person's last text (sc-77904), under the Link column, or under the briefing for a `briefing` text (sc-95657): Sending text… until Twilio reports it sent, held for credits, waiting until 09:00 their time, or not delivered and when; once the event is Finished a held or waiting briefing text says nothing, since it will never go. `sentAt` is when their last text Twilio reported sent moved the row, so a Link sent at that instant reads Sent by rather than Marked as sent by. */
+/** What a row says about the person's last text (sc-77904), under the Link column, or under the briefing for a `briefing` text (sc-95657): Sending text… until Twilio reports it sent, held for credits, waiting until 09:00 their time, or not delivered and when; once the event is Finished a held or waiting briefing text says nothing, since it will never go. `sentAt` is when a text Twilio reported sent moved their Link status, so that Link sent reads Sent by rather than Marked as sent by, whatever texts went after it. */
 final readonly class StaffLinkTextStates
 {
     public function __construct(
@@ -80,7 +80,7 @@ final readonly class StaffLinkTextStates
         ]))->coerce($this->connection->fetchAllAssociative(
             <<<SQL
                 SELECT DISTINCT ON (t.staff_member_id) t.staff_member_id, t.state, t.briefing, t.settled_at, d.status, d.held, d.next_attempt_at, d.address,
-                    (SELECT MAX(s.settled_at) FROM staff_link_texts s WHERE s.staff_member_id = t.staff_member_id AND s.state = :sent) AS sent_at
+                    (SELECT MAX(s.settled_at) FROM staff_link_texts s WHERE s.staff_member_id = t.staff_member_id AND s.state = :sent AND s.settled_at = m.link_at) AS sent_at
                 FROM staff_link_texts t
                 JOIN staff_members m ON m.id = t.staff_member_id
                 LEFT JOIN notification_deliveries d ON d.type = :type AND d.source_id = t.id::text
