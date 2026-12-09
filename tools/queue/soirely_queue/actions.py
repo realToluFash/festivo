@@ -437,9 +437,6 @@ def claim(c, a):
                 or not R.ROLES[c.role]["filter"](set(story["labels"]), story["state"]):
             raise Refused(f"sc-{story['id']} is {story['state']} "
                           f"({', '.join(story['labels']) or 'no labels'}), not in your queue")
-        if c.role == R.XCODE_ONLY and not R.needs_xcode(story):
-            raise Refused(f"{c.role} takes only needs xcode stories, and sc-{story['id']} is not "
-                          "one. Nothing claimed: pick another")
         if not R.can_take(c.role, story, machine.has_xcode):
             raise Refused(NEEDS_XCODE.format(story["id"]))
         held = W.held_epic(story, store.get_meta(c.db, "epics"))
