@@ -1,0 +1,8 @@
+# sc-111057: the design demo's Events > Upcoming Paused reader card, beside the product's (side-by-side row).
+# Needs ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/events?state=pausedReader
+- waitForAnimationToEnd: { timeout: 6000 }
+- extendedWaitUntil: { visible: '{{t:eventsScreen.nextResumeReader}}', timeout: 30000 }
+- takeScreenshot: demo-upcoming-reader

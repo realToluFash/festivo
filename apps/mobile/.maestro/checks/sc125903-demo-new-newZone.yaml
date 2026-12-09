@@ -1,0 +1,8 @@
+# sc-125903: the demo's New event Time zone list in state newZone, for the pair beside the product.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/events?state=newZone
+- extendedWaitUntil: { visible: { id: 'events.new.zone.Africa/Accra' }, timeout: 30000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'events.new.zone.Africa/Accra' }
+- takeScreenshot: newZone-demo
