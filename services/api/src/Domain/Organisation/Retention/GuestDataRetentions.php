@@ -305,7 +305,8 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
         return [] === $events ? null : [$days, $runAt, $events];
     }
 
-    private function runAfter(DateTimeImmutable $noticeAt): DateTimeImmutable
+    /** The run a notice sent at `$noticeAt` announces: a release is named in the next run's notice and erased in the one after. */
+    public function runAfter(DateTimeImmutable $noticeAt): DateTimeImmutable
     {
         return $noticeAt->add(new DateInterval(GuestDataRetention::NOTICE));
     }

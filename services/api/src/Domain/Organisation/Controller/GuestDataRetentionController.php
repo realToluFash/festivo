@@ -101,6 +101,7 @@ final readonly class GuestDataRetentionController
             'periodDays' => $retention?->getPeriodDays(),
             'nextRun' => null === $runAt || null === $retention ? null : [
                 ...$this->instant('at', 'written', $runAt, $user),
+                ...$this->instant('followingAt', 'following', $this->guestDataRetentions->runAfter($runAt), $user),
                 'events' => Vec\map($this->guestDataRetentions->nextRunEvents($retention), $event),
             ],
             'firstRun' => $unlocked ? [

@@ -3,10 +3,12 @@ import i18next from 'i18next';
 import { describe, expect, it } from 'vitest';
 
 import '../../../i18n/index.ts';
-import { cardOf, guestDataRow, questionOf, reasonFault } from './deleteGuestData.ts';
+import { cardOf, guestDataRow, questionOf, reasonFault, releasedWords } from './deleteGuestData.ts';
+import { hubCard } from './emailDomains.ts';
 
 const t = i18next.getFixedT('en');
 const RUN = 'Saturday 24 Oct at 14:20 WAT';
+const FOLLOWING = 'Saturday 31 Oct at 14:20 WAT';
 const WEDDING: RunEvent = {
   id: 'adunni',
   name: 'Adunni & Femi’s wedding',
@@ -61,7 +63,13 @@ describe('the question (sc-30194)', () => {
     expect(questionOf(t, page(), 90)?.verb).toBe('Turn on');
     const on = page({
       periodDays: 30,
-      nextRun: { at: 'x', written: 'Friday 23 Oct at 09:00 WAT', events: [] },
+      nextRun: {
+        at: 'x',
+        written: 'Friday 23 Oct at 09:00 WAT',
+        followingAt: 'y',
+        following: 'Friday 30 Oct at 09:00 WAT',
+        events: [],
+      },
     });
 
     expect(questionOf(t, on, 90)?.verb).toBe('Change');
@@ -83,7 +91,13 @@ describe('the card and the hub row', () => {
   it('reads the period and the next run’s count on Enterprise', () => {
     const on = page({
       periodDays: 90,
-      nextRun: { at: 'x', written: RUN, events: [WEDDING, LAUNCH] },
+      nextRun: {
+        at: 'x',
+        written: RUN,
+        followingAt: 'y',
+        following: FOLLOWING,
+        events: [WEDDING, LAUNCH],
+      },
     });
 
     expect(cardOf(t, on, 'Ìrè Events', day, null).says).toBe(
@@ -138,5 +152,54 @@ describe('the card and the hub row', () => {
       line: 'Only an owner can turn this on.',
       step: null,
     });
+  });
+});
+
+describe('a release', () => {
+  it('is named in the next run’s notice and erased in the run that notice announces, a week later', () => {
+    const on = page({
+      periodDays: 90,
+      nextRun: { at: 'x', written: RUN, followingAt: 'y', following: FOLLOWING, events: [] },
+    });
+
+    expect(releasedWords(t, on, 'Tola & Seun’s wedding')).toBe(
+      `Released. Tola & Seun’s wedding is named in the next notice, on ${RUN}, and erased in the run on ${FOLLOWING}.`,
+    );
+  });
+
+  it('only says it is no longer held while it is Off', () => {
+    expect(releasedWords(t, page(), 'Tola & Seun’s wedding')).toBe(
+      'Released. Tola & Seun’s wedding is no longer held back.',
+    );
+  });
+});
+
+describe('the Data and control card (sc-30194)', () => {
+  const exported = { owner: true, export: null, nextAllowedAt: null, nextAllowed: null };
+  const domains = { plan: 'enterprise' as const, ownerChanges: true, domains: [] };
+  const run = (events: RunEvent[]) =>
+    page({
+      periodDays: 90,
+      nextRun: {
+        at: '2026-10-24T13:20:00+00:00',
+        written: RUN,
+        followingAt: 'y',
+        following: FOLLOWING,
+        events,
+      },
+    });
+
+  it('asks the reader to check the next run’s events', () => {
+    expect(hubCard(t, exported, domains, run([WEDDING, LAUNCH]), 'Ìrè Events', 'en')).toEqual({
+      at: '2026-10-24T13:20:00+00:00',
+      does: 'checkRun',
+      count: 2,
+      says: `Next run · ${RUN}`,
+      line: '2 events are in the next run.',
+    });
+  });
+
+  it('asks nothing of a run with no events in it', () => {
+    expect(hubCard(t, exported, domains, run([]), 'Ìrè Events', 'en').does).toBe('prove');
   });
 });

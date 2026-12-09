@@ -18,6 +18,17 @@ export function reasonFault(reason: string): 'blank' | 'long' | null {
   return [...trimmed].length > REASON_MOST ? 'long' : null;
 }
 
+/** A release does not move the next run: the event is named in that run's notice and erased in the run it announces, a week later. */
+export function releasedWords(t: TFunction, page: GuestDataRetentionPage, event: string): string {
+  return page.nextRun == null
+    ? t('guestData.releasedOff', { event })
+    : t('guestData.released', {
+        event,
+        notice: page.nextRun.written,
+        run: page.nextRun.following,
+      });
+}
+
 export interface Question {
   line: string;
   events: readonly RunEvent[];

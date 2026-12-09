@@ -82,6 +82,7 @@ final class GuestDataRetentionTest extends ApiTestCase
         self::assertSame(200, $this->statusCode(), Json\encode($on));
         self::assertSame(90, $on['periodDays']);
         self::assertSame([$old, $crossing], $this->nextRunIds($on));
+        self::assertSame('2026-10-31T13:20:00+00:00', Type\shape(['followingAt' => Type\string()], true)->coerce($on['nextRun'])['followingAt'], 'a release is erased in the run after the next one');
         $notices = $this->notices();
         self::assertCount(1, $notices);
         self::assertSame('folake@ire.events', $notices[0]['address']);

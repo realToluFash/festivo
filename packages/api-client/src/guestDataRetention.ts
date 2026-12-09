@@ -18,6 +18,9 @@ export interface RunEvent {
 export interface GuestDataRun {
   at: string;
   written: string;
+  /** The run after it, 7 × 24 hours later: an event released now is named in this run's notice and erased in that one. */
+  followingAt: string;
+  following: string;
   events: RunEvent[];
 }
 
@@ -74,10 +77,25 @@ function asRunEvents(raw: unknown): RunEvent[] | null {
 }
 
 function asRun(raw: unknown): GuestDataRun | null {
-  if (!isRecord(raw) || typeof raw.at !== 'string' || typeof raw.written !== 'string') return null;
+  if (
+    !isRecord(raw) ||
+    typeof raw.at !== 'string' ||
+    typeof raw.written !== 'string' ||
+    typeof raw.followingAt !== 'string' ||
+    typeof raw.following !== 'string'
+  )
+    return null;
   const events = asRunEvents(raw.events);
 
-  return events == null ? null : { at: raw.at, written: raw.written, events };
+  return events == null
+    ? null
+    : {
+        at: raw.at,
+        written: raw.written,
+        followingAt: raw.followingAt,
+        following: raw.following,
+        events,
+      };
 }
 
 function asFirstRun(raw: unknown): GuestDataRetentionPage['firstRun'] | undefined {

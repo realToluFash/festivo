@@ -45,6 +45,7 @@ import {
   periodWords,
   questionOf,
   reasonFault,
+  releasedWords,
 } from './deleteGuestData.ts';
 import { DATA_AND_CONTROL } from './ExportAllData.tsx';
 import { useGuestDataRetention } from './useGuestDataRetention.ts';
@@ -102,7 +103,13 @@ function GuestDataDesk({ organisation, zone }: { organisation: Membership; zone:
           </div>
         )}
         {load.kind === 'loaded' && (
-          <Loaded page={load.page} organisation={organisation} day={day} onPage={show} />
+          <Loaded
+            page={load.page}
+            organisation={organisation}
+            day={day}
+            onPage={show}
+            onStale={reload}
+          />
         )}
       </div>
       <div ref={setHost} className="desk-layers" />
@@ -115,11 +122,14 @@ function Loaded({
   organisation,
   day,
   onPage,
+  onStale,
 }: {
   page: GuestDataRetentionPage;
   organisation: Membership;
   day: DayWords;
   onPage: (page: GuestDataRetentionPage) => void;
+  /** A refusal means the page drawn is no longer true (the plan, a role or the run changed elsewhere): it is drawn again as it now is. */
+  onStale: () => void;
 }) {
   const { t } = useTranslation();
   const [said, setSaid] = useState<string | null>(null);
@@ -145,8 +155,10 @@ function Loaded({
 
       return true;
     } catch (error) {
-      if (error instanceof ApiError && (error.is('owner_required') || error.is('plan_required')))
+      if (error instanceof ApiError && (error.is('owner_required') || error.is('plan_required'))) {
         setRefusal(error.code as Refusal);
+        if (days == null) onStale();
+      }
 
       return false;
     } finally {
@@ -171,19 +183,39 @@ function Loaded({
     });
   };
 
+  /** A refusal draws the page again as it now is; a call that did not arrive leaves it as it was, to press again. */
+  async function send(
+    call: () => Promise<GuestDataRetentionPage>,
+  ): Promise<'done' | 'refused' | 'lost'> {
+    setBusy(true);
+
+    try {
+      onPage(await call());
+
+      return 'done';
+    } catch (error) {
+      if (!(error instanceof ApiError)) return 'lost';
+      onStale();
+
+      return 'refused';
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function release(hold: GuestDataHold): Promise<void> {
-    const runAt = page.nextRun?.at ?? null;
-    const next = await api.releaseGuestData(organisation.id, hold.eventId);
-    onPage(next);
-    setSaid(
-      runAt == null || page.nextRun == null || next.nextRun == null
-        ? t('guestData.releasedOff', { event: hold.name })
-        : t('guestData.released', {
-            event: hold.name,
-            notice: page.nextRun.written,
-            run: next.nextRun.written,
-          }),
-    );
+    if ((await send(() => api.releaseGuestData(organisation.id, hold.eventId))) !== 'done') return;
+    setSaid(releasedWords(t, page, hold.name));
+    toSaid();
+  }
+
+  async function hold(event: RunEvent, reason: string): Promise<void> {
+    const sent = await send(() => api.holdGuestData(organisation.id, event.id, reason.trim()));
+
+    if (sent === 'lost') return;
+    setHolding(null);
+    if (sent === 'refused') return;
+    setSaid(t('guestData.heldBack', { event: event.name }));
     toSaid();
   }
 
@@ -199,44 +231,46 @@ function Loaded({
           <CardStep label={t('guestData.choose')} onClick={() => setMenu(true)} />
         )}
       </Card>
-      {page.plan !== 'free' && (
-        <section className="desk-block">
-          <Head title={t('guestData.howLong')}>
-            {locked && (
-              <span className="desk-tag">
-                <Glyph name="lock" size={13} weight={2.4} />
-                {t('guestData.locked')}
-              </span>
-            )}
-            {changes ? (
-              <PeriodMenu
-                period={page.periodDays}
-                button={period}
-                open={menu}
-                onOpen={() => setMenu(true)}
-                onClose={() => setMenu(false)}
-                onPick={pick}
-              />
-            ) : (
-              <span className="data-value">{periodWords(t, page.periodDays)}</span>
-            )}
-          </Head>
-          <p className="desk-foot">{t('guestData.counted')}</p>
-          {kept && <p className="desk-foot">{t('guestData.keptFoot')}</p>}
-          {!changes && !locked && <p className="desk-foot">{t('guestData.ownerOnly')}</p>}
-        </section>
-      )}
+      <section className="desk-block">
+        <Head title={t('guestData.howLong')}>
+          {locked && (
+            <span className="desk-tag">
+              <Glyph name="lock" size={13} weight={2.4} />
+              {t('guestData.locked')}
+            </span>
+          )}
+          {changes ? (
+            <PeriodMenu
+              period={page.periodDays}
+              button={period}
+              open={menu}
+              onOpen={() => setMenu(true)}
+              onClose={() => setMenu(false)}
+              onPick={pick}
+            />
+          ) : (
+            <span className="data-value">{periodWords(t, page.periodDays)}</span>
+          )}
+        </Head>
+        <p className="desk-foot">{t('guestData.counted')}</p>
+        {kept && <p className="desk-foot">{t('guestData.keptFoot')}</p>}
+        {!changes && !locked && <p className="desk-foot">{t('guestData.ownerOnly')}</p>}
+      </section>
       {!locked && page.nextRun != null && (
         <section className="desk-block">
           <Head title={t('guestData.nextRun', { when: page.nextRun.written })} />
-          <NextRun run={page.nextRun.events} ended={ended} onHold={setHolding} />
+          <NextRun run={page.nextRun.events} ended={ended} busy={busy} onHold={setHolding} />
           {page.nextRun.events.length > 0 && <p className="desk-foot">{t('guestData.holdFoot')}</p>}
         </section>
       )}
       {page.plan !== 'free' && page.held.length > 0 && (
         <section className="desk-block">
           <Head title={t('guestData.held')} />
-          <HeldBack held={page.held} onRelease={locked ? null : (hold) => void release(hold)} />
+          <HeldBack
+            held={page.held}
+            busy={busy}
+            onRelease={locked ? null : (one) => void release(one)}
+          />
           <p className="desk-foot">
             {locked ? t('guestData.heldKept') : t('guestData.releaseFoot')}
           </p>
@@ -271,13 +305,9 @@ function Loaded({
         <HoldDialog
           event={holding}
           ended={ended}
+          busy={busy}
           onCancel={() => setHolding(null)}
-          onHold={async (reason) => {
-            onPage(await api.holdGuestData(organisation.id, holding.id, reason.trim()));
-            setSaid(t('guestData.heldBack', { event: holding.name }));
-            setHolding(null);
-            toSaid();
-          }}
+          onHold={(reason) => hold(holding, reason)}
         />
       )}
     </>
@@ -399,10 +429,12 @@ function PeriodMenu({
 function NextRun({
   run,
   ended,
+  busy,
   onHold,
 }: {
   run: readonly RunEvent[];
   ended: (event: RunEvent) => string;
+  busy: boolean;
   onHold: (event: RunEvent) => void;
 }) {
   const { t } = useTranslation();
@@ -425,6 +457,7 @@ function NextRun({
             type="button"
             className="desk-text"
             aria-label={t('guestData.holdBackLabel', { event: event.name })}
+            disabled={busy}
             onClick={() => onHold(event)}
           >
             {t('guestData.holdBack')}
@@ -437,9 +470,11 @@ function NextRun({
 
 function HeldBack({
   held,
+  busy,
   onRelease,
 }: {
   held: readonly GuestDataHold[];
+  busy: boolean;
   /** Null once it has left Enterprise: the holds are kept, read only. */
   onRelease: ((hold: GuestDataHold) => void) | null;
 }) {
@@ -461,6 +496,7 @@ function HeldBack({
               type="button"
               className="desk-text"
               aria-label={t('guestData.releaseLabel', { event: hold.name })}
+              disabled={busy}
               onClick={() => onRelease(hold)}
             >
               {t('guestData.release')}
@@ -560,11 +596,13 @@ function QuestionDialog({
 function HoldDialog({
   event,
   ended,
+  busy,
   onCancel,
   onHold,
 }: {
   event: RunEvent;
   ended: (event: RunEvent) => string;
+  busy: boolean;
   onCancel: () => void;
   onHold: (reason: string) => Promise<void>;
 }) {
@@ -581,6 +619,7 @@ function HoldDialog({
       <Dialog
         title={t('guestData.holdTitle')}
         verb={t('guestData.holdBack')}
+        on={!busy}
         first={input}
         onDismiss={() => (blank ? onCancel() : setDiscarding(true))}
         onConfirm={() => {
