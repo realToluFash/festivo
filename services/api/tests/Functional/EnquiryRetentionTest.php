@@ -257,7 +257,7 @@ final class EnquiryRetentionTest extends ApiTestCase
         $this->runTheJob();
 
         $entry = $this->audited(EnquiryRetention::ERASED, $erased);
-        self::assertSame([Actor::System, 'Retention: 12 months', '2028-01-10T09:00:00+00:00'], [$entry->getActorType(), $entry->getActorLabel(), $entry->getOccurredAt()->format(DATE_ATOM)]);
+        self::assertSame([Actor::System, 'Retention: 12 months', '2028-01-10T09:00:00+00:00'], [$entry->getActorType(), $entry->getActorLabel(), $entry->getOccurredAt()->format(\DATE_ATOM)]);
         self::assertSame($this->organisation->getId()->toRfc4122(), $entry->getOrganisationId()?->toRfc4122());
 
         foreach ([$entry, $this->audited(EnquiryEditor::DELETED, $deleted)] as $one) {
