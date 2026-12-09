@@ -22,9 +22,9 @@ import {
   timezoneLabel,
 } from '@soirely/domain';
 import { getCalendars } from 'expo-localization';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
@@ -38,8 +38,8 @@ import { SelectBox } from './EventEdits.tsx';
 import { Field, FieldError, TextField } from './Field.tsx';
 import { SheetBody } from './FormLayers.tsx';
 import { Glyph } from './Glyph.tsx';
-import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { MomentBox, PickerLayer, type Picking, pick } from './MomentPick.tsx';
+import { useBroughtIntoViewOn } from './Screen.tsx';
 import { Text } from './Text.tsx';
 import { ZoneChoices } from './ZoneLists.tsx';
 
@@ -198,18 +198,15 @@ function ConsultationRow({
   onTell: () => void;
 }) {
   const { t } = useTranslation();
-  const tell = useRef<ViewInstance>(null);
+  const { shown, read: tell } = useBroughtIntoViewOn(lit ? 1 : 0);
   const locale = dateLocale();
   const zone = useReaderZone();
   const { status, ledBy } = consultation;
   const quiet = status === 'cancelled';
 
-  useEffect(() => {
-    if (lit) moveScreenReaderFocus(tell.current);
-  }, [lit]);
-
   return (
     <View
+      ref={shown}
       style={[styles.row, !first && styles.rule, lit && styles.lit]}
       testID={`consultations.row.${consultation.id}`}
     >
