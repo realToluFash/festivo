@@ -607,10 +607,10 @@ describe('the stack a person tests on', () => {
       Number(new URL(urls.metro.replace('exp', 'http')).port),
     );
     for (const [key, value] of Object.entries(android.app)) {
-      if (!key.startsWith('EXPO_PUBLIC_')) continue;
+      if (!key.startsWith('EXPO_PUBLIC_') || key === 'EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID') continue;
       expect(value).toMatch(/^http:\/\/192\.168\.1\.40:\d+/);
     }
-    expect(Object.keys(android.app).filter((k) => k.startsWith('EXPO_PUBLIC_'))).toHaveLength(6);
+    expect(Object.keys(android.app).filter((k) => k.startsWith('EXPO_PUBLIC_'))).toHaveLength(7);
   });
 
   it('accepts a token the sandbox signed at the Android line address', () => {
@@ -1169,7 +1169,9 @@ describe('the ports an emulator is given', () => {
     for (const tester of TESTERS) {
       const { ports, urls, overrides, app } = qaConfig(tester);
       const reached = [
-        ...Object.values(app),
+        ...Object.entries(app)
+          .filter(([key]) => key !== 'EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID')
+          .map(([, url]) => url),
         urls.metro,
         overrides.MERCURE_PUBLIC_URL,
         overrides.STORAGE_PUBLIC_ENDPOINT,

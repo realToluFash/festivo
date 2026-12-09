@@ -152,6 +152,8 @@ export function stackConfig(
     EXPO_PUBLIC_GOOGLE_TOKEN_URL: `${urls.oidc}/google/token`,
     EXPO_PUBLIC_APPLE_AUTHORIZE_URL: `${urls.oidc}/apple/authorize`,
     EXPO_PUBLIC_APPLE_TOKEN_URL: `${urls.oidc}/apple/token`,
+    EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID:
+      '264396322822-kvqpve6ggmr4fmdf2p7erub7gpglmgss.apps.googleusercontent.com',
   };
   return { project, ports, urls, browser, overrides, app };
 }
@@ -281,6 +283,8 @@ export function androidRoute(ports, address) {
     EXPO_PUBLIC_GOOGLE_TOKEN_URL: `${urls.oidc}/google/token`,
     EXPO_PUBLIC_APPLE_AUTHORIZE_URL: `${urls.oidc}/apple/authorize`,
     EXPO_PUBLIC_APPLE_TOKEN_URL: `${urls.oidc}/apple/token`,
+    EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID:
+      '264396322822-kvqpve6ggmr4fmdf2p7erub7gpglmgss.apps.googleusercontent.com',
     REACT_NATIVE_PACKAGER_HOSTNAME: address,
   };
   return { ports: plain, urls, app };
