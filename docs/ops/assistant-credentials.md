@@ -50,9 +50,10 @@ A second key, apart from production's, for sc-3986's evaluation run
   `ASSISTANT_PROVIDER=scripted` with no key. QA calls nothing.
 - **Spend:** drawn from the owner's API credit; the key's workspace has a monthly limit at or
   below it. One evaluation run is one context's set of at least 10 questions.
-  The workspace's limit is the only cap. When it is reached the run stops on
-  `enforced_spend_limit_reached` (which `AnthropicAssistant` maps) and does not retry; the owner
-  raises the limit, then runs again.
+  Two caps can stop a run, and neither is retried. The workspace limit is recognised by its
+  message, "You have reached your specified workspace API usage limits"; the owner raises that
+  limit, then runs again. The organisation tier's cap refuses with `enforced_spend_limit_reached`;
+  a higher workspace limit does not clear it, only a higher tier does (see below).
 
 ## Rotating the key
 
@@ -115,7 +116,7 @@ production keeps `ASSISTANT_ENABLED=false`.
 Zero data retention is enabled per organisation and is not inherited by a new one. When Soirely
 Ltd's organisation exists, the owner asks Anthropic sales for it, and checks the status under
 Console → Settings → Privacy Controls → Data retention before the gate on sc-5344 opens. It
-does not cover the Batch API, the Files API, message threads, code execution, Managed Agents
+does not cover the Batch API, the Files API, message threads, code execution, Managed Agents,
 dynamic-filtering web tools or the Console's Workbench, so the assistant calls none of them
 with guest data, and nobody pastes a real guest list into the Workbench.
 
