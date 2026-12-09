@@ -5231,13 +5231,13 @@ export class ApiClient {
     return this.pdfAt(`${this.menuPath(eventId)}/kitchen-sheet/pdf`);
   }
 
-  /** A printed plan (sc-4024, Who sits where sc-5031) as a tagged PDF (the Floor plan, sc-5032, also as a 300 dpi PNG), made when asked in the request's language; `paper` left out is the usual size where the organisation is. 404 with no plan, 409 `seating_plan_too_dense` for a Floor plan too dense for one page, 503 when it cannot be made. */
+  /** A printed plan (sc-4024, Who sits where sc-5031) as a tagged PDF (the Floor plan, sc-5032, also as a 300 dpi PNG), made when asked in the request's language; `paper` left out is the usual size where the organisation is. 404 with no plan, 409 `seating_plan_too_dense` for a Floor plan too dense even across 9 parts; a Floor plan on several pages comes as the PDF's pages, or as a .zip of a PNG per page (sc-124567); 503 when it cannot be made. */
   async seatingPrintPdf(
     eventId: string,
     document: 'table-lists' | 'table-cards' | 'floor-plan' | 'who-sits-where',
     paper?: 'a4' | 'letter',
     format: 'pdf' | 'png' = 'pdf',
-  ): Promise<{ name: string | null; bytes: Uint8Array<ArrayBuffer> }> {
+  ): Promise<{ name: string | null; type: string | null; bytes: Uint8Array<ArrayBuffer> }> {
     const parts = [paper == null ? null : `paper=${paper}`, format === 'png' ? 'format=png' : null];
     const query = parts.some((part) => part != null)
       ? `?${parts.filter((part) => part != null).join('&')}`
@@ -5277,11 +5277,12 @@ export class ApiClient {
 
   private async pdfAt(
     path: string,
-  ): Promise<{ name: string | null; bytes: Uint8Array<ArrayBuffer> }> {
+  ): Promise<{ name: string | null; type: string | null; bytes: Uint8Array<ArrayBuffer> }> {
     const response = await this.answered(path, { method: 'POST' });
 
     return {
       name: downloadName(response.headers.get('Content-Disposition')),
+      type: response.headers.get('Content-Type')?.split(';')[0]?.trim() || null,
       bytes: new Uint8Array(await response.arrayBuffer()),
     };
   }

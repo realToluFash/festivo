@@ -18,12 +18,12 @@ import {
   sayChosen,
   seatRingsAt,
 } from '../../kit/seatingPresence.ts';
-import { chairPlaces, rotationOf, turn } from '../../kit/seatingRoom.ts';
+import { CHAIRS_FROM_SCALE, chairPlaces, rotationOf, turn } from '../../kit/seatingRoom.ts';
 import { placeName, sectionWords } from '../../kit/seatingWords.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Text } from '../Text.tsx';
 import { SECTION_INK, presenceInk } from './SeatingMarks.tsx';
-import { CHAIRS_FROM, hidden, placeShape } from './SeatingShapes.tsx';
+import { hidden, placeShape } from './SeatingShapes.tsx';
 import type { ShapeLabel } from '../../kit/seatingRoomWords.ts';
 
 const CARD_WIDTH = 212;
@@ -199,7 +199,7 @@ function TableCard({
           <Svg width={DRAW_WIDTH} height={DRAW_HEIGHT}>
             {shape}
           </Svg>
-          {s >= CHAIRS_FROM && <SeatRings row={row} v={v} rings={rings} />}
+          {s >= CHAIRS_FROM_SCALE && <SeatRings row={row} v={v} rings={rings} />}
         </View>
       </Pressable>
       {cardRingsOf(rings).map((mark) => (

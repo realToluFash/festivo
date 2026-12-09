@@ -19,6 +19,7 @@ import { type ReactNode, type RefObject, useRef, useState } from 'react';
 import { Pressable, StyleSheet, type TextInputInstance, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
+import { pickedName } from '../kit/pickedName.ts';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
 import { Code } from './DataParts.tsx';
@@ -255,7 +256,7 @@ function Metadata({
   const pick = async () => {
     const picked = await File.pickFileAsync({ mimeTypes: ['application/xml', 'text/xml'] });
     if (picked.canceled) return;
-    onFile({ name: picked.result.name, xml: await picked.result.text() });
+    onFile({ name: pickedName(picked.result), xml: await picked.result.text() });
   };
 
   return (

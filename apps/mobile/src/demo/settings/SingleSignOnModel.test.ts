@@ -90,6 +90,15 @@ describe('the single sign-on form’s checks', () => {
 describe('the single sign-on transitions', () => {
   const none = begin('none').model;
 
+  it('names the typed provider in the name help, and Okta while the name is blank', () => {
+    const helpAfter = (name: string) =>
+      W.nameHelp(retyped(picked(none, 'saml'), { name }).setup?.typed.name ?? '');
+    expect(helpAfter('Ping Identity')).toContain('signs you in through Ping Identity.');
+    expect(helpAfter('Ping Identity')).not.toContain('Okta');
+    expect(helpAfter('')).toContain('signs you in through Okta.');
+    expect(helpAfter('   ')).toContain('signs you in through Okta.');
+  });
+
   it('checks only once Save is pressed, then drops each problem as it is fixed', () => {
     const typing = retyped(picked(none, 'saml'), { name: 'Okta' });
     expect(typing.setup?.problems).toEqual({});

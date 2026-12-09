@@ -44,7 +44,7 @@ import {
   useScreenScrollView,
   useWindowOrigin,
 } from '../components/Screen.tsx';
-import { dockInline } from '../kit/keyboard.ts';
+import { dockInline, stepAvoidsKeys } from '../kit/keyboard.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { glide } from '../motion.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
@@ -182,6 +182,7 @@ export function StepScreen({
   waiting?: boolean;
 }) {
   const insets = useSafeAreaInsets();
+  const { kind } = useLayout();
   const inSheet = useInSheet();
   const keysUp = useKeysUp();
   // A bar over a hardware keyboard never takes the foot from the dock (sc-121298).
@@ -191,15 +192,18 @@ export function StepScreen({
   const top = inSheet ? tokens.spaceLg : insets.top;
   const bottom = keysUp || inSheet ? tokens.spaceXl : Math.max(insets.bottom, tokens.spaceLg);
   const page = useRef<ViewInstance>(null);
-  const measured = ANDROID || inSheet;
+  const measured = !stepAvoidsKeys(Platform.OS, kind === 'phone');
   const sheetTop = inSheet ? insets.top + SHEET_LIFTED_GAP : 0;
   const origin = useWindowOrigin();
-  // Android's avoiding view never hears of keys already up as a screen opens, and UIKit lifts an iPad's sheet only to the top, where a tall one still runs under them.
-  const { cover } = useKeysCover(page, origin, { on: measured, offset: sheetTop });
+  // Neither avoiding view hears of keys already up as a screen opens, and UIKit lifts an iPad's sheet only to the top, where a tall one still runs under them.
+  const { cover, measure: measureCover } = useKeysCover(page, origin, {
+    on: measured,
+    offset: sheetTop,
+  });
   // The lifts read the keys against the sheet's own frame, as the cover does.
   const { screenScroll, scrollProps } = useScreenScrollView(sheetTop);
   useFocusedFieldAboveToast(screenScroll);
-  useFocusedFieldAboveKeys(screenScroll, inSheet);
+  useFocusedFieldAboveKeys(screenScroll, measured && !ANDROID);
   const [sizes, setSizes] = useState({ shown: 0, foot: 0, field: 0, group: 0 });
   const measuredAs = (key: 'shown' | 'foot') => (event: LayoutChangeEvent) => {
     const height = event.nativeEvent.layout.height;
@@ -370,6 +374,7 @@ export function StepScreen({
     <View
       ref={page}
       style={[styles.page, { paddingTop: top }, measured && { paddingBottom: cover }]}
+      onLayout={measured ? measureCover : undefined}
     >
       <KeyboardAvoidingView style={styles.grow} behavior="padding" enabled={!measured}>
         {nav != null && (

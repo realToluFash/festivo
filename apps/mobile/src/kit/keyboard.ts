@@ -18,6 +18,11 @@ export interface Rect {
   height: number;
 }
 
+/** Only an iPhone's step is lifted by the avoiding view, which never hears of keys already up as a step opens. Android's and an iPad's, a sheet or full screen, pad by what the keys cover of the measured page (sc-82164). */
+export function stepAvoidsKeys(os: string, phone: boolean): boolean {
+  return phone && os === 'ios';
+}
+
 /** Where the scroll view's visible area ends: at the keys, or above them where a bar docked on the keys ends it. */
 export function shownEnd(keyboardTop: number, scrollView: Rect): number {
   return Math.min(keyboardTop, scrollView.y + scrollView.height);

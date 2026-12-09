@@ -15,7 +15,7 @@
     "creditAsk.event": "Événement : {event}",
     "creditAsk.linkLabel": "Forfait et facturation",
     "creditAsk.link": "{label} : {url}",
-    "planAsk.subject": "{organisation} : une question sur le forfait",
+    "planAsk.subject": "{organisation} : une question sur le forfait",
     "planAsk.opening": "{name} vous demande de consulter le forfait.",
     "planAsk.event": "Événement : {event}",
     "planAsk.linkLabel": "Comparer les forfaits",

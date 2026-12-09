@@ -15,7 +15,8 @@ export const SSO_WORDS = {
   saml: { title: 'SAML 2.0', line: 'For Microsoft Entra ID, Okta and most others.' },
   oidc: { title: 'OpenID Connect', line: 'For Google Workspace and newer setups.' },
   name: 'Provider name',
-  nameHelp: `People see it when they sign in: “${SSO_ORG} signs you in through Okta.”`,
+  nameHelp: (name: string) =>
+    `People see it when they sign in: “${SSO_ORG} signs you in through ${name.trim() || 'Okta'}.”`,
   metadata: 'Provider metadata',
   ways: { url: 'Paste its URL', file: 'Upload the file' },
   url: 'Metadata URL',

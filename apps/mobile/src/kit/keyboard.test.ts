@@ -10,6 +10,7 @@ import {
   focusWaitsForArrival,
   hiddenAtFoot,
   keysOnScreen,
+  stepAvoidsKeys,
   offsetShowingFoot,
   offsetShowingList,
 } from './keyboard.ts';
@@ -412,5 +413,14 @@ describe('hiddenAtFoot (sc-137714)', () => {
 
   it('hides the whole view at most', () => {
     expect(hiddenAtFoot(scroll, [50, null])).toBe(200);
+  });
+});
+
+describe('a step and the keys (sc-82164)', () => {
+  it('lifts with the avoiding view only on an iPhone', () => {
+    expect(stepAvoidsKeys('ios', true)).toBe(true);
+    expect(stepAvoidsKeys('ios', false)).toBe(false);
+    expect(stepAvoidsKeys('android', true)).toBe(false);
+    expect(stepAvoidsKeys('android', false)).toBe(false);
   });
 });
