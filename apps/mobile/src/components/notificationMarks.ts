@@ -8,7 +8,7 @@ export const CATEGORY_MARK: Record<NotificationCategory, GlyphName> = {
   messages: 'chat',
   event_day: 'today',
   event_changes: 'calendar',
-  enquiries: 'users',
+  enquiries: 'inbox',
   money: 'wallet',
   account_security: 'shield',
 };
