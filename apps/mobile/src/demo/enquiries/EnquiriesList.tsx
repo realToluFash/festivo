@@ -8,7 +8,6 @@ import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'rea
 import { PrimaryButton } from '../../components/Buttons.tsx';
 import { SearchField, SearchRow } from '../../components/EventsSearch.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
-import { ListTop } from '../../components/ListTop.tsx';
 import { Refreshing } from '../../components/Refreshing.tsx';
 import { Back } from '../../components/SettingsParts.tsx';
 import { Notice } from '../../components/Notice.tsx';
@@ -31,6 +30,7 @@ import { OfflineBand } from '../events/EventsList.tsx';
 import { Bell } from '../settings/Frame.tsx';
 import { nextFor, openOrder, relativeWords } from './ConsultationsModel.ts';
 import { EnquiriesFrame } from './EnquiriesFrame.tsx';
+import { EnquiriesTop } from './EnquiriesTop.tsx';
 import {
   type Enquiry,
   type EnquiryState,
@@ -260,21 +260,18 @@ export function EnquiriesList({
     <Back label={t('todayScreen.tab.events')} onPress={backToEvents} testID="enquiries.back" />
   );
   const top = (
-    <>
-      {kind === 'tabletPortrait' && backPill}
-      <ListTop
-        kind={kind}
-        title={W.enquiries}
-        pill={backPill}
-        bell={<Bell tell={shell.tell} />}
-        primary={{
-          label: W.newEnquiry,
-          onPress: openNew,
-          testID: 'enquiries.new',
-        }}
-        under={refreshing && <Refreshing testID="enquiries.refreshing" />}
-      />
-    </>
+    <EnquiriesTop
+      kind={kind}
+      title={W.enquiries}
+      back={backPill}
+      bell={<Bell tell={shell.tell} />}
+      primary={{
+        label: W.newEnquiry,
+        onPress: openNew,
+        testID: 'enquiries.new',
+      }}
+      under={refreshing && <Refreshing testID="enquiries.refreshing" />}
+    />
   );
 
   if (start.loading)
