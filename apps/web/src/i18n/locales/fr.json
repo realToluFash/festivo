@@ -7573,7 +7573,7 @@
     "preparing": "{{document}} : en préparation…",
     "downloaded": "Téléchargé : {{file}}",
     "failed": "{{document}} : impossible de créer le fichier. Rien n’a changé sur le plan.",
-    "tooDense": "{{document}} : impossible de créer le fichier. Le plan compte trop de tables, de rangées et de places, trop rapprochées pour que chacune soit identifiée clairement sur une seule page. Rien n’a changé sur le plan.",
+    "tooDense": "{{document}} : impossible de créer le fichier. Certaines tables, rangées et places sont trop rapprochées pour que chacune soit identifiée clairement, même sur plusieurs pages. Rien n’a changé sur le plan.",
     "floor": "Plan de salle",
     "floorLine": "La salle sur une page",
     "who": "Qui est où",
