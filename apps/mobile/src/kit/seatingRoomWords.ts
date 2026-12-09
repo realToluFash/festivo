@@ -30,6 +30,7 @@ export interface ShapeLabel {
   secondary?: boolean;
   regular?: boolean;
   start?: boolean;
+  plate?: boolean;
 }
 
 export interface FillBar {
@@ -57,13 +58,14 @@ export function wordsAt(item: FloorItem, cy: number, s: number, floor: number, c
   return below + depth <= floor - 2 ? below : cy - off - 2 - depth;
 }
 
-/** Where a table's name sits from 50%, in px: on the table when it fits there, else below it, or above it when below would cross the bottom wall at floor. */
+/** Where a table's name sits from 50%, in px: on the table when it fits there, else below it, or above it when below would cross the bottom wall at floor; past its own colleague's ring, clear px from its centre, as the demo's nameAt (#139839). */
 export function nameAt(
   item: FloorItem,
   name: string,
   cy: number,
   s: number,
   floor: number,
+  clear = 0,
 ): number {
   if (item.kind === 'table') {
     const round = isRoundShape(item.one.shape);
@@ -71,10 +73,10 @@ export function nameAt(
     const bh = (round ? item.one.widthCm : item.one.lengthCm) * s;
     if (nameWidth(name) <= bw - 3 && bh >= 15) return cy;
   }
-  const e = depthCm(item) * s;
-  const below = cy + e + 10;
+  const off = Math.max(depthCm(item) * s, clear + 2);
+  const below = cy + off + 10;
 
-  return below + NAME_LINE <= floor - 2 ? below : cy - e - 8;
+  return below + NAME_LINE <= floor - 2 ? below : cy - off - 8;
 }
 
 /** A room word's letters, for telling whether it meets another word or a ring. */
@@ -115,7 +117,7 @@ export function wordsApart(words: readonly Box[], rings: readonly RingBox[]): bo
   );
 }
 
-/** What the room says (sc-5033, as the demo's RoomDrawing): from 50% each table's name on it, or beside it where it does not fit, and a single seat's to its right; below 50% every name, count and fill bar where none meet each other or a colleague's ring, else the names alone as the iPhone's card places them, else none. `reach` is the px box a colleague's ring about an item reaches. */
+/** What the room says (sc-5033, as the demo's RoomDrawing): from 50% each table's name on it, or beside it where it does not fit and past its own colleague's ring, on the floor's white where any colleague's ring runs through it (the demo's platedNames), and a single seat's to its right; below 50% every name, count and fill bar where none meet each other or a colleague's ring, else the names alone as the iPhone's card places them, else none. `reach` is the px box a colleague's ring about an item reaches. */
 export function roomWords(
   t: TFunction,
   room: { widthCm: number; lengthCm: number },
@@ -129,6 +131,21 @@ export function roomWords(
   const centre = (row: ListRow) => ({
     cx: v.ox + row.item.one.xCm * v.s,
     cy: v.oy + row.item.one.yCm * v.s,
+  });
+
+  const ringOf = (row: ListRow): RingBox | null =>
+    ringedBy(rings[row.id]) == null
+      ? null
+      : {
+          ...reach(row.item),
+          round:
+            row.item.kind === 'seat' ||
+            (row.item.kind === 'table' && isRoundShape(row.item.one.shape)),
+        };
+  const ringBoxes = rows.flatMap((row) => {
+    const ring = ringOf(row);
+
+    return ring == null ? [] : [ring];
   });
 
   if (detailOf(v.s) !== 'out')
@@ -152,26 +169,16 @@ export function roomWords(
               },
             ];
 
-          return [{ key, x: cx, y: nameAt(row.item, words, cy, v.s, floor), words }];
+          const ring = ringOf(row);
+          const y = nameAt(row.item, words, cy, v.s, floor, ring == null ? 0 : ring.h / 2);
+          const plate = ringBoxes.some((one) => crosses(one, lettersBox(cx, y, words)));
+
+          return [{ key, x: cx, y, words, ...(plate ? { plate } : {}) }];
         }),
       ],
       bars: [],
     };
 
-  const ringOf = (row: ListRow): RingBox | null =>
-    ringedBy(rings[row.id]) == null
-      ? null
-      : {
-          ...reach(row.item),
-          round:
-            row.item.kind === 'seat' ||
-            (row.item.kind === 'table' && isRoundShape(row.item.one.shape)),
-        };
-  const ringBoxes = rows.flatMap((row) => {
-    const ring = ringOf(row);
-
-    return ring == null ? [] : [ring];
-  });
   const lettersOf = (said: readonly ShapeLabel[]) =>
     said.map((one) => lettersBox(one.x, one.y, one.words));
   const under = rows.map((row) => {
