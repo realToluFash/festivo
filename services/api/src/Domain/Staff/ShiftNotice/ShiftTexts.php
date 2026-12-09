@@ -63,7 +63,7 @@ final readonly class ShiftTexts
         $number = $recipient->emailAddress ?? throw new LogicException('A text needs a number.');
         $organisation = $event->getOrganisation();
         $from = $this->smsSenders->to($number);
-        $first = $this->firstTexts->isFirst($organisation->getId(), $number, $type, $type, $recipient->id);
+        $first = $this->firstTexts->isFirst($organisation->getId(), $number);
         $stopLink = $first && !$from->takesReplies ? $this->staffStopLinks->url($organisation->getId(), $number) : null;
         $link = null === $linkTo ? null : $this->staffLinkIssuer->issue($linkTo);
 
@@ -81,7 +81,7 @@ final readonly class ShiftTexts
 
         $event = $entry->getEvent();
         $organisation = $event->getOrganisation();
-        $first = $this->firstTexts->isFirst($organisation->getId(), $number, $type, $type, $entry->getId());
+        $first = $this->firstTexts->isFirst($organisation->getId(), $number);
         $link = $withLink ? $this->webOrigin . StaffLinkIssuer::PATH . Str\repeat('x', self::TOKEN_LENGTH) : null;
         $text = $this->body($event, $number, $organisation->getLocale(), $key, $parameters, [], $link, $first, StaffStopLinks::standIn($this->webOrigin));
 

@@ -152,7 +152,7 @@ final readonly class StaffLinkTextNotice implements NotificationTypeInterface, F
         $event = $entry->getEvent();
         $number = $recipient->emailAddress ?? throw new LogicException('A text needs a number.');
         $organisation = $event->getOrganisation();
-        $first = $this->firstTexts->isFirst($organisation->getId(), $number, self::NAME, $text->getId()->toRfc4122(), $entry->getId());
+        $first = $this->firstTexts->isFirst($organisation->getId(), $number);
         $from = $this->smsSenders->to($number);
         $stopLink = $first && !$from->takesReplies ? $this->staffStopLinks->url($organisation->getId(), $number) : null;
         $body = $this->staffLinkTextWording->text($event->getName(), $organisation->getName(), $this->staffLinkIssuer->issue($entry), $number, $recipient->locale, $first, $stopLink, $text->isBriefing());

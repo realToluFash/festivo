@@ -498,6 +498,22 @@ final class GuestMessagesTest extends ApiTestCase
     }
 
     #[Test]
+    public function thePreviewCountsTheStopLineWhileATextToTheNumberWaitsAndNoneHasGone(): void
+    {
+        $oliver = $this->add('Oliver Grant', null);
+        $this->changeMobile($oliver, '+447700900123');
+        self::mockTime(new DateTimeImmutable('2026-11-21T23:30:00+00:00'));
+        $before = $this->smsPreview($oliver);
+        $this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']]);
+        $this->work();
+        self::assertSame([], self::service(RecordingTextMessageSender::class)->sent);
+
+        $waiting = $this->smsPreview($oliver);
+        self::assertTrue($waiting['firstText']);
+        self::assertSame([$before['characters'], $before['parts']], [$waiting['characters'], $waiting['parts']]);
+    }
+
+    #[Test]
     public function thePreviewCountsTheTextTheGuestWouldGet(): void
     {
         $emeka = $this->add('Emeka Nwosu', null);
