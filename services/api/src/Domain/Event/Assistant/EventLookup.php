@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Event\Assistant;
 
+use App\AI\Resource\AssistantResource;
 use App\AI\Tool\AssistantTool;
 use App\AI\Tool\ToolArgument;
 use App\AI\Tool\ToolReach;
@@ -28,6 +29,13 @@ final readonly class EventLookup
         permission: Permission::EventsRead,
     )]
     public function getEvent(ToolScope $scope, #[ToolArgument('The event’s id.')] Uuid $eventId): array
+    {
+        return $this->eventMapper->map($this->toolReach->event($scope, $eventId));
+    }
+
+    /** @return array<string, ?string> */
+    #[AssistantResource(uriTemplate: 'soirely://events/{eventId}', permission: Permission::EventsRead)]
+    public function readEvent(ToolScope $scope, Uuid $eventId): array
     {
         return $this->eventMapper->map($this->toolReach->event($scope, $eventId));
     }
