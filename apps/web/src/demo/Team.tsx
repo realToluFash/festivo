@@ -39,6 +39,7 @@ import {
   teamStateOf,
   tryOffline,
 } from './team.ts';
+import '../routes/app/events/room.css';
 import './queue.css';
 import './team.css';
 
@@ -132,26 +133,24 @@ function Team({ name }: { name: TeamStateName }) {
               )}
             </div>
           </header>
-          <div className="team-tabs-bar">
-            <ul className="team-tabs" aria-label="Service">
-              {(state.manage
-                ? ['Next', 'Floor', 'Service', 'Team']
-                : ['Next', 'Floor', 'Service']
-              ).map((tab) => (
-                <li
-                  key={tab}
-                  className="team-tab"
-                  aria-current={tab === (state.manage ? 'Team' : 'Service') ? 'page' : undefined}
+          <div className="rk-views" role="group" aria-label="Show">
+            {(state.manage ? ['How it’s going', 'Plan', 'List', 'Team'] : ['Plan', 'List']).map(
+              (view) => (
+                <button
+                  key={view}
+                  type="button"
+                  className="rk-view"
+                  aria-pressed={view === (state.manage ? 'Team' : 'Plan')}
                 >
-                  {tab}
-                </li>
-              ))}
-            </ul>
+                  {view}
+                </button>
+              ),
+            )}
           </div>
           <div className="queue-body">
             {!state.manage ? (
               <p className="queue-empty">
-                Without service.manage there is no Team tab: Next, Floor and Service only.
+                Without service.manage there is no Team view: Plan and List only.
               </p>
             ) : state.empty ? (
               <p className="team-empty">{EMPTY_LINE}</p>

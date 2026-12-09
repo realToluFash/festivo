@@ -81,6 +81,11 @@ export function lanAddress(env = process.env, interfaces = networkInterfaces()) 
   return found;
 }
 
+// Only a build that carries Google's account chooser takes it: Expo Go has no such module, and
+// the id would send its Google sign-in to a chooser it cannot show (sc-135116).
+export const TESTING_GOOGLE_WEB_CLIENT_ID =
+  '264396322822-kvqpve6ggmr4fmdf2p7erub7gpglmgss.apps.googleusercontent.com';
+
 // 127.0.0.1, not localhost: a cookie ignores the port, so a QA browser on localhost
 // would overwrite a developer's session. One host for web and API keeps SameSite.
 // A phone passes the machine's network address instead: on a phone, 127.0.0.1 is the phone.
@@ -229,6 +234,7 @@ export function qaConfig(
   return {
     tester,
     simulated: !lan,
+    nativeApp: lan ? {} : { EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: TESTING_GOOGLE_WEB_CLIENT_ID },
     project,
     ports,
     urls,
@@ -3293,7 +3299,13 @@ function talkback(args) {
 // The bundle and fonts inside, so the app runs without Metro, offline from first launch.
 function buildRelease(tools, root, apk, { inUnit = false } = {}) {
   const mobile = join(root, 'apps/mobile');
-  const env = { ...tools.env, ...CONFIG.app, EXPO_PUBLIC_ENVIRONMENT: 'qa', CI: '1' };
+  const env = {
+    ...tools.env,
+    ...CONFIG.app,
+    ...CONFIG.nativeApp,
+    EXPO_PUBLIC_ENVIRONMENT: 'qa',
+    CI: '1',
+  };
 
   // prebuild rewrites the start scripts in package.json to expo run:*, a change nobody asked for.
   const pkg = join(mobile, 'package.json');

@@ -130,7 +130,7 @@ final class ServiceAccessTest extends ServiceTestCase
         $this->caller = $this->bisi;
         $floor = $this->as('GET', $path);
         self::assertSame(200, $this->statusCode(), Json\encode($floor));
-        self::assertSame([['id' => $this->section->getId()->toRfc4122(), 'name' => 'Section A']], $floor['yours']);
+        self::assertSame([['id' => $this->section->getId()->toRfc4122(), 'name' => 'Section A', 'asWell' => false]], $floor['yours']);
         self::assertSame('Kemi Waiter', $floor['floorLead']);
         self::assertSame('Bisi Waiter', $floor['yourName'], 'the caller by their roster name, for the header of a person on no section');
         self::assertSame($this->event->getName(), $floor['event']);

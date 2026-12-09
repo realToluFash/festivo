@@ -6,6 +6,7 @@ namespace App\AI\Tool;
 
 use App\AI\Interfaces\ReachedEventLoaderInterface;
 use App\Entity\Event;
+use App\Enum\Permission;
 use App\Http\Access\Interfaces\EventDirectoryInterface;
 use App\Http\Access\Interfaces\MembershipDirectoryInterface;
 use App\Http\Exception\ApiException;
@@ -43,6 +44,12 @@ final readonly class ToolReach
         }
 
         return $this->reachedEventLoader->event($eventId) ?? throw self::notFound();
+    }
+
+    /** Whether the person also holds this on an event already reached, for a key a tool or resource sends only to those who may read it on its route (sc-3984). */
+    public function holds(ToolScope $scope, Event $event, Permission $permission): bool
+    {
+        return $this->membershipDirectory->grantsOnEvent($scope->user, $event->getOrganisation()->getId(), $event->getId())?->holds($permission) ?? false;
     }
 
     private static function notFound(): ApiException

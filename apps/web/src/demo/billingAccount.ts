@@ -545,7 +545,7 @@ export const BA_WORDS = {
       add409: (org: string) =>
         `${org} is already on or joining a billing account. Nothing has changed.`,
       add409Contract: (org: string) =>
-        `${org} is now paid by invoice under a contract, so it can’t join this account. Nothing has changed.`,
+        `${org} is now paid by invoice under a contract, so it cannot join this account. Nothing has changed.`,
       leave403: (org: string) =>
         `Only someone who manages billing in ${org} or in an organisation on this account can do this. Nothing has changed.`,
       leave409: (org: string) =>

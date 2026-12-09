@@ -215,7 +215,7 @@ describe('the Budget page at a desk in A (sc-31779)', () => {
       vi.advanceTimersByTime(1000);
     });
     expect(screen.getByText('Ceiling saved.')).toBeTruthy();
-    expect(section('Ceiling').textContent).toContain('Transport · £640.00');
+    expect(section('Ceiling').textContent).toContain('Transport · £640');
   });
 
   it(

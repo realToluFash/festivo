@@ -26,6 +26,7 @@ import {
   freshnessKey,
   showsStrip,
   serverClock,
+  movedTo,
 } from '@soirely/domain';
 import { randomUUID } from 'expo-crypto';
 import type { TFunction } from 'i18next';
@@ -52,6 +53,7 @@ import {
   rememberPick,
   stationTime,
   stationView,
+  stationsView,
   topicMessage,
   undoCloses,
   undoOpen,
@@ -172,7 +174,7 @@ export function KitchenStationView({
     setKept(taps);
     freshRef.current?.waiting(taps.length);
   }, []);
-  const yours = useRef<string | null | undefined>(undefined);
+  const yours = useRef<readonly string[] | undefined>(undefined);
   const lastReads = useRef<readonly ServiceRead[]>([]);
   const [arrivals] = useState(() => trayArrivals<StationTray>());
   const phase = useRef<ServicePhase>('on');
@@ -310,29 +312,48 @@ export function KitchenStationView({
     if (loaded.state !== 'ok' || picked === undefined) return;
     const list = loaded.list;
     const was = yours.current;
-    yours.current = list.yours;
+    yours.current = list.allYours;
     if (was === undefined) {
       setStation(openingStation(list, picked));
       return;
     }
-    if (list.yours != null && list.yours !== was) {
-      const name = stationName(list, list.yours);
+    const named = (ids: readonly string[]) =>
+      ids.map((id) => ({ id, name: stationName(list, id) }));
+    const to = movedTo(named(was), named(list.allYours));
+    if (to != null) {
+      setStation(to.asWellAs?.id ?? to.to.id);
+      setMoved(
+        to.asWellAs == null
+          ? t('station.movedTo', { station: to.to.name })
+          : t('station.movedAsWell', { station: to.to.name, also: to.asWellAs.name }),
+      );
+    } else if (list.yours != null && !list.allYours.includes(station ?? '')) {
       setStation(list.yours);
-      setMoved(t('station.movedTo', { station: name }));
+      setMoved(t('station.movedTo', { station: stationName(list, list.yours) }));
     }
+    // The station shown is only moved by a change in theirs, never by a pick.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, picked, t]);
 
   const view: StationView | null = useMemo(
     () =>
       loaded.state !== 'ok' || station == null
         ? null
-        : stationView(
-            station,
-            withMine(loaded.reads, mine),
-            now,
-            t,
-            loaded.list.stations[0]?.id ?? null,
-          ),
+        : loaded.list.allYours.length > 1 && loaded.list.allYours.includes(station)
+          ? stationsView(
+              loaded.list.allYours.map((id) => ({ id, name: stationName(loaded.list, id) })),
+              withMine(loaded.reads, mine),
+              now,
+              t,
+              loaded.list.stations[0]?.id ?? null,
+            )
+          : stationView(
+              station,
+              withMine(loaded.reads, mine),
+              now,
+              t,
+              loaded.list.stations[0]?.id ?? null,
+            ),
     [loaded, station, mine, now, t],
   );
 
@@ -900,7 +921,10 @@ function Facing({
           const first = index === 0 && trays.length > 1;
           const note = print == null ? '' : printNote(t, print.record, one.tray.id, time);
           return (
-            <View key={one.tray.id} style={[styles.tray, first && styles.trayFirst]}>
+            <View
+              key={`${one.tray.id}|${one.tray.station ?? ''}`}
+              style={[styles.tray, first && styles.trayFirst]}
+            >
               <View
                 accessible
                 accessibilityLabel={`${first ? `${t('station.arrivedFirst')} ` : ''}${trayReading(t, one.tray, one.faced, time)}${note === '' ? '' : `. ${note}`}`}
@@ -908,6 +932,11 @@ function Facing({
               >
                 <View style={styles.trayHead}>
                   <View style={styles.grow}>
+                    {one.tray.station != null && (
+                      <Text size={z.line} weight="bold" style={styles.accent}>
+                        {one.tray.station}
+                      </Text>
+                    )}
                     <Text size={z.table} weight="bold">
                       {one.tray.table}
                     </Text>
@@ -1145,7 +1174,7 @@ function Heading({ view, z }: { view: StationView; z: Sizes }) {
             );
             return (
               <View
-                key={tray.id}
+                key={`${tray.id}|${tray.station ?? ''}`}
                 style={[styles.headRow, index > 0 && styles.sep]}
                 accessible
                 accessibilityLabel={[
@@ -1159,6 +1188,11 @@ function Heading({ view, z }: { view: StationView; z: Sizes }) {
                   .join(', ')}
                 testID={`station.heading.${tray.id}`}
               >
+                {tray.station != null && (
+                  <Text size={z.line} weight="bold" style={styles.accent}>
+                    {tray.station}
+                  </Text>
+                )}
                 <View style={styles.headTop}>
                   <Text size={z.line + 3} weight="bold" style={styles.grow}>
                     {t('station.headingRow', { table: tray.table, waiter: tray.waiter })}

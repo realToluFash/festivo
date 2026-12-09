@@ -139,9 +139,8 @@ export function SeatingPeopleList({
 }
 
 /** In the panel, when you have chosen what a colleague has: never a lock, only a note (sc-4719). */
-export function ColleagueNote({ ring }: { ring: ColleagueRing | null }) {
+export function ColleagueNote({ ring }: { ring: ColleagueRing }) {
   const { t } = useTranslation();
-  if (ring == null) return null;
   const words = t('seating.choseToo', { name: ring.name });
 
   return (

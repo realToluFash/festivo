@@ -55,7 +55,7 @@ final readonly class FloorRead
             'tables' => [] === $courses ? $this->serviceRead->seated($event, $viewer) : [],
             'yours' => Vec\map(
                 Vec\filter($sections, fn (SeatingSection $section): bool => $this->serviceTables->isOn($section, $user)),
-                static fn (SeatingSection $section): array => ['id' => $section->getId()->toRfc4122(), 'name' => $section->getName()],
+                fn (SeatingSection $section): array => ['id' => $section->getId()->toRfc4122(), 'name' => $section->getName(), 'asWell' => $this->serviceTables->isOnAsWell($section, $user)],
             ),
             'floorLead' => $lead?->getFullName(),
             'you' => $user->getId()->toRfc4122(),

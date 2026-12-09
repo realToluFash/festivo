@@ -344,7 +344,7 @@ describe('On this account (sc-3944): the card', () => {
 
     const ask = screen.getByRole('alertdialog');
     expect(within(ask).getByRole('alert').textContent).toContain(
-      'Oduduwa Weddings is now paid by invoice under a contract, so it can’t join this account.',
+      'Oduduwa Weddings is now paid by invoice under a contract, so it cannot join this account.',
     );
     expect(within(ask).getByRole('button', { name: 'Close' })).toBeDefined();
   });
