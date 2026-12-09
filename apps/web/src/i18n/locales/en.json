@@ -8271,7 +8271,7 @@
       "earlier": "Earlier courses",
       "earlierLine_one": "{{course}} · {{served, number}} of {{due, number}} served · {{count, number}} min",
       "earlierLine_other": "{{course}} · {{served, number}} of {{due, number}} served · {{count, number}} min",
-      "offline": "Pausing a tray and “Give to…” need a connection. Nothing is saved to send later.",
+      "offline": "Pausing a tray and Give to… need a connection. Nothing is kept to send later.",
       "failed": "That did not go through. Try again.",
       "loadFailed": "“How it’s going” could not load. It will try again by itself.",
       "giveTitle": "Give {{table}}’s tray to…",
