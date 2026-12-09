@@ -138,6 +138,7 @@ final class AssistantTest extends ApiTestCase
         self::assertNull($body['data']['text']);
         self::assertSame('count_replies', $body['data']['toolCall']['name']);
         self::assertSame('scripted_call_1', $body['data']['toolCall']['callId']);
+        self::assertStringContainsString('"args":{}', (string) $this->client->getResponse()->getContent());
     }
 
     /**
