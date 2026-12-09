@@ -61,6 +61,7 @@ import { Switched } from '../../../components/Switched.tsx';
 import { NotFound } from '../../public/NotFound.tsx';
 import '../../../components/eventsDesk.css';
 import './budget.css';
+import './messages.css';
 
 type Load =
   | { kind: 'loading' }
@@ -329,11 +330,11 @@ function EventOf({
   const budgetUnseen =
     page === 'budget' && load.kind === 'loaded' && !canOn(load.event, PAGE_NEEDS.budget);
   useShowEvent(eventId, load.kind === 'loaded' ? load.event : undefined);
-  // Until Overview has the event, it stands under the organisation's sidebar, the switcher still naming the one worked in (sc-80863).
+  // Until the page has the event, Overview or an area stands under the organisation's sidebar, the switcher still naming the one worked in (sc-80863, sc-133431).
   useGoneEvent(
     eventId,
-    (page === 'event' && outside == null && load.kind !== 'loaded') ||
-      (page === 'guests' && load.kind === 'notFound') ||
+    (outside == null && load.kind !== 'loaded') ||
+      load.kind === 'notFound' ||
       (load.kind === 'failed' && load.offline === true),
   );
 
@@ -355,10 +356,10 @@ function EventOf({
     return canOn(load.event, PAGE_NEEDS.messages) ? (
       <MessagesArea event={load.event} moved={switched} />
     ) : (
-      <>
-        {switched != null && <div className="ev-moved">{switched}</div>}
+      <div className="ev-msgs">
+        {switched != null && <div className="mg-moved">{switched}</div>}
         <Forbidden />
-      </>
+      </div>
     );
 
   if (page === 'service' && load.kind === 'loaded')

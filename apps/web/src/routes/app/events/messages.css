@@ -1192,6 +1192,20 @@ textarea.mg-field::placeholder {
   align-self: center;
 }
 
+/* sc-133431: Now working in, above both panes, its edges on the Messages title and the reading pane's content, as the demo's .mg-linked-said; the panes keep their own top. */
+.ev-msgs:has(> .mg-moved) {
+  flex-direction: column;
+}
+
+.mg-moved {
+  flex: none;
+  padding: 22px var(--spaceXxl) 0;
+}
+
+.shell-content.is-card > .ev-msgs > .desk-page {
+  padding: var(--space3xl) var(--space6xl) 48px;
+}
+
 /* At a phone the conversations stand above the open one, as the demo's reflow has them at 320 (WCAG 2.2 1.4.10); the shell already pads the page 16 px, so neither pane adds its own. */
 @media (width <= 40rem) {
   .ev-msgs.desk-page {
