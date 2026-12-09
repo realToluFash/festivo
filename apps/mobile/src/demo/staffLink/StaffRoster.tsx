@@ -22,7 +22,7 @@ import { type BriefingState, briefingStart } from '../briefing/briefingModel.ts'
 import { useShiftNotices } from '../shiftNotices/ShiftNotices.tsx';
 import { type ShiftState, briefingFor, shiftStart } from '../shiftNotices/shiftNoticesModel.ts';
 import { ISSUE_MS as SEND_MS, SHOWN_WORDS, shownOf } from './StaffLinkModel.ts';
-import { QuietLine } from '../messages/QuietLine.tsx';
+import { QuietLine } from '../../components/messages/QuietLine.tsx';
 import { StatusShape } from './StaffLinkScreen.tsx';
 import {
   LIVE_CHANGE,

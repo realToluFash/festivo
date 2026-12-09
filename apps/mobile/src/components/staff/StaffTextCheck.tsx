@@ -7,6 +7,7 @@ import { type CheckLine, briefingCheckLines, checkLines, skipLines } from '../..
 import { tokens } from '../../theme/tokens.ts';
 import { PrimaryButton, QuietButton, SecondaryButton } from '../Buttons.tsx';
 import { Glyph } from '../Glyph.tsx';
+import { QuietLine } from '../messages/QuietLine.tsx';
 import { AskOwner } from '../messages/WaysPast.tsx';
 import { Sheet, SheetActions, SheetScrollView } from '../Sheet.tsx';
 import { Text } from '../Text.tsx';
@@ -176,7 +177,12 @@ export function StaffTextCheck({
             <View style={one ? styles.cost : styles.credits} testID={`${testID}.credits`}>
               {lines.filter(({ kind }) => kind !== 'quiet').map(line)}
               {ways}
-              {quiet != null && line(quiet)}
+              {quiet != null &&
+                (perChannel ? (
+                  line(quiet)
+                ) : (
+                  <QuietLine line={quiet.words} testID={`${testID}.quiet`} />
+                ))}
             </View>
           </>
         )}
