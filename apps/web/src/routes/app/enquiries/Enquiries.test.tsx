@@ -554,3 +554,27 @@ describe('Search enquiries (sc-42749)', () => {
     expect(await screen.findByRole('tablist')).toBeTruthy();
   });
 });
+
+describe('the Enquiries tabs mark the chosen one without a tick (sc-142013)', () => {
+  it('draws no tick on any tab, keeps the selected state and moves with the arrow keys', async () => {
+    signedIn();
+    answering((path) =>
+      path === '/api/orgs/org_1/enquiries' ? { status: 200, body: list() } : null,
+    );
+    at('/app/enquiries');
+
+    const strip = await screen.findByRole('tablist', { name: 'Enquiries' });
+    const tabs = within(strip).getAllByRole('tab');
+
+    expect(tabs).toHaveLength(3);
+    for (const tab of tabs) expect(tab.querySelector('svg')).toBeNull();
+    expect(tabs[0]!.getAttribute('aria-selected')).toBe('true');
+    expect(tabs[0]!.textContent).toMatch(/^Open \d+$/u);
+
+    fireEvent.keyDown(tabs[0]!, { key: 'ArrowRight' });
+
+    const won = await within(strip).findByRole('tab', { selected: true, name: /Won/u });
+    expect(won.id).toBe('enq-tab-won');
+    expect(won.querySelector('svg')).toBeNull();
+  });
+});
