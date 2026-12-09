@@ -5946,7 +5946,7 @@
       "state": {
         "within": "Respecté",
         "close": "Proche",
-        "over_if_all_come": "Dépassé si tous viennent",
+        "over_if_all_come": "Dépassement possible",
         "over": "Dépassé"
       },
       "sentence": {

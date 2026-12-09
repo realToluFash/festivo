@@ -6829,8 +6829,8 @@
       "eachCategory": "Chaque catégorie, facultatif",
       "save": "Enregistrer le plafond",
       "saved": "Plafond enregistré.",
-      "notSaved_one": "Un champ est à corriger : rien n’a été enregistré.",
-      "notSaved_many": "{{count, number}} champs sont à corriger : rien n’a été enregistré.",
+      "notSaved_one": "{{count, number}} champ est à corriger : rien n’a été enregistré.",
+      "notSaved_many": "{{count, number}} de champs sont à corriger : rien n’a été enregistré.",
       "notSaved_other": "{{count, number}} champs sont à corriger : rien n’a été enregistré.",
       "negative": "Le plafond ne peut pas être inférieur à 0. Saisissez 0 ou plus.",
       "wrongCurrency": "Saisissez le plafond en {{currency}}, la devise de cet événement.",
@@ -6839,7 +6839,7 @@
       "state": {
         "within": "Respecté",
         "close": "Proche",
-        "over_if_all_come": "Dépassé si tous viennent",
+        "over_if_all_come": "Dépassement possible",
         "over": "Dépassé"
       },
       "sentence": {
