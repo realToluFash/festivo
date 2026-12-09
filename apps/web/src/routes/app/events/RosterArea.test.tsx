@@ -1201,7 +1201,7 @@ describe('The briefing on the Roster (sc-3917)', () => {
           people: 2,
           noMobile: 0,
           stopped: 0,
-          messages: 2,
+          messages: 1,
           credits: { used: 62, after: 0 },
           waitForCredits: 1,
           quiet: null,

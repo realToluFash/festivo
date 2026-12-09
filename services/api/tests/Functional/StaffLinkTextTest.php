@@ -301,7 +301,7 @@ final class StaffLinkTextTest extends ApiTestCase
 
         $check = $this->as($this->owner, 'POST', $this->path('link-texts/check'));
         self::assertSame(200, $this->statusCode(), Json\encode($check));
-        self::assertSame([1, 1, 1, 2], [$check['people'], $check['noMobile'], $check['stopped'], $check['messages']], 'a first text to a Nigerian number carries the stop link line, two parts');
+        self::assertSame([1, 1, 1, 1], [$check['people'], $check['noMobile'], $check['stopped'], $check['messages']], 'messages counts texts the credits pay for, one per person, however many parts');
 
         $result = Type\dict(Type\string(), Type\mixed())->coerce($this->as($this->owner, 'POST', $this->path('link-texts'))['result'] ?? null);
         self::assertSame(['sending' => 1, 'held' => 0, 'waits' => 0, 'until' => null, 'noMobile' => 1, 'stopped' => 1], $result);

@@ -130,7 +130,7 @@ final class BriefingTextTest extends ApiTestCase
         $used = Type\shape(['used' => Type\int()], true)->coerce($this->check('unsent')['credits'] ?? null)['used'];
         $this->setCredits(Math\div($used, 2));
 
-        self::assertSame(1, $this->check('unsent')['waitForCredits']);
+        self::assertSame([1, 1], [$this->check('unsent')['messages'], $this->check('unsent')['waitForCredits']], 'one text paid and one held, though the held first text runs to two parts');
         $result = $this->send('unsent');
         self::assertSame([1, 1], [$result['sending'], $result['held']]);
         self::assertSame([['id' => $bola, 'fullName' => 'Bola Ige']], $this->last()['heldPeople'] ?? null);
