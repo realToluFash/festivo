@@ -211,8 +211,8 @@ final class ServiceQueueTest extends ServiceTestCase
         $entries = $this->audited();
         self::assertSame([ServiceQueues::MOVED, ServiceQueues::BUILT], Vec\map($entries, static fn (AuditEntry $one): string => $one->getAction()));
         self::assertSame(['Ifeoma Nduka', $this->owner->getId()->toRfc4122()], [$entries[0]->getActorLabel(), $entries[0]->getActorId()?->toRfc4122()]);
-        self::assertSame(['section' => [null, 'Section A'], 'table' => [null, 'Table 10'], 'place' => [3, 2]], $entries[0]->getChanges());
-        self::assertSame(['section' => [null, 'Section A'], 'order' => [['Table 1', 'Table 10', 'Table 2'], ['Table 1', 'Table 2', 'Table 10']]], $entries[1]->getChanges());
+        self::assertSame(['section' => [null, 'Section A'], 'table' => [null, ['kind' => 'name', 'name' => 'Table 10']], 'place' => [3, 2]], $entries[0]->getChanges());
+        self::assertSame(['section' => [null, 'Section A'], 'order' => [self::named('Table 1', 'Table 10', 'Table 2'), self::named('Table 1', 'Table 2', 'Table 10')]], $entries[1]->getChanges());
 
         $shown = Vec\map(self::service(AuditEntryView::class)->shown($this->owner, 'en', ...$entries), static fn (array $one): array => [$one['recorded'], $one['changes']]);
         self::assertSame([
@@ -222,7 +222,7 @@ final class ServiceQueueTest extends ServiceTestCase
     }
 
     #[Test]
-    public function theLogNamesARowAsARowAndABlockOfNumberedSeatsByItsNumbers(): void
+    public function theLogNamesARowAsARowAndABlockOfNumberedSeatsByItsNumbersInTheReadersLanguage(): void
     {
         $plan = self::em()->find(SeatingPlan::class, $this->plan->getId()) ?? self::fail('no plan');
         $section = self::em()->find(SeatingSection::class, $this->section->getId()) ?? self::fail('no section');
@@ -231,7 +231,7 @@ final class ServiceQueueTest extends ServiceTestCase
         self::em()->persist($row);
 
         foreach (Vec\range(1, 11) as $n) {
-            $seat = new SeatingSeat($plan, 'Seat ' . $n, NameNormaliser::key('Seat ' . $n), 100, 100, null);
+            $seat = new SeatingSeat($plan, (string) $n, NameNormaliser::key((string) $n), 100, 100, null);
             $seat->setSection($section);
             self::em()->persist($seat);
         }
@@ -242,7 +242,12 @@ final class ServiceQueueTest extends ServiceTestCase
         $this->moveKey('block:' . $sectionId . ':1', 'forward');
         $this->moveKey('block:' . $sectionId . ':2', 'forward');
 
-        self::assertSame(['Row C', 'Seats 1 to 10', 'Seat 11'], Vec\map($this->audited(), static fn (AuditEntry $one): mixed => $one->getChanges()['table'][1] ?? null));
+        $tables = fn (string $locale): array => Vec\map(
+            self::service(AuditEntryView::class)->shown($this->owner, $locale, ...$this->audited()),
+            static fn (array $one): mixed => $one['recorded'][1]['value'] ?? null,
+        );
+        self::assertSame(['Row C', 'Seats 1 to 10', 'Seat 11'], $tables('en'));
+        self::assertSame(['Rangée C', 'Places 1 à 10', 'Place 11'], $tables('fr'), 'the same entry reads in the language of whoever reads it');
     }
 
     #[Test]
@@ -353,6 +358,12 @@ final class ServiceQueueTest extends ServiceTestCase
         }
 
         return Vec\map($keys, static fn (string $key): string => $names[$key] ?? $key);
+    }
+
+    /** @return list<array{kind: 'name', name: string}> */
+    private static function named(string ...$names): array
+    {
+        return Vec\map($names, static fn (string $name): array => ['kind' => 'name', 'name' => $name]);
     }
 
     private function table1(): SeatingTable

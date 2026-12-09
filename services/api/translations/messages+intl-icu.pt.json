@@ -1009,6 +1009,7 @@
     "audit.field.place": "Lugar na fila",
     "audit.field.order": "Ordem da fila",
     "service.place.row": "Fila {label}",
+    "service.place.seat": "Lugar {seat}",
     "service.place.seats": "Lugares {first} a {last}",
     "service.place.span": "{first} a {last}"
 }

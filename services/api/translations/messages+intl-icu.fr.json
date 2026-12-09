@@ -1009,6 +1009,7 @@
     "audit.field.place": "Place dans la file",
     "audit.field.order": "Ordre de la file",
     "service.place.row": "Rangée {label}",
+    "service.place.seat": "Place {seat}",
     "service.place.seats": "Places {first} à {last}",
     "service.place.span": "{first} à {last}"
 }

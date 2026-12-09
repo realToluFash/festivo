@@ -11,6 +11,7 @@ use App\Domain\Guest\TheirData\TheirDataExports;
 use App\Domain\Organisation\Plan\PlanChanger;
 use App\Domain\Organisation\Roles\SeededRoleLabels;
 use App\Domain\Service\ServiceQueues;
+use App\Domain\Service\ServingPlaceNames;
 use App\Domain\User\Mail\UserMailer;
 use App\Entity\AuditEntry;
 use App\Entity\User;
@@ -81,6 +82,7 @@ final readonly class AuditEntryView
         private UserMailer $userMailer,
         private Connection $connection,
         private SeededRoleLabels $seededRoleLabels,
+        private ServingPlaceNames $servingPlaceNames,
     ) {
     }
 
@@ -295,6 +297,7 @@ final readonly class AuditEntryView
                 'format' => \is_string($value) ? $this->format($value, $locale) : null,
                 'filters' => $this->filters(\is_array($value) ? $value : [], $locale),
                 'rows', 'guestRecords', 'eventsCovered' => \is_int($value) ? $this->translator->trans('audit.entries', ['count' => $value], 'messages', $locale) : null,
+                'table' => $this->servingPlaceNames->named($value, $locale),
                 default => \is_string($value) && '' !== Str\trim($value) ? $value : null,
             };
 
@@ -374,6 +377,7 @@ final readonly class AuditEntryView
             true === $value => $this->translator->trans('audit.value.on', [], 'messages', $locale),
             false === $value => $this->translator->trans('audit.value.off', [], 'messages', $locale),
             \is_int($value), \is_float($value) => (string) $value,
+            ServiceQueues::BUILT === $action && 'order' === $field && \is_array($value) => Str\join(Vec\map($value, fn (mixed $place): string => $this->servingPlaceNames->named($place, $locale) ?? ''), ', '),
             \is_string($value) && Regex\matches($value, self::UUID) && $isRole => $this->role($roles[$value] ?? null, $locale),
             \is_string($value) && Regex\matches($value, self::UUID) => null,
             \is_string($value) && Regex\matches($value, self::INSTANT) => $this->instant(new DateTimeImmutable($value), $locale, $reader),

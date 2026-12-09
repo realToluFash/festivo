@@ -1009,6 +1009,7 @@
     "audit.field.place": "Puesto en la cola",
     "audit.field.order": "Orden de la cola",
     "service.place.row": "Fila {label}",
+    "service.place.seat": "Asiento {seat}",
     "service.place.seats": "Asientos {first} a {last}",
     "service.place.span": "{first} a {last}"
 }
