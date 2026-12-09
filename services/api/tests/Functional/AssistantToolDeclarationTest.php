@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\AI\Resource\ResourceRegistry;
 use App\AI\Tool\AssistantTool;
 use App\AI\Tool\ToolRegistry;
+use App\Enum\AssistantContext;
 use App\Tests\Double\Assistant\DirectoryReachingTool;
 use App\Tests\FunctionalTestCase;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Dict;
 use Psl\File;
+use Psl\Iter;
 use Psl\Regex;
 use Psl\Str;
 use Psl\Type;
@@ -22,7 +25,7 @@ use ReflectionNamedType;
 use SplFileInfo;
 use Throwable;
 
-/** Every assistant tool is found, declares read or write, and loads ids only through the person's reach (sc-79). */
+/** Every assistant tool and resource is found, tools declare read or write, and both load ids only through the person's reach (sc-79, sc-78). */
 final class AssistantToolDeclarationTest extends FunctionalTestCase
 {
     /** What may load a row by its id alone; a tool reaches none of it except through `ToolReach`. */
@@ -43,6 +46,40 @@ final class AssistantToolDeclarationTest extends FunctionalTestCase
 
         self::assertNotEmpty($declared);
         self::assertSame([], Vec\values(Dict\diff($declared, $found)), 'a tool the registry does not find: is its class a service?');
+    }
+
+    #[Test]
+    public function everyResourceInTheSourceIsFoundByTheRegistry(): void
+    {
+        $declared = [];
+
+        foreach (self::toolFiles() as $source) {
+            foreach (Regex\every_match($source, '/#\[AssistantResource\(\s*uriTemplate:\s*\'([^\']+)\'/') ?? [] as $match) {
+                $declared[] = $match[1];
+            }
+        }
+
+        $found = Vec\keys(self::service(ResourceRegistry::class)->all());
+
+        self::assertContains('soirely://events/{eventId}', $declared);
+        self::assertSame([], Vec\values(Dict\diff($declared, $found)), 'a resource the registry does not find: is its class a service?');
+    }
+
+    #[Test]
+    public function everyTemplateAContextAcceptsHasAResolver(): void
+    {
+        $found = self::service(ResourceRegistry::class)->all();
+        $unresolved = [];
+
+        foreach (AssistantContext::cases() as $context) {
+            foreach ($context->resourceTemplates() as $template) {
+                if (!Iter\contains_key($found, $template)) {
+                    $unresolved[] = $context->value . ': ' . $template;
+                }
+            }
+        }
+
+        self::assertSame([], $unresolved, 'a template a context accepts that no resource declares');
     }
 
     #[Test]
@@ -122,7 +159,7 @@ final class AssistantToolDeclarationTest extends FunctionalTestCase
         });
     }
 
-    /** @return array<string, string> source by path, for every file under src/ that declares a tool */
+    /** @return array<string, string> source by path, for every file under src/ that declares a tool or a resource */
     private static function toolFiles(): array
     {
         $root = \dirname(__DIR__, 2);
@@ -135,7 +172,7 @@ final class AssistantToolDeclarationTest extends FunctionalTestCase
 
             $source = File\read(Type\non_empty_string()->coerce($file->getPathname()));
 
-            if (Str\contains($source, '#[AssistantTool(')) {
+            if (Str\contains($source, '#[AssistantTool(') || Str\contains($source, '#[AssistantResource(')) {
                 $files[Str\after($file->getPathname(), $root) ?? $file->getPathname()] = $source;
             }
         }

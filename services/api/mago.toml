@@ -784,11 +784,11 @@ permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:locale", 
 namespace = "App\\Tests\\"
 permit = ["@all"]
 
-# The kernel tags every service carrying an assistant tool, which only a kernel can ask
-# the container to do for a method's attribute (sc-79).
+# The kernel tags every service carrying an assistant tool or resource, which only a kernel
+# can ask the container to do for a method's attribute (sc-79, sc-78).
 [[guard.perimeter.rules]]
 namespace = "App\\"
-permit = ["@layer:native", "@layer:external", "@layer:shared", "App\\AI\\Tool\\AssistantTool", "App\\AI\\Tool\\ToolRegistry"]
+permit = ["@layer:native", "@layer:external", "@layer:shared", "App\\AI\\Tool\\AssistantTool", "App\\AI\\Tool\\ToolRegistry", "App\\AI\\Resource\\AssistantResource", "App\\AI\\Resource\\ResourceRegistry"]
 
 [[guard.perimeter.rules]]
 namespace = "DoctrineMigrations\\"
