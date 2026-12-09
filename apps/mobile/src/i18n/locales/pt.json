@@ -4119,7 +4119,10 @@
         "allServed": "Tudo servido",
         "pause": "Tabuleiro em pausa",
         "carryOn": "Tabuleiro retomado"
-      }
+      },
+      "givenYou": "Given to you",
+      "givenLine": "{{table}}’s tray, given to you by {{lead}}.",
+      "goesOn": "Your Next goes on to your next tray."
     },
     "floor": {
       "title": "Sala",
@@ -4292,7 +4295,8 @@
           "readAgain": "Tentar novamente",
           "dishesRead": "Os pratos de {{table}} foram carregados."
         }
-      }
+      },
+      "paused": "Paused"
     },
     "run": {
       "title": "Serviço",
@@ -4395,7 +4399,8 @@
       "show": "Mostrar",
       "view": {
         "plan": "Planta",
-        "list": "Lista"
+        "list": "Lista",
+        "going": "How it’s going"
       },
       "loading": "A carregar a sala",
       "sections": "Zonas",
@@ -4455,7 +4460,19 @@
         "requestLine": "{{table}} · “{{words}}”",
         "allergy": "Um prato devolvido · Possível alergia",
         "allergyLine": "{{table}} · {{guest}}",
-        "go": "Ir para a mesa"
+        "go": "Ir para a mesa",
+        "nobody": "Nobody on {{section}}",
+        "nobodyLine": "Its guests are waiting To serve",
+        "heldUp": "{{item}} is Held up in the kitchen",
+        "heldUpLine_one": "{{station}} · Held up · {{count, number}} min",
+        "heldUpLine_other": "{{station}} · Held up · {{count, number}} min",
+        "leftBehind": "Left behind · {{guest}}",
+        "stationNobody": "Nobody on {{station}}",
+        "stationNobodyLine": "Its dishes are on orders to serve",
+        "paused": "{{waiter}}’s tray is paused",
+        "pausedLine": "{{table}} · paused by {{lead}}",
+        "giveTo": "Give to…",
+        "team": "Team"
       },
       "close": "Fechar",
       "requests_one": "Pedidos · {{count, number}}",
@@ -4468,6 +4485,59 @@
       "sayWhy": "Diga porque não é possível",
       "offline": "É preciso ligação para assumir, concluir ou recusar um pedido. Nada fica guardado para enviar mais tarde.",
       "plateNow": "Agora: {{now}} · Novo: {{next}}"
+    },
+    "going": {
+      "courseLine_one": "{{served, number}} of {{count, number}} guest has had {{course}}",
+      "courseLine_other": "{{served, number}} of {{count, number}} guests have had {{course}}",
+      "onTray": "On a tray",
+      "kitchen": "Waiting on the kitchen",
+      "toServe": "To serve",
+      "served": "Served",
+      "notHere": "Not here yet",
+      "sections": "Sections",
+      "sectionsMeta": "Nobody on it first, then the most left each.",
+      "people_one": "{{count, number}} person",
+      "people_other": "{{count, number}} people",
+      "nobodyOnIt": "Nobody on it",
+      "servedOf": "{{served, number}} of {{due, number}}",
+      "leftEach_one": "{{count, number}} left each",
+      "leftEach_other": "{{count, number}} left each",
+      "waiterTray": "{{name}} · {{table}} · {{plates}} · {{stage}}",
+      "plates_one": "{{count, number}} plate",
+      "plates_other": "{{count, number}} plates",
+      "noTray": "{{name}} · No tray",
+      "paused": "Paused",
+      "pause": "Pause the tray",
+      "pauseLabel": "Pause {{name}}’s tray for {{table}}",
+      "saidPaused": "{{name}}’s tray for {{table}} is paused.",
+      "theKitchen": "The kitchen",
+      "itemLine": "{{item}} · {{station}} · {{people}}",
+      "nobodyOnStation": "Nobody on {{station}}",
+      "ready": "Ready",
+      "preparing": "Preparing",
+      "readyIn_one": "Ready in about {{count, number}} min",
+      "readyIn_other": "Ready in about {{count, number}} min",
+      "heldUp_one": "Held up · {{count, number}} min",
+      "heldUp_other": "Held up · {{count, number}} min",
+      "waiting_one": "{{count, number}} waiting",
+      "waiting_other": "{{count, number}} waiting",
+      "noStation": "No station",
+      "earlier": "Earlier courses",
+      "earlierLine_one": "{{course}} · {{served, number}} of {{due, number}} served · {{count, number}} min",
+      "earlierLine_other": "{{course}} · {{served, number}} of {{due, number}} served · {{count, number}} min",
+      "offline": "Pausing a tray and Give to… need a connection. Nothing is kept to send later.",
+      "failed": "That didn’t go through. Try again.",
+      "loadFailed": "How it’s going couldn’t load. It tries again by itself.",
+      "giveTitle": "Give {{table}}’s tray to…",
+      "giveLine": "{{waiter}} · {{section}} · paused by {{lead}}",
+      "inHand": "Tray in hand · {{table}}",
+      "noTrayInHand": "No tray in hand",
+      "nobodyElse": "Nobody else is on {{section}}.",
+      "cancel": "Cancel",
+      "saidGiven": "{{table}}’s tray is {{name}}’s now.",
+      "taken": "{{name}} has this tray now. {{lead}} gave it first.",
+      "takenBy": "{{name}} has this tray now.",
+      "closeGive": "Close Give to…"
     }
   },
   "myNight": {

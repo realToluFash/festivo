@@ -193,6 +193,7 @@ export function FloorScreen({
   onTitle,
   blank = false,
   saysMoved = true,
+  opens = null,
 }: {
   eventId: string;
   onBack: () => void;
@@ -206,6 +207,8 @@ export function FloorScreen({
   blank?: boolean;
   /** Whether the moved line is said here; Next says it while Next is the tab showing (sc-1361). */
   saysMoved?: boolean;
+  /** A table to open, as an alert's Go to table on Service asks (sc-34107); `at` tells one press from the next. */
+  opens?: { key: string; at: number } | null;
 }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
@@ -218,6 +221,11 @@ export function FloorScreen({
   const foot = useBandFoot();
   const floor = useFloor(eventId);
   const [open, setOpen] = useState<string | null>(null);
+  const [opened, setOpened] = useState<number | null>(null);
+  if (opens != null && opens.at !== opened) {
+    setOpened(opens.at);
+    setOpen(opens.key);
+  }
   const [sending, setSending] = useState<SendingBack | null>(null);
   const [offered, setOffered] = useState<Undoable | null>(null);
   const [moved, setMoved] = useState<string | null>(null);

@@ -50,6 +50,7 @@ export function ServiceTabs({
   );
   const tabs = SERVICE_TABS;
   const [floorTitle, setFloorTitle] = useState<string | null>(null);
+  const [opens, setOpens] = useState<{ key: string; at: number } | null>(null);
   const { t } = useTranslation();
 
   useEffect(() => {
@@ -59,7 +60,14 @@ export function ServiceTabs({
   const chosen =
     read == null || last == null
       ? tab
-      : (tab ?? firstTab({ named: opensOn, onSection: read.onSection, last: last.tab, tabs }));
+      : (tab ??
+        firstTab({
+          named: opensOn,
+          onSection: read.onSection,
+          manage: read.manage,
+          last: last.tab,
+          tabs,
+        }));
 
   useShownTitle(
     serviceTitle(
@@ -93,6 +101,7 @@ export function ServiceTabs({
           onTitle={setFloorTitle}
           blank={chosen == null || (chosen === 'service' && read == null)}
           saysMoved={chosen !== 'next'}
+          opens={opens}
         />
       </View>
       {read != null && chosen != null && (
@@ -103,7 +112,16 @@ export function ServiceTabs({
           <View
             style={[styles.page, { paddingTop: insets.top }, chosen !== 'service' && styles.hidden]}
           >
-            <ServiceTab eventId={eventId} event={read.event} manage={read.manage} back={back} />
+            <ServiceTab
+              eventId={eventId}
+              event={read.event}
+              manage={read.manage}
+              back={back}
+              onGoToTable={(key) => {
+                setOpens({ key, at: Date.now() });
+                pick('floor');
+              }}
+            />
           </View>
           {bar}
         </>

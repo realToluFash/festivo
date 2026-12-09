@@ -13,14 +13,16 @@ export function opensOn(param: string | undefined): ServiceTabId | null {
   return param === 'service' ? 'service' : null;
 }
 
-/** Next the first time that night on that device for a person on a section, then the tab they last chose; Floor for anyone else (sc-1361). */
+/** The tab last chosen that night on that device; before any, Service with service.manage (sc-34107), Next for a person on a section (sc-1361), and Floor for anyone else. */
 export function firstTab(at: {
   named: ServiceTabId | null;
   onSection: boolean;
+  manage: boolean;
   last: ServiceTabId | null;
   tabs: readonly ServiceTabId[];
 }): ServiceTabId {
   if (at.named != null && at.tabs.includes(at.named)) return at.named;
+  if (at.manage) return at.last != null && at.tabs.includes(at.last) ? at.last : 'service';
   if (!at.onSection) return OPENS_ON;
 
   return at.last != null && at.tabs.includes(at.last) ? at.last : 'next';
