@@ -20,7 +20,7 @@ final readonly class VenueResolver
 
     /**
      * A picked address keeps the words as typed, with the parts and place ID of the pick this planner made, and never its coordinates (sc-141233).
-     * A pick the planner never made, or one no longer held, is kept as typed; one sent back unchanged keeps what it was saved with.
+     * A pick the planner never made, or one no longer held, is kept as typed; one sent back with its words unchanged keeps what it was saved with.
      *
      * @param array{name?: ?string, address?: ?string, addressId?: ?string}|null $typed
      */
@@ -55,7 +55,7 @@ final readonly class VenueResolver
             return null !== $held && $held->formatted === $typed ? $held : new Address($typed);
         }
 
-        if (null !== $held && $held->placeId === $id) {
+        if (null !== $held && $held->placeId === $id && $held->formatted === $typed) {
             return $held;
         }
 

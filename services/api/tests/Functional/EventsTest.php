@@ -1455,6 +1455,20 @@ final class EventsTest extends ApiTestCase
         self::assertSame(self::pickedAs($venue['addressId']), $first);
     }
 
+    /** The saved place ID sent back with new words is not the place it was picked as: the words are kept as typed (sc-141233). */
+    #[Test]
+    public function theSavedPlaceIdWithNewWordsIsSavedAsTyped(): void
+    {
+        $id = $this->create('Owambe', '2026-11-14T16:00');
+        $picked = $this->pick();
+        $this->edit($id, ['venue' => ['name' => null, 'address' => self::FORMATTED, 'addressId' => $picked]], $this->tagOf($id));
+
+        $this->edit($id, ['venue' => ['name' => null, 'address' => '12 Bode Thomas Street, Surulere', 'addressId' => $picked]], $this->tagOf($id));
+
+        self::assertSame(200, $this->statusCode());
+        self::assertSame(['name' => null, 'address' => self::typed('12 Bode Thomas Street, Surulere')], $this->event($this->last())['venue']);
+    }
+
     /** An event saved before Google keeps its coordinates and has no place ID (sc-141233). */
     #[Test]
     public function anEventSavedBeforeGoogleKeepsWhatItHas(): void

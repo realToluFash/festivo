@@ -13,6 +13,7 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psl\Vec;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Clock\MockClock;
 use Throwable;
 
 /**
@@ -28,6 +29,10 @@ final class AddressLookupTest extends TestCase
     private const string BAYO = 'planner-bayo';
 
     private const string CHIDI = 'planner-chidi';
+
+    private const int SESSION_IDLE_SECONDS = 180;
+
+    private const int HOLD_SECONDS = 86400;
 
     /**
      * Typing "Lo" on the way to "London" would otherwise be two billable
@@ -116,6 +121,42 @@ final class AddressLookupTest extends TestCase
 
         self::assertNull($lookup->held(self::ADA, 'place-1'));
         self::assertNotNull($lookup->held(self::BAYO, 'place-1'));
+    }
+
+    /** Google content may be kept a day at most: a pick never saved is gone after it (sc-141233). */
+    #[Test]
+    public function aPickNotSavedWithinTheHoldIsNoLongerHeld(): void
+    {
+        $clock = new MockClock();
+        $lookup = $this->lookup($this->countingProvider(), $clock);
+        $lookup->resolve(self::ADA, 'place-1');
+
+        $clock->sleep(self::HOLD_SECONDS - 1);
+        self::assertNotNull($lookup->held(self::ADA, 'place-1'));
+
+        $clock->sleep(2);
+        self::assertNull($lookup->held(self::ADA, 'place-1'));
+    }
+
+    /** A planner who stops typing and comes back later is billed a new session, not the old one. */
+    #[Test]
+    public function aSessionIdleLongerThanItsWindowIsReplaced(): void
+    {
+        $clock = new MockClock();
+        $provider = $this->countingProvider();
+        $lookup = $this->lookup($provider, $clock);
+
+        $lookup->suggest(self::ADA, 'lon');
+        $clock->sleep(self::SESSION_IDLE_SECONDS - 1);
+        $lookup->suggest(self::ADA, 'london');
+        $clock->sleep(self::SESSION_IDLE_SECONDS - 1);
+        $lookup->suggest(self::ADA, 'london b');
+        $clock->sleep(self::SESSION_IDLE_SECONDS + 1);
+        $lookup->suggest(self::ADA, 'london br');
+
+        [$first, $second, $third, $after] = $provider->sessions;
+        self::assertSame([$first, $first], [$second, $third]);
+        self::assertNotSame($first, $after);
     }
 
     /** A query is free text; a cache key may not contain what somebody types, nor a place ID. */
@@ -233,9 +274,9 @@ final class AddressLookupTest extends TestCase
         return Vec\map($suggestions, static fn (Suggestion $suggestion): string => $suggestion->id);
     }
 
-    private function lookup(CountingAddressProvider $provider): AddressLookup
+    private function lookup(CountingAddressProvider $provider, ?MockClock $clock = null): AddressLookup
     {
-        return new AddressLookup($provider, new ArrayAdapter());
+        return new AddressLookup($provider, new ArrayAdapter(clock: $clock));
     }
 
     /** @param list<Suggestion>|null $suggestions */
