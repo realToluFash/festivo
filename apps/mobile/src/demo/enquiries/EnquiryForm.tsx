@@ -40,7 +40,7 @@ import {
 } from './EnquiriesModel.ts';
 import { W } from './EnquiriesWords.ts';
 import { type NewStart, TODAY, blankFor, savedEnquiry, typedOf } from './EnquiryFormModel.ts';
-import { Chips } from './EnquiryParts.tsx';
+import { Chips } from '../../components/EnquiryParts.tsx';
 import {
   type EnquiryTyped,
   type FormField,

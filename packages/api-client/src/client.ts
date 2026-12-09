@@ -5,6 +5,17 @@
  * are decided once here. Written per client, each would grow its own error path
  * and most of those would never be exercised.
  */
+import type {
+  Enquiry,
+  EnquiryEdit,
+  EnquiryList,
+  EnquiryLostReason,
+  EnquiryPerson,
+  EnquiryStatus,
+  NewEnquiryInput,
+  SameClientMatch,
+  SameClientQuery,
+} from './enquiries.ts';
 import {
   type EnterpriseAskAnswer,
   type EventPhase,
@@ -789,6 +800,8 @@ export interface Organisation {
   plan: Plan;
   /** Any member reads it; who pays is `GET /api/orgs/{id}/billing-account`, with billing.read (sc-3927). */
   subscription: OrganisationSubscription;
+  /** What the plan switches on, such as `enquiries` (sc-31226): a feature not listed is shown nowhere. */
+  features: string[];
 }
 
 export type Plan = 'free' | 'enterprise';
@@ -2713,6 +2726,87 @@ export class ApiClient {
     };
   }
 
+  /** One tab of Enquiries with every tab's count (sc-31226); `mine` narrows an Owner's or an Admin's to their own. */
+  async enquiries(
+    organisationId: string,
+    status: EnquiryStatus,
+    mine: boolean,
+  ): Promise<EnquiryList> {
+    const query = new URLSearchParams({ status });
+    if (mine) query.set('mine', '1');
+
+    return this.get<EnquiryList>(`${this.enquiriesPath(organisationId)}?${query.toString()}`);
+  }
+
+  async enquiry(organisationId: string, enquiryId: string): Promise<Enquiry> {
+    return this.get<Enquiry>(this.enquiriesPath(organisationId, enquiryId));
+  }
+
+  /** The active members an Owner or an Admin may assign an enquiry to, the viewer first. */
+  async enquiryAssignees(organisationId: string): Promise<EnquiryPerson[]> {
+    const body = await this.get<{ assignees: EnquiryPerson[] }>(
+      this.enquiriesPath(organisationId, 'assignees'),
+    );
+
+    return body.assignees;
+  }
+
+  async createEnquiry(organisationId: string, input: NewEnquiryInput): Promise<Enquiry> {
+    return this.post<Enquiry>(this.enquiriesPath(organisationId), input);
+  }
+
+  async sameClient(
+    organisationId: string,
+    query: SameClientQuery,
+  ): Promise<SameClientMatch | null> {
+    const body = await this.post<{ match: SameClientMatch | null }>(
+      this.enquiriesPath(organisationId, 'same-client'),
+      query,
+    );
+
+    return body.match;
+  }
+
+  async editEnquiry(
+    organisationId: string,
+    enquiryId: string,
+    edit: EnquiryEdit,
+  ): Promise<Enquiry> {
+    return this.patch<Enquiry>(this.enquiriesPath(organisationId, enquiryId), edit);
+  }
+
+  async addEnquiryNote(organisationId: string, enquiryId: string, text: string): Promise<Enquiry> {
+    return this.post<Enquiry>(this.enquiriesPath(organisationId, enquiryId, 'notes'), { text });
+  }
+
+  async editEnquiryNote(
+    organisationId: string,
+    enquiryId: string,
+    noteId: string,
+    text: string,
+  ): Promise<Enquiry> {
+    return this.patch<Enquiry>(
+      `${this.enquiriesPath(organisationId, enquiryId, 'notes')}/${encodeURIComponent(noteId)}`,
+      { text },
+    );
+  }
+
+  async closeEnquiryAsLost(
+    organisationId: string,
+    enquiryId: string,
+    reason: EnquiryLostReason,
+    line: string | null,
+  ): Promise<Enquiry> {
+    return this.post<Enquiry>(this.enquiriesPath(organisationId, enquiryId, 'close'), {
+      reason,
+      line,
+    });
+  }
+
+  async reopenEnquiry(organisationId: string, enquiryId: string): Promise<Enquiry> {
+    return this.post<Enquiry>(this.enquiriesPath(organisationId, enquiryId, 'reopen'));
+  }
+
   /** Talk to us: one request to Soirely in 24 hours. */
   async planEnquiry(organisationId: string, plan: Plan): Promise<PlanEnquiryAnswer> {
     return this.post<PlanEnquiryAnswer>(this.billingPath(organisationId, 'enquiry'), { plan });
@@ -2844,6 +2938,13 @@ export class ApiClient {
       throw new Error('The invoice came back with no transaction.');
 
     return transactionId;
+  }
+
+  private enquiriesPath(organisationId: string, ...under: string[]): string {
+    return [
+      `/api/orgs/${encodeURIComponent(organisationId)}/enquiries`,
+      ...under.map(encodeURIComponent),
+    ].join('/');
   }
 
   private billingPath(organisationId: string, what: string): string {
@@ -9367,6 +9468,9 @@ function asOrganisation(raw: unknown): Organisation | null {
     locale: candidate.locale as string,
     plan: candidate.plan === 'enterprise' ? 'enterprise' : 'free',
     subscription: subscriptionFrom(candidate.subscription),
+    features: Array.isArray(candidate.features)
+      ? candidate.features.filter((feature): feature is string => typeof feature === 'string')
+      : [],
   };
 }
 
