@@ -32,7 +32,7 @@ final class AuditTypeTest extends TestCase
     private const array NOT_ACTIONS = ['sign_in_rules.notice', 'budget.payment_reminder', 'billing.usage_warning', 'billing.status', 'catalogue.versions', 'replies.close', 'example.com', 'group.id', 'group.name', 'event_changes', 'event_day', 'guest_replies', 'app',
         'guests.host_message', 'guests.host_message_countdown', 'guests.host_message_later', 'guests.answer_reminder', 'menu.final_numbers', 'menu.kitchen_changes', 'menu.picks_close', 'run_of_show.card', 'run_of_show.cue_soon', 'seating.share_tables',
         'staff.link_text', 'staff.shift_absence', 'staff.shift_concluded', 'staff.shift_changed', 'staff.shift_reminder', 'staff.removed_from_event',
-        'enquiries.consultation_notice', 'enquiries.consultation_reminder'];
+        'enquiries.consultation_notice', 'enquiries.consultation_reminder', 'c.where', 'c.link', 'c.sequence'];
 
     /** Recorded codes that are also error keys, which the scan would otherwise take for translation keys. */
     private const array ALSO_KEYS = ['guest.arrived', 'run_of_show.item_started', 'run_of_show.item_finished', 'service.ended'];
