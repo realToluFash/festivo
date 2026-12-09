@@ -4710,32 +4710,76 @@ describe('Who else is on the plan (sc-4719)', () => {
       expect(track).toBe(card + 2 * side);
     });
 
-    it('rings all five colleagues about a chair and in the List row, uncapped', async () => {
+    describe('four or more on one chair of a card (sc-139836)', () => {
       const TOM = tab('urn:uuid:t1', 'u_tom', 'Tom Baker');
       const NGOZI = tab('urn:uuid:n1', 'u_ngozi', 'Ngozi Eze');
-      const { source } = await onPlanWith([ME, PRIYA, KEMI, JULIEN, TOM, NGOZI]);
-      toView('Tables');
-
-      for (const userId of ['u_priya', 'u_kemi', 'u_julien', 'u_tom', 'u_ngozi']) {
-        source.publish({ userId, chosen: { kind: 'table', id: 't1', chair: 2 } });
-      }
-      await screen.findByRole('button', { name: new RegExp(`^${CARD_1}, seat 2 chosen by`) });
-      expect(cardPills()).toEqual(['PS', 'KA', 'JM', 'TB', '+1']);
-      expect(
+      const chairMarks = () =>
         [...document.querySelectorAll('[data-card="t1"] .st-card-art .st-initials')].map(
-          (one) => one.textContent,
-        ),
-      ).toEqual(['PS', 'KA', 'JM', 'TB', 'NE']);
+          (one) => `${one.classList.contains('is-more') ? 'more ' : ''}${one.textContent}`,
+        );
+      const chairRings = () =>
+        document.querySelectorAll('[data-card="t1"] .st-card-art .st-ring').length;
+      const onChair = async (userIds: readonly string[], names: string) => {
+        const { source } = await onPlanWith([ME, PRIYA, KEMI, JULIEN, TOM, NGOZI]);
+        toView('Tables');
+        for (const userId of userIds) {
+          source.publish({ userId, chosen: { kind: 'table', id: 't1', chair: 2 } });
+        }
+        await screen.findByRole('button', { name: `${CARD_1}, seat 2 chosen by ${names}` });
 
-      toView('List');
-      const row = await screen.findByRole('button', { name: /^Table 1.*Ngozi Eze/ });
-      expect([...row.querySelectorAll('.st-who')].map((one) => one.textContent)).toEqual([
-        'PS',
-        'KA',
-        'JM',
-        'TB',
-        'NE',
-      ]);
+        return source;
+      };
+
+      it('rings three on one chair, with no +n', async () => {
+        await onChair(
+          ['u_priya', 'u_kemi', 'u_julien'],
+          'Priya Shah, Kemi Adeyemi and Julien Moreau',
+        );
+        expect(chairMarks()).toEqual(['PS', 'KA', 'JM']);
+        expect(chairRings()).toBe(3);
+      });
+
+      it('rings two of four and counts the others as +2 in the third pill’s place', async () => {
+        await onChair(
+          ['u_priya', 'u_kemi', 'u_julien', 'u_tom'],
+          'Priya Shah, Kemi Adeyemi, Julien Moreau and Tom Baker',
+        );
+        expect(chairMarks()).toEqual(['PS', 'KA', 'more +2']);
+        expect(chairRings()).toBe(2);
+      });
+
+      it('rings two of five as +3, names all five, and shows every one in the List row', async () => {
+        await onChair(
+          ['u_priya', 'u_kemi', 'u_julien', 'u_tom', 'u_ngozi'],
+          'Priya Shah, Kemi Adeyemi, Julien Moreau, Tom Baker and Ngozi Eze',
+        );
+        expect(chairMarks()).toEqual(['PS', 'KA', 'more +3']);
+        expect(chairRings()).toBe(2);
+        expect(cardPills()).toEqual(['PS', 'KA', 'JM', 'TB', '+1']);
+
+        toView('List');
+        const row = await screen.findByRole('button', { name: /^Table 1.*Ngozi Eze/ });
+        expect([...row.querySelectorAll('.st-who')].map((one) => one.textContent)).toEqual([
+          'PS',
+          'KA',
+          'JM',
+          'TB',
+          'NE',
+        ]);
+      });
+
+      it('rings all three left when one of the first two of four clears', async () => {
+        const source = await onChair(
+          ['u_priya', 'u_kemi', 'u_julien', 'u_tom'],
+          'Priya Shah, Kemi Adeyemi, Julien Moreau and Tom Baker',
+        );
+        source.publish({ userId: 'u_priya', chosen: null });
+        await screen.findByRole('button', {
+          name: `${CARD_1}, seat 2 chosen by Kemi Adeyemi, Julien Moreau and Tom Baker`,
+        });
+        expect(chairMarks()).toEqual(['KA', 'JM', 'TB']);
+        expect(chairRings()).toBe(3);
+      });
     });
 
     it('keeps every colleague’s choice across the views, with no reload', async () => {

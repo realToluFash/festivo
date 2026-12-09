@@ -8,6 +8,7 @@ import {
   TABLE_DEFAULTS,
   TABLE_SHAPES,
   type TableShape,
+  ringsOnChair,
 } from '@soirely/api-client';
 import {
   CHAIR_RADIUS_CM,
@@ -477,7 +478,7 @@ export function TableDrawing({
         chair.seat,
         table.unusableSeats.includes(chair.seat),
       );
-      const seated = rings.filter((ring) => ring.chair === chair.seat);
+      const seated = ringsOnChair(rings, chair.seat);
       const proposed = state === 'empty' ? proposedAt(plan, table.id, chair.seat) : null;
       const said =
         proposed == null
