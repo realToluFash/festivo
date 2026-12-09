@@ -231,6 +231,18 @@ final class StaffLinkTextTest extends ApiTestCase
     }
 
     #[Test]
+    public function theCheckSaysTheWaitingTextsOwnTimeWhenTheFirstPersonOwedATextSendsAtOnce(): void
+    {
+        $this->person('Jack Murray', '0412 345 678', 'AU');
+        $this->at('2027-03-01T12:50:00Z');
+
+        $check = $this->as($this->owner, 'POST', $this->path('link-texts/check'));
+
+        self::assertSame(2, $check['people'] ?? null);
+        self::assertSame(['people' => 1, 'until' => '09:00'], $check['quiet'] ?? null, 'the +61 release said in its own zone, never in the +234 number first in the list');
+    }
+
+    #[Test]
     public function quietHoursDoNotHoldATextWhenAShiftOfTheirsStartsBeforeNine(): void
     {
         $early = $this->newShift('2027-03-02T07:00', '2027-03-02T12:00');

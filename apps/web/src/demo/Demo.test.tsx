@@ -297,6 +297,7 @@ describe('the demo home draws a page’s boards when its heading is pressed (sc-
     '36 · Messaging · Messages on an event',
     '31 · Venue and seating · Seating on an event',
     '28 · Organisations and access · Settings at a desk',
+    '38 · AI assistance',
     '37 · Billing',
     SIGN_IN,
     '41 · Marketing site',
