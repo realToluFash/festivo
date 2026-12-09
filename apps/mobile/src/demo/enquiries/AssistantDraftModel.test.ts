@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   AD,
+  ALLOWANCE,
   ADA_ANSWER,
   ADA_NOTES,
   ASSIST_BOARDS,
@@ -9,6 +10,8 @@ import {
   type DraftNote,
   type Values,
   assistFor,
+  charged,
+  costLine,
   delivered,
   drafting,
   accepted,
@@ -20,6 +23,7 @@ import {
   proposalsFrom,
   quoteFound,
   sourceLine,
+  spent,
   stillProposed,
   stripped,
   valuesOf,
@@ -235,5 +239,45 @@ describe('words', () => {
 
     expect(new Set(named).size).toBe(named.length);
     expect([...named].sort()).toEqual([...ASSIST_STATES].sort());
+  });
+});
+
+describe('what a draft will take, before it is pressed (sc-31233, sc-3989)', () => {
+  it('counts the included drafts left while there are any, then the credits', () => {
+    expect(costLine(ALLOWANCE.included, 'en-US')).toBe('12 of 100 included drafts left this month');
+    expect(costLine(ALLOWANCE.credits, 'en-US')).toBe('A draft costs 13 credits · 240 left');
+  });
+
+  it('says nothing on a plan whose included drafts have no cap', () => {
+    expect(costLine(ALLOWANCE.uncapped, 'en-US')).toBeNull();
+    expect(charged(ALLOWANCE.uncapped)).toEqual(ALLOWANCE.uncapped);
+  });
+
+  it('reads the numbers again after each delivered draft', () => {
+    const once = delivered(drafting(assistFor(ADA), 'Ada Okafor'), ADA, ADA_ANSWER, ADA_NOTES);
+    expect(costLine(once.assist.allowance, 'en-US')).toBe(
+      '11 of 100 included drafts left this month',
+    );
+    const paid = delivered(
+      drafting(assistFor(ADA, ALLOWANCE.credits), 'Ada Okafor'),
+      ADA,
+      { proposals: [], settle: [] },
+      ADA_NOTES,
+    );
+    expect(costLine(paid.assist.allowance, 'en-US')).toBe('A draft costs 13 credits · 227 left');
+  });
+
+  it('is spent once no included draft is left and the credits do not cover one', () => {
+    expect(spent({ total: 100, included: 0, credits: 12 })).toBe(true);
+    expect(spent(ALLOWANCE.uncapped)).toBe(false);
+  });
+
+  it('opens each line’s state with its numbers', () => {
+    expect(openingOf('ready-credits', ADA, 'Ada Okafor').assist.allowance).toEqual(
+      ALLOWANCE.credits,
+    );
+    expect(openingOf('ready-uncapped', ADA, 'Ada Okafor').assist.allowance).toEqual(
+      ALLOWANCE.uncapped,
+    );
   });
 });
