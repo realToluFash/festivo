@@ -11,6 +11,7 @@ import type {
   EnquiryList,
   EnquiryLostReason,
   EnquiryPerson,
+  EnquirySearchResults,
   EnquiryStatus,
   NewEnquiryInput,
   SameClientMatch,
@@ -2736,6 +2737,18 @@ export class ApiClient {
     if (mine) query.set('mine', '1');
 
     return this.get<EnquiryList>(`${this.enquiriesPath(organisationId)}?${query.toString()}`);
+  }
+
+  /** In the body, never the address: what is typed may be a client's phone or email (sc-42749). The server reads it, a number with the organisation's country. */
+  async searchEnquiries(
+    organisationId: string,
+    search: string,
+    mine: boolean,
+  ): Promise<EnquirySearchResults> {
+    return this.post<EnquirySearchResults>(this.enquiriesPath(organisationId, 'search'), {
+      search,
+      mine,
+    });
   }
 
   async enquiry(organisationId: string, enquiryId: string): Promise<Enquiry> {

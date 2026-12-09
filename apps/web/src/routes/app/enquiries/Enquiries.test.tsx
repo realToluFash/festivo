@@ -1,5 +1,5 @@
 import type { Enquiry, EnquiryList } from '@soirely/api-client';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -339,5 +339,112 @@ describe('New enquiry (sc-31226)', () => {
 
     await screen.findByLabelText('Client’s name');
     expect(screen.queryByLabelText('Assigned to')).toBeNull();
+  });
+});
+
+describe('Search enquiries (sc-42749)', () => {
+  const LOST_ADA = { ...list().enquiries[0]!, id: 'e2', status: 'lost' as const };
+
+  function searchAnswer(path: string, init?: RequestInit): Answer | null {
+    if (path === '/api/orgs/org_1/enquiries') return { status: 200, body: list() };
+    if (path === '/api/orgs/org_1/enquiries/e1') return { status: 200, body: ADA };
+    if (path !== '/api/orgs/org_1/enquiries/search') return null;
+    const asked = JSON.parse(String(init?.body)) as { search: string };
+    const found = asked.search === 'oka';
+
+    return {
+      status: 200,
+      body: {
+        mine: false,
+        total: found ? 2 : 0,
+        counts: { open: found ? 1 : 0, won: 0, lost: found ? 1 : 0 },
+        results: {
+          open: found ? [list().enquiries[0]] : [],
+          won: [],
+          lost: found ? [LOST_ADA] : [],
+        },
+        may: { assign: true },
+      },
+    };
+  }
+
+  function type(typed: string) {
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search enquiries' }), {
+      target: { value: typed },
+    });
+  }
+
+  it('sends what was typed in the body, never the address, and groups every match by tab', async () => {
+    signedIn();
+    const fetched = answering((path, _url, init) => searchAnswer(path, init));
+    at('/app/enquiries');
+    await screen.findByText('Ada Okafor');
+    type('oka');
+
+    expect(await screen.findByRole('heading', { name: 'Lost' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Open' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Won' })).toBeNull();
+    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(screen.getByRole('status').textContent).toBe('2 enquiries');
+
+    const sent = fetched.mock.calls.find(([input]) => String(input).includes('/search'));
+    expect(sent?.[1]?.method).toBe('POST');
+    expect(JSON.parse(String(sent?.[1]?.body))).toEqual({ search: 'oka', mine: false });
+    expect(fetched.mock.calls.every(([input]) => !String(input).includes('oka'))).toBe(true);
+  });
+
+  it('ignores under two characters, says what found nothing, and Clear search brings the tab back', async () => {
+    signedIn();
+    const fetched = answering((path, _url, init) => searchAnswer(path, init));
+    at('/app/enquiries');
+    fireEvent.click(await screen.findByRole('tab', { name: /Lost/u }));
+    type(' a ');
+    fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'Enter' });
+    expect(fetched.mock.calls.some(([input]) => String(input).includes('/search'))).toBe(false);
+
+    type('zz');
+    fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'Enter' });
+    expect(await screen.findByText('No enquiries match')).toBeTruthy();
+    expect(screen.getByText('You searched for “zz”.')).toBeTruthy();
+    const noMatch = within(screen.getByText('No enquiries match').parentElement as HTMLElement);
+    expect(noMatch.queryByRole('link', { name: 'New enquiry' })).toBeNull();
+    expect(noMatch.queryByRole('button', { name: 'New enquiry' })).toBeNull();
+    expect(screen.queryByText('No open enquiries')).toBeNull();
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Clear search' }).at(-1)!);
+    expect((await screen.findByRole('tab', { name: /Lost/u })).getAttribute('aria-selected')).toBe(
+      'true',
+    );
+  });
+
+  it('keeps the search across opening a result and going Back', async () => {
+    signedIn();
+    answering((path, _url, init) => searchAnswer(path, init));
+    const router = createMemoryRouter(routes, { initialEntries: ['/app/enquiries'] });
+    render(<RouterProvider router={router} />);
+    await screen.findByText('Ada Okafor');
+    type('oka');
+    await screen.findByRole('heading', { name: 'Lost' });
+
+    fireEvent.click(screen.getAllByRole('link', { name: /Ada Okafor/u })[0]!);
+    expect(await screen.findByText('Hampton Manor')).toBeTruthy();
+    expect(router.state.location.pathname).toBe('/app/enquiries/e1');
+    await router.navigate(-1);
+
+    expect(await screen.findByRole('heading', { name: 'Lost' })).toBeTruthy();
+    expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('oka');
+  });
+
+  it('empties the field on Escape', async () => {
+    signedIn();
+    answering((path, _url, init) => searchAnswer(path, init));
+    at('/app/enquiries');
+    await screen.findByText('Ada Okafor');
+    type('oka');
+    await screen.findByRole('heading', { name: 'Lost' });
+    fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'Escape' });
+
+    expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('');
+    expect(await screen.findByRole('tablist')).toBeTruthy();
   });
 });

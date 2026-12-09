@@ -10348,6 +10348,15 @@
       "backTo": "Volver a Consultas",
       "loadFailed": "No se ha podido cargar la consulta. Vuelva a intentarlo en un momento.",
       "changeFailed": "No se ha guardado ese cambio. Vuelva a intentarlo en un momento."
+    },
+    "search": {
+      "label": "Search enquiries",
+      "count_one": "{{count, number}} enquiry",
+      "count_other": "{{count, number}} enquiries",
+      "count_many": "{{count, number}} enquiries",
+      "noMatch": "No enquiries match",
+      "searched": "You searched for “{{search}}”.",
+      "failed": "The search did not load. Try again in a moment."
     }
   }
 }

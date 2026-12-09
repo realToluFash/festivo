@@ -10348,6 +10348,15 @@
       "backTo": "Retour aux demandes",
       "loadFailed": "La demande n’a pas pu être chargée. Réessayez dans un instant.",
       "changeFailed": "Cette modification n’a pas été enregistrée. Réessayez dans un instant."
+    },
+    "search": {
+      "label": "Search enquiries",
+      "count_one": "{{count, number}} enquiry",
+      "count_other": "{{count, number}} enquiries",
+      "count_many": "{{count, number}} enquiries",
+      "noMatch": "No enquiries match",
+      "searched": "You searched for “{{search}}”.",
+      "failed": "The search did not load. Try again in a moment."
     }
   }
 }

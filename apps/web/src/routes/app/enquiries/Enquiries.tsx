@@ -2,18 +2,21 @@ import {
   ENQUIRY_STATUSES,
   type EnquiryList,
   type EnquiryRow,
+  type EnquirySearchResults,
   type EnquiryStatus,
   type Membership,
 } from '@soirely/api-client';
+import { searching } from '@soirely/domain';
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, Navigate } from 'react-router';
+import { Link, Navigate, Outlet, useOutletContext } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { EventsLoading } from '../../../components/EventsList.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { Refreshing } from '../../../components/OfflineBand.tsx';
-import { Chevron, RowWords } from '../../../components/SettingsParts.tsx';
+import { SearchField } from '../../../components/SearchField.tsx';
+import { Chevron, Head, RowWords, TextAction } from '../../../components/SettingsParts.tsx';
 import { useDeskTop } from '../../../deskTop.ts';
 import { dateLocale } from '../../../i18n/index.ts';
 import { keepsWhatLoaded, useOffline } from '../../../offline.ts';
@@ -24,7 +27,65 @@ import './enquiries.css';
 
 type Load = { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; list: EnquiryList };
 
-/** Enquiries (sc-31226): Open, Won and Lost with their counts, Open by last change; an Owner or an Admin may narrow it to their own. */
+type Found =
+  { kind: 'none' } | { kind: 'failed' } | { kind: 'found'; results: EnquirySearchResults };
+
+const TYPING_PAUSE = 300;
+const FIELD = 'enquiries-search';
+
+/** What Enquiries keeps while the person stays in it: never in the address, as a search may be a client's phone or email (sc-42749). */
+interface Look {
+  tab: EnquiryStatus;
+  setTab: (tab: EnquiryStatus) => void;
+  mine: boolean;
+  setMine: (mine: boolean) => void;
+  typed: string;
+  setTyped: (typed: string) => void;
+  searched: string;
+  search: (typed: string) => void;
+}
+
+/** /app/enquiries and the pages under it: the search, the tab and Assigned to me outlast opening an enquiry and coming back, and end on leaving Enquiries or a reload. */
+export function EnquiriesArea() {
+  const organisation = useSession().organisation;
+
+  return <EnquiriesLook key={organisation?.id} />;
+}
+
+function EnquiriesLook() {
+  const [tab, setTab] = useState<EnquiryStatus>('open');
+  const [mine, setMine] = useState(false);
+  const [typed, setTypedNow] = useState('');
+  const [searched, setSearched] = useState('');
+
+  useEffect(() => {
+    if (typed === searched || typed.trim() === '') return undefined;
+    const rest = window.setTimeout(() => setSearched(typed), TYPING_PAUSE);
+
+    return () => window.clearTimeout(rest);
+  }, [typed, searched]);
+
+  const look: Look = {
+    tab,
+    setTab,
+    mine,
+    setMine,
+    typed,
+    setTyped: (next) => {
+      setTypedNow(next);
+      if (next.trim() === '') setSearched('');
+    },
+    searched,
+    search: (next) => {
+      setTypedNow(next);
+      setSearched(next);
+    },
+  };
+
+  return <Outlet context={look} />;
+}
+
+/** Enquiries (sc-31226): Open, Won and Lost with their counts, Open by last change; an Owner or an Admin may narrow it to their own. Search enquiries above them (sc-42749). */
 export function Enquiries() {
   const session = useSession();
   const organisation = session.organisation;
@@ -38,9 +99,11 @@ export function Enquiries() {
 function EnquiriesOf({ organisation }: { organisation: Membership }) {
   const { t } = useTranslation();
   const desk = useDeskTop();
-  const [tab, setTab] = useState<EnquiryStatus>('open');
-  const [mine, setMine] = useState(false);
+  const look = useOutletContext<Look>();
+  const { tab, setTab, mine, setMine, searched } = look;
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
+  const [found, setFound] = useState<Found>({ kind: 'none' });
+  const [searchAttempt, setSearchAttempt] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const [refresh, setRefresh] = useState(0);
   const title = useRef<HTMLHeadingElement>(null);
@@ -67,8 +130,27 @@ function EnquiriesOf({ organisation }: { organisation: Membership }) {
     };
   }, [organisation.id, tab, mine, attempt, refresh, watch]);
 
+  const term = searching(searched) ? searched.trim() : null;
+
+  useEffect(() => {
+    if (term == null) return undefined;
+    let current = true;
+
+    api.searchEnquiries(organisation.id, term, mine).then(
+      (results) => current && setFound({ kind: 'found', results }),
+      () => current && setFound({ kind: 'failed' }),
+    );
+
+    return () => {
+      current = false;
+    };
+  }, [organisation.id, term, mine, searchAttempt]);
+
   const list = load.kind === 'loaded' ? load.list : null;
   const manages = list?.may.assign === true;
+  const shownSearch = term == null || found.kind === 'none' ? null : found;
+
+  if (term == null && found.kind !== 'none') setFound({ kind: 'none' });
 
   const top = (
     <div>
@@ -118,8 +200,19 @@ function EnquiriesOf({ organisation }: { organisation: Membership }) {
 
     return (
       <>
-        {manages && (
-          <div className="ev-search-row">
+        <div className="ev-search-row">
+          <div className="ev-search" role="search">
+            <SearchField
+              label={t('enquiries.search.label')}
+              clearLabel={t('eventsSearch.clearSearch')}
+              value={look.typed}
+              focusKey={FIELD}
+              onChange={look.setTyped}
+              onClear={() => look.search('')}
+              onEnter={() => look.search(look.typed)}
+            />
+          </div>
+          {manages && (
             <button
               type="button"
               className="ev-filter enq-mine"
@@ -131,31 +224,63 @@ function EnquiriesOf({ organisation }: { organisation: Membership }) {
               </span>
               {t('enquiries.assignedToMe')}
             </button>
-          </div>
-        )}
-        <EnquiryTabs tab={tab} counts={shown.counts} onPick={setTab}>
-          {shown.status !== tab ? (
-            <EventsLoading />
-          ) : shown.enquiries.length === 0 ? (
-            <div className="ev-none">
-              <h2>{t(`enquiries.empty.${tab}.title`)}</h2>
-              <p className="desk-line">{t(`enquiries.empty.${tab}.line`)}</p>
-              {tab === 'open' && (
-                <div className="ev-none-actions">
-                  <Link className="button button-primary" to={NEW}>
-                    {t('enquiries.newEnquiry')}
-                  </Link>
-                </div>
-              )}
-            </div>
-          ) : (
-            <ul className="desk-rows ev-rows">
-              {shown.enquiries.map((enquiry) => (
-                <EnquiryRowLink key={enquiry.id} enquiry={enquiry} />
-              ))}
-            </ul>
           )}
-        </EnquiryTabs>
+        </div>
+        <p className="visually-hidden" role="status" aria-live="polite">
+          {shownSearch?.kind === 'found'
+            ? t('enquiries.search.count', { count: shownSearch.results.total })
+            : ''}
+        </p>
+        {shownSearch == null ? (
+          <EnquiryTabs tab={tab} counts={shown.counts} onPick={setTab}>
+            {shown.status !== tab ? (
+              <EventsLoading />
+            ) : shown.enquiries.length === 0 ? (
+              <div className="ev-none">
+                <h2>{t(`enquiries.empty.${tab}.title`)}</h2>
+                <p className="desk-line">{t(`enquiries.empty.${tab}.line`)}</p>
+                {tab === 'open' && (
+                  <div className="ev-none-actions">
+                    <Link className="button button-primary" to={NEW}>
+                      {t('enquiries.newEnquiry')}
+                    </Link>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <ul className="desk-rows ev-rows">
+                {shown.enquiries.map((enquiry) => (
+                  <EnquiryRowLink key={enquiry.id} enquiry={enquiry} />
+                ))}
+              </ul>
+            )}
+          </EnquiryTabs>
+        ) : shownSearch.kind === 'failed' ? (
+          <div className="notice notice-broken" role="alert">
+            <span className="mark mark-broken" aria-hidden="true">
+              ✕
+            </span>
+            <div className="notice-body">
+              <p>{t('enquiries.search.failed')}</p>
+              <button
+                type="button"
+                className="button button-primary"
+                onClick={() => setSearchAttempt((n) => n + 1)}
+              >
+                {t('enquiries.tryAgain')}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <EnquiryResults
+            results={shownSearch.results}
+            searched={searched.trim()}
+            onClear={() => {
+              look.search('');
+              document.querySelector<HTMLInputElement>(`input[data-focus="${FIELD}"]`)?.focus();
+            }}
+          />
+        )}
       </>
     );
   };
@@ -201,6 +326,53 @@ function EnquiryRowLink({ enquiry }: { enquiry: EnquiryRow }) {
         <Chevron />
       </Link>
     </li>
+  );
+}
+
+/** The total, then a group per tab with its name and count, each in that tab's order; or what found nothing, never the empty tab's line or New enquiry. */
+function EnquiryResults({
+  results,
+  searched,
+  onClear,
+}: {
+  results: EnquirySearchResults;
+  searched: string;
+  onClear: () => void;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <>
+      <div className="ev-count-row">
+        <p className="ev-count" aria-hidden="true">
+          {t('enquiries.search.count', { count: results.total })}
+        </p>
+      </div>
+      {results.total === 0 ? (
+        <div className="ev-none">
+          <h2>{t('enquiries.search.noMatch')}</h2>
+          <p className="desk-line">{t('enquiries.search.searched', { search: searched })}</p>
+          <div className="ev-none-actions">
+            <TextAction label={t('eventsSearch.clearSearch')} onClick={onClear} />
+          </div>
+        </div>
+      ) : (
+        <div className="ev-groups">
+          {ENQUIRY_STATUSES.filter((status) => results.results[status].length > 0).map((status) => (
+            <section key={status} aria-label={t(`enquiries.tabs.${status}`)}>
+              <Head title={t(`enquiries.tabs.${status}`)}>
+                <span className="ev-group-count">{results.counts[status]}</span>
+              </Head>
+              <ul className="desk-rows ev-rows">
+                {results.results[status].map((enquiry) => (
+                  <EnquiryRowLink key={enquiry.id} enquiry={enquiry} />
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      )}
+    </>
   );
 }
 

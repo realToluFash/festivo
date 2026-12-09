@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Enquiry\Controller;
 
 use App\Domain\Enquiry\EnquiryEditor;
+use App\Domain\Enquiry\EnquirySearchReader;
 use App\Domain\Enquiry\EnquiryViewers;
 use App\Domain\Enquiry\Http\EnquirySerialiser;
 use App\Domain\Enquiry\Model\EnquiryViewer;
@@ -51,6 +52,7 @@ final readonly class EnquiriesController
         private EnquiryEditor $enquiryEditor,
         private EnquirySerialiser $enquirySerialiser,
         private SameClientFinder $sameClientFinder,
+        private EnquirySearchReader $enquirySearchReader,
     ) {
     }
 
@@ -75,6 +77,36 @@ final readonly class EnquiriesController
                 $this->enquiryRepository->findListed($organisation, $status, $narrowedTo),
                 fn (Enquiry $enquiry): array => $this->enquirySerialiser->listRow($enquiry, $viewer),
             ),
+            'may' => ['assign' => $viewer->manages],
+        ]);
+    }
+
+    /** Search (sc-42749): in the body, never the address, as a client's name, phone or email is personal data (OWASP ASVS V8.3.1), and never recorded. Every match in Open, Won and Lost, each with its count, scoped as the list is; under two characters, nothing. */
+    #[Route('/api/orgs/{organisationId}/enquiries/search', name: 'orgs_enquiries_search', methods: ['POST'])]
+    public function search(Request $request, string $organisationId): JsonResponse
+    {
+        [$organisation, $viewer] = $this->viewer($organisationId);
+        $body = Input::body($request, Type\shape([
+            'search' => Type\string(),
+            'mine' => Type\optional(Type\bool()),
+        ]));
+        $mine = !$viewer->manages || ($body['mine'] ?? false);
+        $search = $this->enquirySearchReader->read($organisation, $body['search']);
+        $found = null === $search ? [] : $this->enquiryRepository->findSearched($organisation, $search, $mine ? $viewer->membership : null);
+        $groups = [];
+
+        foreach (EnquiryStatus::cases() as $status) {
+            $groups[$status->value] = Vec\map(
+                Vec\filter($found, static fn (Enquiry $enquiry): bool => $enquiry->getStatus() === $status),
+                fn (Enquiry $enquiry): array => $this->enquirySerialiser->listRow($enquiry, $viewer),
+            );
+        }
+
+        return new JsonResponse([
+            'mine' => $mine,
+            'total' => Iter\count($found),
+            'counts' => Dict\map($groups, static fn (array $rows): int => Iter\count($rows)),
+            'results' => $groups,
             'may' => ['assign' => $viewer->manages],
         ]);
     }

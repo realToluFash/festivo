@@ -6288,6 +6288,15 @@
       "backToEnquiries": "Voltar a Pedidos",
       "failed": "Não foi possível carregar o pedido. Tente novamente daqui a pouco.",
       "notChanged": "Nada foi alterado. Tente novamente."
+    },
+    "search": {
+      "label": "Search enquiries",
+      "count_one": "{{count, number}} enquiry",
+      "count_other": "{{count, number}} enquiries",
+      "count_many": "{{count, number}} enquiries",
+      "noMatch": "No enquiries match",
+      "searched": "You searched for “{{search}}”.",
+      "failed": "The search did not load. Try again in a moment."
     }
   }
 }

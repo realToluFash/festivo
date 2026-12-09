@@ -52,6 +52,15 @@ export interface EnquiryList {
   may: { assign: boolean };
 }
 
+/** Every match across Open, Won and Lost (sc-42749), each tab in its own order, scoped as the list is. */
+export interface EnquirySearchResults {
+  mine: boolean;
+  total: number;
+  counts: Record<EnquiryStatus, number>;
+  results: Record<EnquiryStatus, EnquiryRow[]>;
+  may: { assign: boolean };
+}
+
 export interface EnquiryNote {
   id: string;
   text: string;
