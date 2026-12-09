@@ -6,6 +6,7 @@ namespace App\Tests\Functional;
 
 use App\AI\Tool\AssistantTool;
 use App\AI\Tool\ToolRegistry;
+use App\Tests\Double\Assistant\DirectoryReachingTool;
 use App\Tests\FunctionalTestCase;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Dict;
@@ -16,17 +17,23 @@ use Psl\Type;
 use Psl\Vec;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
+use ReflectionClass;
+use ReflectionNamedType;
 use SplFileInfo;
+use Throwable;
 
 /** Every assistant tool is found, declares read or write, and loads ids only through the person's reach (sc-79). */
 final class AssistantToolDeclarationTest extends FunctionalTestCase
 {
+    /** What may load a row by its id alone; a tool reaches none of it except through `ToolReach`. */
+    private const array LOADERS = ['App\\Repository\\', 'App\\Http\\Access\\Interfaces\\', 'App\\AI\\Interfaces\\ReachedEventLoaderInterface', 'Doctrine\\'];
+
     #[Test]
     public function everyToolInTheSourceIsFoundByTheRegistry(): void
     {
         $declared = [];
 
-        foreach (self::toolFiles() as $path => $source) {
+        foreach (self::toolFiles() as $source) {
             foreach (Regex\every_match($source, '/#\[AssistantTool\(\s*name:\s*\'([a-z_]+)\'/') ?? [] as $match) {
                 $declared[] = $match[1];
             }
@@ -38,28 +45,81 @@ final class AssistantToolDeclarationTest extends FunctionalTestCase
         self::assertSame([], Vec\values(Dict\diff($declared, $found)), 'a tool the registry does not find: is its class a service?');
     }
 
-    /** The attribute will not construct without one, so a tool that skipped it fails here rather than shipping. */
     #[Test]
-    public function everyToolDeclaresReadOrWriteAndATypedInput(): void
+    public function everyToolDeclaresReadOrWrite(): void
+    {
+        $undeclared = [];
+
+        foreach (self::toolClasses() as $path => $class) {
+            foreach (new ReflectionClass($class)->getMethods() as $method) {
+                foreach ($method->getAttributes(AssistantTool::class) as $attribute) {
+                    try {
+                        $attribute->newInstance();
+                    } catch (Throwable) {
+                        $undeclared[] = $path . '::' . $method->getName();
+                    }
+                }
+            }
+        }
+
+        self::assertSame([], $undeclared, 'a tool that names no access: read or write');
+    }
+
+    #[Test]
+    public function everyToolHasATypedInput(): void
     {
         foreach (self::service(ToolRegistry::class)->all() as $name => $tool) {
-            self::assertInstanceOf(AssistantTool::class, $tool->declaration, $name);
             self::assertSame('object', $tool->inputSchema()['type'], $name);
         }
     }
 
     #[Test]
-    public function noToolsServiceReachesARepositorysPlainFind(): void
+    public function noToolsServiceReachesALoaderOtherThanToolReach(): void
     {
-        $offenders = [];
+        $offenders = Vec\keys(Dict\filter(self::toolClasses(), self::reachesPastToolReach(...)));
 
-        foreach (self::toolFiles() as $path => $source) {
-            if (Str\contains($source, 'App\\Repository\\') || null !== Regex\first_match($source, '/->find(All|By|OneBy)?\(/')) {
-                $offenders[] = $path;
+        self::assertSame([], $offenders, 'load an id through ToolReach, behind the person\'s grants, never by the id alone');
+    }
+
+    #[Test]
+    public function aToolThatTakesTheAccessLayersDirectoryIsCaught(): void
+    {
+        self::assertTrue(self::reachesPastToolReach(DirectoryReachingTool::class));
+    }
+
+    /** @param class-string $name */
+    private static function reachesPastToolReach(string $name): bool
+    {
+        $class = new ReflectionClass($name);
+        $source = File\read(Type\non_empty_string()->coerce($class->getFileName()));
+
+        if (null !== Regex\first_match($source, '/->find(All|By|OneBy)?\(/')) {
+            return true;
+        }
+
+        foreach ($class->getConstructor()?->getParameters() ?? [] as $parameter) {
+            $type = $parameter->getType();
+            $typeName = $type instanceof ReflectionNamedType ? $type->getName() : (string) $type;
+
+            foreach (self::LOADERS as $loader) {
+                if (Str\contains($typeName, $loader)) {
+                    return true;
+                }
             }
         }
 
-        self::assertSame([], $offenders, 'load an id through ToolReach, behind the person\'s grants, never by the id alone');
+        return false;
+    }
+
+    /** @return array<string, class-string> by path */
+    private static function toolClasses(): array
+    {
+        return Dict\map(self::toolFiles(), static function (string $source): string {
+            $namespace = Regex\first_match($source, '/^namespace ([^;]+);/m')[1] ?? '';
+            $class = $namespace . '\\' . (Regex\first_match($source, '/^(?:final )?(?:readonly )?class (\w+)/m')[1] ?? '');
+
+            return \class_exists($class) ? $class : self::fail('no class in a file that declares a tool: ' . $class);
+        });
     }
 
     /** @return array<string, string> source by path, for every file under src/ that declares a tool */

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\AI\Tool;
 
+use App\AI\Interfaces\ReachedEventLoaderInterface;
 use App\Entity\Event;
 use App\Enum\Permission;
 use App\Http\Access\Interfaces\EventDirectoryInterface;
@@ -17,6 +18,7 @@ final readonly class ToolReach
     public function __construct(
         private EventDirectoryInterface $eventDirectory,
         private MembershipDirectoryInterface $membershipDirectory,
+        private ReachedEventLoaderInterface $reachedEventLoader,
     ) {
     }
 
@@ -38,7 +40,7 @@ final readonly class ToolReach
             throw self::notFound();
         }
 
-        return $this->eventDirectory->event($eventId) ?? throw self::notFound();
+        return $this->reachedEventLoader->event($eventId) ?? throw self::notFound();
     }
 
     private static function notFound(): ApiException

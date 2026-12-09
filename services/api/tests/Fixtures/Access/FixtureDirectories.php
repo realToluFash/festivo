@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Fixtures\Access;
 
-use App\Entity\Event;
 use App\Entity\User;
 use App\Http\Access\EventScope;
 use App\Http\Access\Grants;
@@ -55,10 +54,5 @@ final class FixtureDirectories implements MembershipDirectoryInterface, EventDir
     public function organisationOf(Uuid $eventId): ?Uuid
     {
         return $this->events[$eventId->toRfc4122()] ?? null;
-    }
-
-    public function event(Uuid $eventId): ?Event
-    {
-        return null;
     }
 }
