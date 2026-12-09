@@ -5,6 +5,7 @@ import { AREAS, type Area, type Card, type SampleEvent, cardOf } from './events.
 import { EventSideCard } from '../components/EventSideCard.tsx';
 import { Glyph } from '../components/Glyph.tsx';
 import { type NavArea, SIDE_AREA_GLYPHS } from '../components/eventSideAreas.ts';
+import { AREA_NAMES } from './assistantPanel.ts';
 import { areaPath } from './handoff.ts';
 import { OrgSwitcher } from './OrgSwitcher.tsx';
 import { SAMPLE } from './rules.ts';
@@ -79,7 +80,7 @@ export function EventSidebar({
                 aria-current={one === places.on ? 'page' : undefined}
               >
                 <Glyph name={one === 'service' ? 'flame' : SIDE_AREA_GLYPHS[one]} />
-                {one === 'service' ? 'Service' : AREAS.find((each) => each.area === one)?.name}
+                {AREA_NAMES[one]}
               </Link>
             </li>
           ))}

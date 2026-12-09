@@ -180,6 +180,49 @@ describe('the assistant beside an event area (sc-3982)', () => {
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Ask about this event');
   });
 
+  it('answers a new question after Start again from the working sample', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    guests('working');
+    fireEvent.click(
+      await within(await screen.findByRole('complementary', { name: 'Assistant' })).findByRole(
+        'button',
+        { name: 'Start again' },
+      ),
+    );
+    const input = within(panel()).getByRole('textbox', { name: 'Ask about this event' });
+
+    fireEvent.change(input, { target: { value: 'Who still needs a seat?' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    expect(within(panel()).getByText(/^Working… 3/)).toBeDefined();
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(within(panel()).getByText('28 unseated guests')).toBeDefined();
+  });
+
+  it('returns focus to the unavailable line when the assistant goes unavailable with the panel open', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    guests('empty');
+    const input = await within(
+      await screen.findByRole('complementary', { name: 'Assistant' }),
+    ).findByRole('textbox', { name: 'Ask about this event' });
+
+    fireEvent.change(within(panel()).getByRole('combobox'), {
+      target: { value: 'unavailable' },
+    });
+    fireEvent.change(input, { target: { value: 'Who still needs a seat?' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect((screen.getByRole('button', { name: 'Assistant' }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+
+    fireEvent.keyDown(within(panel()).getByRole('textbox', { name: 'Ask about this event' }), {
+      key: 'Escape',
+    });
+    expect(screen.queryByRole('complementary', { name: 'Assistant' })).toBeNull();
+    expect(document.activeElement?.textContent).toBe('The assistant is not available right now.');
+  });
+
   it('disables Ask offline and keeps the question', async () => {
     guests('offline');
     expect(await screen.findByText('You are offline. Your question has been kept.')).toBeDefined();

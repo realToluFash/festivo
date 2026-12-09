@@ -59,8 +59,8 @@ interface Shared {
   off: boolean;
   unavailable: boolean;
   panelId: string;
-  button: HTMLButtonElement | null;
-  setButton: (button: HTMLButtonElement | null) => void;
+  returnTo: HTMLElement | null;
+  setReturnTo: (returnTo: HTMLElement | null) => void;
   setOpen: (open: boolean) => void;
   setUnavailable: (unavailable: boolean) => void;
 }
@@ -71,7 +71,7 @@ const AssistantContext = createContext<Shared | null>(null);
 export function AssistantProvider({ start, children }: { start: Start; children: ReactNode }) {
   const [open, setOpen] = useState(start.open);
   const [unavailable, setUnavailable] = useState(start.unavailable);
-  const [button, setButton] = useState<HTMLButtonElement | null>(null);
+  const [returnTo, setReturnTo] = useState<HTMLElement | null>(null);
   const panelId = useId();
   const shared = useMemo(
     () => ({
@@ -79,12 +79,12 @@ export function AssistantProvider({ start, children }: { start: Start; children:
       off: start.off,
       unavailable,
       panelId,
-      button,
-      setButton,
+      returnTo,
+      setReturnTo,
       setOpen,
       setUnavailable,
     }),
-    [open, start.off, unavailable, panelId, button],
+    [open, start.off, unavailable, panelId, returnTo],
   );
 
   return <AssistantContext value={shared}>{children}</AssistantContext>;
@@ -114,10 +114,12 @@ export function AssistantButton() {
   const lineId = useId();
 
   if (shared == null || shared.off) return null;
-  if (shared.unavailable)
+  const { open, unavailable, panelId, setReturnTo, setOpen } = shared;
+
+  if (unavailable)
     return (
       <div className="ap-button-row">
-        <p id={lineId} className="ap-button-line">
+        <p id={lineId} className="ap-button-line" tabIndex={-1} ref={setReturnTo}>
           {AW.unavailable}
         </p>
         <button type="button" className="ap-button" disabled aria-describedby={lineId}>
@@ -127,15 +129,13 @@ export function AssistantButton() {
       </div>
     );
 
-  const { open, panelId, setButton, setOpen } = shared;
-
   return (
     <button
       type="button"
       className="ap-button"
       aria-expanded={open}
       aria-controls={open ? panelId : undefined}
-      ref={setButton}
+      ref={setReturnTo}
       onClick={() => setOpen(!open)}
     >
       <Sparkle />
@@ -236,13 +236,13 @@ export function AssistantAside({
   const aside = useRef<HTMLElement>(null);
   const titleId = useId();
   const noticeId = useId();
-  const frozen = start.working != null;
+  const [frozen, setFrozen] = useState(start.working != null);
   const open = shared?.open ?? false;
   const full = isFull(messages);
 
   const close = useCallback(() => {
     flushSync(() => shared?.setOpen(false));
-    shared?.button?.focus();
+    shared?.returnTo?.focus();
   }, [shared]);
 
   useEffect(() => {
@@ -322,6 +322,7 @@ export function AssistantAside({
     canAsk(typed) && !offline && pending == null && !again && notice !== 'unavailable';
   const send = () => {
     if (!askable) return;
+    setFrozen(false);
     setPending(typed.trim());
     setTyped('');
     setNotice(null);
@@ -331,6 +332,7 @@ export function AssistantAside({
   };
   const retry = () => {
     if (retryFor > 0 || offline) return;
+    setFrozen(false);
     setNotice(null);
     setPending(typed.trim());
     setTyped('');
@@ -338,6 +340,7 @@ export function AssistantAside({
     setMessages((now) => now + 1);
   };
   const restart = () => {
+    setFrozen(false);
     setTurns([]);
     setMessages(0);
     setPending(null);
