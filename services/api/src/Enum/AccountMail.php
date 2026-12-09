@@ -41,6 +41,7 @@ enum AccountMail: string
     case ContractInvoice = 'contract_invoice';
     case ContractRenewal = 'contract_renewal';
     case BillingAccount = 'billing_account';
+    case RetentionNotice = 'retention_notice';
 
     public function typeName(): string
     {

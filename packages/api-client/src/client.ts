@@ -117,6 +117,11 @@ import {
   toProblem,
 } from './problem.ts';
 import { type EmailDomainsPage, asEmailDomainsPage } from './emailDomains.ts';
+import {
+  type GuestDataPeriod,
+  type GuestDataRetentionPage,
+  asGuestDataRetentionPage,
+} from './guestDataRetention.ts';
 import { type OrganisationExportPage, asOrganisationExportPage } from './organisationExport.ts';
 import { type TheirDataPage, type TheirStart, asTheirDataPage } from './theirData.ts';
 import { downloadName } from './fileName.ts';
@@ -3351,6 +3356,64 @@ export class ApiClient {
         `/api/orgs/${encodeURIComponent(organisationId)}/email-domains/${encodeURIComponent(domain)}/only-ours`,
       ),
     );
+  }
+
+  /** Data and control › Delete guest data after an event (sc-30194): an Owner's or an Admin's; a Member is refused, and a change, a hold or a release off Enterprise `plan_required`. */
+  async guestDataRetention(organisationId: string): Promise<GuestDataRetentionPage> {
+    return this.readGuestDataRetention(
+      await this.get<unknown>(
+        `/api/orgs/${encodeURIComponent(organisationId)}/guest-data-retention`,
+      ),
+    );
+  }
+
+  /** Null is Off. The Owner's alone: `owner_required` to an Admin. */
+  async setGuestDataPeriod(
+    organisationId: string,
+    periodDays: GuestDataPeriod | null,
+  ): Promise<GuestDataRetentionPage> {
+    return this.readGuestDataRetention(
+      await this.put<unknown>(
+        `/api/orgs/${encodeURIComponent(organisationId)}/guest-data-retention`,
+        {
+          periodDays,
+        },
+      ),
+    );
+  }
+
+  /** 422 on `reason` when it is blank or over 500 characters once trimmed. */
+  async holdGuestData(
+    organisationId: string,
+    eventId: string,
+    reason: string,
+  ): Promise<GuestDataRetentionPage> {
+    return this.readGuestDataRetention(
+      await this.post<unknown>(
+        `/api/orgs/${encodeURIComponent(organisationId)}/guest-data-retention/holds`,
+        { eventId, reason },
+      ),
+    );
+  }
+
+  async releaseGuestData(organisationId: string, eventId: string): Promise<GuestDataRetentionPage> {
+    return this.readGuestDataRetention(
+      await this.delete<unknown>(
+        `/api/orgs/${encodeURIComponent(organisationId)}/guest-data-retention/holds/${encodeURIComponent(eventId)}`,
+      ),
+    );
+  }
+
+  private readGuestDataRetention(raw: unknown): GuestDataRetentionPage {
+    const page = asGuestDataRetentionPage(raw);
+
+    if (page == null) {
+      throw new Error(
+        'The API answered /api/orgs/{id}/guest-data-retention in a shape this client does not know. Check GuestDataRetentionController in services/api.',
+      );
+    }
+
+    return page;
   }
 
   private readEmailDomains(raw: unknown): EmailDomainsPage {

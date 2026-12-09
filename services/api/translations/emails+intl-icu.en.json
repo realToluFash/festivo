@@ -66,5 +66,7 @@
     "billingAccount.newPriceYearly": "From {day} it’s billed {price} a year, in {currency}.",
     "billingAccount.linkLabel": "Plan and billing",
     "billingAccount.link": "{label}: {url}",
-    "billingAccount.footer": "You’re getting this because you’re an owner of {organisation}."
+    "billingAccount.footer": "You’re getting this because you’re an owner of {organisation}.",
+    "retentionNotice.when": "{organisation} erases guests’ details {days, number, ::group-auto} days after an event ends. The next run is on {instant}.",
+    "retentionNotice.eventsMany": "These {count, number, ::group-auto} events’ guests are in the run:"
 }

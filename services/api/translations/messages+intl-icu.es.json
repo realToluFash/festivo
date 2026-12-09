@@ -991,5 +991,16 @@
     "budget_share_card.title": "Su parte de {event}",
     "budget_share_card.description": "Siempre actualizada. Ábrala para ver las cifras más recientes.",
     "audit.what.enquiry.erased": "Borró los datos del cliente de la consulta {target}",
-    "audit.what.enquiry.deleted": "Eliminó la consulta {target}"
+    "audit.what.enquiry.deleted": "Eliminó la consulta {target}",
+    "guest_data.reason_blank": "Enter a reason. Nothing is held back without one.",
+    "guest_data.reason_long": "Shorten the reason to {count, number, ::group-auto} characters or fewer.",
+    "audit.what.guest_data.period_changed": "Changed how long guest data is kept after an event",
+    "audit.what.guest_data.held": "Held an event back from guest data runs",
+    "audit.what.guest_data.released": "Released an event held back from guest data runs",
+    "audit.what.guest_data.ran": "Erased guest data after events",
+    "audit.field.periodDays": "Delete guest data after an event",
+    "audit.field.event": "Event",
+    "audit.field.runAt": "Run",
+    "audit.field.eventCount": "Events",
+    "audit.field.guestCount": "Guests"
 }

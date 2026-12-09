@@ -767,5 +767,9 @@
     "their_data.covered_records_changed": "The records this covers have changed. Check them, then ask again.",
     "their_data.guest_erased": "This guest has been erased, so nothing of theirs can change.",
     "their_data.export_used": "This download has been used or has expired.",
-    "guest.erased_name": "Erased guest"
+    "guest.erased_name": "Erased guest",
+    "guest_data.owner_required": "Only an owner can change this.",
+    "guest_data.period_unknown": "Choose Off, 30 days, 90 days, 180 days or 365 days.",
+    "guest_data.not_in_next_run": "That event is not in the next run.",
+    "guest_data.not_held": "That event is not held back."
 }
