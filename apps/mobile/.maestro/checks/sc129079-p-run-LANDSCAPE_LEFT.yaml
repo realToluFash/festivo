@@ -1,0 +1,9 @@
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: sc129079-top.yaml
+    env:
+      ORIENT: LANDSCAPE_LEFT
+      ROUTE: events/${A}/run
+      WAIT: 'Run of show'
+- setOrientation: PORTRAIT
