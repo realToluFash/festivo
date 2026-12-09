@@ -74,6 +74,7 @@ import { useReadOut } from './ReadOut.tsx';
 import { ScreenScroll, useScreenScrollView } from './Screen.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { SHEET_GRABBER_STRIP, Sheet, SheetActions, SheetScrollView } from './Sheet.tsx';
+import { StatusChip } from './StatusChip.tsx';
 import { Text } from './Text.tsx';
 import { GrownWords } from './Title.tsx';
 import { UndoBand, useBandFoot } from './UndoBand.tsx';
@@ -1237,6 +1238,13 @@ function TableView({
                   stage: tray.stage == null ? '' : t(`service.stage.${tray.stage}`),
                 })}
               </Text>
+              {tray.paused && (
+                <StatusChip
+                  look={{ tone: 'paused', shape: 'bars' }}
+                  word={t('service.floor.paused')}
+                  testID={`floor.paused.${tray.id}`}
+                />
+              )}
             </View>
           ))}
         </Part>
