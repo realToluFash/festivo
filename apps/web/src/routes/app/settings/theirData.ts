@@ -1,4 +1,5 @@
 import type { CoveredRecord, TheirDataPage } from '@soirely/api-client';
+import { formatDay, formatTimeOfDay } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
 /** How often Their data is asked again while an export prepares or an erasure runs. */
@@ -56,14 +57,29 @@ export function erasedName(t: TFunction, page: TheirDataPage): string {
   return page.records.find((one) => one.companionOf == null)?.name ?? t('theirData.erasedGuest');
 }
 
-/** An instant in the reader's own zone, as Erased on reads it. */
-export function erasedWhen(at: string, locale: string): string {
-  return new Intl.DateTimeFormat(locale, {
-    weekday: 'long',
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZoneName: 'short',
-  }).format(new Date(at));
+/** As the API writes the Ready line's expiry: the account's zone, else UTC, named as CLDR names it (sc-138899). */
+export function erasedWhen(
+  t: TFunction,
+  at: string,
+  locale: string,
+  accountZone: string | null,
+): string {
+  const timeZone = accountZone ?? 'UTC';
+  const moment = new Date(at);
+  const hour = Number(
+    new Intl.DateTimeFormat('en', { hour: 'numeric', hourCycle: 'h23', timeZone }).format(moment),
+  );
+  const zone =
+    accountZone == null
+      ? 'UTC'
+      : (new Intl.DateTimeFormat(locale, { timeZone, timeZoneName: 'short' })
+          .formatToParts(moment)
+          .find((part) => part.type === 'timeZoneName')?.value ?? 'UTC');
+
+  return t('theirData.erasedWhen', {
+    context: hour === 1 ? 'oneOClock' : undefined,
+    day: formatDay(moment, locale, timeZone),
+    time: formatTimeOfDay(moment, locale, timeZone),
+    zone,
+  });
 }

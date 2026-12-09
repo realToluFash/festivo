@@ -4775,7 +4775,7 @@ describe('An erased guest’s details (sc-30193)', () => {
 
     expect(
       within(details).getByText(
-        /^Erased on .+\. Their reply, seat and place in the counts stay\.$/u,
+        /^Erased on .+Nov 5 at 14:20 UTC\. Their reply, seat and place in the counts stay\.$/u,
       ),
     ).toBeDefined();
   });
