@@ -1,0 +1,8 @@
+# sc-3974: the pinned Automatic messages row and its card on the draft event (${EV_DRAFT}), at ${ORIENT}; shots tagged ${LAYOUT}-draft.
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: sc3974-card.yaml
+    env:
+      EV: ${EV_DRAFT}
+      TAG: ${LAYOUT}-draft

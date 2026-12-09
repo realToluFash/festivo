@@ -1,0 +1,7 @@
+# sc-123666, Android, step 1 of sc123666-tap-as-arrives-android.sh: New event open, Address focused, nothing typed yet
+appId: host.exp.Exponent
+---
+- runFlow: checks/sc116514/open.yaml
+- scrollUntilVisible:
+    { element: { id: 'eventForm.venue.address' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'eventForm.venue.address' }
