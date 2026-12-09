@@ -22,7 +22,7 @@ import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
-import { QuietLine } from '../messages/QuietLine.tsx';
+import { QuietLine } from '../../components/messages/QuietLine.tsx';
 import { Notice } from '../../components/Notice.tsx';
 import {
   ISSUE_MS,
