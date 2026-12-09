@@ -99,6 +99,8 @@ describe('Service on a tablet upright (sc-114849)', () => {
 
   it('keeps the view, the sort and the open table over a turn, and focus in the panel', () => {
     expect(tab).toMatch(/\{shape !== 'phone' \? \(\s*<ServiceWholeRoom[^>]*shape=\{shape\}/u);
+    expect(tab).not.toMatch(/<ServiceWholeRoom[^>]*\skey=/u);
+    expect(room).toMatch(/if \(shape !== 'column' && !turned\) return;/u);
     expect(room).toMatch(
       /setTimeout\(\(\) => moveScreenReaderFocus\(heading\.current\), SETTLED_MS\);[\s\S]*?\}, \[shape, openKey\]\);/u,
     );

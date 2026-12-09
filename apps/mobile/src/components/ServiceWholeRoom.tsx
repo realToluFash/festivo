@@ -345,10 +345,14 @@ function Room({
   });
 
   const openKey = open?.key ?? null;
+  const shapeBefore = useRef(shape);
   // The card and a panel moved by a turn of the tablet are drawn once the window settles, so the heading takes focus after it.
   useEffect(() => {
+    const turned = shapeBefore.current !== shape;
+    shapeBefore.current = shape;
     if (openKey == null) return;
     cardBack.current = null;
+    if (shape !== 'column' && !turned) return;
     const focus = setTimeout(() => moveScreenReaderFocus(heading.current), SETTLED_MS);
 
     return () => clearTimeout(focus);
