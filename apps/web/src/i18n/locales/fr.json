@@ -5959,8 +5959,10 @@
     "runSays": "Next run · {{when}}",
     "runLine_one": "{{count, number}} event is in the next run.",
     "runLine_other": "{{count, number}} events are in the next run.",
+    "runLine_many": "{{count, number}} events are in the next run.",
     "checkRun_one": "Check the {{count, number}} event",
-    "checkRun_other": "Check the {{count, number}} events"
+    "checkRun_other": "Check the {{count, number}} events",
+    "checkRun_many": "Check the {{count, number}} events"
   },
   "emailDomains": {
     "title": "Domaines de messagerie",
