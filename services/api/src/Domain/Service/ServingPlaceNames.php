@@ -26,7 +26,7 @@ final readonly class ServingPlaceNames
     }
 
     /** @return PlaceWords */
-    public static function words(ServingTable $one): array
+    public static function wordsFor(ServingTable $one): array
     {
         if (null !== $one->name) {
             return 'row' === $one->kind ? ['kind' => 'row', 'label' => $one->name] : ['kind' => 'name', 'name' => $one->name];

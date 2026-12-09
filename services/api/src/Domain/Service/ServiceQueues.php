@@ -75,7 +75,7 @@ final readonly class ServiceQueues
             $this->kept($event, $section, $places)->reorder([...Vec\slice($others, 0, $to), $key, ...Vec\slice($others, $to)], $by, $now);
             $this->auditor->record(self::MOVED, 'Event', $event->getId(), Actor::User, $by->getId(), $by->getName(), [
                 'section' => [null, $section->getName()],
-                'table' => [null, $this->queueOrders->words($section)[$key] ?? $key],
+                'table' => [null, $this->queueOrders->placeWords($section)[$key] ?? $key],
                 'place' => [$from + 1, $to + 1],
             ]);
 
@@ -114,7 +114,7 @@ final readonly class ServiceQueues
             }
 
             $this->kept($event, $section, $standing)->reorder($places, $by, $now);
-            $words = $this->queueOrders->words($section);
+            $words = $this->queueOrders->placeWords($section);
             $named = static fn (array $keys): array => Vec\map($keys, static fn (string $key): array|string => $words[$key] ?? $key);
             $this->auditor->record(self::BUILT, 'Event', $event->getId(), Actor::User, $by->getId(), $by->getName(), [
                 'section' => [null, $section->getName()],

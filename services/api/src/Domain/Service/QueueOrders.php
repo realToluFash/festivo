@@ -51,11 +51,11 @@ final readonly class QueueOrders implements SectionsFollowerInterface
     }
 
     /** @return array<string, PlaceWords> each place's words, by key, as the log records them for AuditEntryView to name in the reader's language */
-    public function words(SeatingSection $section): array
+    public function placeWords(SeatingSection $section): array
     {
         $places = $this->orders($section->getPlan()->getEvent())[$section->getId()->toRfc4122()] ?? [];
 
-        return Dict\from_entries(Vec\map($places, static fn (ServingTable $one): array => [$one->key, ServingPlaceNames::words($one)]));
+        return Dict\from_entries(Vec\map($places, static fn (ServingTable $one): array => [$one->key, ServingPlaceNames::wordsFor($one)]));
     }
 
     /** @return list<QueueRead> every section with a table, in the plan's section order */
