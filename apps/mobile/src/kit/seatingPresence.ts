@@ -1,4 +1,9 @@
-import type { ColleagueRing, OwnChoice, SayChosen } from '@soirely/api-client';
+import {
+  type ColleagueRing,
+  type OwnChoice,
+  type SayChosen,
+  chairMarksOf,
+} from '@soirely/api-client';
 import type { TFunction } from 'i18next';
 
 import { tokens } from '../theme/tokens.ts';
@@ -102,26 +107,44 @@ export function cardRingsOf<T>(rings: readonly T[]): CardMark<T>[] {
   });
 }
 
-/** The rings about a card's chairs that colleagues chose, each later chooser of the same chair further out, with the pill at the ring's top left. */
+/** Where the `k`th colleague's ring about a chair sits, and its pill at the ring's top left, each later pill a pill higher. */
+function chairPillAt(chair: { x: number; y: number }, r: number, k: number) {
+  const rr = r + 2 + RING_STEP * k;
+
+  return {
+    rr,
+    pillLeft: chair.x - rr * 0.72 - PILL_WIDTH / 2,
+    pillTop: chair.y - rr * 0.72 - PILL_HEIGHT / 2 - (PILL_HEIGHT + 2) * k,
+  };
+}
+
+/** The rings about a card's chairs that colleagues chose, each later chooser of the same chair further out, with the pill at the ring's top left. A chair rings up to three; from the fourth, two and a "+n" in the third pill's place (sc-139836). */
 export function seatRingsAt(
   rings: readonly ColleagueRing[],
   chairs: readonly { seat: number; x: number; y: number }[],
   r: number,
-): { ring: ColleagueRing; x: number; y: number; rr: number; pillLeft: number; pillTop: number }[] {
-  return chairs.flatMap((chair) =>
-    rings
-      .filter((ring) => ring.chair === chair.seat)
-      .map((ring, k) => {
-        const rr = r + 2 + RING_STEP * k;
+): {
+  rings: {
+    ring: ColleagueRing;
+    x: number;
+    y: number;
+    rr: number;
+    pillLeft: number;
+    pillTop: number;
+  }[];
+  mores: { seat: number; words: string; pillLeft: number; pillTop: number }[];
+} {
+  const marks = chairs.map((chair) => ({ chair, ...chairMarksOf(rings, chair.seat) }));
 
-        return {
-          ring,
-          x: chair.x,
-          y: chair.y,
-          rr,
-          pillLeft: chair.x - rr * 0.72 - PILL_WIDTH / 2,
-          pillTop: chair.y - rr * 0.72 - PILL_HEIGHT / 2 - (PILL_HEIGHT + 2) * k,
-        };
-      }),
-  );
+  return {
+    rings: marks.flatMap(({ chair, rings: ringed }) =>
+      ringed.map((ring, k) => ({ ring, x: chair.x, y: chair.y, ...chairPillAt(chair, r, k) })),
+    ),
+    mores: marks.flatMap(({ chair, rings: ringed, more }) => {
+      if (more === 0) return [];
+      const { pillLeft, pillTop } = chairPillAt(chair, r, ringed.length);
+
+      return [{ seat: chair.seat, words: `+${more}`, pillLeft, pillTop }];
+    }),
+  };
 }

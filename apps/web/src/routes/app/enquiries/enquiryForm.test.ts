@@ -57,8 +57,11 @@ describe('New enquiry’s form (sc-31226)', () => {
       clientName: 'Ada Okafor',
       eventType: 'wedding',
       date: '2027-06-12',
+      month: null,
       assignedTo: { membershipId: 'm1', name: 'Folake Adeyemi', you: true },
       changedAt: '2026-11-18T08:15:00+00:00',
+      erasedAt: null,
+      erasesOn: null,
       phone: { number: '+447400123456', countryCode: 'GB' },
       email: 'ada@example.com',
       bestWay: 'whatsapp',
@@ -68,8 +71,9 @@ describe('New enquiry’s form (sc-31226)', () => {
       foundVia: 'instagram',
       lost: null,
       createdAt: '2026-11-18T08:15:00+00:00',
+      closedAt: null,
       notes: [],
-      may: { edit: true, assign: true },
+      may: { edit: true, assign: true, delete: true },
     };
     const typed = typedOf(enquiry, ORG);
 

@@ -745,5 +745,8 @@
     "their_data.covered_records_changed": "Los registros que abarca han cambiado. Revíselos y vuelva a pedirlo.",
     "their_data.guest_erased": "Los datos de este invitado se han borrado, así que ya no se puede cambiar nada.",
     "their_data.export_used": "Esta descarga ya se ha usado o ha caducado.",
-    "guest.erased_name": "Invitado borrado"
+    "guest.erased_name": "Invitado borrado",
+    "enquiries.erased": "Los datos del cliente de esta consulta se borraron, así que ya no puede cambiar.",
+    "enquiries.delete_refused": "Solo alguien con el rol Propietario o Administrador puede eliminar una consulta.",
+    "enquiries.has_event": "Para eliminar esta consulta, elimine primero su evento."
 }

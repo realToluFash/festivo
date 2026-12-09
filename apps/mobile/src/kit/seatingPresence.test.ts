@@ -159,10 +159,11 @@ describe('a colleague’s choice on Tables and in the List, on a tablet (sc-6071
       6,
     );
 
-    expect(at.map((one) => [one.ring.name, one.x, one.rr])).toEqual([
+    expect(at.rings.map((one) => [one.ring.name, one.x, one.rr])).toEqual([
       ['Julien Moreau', 40, 8],
       ['Ngozi Eze', 40, 13],
     ]);
+    expect(at.mores).toEqual([]);
   });
 
   it('names two and three colleagues as the shown language joins a list', () => {
@@ -233,19 +234,58 @@ describe('five or more colleagues on one tablet card (sc-138508)', () => {
     expect(fourth + pillsAbove).toBeLessThan(CARD_ROOM + CARD_ROOM_TOP + CARD_GAP);
   });
 
-  it('rings all five about one chair, uncapped', () => {
+  it('rings the first two of five about one chair and counts the rest (sc-139836)', () => {
     const at = seatRingsAt(
       five.map((name) => ring(name, 2)),
       [{ seat: 2, x: 40, y: 0 }],
       6,
     );
 
-    expect(at.map((one) => [one.ring.name, one.rr])).toEqual([
+    expect(at.rings.map((one) => [one.ring.name, one.rr])).toEqual([
       ['Priya Shah', 8],
       ['Kemi Adeyemi', 13],
-      ['Julien Moreau', 18],
-      ['Tom Baker', 23],
-      ['Ngozi Eze', 28],
     ]);
+    expect(at.mores.map((one) => one.words)).toEqual(['+3']);
+  });
+});
+
+describe('four or more colleagues on one chair of a tablet card (sc-139836)', () => {
+  const chairs = [{ seat: 1, x: 60, y: 20 }];
+  const on = (names: string) => names.split(' ').map((name) => ring(name, 1));
+  const drawn = (names: string) => {
+    const { rings, mores } = seatRingsAt(on(names), chairs, 6);
+
+    return {
+      ringed: rings.map((one) => one.ring.name).join(' '),
+      mores: mores.map((one) => one.words),
+      tops: rings.map((one) => one.pillTop),
+      more: mores[0],
+    };
+  };
+
+  it('rings three with no +n', () => {
+    expect(drawn('Priya Ana Julien')).toMatchObject({ ringed: 'Priya Ana Julien', mores: [] });
+  });
+
+  it('rings two of four and puts +2 where the third pill goes', () => {
+    const four = drawn('Priya Ana Julien Tom');
+    const three = drawn('Priya Ana Julien');
+
+    expect(four).toMatchObject({ ringed: 'Priya Ana', mores: ['+2'] });
+    expect([four.more?.pillLeft, four.more?.pillTop]).toEqual([
+      seatRingsAt(on('Priya Ana Julien'), chairs, 6).rings[2]?.pillLeft,
+      three.tops[2],
+    ]);
+  });
+
+  it('rings two of five and counts +3, never past where three reach', () => {
+    const five = drawn('Priya Ana Julien Tom Ngozi');
+
+    expect(five).toMatchObject({ ringed: 'Priya Ana', mores: ['+3'] });
+    expect(five.more?.pillTop).toBe(drawn('Priya Ana Julien').tops[2]);
+  });
+
+  it('rings all three left when one of the first two of four clears', () => {
+    expect(drawn('Ana Julien Tom')).toMatchObject({ ringed: 'Ana Julien Tom', mores: [] });
   });
 });

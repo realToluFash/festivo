@@ -29,9 +29,9 @@ class Enquiry
     #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
     private Organisation $organisation;
 
-    /** 100 visible characters (VisibleText). */
-    #[ORM\Column(type: Types::STRING, length: 400)]
-    private string $clientName;
+    /** 100 visible characters (VisibleText); null once erased (sc-31235). */
+    #[ORM\Column(type: Types::STRING, length: 400, nullable: true)]
+    private ?string $clientName;
 
     /** E.164. */
     #[ORM\Column(type: Types::STRING, length: 20, nullable: true)]
@@ -92,6 +92,12 @@ class Enquiry
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
     private DateTimeImmutable $changedAt;
 
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $closedAt = null;
+
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $erasedAt = null;
+
     public function __construct(Organisation $organisation, string $clientName, User $createdBy, DateTimeImmutable $at)
     {
         $this->id = Uuid::v7();
@@ -112,7 +118,7 @@ class Enquiry
         return $this->organisation;
     }
 
-    public function getClientName(): string
+    public function getClientName(): ?string
     {
         return $this->clientName;
     }
@@ -258,6 +264,42 @@ class Enquiry
     {
         $this->lostReason = $reason;
         $this->lostLine = null === $reason ? null : $line;
+    }
+
+    public function getClosedAt(): ?DateTimeImmutable
+    {
+        return $this->closedAt;
+    }
+
+    public function setClosedAt(?DateTimeImmutable $closedAt): void
+    {
+        $this->closedAt = $closedAt;
+    }
+
+    public function getErasedAt(): ?DateTimeImmutable
+    {
+        return $this->erasedAt;
+    }
+
+    /** Keeps what the counts read and drops who the client is and what was said (sc-31235): the date keeps its month and year, the lost reason its option. Its notes are the caller's to remove. */
+    public function erase(DateTimeImmutable $at): void
+    {
+        $this->clientName = null;
+        $this->phone = null;
+        $this->phoneCountryCode = null;
+        $this->email = null;
+        $this->bestWay = null;
+        $this->where = null;
+        $this->lostLine = null;
+        $this->date = $this->date?->modify('first day of this month');
+
+        if (EnquiryStatus::Open === $this->status) {
+            $this->status = EnquiryStatus::Lost;
+            $this->closedAt = $at;
+        }
+
+        $this->erasedAt = $at;
+        $this->changedAt = $at;
     }
 
     public function getCreatedBy(): ?User

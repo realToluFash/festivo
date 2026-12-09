@@ -140,7 +140,7 @@ final class AssistantController
                 'text' => $answer->text,
                 'toolCall' => null === $answer->toolCall ? null : [
                     'name' => $answer->toolCall->name,
-                    'args' => $answer->toolCall->args,
+                    'args' => (object) $answer->toolCall->args,
                     'callId' => $answer->toolCall->callId,
                 ],
                 'usage' => [

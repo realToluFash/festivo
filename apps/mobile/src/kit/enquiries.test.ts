@@ -1,7 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { ApiError, type Enquiry, type SameClientMatch } from '@soirely/api-client';
+import {
+  ApiError,
+  ApiUnreachableError,
+  type Enquiry,
+  type SameClientMatch,
+} from '@soirely/api-client';
 import { enquiryProblems } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
@@ -10,17 +15,23 @@ import {
   apiRefusals,
   blankForm,
   changedWords,
+  deleteRefusal,
   enquiriesUnlocked,
   enquiryEditOf,
+  erasedTitle,
   firstRefused,
   formOf,
+  markEnquiryDeleted,
   moneyWords,
+  monthWords,
   newEnquiryInput,
   personWords,
   refusalWords,
   refusalsOf,
   sameClientAsked,
   sameClientWords,
+  shortDay,
+  takeEnquiryDeleted,
   whatLine,
   whatsAppUrl,
 } from './enquiries.ts';
@@ -38,8 +49,11 @@ const ENQUIRY: Enquiry = {
   clientName: 'Ada Okafor',
   eventType: 'wedding',
   date: '2027-06-12',
+  month: null,
   assignedTo: { membershipId: 'm1', name: 'Folake Adeyemi', you: true },
   changedAt: '2026-12-08T08:15:00+00:00',
+  erasedAt: null,
+  erasesOn: null,
   phone: { number: '+447400123456', countryCode: 'GB' },
   email: 'ada@example.com',
   bestWay: 'whatsapp',
@@ -49,8 +63,9 @@ const ENQUIRY: Enquiry = {
   foundVia: 'instagram',
   lost: null,
   createdAt: '2026-12-08T08:15:00+00:00',
+  closedAt: null,
   notes: [],
-  may: { edit: true, assign: true },
+  may: { edit: true, assign: true, delete: true },
 };
 
 describe('the way in', () => {
@@ -212,5 +227,60 @@ describe('the page', () => {
     expect(moneyWords({ amount: '30000', currency: 'GBP' }, 'en-GB')).toBe('£30,000');
     expect(moneyWords({ amount: '120.5', currency: 'GBP' }, 'en-GB')).toBe('£120.50');
     expect(whatsAppUrl('+447400123456')).toBe('https://wa.me/447400123456');
+  });
+});
+
+describe('an erased enquiry', () => {
+  const typeWord = (type: string) => (type === 'wedding' ? 'Wedding' : type);
+  const title = (eventType: string | null, month: string | null) =>
+    erasedTitle({ eventType, month }, 'Erased enquiry', typeWord, 'en-US');
+
+  it('is titled by its type and month', () => {
+    expect(title('wedding', '2027-06')).toBe('Erased enquiry · Wedding · June 2027');
+  });
+
+  it('leaves out a part it never had, with its separator, and never says No date yet', () => {
+    expect(title(null, '2027-06')).toBe('Erased enquiry · June 2027');
+    expect(title('wedding', null)).toBe('Erased enquiry · Wedding');
+    expect(title(null, null)).toBe('Erased enquiry');
+  });
+
+  it.each([
+    ['es', 'junio de 2027'],
+    ['fr', 'juin 2027'],
+    ['pt', 'junho de 2027'],
+  ])('reads the month in %s', (locale, said) => {
+    expect(monthWords('2027-06', locale)).toBe(said);
+  });
+
+  it('dates a day as it is, and a timestamp as its day where the reader is', () => {
+    expect(shortDay('2026-12-04', 'en-US')).toBe('Dec 4, 2026');
+    expect(shortDay(new Date(2026, 11, 9, 23, 30).toISOString(), 'en-US')).toBe('Dec 9, 2026');
+    expect(shortDay(new Date(2026, 11, 10, 0, 30).toISOString(), 'en-US')).toBe('Dec 10, 2026');
+  });
+});
+
+describe('Delete enquiry', () => {
+  const problem = (type: string, status: number) =>
+    new ApiError({ type: `https://soirely.com/errors/${type}`, title: 'No.', status });
+
+  it('is told Won since the confirm opened by the 409', () => {
+    expect(deleteRefusal(problem('enquiry_has_event', 409))).toBe('race');
+  });
+
+  it('is offline when the API cannot be reached', () => {
+    expect(deleteRefusal(new ApiUnreachableError())).toBe('offline');
+  });
+
+  it('changed nothing on anything else', () => {
+    expect(deleteRefusal(problem('forbidden', 403))).toBe('failed');
+    expect(deleteRefusal(new Error('boom'))).toBe('failed');
+  });
+
+  it('tells the list it lands on once', () => {
+    expect(takeEnquiryDeleted()).toBe(false);
+    markEnquiryDeleted();
+    expect(takeEnquiryDeleted()).toBe(true);
+    expect(takeEnquiryDeleted()).toBe(false);
   });
 });

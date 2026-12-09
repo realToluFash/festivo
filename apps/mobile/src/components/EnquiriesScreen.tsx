@@ -5,7 +5,7 @@ import {
   type EnquiryRow,
   type EnquirySearchResults,
 } from '@soirely/api-client';
-import { searching } from '@soirely/domain';
+import { type EventType, searching } from '@soirely/domain';
 import { type Href, Redirect, router, useFocusEffect } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -16,6 +16,7 @@ import {
   View,
   type ViewInstance,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
@@ -24,7 +25,10 @@ import {
   changedWords,
   enquiriesUnlocked,
   enquiryHref,
+  erasedTitle,
   personWords,
+  shortDay,
+  takeEnquiryDeleted,
   whatLine,
 } from '../kit/enquiries.ts';
 import { useServerNow } from '../kit/serverNow.ts';
@@ -33,6 +37,7 @@ import { afterFailedLoad } from '../offlineLoad.ts';
 import { useSignedIn } from '../signedIn.ts';
 import { tokens } from '../theme/tokens.ts';
 import { AppFrame } from './AppFrame.tsx';
+import { ErasedChip, WarningLine } from './EnquiryErased.tsx';
 import { AssignedToMe, EmptyTab, type EnquiryTab, EnquiryTabs } from './EnquiryParts.tsx';
 import { EnquiryFormScreen } from './EnquiryFormScreen.tsx';
 import { EventsFailed } from './Events.tsx';
@@ -46,6 +51,7 @@ import { Arrived } from './Skeleton.tsx';
 import {
   HeadCount,
   LoadingBlock,
+  PageToast,
   Row,
   RowList,
   SectionHead,
@@ -53,6 +59,7 @@ import {
   TextAction,
 } from './Summary.tsx';
 import { Text, type TextHandle } from './Text.tsx';
+import { phoneTabBarClearance } from './TodayCover.tsx';
 
 type Load =
   | { kind: 'loading' }
@@ -91,6 +98,8 @@ export function EnquiriesScreen() {
   const [newOpen, setNewOpen] = useState(false);
   const newOpener = useRef<ViewInstance>(null);
   const shown = useRef(false);
+  const [deleted, setDeleted] = useState(false);
+  const insets = useSafeAreaInsets();
   const field = useRef<TextInputInstance>(null);
   const [typed, setTyped] = useState('');
   const [searched, setSearched] = useState('');
@@ -155,12 +164,13 @@ export function EnquiriesScreen() {
   // A change made on an enquiry's page shows on the way back; live updates are not in this story.
   useFocusEffect(
     useCallback(() => {
+      if (takeEnquiryDeleted()) setDeleted(true);
       if (shown.current) {
         reload();
         setSearchAttempt((n) => n + 1);
       }
       shown.current = true;
-    }, [reload]),
+    }, [reload, setDeleted]),
   );
 
   if (organisation != null && (!unlocked || load.kind === 'locked'))
@@ -189,15 +199,18 @@ export function EnquiriesScreen() {
   };
 
   const row = (enquiry: EnquiryRow) => {
-    const what = whatLine(
-      enquiry,
-      (type) => t(`eventTypes.${type}`),
-      t('enquiries.noDate'),
-      now,
-      locale,
-    );
+    const erased = enquiry.erasedAt != null;
+    const typeWord = (type: EventType) => t(`eventTypes.${type}`);
+    const what = erased ? null : whatLine(enquiry, typeWord, t('enquiries.noDate'), now, locale);
+    const title = erased
+      ? erasedTitle(enquiry, t('enquiries.erased.title'), typeWord, locale)
+      : (enquiry.clientName ?? '');
     const who = personWords(enquiry.assignedTo, t, false);
     const when = changedWords(enquiry.changedAt, now, locale);
+    const warning =
+      enquiry.erasesOn == null
+        ? null
+        : t('enquiries.erased.warning', { date: shortDay(enquiry.erasesOn, locale) });
     const wide = kind !== 'phone';
 
     return {
@@ -205,16 +218,31 @@ export function EnquiriesScreen() {
       inset: 0,
       row: (
         <Row
-          title={enquiry.clientName}
-          line={what}
+          title={title}
+          line={what ?? undefined}
           below={
-            <Text size={14} weight="medium" accessible={false} style={styles.secondary}>
-              {wide ? who : `${who} · ${when}`}
-            </Text>
+            <View style={styles.below}>
+              {erased && <ErasedChip testID={`enquiries.row.${enquiry.id}.erased`} />}
+              <Text size={14} weight="medium" accessible={false} style={styles.secondary}>
+                {wide ? who : `${who} · ${when}`}
+              </Text>
+              {warning != null && (
+                <WarningLine words={warning} testID={`enquiries.row.${enquiry.id}.warning`} />
+              )}
+            </View>
           }
           value={wide ? when : undefined}
           opens
-          accessibilityLabel={[enquiry.clientName, what, who, when].join(', ')}
+          accessibilityLabel={[
+            title,
+            what,
+            erased ? t('enquiries.erased.chip') : null,
+            who,
+            when,
+            warning,
+          ]
+            .filter((part) => part != null)
+            .join(', ')}
           accessibilityRole="link"
           onPress={() => router.push(enquiryHref(enquiry.id) as Href)}
           testID={`enquiries.row.${enquiry.id}`}
@@ -344,6 +372,17 @@ export function EnquiriesScreen() {
           }}
         />
       )}
+      {deleted && (
+        <PageToast
+          words={t('enquiries.deleted')}
+          onClose={() => setDeleted(false)}
+          bottom={
+            kind === 'phone'
+              ? phoneTabBarClearance(insets.bottom) + tokens.spaceMd
+              : Math.max(insets.bottom, tokens.spaceLg)
+          }
+        />
+      )}
     </AppFrame>
   );
 }
@@ -416,6 +455,7 @@ const styles = StyleSheet.create({
   noMatch: { gap: tokens.spaceXs, paddingTop: tokens.spaceXxs },
   noMatchActions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: tokens.space3xl },
   secondary: { color: tokens.colorInkSecondary },
+  below: { gap: 2 },
   phone: { ...LIST_EDGES.phone, gap: LIST_GAP, paddingBottom: tokens.space6xl * 2 },
   portrait: { ...LIST_EDGES.tabletPortrait, gap: LIST_GAP, paddingBottom: tokens.space6xl * 2 },
   landscape: { ...LIST_EDGES.tabletLandscape, gap: LIST_GAP },

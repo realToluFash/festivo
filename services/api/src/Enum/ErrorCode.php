@@ -54,6 +54,7 @@ enum ErrorCode: string
     case EventPaused = 'event_paused';
     case EventHostRequired = 'event_host_required';
     case EventCallOffFirst = 'event_call_off_first';
+    case EnquiryHasEvent = 'enquiry_has_event';
     case BudgetLineCurrencyChanged = 'budget_line_currency_changed';
     case BudgetHasCosts = 'budget_has_costs';
     case BudgetHasNoCosts = 'budget_has_no_costs';
@@ -261,7 +262,7 @@ enum ErrorCode: string
             self::UnsupportedMediaType => 415,
             self::PreconditionFailed => 412,
             self::PreconditionRequired => 428,
-            self::EventCurrencyInUse, self::EventStateInvalid, self::EventConcluded, self::EventPaused, self::EventHostRequired, self::EventCallOffFirst => 409,
+            self::EventCurrencyInUse, self::EventStateInvalid, self::EventConcluded, self::EventPaused, self::EventHostRequired, self::EventCallOffFirst, self::EnquiryHasEvent => 409,
             self::StaffShiftStarted => 409,
             self::BudgetHasCosts, self::BudgetHasNoCosts, self::VendorAlreadyQuoted, self::QuoteUnchanged, self::PaymentsAlreadyScheduled, self::VendorOwed, self::PaymentAlreadyPaid, self::PaymentCancelled, self::PayerLimit, self::PayerCoversCosts => 409,
             self::PlanLimitReached, self::EventCapacityReached, self::PlanRequired, self::BillingReadOnly => 403,

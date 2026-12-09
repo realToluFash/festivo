@@ -43,6 +43,13 @@ import {
   reachOf,
   sideFrom,
   turn,
+  CARD_DRAWING_H,
+  CARD_DRAWING_W,
+  CARD_W,
+  PILL_H,
+  PILL_STEP,
+  cardScale,
+  chairPillAt,
   wordsAt,
   nameAt,
   ringAbout,
@@ -55,9 +62,12 @@ import {
 import {
   SEATING_STATES,
   type Seating,
+  type Choice,
   accName,
   cardMarks,
   chairChosenWords,
+  chairMarks,
+  onChair,
   choicesOn,
   editable,
   freeCount,
@@ -87,6 +97,8 @@ import { COMING, ROOM } from './SeatingSample.ts';
 import { blank, startOf } from './SeatingStart.ts';
 import { SEATING_BOARDS } from './SeatingBoards.ts';
 import { W, say } from './SeatingWords.ts';
+import { tokens } from '../../theme/tokens.ts';
+import { LABEL_LINE, wholeLineHeight } from '../../layout/textSize.ts';
 
 const run = (m: Seating, ...actions: Action[]) => actions.reduce(reduce, m);
 const moved = (m: Seating, id: string, change: Partial<Seating['items'][number]>): Seating => ({
@@ -103,7 +115,7 @@ const item = (m: Seating, id: string) => {
 
 describe('the states', () => {
   it('are seating-a-spec §6’s, by the names both demos use', () => {
-    expect(SEATING_STATES).toHaveLength(123);
+    expect(SEATING_STATES).toHaveLength(124);
     expect(new Set(SEATING_STATES).size).toBe(SEATING_STATES.length);
     expect(SEATING_STATES.slice(0, 5)).toEqual([
       'plan',
@@ -1771,6 +1783,104 @@ describe('a guest’s Seat card opens Seating with the guest picked (sc-4027)', 
       seated: false,
     });
     expect(m).toMatchObject({ guest: null, picked: 'marta', sheet: null, trayOpen: true });
+  });
+});
+
+describe('a chair on an iPad card with four or more colleagues (sc-139836)', () => {
+  const names = (marks: { rings: readonly Choice[] }) => marks.rings.map((one) => one.who.name);
+
+  it('rings two of five on seat 1 of Table 9, counts +3, and still names all five', () => {
+    for (const layout of ['landscape', 'portrait'] as const) {
+      const m = startOf('presenceChairFive', layout);
+      expect(m.view).toBe('Tables');
+      const seat = chairMarks(choicesOn(m, 't9'), 0);
+      expect(names(seat)).toEqual(['Priya Shah', 'Ana Souza']);
+      expect(seat.more).toBe(3);
+      expect(onChair(choicesOn(m, 't9'), 0).map((one) => one.who.name)).toEqual([
+        'Priya Shah',
+        'Ana Souza',
+        'Julien Moreau',
+        'Tom Baker',
+        'Ngozi Eze',
+      ]);
+      expect(chairChosenWords(choicesOn(m, 't9'), 0)).toBe(
+        ', chosen by Priya Shah, Ana Souza, Julien Moreau, Tom Baker and Ngozi Eze',
+      );
+      expect(cardMarks(choicesOn(m, 't9')).more).toBe(1);
+      expect(cardMarks(choicesOn(m, 't6')).rings).toHaveLength(2);
+    }
+  });
+
+  it('rings one to three with no +n, and four as two rings and +2', () => {
+    const five = choicesOn(startOf('presenceChairFive', 'landscape'), 't9');
+    for (const n of [1, 2, 3]) {
+      expect(chairMarks(five.slice(0, n), 0).more).toBe(0);
+      expect(chairMarks(five.slice(0, n), 0).rings).toHaveLength(n);
+    }
+    expect(names(chairMarks(five.slice(0, 4), 0))).toEqual(['Priya Shah', 'Ana Souza']);
+    expect(chairMarks(five.slice(0, 4), 0).more).toBe(2);
+  });
+
+  it('rings all three left and drops the +n when one of the first two clears from four', () => {
+    const four = choicesOn(startOf('presenceChairFive', 'landscape'), 't9').slice(0, 4);
+    const cleared = chairMarks(
+      four.filter((one) => one.who.name !== 'Ana Souza'),
+      0,
+    );
+    expect(names(cleared)).toEqual(['Priya Shah', 'Julien Moreau', 'Tom Baker']);
+    expect(cleared.more).toBe(0);
+  });
+
+  it('counts only that chair: another seat’s colleagues are neither rings nor +n', () => {
+    const five = choicesOn(startOf('presenceChairFive', 'landscape'), 't9');
+    const mixed = [...five.slice(0, 2), { ...five[2]!, seat: 3 }, ...five.slice(3)];
+    expect(chairMarks(mixed, 0).rings).toHaveLength(2);
+    expect(chairMarks(mixed, 0).more).toBe(2);
+    expect(chairMarks(mixed, 3).rings).toHaveLength(1);
+    expect(chairMarks(mixed, 3).more).toBe(0);
+  });
+
+  it('names the card’s chair once, with every colleague on it joined as a list', () => {
+    const m = startOf('presenceChairFive', 'landscape');
+    expect(accName(m, item(m, 't9'))).toMatch(
+      /, seat 1 chosen by Priya Shah, Ana Souza, Julien Moreau, Tom Baker and Ngozi Eze$/u,
+    );
+  });
+});
+
+describe('a chair’s +n on an iPad card (sc-139836)', () => {
+  type Box = { x: number; y: number; w: number; h: number };
+  const apart = (a: Box, b: Box) =>
+    a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+  const line = (size: number) => wholeLineHeight(size, size, LABEL_LINE);
+  const drawingLeft = 1 + tokens.spaceLg;
+  const drawingTop =
+    drawingLeft + line(16) + tokens.spaceXs + Math.max(12, line(13)) + tokens.spaceXs;
+  const cardH = drawingTop + CARD_DRAWING_H + tokens.spaceLg + 1;
+  const cardPills: Box[] = [
+    ...[0, 1, 2, 3].map((k) => ({ x: cardPillLeft(k), y: cardPillTop(k), w: PILL_W, h: PILL_H })),
+    { x: cardPillLeft(3) + PILL_STEP, y: cardPillTop(3), w: PILL_W, h: PILL_H },
+  ];
+  const plusOn = (it: Parameters<typeof cardScale>[0], seat: number): Box => {
+    const pill = chairPillAt(it, cardScale(it), CARD_DRAWING_W, CARD_DRAWING_H, seat, 2);
+    return {
+      x: drawingLeft + pill.x,
+      y: drawingTop + pill.y,
+      w: PILL_W,
+      h: PILL_H,
+    };
+  };
+
+  it('stays inside Table 9’s card and clear of its ring pills for seat 1, both ways up', () => {
+    for (const layout of ['landscape', 'portrait'] as const) {
+      const m = startOf('presenceChairFive', layout);
+      const box = plusOn(item(m, 't9'), 0);
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.w).toBeLessThanOrEqual(CARD_W);
+      expect(box.y + box.h).toBeLessThanOrEqual(cardH);
+      for (const pill of cardPills) expect(apart(box, pill)).toBe(true);
+    }
   });
 });
 

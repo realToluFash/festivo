@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { Fragment, useEffect, useRef } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -20,10 +20,13 @@ import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { type Action, LIST_EMPTY } from './SeatingActs.ts';
 import {
+  CARD_DRAWING_H,
+  CARD_DRAWING_W,
   CARD_GAP,
   CARD_RING_STEP,
   CARD_ROOM,
   CARD_ROOM_TOP,
+  CARD_W,
   CHAIR_R,
   PILL_H,
   PILL_STEP,
@@ -31,9 +34,10 @@ import {
   cardPillLeft,
   cardPillTop,
   cardRingReach,
+  cardScale,
+  chairPillAt,
   chairPoints,
   detailOf,
-  extent,
   free,
   turn,
 } from './SeatingGeometry.ts';
@@ -45,6 +49,7 @@ import {
   type Seating,
   accName,
   cardMarks,
+  chairMarks,
   chairChosenWords,
   chairWord,
   choicesOn,
@@ -54,6 +59,7 @@ import {
   listed,
   seatedWords,
   ofWords,
+  onChair,
   partyOf,
   partySize,
   partyWho,
@@ -162,10 +168,9 @@ function TableCard({
   lit: boolean;
   onPress: () => void;
 }) {
-  const e = extent(it);
-  const w = 188;
-  const h = 132;
-  const s = Math.min((w - 16) / (2 * e.x), 120 / (2 * e.y), 0.45);
+  const w = CARD_DRAWING_W;
+  const h = CARD_DRAWING_H;
+  const s = cardScale(it);
   const sec = sectionOf(m, it.sec);
   const choices = choicesOn(m, it.id);
   const marks = cardMarks(choices);
@@ -321,12 +326,19 @@ function SeatRings({
   const seated = choices.filter((one) => one.seat != null && points[one.seat] != null);
   if (seated.length === 0) return null;
   const r = CHAIR_R * s;
-  const at = seated.map((one) => {
-    const p = turn(points[one.seat ?? 0] ?? { x: 0, y: 0 }, it.rot);
-    const k = seated.filter(
-      (other, j) => other.seat === one.seat && j < seated.indexOf(one),
-    ).length;
-    return { one, x: w / 2 + p.x * s, y: h / 2 + p.y * s, rr: r + 2 + CARD_RING_STEP * k, k };
+  const seats = [...new Set(seated.map((one) => one.seat ?? 0))];
+  const at = seats.flatMap((seat) => {
+    const p = turn(points[seat] ?? { x: 0, y: 0 }, it.rot);
+    const { rings, more } = chairMarks(seated, seat);
+    return rings.map((one, k) => ({
+      one,
+      seat,
+      x: w / 2 + p.x * s,
+      y: h / 2 + p.y * s,
+      rr: r + 2 + CARD_RING_STEP * k,
+      k,
+      more: k === rings.length - 1 ? more : 0,
+    }));
   });
   return (
     <>
@@ -361,17 +373,32 @@ function SeatRings({
           />
         ))}
       </Svg>
-      {at.map(({ one, x, y, rr, k }, i) => (
-        <WhoPill
-          key={i}
-          who={one.who}
-          at={{
-            position: 'absolute',
-            left: x - rr * 0.72 - PILL_W / 2,
-            top: y - rr * 0.72 - PILL_H / 2 - (PILL_H + 2) * k,
-          }}
-        />
-      ))}
+      {at.map(({ one, seat, k, more }, i) => {
+        const { x: left, y: top } = chairPillAt(it, s, w, h, seat, k);
+        const plus = chairPillAt(it, s, w, h, seat, k + 1);
+        return (
+          <Fragment key={i}>
+            <WhoPill who={one.who} at={{ position: 'absolute', left, top }} />
+            {more > 0 && (
+              <View
+                pointerEvents="none"
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+                testID="seating.chairMore"
+                style={[
+                  styles.initials,
+                  styles.more,
+                  { position: 'absolute', left: plus.x, top: plus.y },
+                ]}
+              >
+                <Text size={12} weight="bold" accessible={false}>
+                  {`+${more}`}
+                </Text>
+              </View>
+            )}
+          </Fragment>
+        );
+      })}
     </>
   );
 }
@@ -547,9 +574,9 @@ function ListChair({ m, go, it, index }: { m: Seating; go: Go; it: Item; index: 
   const word = chairWord(it, index);
   const named = say.chairName(index + 1, word);
   const chosen = manage && party == null && m.chair === index;
-  const pills = choicesOn(m, it.id)
-    .filter((one) => one.seat === index)
-    .map((one, k) => <WhoPill key={k} who={one.who} />);
+  const pills = onChair(choicesOn(m, it.id), index).map((one, k) => (
+    <WhoPill key={k} who={one.who} />
+  ));
   const inside = (
     <>
       <StateMark state={chair.state} side={20} />
@@ -820,7 +847,7 @@ const styles = StyleSheet.create({
   cards: { flexDirection: 'row', flexWrap: 'wrap', gap: CARD_GAP },
   cardRoom: { margin: CARD_ROOM, marginTop: CARD_ROOM_TOP },
   card: {
-    width: 212,
+    width: CARD_W,
     padding: tokens.spaceLg,
     gap: tokens.spaceXs,
     borderRadius: tokens.spaceXxl,
