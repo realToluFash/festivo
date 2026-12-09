@@ -139,6 +139,7 @@ final class OrganisationExportTest extends ApiTestCase
 
     /** Every table the archive does not read, and why: a new table fails the test below until it is in one or the other. */
     private const array NEVER = [
+        'assistant_guest_references' => "the assistant's stand-ins for guest names, which mean nothing outside its conversation (sc-3984)",
         'assistant_interactions' => "the assistant's interaction log",
         'assistant_tool_calls' => "the assistant's tool call log (sc-79)",
         'audit_entries' => 'the audit log, which Settings > Audit log exports (sc-611)',
@@ -189,6 +190,8 @@ final class OrganisationExportTest extends ApiTestCase
         'notification_preferences' => "notifications: one person's, or deliveries",
         'organisation_exports' => "Soirely's own records",
         'guest_data_exports' => "Soirely's own records: a guest's request, which hands over its own archive (sc-30193)",
+        'guest_data_holds' => "Soirely's own records: which events are held back from deleting guest data, and why (sc-30194)",
+        'guest_data_retentions' => "Soirely's own records: the period and when the next run is (sc-30194)",
         'guest_erasures' => "Soirely's own records: ids only, no name or contact detail (sc-30193, sc-30204)",
         'organisation_sso_attempts' => 'short-lived sign-in state',
         'organisation_sso_handoffs' => 'short-lived sign-in state',

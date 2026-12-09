@@ -661,14 +661,13 @@
   gap: var(--spaceXs);
   margin: 0;
   color: var(--colorAttentionText);
-  font: var(--typeSmallStrong);
+  font: 600 13px/1.45 var(--fontFamily);
 }
 
 .rs-cant {
   display: flex;
   max-width: 28ch;
   margin-top: var(--spaceXxs);
-  font-weight: 600;
 }
 
 .rs-note.rs-cant svg {

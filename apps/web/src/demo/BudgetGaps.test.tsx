@@ -93,8 +93,14 @@ describe('the states Budget A still lacked (sc-85, sc-88, sc-90, sc-91, sc-92, s
       ).toBeTruthy();
       cleanup();
 
+      await open(at('ceiling_over'));
+      expect(section('Ceiling').textContent).toContain('Whole event · £19,000');
+      expect(section('Ceiling').textContent).not.toContain('£19,000.00');
+      cleanup();
+
       await open(at('ceiling_categories_only'));
-      expect(section('Ceiling').textContent).toContain('Catering · £13,000.00');
+      expect(section('Ceiling').textContent).toContain('Catering · £13,000');
+      expect(section('Ceiling').textContent).not.toContain('£13,000.00');
       expect(section('Ceiling').textContent).not.toContain('Whole event');
       cleanup();
 

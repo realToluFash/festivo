@@ -35,6 +35,10 @@
     "assistant.resource_unknown": "No hay nada llamado «{uri}» que el asistente pueda leer aquí.",
     "assistant.too_many_resources": "Se pueden nombrar como máximo {most, number, ::group-auto} recursos; esta petición nombra {count, number, ::group-auto}.",
     "assistant.resource_context_removed": "El asistente lee por sí mismo lo que necesita. Quite «resourceContext» y nombre lo que hay en pantalla en «resources».",
+    "assistant.looked_at.event": "los detalles del evento",
+    "assistant.looked_at.event_named": "detalles de {name}",
+    "assistant.looked_at.guests": "{count, plural, one {{count, number, ::group-auto} invitado} many {{count, number, ::group-auto} de invitados} other {{count, number, ::group-auto} invitados}}",
+    "assistant.looked_at.guests_counted": "solo recuentos: {count, plural, one {{count, number, ::group-auto} invitado} many {{count, number, ::group-auto} de invitados} other {{count, number, ::group-auto} invitados}}",
     "sign_in.idle_timeout": "{organisation} cierra la sesión tras {days, number, ::group-auto} días sin uso. Vuelva a iniciar sesión para seguir.",
     "sign_in.sso_required": "{organisation} inicia su sesión con {provider}.",
     "validation.cover_description_too_long": "Acorte la descripción a {count, number, ::group-auto} caracteres como máximo.",
@@ -988,5 +992,16 @@
     "budget_share_card.title": "Su parte de {event}",
     "budget_share_card.description": "Siempre actualizada. Ábrala para ver las cifras más recientes.",
     "audit.what.enquiry.erased": "Borró los datos del cliente de la consulta {target}",
-    "audit.what.enquiry.deleted": "Eliminó la consulta {target}"
+    "audit.what.enquiry.deleted": "Eliminó la consulta {target}",
+    "guest_data.reason_blank": "Enter a reason. Nothing is held back without one.",
+    "guest_data.reason_long": "Shorten the reason to {count, number, ::group-auto} characters or fewer.",
+    "audit.what.guest_data.period_changed": "Changed how long guest data is kept after an event",
+    "audit.what.guest_data.held": "Held an event back from guest data runs",
+    "audit.what.guest_data.released": "Released an event held back from guest data runs",
+    "audit.what.guest_data.ran": "Erased guest data after events",
+    "audit.field.periodDays": "Delete guest data after an event",
+    "audit.field.event": "Event",
+    "audit.field.runAt": "Run",
+    "audit.field.eventCount": "Events",
+    "audit.field.guestCount": "Guests"
 }

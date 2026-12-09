@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import type { ColleagueRing, SeatingTable } from '@soirely/api-client';
+import type { SeatingTable } from '@soirely/api-client';
 import type { FloorItem } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
@@ -86,7 +86,7 @@ describe('words apart', () => {
 const t = ((key: string, values?: { taken: number; seats: number }) =>
   values == null ? key : `${values.taken} of ${values.seats}`) as unknown as TFunction;
 const room = { widthCm: 2000, lengthCm: 1200 };
-const noRing = () => ({ x: 0, y: 0, w: 0, h: 0 });
+const noRing = () => null;
 
 const tableRow = (id: string, xCm: number, yCm: number): ListRow => ({
   item: table({ id, name: `Table ${id}`, xCm, yCm }),
@@ -98,7 +98,7 @@ const tableRow = (id: string, xCm: number, yCm: number): ListRow => ({
 });
 
 const keysOf = (rows: readonly ListRow[], s: number) =>
-  roomWords(t, room, rows, { s, ox: 0, oy: 0 }, {}, [], noRing);
+  roomWords(t, room, rows, { s, ox: 0, oy: 0 }, [], noRing);
 
 describe('the room words below 50%', () => {
   it('give every table its name, its count and a fill bar when none meet', () => {
@@ -178,18 +178,10 @@ describe('the room words from 50%', () => {
 describe('the room words at 52%, about a colleague’s ring (#139839)', () => {
   const s = 0.26;
   const v = { s, ox: 0, oy: 0 };
-  const bola: ColleagueRing = {
-    userId: 'u-bola',
-    name: 'Bola Adeyemi',
-    initials: 'BA',
-    tone: 0,
-    editor: true,
-    chair: null,
-  };
   const tables = [tableRow('3', 600, 300), tableRow('1', 600, 640), tableRow('2', 600, 980)];
-  const said = (ringed: string) =>
-    roomWords(t, room, tables, v, { [ringed]: [bola] }, [], (item) =>
-      colleagueReach(item, v, false),
+  const said = (ringed: string, deep = 1) =>
+    roomWords(t, room, tables, v, [], (item) =>
+      item.one.id === ringed ? colleagueReach(item, v, false, deep) : null,
     ).labels;
 
   it('put a ringed table’s name below its ring, its letters past the ring', () => {
@@ -201,6 +193,15 @@ describe('the room words at 52%, about a colleague’s ring (#139839)', () => {
     expect(name?.plate).toBeUndefined();
   });
 
+  it('put a table’s name below the outermost of five colleagues’ rings (sc-140932)', () => {
+    const name = said('1', 5).find((one) => one.key === '1.name');
+    const outer = colleagueReach(tables[1]!.item, v, false, 5);
+    const inner = colleagueReach(tables[1]!.item, v, false, 1);
+
+    expect(outer.y + outer.h - (inner.y + inner.h)).toBeCloseTo(20);
+    expect(lettersBox(name!.x, name!.y, name!.words).y).toBeGreaterThan(outer.y + outer.h);
+  });
+
   it('draw on white the neighbour’s name a ring runs through, and only that one', () => {
     const labels = said('1');
 
@@ -208,9 +209,7 @@ describe('the room words at 52%, about a colleague’s ring (#139839)', () => {
   });
 
   it('draw no name on white when no colleague has chosen anything', () => {
-    const { labels } = roomWords(t, room, tables, v, {}, [], (item) =>
-      colleagueReach(item, v, false),
-    );
+    const { labels } = roomWords(t, room, tables, v, [], noRing);
 
     expect(labels.some((one) => one.plate === true)).toBe(false);
   });

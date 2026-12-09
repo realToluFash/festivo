@@ -130,7 +130,7 @@ final readonly class GuestSerialiser
      *
      * @return array{kind: string, name: string}
      */
-    private static function seat(SeatAssignment $assignment): array
+    public static function seat(SeatAssignment $assignment): array
     {
         $place = $assignment->getPlace();
 

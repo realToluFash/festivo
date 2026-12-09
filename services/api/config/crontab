@@ -24,6 +24,7 @@
 * * * * * php /app/bin/console app:email-domains:check --no-interaction
 * * * * * php /app/bin/console app:organisation-exports:prepare --no-interaction
 * * * * * php /app/bin/console app:guest-data-exports:prepare --no-interaction
+* * * * * php /app/bin/console app:guest-data-retention:run --no-interaction
 * * * * * php /app/bin/console app:audit-exports:prepare --no-interaction
 * * * * * php /app/bin/console app:notifications:check --no-interaction
 * * * * * php /app/bin/console app:cue-texts:run --no-interaction
