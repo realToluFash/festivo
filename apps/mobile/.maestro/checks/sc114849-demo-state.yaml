@@ -13,10 +13,11 @@ appId: host.exp.Exponent
 - takeScreenshot: top
 - scroll
 - waitForAnimationToEnd: { timeout: 3000 }
-- extendedWaitUntil: { visible: 'Service', timeout: 5000 }
+- extendedWaitUntil:
+    { visible: { id: 'room\.(plan|list|noPlanList|alerts|section\..*)|going\..*' }, timeout: 5000 }
 - takeScreenshot: mid
 - scroll
 - scroll
 - waitForAnimationToEnd: { timeout: 3000 }
-- extendedWaitUntil: { visible: 'Service', timeout: 5000 }
+- extendedWaitUntil: { visible: { id: 'room\.demo\.reset' }, timeout: 5000 }
 - takeScreenshot: foot
