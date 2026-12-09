@@ -1,0 +1,17 @@
+# sc-133210: in French, a message sent to all of 1 234 guests, its head and "Reçu par 1 234 sur 1 234". ${EV} is a live event with 1 234 guests and one message sent to all.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: list
+- tapOn:
+    id: 'messages.row.[0-9a-f]{8}-.*'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*Reçu par.*'
+    timeout: 20000
+- takeScreenshot: thread

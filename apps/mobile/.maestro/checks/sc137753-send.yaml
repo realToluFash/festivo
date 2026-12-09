@@ -1,0 +1,19 @@
+# sc-137753: Send to payer ${PAYER} on the phone: Sending…, then the system share sheet carrying the message and the link. Needs ${METRO_URL}, ${EV}, ${PAYER}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=budget&budget=payers
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: { id: 'budget\.payer\..*' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'budget.payer.${PAYER}' }, direction: DOWN, timeout: 20000 }
+- tapOn: { id: 'budget.payer.${PAYER}' }
+- scrollUntilVisible: { element: { id: 'budget.send.${PAYER}' }, direction: DOWN, timeout: 15000 }
+- assertVisible: { id: 'budget.send.${PAYER}' }
+- takeScreenshot: send-before
+- tapOn: { id: 'budget.send.${PAYER}' }
+- assertVisible: { id: 'budget.send.${PAYER}' }
+- takeScreenshot: send-pressed
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 4000, optional: true }
+- takeScreenshot: send-sheet
+- back
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 2500, optional: true }
+- takeScreenshot: send-after
