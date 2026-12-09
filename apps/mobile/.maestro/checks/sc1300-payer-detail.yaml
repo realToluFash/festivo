@@ -12,4 +12,5 @@ appId: host.exp.Exponent
 - takeScreenshot: ${TAG}-top
 - scroll
 - waitForAnimationToEnd: { timeout: 2000 }
+- extendedWaitUntil: { visible: { id: 'budget.send.${PAYER}' }, timeout: 10000 }
 - takeScreenshot: ${TAG}-foot
