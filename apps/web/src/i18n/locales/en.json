@@ -9817,6 +9817,14 @@
       "openDate_hour1": "Consultation on {{date}} at {{time}}",
       "closeLostCancels_one": "It will cancel {{count}} consultation that has not started.",
       "closeLostCancels_other": "It will cancel {{count}} consultations that have not started."
+    },
+    "search": {
+      "label": "Search enquiries",
+      "count_one": "{{count, number}} enquiry",
+      "count_other": "{{count, number}} enquiries",
+      "noMatch": "No enquiries match",
+      "searched": "You searched for “{{search}}”.",
+      "failed": "The search did not load. Try again in a moment."
     }
   }
 }

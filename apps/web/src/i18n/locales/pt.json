@@ -10439,6 +10439,15 @@
       "openDate_hour1": "Consultation on {{date}} at {{time}}",
       "closeLostCancels_one": "It will cancel {{count}} consultation that has not started.",
       "closeLostCancels_other": "It will cancel {{count}} consultations that have not started."
+    },
+    "search": {
+      "label": "Pesquisar pedidos",
+      "count_one": "{{count, number}} pedido",
+      "count_many": "{{count, number}} de pedidos",
+      "count_other": "{{count, number}} pedidos",
+      "noMatch": "Nenhum pedido corresponde",
+      "searched": "Pesquisou por «{{search}}».",
+      "failed": "A pesquisa não foi carregada. Tente novamente daqui a pouco."
     }
   }
 }

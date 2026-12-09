@@ -275,7 +275,14 @@ export function fixedLeaderWords(draft: Draft, viewer: Person): string {
   return Object.values(PEOPLE).find((one) => one.id === draft.ledBy)?.name ?? CW.nobodyLeading;
 }
 
-/** Who may book, change and cancel: whoever may edit the enquiry. A Member who only leads one reads the page. */
+export type EnquiryStatus = 'open' | 'won' | 'lost';
+
+/** Book a consultation is for an Open enquiry only; a Won one's booked consultations still change and cancel (sc-31228, 9 Dec). */
+export function mayBook(status: EnquiryStatus): boolean {
+  return status === 'open';
+}
+
+/** Who may change and cancel: whoever may edit the enquiry. A Member who only leads one reads the page. */
 export function mayEdit(enquiry: Enquiry, viewer: Person): boolean {
   return viewer.role !== 'member' || enquiry.assignedTo === viewer.id;
 }
@@ -299,6 +306,8 @@ export const CW = {
     `${day}, ${time}. It stays on the enquiry, marked Cancelled. If someone else leads it, they are told.`,
   none: 'No consultations booked.',
   noneLine: 'Book one once you and the client agree a time.',
+  notOpen: 'Not booked: this enquiry is no longer open.',
+  status: { open: 'Open', won: 'Won', lost: 'Lost' } satisfies Record<EnquiryStatus, string>,
   next: 'Next',
   held: 'Held',
   cancelled: 'Cancelled',
@@ -497,6 +506,10 @@ export const CONSULTATION_STATES = [
   'cancelConfirm',
   'closeLostCount',
   'closeLostOne',
+  'wonBooked',
+  'wonNone',
+  'lostNone',
+  'notOpen',
   'calendarEventsAndMilestones',
   'calendarAgenda',
   'calendarEventsOnly',
@@ -522,6 +535,9 @@ export type Save = 'idle' | 'saving' | 'failed';
 
 export interface ConsultationStart {
   enquiry: Enquiry;
+  status: EnquiryStatus;
+  /** What the enquiry has become behind an out-of-date page, which a booking finds when saved. */
+  becameMeanwhile: EnquiryStatus | null;
   viewer: Person;
   list: Consultation[];
   panel: Panel;
@@ -555,6 +571,8 @@ function booking(
 export function consultationStart(state: ConsultationState): ConsultationStart {
   const start: ConsultationStart = {
     enquiry: LUCIA,
+    status: 'open',
+    becameMeanwhile: null,
     viewer: PEOPLE.folake,
     list: [SAMPLE.next, SAMPLE.later],
     panel: { kind: 'none' },
@@ -653,6 +671,14 @@ export function consultationStart(state: ConsultationState): ConsultationStart {
       };
     case 'closeLostOne':
       return { ...start, list: [SAMPLE.underWay, SAMPLE.next], panel: { kind: 'closeLost' } };
+    case 'wonBooked':
+      return { ...start, status: 'won' };
+    case 'wonNone':
+      return { ...start, status: 'won', list: [] };
+    case 'lostNone':
+      return { ...start, status: 'lost', list: [] };
+    case 'notOpen':
+      return booking({ ...start, becameMeanwhile: 'won' }, { ...filled, how: 'phone' }, true);
     case 'calendarEventsAndMilestones':
       return { ...start, view: 'calendar' };
     case 'deleted-from-calendar':
@@ -704,6 +730,10 @@ export const CONSULTATION_BOARDS: readonly { title: string; what: string; href: 
     'It will cancel 2 consultations that have not started.',
   ),
   at('closeLostOne', 'Close as lost · 1', 'It will cancel 1 consultation that has not started.'),
+  at('wonBooked', 'Consultations · Won', 'Booked ones still change and cancel; no Book'),
+  at('wonNone', 'Consultations · Won, none', 'No consultations booked., on its own'),
+  at('lostNone', 'Consultations · Lost, none', 'No consultations booked., on its own'),
+  at('notOpen', 'Book · no longer open', 'Won meanwhile: Not booked, the page as it is now'),
   at('calendarEventsAndMilestones', 'Calendar · a consultation', 'Beside an event and a milestone'),
   at('calendarAgenda', 'Calendar · Agenda', 'The consultation’s row in Agenda'),
   at('calendarEventsOnly', 'Calendar · Events only', 'No consultations'),

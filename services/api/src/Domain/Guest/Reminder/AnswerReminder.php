@@ -227,7 +227,7 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
         $locale = $recipient->locale;
 
         if (NotificationChannel::Sms === $channel) {
-            return $this->text($event, $guest, $owed, $recipient, self::sourceOf($payloads[0]));
+            return $this->text($event, $guest, $owed, $recipient);
         }
 
         $replyBy = self::replyDay($event);
@@ -294,7 +294,7 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
     }
 
     /** @param list<AnswerDue> $owed its dates carry no weekday, so a Saturday's text stays GSM-7 (sc-112821) */
-    private function text(Event $event, Guest $guest, array $owed, Recipient $recipient, string $source): RenderedNotification
+    private function text(Event $event, Guest $guest, array $owed, Recipient $recipient): RenderedNotification
     {
         $number = $recipient->emailAddress ?? throw new LogicException('A text needs a number.');
         $locale = $recipient->locale;
@@ -323,7 +323,7 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
                 ),
             ], $locale),
         };
-        $first = $this->firstTexts->isFirst($organisation->getId(), $number, self::NAME, $source, $recipient->id);
+        $first = $this->firstTexts->isFirst($organisation->getId(), $number);
         $stopLink = $origin . GuestEmailUnsubscribe::TEXTS_PAGE . $this->guestEmailUnsubscribe->token($guest->getId(), $organisation->getId(), GuestChannel::Texts);
 
         return new RenderedNotification('', $this->smsNoticeText->ended($text, $locale, $from, $first, $stopLink), senderName: $from->sender);

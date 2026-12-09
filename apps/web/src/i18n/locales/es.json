@@ -10439,6 +10439,15 @@
       "openDate_hour1": "Consultation on {{date}} at {{time}}",
       "closeLostCancels_one": "It will cancel {{count}} consultation that has not started.",
       "closeLostCancels_other": "It will cancel {{count}} consultations that have not started."
+    },
+    "search": {
+      "label": "Buscar consultas",
+      "count_one": "{{count, number}} consulta",
+      "count_many": "{{count, number}} de consultas",
+      "count_other": "{{count, number}} consultas",
+      "noMatch": "Ninguna consulta coincide",
+      "searched": "Buscó «{{search}}».",
+      "failed": "La búsqueda no se ha cargado. Vuelva a intentarlo en un momento."
     }
   }
 }
