@@ -1,0 +1,62 @@
+# sc-93683: Insert on the composer, tokens typed in, hint read. ${EV} a live event with guests.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.automatic'
+    timeout: 30000
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible:
+        id: 'messages.mini'
+    commands:
+      - tapOn:
+          id: 'messages.mini'
+- runFlow:
+    when:
+      visible:
+        id: 'messages.new'
+    commands:
+      - tapOn:
+          id: 'messages.new'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.body'
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.body'
+- inputText: 'Hi '
+- tapOn:
+    id: 'messages.insert'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.insert.hosts'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: insert-${LAYOUT}-insert-product
+- tapOn:
+    id: 'messages.insert.greeting'
+- waitForAnimationToEnd
+- inputText: ', see you at '
+- tapOn:
+    id: 'messages.insert'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.insert.event'
+- waitForAnimationToEnd
+- inputText: '. '
+- tapOn:
+    id: 'messages.insert'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.insert.greeting'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.body'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: insert-${LAYOUT}-tokens-product

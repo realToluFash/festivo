@@ -1,0 +1,52 @@
+# sc-133431: after an area link moved the account into B, Today's pick of A stays in A, and the link's event then reads not available. Pass ORG_A, EVENT, ORIENT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/
+- tapOn:
+    text: 'Today'
+    index: 0
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: 'home.switchOrganisation'
+    timeout: 20000
+- tapOn:
+    id: 'home.switchOrganisation'
+- tapOn:
+    text: '${ORG_A}'
+    index: 0
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=guests
+- extendedWaitUntil:
+    visible: '.*Now working in.*'
+    timeout: 20000
+    optional: true
+- openLink: ${METRO_URL}/--/
+- tapOn:
+    text: 'Today'
+    index: 0
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: 'home.switchOrganisation'
+    timeout: 20000
+- takeScreenshot: today-in-b
+- tapOn:
+    id: 'home.switchOrganisation'
+- tapOn:
+    text: '${ORG_A}'
+    index: 0
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'home.switchOrganisation'
+    timeout: 10000
+- takeScreenshot: picked-a
+- extendedWaitUntil:
+    visible:
+      id: 'sc133431.never'
+    timeout: 5000
+    optional: true
+- takeScreenshot: picked-a-later
