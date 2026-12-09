@@ -23,7 +23,7 @@ import {
   cutRoom,
   type DrawnTitle,
   drawsBelowScale,
-  fitAsDrawn,
+  fitWordsAt,
   lineStart,
   piecesIn,
   reportTitle,
@@ -51,6 +51,8 @@ interface WordsLook {
   breakAfterHyphens?: boolean | undefined;
   /** The line height as a share of the size, where a text keeps one other than the kit's (sc-102956). */
   line?: number | undefined;
+  /** The start is a title's own size, which draws scaled; only a step down from it draws unscaled (sc-140670). */
+  titleStart?: boolean | undefined;
 }
 
 /** Each of these words drawn hidden and unbounded, to know how wide it is before anything that shows it is laid out. */
@@ -189,8 +191,17 @@ export function useWholeWords(
   // A width read back can hide a word the platform's line will not fit, so a word the drawn lines cut narrows the room to them (sc-131074).
   const proven = cut?.key === seenKey ? Math.min(slot, cut.width) : slot;
   const fitsIn = Platform.OS === 'android' ? wholePixelRoom(proven, PixelRatio.get()) : proven;
+  const scaledAt = look.titleStart ? start : size * fontScale;
   const drawn = fitted
-    ? fitAsDrawn(size, start, Math.max(...widths), Math.max(...atStart), fitsIn)
+    ? fitWordsAt(
+        Platform.OS,
+        fontScale,
+        size,
+        start,
+        scaledAt,
+        { scaled: Math.max(...widths), atStart: Math.max(...atStart) },
+        fitsIn,
+      )
     : start;
 
   // Kept under its `wordsRoomKey`, the start, window and reported room, so it outlives a change of the texts.
@@ -224,7 +235,7 @@ export function useWholeWords(
     />
   );
 
-  const draw = wholeWordsDrawing(Platform.OS, fontScale, size, drawn, start, look.line);
+  const draw = wholeWordsDrawing(Platform.OS, fontScale, size, drawn, scaledAt, look.line);
 
   return {
     measure: (
@@ -266,6 +277,7 @@ export function WholeWords({
   room,
   breakAfterHyphens,
   line,
+  titleStart,
   ...rest
 }: WholeWordsProps & {
   start: number;
@@ -273,6 +285,7 @@ export function WholeWords({
   room?: number | undefined;
   breakAfterHyphens?: boolean | undefined;
   line?: number | undefined;
+  titleStart?: boolean | undefined;
 }) {
   const words = useWholeWords(size, start, [children], {
     weight: rest.weight,
@@ -280,6 +293,7 @@ export function WholeWords({
     room,
     breakAfterHyphens,
     line,
+    titleStart,
   });
   const { lineHeight, ...draw } = words.draw;
   const drawnSize = words.maxFontSizeMultiplier * size;
@@ -375,6 +389,7 @@ export function Title({
       {...rest}
       size={size}
       start={grows ? titleSize(size, fontScale) : size}
+      titleStart
     />
   );
 }
