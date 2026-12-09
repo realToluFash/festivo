@@ -338,6 +338,17 @@ final readonly class OrganisationArchive
              WHERE q.organisation_id = :organisation
              ORDER BY q.created_at, q.id, n.written_at, n.id
             SQL,
+        'consultations' => <<<'SQL'
+            SELECT k.id, k.enquiry_id, k.starts_at, k.time_zone, k.minutes, k.how, k.place, k.link,
+                   k.led_by_id, l.name AS led_by, b.name AS booked_by, k.created_at, k.changed_at, k.cancelled_at
+              FROM consultations k
+              JOIN enquiries q ON q.id = k.enquiry_id
+              LEFT JOIN memberships m ON m.id = k.led_by_id
+              LEFT JOIN users l ON l.id = m.user_id
+              LEFT JOIN users b ON b.id = k.booked_by_id
+             WHERE q.organisation_id = :organisation
+             ORDER BY q.created_at, q.id, k.starts_at, k.id
+            SQL,
         'run_of_show' => <<<'SQL'
             SELECT s.id, s.event_id, s.title, (s.starts_at AT TIME ZONE ev.time_zone) AT TIME ZONE 'UTC' AS starts_at,
                    s.length_minutes, s.place, s.owner_name, s.owner_role, s.note, s.show_to_guests,
@@ -516,7 +527,7 @@ final readonly class OrganisationArchive
     ];
 
     /** In the archive only where the plan has Enquiries or the organisation still holds one, so a downgraded organisation can take them out (sc-31226). */
-    private const array ENQUIRY_TABLES = ['enquiries', 'enquiry_notes'];
+    private const array ENQUIRY_TABLES = ['enquiries', 'enquiry_notes', 'consultations'];
 
     private const array ROLES = [
         SeededRole::Owner->value => 'Owner',

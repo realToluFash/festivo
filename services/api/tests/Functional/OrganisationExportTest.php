@@ -134,6 +134,7 @@ final class OrganisationExportTest extends ApiTestCase
     private const array ENQUIRY_TABLES = [
         'enquiries' => ['id', 'client_name', 'phone', 'email', 'best_way', 'event_type', 'date', 'guests', 'place', 'budget_minor', 'budget_currency', 'found_via', 'assigned_to_id', 'assigned_to', 'status', 'lost_reason', 'lost_line', 'created_by', 'created_at', 'changed_at', 'closed_at', 'erased_at'],
         'enquiry_notes' => ['id', 'enquiry_id', 'author', 'text', 'written_at', 'edited_at'],
+        'consultations' => ['id', 'enquiry_id', 'starts_at', 'time_zone', 'minutes', 'how', 'place', 'link', 'led_by_id', 'led_by', 'booked_by', 'created_at', 'changed_at', 'cancelled_at'],
     ];
 
     /** Every table the archive does not read, and why: a new table fails the test below until it is in one or the other. */
