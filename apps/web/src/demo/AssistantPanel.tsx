@@ -90,7 +90,7 @@ export function AssistantProvider({ start, children }: { start: Start; children:
   return <AssistantContext value={shared}>{children}</AssistantContext>;
 }
 
-function Sparkle({ size = 18 }: { size?: number }) {
+export function Sparkle({ size = 18 }: { size?: number }) {
   return (
     <svg
       width={size}
