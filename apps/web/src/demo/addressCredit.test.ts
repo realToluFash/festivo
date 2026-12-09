@@ -1,18 +1,27 @@
 import { describe, expect, it } from 'vitest';
 
-import { OSM_COPYRIGHT, STADIA_ATTRIBUTION } from '@soirely/domain';
-
-import { CREDIT_TYPED, FRENCH_CREDIT, creditLanguageOf, isCreditState } from './addressCredit.ts';
+import { CREDIT_TYPED, creditLanguageOf, isCreditState } from './addressCredit.ts';
+import {
+  GOOGLE_MAPS_CLEAR,
+  GOOGLE_MAPS_LOGO_HEIGHT,
+  GOOGLE_MAPS_NAME,
+  heightAllowed,
+  logoWidth,
+} from './googleMapsCredit.ts';
 import { suggestionsFor } from './events.ts';
 
-describe('the Stadia Maps and OpenStreetMap credit (sc-80918)', () => {
-  it('keeps Stadia Maps and OpenStreetMap as written in every language', () => {
-    expect(FRENCH_CREDIT).toMatch(/OpenStreetMap/);
+describe('the Google Maps credit (sc-141232)', () => {
+  it('draws Google’s logo 16 to 19 tall, in its own aspect ratio', () => {
+    expect(heightAllowed(GOOGLE_MAPS_LOGO_HEIGHT)).toBe(true);
+    expect(heightAllowed(15)).toBe(false);
+    expect(heightAllowed(20)).toBe(false);
+    expect(logoWidth(GOOGLE_MAPS_LOGO_HEIGHT)).toBe(98);
+    expect(logoWidth(16)).toBe(87);
   });
 
-  it('links to Stadia’s attribution page and OpenStreetMap’s copyright page', () => {
-    expect(STADIA_ATTRIBUTION).toBe('https://stadiamaps.com/attribution/');
-    expect(OSM_COPYRIGHT).toBe('https://www.openstreetmap.org/copyright');
+  it('keeps Google’s clear space and names the logo Google Maps', () => {
+    expect(GOOGLE_MAPS_CLEAR).toEqual({ top: 10, side: 10, bottom: 5 });
+    expect(GOOGLE_MAPS_NAME).toBe('Google Maps');
   });
 
   it('types what each state needs into Address', () => {

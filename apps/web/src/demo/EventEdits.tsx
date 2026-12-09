@@ -41,7 +41,6 @@ import './arrivalNote.css';
 import {
   CREDIT_TYPED,
   type CreditLanguage,
-  FRENCH_CREDIT,
   creditLanguageOf,
   isCreditState,
 } from './addressCredit.ts';
@@ -53,6 +52,7 @@ import {
   replyByAfterStart,
 } from './replyBy.ts';
 import { NotBuilt } from './EventParts.tsx';
+import { WithGoogleCredit } from './GoogleMapsCredit.tsx';
 import { DemoSaveNotice } from './DemoSaveNotice.tsx';
 import { saveAnswerOf, useDemoAnswer } from './saveAnswer.ts';
 import { useSaveAnswer } from '../components/saveAnswer.ts';
@@ -381,73 +381,72 @@ export function VenueFields({
   const [offer, setOffer] = useState<string | null>(offering);
   const [zoneSet, setZoneSet] = useState<string | null>(null);
   const shown = down || !listOpen || off ? [] : suggestionsFor(address);
-  const words = useCreditWords(credit);
+  const words = useCreditLanguage(credit);
 
   useEffect(() => {
     if (focus) field.current?.focus();
   }, [focus, field]);
 
   const fields = (
-    <VenueFieldsView
-      venue={{ name, address, addressId: null, note }}
-      errors={{
-        ...(nameError == null ? {} : { venueName: nameError }),
-        ...(addressError == null ? {} : { venueAddress: addressError }),
-        ...(noteError == null ? {} : { arrivalNote: noteError }),
-      }}
-      off={off}
-      ids={{ name: `${made}-name`, address: `${made}-address`, note: noteId }}
-      {...(nameRef == null ? {} : { nameRef })}
-      addressRef={field}
-      suggestions={shown.map((one) => ({
-        id: one.name,
-        text: one.name,
-        secondaryText: one.line,
-      }))}
-      down={down}
-      offer={offer == null ? null : { zone: offer, keep: zone }}
-      zoneSet={zoneSet}
-      onVenue={(change) => {
-        if (change.name != null) onName(change.name);
-        if (change.address != null) onAddress(change.address);
-        if (change.note != null) onNote(change.note);
-      }}
-      onType={(typed) => {
-        onAddress(typed);
-        onPicked?.(null);
-        setListOpen(true);
-        setZoneSet(null);
-      }}
-      onDismiss={() => setListOpen(false)}
-      onPick={(chosen) => {
-        const one = shown.find((venue) => venue.name === chosen.id);
-        if (one == null) return;
-        onPicked?.(one);
-        onAddress(one.address);
-        if (name.trim() === '') onName(one.name);
-        setListOpen(false);
-        setOffer(one.timeZone === zone ? null : one.timeZone);
-      }}
-      onUseZone={(chosen) => {
-        onZone(chosen);
-        setOffer(null);
-        setZoneSet(chosen);
-      }}
-      onKeepZone={() => setOffer(null)}
-    />
+    <WithGoogleCredit>
+      <VenueFieldsView
+        venue={{ name, address, addressId: null, note }}
+        errors={{
+          ...(nameError == null ? {} : { venueName: nameError }),
+          ...(addressError == null ? {} : { venueAddress: addressError }),
+          ...(noteError == null ? {} : { arrivalNote: noteError }),
+        }}
+        off={off}
+        ids={{ name: `${made}-name`, address: `${made}-address`, note: noteId }}
+        {...(nameRef == null ? {} : { nameRef })}
+        addressRef={field}
+        suggestions={shown.map((one) => ({
+          id: one.name,
+          text: one.name,
+          secondaryText: one.line,
+        }))}
+        down={down}
+        offer={offer == null ? null : { zone: offer, keep: zone }}
+        zoneSet={zoneSet}
+        onVenue={(change) => {
+          if (change.name != null) onName(change.name);
+          if (change.address != null) onAddress(change.address);
+          if (change.note != null) onNote(change.note);
+        }}
+        onType={(typed) => {
+          onAddress(typed);
+          onPicked?.(null);
+          setListOpen(true);
+          setZoneSet(null);
+        }}
+        onDismiss={() => setListOpen(false)}
+        onPick={(chosen) => {
+          const one = shown.find((venue) => venue.name === chosen.id);
+          if (one == null) return;
+          onPicked?.(one);
+          onAddress(one.address);
+          if (name.trim() === '') onName(one.name);
+          setListOpen(false);
+          setOffer(one.timeZone === zone ? null : one.timeZone);
+        }}
+        onUseZone={(chosen) => {
+          onZone(chosen);
+          setOffer(null);
+          setZoneSet(chosen);
+        }}
+        onKeepZone={() => setOffer(null)}
+      />
+    </WithGoogleCredit>
   );
 
   return words == null ? fields : <I18nextProvider i18n={words}>{fields}</I18nextProvider>;
 }
 
-/** sc-80918: the French state shows the field in French, with the credit in OpenStreetMap's own French wording until the linguist's lands. */
-function useCreditWords(language: CreditLanguage) {
-  const [words] = useState(() => {
-    if (language === 'en') return null;
-    const local = i18next.cloneInstance({ lng: language, forkResourceStore: true });
-    local.addResource(language, 'translation', 'eventForm.creditOsm', FRENCH_CREDIT);
-    return local;
-  });
+/** sc-141232: the French state shows the field in French, and Google's logo as it is in English. */
+function useCreditLanguage(language: CreditLanguage) {
+  const [words] = useState(() =>
+    language === 'en' ? null : i18next.cloneInstance({ lng: language, forkResourceStore: true }),
+  );
   return words;
 }
 
