@@ -12,4 +12,5 @@ appId: host.exp.Exponent
 - swipe: { start: '50%, 55%', end: '50%, 65%', duration: 400 }
 - waitForAnimationToEnd
 - assertVisible: { id: 'organisation.timezone.search' }
+- assertNotVisible: { id: 'organisation.timezone.Africa/Lagos' }
 - takeScreenshot: zoneNone-product
