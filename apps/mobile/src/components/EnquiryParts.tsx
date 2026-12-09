@@ -202,6 +202,7 @@ export function EnquiryTabs({
             <Text
               size={14.5}
               weight={on ? 'semibold' : 'medium'}
+              numberOfLines={1}
               accessible={false}
               style={[{ color: ink }, styles.count]}
             >
@@ -313,7 +314,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 1 },
     elevation: 2,
   },
-  count: { opacity: 0.8, fontVariant: ['tabular-nums'] },
+  count: { flexShrink: 0, opacity: 0.8, fontVariant: ['tabular-nums'] },
   empty: { gap: tokens.spaceXs, paddingTop: tokens.spaceXxs },
   emptyTitle: { letterSpacing: -0.18, lineHeight: 18 * 1.25 },
   emptyLine: { lineHeight: 15 * 1.45 },
