@@ -335,6 +335,8 @@
     "audit.what.service.not_yet": "A reporté la proposition d’envoyer un service du menu",
     "audit.what.service.not_now": "A écarté l’invitation à envoyer un service du menu",
     "audit.what.service.ended": "A terminé le service en salle",
+    "audit.what.service.queue_moved": "A déplacé une table dans la file d’une zone",
+    "audit.what.service.queue_built": "A établi la file d’une zone",
     "audit.what.staff.added": "A ajouté {target} à l’équipe",
     "audit.what.staff.edited": "A modifié les informations sur {target}",
     "audit.what.staff.removed": "A retiré {target} de l’équipe",

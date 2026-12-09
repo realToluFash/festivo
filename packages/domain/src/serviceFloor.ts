@@ -1,3 +1,4 @@
+import type { SectionQueueRead } from './serviceQueue.ts';
 import type { GuestRequestRead } from './serviceRequests.ts';
 import type { ServicePhase } from './serviceFreshness.ts';
 import type {
@@ -164,7 +165,8 @@ export interface FloorRead {
   courses: ServiceCourseRead[];
   /** The tables while the menu has no course; empty once it has one, whose read carries them (sc-4026). */
   tables?: ServiceTableRead[];
-  yours: { id: string; name: string }[];
+  /** `asWell` marks a section the person helps on beside their own (sc-36034). */
+  yours: { id: string; name: string; asWell?: boolean }[];
   floorLead: string | null;
   you?: string;
   /** The caller's name as the event's roster has it, so a person on no section still sees whose Next it is (sc-1361). */
@@ -176,6 +178,8 @@ export interface FloorRead {
   requests?: GuestRequestRead[];
   manage: boolean;
   room?: RoomWaitsRead;
+  /** Each section's queue (sc-36033), which orders Next. */
+  queues?: SectionQueueRead[];
 }
 
 export interface FloorGuest extends ServiceGuestRead {

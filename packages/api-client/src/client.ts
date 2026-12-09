@@ -29,6 +29,9 @@ import {
   type FireResult,
   type FloorRead,
   type HowItsGoingRead,
+  type QueueBoardRead,
+  type QueueMove,
+  type SectionQueueRead,
   type TapExpected,
   type GuestRequestRead,
   type LockedPage,
@@ -5490,6 +5493,59 @@ export class ApiClient {
       `${this.servicePath(eventId)}/how-its-going`,
       signal == null ? undefined : { signal },
     );
+  }
+
+  /** Queue on Service (sc-36033): each section's queue with what its tags read; 403 without service.manage. */
+  async queueBoard(
+    eventId: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<QueueBoardRead> {
+    return this.get<QueueBoardRead>(
+      `${this.servicePath(eventId)}/queues`,
+      signal == null ? undefined : { signal },
+    );
+  }
+
+  /** Bring forward, Move up or Move down, applied to the queue as the API has it: one already made answers the queue unchanged. Never kept. */
+  async moveQueueTable(
+    eventId: string,
+    sectionId: string,
+    table: string,
+    move: QueueMove,
+  ): Promise<SectionQueueRead> {
+    return this.post<SectionQueueRead>(
+      `${this.servicePath(eventId)}/queues/${encodeURIComponent(sectionId)}/moves`,
+      { table, move },
+    );
+  }
+
+  /** Build the queue's Save: the whole order at the version it was built from, or the queue as it now stands and who changed it. Never kept. */
+  async saveQueue(
+    eventId: string,
+    sectionId: string,
+    places: string[],
+    version: number,
+  ): Promise<
+    | { kind: 'saved'; queue: SectionQueueRead }
+    | { kind: 'changed'; queue: SectionQueueRead; by: string | null }
+  > {
+    try {
+      const queue = await this.put<SectionQueueRead>(
+        `${this.servicePath(eventId)}/queues/${encodeURIComponent(sectionId)}`,
+        { places },
+        { headers: { 'If-Match': versionTag(version) } },
+      );
+
+      return { kind: 'saved', queue };
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 412 && error.problem.queue != null)
+        return {
+          kind: 'changed',
+          queue: error.problem.queue as SectionQueueRead,
+          by: error.problem.changedBy ?? null,
+        };
+      throw error;
+    }
   }
 
   /** A lead's Pause the tray (sc-34107): sent at once and never kept, as it needs a connection. */

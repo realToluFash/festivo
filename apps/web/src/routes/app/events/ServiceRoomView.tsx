@@ -48,6 +48,7 @@ import { SKELETON_AFTER_MS, useShownAfter } from '../../../shownAfter.ts';
 import { FlagLine } from './FlagLine.tsx';
 import { HowItsGoing } from './HowItsGoing.tsx';
 import { alertWords } from './howItsGoingRead.ts';
+import { SectionQueues } from './SectionQueue.tsx';
 import { servingTableName } from './servingTableName.ts';
 import './room.css';
 
@@ -309,6 +310,7 @@ function Room({
     openingServiceView(storedView(), hasPlan, read.manage),
   );
   const [giveFirst, setGiveFirst] = useState<string | null>(null);
+  const [queueChosen, setQueueChosen] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [top, setTop] = useState<string | null>(null);
   const [last, setLast] = useState<string | null>(null);
@@ -322,6 +324,11 @@ function Room({
   const alerts = read.manage && started ? roomAlerts(read) : [];
   const openTable = tables.find((one) => one.key === open) ?? null;
   const online = floor.freshness.state !== 'noConnection';
+  const queues = read.queues ?? [];
+  const queueSection =
+    queues.find((one) => one.section.id === queueChosen)?.section.id ??
+    queues.find((one) => one.places.length > 0)?.section.id ??
+    null;
 
   useEffect(() => {
     if (focusTo.current === '') return;
@@ -414,16 +421,38 @@ function Room({
       )}
       <Views view={view} manage={read.manage} onChoose={choose} />
       {view === 'going' ? (
-        <HowItsGoing
-          eventId={eventId}
-          online={online}
-          giveFirst={giveFirst}
-          onGiveOpened={() => setGiveFirst(null)}
-          onGoToTable={(alert) => {
-            choose(hasPlan ? 'plan' : 'list');
-            openPanel(alert.table, alert.kind === 'request' ? alert.request : null);
-          }}
-        />
+        <>
+          <HowItsGoing
+            eventId={eventId}
+            online={online}
+            giveFirst={giveFirst}
+            onGiveOpened={() => setGiveFirst(null)}
+            onGoToTable={(alert) => {
+              choose(hasPlan ? 'plan' : 'list');
+              openPanel(alert.table, alert.kind === 'request' ? alert.request : null);
+            }}
+            queue={
+              read.manage && started
+                ? {
+                    selected: queueSection,
+                    sections: queues.map((one) => one.section.id),
+                    onSelect: setQueueChosen,
+                    panel: (
+                      <SectionQueues
+                        eventId={eventId}
+                        online={online}
+                        selected={queueSection}
+                        withList={false}
+                      />
+                    ),
+                  }
+                : undefined
+            }
+          />
+          {read.manage && !started && (
+            <SectionQueues eventId={eventId} online={online} selected={null} withList />
+          )}
+        </>
       ) : (
         <div className="sr-room" data-panel={openTable != null || undefined}>
           <div className="sr-floor">

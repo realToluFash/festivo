@@ -147,6 +147,8 @@ enum AuditType: string
         'service.not_yet' => self::Service,
         'service.not_now' => self::Service,
         'service.ended' => self::Service,
+        'service.queue_moved' => self::Service,
+        'service.queue_built' => self::Service,
         'staff.added' => self::Staff,
         'staff.edited' => self::Staff,
         'staff.removed' => self::Staff,

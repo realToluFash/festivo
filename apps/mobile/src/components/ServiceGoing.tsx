@@ -46,6 +46,15 @@ const hidden = {
   importantForAccessibility: 'no-hide-descendants',
 } as const;
 
+/** The section Queue shows (sc-36033): with service.manage, each section row with a queue picks it. The queue sits beside the Sections card on a tablet on its side, under it upright, and on a phone it is a sheet the row opens. */
+export interface GoingQueue {
+  selected: string | null;
+  /** The sections with a queue; left out, every section has one. */
+  sections?: readonly string[];
+  onSelect: (section: string, row: ViewInstance | null) => void;
+  panel: ReactNode;
+}
+
 /** How it's going (sc-34107), service.manage's view of the current course: one column on a phone, two on a tablet on its side, read column by column. */
 export function ServiceGoing({
   eventId,
@@ -54,10 +63,12 @@ export function ServiceGoing({
   giveFirst = null,
   onGiveOpened,
   onGoToTable,
+  queue,
 }: {
   eventId: string;
   online: boolean;
   wide: boolean;
+  queue?: GoingQueue | undefined;
   /** A paused tray's alert pressed on Plan or List, whose Give to… opens once the read is in. */
   giveFirst?: string | null;
   onGiveOpened?: () => void;
@@ -142,7 +153,10 @@ export function ServiceGoing({
     onGiveOpened?.();
   };
 
-  const parts: Record<'course' | 'sections' | 'kitchen' | 'alerts' | 'earlier', ReactNode> = {
+  const parts: Record<
+    'course' | 'sections' | 'queue' | 'kitchen' | 'alerts' | 'earlier',
+    ReactNode
+  > = {
     course: <Course read={going} wide={wide} />,
     sections: (
       <View style={styles.card} testID="going.sections">
@@ -159,10 +173,17 @@ export function ServiceGoing({
             first={at === 0}
             nameOf={nameOf}
             onPause={(waiter, tray) => void pause(waiter, tray)}
+            selected={
+              queue != null && (queue.sections?.includes(section.id) ?? true)
+                ? section.id === queue.selected
+                : null
+            }
+            onSelect={(row) => queue?.onSelect(section.id, row)}
           />
         ))}
       </View>
     ),
+    queue: queue?.panel,
     kitchen: <Kitchen items={going.kitchen} />,
     alerts: (
       <View style={styles.card} testID="going.alerts">
@@ -236,13 +257,14 @@ export function ServiceGoing({
               {parts.earlier}
             </View>
             <View style={styles.column} collapsable={false}>
+              {parts.queue}
               {parts.kitchen}
               {parts.alerts}
             </View>
           </View>
         </>
       ) : (
-        (['course', 'sections', 'kitchen', 'alerts', 'earlier'] as const).map((part) => (
+        (['course', 'sections', 'queue', 'kitchen', 'alerts', 'earlier'] as const).map((part) => (
           <Fragment key={part}>{parts[part]}</Fragment>
         ))
       )}
@@ -368,25 +390,56 @@ function SectionRow({
   first,
   nameOf,
   onPause,
+  selected,
+  onSelect,
 }: {
   section: GoingSection;
   first: boolean;
   nameOf: (key: string) => string;
   onPause: (waiter: GoingWaiter, tray: GoingTray) => void;
+  /** Whether Queue shows this section; null when it has no queue to pick. */
+  selected: boolean | null;
+  onSelect: (row: ViewInstance | null) => void;
 }) {
   const { t } = useTranslation();
   const nobody = section.people === 0;
+  const row = useRef<ViewInstance | null>(null);
+  const title = (
+    <Text size={16} weight="semibold">
+      {t('service.room.sectionLine', {
+        section: section.name,
+        people: nobody
+          ? t('service.going.nobodyOnIt')
+          : t('service.going.people', { count: section.people }),
+      })}
+    </Text>
+  );
 
   return (
-    <View style={[styles.section, !first && styles.sep]} testID={`going.section.${section.id}`}>
-      <Text size={16} weight="semibold">
-        {t('service.room.sectionLine', {
-          section: section.name,
-          people: nobody
-            ? t('service.going.nobodyOnIt')
-            : t('service.going.people', { count: section.people }),
-        })}
-      </Text>
+    <View
+      style={[styles.section, !first && styles.sep, selected === true && styles.sectionOn]}
+      testID={`going.section.${section.id}`}
+    >
+      {selected == null ? (
+        title
+      ) : (
+        <Pressable
+          ref={row}
+          onPress={() => onSelect(row.current)}
+          accessibilityRole="button"
+          accessibilityLabel={t('service.queue.showSection', { section: section.name })}
+          accessibilityState={{ selected }}
+          style={({ pressed }) => [styles.select, pressed && styles.pressed]}
+          testID={`going.select.${section.id}`}
+        >
+          {title}
+          {selected && (
+            <View style={styles.wrap}>
+              <Chip word={t('service.queue.selected')} glyph="tick" />
+            </View>
+          )}
+        </Pressable>
+      )}
       <View style={styles.wrap}>
         {nobody && <Chip word={t('service.going.nobodyOnIt')} glyph="userX" />}
         {section.behind && <Chip word={t('service.room.behind')} glyph="behind" />}
@@ -802,6 +855,15 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorInset,
   },
   section: { gap: 6, paddingVertical: 10 },
+  sectionOn: {
+    marginHorizontal: -10,
+    paddingHorizontal: 10,
+    borderRadius: tokens.radiusRow,
+    borderWidth: 2,
+    borderColor: tokens.colorAccent,
+    backgroundColor: tokens.colorAccentTint,
+  },
+  select: { gap: 6, minHeight: tokens.sizeHit, justifyContent: 'center' },
   waiter: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingTop: 4 },
   initials: {
     width: 28,
