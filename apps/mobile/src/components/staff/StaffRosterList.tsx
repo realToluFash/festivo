@@ -641,6 +641,7 @@ export function StaffRosterList({
       }
       open={brief != null}
       countsStopped={false}
+      perChannel
       cost={{
         failed: costFailed,
         working: t('briefing.working'),

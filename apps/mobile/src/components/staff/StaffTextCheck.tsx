@@ -3,7 +3,7 @@ import type { ReactNode, RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 
-import { type CheckLine, checkLines, skipLines } from '../../kit/staffText.ts';
+import { type CheckLine, briefingCheckLines, checkLines, skipLines } from '../../kit/staffText.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { PrimaryButton, QuietButton, SecondaryButton } from '../Buttons.tsx';
 import { Glyph } from '../Glyph.tsx';
@@ -25,6 +25,7 @@ export function StaffTextCheck({
   failedLine,
   checkLine,
   countsStopped = true,
+  perChannel = false,
   cost,
   billing,
   event,
@@ -48,6 +49,8 @@ export function StaffTextCheck({
   checkLine?: string;
   /** The briefing leaves the stopped numbers to its result (sc-95657). */
   countsStopped?: boolean;
+  /** The briefing's check names its SMS line, In total and Credits after sending, as sc-3963's does (sc-95657). */
+  perChannel?: boolean;
   /** The briefing's sheet opens as its check starts (sc-95657): the working line until the cost comes, and the failed line with Try again if it does not. */
   cost?: { failed: boolean; working: string; failedLine: string; onRetry: () => void };
   billing: boolean;
@@ -59,7 +62,8 @@ export function StaffTextCheck({
   testID: string;
 }) {
   const { t } = useTranslation();
-  const lines = check == null ? [] : checkLines(t, check, one);
+  const lines =
+    check == null ? [] : perChannel ? briefingCheckLines(t, check) : checkLines(t, check, one);
   const skips = check == null || one ? [] : skipLines(t, check, countsStopped);
   const waits = check != null && check.waitForCredits > 0;
 
@@ -75,7 +79,7 @@ export function StaffTextCheck({
       <Text
         key={kind}
         size={one && kind === 'uses' ? tokens.typeBodyPhone.size : 15}
-        weight={!one && kind === 'uses' ? 'semibold' : 'regular'}
+        weight={(!one && kind === 'uses') || kind === 'total' ? 'semibold' : 'regular'}
         style={kind === 'after' || kind === 'quiet' ? styles.secondary : null}
         testID={`${testID}.${kind}`}
       >
@@ -156,7 +160,9 @@ export function StaffTextCheck({
         ) : (
           <>
             {!one && (
-              <Text size={tokens.typeBodyPhone.size}>{checkLine ?? t('staffText.checkLine')}</Text>
+              <Text size={tokens.typeBodyPhone.size} weight={perChannel ? 'semibold' : 'regular'}>
+                {checkLine ?? t('staffText.checkLine')}
+              </Text>
             )}
             {skips.length > 0 && (
               <View style={styles.skips} testID={`${testID}.skips`}>
