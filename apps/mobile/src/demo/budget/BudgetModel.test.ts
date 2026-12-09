@@ -16,6 +16,7 @@ import {
   canMark,
   cardThing,
   categoryState,
+  ceilingRowOf,
   ceilingState,
   canMarkDue,
   dueNowLocked,
@@ -107,6 +108,11 @@ describe('the costs add up exactly to the total', () => {
     expect(money(84000)).toBe('£840.00');
     expect(whole(1973000)).toBe('£19,730');
     expect(whole(2306000)).toBe('£23,060');
+  });
+
+  it('reads the ceiling row in whole units, as the product does', () => {
+    expect(ceilingRowOf(1_900_000)).toBe('Whole event · £19,000');
+    expect(ceilingRowOf(2_500_050)).toBe('Whole event · £25,001');
   });
 
   it('keeps Not priced and Nothing yet apart and out of the total', () => {
