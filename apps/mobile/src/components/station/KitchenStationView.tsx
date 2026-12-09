@@ -38,7 +38,7 @@ import { api } from '../../api.ts';
 import { followTopic } from '../../followTopic.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import { flagWords } from '../../kit/flagWords.ts';
-import type { PrintRecord } from '../../kit/passPrinting.ts';
+import { type PrintRecord, printsHere } from '../../kit/passPrinting.ts';
 import {
   type FacedPlate,
   type StationItemLine,
@@ -574,7 +574,7 @@ export function KitchenStationView({
       z={z}
       time={time}
       print={
-        view.pass
+        printsHere(view)
           ? { record: printing.record, onPrint: (trayId) => printing.printTray(trayId) }
           : null
       }
@@ -631,7 +631,7 @@ export function KitchenStationView({
               })}
             </Text>
             {strip}
-            {view.pass && (
+            {printsHere(view) && (
               <PrintControls
                 side={z.side}
                 off={printing.off}
@@ -717,7 +717,7 @@ export function KitchenStationView({
         </View>
       </Sheet>
       <Sheet
-        open={view.pass && printing.panel === 'tickets'}
+        open={printsHere(view) && printing.panel === 'tickets'}
         onClose={printing.close}
         scrimLabel={t('station.print.closeTickets')}
         opener={ticketsOpener}
@@ -736,7 +736,7 @@ export function KitchenStationView({
         />
       </Sheet>
       <Sheet
-        open={view.pass && printing.panel === 'printing'}
+        open={printsHere(view) && printing.panel === 'printing'}
         onClose={printing.close}
         scrimLabel={t('station.print.closePrinting')}
         opener={printingOpener}

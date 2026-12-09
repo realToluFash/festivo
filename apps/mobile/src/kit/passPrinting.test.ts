@@ -11,7 +11,9 @@ import {
   dueToPrint,
   failed,
   failedAt,
+  printable,
   printedAt,
+  printsHere,
   readRecord,
   readSettings,
   saveRecord,
@@ -279,3 +281,22 @@ function memory() {
     },
   };
 }
+
+describe('only the Pass prints (sc-4015, sc-4018)', () => {
+  const view = (pass: boolean, fired = true) => ({ pass, fired, here: [{ id: 't4' }] });
+
+  it('offers every tray listed As you face it at the Pass', () => {
+    expect(printsHere(view(true))).toBe(true);
+    expect(printable(view(true))).toEqual([{ id: 't4' }]);
+  });
+
+  it('draws no print control and offers no tray at any other kitchen station', () => {
+    expect(printsHere(view(false))).toBe(false);
+    expect(printable(view(false))).toEqual([]);
+    expect(printsHere(null)).toBe(false);
+  });
+
+  it('offers no tray before a course is fired, so Print tickets is disabled', () => {
+    expect(printable(view(true, false))).toEqual([]);
+  });
+});

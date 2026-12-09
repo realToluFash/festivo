@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next';
 
 import { flagWords } from './flagWords.ts';
-import type { StationTray, TicketPlate } from './kitchenStation.ts';
+import type { StationTray, StationView, TicketPlate } from './kitchenStation.ts';
 
 export type Roll = '80' | '58';
 export type Which = 'unprinted' | 'all';
@@ -127,6 +127,18 @@ export function tried(record: PrintRecord, trayIds: readonly string[]): PrintRec
     ...record,
     tried: [...record.tried, ...trayIds.filter((id) => !record.tried.includes(id))],
   };
+}
+
+/** Only the Pass prints (sc-4015: "this view prints nothing"). */
+export function printsHere(view: Pick<StationView, 'pass'> | null): boolean {
+  return view?.pass === true;
+}
+
+/** The trays Print and Print tickets offer: those listed As you face it at the Pass. */
+export function printable<T>(
+  view: (Pick<StationView, 'pass' | 'fired'> & { here: readonly T[] }) | null,
+): readonly T[] {
+  return view != null && printsHere(view) && view.fired ? view.here : [];
 }
 
 export interface Choices<T extends { id: string }> {

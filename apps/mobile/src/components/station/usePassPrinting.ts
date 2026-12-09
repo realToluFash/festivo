@@ -16,6 +16,7 @@ import {
   choices,
   dueToPrint,
   failed,
+  printable,
   readRecord,
   readSettings,
   rollWidth,
@@ -94,10 +95,7 @@ export function usePassPrinting({
     void saveSettings(AsyncStorage, settingsRef.current).catch(() => undefined);
   }, []);
 
-  const here: readonly Here[] = useMemo(
-    () => (view?.pass === true && view.fired ? view.here : []),
-    [view],
-  );
+  const here: readonly Here[] = useMemo(() => printable(view), [view]);
   const asOf =
     freshness?.state === 'noConnection' && freshness.asOf != null ? time(freshness.asOf) : null;
 
