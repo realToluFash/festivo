@@ -5646,7 +5646,12 @@
     "domainMissing": "{{domain}} record missing",
     "domainKept": "{{domain}} kept as it was",
     "auditLine": "Who did what, for 365 days",
-    "guestRequestLine": "Export or erase everything held on one guest"
+    "guestRequestLine": "Export or erase everything held on one guest",
+    "runSays": "Next run · {{when}}",
+    "runLine_one": "{{count, number}} event is in the next run.",
+    "runLine_other": "{{count, number}} events are in the next run.",
+    "checkRun_one": "Check the {{count, number}} event",
+    "checkRun_other": "Check the {{count, number}} events"
   },
   "emailDomains": {
     "title": "Email domains",

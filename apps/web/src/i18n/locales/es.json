@@ -5955,7 +5955,12 @@
     "domainMissing": "{{domain}}: falta el registro",
     "domainKept": "{{domain}} se conserva tal cual",
     "auditLine": "Quién hizo qué, durante 365 días",
-    "guestRequestLine": "Exportar o borrar todo lo que se guarda de un invitado"
+    "guestRequestLine": "Exportar o borrar todo lo que se guarda de un invitado",
+    "runSays": "Next run · {{when}}",
+    "runLine_one": "{{count, number}} event is in the next run.",
+    "runLine_other": "{{count, number}} events are in the next run.",
+    "checkRun_one": "Check the {{count, number}} event",
+    "checkRun_other": "Check the {{count, number}} events"
   },
   "emailDomains": {
     "title": "Dominios de correo",

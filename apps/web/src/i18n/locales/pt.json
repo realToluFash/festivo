@@ -5955,7 +5955,12 @@
     "domainMissing": "{{domain}}: registo em falta",
     "domainKept": "{{domain}} mantido como estava",
     "auditLine": "Quem fez o quê, durante 365 dias",
-    "guestRequestLine": "Exportar ou apagar tudo o que se guarda sobre um convidado"
+    "guestRequestLine": "Exportar ou apagar tudo o que se guarda sobre um convidado",
+    "runSays": "Next run · {{when}}",
+    "runLine_one": "{{count, number}} event is in the next run.",
+    "runLine_other": "{{count, number}} events are in the next run.",
+    "checkRun_one": "Check the {{count, number}} event",
+    "checkRun_other": "Check the {{count, number}} events"
   },
   "emailDomains": {
     "title": "Domínios de e-mail",

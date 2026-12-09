@@ -131,7 +131,7 @@ function Loaded({
   const domainsLine = domainsRow(t, domains, organisation.name);
   const guestDataLine = guestDataRow(t, guestData);
   const exported = page.export;
-  const ask = hubCard(t, page, domains, organisation.name, currentLocale());
+  const ask = hubCard(t, page, domains, guestData, organisation.name, currentLocale());
 
   async function download(exportId: string): Promise<void> {
     setBusy(true);
@@ -166,6 +166,12 @@ function Loaded({
           <CardStep
             label={t('emailDomains.prove')}
             onClick={() => void navigate(`${EMAIL_DOMAINS}?prove`)}
+          />
+        )}
+        {ask.does === 'checkRun' && (
+          <CardStep
+            label={t('dataControl.checkRun', { count: ask.count })}
+            onClick={() => void navigate(DELETE_GUEST_DATA)}
           />
         )}
         {ask.does === 'record' && (

@@ -5955,7 +5955,12 @@
     "domainMissing": "{{domain}} : enregistrement absent",
     "domainKept": "{{domain}} conservé tel quel",
     "auditLine": "Qui a fait quoi, sur 365 jours",
-    "guestRequestLine": "Exporter ou effacer tout ce qui est détenu sur un invité"
+    "guestRequestLine": "Exporter ou effacer tout ce qui est détenu sur un invité",
+    "runSays": "Next run · {{when}}",
+    "runLine_one": "{{count, number}} event is in the next run.",
+    "runLine_other": "{{count, number}} events are in the next run.",
+    "checkRun_one": "Check the {{count, number}} event",
+    "checkRun_other": "Check the {{count, number}} events"
   },
   "emailDomains": {
     "title": "Domaines de messagerie",
