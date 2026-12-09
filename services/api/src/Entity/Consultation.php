@@ -26,7 +26,6 @@ class Consultation
     #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
     private Organisation $organisation;
 
-    /** Null once its enquiry is deleted. */
     #[ORM\ManyToOne(targetEntity: Enquiry::class)]
     #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
     private ?Enquiry $enquiry;
@@ -205,7 +204,6 @@ class Consultation
         $this->changed($at);
     }
 
-    /** Its enquiry erased (sc-31235): the place and the link go, the rest stays. */
     public function erasePlace(DateTimeImmutable $at): void
     {
         $this->where = null;
@@ -228,7 +226,6 @@ class Consultation
         return null === $this->cancelledAt && $this->startsAt <= $now;
     }
 
-    /** Neither started nor cancelled. */
     public function isAhead(DateTimeImmutable $now): bool
     {
         return null === $this->cancelledAt && $this->startsAt > $now;
