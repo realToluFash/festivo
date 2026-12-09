@@ -7,7 +7,7 @@ import {
 } from '@soirely/api-client';
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, Navigate } from 'react-router';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { EventsLoading } from '../../../components/EventsList.tsx';
@@ -19,7 +19,17 @@ import { dateLocale } from '../../../i18n/index.ts';
 import { keepsWhatLoaded, useOffline } from '../../../offline.ts';
 import { useServerNow } from '../../../serverNow.ts';
 import { useSession } from '../../../session.ts';
-import { NEW, changedWords, enquiryPath, hasEnquiries, whatLine } from './enquiryWords.ts';
+import { Toast } from '../../../components/Toast.tsx';
+import { ErasedChip, Hourglass, type ListPlace, deletedOf } from './EnquiryErase.tsx';
+import {
+  NEW,
+  changedWords,
+  enquiryPath,
+  erasedTitle,
+  hasEnquiries,
+  shortDay,
+  whatLine,
+} from './enquiryWords.ts';
 import './enquiries.css';
 
 type Load = { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; list: EnquiryList };
@@ -38,8 +48,11 @@ export function Enquiries() {
 function EnquiriesOf({ organisation }: { organisation: Membership }) {
   const { t } = useTranslation();
   const desk = useDeskTop();
-  const [tab, setTab] = useState<EnquiryStatus>('open');
-  const [mine, setMine] = useState(false);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [deleted, setDeleted] = useState(() => deletedOf(location.state));
+  const [tab, setTab] = useState<EnquiryStatus>(deleted?.tab ?? 'open');
+  const [mine, setMine] = useState(deleted?.mine ?? false);
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [refresh, setRefresh] = useState(0);
@@ -66,6 +79,11 @@ function EnquiriesOf({ organisation }: { organisation: Membership }) {
       current = false;
     };
   }, [organisation.id, tab, mine, attempt, refresh, watch]);
+
+  useEffect(() => {
+    if (deletedOf(location.state) == null) return;
+    void navigate({ pathname: location.pathname }, { replace: true, state: null });
+  }, [location, navigate]);
 
   const list = load.kind === 'loaded' ? load.list : null;
   const manages = list?.may.assign === true;
@@ -151,7 +169,7 @@ function EnquiriesOf({ organisation }: { organisation: Membership }) {
           ) : (
             <ul className="desk-rows ev-rows">
               {shown.enquiries.map((enquiry) => (
-                <EnquiryRowLink key={enquiry.id} enquiry={enquiry} />
+                <EnquiryRowLink key={enquiry.id} enquiry={enquiry} place={{ tab, mine }} />
               ))}
             </ul>
           )}
@@ -166,36 +184,58 @@ function EnquiriesOf({ organisation }: { organisation: Membership }) {
         {top}
         {body()}
       </div>
+      {deleted != null && (
+        <Toast words={t('enquiries.erase.deleted')} onClose={() => setDeleted(null)} />
+      )}
     </div>
   );
 }
 
-function EnquiryRowLink({ enquiry }: { enquiry: EnquiryRow }) {
+function EnquiryRowLink({ enquiry, place }: { enquiry: EnquiryRow; place: ListPlace }) {
   const { t } = useTranslation();
   const now = useServerNow();
   const locale = dateLocale();
-  const what = whatLine(
-    enquiry,
-    (type) => t(`eventTypes.${type}`),
-    t('enquiries.noDate'),
-    now,
-    locale,
-  );
+  const typeWord = (type: string) => t(`eventTypes.${type}`);
   const who = enquiry.assignedTo?.name ?? t('enquiries.notAssigned');
   const when = changedWords(enquiry.changedAt, now, locale);
+  const whoLine = (
+    <span key="who">
+      {who}
+      <span className="enq-when-inline"> · {when}</span>
+    </span>
+  );
 
   return (
     <li>
-      <Link className="desk-row ev-row enq-row" to={enquiryPath(enquiry.id)}>
+      <Link
+        className="desk-row ev-row enq-row"
+        to={enquiryPath(enquiry.id)}
+        state={{ from: place }}
+      >
         <RowWords
-          title={enquiry.clientName}
-          lines={[
-            what,
-            <span key="who">
-              {who}
-              <span className="enq-when-inline"> · {when}</span>
-            </span>,
-          ]}
+          title={
+            enquiry.erasedAt == null
+              ? (enquiry.clientName ?? '')
+              : erasedTitle(enquiry, t('enquiries.erase.erasedEnquiry'), typeWord, locale)
+          }
+          lines={
+            enquiry.erasedAt == null
+              ? [
+                  whatLine(enquiry, typeWord, t('enquiries.noDate'), now, locale),
+                  whoLine,
+                  ...(enquiry.erasesOn == null
+                    ? []
+                    : [
+                        <span key="warns" className="enq-warns">
+                          <Hourglass />
+                          {t('enquiries.erase.warning', {
+                            date: shortDay(enquiry.erasesOn, locale),
+                          })}
+                        </span>,
+                      ]),
+                ]
+              : [<ErasedChip key="erased" />, whoLine]
+          }
         />
         <span className="ev-soon enq-when">{when}</span>
         <Chevron />

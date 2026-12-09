@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { changedWords, hasEnquiries, moneyWords, whatLine, whatsAppLink } from './enquiryWords.ts';
+import {
+  changedWords,
+  erasedTitle,
+  hasEnquiries,
+  moneyWords,
+  shortDay,
+  whatLine,
+  whatsAppLink,
+} from './enquiryWords.ts';
 
 const NOW = new Date('2026-11-18T10:00:00Z');
 
@@ -37,5 +45,34 @@ describe('the list’s words (sc-31226)', () => {
 
   it('opens WhatsApp on the number’s digits', () => {
     expect(whatsAppLink('+447400123456')).toBe('https://wa.me/447400123456');
+  });
+});
+
+describe('an erased enquiry’s words (sc-31235)', () => {
+  const type = (one: string) => (one === 'wedding' ? 'Wedding' : one);
+
+  it('leaves out a part it never had with its separator, and never says No date yet', () => {
+    const title = (eventType: string | null, month: string | null) =>
+      erasedTitle({ eventType, month }, 'Erased enquiry', type, 'en-US');
+
+    expect(title('wedding', '2027-06')).toBe('Erased enquiry · Wedding · June 2027');
+    expect(title('wedding', null)).toBe('Erased enquiry · Wedding');
+    expect(title(null, '2027-06')).toBe('Erased enquiry · June 2027');
+    expect(title(null, null)).toBe('Erased enquiry');
+  });
+
+  it('says the month in the reader’s language', () => {
+    const month = (locale: string) =>
+      erasedTitle({ eventType: null, month: '2027-06' }, 'x', type, locale);
+
+    expect([month('es'), month('fr'), month('pt')]).toEqual([
+      'x · junio de 2027',
+      'x · juin 2027',
+      'x · junho de 2027',
+    ]);
+  });
+
+  it('writes the erasure day as the page does', () => {
+    expect(shortDay('2026-10-14T03:54:00+00:00', 'en-US')).toBe('Oct 14, 2026');
   });
 });

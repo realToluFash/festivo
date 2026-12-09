@@ -139,3 +139,38 @@ export function problemWords(
       return t('enquiries.form.notCode');
   }
 }
+
+/** An erased enquiry's month, in the reader's own words: "June 2027", "junio de 2027" (sc-31235). */
+export function monthWords(month: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${month}-15T12:00:00Z`));
+}
+
+/** "Oct 14, 2026": the erasure and warning days, and an erased enquiry's Dates. */
+export function shortDay(day: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${day.slice(0, 10)}T12:00:00Z`));
+}
+
+/** "Erased enquiry · Wedding · June 2027", a part it never had left out with its separator; never No date yet. */
+export function erasedTitle(
+  row: Pick<EnquiryRow, 'eventType' | 'month'>,
+  erased: string,
+  typeWord: (type: string) => string,
+  locale: string,
+): string {
+  return [
+    erased,
+    row.eventType == null ? null : typeWord(row.eventType),
+    row.month == null ? null : monthWords(row.month, locale),
+  ]
+    .filter((part) => part != null)
+    .join(' · ');
+}
