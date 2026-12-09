@@ -50,9 +50,11 @@ import {
 import {
   SEATING_STATES,
   type Seating,
+  type Choice,
   accName,
   cardMarks,
   chairChosenWords,
+  chairMarks,
   choicesOn,
   editable,
   freeCount,
@@ -98,7 +100,7 @@ const item = (m: Seating, id: string) => {
 
 describe('the states', () => {
   it('are seating-a-spec §6’s, by the names both demos use', () => {
-    expect(SEATING_STATES).toHaveLength(121);
+    expect(SEATING_STATES).toHaveLength(122);
     expect(new Set(SEATING_STATES).size).toBe(SEATING_STATES.length);
     expect(SEATING_STATES.slice(0, 5)).toEqual([
       'plan',
@@ -1735,6 +1737,50 @@ describe('a guest’s Seat card opens Seating with the guest picked (sc-4027)', 
       seated: false,
     });
     expect(m).toMatchObject({ guest: null, picked: 'marta', sheet: null, trayOpen: true });
+  });
+});
+
+describe('a chair on an iPad card with four or more colleagues (sc-139836)', () => {
+  const names = (marks: { rings: readonly Choice[] }) => marks.rings.map((one) => one.who.name);
+
+  it('rings three of five on seat 1 of Table 9, counts +2, and still names all five', () => {
+    for (const layout of ['landscape', 'portrait'] as const) {
+      const m = startOf('presenceChairFive', layout);
+      expect(m.view).toBe('Tables');
+      const seat = chairMarks(choicesOn(m, 't9'), 0);
+      expect(names(seat)).toEqual(['Priya Shah', 'Ana Souza', 'Julien Moreau']);
+      expect(seat.more).toBe(2);
+      expect(chairChosenWords(choicesOn(m, 't9'), 0)).toBe(
+        ', chosen by Priya Shah, Ana Souza, Julien Moreau, Tom Baker and Ngozi Eze',
+      );
+      expect(cardMarks(choicesOn(m, 't9')).more).toBe(1);
+      expect(cardMarks(choicesOn(m, 't6')).rings).toHaveLength(2);
+    }
+  });
+
+  it('rings three with no +n, and four as +1', () => {
+    const five = choicesOn(startOf('presenceChairFive', 'landscape'), 't9');
+    expect(chairMarks(five.slice(0, 3), 0).more).toBe(0);
+    expect(chairMarks(five.slice(0, 3), 0).rings).toHaveLength(3);
+    expect(chairMarks(five.slice(0, 4), 0).more).toBe(1);
+  });
+
+  it('gives the fourth a ring and drops the +n when one of the first three clears', () => {
+    const four = choicesOn(startOf('presenceChairFive', 'landscape'), 't9').slice(0, 4);
+    const cleared = chairMarks(
+      four.filter((one) => one.who.name !== 'Ana Souza'),
+      0,
+    );
+    expect(names(cleared)).toEqual(['Priya Shah', 'Julien Moreau', 'Tom Baker']);
+    expect(cleared.more).toBe(0);
+  });
+
+  it('counts only that chair: another seat’s colleagues are neither rings nor +n', () => {
+    const five = choicesOn(startOf('presenceChairFive', 'landscape'), 't9');
+    const mixed = [...five.slice(0, 2), { ...five[2]!, seat: 3 }, ...five.slice(3)];
+    expect(chairMarks(mixed, 0).rings).toHaveLength(3);
+    expect(chairMarks(mixed, 0).more).toBe(1);
+    expect(chairMarks(mixed, 3).rings).toHaveLength(1);
   });
 });
 

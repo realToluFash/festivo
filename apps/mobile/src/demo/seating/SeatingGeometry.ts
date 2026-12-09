@@ -14,6 +14,8 @@ export const PILL_STEP = 44;
 
 /** A Tables card rings four colleagues; from the fifth they are a +n on the fourth ring (sc-138508). */
 export const CARD_RINGS = 4;
+/** A chair on a card's drawing rings three colleagues; from the fourth, one +n beside the third pill counts the rest, so no mark climbs out of its card (sc-139836). */
+export const CHAIR_RINGS = 3;
 /** The room about a card: four rings deep, and half a pill more above for the pills on the fourth ring. */
 export const CARD_ROOM = CARD_RING_STEP * CARD_RINGS;
 export const CARD_ROOM_TOP = CARD_ROOM + PILL_H / 2;

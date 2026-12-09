@@ -550,6 +550,16 @@ function tablet(state: SeatingState, b: Seating): Seating {
           t6: ABOVE_FOUR.map((who) => ({ who })),
         },
       };
+    case 'presenceChairFive':
+      return {
+        ...b,
+        view: 'Tables',
+        people: [...FIVE, ...ABOVE_FOUR.slice(0, 2)],
+        rings: {
+          t9: FIVE.map((who) => ({ who, seat: 0 })),
+          t6: ABOVE_FOUR.slice(0, 2).map((who) => ({ who })),
+        },
+      };
     case 'presenceBothTables':
       return chosen(b, 't7', { view: 'Tables', rings: { t7: [{ who: PRIYA }] }, people: BOTH });
     case 'reconnecting':

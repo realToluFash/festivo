@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { Fragment, useEffect, useRef } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -45,6 +45,7 @@ import {
   type Seating,
   accName,
   cardMarks,
+  chairMarks,
   chairChosenWords,
   chairWord,
   choicesOn,
@@ -321,12 +322,18 @@ function SeatRings({
   const seated = choices.filter((one) => one.seat != null && points[one.seat] != null);
   if (seated.length === 0) return null;
   const r = CHAIR_R * s;
-  const at = seated.map((one) => {
-    const p = turn(points[one.seat ?? 0] ?? { x: 0, y: 0 }, it.rot);
-    const k = seated.filter(
-      (other, j) => other.seat === one.seat && j < seated.indexOf(one),
-    ).length;
-    return { one, x: w / 2 + p.x * s, y: h / 2 + p.y * s, rr: r + 2 + CARD_RING_STEP * k, k };
+  const seats = [...new Set(seated.map((one) => one.seat ?? 0))];
+  const at = seats.flatMap((seat) => {
+    const p = turn(points[seat] ?? { x: 0, y: 0 }, it.rot);
+    const { rings, more } = chairMarks(seated, seat);
+    return rings.map((one, k) => ({
+      one,
+      x: w / 2 + p.x * s,
+      y: h / 2 + p.y * s,
+      rr: r + 2 + CARD_RING_STEP * k,
+      k,
+      more: k === rings.length - 1 ? more : 0,
+    }));
   });
   return (
     <>
@@ -361,17 +368,32 @@ function SeatRings({
           />
         ))}
       </Svg>
-      {at.map(({ one, x, y, rr, k }, i) => (
-        <WhoPill
-          key={i}
-          who={one.who}
-          at={{
-            position: 'absolute',
-            left: x - rr * 0.72 - PILL_W / 2,
-            top: y - rr * 0.72 - PILL_H / 2 - (PILL_H + 2) * k,
-          }}
-        />
-      ))}
+      {at.map(({ one, x, y, rr, k, more }, i) => {
+        const left = x - rr * 0.72 - PILL_W / 2;
+        const top = y - rr * 0.72 - PILL_H / 2 - (PILL_H + 2) * k;
+        return (
+          <Fragment key={i}>
+            <WhoPill who={one.who} at={{ position: 'absolute', left, top }} />
+            {more > 0 && (
+              <View
+                pointerEvents="none"
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+                testID="seating.chairMore"
+                style={[
+                  styles.initials,
+                  styles.more,
+                  { position: 'absolute', left: left + PILL_W + 4, top },
+                ]}
+              >
+                <Text size={12} weight="bold" accessible={false}>
+                  {`+${more}`}
+                </Text>
+              </View>
+            )}
+          </Fragment>
+        );
+      })}
     </>
   );
 }

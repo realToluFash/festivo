@@ -7,8 +7,10 @@ import {
   type Item,
   type Party,
   type Plan,
+  CHAIR_RINGS,
   SW,
   cardScale,
+  chairMarksOf,
   chairWord,
   chairsFit,
   chairsOf,
@@ -42,6 +44,7 @@ import { focusUndo } from './seatingFocus.ts';
 
 const RING_STEP = 5;
 const PILL_STEP = 24;
+const PILL_BESIDE = 34;
 
 /** Each colleague's initials in their colour, in the order they chose it (sc-60717). */
 function Whos({ choices }: { choices: readonly Choice[] }) {
@@ -140,19 +143,24 @@ function CardDrawing({
           const x = cx + px * s;
           const y = cy + py * s;
 
-          return choices
-            .filter((one) => one.seat === index)
-            .map(({ who }, k) => {
-              const rr = r + 5.5 + RING_STEP * k;
+          const { rings, more } = chairMarksOf(choices, index);
 
-              return (
-                <g key={`seat${index}.${k}`} className={`st-ring p${who.tone}`}>
-                  <circle className="st-ring-gap" cx={x} cy={y} r={rr} />
-                  <circle className="st-ring-line" cx={x} cy={y} r={rr + 1.5} />
-                  <Pill x={x - rr * 0.72} y={y - rr * 0.72 - PILL_STEP * k} words={who.initials} />
-                </g>
-              );
-            });
+          return rings.map(({ who }, k) => {
+            const rr = r + 5.5 + RING_STEP * k;
+            const px = x - rr * 0.72;
+            const py = y - rr * 0.72 - PILL_STEP * k;
+
+            return (
+              <g key={`seat${index}.${k}`} className={`st-ring p${who.tone}`}>
+                <circle className="st-ring-gap" cx={x} cy={y} r={rr} />
+                <circle className="st-ring-line" cx={x} cy={y} r={rr + 1.5} />
+                <Pill x={px} y={py} words={who.initials} />
+                {k === CHAIR_RINGS - 1 && more > 0 && (
+                  <Pill x={px + PILL_BESIDE} y={py} words={`+${more}`} more />
+                )}
+              </g>
+            );
+          });
         })}
       </g>
       {chairs != null &&

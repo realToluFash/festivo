@@ -1,5 +1,6 @@
 import {
   CARD_RINGS,
+  CHAIR_RINGS,
   type Pad,
   type Point,
   type Room,
@@ -107,6 +108,7 @@ export const SEATING_STATES = [
   'presenceTwoTables',
   'presenceTwoList',
   'presenceFiveTables',
+  'presenceChairFive',
   'presenceBothTables',
   'reconnecting',
   'left',
@@ -213,6 +215,15 @@ export function cardMarks(choices: readonly Choice[]): { rings: readonly Choice[
     rings: choices.slice(0, CARD_RINGS),
     more: Math.max(0, choices.length - CARD_RINGS),
   };
+}
+
+/** What a chair on a Tables card's drawing marks: a ring for each of its first three colleagues, and how many more the +n beside the third pill counts (sc-139836). */
+export function chairMarks(
+  choices: readonly Choice[],
+  seat: number,
+): { rings: readonly Choice[]; more: number } {
+  const on = choices.filter((one) => one.seat === seat);
+  return { rings: on.slice(0, CHAIR_RINGS), more: Math.max(0, on.length - CHAIR_RINGS) };
 }
 
 /** ", chosen by Priya Shah and Ana Souza, seat 2 chosen by Julien Moreau", what a marked card, row or room item adds to its name. */

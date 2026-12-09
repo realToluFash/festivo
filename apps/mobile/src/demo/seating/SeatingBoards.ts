@@ -89,6 +89,10 @@ const BOARDS: Record<SeatingState, readonly [string, string]> = {
     'five on one card',
     'Four rings on Table 9 and +1 for Ngozi Eze, four on Tables 6 and 10 about it',
   ],
+  presenceChairFive: [
+    'five on one chair',
+    'Three rings on seat 1 of Table 9 and +2, two on Table 6 above it',
+  ],
   presenceBothTables: ['both chose, Tables', 'Your Tint and Priya’s ring on Table 7'],
   reconnecting: ['reconnecting', 'Can’t see who else is here'],
   left: ['left', 'Priya Shah left the plan'],

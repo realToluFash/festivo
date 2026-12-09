@@ -142,6 +142,18 @@ export function marksOf(rings: Rings, presence: Presence, id: string): readonly 
   return (rings[id] ?? []).filter(isColleague);
 }
 
+/** A chair on a Tables card rings its first three colleagues; from the fourth, one +n beside the third pill counts the rest, so no mark climbs out of its card (sc-139836). */
+export const CHAIR_RINGS = 3;
+
+export function chairMarksOf(
+  choices: readonly Choice[],
+  seat: number,
+): { rings: readonly Choice[]; more: number } {
+  const on = choices.filter((one) => one.seat === seat);
+
+  return { rings: on.slice(0, CHAIR_RINGS), more: Math.max(0, on.length - CHAIR_RINGS) };
+}
+
 /** A chair's own words: who chose that seat, joined as the language joins a list. */
 export function seatChosenWords(choices: readonly Choice[], seat: number): string {
   const names = choices.filter((one) => one.seat === seat).map((one) => one.who.name);
@@ -1906,6 +1918,11 @@ export const SEATING_STATES = [
   {
     key: 'presenceFiveTables',
     name: 'Tables: five colleagues on Table 4, the fifth as +1, four on Tables 3 and 6',
+    group: 'Who else is here',
+  },
+  {
+    key: 'presenceChairFive',
+    name: 'Tables: five colleagues on seat 1 of Table 6, the fourth and fifth as +2',
     group: 'Who else is here',
   },
   {
