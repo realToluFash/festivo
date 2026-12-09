@@ -998,7 +998,7 @@ const TEAM_WHAT: Record<TeamStateName, string> = {
   conflict: 'Tobi Adeyemi moved Grace Udo first: refused with 409',
   fromAlert: 'Opened from the alert for Section A, left with nobody',
   empty: 'No sections and no kitchen stations',
-  noManage: 'Viewed without service.manage: no Team tab',
+  noManage: 'Viewed without service.manage: no Team view',
 };
 
 const TEAM_PAGES = [
