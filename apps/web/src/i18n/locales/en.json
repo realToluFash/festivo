@@ -9850,6 +9850,7 @@
       "whereHint": "A place or an address.",
       "link": "Link",
       "linkHint": "The link to the video call, starting https://",
+      "linkPlaceholder": "https://",
       "phoneNothing": "Nothing more to add: whoever leads it calls the client.",
       "optional": "Optional",
       "ledByLabel": "Led by",
@@ -9860,10 +9861,10 @@
       "dateMissing": "Choose the date it starts.",
       "timeMissing": "Choose the time it starts.",
       "passed": "That time has passed.",
-      "whereTooLong": "Shorten the location to {{most}} characters or fewer.",
+      "whereTooLong": "Shorten the location to {{most, number}} characters or fewer.",
       "linkNotHttps": "Enter a link that starts with https://",
       "ledByMissing": "Choose who leads it.",
-      "count": "{{typed}} / {{most}}",
+      "count": "{{typed, number}} / {{most, number}}",
       "notBooked": "Not booked. Nothing was saved. Try again.",
       "notOpen": "Not booked: this enquiry is no longer open.",
       "notSaved": "Not saved. Your changes are still here. Try again.",
@@ -9880,8 +9881,8 @@
       "openWeekday_hour1": "Consultation on {{day}} at {{time}}",
       "openDate": "Consultation on {{date}} at {{time}}",
       "openDate_hour1": "Consultation on {{date}} at {{time}}",
-      "closeLostCancels_one": "It will cancel {{count}} consultation that has not started.",
-      "closeLostCancels_other": "It will cancel {{count}} consultations that have not started."
+      "closeLostCancels_one": "It will cancel {{count, number}} consultation that has not started.",
+      "closeLostCancels_other": "It will cancel {{count, number}} consultations that have not started."
     },
     "erase": {
       "erasedEnquiry": "Erased enquiry",

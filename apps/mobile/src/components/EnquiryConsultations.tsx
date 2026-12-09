@@ -558,7 +558,7 @@ export function ConsultationForm({
               onChangeText={(link) => set({ link })}
               keyboardType="url"
               autoCapitalize="none"
-              placeholder="https://"
+              placeholder={t('enquiries.consultations.linkPlaceholder')}
               wrong={problems.link != null}
               testID="consultations.form.link"
             />

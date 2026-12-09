@@ -489,7 +489,7 @@ export function BookConsultation({
               id={`${id}-link`}
               type="url"
               inputMode="url"
-              placeholder="https://"
+              placeholder={t('enquiries.consultations.linkPlaceholder')}
               value={draft.link}
               {...told('link')}
               onChange={(event) => set({ link: event.target.value })}
