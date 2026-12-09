@@ -125,7 +125,7 @@ final readonly class StaffTextQueue
 
         $event = $entry->getEvent();
         $organisation = $event->getOrganisation();
-        $first = $this->firstTexts->isFirst($organisation->getId(), $number, StaffLinkTextNotice::NAME, null, $entry->getId());
+        $first = $this->firstTexts->isFirst($organisation->getId(), $number);
         $link = $this->webOrigin . StaffLinkIssuer::PATH . Str\repeat('x', self::TOKEN_LENGTH);
         $text = $this->staffLinkTextWording->text($event->getName(), $organisation->getName(), $link, $number, $organisation->getLocale(), $first, StaffStopLinks::standIn($this->webOrigin), $briefing);
 
