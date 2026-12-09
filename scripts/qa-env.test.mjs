@@ -342,7 +342,33 @@ describe('the QA .env against compose.yaml', () => {
     const print = scheduler.indexOf("grep -E '^[[:space:]]*[^#[:space:]]' /app/config/crontab;");
     expect(print).toBeGreaterThan(-1);
     expect(print).toBeLessThan(scheduler.indexOf('exec supercronic'));
-    expect(scheduler).not.toContain('$');
+    expect(scheduler.replaceAll('${SCHEDULER_DELAY_SECONDS:-0}', '')).not.toContain('$');
+  });
+
+  it("starts no two stacks' jobs in the same second, and a stack with no delay reads the file itself", () => {
+    const delays = [...TESTERS, LAN].map((tester) =>
+      Number(qaConfig(tester, '192.168.1.40').overrides.SCHEDULER_DELAY_SECONDS),
+    );
+    expect(new Set(delays).size).toBe(delays.length);
+    expect(Math.min(...delays)).toBe(0);
+    expect(Math.max(...delays)).toBeLessThan(60);
+    const scheduler = /\n {2}scheduler:\n([\s\S]*?)\n\n/.exec(compose)?.[1] ?? '';
+    expect(scheduler).toContain(
+      '[ ${SCHEDULER_DELAY_SECONDS:-0} = 0 ] && exec supercronic -json /app/config/crontab;',
+    );
+    expect(scheduler).toContain(
+      "sed 's# php /app/bin/console # sleep ${SCHEDULER_DELAY_SECONDS:-0} \\&\\& php /app/bin/console #'",
+    );
+  });
+
+  it('delays every job line of the crontab', () => {
+    const crontab = readFileSync(
+      new URL('../services/api/config/crontab', import.meta.url),
+      'utf8',
+    );
+    const jobs = crontab.split('\n').filter((line) => /^\s*[^#\s]/.test(line));
+    expect(jobs.length).toBeGreaterThan(0);
+    expect(jobs.filter((line) => !line.includes(' php /app/bin/console '))).toEqual([]);
   });
 
   it('overrides every default that reaches the development stack', () => {

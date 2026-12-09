@@ -64,6 +64,8 @@ export interface NextHeld {
 export interface NextView {
   onSection: boolean;
   tray: NextTray | null;
+  /** A tray a lead gave them while another is in hand: next after it, ahead of owed plates (sc-34107). */
+  given: NextTray | null;
   requests: GuestRequestRead[];
   offer: NextOffer | null;
   waiting: NextHeld[];
@@ -151,13 +153,17 @@ function trays(read: FloorRead): ServiceTrayRead[] {
   return [...seen.values()];
 }
 
-/** The tray the person started that isn't done (sc-4005): every plate on it Served or taken off. */
-export function trayInHand(read: FloorRead): ServiceTrayRead | null {
-  return (
-    trays(read).find(
-      (tray) => tray.waiter.id === read.you && !tray.done && tray.plates.length > 0,
-    ) ?? null
+function yoursInHand(read: FloorRead): ServiceTrayRead[] {
+  return trays(read).filter(
+    (tray) => tray.waiter.id === read.you && !tray.done && tray.plates.length > 0,
   );
+}
+
+/** The tray the person started that isn't done (sc-4005): every plate on it Served or taken off. Their own comes before one a lead gave them (sc-34107). */
+export function trayInHand(read: FloorRead): ServiceTrayRead | null {
+  const yours = yoursInHand(read);
+
+  return yours.find((tray) => tray.given == null) ?? yours[0] ?? null;
 }
 
 function stageOf(plates: readonly NextPlate[]): NextTray['stage'] {
@@ -204,8 +210,7 @@ function stopsOf(read: FloorRead, tray: ServiceTrayRead, plates: readonly NextPl
   }));
 }
 
-function inHand(read: FloorRead): NextTray | null {
-  const tray = trayInHand(read);
+function nextTrayOf(read: FloorRead, tray: ServiceTrayRead | null): NextTray | null {
   if (tray == null) return null;
   const table = tableIn(read, tray.table);
   if (table == null) return null;
@@ -339,12 +344,15 @@ export function heldGuests(read: FloorRead, tables: readonly ServiceTableRead[])
 }
 
 export function nextView(read: FloorRead, locale: string): NextView {
-  const tray = inHand(read);
+  const held = trayInHand(read);
+  const tray = nextTrayOf(read, held);
+  const given = yoursInHand(read).find((one) => one.id !== held?.id && one.given != null) ?? null;
   const perTrip = read.platesPerTrip ?? PLATES_PER_TRIP.first;
 
   return {
     onSection: read.yours.length > 0,
     tray,
+    given: nextTrayOf(read, given),
     requests: nextRequests(read),
     offer: tray == null ? nextOffer(read, locale, perTrip) : null,
     waiting: heldGuests(read, myTables(read, locale)),

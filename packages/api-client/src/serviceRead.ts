@@ -77,6 +77,8 @@ export interface ServiceTray {
   plates: string[];
   stops: { id: string; name: string; marks: ServiceTrayMark[] }[];
   steps: { step: string; at: string; by: string }[];
+  /** Paused by its waiter or a lead until Carry on or Give to… (sc-1361, sc-34107). */
+  paused?: { at: string; by: { id: string; name: string } } | null;
   done: boolean;
 }
 

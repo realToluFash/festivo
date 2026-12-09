@@ -30,7 +30,7 @@ const SHARED: readonly Family[] = [
   },
   {
     prefix: 'dp',
-    sheets: [REFLOW, 'phone.css'],
+    sheets: [REFLOW, 'assistantPanel.css', 'phone.css'],
     part: 'the phone-fit desk (Events, Calendar, Vendors), which the one-column desk leaves to its own bar',
   },
   {
@@ -48,6 +48,7 @@ const SHARED: readonly Family[] = [
     sheets: [
       REFLOW,
       'arrivalNote.css',
+      'assistantPanel.css',
       'briefing.css',
       'budget.css',
       'budgetHome.css',
@@ -148,6 +149,7 @@ const SHARED: readonly Family[] = [
   {
     prefix: 'gs',
     sheets: [
+      'assistantPanel.css',
       'briefing.css',
       'guestGroups.css',
       'guestImport.css',
@@ -269,6 +271,7 @@ const SHARED: readonly Family[] = [
     prefix: 'today',
     sheets: [
       REFLOW,
+      'assistantPanel.css',
       'budgetHome.css',
       'events.css',
       'guestsMany.css',

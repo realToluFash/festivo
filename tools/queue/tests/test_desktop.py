@@ -37,21 +37,22 @@ class Watched(unittest.TestCase):
     def setUp(self):
         self.db = store.connect(":memory:")
         self.engine = Engine()
-        self.building = False
-        self.started, self.restarted, self.said = [], [], []
+        self.building, self.busy, self.cache_exited = False, False, False
+        self.started, self.restarted, self.mended, self.said = [], [], [], []
 
     def wake(self, now=DAY, system="linux", installed=True):
         app = mock.Mock(exists=lambda: installed)
         return desktop.wake_docker(self.db, now, self.said.append, system=system, app=app,
                                    answers=lambda: self.engine.answers,
                                    start=lambda: self.started.append(now),
-                                   restart=lambda: self.restarted.append(now))
+                                   restart=lambda: self.restarted.append(now),
+                                   mend=lambda: self.mended.append(now) or self.cache_exited)
 
     def probe(self, now=DAY):
         desktop.probe_docker(self.db, now, self.said.append, system="linux", app=APP,
                              answers=lambda: self.engine.answers, run=self.engine.run,
                              restart=lambda: self.restarted.append(now),
-                             building=lambda: self.building)
+                             building=lambda: self.building, busy=lambda: self.busy)
 
     def ticks(self, first, last):
         for now in range(first, last + 1, MINUTE):
@@ -118,6 +119,20 @@ class Probe(Watched):
         self.assertEqual(self.items(DAY + 5 * FIVE), [])
         self.ticks(DAY + 5 * FIVE + MINUTE, DAY + 6 * FIVE)
         self.assertEqual((self.restarted, len(self.items(DAY + 6 * FIVE))), ([DAY + FIVE], 1))
+
+    def test_a_busy_machine_holds_the_restart_for_twenty_minutes_and_no_longer(self):
+        self.engine.probe, self.busy = None, True
+        self.ticks(DAY, DAY + 4 * FIVE - MINUTE)
+        self.assertEqual(self.restarted, [])
+        self.assertRegex(self.said[-1], r"nothing restarted while the machine is busy: .*; "
+                                        r"timing out since \d\d:\d\d$")
+        self.ticks(DAY + 4 * FIVE, DAY + 4 * FIVE)
+        self.assertEqual(self.restarted, [DAY + 4 * FIVE])
+
+    def test_a_machine_is_busy_with_more_waiting_than_it_has_cores(self):
+        self.assertTrue(desktop.machine_busy(lambda: (16.5, 9, 9), lambda: 16))
+        self.assertFalse(desktop.machine_busy(lambda: (16.0, 30, 30), lambda: 16))
+        self.assertFalse(desktop.machine_busy(mock.Mock(side_effect=OSError), lambda: 16))
 
     def test_only_a_docker_build_counts_as_one(self):
         for command in ("docker compose up -d --build --remove-orphans",
@@ -186,6 +201,41 @@ class Probe(Watched):
         [item] = self.items(DAY + 2 * FIVE)
         self.assertIn("its socket did not come back after the restart", item["reason"])
         self.assertNotIn("start nor", item["reason"])
+
+    def test_a_dockerd_that_exited_after_the_restart_is_restarted_once_more_without_its_cache(self):
+        self.engine.probe = None
+        self.ticks(DAY, DAY + FIVE)
+        self.engine.answers, self.cache_exited = False, True
+        self.ticks(DAY + 6 * MINUTE, DAY + 2 * FIVE)
+        self.assertEqual((self.restarted, self.mended), ([DAY + FIVE, DAY + 2 * FIVE],
+                                                          [DAY + 2 * FIVE]))
+        self.assertIn("again with its build cache set aside", self.said[-1])
+        self.assertEqual(self.items(DAY + 2 * FIVE), [])
+        self.engine.answers, self.engine.probe = True, 0
+        self.ticks(DAY + 11 * MINUTE, DAY + 30 * MINUTE)
+        self.assertEqual(self.items(DAY + 30 * MINUTE), [])
+
+    def test_a_socket_still_silent_without_its_cache_files_the_item_and_mends_no_more(self):
+        self.engine.probe = None
+        self.ticks(DAY, DAY + FIVE)
+        self.engine.answers, self.cache_exited = False, True
+        self.ticks(DAY + 6 * MINUTE, DAY + 40 * MINUTE)
+        self.assertEqual((len(self.restarted), len(self.mended)), (2, 1))
+        self.assertEqual(len(self.items(DAY + 40 * MINUTE)), 1)
+
+    def test_the_cache_is_set_aside_only_once_dockerd_has_exited(self):
+        asked = []
+
+        def console(answers):
+            return lambda command: asked.append(command) or answers.pop(0)
+
+        self.assertFalse(desktop.set_cache_aside(console(["running"]), lambda: DAY))
+        self.assertFalse(desktop.set_cache_aside(console([None]), lambda: DAY))
+        self.assertEqual(len(asked), 2)
+        self.assertTrue(desktop.set_cache_aside(console(["exited", "moved"]), lambda: DAY))
+        self.assertRegex(asked[-1], r"^mv /var/lib/docker/buildkit /var/lib/docker/"
+                                    r"buildkit\.aside-\d{8}-\d{6} && sync && sync && echo moved$")
+        self.assertFalse(desktop.set_cache_aside(console(["exited", ""]), lambda: DAY))
 
     def test_once_the_item_is_done_the_tick_may_restart_again(self):
         self.engine.probe = None

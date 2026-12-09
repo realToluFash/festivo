@@ -117,6 +117,8 @@ import {
   type Tell,
 } from '../components/SettingsParts.tsx';
 import { DemoBell } from './DemoBell.tsx';
+import { AssistantAside, AssistantButton, AssistantProvider } from './AssistantPanel.tsx';
+import { panelStateOf, startOf } from './assistantPanel.ts';
 import { keepAsked, keptAsked } from './whatsAppSend.ts';
 import { useSwitcherStart } from './switcher.ts';
 import { useLeaveAsk } from './useLeaveAsk.ts';
@@ -202,9 +204,24 @@ function GuestsAt({ params }: { params: URLSearchParams }) {
   if (kept.offline && kept.asOf == null)
     return <EventNotLoaded id={start.event} onRetry={kept.retry} />;
 
-  return (
+  const assistant = params.get('assistant');
+  const shell = (
     <EventsShell
       told={start.told}
+      renderAside={
+        assistant == null
+          ? undefined
+          : (tell, covered) => (
+              <AssistantAside
+                start={startOf(panelStateOf(assistant))}
+                eventId={event.id}
+                eventName={event.name}
+                areaName={GW.title}
+                tell={tell}
+                inert={covered}
+              />
+            )
+      }
       renderSide={(tell, covered) => (
         <EventSidebar
           event={event}
@@ -228,6 +245,12 @@ function GuestsAt({ params }: { params: URLSearchParams }) {
         />
       )}
     </EventsShell>
+  );
+
+  return assistant == null ? (
+    shell
+  ) : (
+    <AssistantProvider start={startOf(panelStateOf(assistant))}>{shell}</AssistantProvider>
   );
 }
 
@@ -711,6 +734,7 @@ function GuestsPage({
               </li>
             </ol>
           </nav>
+          <AssistantButton />
           <DemoBell tell={tell} />
         </div>
         <header className="gs-top">

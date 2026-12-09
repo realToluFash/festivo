@@ -23,6 +23,7 @@ import { Glyph } from './Glyph.tsx';
 import { Initials } from './Initials.tsx';
 import { useNameColumn } from './NameColumn.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
+import { ReadOut } from './ReadOut.tsx';
 import { Text } from './Text.tsx';
 
 export type TrayStep =
@@ -156,6 +157,7 @@ export function NextTrayInHand({
 }) {
   const { t } = useTranslation();
   const paused = tray.tray.paused ?? null;
+  const given = tray.tray.given ?? null;
   const table = blockName(t, tray.table);
 
   return (
@@ -166,8 +168,22 @@ export function NextTrayInHand({
       <Text size={24} weight="bold" accessibilityRole="header">
         {t('service.next.trayTitle', { table, count: tray.plates.length })}
       </Text>
+      {given != null && (
+        <ReadOut words={t('service.next.givenLine', { table, lead: given.by.name })}>
+          <Text size={15} weight="semibold" testID="next.givenLine">
+            {t('service.next.givenLine', { table, lead: given.by.name })}
+          </Text>
+        </ReadOut>
+      )}
       {paused != null && (
-        <View style={styles.paused} testID="next.paused">
+        <ReadOut
+          words={t('service.next.pausedSince', {
+            time: clock(new Date(paused.at)),
+            name: paused.by.name,
+          })}
+          style={styles.paused}
+          testID="next.paused"
+        >
           <Glyph name="pause" size={16} ink={tokens.colorPausedText} />
           <Text size={15} weight="semibold" style={styles.pausedText}>
             {t('service.next.pausedSince', {
@@ -176,7 +192,7 @@ export function NextTrayInHand({
             })}
           </Text>
           <Waiting on={keptOn.has('pauseTray') || keptOn.has('carryOn')} />
-        </View>
+        </ReadOut>
       )}
       {tray.stage === 'atTable' ? (
         <AtTable
