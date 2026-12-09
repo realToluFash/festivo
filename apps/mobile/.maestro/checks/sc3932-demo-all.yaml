@@ -1,0 +1,95 @@
+# sc-3932: every Waiting for credits state of the app demo not yet paired, in ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=heldAsk
+- extendedWaitUntil:
+    visible:
+      id: 'messages.*'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: demo-heldAsk
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=heldAskSending
+- extendedWaitUntil:
+    visible:
+      id: 'messages.*'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: demo-heldAskSending
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=heldAskSent
+- extendedWaitUntil:
+    visible:
+      id: 'messages.*'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: demo-heldAskSent
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=heldAskSentOne
+- extendedWaitUntil:
+    visible:
+      id: 'messages.*'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: demo-heldAskSentOne
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=heldAskFailed
+- extendedWaitUntil:
+    visible:
+      id: 'messages.*'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: demo-heldAskFailed
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=heldArrived
+- extendedWaitUntil:
+    visible:
+      id: 'messages.*'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: demo-heldArrived
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=heldSent
+- extendedWaitUntil:
+    visible:
+      id: 'messages.*'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: demo-heldSent
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=heldSentOne
+- extendedWaitUntil:
+    visible:
+      id: 'messages.*'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: demo-heldSentOne
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=heldSentSms
+- extendedWaitUntil:
+    visible:
+      id: 'messages.*'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: demo-heldSentSms
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=heldSentSmsOne
+- extendedWaitUntil:
+    visible:
+      id: 'messages.*'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: demo-heldSentSmsOne
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=heldSentBoth
+- extendedWaitUntil:
+    visible:
+      id: 'messages.*'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: demo-heldSentBoth
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=heldSentBothSame
+- extendedWaitUntil:
+    visible:
+      id: 'messages.*'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: demo-heldSentBothSame
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=heldNone
+- extendedWaitUntil:
+    visible:
+      id: 'messages.*'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: demo-heldNone
