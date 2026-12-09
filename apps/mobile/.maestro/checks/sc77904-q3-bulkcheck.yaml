@@ -26,7 +26,8 @@ appId: host.exp.Exponent
       - tapOn:
           id: staff.check.go
       - extendedWaitUntil:
-          visible: '.*wait until.*'
+          notVisible:
+            id: staff.check
           timeout: 15000
       - waitForAnimationToEnd
       - takeScreenshot: ${PFX}-after
