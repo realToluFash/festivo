@@ -23,7 +23,8 @@ import { placeName, sectionWords } from '../../kit/seatingWords.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Text } from '../Text.tsx';
 import { SECTION_INK, presenceInk } from './SeatingMarks.tsx';
-import { CHAIRS_FROM, hidden, placeShape } from './SeatingShapes.tsx';
+import { CHAIRS_FROM } from '../../kit/seatingRing.ts';
+import { hidden, placeShape } from './SeatingShapes.tsx';
 import type { ShapeLabel } from '../../kit/seatingRoomWords.ts';
 
 const CARD_WIDTH = 212;
