@@ -260,10 +260,10 @@
     "handover.subject": "Événements transmis : {organisation}",
     "handover.item": "- {title}",
     "handover.footer": "Vous recevez ce message parce que vous êtes membre de l’organisation {organisation}.",
-    "retentionNotice.subject": "Guest data will be erased on {instant}",
-    "retentionNotice.eventsOne": "This event’s guests are in the run:",
-    "retentionNotice.event": "· {event}, ended {day}",
-    "retentionNotice.what": "Each guest’s name and contact details go, for that event only. Their reply, seat and place in the counts, and the event’s costs, stay. Erased details can’t come back.",
-    "retentionNotice.hold": "To keep an event out of this run, hold it back before {instant}. An owner or an admin can do this in Settings > Data and control > Delete guest data after an event, with a reason. It stays out of every run until an owner or an admin releases it:",
-    "retentionNotice.footer": "You're getting this because you are an owner or an admin of {organisation}."
+    "retentionNotice.subject": "Les données des invités seront supprimées le {instant}",
+    "retentionNotice.eventsOne": "Les invités de cet événement font partie de l’exécution :",
+    "retentionNotice.event": "· {event}, terminé : {day}",
+    "retentionNotice.what": "Le nom et les coordonnées de chaque invité sont supprimés, pour cet événement uniquement. Sa réponse, sa place et sa part dans les décomptes, ainsi que les coûts de l’événement, sont conservés. Les données supprimées ne peuvent pas être récupérées.",
+    "retentionNotice.hold": "Pour garder un événement hors de cette exécution, mettez-le en attente avant le {instant}. Un propriétaire ou un administrateur peut le faire dans Paramètres > Données et contrôle > Supprimer les données des invités après un événement, en indiquant un motif. L’événement reste hors de toutes les exécutions jusqu’à ce qu’un propriétaire ou un administrateur le libère :",
+    "retentionNotice.footer": "Vous recevez ce message parce que vous êtes propriétaire ou administrateur de l’organisation {organisation}."
 }

@@ -370,11 +370,19 @@ export interface OnIt {
   line: string;
 }
 
+/** What a tray from this section would take next: its oldest owed plate first, then the queue's order. */
+export function sectionNext(s: QueueState, id: SectionId): string | null {
+  const owed = s.queues[id]
+    .filter((n) => placeOf(s, n).owed > 0)
+    .sort((a, b) => placeOf(s, a).owedAt.localeCompare(placeOf(s, b).owedAt));
+  return owed[0] ?? upNext(s, id);
+}
+
 export function onIt(s: QueueState, id: SectionId): OnIt[] {
   const sec = sectionOf(id);
   if (sec.on.length === 0)
     return [{ name: `Nobody on ${sec.name}`, initials: '–', line: 'Put someone on it from Team' }];
-  const next = upNext(s, id);
+  const next = sectionNext(s, id);
   return sec.on.map((person) => {
     const tray = s.queues[id].map((n) => s.places[n]).find((p) => p?.trayOf === person);
     return {

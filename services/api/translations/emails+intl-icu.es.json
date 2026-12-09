@@ -67,6 +67,6 @@
     "billingAccount.linkLabel": "Plan y facturación",
     "billingAccount.link": "{label}: {url}",
     "billingAccount.footer": "Recibe este mensaje porque es propietario de {organisation}.",
-    "retentionNotice.when": "{organisation} erases guests’ details {days, number, ::group-auto} days after an event ends. The next run is on {instant}.",
-    "retentionNotice.eventsMany": "These {count, number, ::group-auto} events’ guests are in the run:"
+    "retentionNotice.when": "{organisation} elimina los datos de los invitados {days, number, ::group-auto} días después de que termine un evento. La próxima ejecución es el {instant}.",
+    "retentionNotice.eventsMany": "Los invitados de estos {count, number, ::group-auto} eventos están en la ejecución:"
 }

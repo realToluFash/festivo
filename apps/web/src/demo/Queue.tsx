@@ -397,6 +397,9 @@ function Build({
         })}
       </ol>
       <div className="queue-build-foot">
+        <button className="button" type="button" onClick={() => act(cancelBuild(state), 'leave')}>
+          Cancel
+        </button>
         <button
           className="button button-primary"
           type="button"
@@ -407,9 +410,6 @@ function Build({
           }}
         >
           {words.saveLabel}
-        </button>
-        <button className="button" type="button" onClick={() => act(cancelBuild(state), 'leave')}>
-          Cancel
         </button>
       </div>
     </>
