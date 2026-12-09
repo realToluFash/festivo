@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { flushSync } from 'react-dom';
 import { Link } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
@@ -240,7 +241,7 @@ export function AssistantAside({
   const full = isFull(messages);
 
   const close = useCallback(() => {
-    shared?.setOpen(false);
+    flushSync(() => shared?.setOpen(false));
     shared?.button?.focus();
   }, [shared]);
 

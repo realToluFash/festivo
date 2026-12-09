@@ -471,3 +471,46 @@
 .ap-stand-in > p {
   margin: 0;
 }
+
+/* Below 1024 px the panel takes the area's place (sc-3982, Changed 9 Dec), as sc-131250's one pane does; closing it brings the area back. */
+@media (width <= 64rem) {
+  .today.desk:has(> .ap) > .desk-main {
+    display: none;
+  }
+
+  .ap {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+    margin-left: var(--spaceMd);
+  }
+}
+
+@media (width <= 40rem) {
+  .today.desk:not(.dp-fit) > .ap {
+    margin: 0;
+    border-top: var(--borderCard);
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .ap-head {
+    flex-wrap: wrap;
+  }
+
+  .ap-titles {
+    flex-basis: 8rem;
+  }
+
+  .ap-head > .ap-text {
+    order: 1;
+  }
+
+  .ap-demo {
+    flex-wrap: wrap;
+  }
+
+  .ap-demo select {
+    max-width: 100%;
+  }
+}
