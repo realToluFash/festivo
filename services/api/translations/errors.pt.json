@@ -220,6 +220,6 @@
     "covered_records_changed": "Os registos abrangidos mudaram.",
     "contact_required": "Introduza o endereço de e-mail ou o número de telemóvel.",
     "contact_invalid": "Introduza um endereço de e-mail, ou um número de telemóvel com o indicativo do país.",
-    "team_moved": "{lead} has just put {name} on {station}.",
-    "station_not_worked": "{name}'s access does not work {station}."
+    "team_moved": "{lead} acabou de passar {name} para {station}.",
+    "station_not_worked": "O acesso de {name} não inclui {station}."
 }

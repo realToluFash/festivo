@@ -220,6 +220,6 @@
     "covered_records_changed": "Les fiches concernées ont changé.",
     "contact_required": "Saisissez son adresse e-mail ou son numéro de portable.",
     "contact_invalid": "Saisissez une adresse e-mail, ou un numéro de portable avec son indicatif pays.",
-    "team_moved": "{lead} has just put {name} on {station}.",
-    "station_not_worked": "{name}'s access does not work {station}."
+    "team_moved": "{lead} vient d’affecter {name} à {station}.",
+    "station_not_worked": "L’accès de {name} ne couvre pas {station}."
 }

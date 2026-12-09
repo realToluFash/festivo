@@ -768,10 +768,10 @@
     "enquiries.erased": "Los datos del cliente de esta consulta se borraron, así que ya no puede cambiar.",
     "enquiries.delete_refused": "Solo alguien con el rol Propietario o Administrador puede eliminar una consulta.",
     "enquiries.has_event": "Para eliminar esta consulta, elimine primero su evento.",
-    "service.team_moved": "{lead} has just put {name} on {station}.",
-    "service.station_not_worked": "{name}'s access does not work {station}.",
-    "service.team_not_here": "Choose someone who has clocked in.",
-    "service.team_already_on": "They are already on {station}.",
-    "service.team_not_a_station": "Choose a section or a kitchen station.",
-    "service.team_two_most": "Two stations is the most, so this is Instead."
+    "service.team_moved": "{lead} acaba de pasar a {name} a {station}.",
+    "service.station_not_worked": "El acceso de {name} no incluye {station}.",
+    "service.team_not_here": "Elija a alguien que haya fichado la entrada.",
+    "service.team_already_on": "Ya está en {station}.",
+    "service.team_not_a_station": "Elija una zona o una zona de cocina.",
+    "service.team_two_most": "Dos zonas es el máximo, así que será «En su lugar»."
 }
