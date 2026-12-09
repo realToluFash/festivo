@@ -123,7 +123,6 @@ final class AddressLookupTest extends TestCase
         self::assertNotNull($lookup->held(self::BAYO, 'place-1'));
     }
 
-    /** Google content may be kept a day at most: a pick never saved is gone after it (sc-141233). */
     #[Test]
     public function aPickNotSavedWithinTheHoldIsNoLongerHeld(): void
     {
@@ -138,7 +137,6 @@ final class AddressLookupTest extends TestCase
         self::assertNull($lookup->held(self::ADA, 'place-1'));
     }
 
-    /** A planner who stops typing and comes back later is billed a new session, not the old one. */
     #[Test]
     public function aSessionIdleLongerThanItsWindowIsReplaced(): void
     {
