@@ -247,4 +247,27 @@ describe('How it’s going (sc-34107)', () => {
 
     expect(screen.getByText('Nobody else is on Section A.')).toBeTruthy();
   });
+
+  it('picks the section Queue shows from the Sections card, marked with a tick and a word (sc-36033)', () => {
+    const onSelect = vi.fn();
+    render(
+      <HowItsGoing
+        eventId="e1"
+        online
+        onGoToTable={vi.fn()}
+        queue={{ selected: 'a', sections: ['a', 'c'], onSelect, panel: <p>The queue</p> }}
+      />,
+    );
+
+    const a = screen.getByRole('button', { name: 'Show Section A in Queue' });
+    expect(a.getAttribute('aria-pressed')).toBe('true');
+    expect(a.closest('li')?.textContent).toContain('Selected');
+    const c = screen.getByRole('button', { name: 'Show Section C in Queue' });
+    expect(c.getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getAllByText('Selected')).toHaveLength(1);
+    expect(screen.getByText('The queue')).toBeTruthy();
+
+    fireEvent.click(c);
+    expect(onSelect).toHaveBeenCalledWith('c');
+  });
 });

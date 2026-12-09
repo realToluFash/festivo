@@ -110,14 +110,20 @@ export function EnquiryForm({
     if (!manages) return undefined;
     let current = true;
     api.enquiryAssignees(organisation.id).then(
-      (people) => current && setAssignees(people),
+      (people) => {
+        if (!current) return;
+        setAssignees(people);
+        const you = people.find((one) => one.you)?.membershipId ?? null;
+        if (!editing && you != null)
+          setTyped((now) => (now.assignedTo == null ? { ...now, assignedTo: you } : now));
+      },
       () => current && setAssignees([]),
     );
 
     return () => {
       current = false;
     };
-  }, [manages, organisation.id]);
+  }, [manages, editing, organisation.id]);
 
   const words = (problem: EnquiryProblem) => problemWords(problem, typed, locale, t);
   const problemsNow = (after: FormTyped) =>

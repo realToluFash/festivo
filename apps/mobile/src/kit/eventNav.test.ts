@@ -9,6 +9,7 @@ import {
   eventHref,
   guestsHref,
   hiddenPlaces,
+  seatInDetails,
 } from './eventNav.ts';
 
 describe('areaOf', () => {
@@ -86,5 +87,21 @@ describe('hiddenPlaces', () => {
 
   it('leaves out Budget without budget.read, so Can edit, Can view and Can check guests in have none (sc-93)', () => {
     expect(hiddenPlaces(['staff.read', 'seating.read'])).toEqual(['budget']);
+  });
+});
+
+describe('seatInDetails', () => {
+  it("shows the Seat card in a guest's details on the phone to a member who may read Seating", () => {
+    expect(seatInDetails(true, ['guests.read', 'seating.read'])).toBe(true);
+    expect(seatInDetails(true, ['guests.read', 'seating.read', 'seating.manage'])).toBe(true);
+  });
+
+  it('shows no seat to a member with guests.read alone (sc-4027)', () => {
+    expect(seatInDetails(true, ['guests.read'])).toBe(false);
+    expect(seatInDetails(true, ['guests.read', 'seating.manage'])).toBe(false);
+  });
+
+  it('shows no Seat card off the phone', () => {
+    expect(seatInDetails(false, ['guests.read', 'seating.read'])).toBe(false);
   });
 });

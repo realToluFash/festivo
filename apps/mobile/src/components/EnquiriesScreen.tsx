@@ -5,7 +5,7 @@ import {
   type EnquiryRow,
   type EnquirySearchResults,
 } from '@soirely/api-client';
-import { type EventType, searching } from '@soirely/domain';
+import { type EventType, nextConsultationWords, readerZoneOf, searching } from '@soirely/domain';
 import { type Href, Redirect, router, useFocusEffect } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -42,6 +42,7 @@ import { AssignedToMe, EmptyTab, type EnquiryTab, EnquiryTabs } from './EnquiryP
 import { EnquiryFormScreen } from './EnquiryFormScreen.tsx';
 import { EventsFailed } from './Events.tsx';
 import { SearchField, SearchRow } from './EventsSearch.tsx';
+import { Glyph } from './Glyph.tsx';
 import { type ListAndPageSpacing, ListAndPage, useListAndPageLayout } from './ListAndPage.tsx';
 import { LIST_EDGES, LIST_GAP } from './listFrame.ts';
 import { Refreshing } from './Refreshing.tsx';
@@ -84,7 +85,8 @@ const SEARCH_WIDTH: Record<'phone' | 'tabletPortrait' | 'tabletLandscape', numbe
 export function EnquiriesScreen() {
   const { t } = useTranslation();
   const { kind } = useListAndPageLayout(SPACING, 'nothing');
-  const { organisation } = useSignedIn();
+  const { organisation, account } = useSignedIn();
+  const zone = readerZoneOf(account?.timezone);
   const organisationId = organisation?.id;
   const unlocked = enquiriesUnlocked(organisation);
   const title = useRef<TextHandle>(null);
@@ -212,6 +214,13 @@ export function EnquiriesScreen() {
         ? null
         : t('enquiries.erased.warning', { date: shortDay(enquiry.erasesOn, locale) });
     const wide = kind !== 'phone';
+    const next = enquiry.nextConsultation;
+    const consultation =
+      next == null
+        ? null
+        : (({ key, ...values }) => t(`enquiries.consultations.${key}`, values))(
+            nextConsultationWords(next.startsAt, now, zone, locale),
+          );
 
     return {
       key: enquiry.id,
@@ -226,6 +235,14 @@ export function EnquiriesScreen() {
               <Text size={14} weight="medium" accessible={false} style={styles.secondary}>
                 {wide ? who : `${who} · ${when}`}
               </Text>
+              {consultation != null && (
+                <View style={styles.next}>
+                  <Glyph name="users" size={15} ink={tokens.colorAccentText} weight={2.4} />
+                  <Text size={14} weight="semibold" accessible={false} style={styles.accent}>
+                    {consultation}
+                  </Text>
+                </View>
+              )}
               {warning != null && (
                 <WarningLine words={warning} testID={`enquiries.row.${enquiry.id}.warning`} />
               )}
@@ -239,6 +256,7 @@ export function EnquiriesScreen() {
             erased ? t('enquiries.erased.chip') : null,
             who,
             when,
+            consultation,
             warning,
           ]
             .filter((part) => part != null)
@@ -445,7 +463,7 @@ function EnquiryResults({
 }
 
 const styles = StyleSheet.create({
-  stack: { gap: tokens.spaceMd },
+  stack: { gap: LIST_GAP },
   figures: { fontVariant: ['tabular-nums'] },
   emptyTitle: { letterSpacing: -0.18, lineHeight: 18 * 1.25 },
   emptyLine: { lineHeight: 15 * 1.45 },
@@ -455,7 +473,9 @@ const styles = StyleSheet.create({
   noMatch: { gap: tokens.spaceXs, paddingTop: tokens.spaceXxs },
   noMatchActions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: tokens.space3xl },
   secondary: { color: tokens.colorInkSecondary },
+  accent: { flexShrink: 1, color: tokens.colorAccentText },
   below: { gap: 2 },
+  next: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   phone: { ...LIST_EDGES.phone, gap: LIST_GAP, paddingBottom: tokens.space6xl * 2 },
   portrait: { ...LIST_EDGES.tabletPortrait, gap: LIST_GAP, paddingBottom: tokens.space6xl * 2 },
   landscape: { ...LIST_EDGES.tabletLandscape, gap: LIST_GAP },

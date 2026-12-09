@@ -402,8 +402,7 @@
 .pr-ghost-amount,
 .pr-ghost-year,
 .pr-ghost-tax,
-.pr-ghost-limit,
-.pr-ghost-feature {
+.pr-ghost-limit {
   display: inline-block;
 }
 
@@ -423,8 +422,26 @@
   width: 2rem;
 }
 
-.pr-ghost-feature {
-  width: 4.5rem;
+.pr-feature {
+  display: inline-grid;
+  justify-items: end;
+  vertical-align: middle;
+}
+
+.pr-feature > * {
+  grid-area: 1 / 1;
+}
+
+.pr-feature-room {
+  visibility: hidden;
+}
+
+.pr-feature-ghost {
+  justify-self: stretch;
+}
+
+.pr-feature-bar {
+  flex: 1;
 }
 
 .pr-ghost-glyph {

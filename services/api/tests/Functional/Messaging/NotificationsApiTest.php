@@ -224,7 +224,7 @@ final class NotificationsApiTest extends ApiTestCase
     }
 
     #[Test]
-    public function settingsAreTheSixCategoriesWithTheProductDefaults(): void
+    public function settingsAreTheSevenCategoriesWithTheProductDefaults(): void
     {
         $settings = $this->as($this->owner, 'GET', '/api/auth/notification-settings');
 
@@ -235,6 +235,7 @@ final class NotificationsApiTest extends ApiTestCase
             ['category' => 'event_changes', 'push' => ['on' => true, 'switchable' => true], 'email' => ['on' => true, 'switchable' => true]],
             ['category' => 'money', 'push' => ['on' => true, 'switchable' => true], 'email' => ['on' => true, 'switchable' => true]],
             ['category' => 'account_security', 'push' => ['on' => false, 'switchable' => true], 'email' => ['on' => true, 'switchable' => false]],
+            ['category' => 'enquiries', 'push' => ['on' => true, 'switchable' => true], 'email' => ['on' => true, 'switchable' => true]],
         ], $settings['categories']);
     }
 

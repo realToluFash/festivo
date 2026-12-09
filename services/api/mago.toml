@@ -316,6 +316,7 @@ permit = [
 namespace = "App\\Domain\\Organisation\\"
 permit = [
     "App\\Domain\\Enquiry\\EnquiryEditor",
+    "App\\Domain\\Enquiry\\Consultation\\ConsultationEditor",
     "App\\Domain\\Staff\\Link\\StaffLinkGrants",
     "App\\Domain\\Staff\\Link\\OutsideEvent",
     "@layer:native",
@@ -336,11 +337,15 @@ permit = [
 # Enquiries (sc-31226): a client's call before it is an event. A client's phone is
 # read with the account's parser and an address with its normaliser, a budget's
 # currency against the one list (Regions); nothing reaches back but the
-# organisation's removal of a member, above.
+# organisation's removal of a member, above. A consultation's start is resolved
+# in its zone as an event's is, and its leader is told and reminded through the
+# notification registry (sc-31228); the calendar feed reads who sees which.
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Enquiry\\"
 permit = [
     "App\\Domain\\Organisation\\Regions",
+    "App\\Domain\\Event\\LocalTimeResolver",
+    "@layer:domain_messaging",
     "@layer:native",
     "@layer:external",
     "@layer:shared",
@@ -382,6 +387,7 @@ permit = ["App\\Domain\\Organisation\\Plan\\EnterpriseSettings", "App\\Domain\\O
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Event\\"
 permit = [
+    "App\\Domain\\Enquiry\\EnquiryViewers",
     "App\\Domain\\Billing\\Interfaces\\HardLimitsInterface",
     "App\\Domain\\Billing\\Interfaces\\BillingReadOnlyInterface",
     "@layer:native",
@@ -498,6 +504,7 @@ permit = [
 namespace = "App\\Domain\\Service\\"
 permit = [
     "App\\Domain\\RunOfShow\\Interfaces\\ScheduleRanInterface",
+    "App\\Domain\\Seating\\Interfaces\\SectionsFollowerInterface",
     "@layer:native",
     "@layer:external",
     "@layer:shared",

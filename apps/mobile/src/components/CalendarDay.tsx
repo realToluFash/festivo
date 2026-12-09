@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { type Item, dayHeading, isYou, itemKey, rowTitle, rowWhen } from '../kit/calendar.ts';
 import { rowTag } from '../kit/eventsList.ts';
 import { tokens } from '../theme/tokens.ts';
-import { EventSquare, YouDot } from './CalendarWeeks.tsx';
+import { EventSquare, MeetingShape, YouDot } from './CalendarWeeks.tsx';
 import { EventThumb } from './EventThumb.tsx';
 import { eventColour } from './EventMesh.tsx';
 import { Glyph } from './Glyph.tsx';
@@ -51,6 +51,20 @@ function OwnerTag({ word }: { word: string }) {
   );
 }
 
+/** A consultation's tag (sc-31228): its shape and "Consultation", in the accent tint. */
+function MeetingTag() {
+  const { t } = useTranslation();
+
+  return (
+    <View style={[styles.ownerTag, styles.meetingTint]}>
+      <MeetingShape side={13} />
+      <Text size={12.5} weight="semibold" numberOfLines={1} accessible={false}>
+        {t('calendar.consultation')}
+      </Text>
+    </View>
+  );
+}
+
 /** The You owner's tag, where the Event tag sits: the dot and "You", in the attention tint. */
 export function YouTag() {
   const { t } = useTranslation();
@@ -72,6 +86,14 @@ export function YouTag() {
 }
 
 export function MilestoneLead({ item, side }: { item: Item; side: number }) {
+  if (item.kind === 'consultation')
+    return (
+      <View {...hidden} style={[styles.lead, { width: side, height: side }]}>
+        <View style={[StyleSheet.absoluteFill, styles.tint, styles.meetingTint]} />
+        <MeetingShape side={18} />
+      </View>
+    );
+
   const dot = eventColour(item.event);
 
   return (
@@ -108,6 +130,8 @@ export function DayRow({
   onOpen: (item: Item) => void;
   children: ReactNode;
 }) {
+  const { t } = useTranslation();
+
   return (
     <Pressable
       onPress={() => onOpen(item)}
@@ -122,7 +146,7 @@ export function DayRow({
           style={big && styles.titleStack}
           title={
             <Text size={16} weight="semibold" accessible={false} style={styles.title}>
-              {titleWithInkRoom(rowTitle(item), Platform.OS)}
+              {titleWithInkRoom(rowTitle(item, t), Platform.OS)}
             </Text>
           }
           tag={tag}
@@ -162,6 +186,7 @@ export function CalRow({ item, locale, readerZone, now, big, onOpen }: RowProps)
   const line = rowWhen(item, locale, readerZone, now, t);
   const tag = item.kind === 'event' ? rowTag(item.event, true, t) : null;
   const owner = item.kind === 'milestone' ? item.milestone.owner : null;
+  const meeting = item.kind === 'consultation';
   const side = leadSide(big);
 
   return (
@@ -178,6 +203,8 @@ export function CalRow({ item, locale, readerZone, now, big, onOpen }: RowProps)
       tag={
         tag != null ? (
           <Tag kind={tag.kind} word={tag.word} />
+        ) : meeting ? (
+          <MeetingTag />
         ) : owner === 'you' ? (
           <YouTag />
         ) : owner != null ? (
@@ -185,8 +212,10 @@ export function CalRow({ item, locale, readerZone, now, big, onOpen }: RowProps)
         ) : null
       }
       label={t('calendar.rowLabel', {
-        title: rowTitle(item),
-        tag: tag?.word ?? (owner == null ? '' : t(OWNER_WORD[owner])),
+        title: rowTitle(item, t),
+        tag:
+          tag?.word ??
+          (meeting ? t('calendar.consultation') : owner == null ? '' : t(OWNER_WORD[owner])),
         when: line,
       })}
       onOpen={onOpen}
@@ -299,6 +328,9 @@ export function DayList({
 }
 
 const styles = StyleSheet.create({
+  meetingTint: {
+    backgroundColor: tokens.colorAccentTint,
+  },
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },
   accent: { color: tokens.colorAccentText },
