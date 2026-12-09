@@ -75,10 +75,15 @@ describe('A guest’s request and Their data (sc-30193)', () => {
       'Adaeze & Tunde’s wedding · Thursday, Nov 5 · Same email address',
       'Companion of Dr Emeka Nwosu',
       'Ireti at 40 · Friday, Nov 13 · Same email address',
+    ]);
+    expect(foundBy(COVERED, 'mobile').map((one) => coveredLine(one, LOCALE))).toEqual([
+      'Adaeze & Tunde’s wedding · Thursday, Nov 5 · Same mobile number',
+      'Companion of Dr Emeka Nwosu',
       'Bola’s 60th · Saturday, Aug 8 · Same mobile number',
     ]);
-    expect(coveredLine(foundBy(COVERED, 'mobile')[0]!, LOCALE)).toBe(
-      'Adaeze & Tunde’s wedding · Thursday, Nov 5 · Same mobile number',
+    expect(foundBy(CHANGED, 'mobile').map((one) => one.event)).not.toContain('Kemi’s baby shower');
+    expect(coversLine(foundBy(COVERED, 'email'))).toBe(
+      'A request covers every record of theirs in Ire Events: 3 records, on 2 events.',
     );
   });
 
