@@ -17,6 +17,8 @@ final class ReferenceBook
     /** The smallest range a number is drawn from; it widens with the book so a draw rarely meets a number already given. */
     private const int RANGE = 999;
 
+    private const int WIDENING = 10;
+
     /** @var array<string, Uuid> guest id by reference */
     private array $guests = [];
 
@@ -48,7 +50,7 @@ final class ReferenceBook
         }
 
         do {
-            $reference = 'g' . ($this->draw)(1, Math\maxva(self::RANGE, 10 * (Iter\count($this->guests) + 1)));
+            $reference = 'g' . ($this->draw)(1, Math\maxva(self::RANGE, self::WIDENING * (Iter\count($this->guests) + 1)));
         } while (isset($this->guests[$reference]));
 
         $this->guests[$reference] = $guestId;

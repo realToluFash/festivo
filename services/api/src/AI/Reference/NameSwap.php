@@ -64,8 +64,9 @@ final class NameSwap
                 continue;
             }
 
-            $swapped .= Str\join(Vec\map($guests, fn (ReadableGuest $guest): string => $this->references->of($guest->id, $guest->eventId)), ' or ') . $parts[$at + (2 * $taken) - 1];
-            $at += 2 * $taken;
+            $span = 2 * $taken;
+            $swapped .= Str\join(Vec\map($guests, fn (ReadableGuest $guest): string => $this->references->of($guest->id, $guest->eventId)), ' or ') . $parts[$at + $span - 1];
+            $at += $span;
         }
 
         return $swapped;
