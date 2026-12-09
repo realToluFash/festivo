@@ -427,7 +427,7 @@
 }
 
 /* In the crumb row the button sits before the bell, at the row's end, in every area. */
-.ev-crumb-row > .ap-button {
+.ap-button:is(.ev-crumb-row > *) {
   margin-inline-start: auto;
 }
 
@@ -435,7 +435,7 @@
   background: var(--colorInset);
 }
 
-.ev-crumb-row > :is(.ap-button, .ap-button-row) + .notifications {
+.notifications:is(.ev-crumb-row > :is(.ap-button, .ap-button-row) + *) {
   margin-inline-start: 0;
 }
 
