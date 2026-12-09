@@ -1,9 +1,7 @@
-/** sc-141232: the logo as Google's asset draws it, and the clear space Google's "Logo size specification" asks for around it. */
+/** sc-141232: the logo as Google's asset draws it. */
 export const GOOGLE_MAPS_LOGO_VIEW = { width: 98, height: 18 } as const;
 
 export const GOOGLE_MAPS_LOGO_HEIGHT = 18;
-
-export const GOOGLE_MAPS_CLEAR = { top: 10, side: 10, bottom: 5 } as const;
 
 export const GOOGLE_MAPS_NAME = 'Google Maps';
 
