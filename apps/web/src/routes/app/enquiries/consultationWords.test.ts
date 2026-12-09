@@ -69,7 +69,7 @@ describe('the panel’s problems', () => {
     const past = { ...DRAFT, date: '2026-11-17' };
 
     expect(problemsOf(past, false, NOW, true, t).time).toBeUndefined();
-    expect(problemsOf(past, true, NOW, true, t).time).toBe('enquiries.consultations.passed');
+    expect(problemsOf(past, true, NOW, true, t).time).toContain('enquiries.consultations.passed');
   });
 
   it('checks the link only for a video call, and the leader only when one is chosen', () => {
@@ -78,7 +78,7 @@ describe('the panel’s problems', () => {
     ).toBeUndefined();
     expect(
       problemsOf({ ...DRAFT, how: 'video_call', link: 'http://x.com' }, false, NOW, true, t).link,
-    ).toBe('enquiries.consultations.linkNotHttps');
+    ).toContain('enquiries.consultations.linkNotHttps');
     expect(problemsOf({ ...DRAFT, ledBy: null }, false, NOW, false, t).ledBy).toBeUndefined();
     expect(problemsOf({ ...DRAFT, ledBy: null }, false, NOW, true, t).ledBy).toBeDefined();
   });

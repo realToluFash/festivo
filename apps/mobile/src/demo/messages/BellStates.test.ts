@@ -11,13 +11,13 @@ import {
 } from './BellStates.ts';
 
 describe('the bell’s states (sc-83081)', () => {
-  it('gives each of the six categories its own mark, and an unknown one the plain bell (sc-84143)', () => {
-    expect(new Set(Object.values(CATEGORY_MARK)).size).toBe(6);
+  it('gives each category its mark, and an unknown one the plain bell (sc-84143)', () => {
     expect(CATEGORY_MARK).toEqual({
       guest_replies: 'users',
       messages: 'chat',
       event_day: 'today',
       event_changes: 'calendar',
+      enquiries: 'users',
       money: 'wallet',
       account_security: 'shield',
     });

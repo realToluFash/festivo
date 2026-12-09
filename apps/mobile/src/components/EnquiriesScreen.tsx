@@ -1,4 +1,5 @@
 import { ApiError, type EnquiryList, type EnquiryRow } from '@soirely/api-client';
+import { nextConsultationWords, readerZoneOf } from '@soirely/domain';
 import { type Href, Redirect, router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -23,6 +24,7 @@ import { AppFrame } from './AppFrame.tsx';
 import { AssignedToMe, EmptyTab, type EnquiryTab, EnquiryTabs } from './EnquiryParts.tsx';
 import { EnquiryFormScreen } from './EnquiryFormScreen.tsx';
 import { EventsFailed } from './Events.tsx';
+import { Glyph } from './Glyph.tsx';
 import { type ListAndPageSpacing, ListAndPage, useListAndPageLayout } from './ListAndPage.tsx';
 import { LIST_EDGES, LIST_GAP } from './listFrame.ts';
 import { Refreshing } from './Refreshing.tsx';
@@ -43,7 +45,8 @@ const LOADING: Load = { kind: 'loading' };
 export function EnquiriesScreen() {
   const { t } = useTranslation();
   const { kind } = useListAndPageLayout(SPACING, 'nothing');
-  const { organisation } = useSignedIn();
+  const { organisation, account } = useSignedIn();
+  const zone = readerZoneOf(account?.timezone);
   const organisationId = organisation?.id;
   const unlocked = enquiriesUnlocked(organisation);
   const title = useRef<TextHandle>(null);
@@ -123,6 +126,13 @@ export function EnquiriesScreen() {
     const who = personWords(enquiry.assignedTo, t, false);
     const when = changedWords(enquiry.changedAt, now, locale);
     const wide = kind !== 'phone';
+    const next = enquiry.nextConsultation;
+    const consultation =
+      next == null
+        ? null
+        : (({ key, ...values }) => t(`enquiries.consultations.${key}`, values))(
+            nextConsultationWords(next.startsAt, now, zone, locale),
+          );
 
     return {
       key: enquiry.id,
@@ -132,13 +142,25 @@ export function EnquiriesScreen() {
           title={enquiry.clientName}
           line={what}
           below={
-            <Text size={14} weight="medium" accessible={false} style={styles.secondary}>
-              {wide ? who : `${who} · ${when}`}
-            </Text>
+            <View style={styles.below}>
+              <Text size={14} weight="medium" accessible={false} style={styles.secondary}>
+                {wide ? who : `${who} · ${when}`}
+              </Text>
+              {consultation != null && (
+                <View style={styles.next}>
+                  <Glyph name="users" size={15} ink={tokens.colorAccentText} weight={2.4} />
+                  <Text size={14} weight="semibold" accessible={false} style={styles.accent}>
+                    {consultation}
+                  </Text>
+                </View>
+              )}
+            </View>
           }
           value={wide ? when : undefined}
           opens
-          accessibilityLabel={[enquiry.clientName, what, who, when].join(', ')}
+          accessibilityLabel={[enquiry.clientName, what, who, when, consultation]
+            .filter((part) => part != null)
+            .join(', ')}
           accessibilityRole="link"
           onPress={() => router.push(enquiryHref(enquiry.id) as Href)}
           testID={`enquiries.row.${enquiry.id}`}
@@ -234,6 +256,9 @@ const styles = StyleSheet.create({
   stack: { gap: tokens.spaceMd },
   filter: { flexDirection: 'row' },
   secondary: { color: tokens.colorInkSecondary },
+  accent: { flexShrink: 1, color: tokens.colorAccentText },
+  below: { gap: 2 },
+  next: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   phone: { ...LIST_EDGES.phone, gap: LIST_GAP, paddingBottom: tokens.space6xl * 2 },
   portrait: { ...LIST_EDGES.tabletPortrait, gap: LIST_GAP, paddingBottom: tokens.space6xl * 2 },
   landscape: { ...LIST_EDGES.tabletLandscape, gap: LIST_GAP },

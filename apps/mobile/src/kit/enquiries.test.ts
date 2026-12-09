@@ -50,7 +50,10 @@ const ENQUIRY: Enquiry = {
   lost: null,
   createdAt: '2026-12-08T08:15:00+00:00',
   notes: [],
-  may: { edit: true, assign: true },
+  may: { edit: true, assign: true, book: true, chooseLeader: true },
+  consultations: [],
+  readsAsLeader: false,
+  nextConsultation: null,
 };
 
 describe('the way in', () => {

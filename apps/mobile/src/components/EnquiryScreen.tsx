@@ -4,12 +4,14 @@ import {
   type Enquiry,
   type EnquiryLostReason,
   type EnquiryNote,
+  type Consultation,
   type EnquiryPerson,
   type Membership,
 } from '@soirely/api-client';
 import {
   ENQUIRY_LOST_LINE_MOST,
   ENQUIRY_NOTE_MOST,
+  cancelledByLost,
   enquiryLength,
   enquiryLostLine,
   enquiryLostLineTooLong,
@@ -47,6 +49,12 @@ import { useSignedIn } from '../signedIn.ts';
 import { tokens } from '../theme/tokens.ts';
 import { AppFrame } from './AppFrame.tsx';
 import { SecondaryButton } from './Buttons.tsx';
+import {
+  CancelConsultationAsk,
+  ConsultationForm,
+  ConsultationsPart,
+  LeaderReadsNotice,
+} from './EnquiryConsultations.tsx';
 import { Fact, PagePart, StatusLine, StatusShape } from './EnquiryParts.tsx';
 import { EnquiryFormScreen } from './EnquiryFormScreen.tsx';
 import { EventsFailed } from './Events.tsx';
@@ -225,6 +233,8 @@ function EnquiryLoaded({
   const now = useServerNow();
   const locale = dateLocale();
   const [closing, setClosing] = useState(false);
+  const [booking, setBooking] = useState<{ change: Consultation | null } | null>(null);
+  const [cancelling, setCancelling] = useState<Consultation | null>(null);
   const [assigning, setAssigning] = useState(false);
   const [assignees, setAssignees] = useState<readonly EnquiryPerson[]>([]);
   const [editOpen, setEditOpen] = useState(false);
@@ -298,22 +308,44 @@ function EnquiryLoaded({
     ],
   ];
 
-  const panel = closing && (
-    <CloseAsLost
-      phone={layout === 'phone'}
-      onKeep={() => setClosing(false)}
-      onConfirm={async (reason, line) => {
-        await changed(
-          api.closeEnquiryAsLost(organisation.id, enquiry.id, reason, line),
-          t('enquiries.closed'),
-        );
-        setClosing(false);
-      }}
-    />
-  );
+  const panel =
+    booking != null ? (
+      <ConsultationForm
+        key={booking.change?.id ?? 'new'}
+        organisationId={organisation.id}
+        enquiry={enquiry}
+        change={booking.change}
+        onClose={() => setBooking(null)}
+        onDone={(next) => {
+          onEnquiry(next);
+          tell(
+            booking.change == null
+              ? t('enquiries.consultations.booked')
+              : t('enquiries.consultations.changed'),
+          );
+          setBooking(null);
+        }}
+      />
+    ) : (
+      closing && (
+        <CloseAsLost
+          phone={layout === 'phone'}
+          cancels={cancelledByLost(enquiry.consultations)}
+          onKeep={() => setClosing(false)}
+          onConfirm={async (reason, line) => {
+            await changed(
+              api.closeEnquiryAsLost(organisation.id, enquiry.id, reason, line),
+              t('enquiries.closed'),
+            );
+            setClosing(false);
+          }}
+        />
+      )
+    );
 
   const page = (
     <>
+      {enquiry.readsAsLeader && <LeaderReadsNotice enquiry={enquiry} />}
       {lost != null && (
         <View style={styles.banner} testID="enquiry.lost">
           <View style={styles.bannerHead}>
@@ -422,17 +454,33 @@ function EnquiryLoaded({
         )}
       </PagePart>
 
-      <Notes
+      <ConsultationsPart
         wide={wide}
-        notes={enquiry.notes}
-        mayAdd={mayEdit}
-        now={now}
-        locale={locale}
-        onAdd={(text) => changed(api.addEnquiryNote(organisation.id, enquiry.id, text))}
-        onEdit={(noteId, text) =>
-          changed(api.editEnquiryNote(organisation.id, enquiry.id, noteId, text))
-        }
+        enquiry={enquiry}
+        onBook={() => {
+          setClosing(false);
+          setBooking({ change: null });
+        }}
+        onChange={(change) => {
+          setClosing(false);
+          setBooking({ change });
+        }}
+        onCancel={setCancelling}
       />
+
+      {!enquiry.readsAsLeader && (
+        <Notes
+          wide={wide}
+          notes={enquiry.notes}
+          mayAdd={mayEdit}
+          now={now}
+          locale={locale}
+          onAdd={(text) => changed(api.addEnquiryNote(organisation.id, enquiry.id, text))}
+          onEdit={(noteId, text) =>
+            changed(api.editEnquiryNote(organisation.id, enquiry.id, noteId, text))
+          }
+        />
+      )}
 
       {lost == null && !won && mayEdit && (
         <View style={styles.start}>
@@ -441,7 +489,10 @@ function EnquiryLoaded({
             kind="dangerQuiet"
             full={false}
             height={tokens.sizeHitPhonePrimary}
-            onPress={() => setClosing(true)}
+            onPress={() => {
+              setBooking(null);
+              setClosing(true);
+            }}
             testID="enquiry.closeAsLost"
           />
         </View>
@@ -483,10 +534,28 @@ function EnquiryLoaded({
       ) : (
         body
       )}
-      {closing && !docked && (
+      {closing && booking == null && !docked && (
         <SheetLayer onClose={() => setClosing(false)} label={t('enquiries.page.keepOpen')}>
           {panel}
         </SheetLayer>
+      )}
+      {booking != null && !docked && (
+        <SheetLayer onClose={() => setBooking(null)} label={t('enquiries.consultations.cancel')}>
+          {panel}
+        </SheetLayer>
+      )}
+      {cancelling != null && (
+        <CancelConsultationAsk
+          organisationId={organisation.id}
+          enquiry={enquiry}
+          consultation={cancelling}
+          onKeep={() => setCancelling(null)}
+          onDone={(next) => {
+            onEnquiry(next);
+            setCancelling(null);
+            tell(t('enquiries.consultations.cancelledSaid'));
+          }}
+        />
       )}
       {assigning && (
         <SheetLayer onClose={() => setAssigning(false)} label={t('enquiries.form.cancel')}>
@@ -733,10 +802,12 @@ function Notes({
 /** Close as lost: a reason, an optional line, then Keep it open or Close as lost; nothing closes until both check. */
 function CloseAsLost({
   phone,
+  cancels,
   onKeep,
   onConfirm,
 }: {
   phone: boolean;
+  cancels: number;
   onKeep: () => void;
   onConfirm: (reason: EnquiryLostReason, line: string | null) => Promise<void>;
 }) {
@@ -775,6 +846,11 @@ function CloseAsLost({
         <Text size={15} weight="medium" style={styles.secondary}>
           {t('enquiries.page.closeLine')}
         </Text>
+        {cancels > 0 && (
+          <Text size={15} weight="medium" style={styles.secondary} testID="enquiry.close.cancels">
+            {t('enquiries.consultations.closeLostCancels', { count: cancels })}
+          </Text>
+        )}
       </View>
       <View style={styles.reasons}>
         <Text size={15} weight="bold" accessibilityRole="header">
