@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import type { ColleagueRing, SeatingTable } from '@soirely/api-client';
 import type { FloorItem } from '@soirely/domain';
 import type { TFunction } from 'i18next';
@@ -210,5 +213,16 @@ describe('the room words at 52%, about a colleague’s ring (#139839)', () => {
     );
 
     expect(labels.some((one) => one.plate === true)).toBe(false);
+  });
+
+  it('have the Floor plan draw a plated name on white', () => {
+    const surface = readFileSync(
+      join(__dirname, '../components/seating/SeatingRoomSurface.tsx'),
+      'utf8',
+    );
+
+    expect(surface).toContain('const { labels, bars } = roomWords(');
+    expect(surface).toContain('one.plate === true && styles.plate,');
+    expect(surface).toMatch(/plate: \{ backgroundColor: tokens\.colorCard\b/);
   });
 });
