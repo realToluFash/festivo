@@ -249,6 +249,21 @@ final class AssistantToolsTest extends ApiTestCase
     }
 
     #[Test]
+    public function aWriteToolWhoseSaveFailsIsRecordedAsFailedAndKeepsNothing(): void
+    {
+        $event = $this->anEvent($this->organisation);
+        $this->issueCall(self::eventPath($event));
+
+        $body = $this->callTool(self::eventPath($event), 'test_rename_event', ['eventId' => $event->getId()->toRfc4122(), 'name' => Str\repeat('a', 481)]);
+
+        self::assertResponseStatusCodeSame(500);
+        self::assertSame(ErrorCode::InternalError->type(), $body['type']);
+        self::assertSame(1, RenamingWriteTool::$runs);
+        self::assertSame('Ada’s Wedding', $this->reload($event)->getName());
+        self::assertSame(ToolCallOutcome::Failed, $this->lastCall()->getOutcome());
+    }
+
+    #[Test]
     public function aReadToolThatSavesAChangeFailsAndKeepsNothing(): void
     {
         $event = $this->anEvent($this->organisation);

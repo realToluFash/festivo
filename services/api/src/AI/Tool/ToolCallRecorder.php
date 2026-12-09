@@ -8,18 +8,30 @@ use App\Entity\AssistantToolCall;
 use App\Enum\Actor;
 use App\Enum\ToolCallOutcome;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\Persistence\ManagerRegistry;
 use Psl\Str;
+use Psl\Type;
 
 final readonly class ToolCallRecorder
 {
-    public function __construct(private EntityManagerInterface $entityManager)
+    public function __construct(private ManagerRegistry $managerRegistry)
     {
     }
 
-    /** @param array<string, mixed> $arguments */
+    /**
+     * A call whose flush failed has closed the manager, and the call is recorded all the same.
+     *
+     * @param array<string, mixed> $arguments
+     */
     public function record(ToolScope $scope, string $sessionId, string $callId, string $tool, array $arguments, ToolCallOutcome $outcome): void
     {
-        $this->entityManager->persist(new AssistantToolCall(
+        $entityManager = Type\instance_of(EntityManagerInterface::class)->coerce($this->managerRegistry->getManager());
+
+        if (!$entityManager->isOpen()) {
+            $entityManager = Type\instance_of(EntityManagerInterface::class)->coerce($this->managerRegistry->resetManager());
+        }
+
+        $entityManager->persist(new AssistantToolCall(
             actorType: Actor::User,
             actorId: $scope->user->getId(),
             sessionId: Str\slice($sessionId, 0, 64),
@@ -30,6 +42,6 @@ final readonly class ToolCallRecorder
             arguments: $arguments,
             outcome: $outcome,
         ));
-        $this->entityManager->flush();
+        $entityManager->flush();
     }
 }

@@ -112,13 +112,15 @@ final readonly class AssistantToolController
                 $e instanceof ApiException && ErrorCode::BadRequest === $e->errorCode => ToolCallOutcome::Refused,
                 default => ToolCallOutcome::Failed,
             };
+            if (ToolCallOutcome::Failed === $outcome) {
+                $this->logger->error('Assistant tool {tool} failed', ['tool' => $body['name'], 'exception' => $e, 'readToolWrote' => $e instanceof ReadToolWrote]);
+            }
+
             $this->toolCallRecorder->record($scope, $body['sessionId'], $body['callId'], $body['name'], $args, $outcome);
 
             if (ToolCallOutcome::Failed !== $outcome) {
                 throw $e;
             }
-
-            $this->logger->error('Assistant tool {tool} failed', ['tool' => $body['name'], 'exception' => $e, 'readToolWrote' => $e instanceof ReadToolWrote]);
 
             throw new ApiException(ErrorCode::InternalError, 'The tool could not run.', [], $e);
         }
