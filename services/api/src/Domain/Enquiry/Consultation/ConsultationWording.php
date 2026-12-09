@@ -59,7 +59,7 @@ final readonly class ConsultationWording
             '',
             $this->trans('consultation_notice.email.link', ['label' => $this->trans('consultation_notice.email.open', [], $locale), 'url' => $origin . self::path($consultation)], $locale),
             '',
-            $this->trans('consultation_notice.email.footer', ['organisation' => $consultation->getEnquiry()->getOrganisation()->getName()], $locale),
+            $this->trans('consultation_notice.email.footer', ['organisation' => $consultation->getOrganisation()->getName()], $locale),
             $this->trans('consultation_notice.email.link', ['label' => $this->trans('consultation_notice.email.settings', [], $locale), 'url' => $origin . '/app/account/notifications'], $locale),
         ], "\n");
     }

@@ -41,7 +41,12 @@ final class ConsultationRepository extends ServiceEntityRepository
     /** @return list<Consultation> */
     public function findLedBy(Membership $membership): array
     {
-        return $this->findBy(['ledBy' => $membership]);
+        return Type\vec(Type\instance_of(Consultation::class))->coerce($this->createQueryBuilder('c')
+            ->where('c.ledBy = :membership')
+            ->andWhere('c.enquiry IS NOT NULL')
+            ->setParameter('membership', $membership)
+            ->getQuery()
+            ->getResult());
     }
 
     /**
@@ -78,13 +83,13 @@ final class ConsultationRepository extends ServiceEntityRepository
     /**
      * @param ?DateTimeImmutable $cancelledSince cancelled ones too, when cancelled after this; none when null
      *
-     * @return list<Consultation> those on enquiries a Member is assigned or whose consultation they lead; every one for whoever manages
+     * @return list<Consultation> those on enquiries a Member is assigned or whose consultation they lead; every one for whoever manages. One whose enquiry was deleted is cancelled, and is its leader's.
      */
     public function findSeenBy(Organisation $organisation, Membership $membership, bool $manages, ?DateTimeImmutable $cancelledSince): array
     {
         $query = $this->createQueryBuilder('c')
-            ->join('c.enquiry', 'e')
-            ->where('e.organisation = :organisation')
+            ->leftJoin('c.enquiry', 'e')
+            ->where('c.organisation = :organisation')
             ->setParameter('organisation', $organisation)
             ->orderBy('c.startsAt', 'ASC')
             ->addOrderBy('c.id', 'ASC');

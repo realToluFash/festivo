@@ -225,6 +225,7 @@ final readonly class EnquiryEditor
         }
 
         $this->recordChange(self::DELETED, $enquiry, $viewer, occurredAt: $this->clock->now());
+        $this->consultationEditor->deleteWith($enquiry);
         $this->entityManager->remove($enquiry);
         $this->entityManager->flush();
     }

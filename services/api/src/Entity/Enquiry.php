@@ -98,6 +98,10 @@ class Enquiry
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $erasedAt = null;
 
+    /** The start of its latest consultation not cancelled: erasure waits 12 months from it as from a change (sc-31228). */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $lastConsultationAt = null;
+
     public function __construct(Organisation $organisation, string $clientName, User $createdBy, DateTimeImmutable $at)
     {
         $this->id = Uuid::v7();
@@ -320,5 +324,15 @@ class Enquiry
     public function setChangedAt(DateTimeImmutable $changedAt): void
     {
         $this->changedAt = $changedAt;
+    }
+
+    public function getLastConsultationAt(): ?DateTimeImmutable
+    {
+        return $this->lastConsultationAt;
+    }
+
+    public function setLastConsultationAt(?DateTimeImmutable $lastConsultationAt): void
+    {
+        $this->lastConsultationAt = $lastConsultationAt;
     }
 }

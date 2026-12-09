@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Enquiry;
 
 use App\Audit\Auditor;
+use App\Entity\Consultation;
 use App\Entity\Enquiry;
 use App\Entity\EnquiryNote;
 use App\Enum\Actor;
@@ -17,7 +18,7 @@ use Psl\Iter;
 use Psl\Type;
 use Psr\Clock\ClockInterface;
 
-/** GDPR Art. 5(1)(e) on an enquiry (sc-31235): a Lost or an Open one unchanged for 12 months loses its client's details, on every plan. A Won one is its event's to keep. */
+/** GDPR Art. 5(1)(e) on an enquiry (sc-31235): a Lost or an Open one unchanged for 12 months, and with no consultation started in them or still to come (sc-31228), loses its client's details, on every plan. A Won one is its event's to keep. */
 final readonly class EnquiryRetention
 {
     public const string ERASED = 'enquiry.erased';
@@ -52,6 +53,18 @@ final readonly class EnquiryRetention
                     ->setParameter('enquiry', $enquiry)
                     ->getQuery()
                     ->execute();
+                $this->entityManager->createQueryBuilder()
+                    ->update(Consultation::class, 'c')
+                    ->set('c.where', 'NULL')
+                    ->set('c.link', 'NULL')
+                    ->set('c.changedAt', ':now')
+                    ->set('c.sequence', 'c.sequence + 1')
+                    ->where('c.enquiry = :enquiry')
+                    ->andWhere('c.where IS NOT NULL OR c.link IS NOT NULL')
+                    ->setParameter('enquiry', $enquiry)
+                    ->setParameter('now', $now, Types::DATETIME_IMMUTABLE)
+                    ->getQuery()
+                    ->execute();
                 $enquiry->erase($now);
                 $this->auditor->record(self::ERASED, 'Enquiry', $enquiry->getId(), Actor::System, null, self::ACTOR, occurredAt: $now);
             }
@@ -70,7 +83,10 @@ final readonly class EnquiryRetention
             return null;
         }
 
-        $dueAt = $enquiry->getChangedAt()->setTimezone(new DateTimeZone('UTC'))->modify(self::KEPT_FOR);
+        $changedAt = $enquiry->getChangedAt();
+        $consultedAt = $enquiry->getLastConsultationAt();
+        $from = null !== $consultedAt && $consultedAt > $changedAt ? $consultedAt : $changedAt;
+        $dueAt = $from->setTimezone(new DateTimeZone('UTC'))->modify(self::KEPT_FOR);
         if ($this->clock->now() < $dueAt->modify(self::WARNED_FOR)) {
             return null;
         }
@@ -90,6 +106,7 @@ final readonly class EnquiryRetention
                 ->where('e.erasedAt IS NULL')
                 ->andWhere('e.status IN (:statuses)')
                 ->andWhere('e.changedAt <= :before')
+                ->andWhere('e.lastConsultationAt IS NULL OR e.lastConsultationAt <= :before')
                 ->setParameter('statuses', [EnquiryStatus::Open->value, EnquiryStatus::Lost->value])
                 ->setParameter('before', $now->modify('-12 months'), Types::DATETIME_IMMUTABLE)
                 ->orderBy('e.changedAt')

@@ -87,7 +87,7 @@ final readonly class EnquirySerialiser
                 'assign' => $viewer->manages && null === $erasedAt,
                 'delete' => $viewer->manages && EnquiryStatus::Won !== $enquiry->getStatus(),
                 'book' => $edits && EnquiryStatus::Open === $enquiry->getStatus(),
-                'chooseLeader' => $viewer->manages,
+                'chooseLeader' => $viewer->manages && null === $erasedAt,
             ],
         ];
     }

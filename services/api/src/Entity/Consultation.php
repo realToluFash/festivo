@@ -8,9 +8,10 @@ use App\Enum\ConsultationHow;
 use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
+use LogicException;
 use Symfony\Component\Uid\Uuid;
 
-/** A meeting with an enquiry's client, booked on the enquiry and seen only by whoever sees it or leads the meeting (sc-31228). Held from its start, when it can no longer change. */
+/** A meeting with an enquiry's client, booked on the enquiry and seen only by whoever sees it or leads the meeting (sc-31228). Held from its start, when it can no longer change. Outlives a deleted enquiry only as a cancelled entry for the feed. */
 #[ORM\Entity]
 #[ORM\Table(name: 'consultations')]
 #[ORM\Index(name: 'idx_consultation_enquiry_starts', columns: ['enquiry_id', 'starts_at'])]
@@ -21,9 +22,14 @@ class Consultation
     #[ORM\Column(type: 'uuid')]
     private Uuid $id;
 
-    #[ORM\ManyToOne(targetEntity: Enquiry::class)]
+    #[ORM\ManyToOne(targetEntity: Organisation::class)]
     #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
-    private Enquiry $enquiry;
+    private Organisation $organisation;
+
+    /** Null once its enquiry is deleted. */
+    #[ORM\ManyToOne(targetEntity: Enquiry::class)]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?Enquiry $enquiry;
 
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
     private DateTimeImmutable $startsAt;
@@ -70,6 +76,7 @@ class Consultation
     public function __construct(Enquiry $enquiry, DateTimeImmutable $startsAt, string $timeZone, int $minutes, ConsultationHow $how, ?Membership $ledBy, User $bookedBy, DateTimeImmutable $at)
     {
         $this->id = Uuid::v7();
+        $this->organisation = $enquiry->getOrganisation();
         $this->enquiry = $enquiry;
         $this->startsAt = $startsAt;
         $this->timeZone = $timeZone;
@@ -86,9 +93,19 @@ class Consultation
         return $this->id;
     }
 
+    public function getOrganisation(): Organisation
+    {
+        return $this->organisation;
+    }
+
     public function getEnquiry(): Enquiry
     {
-        return $this->enquiry;
+        return $this->enquiry ?? throw new LogicException('Its enquiry was deleted.');
+    }
+
+    public function hasEnquiry(): bool
+    {
+        return null !== $this->enquiry;
     }
 
     public function getStartsAt(): DateTimeImmutable
@@ -186,6 +203,23 @@ class Consultation
     {
         $this->cancelledAt = $at;
         $this->changed($at);
+    }
+
+    /** Its enquiry erased (sc-31235): the place and the link go, the rest stays. */
+    public function erasePlace(DateTimeImmutable $at): void
+    {
+        $this->where = null;
+        $this->link = null;
+        $this->changed($at);
+    }
+
+    /** Its enquiry deleted: cancelled, with no place, no link and no enquiry, so the feed tells calendars to drop it. */
+    public function leaveDeleted(DateTimeImmutable $at): void
+    {
+        $this->enquiry = null;
+        $this->where = null;
+        $this->link = null;
+        $this->cancel($at);
     }
 
     /** From its start, whether or not its length has run out; a cancelled one never is. */

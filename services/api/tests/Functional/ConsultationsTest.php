@@ -6,6 +6,7 @@ namespace App\Tests\Functional;
 
 use App\Domain\Enquiry\Consultation\ConsultationNotice;
 use App\Domain\Enquiry\Consultation\ConsultationReminder;
+use App\Domain\Enquiry\EnquiryRetention;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Organisation\Members\MembershipMachine;
 use App\Domain\Organisation\OrganisationFounder;
@@ -288,7 +289,7 @@ final class ConsultationsTest extends ApiTestCase
         self::assertResponseIsSuccessful();
         self::assertTrue($page['readsAsLeader']);
         self::assertSame([], $page['notes']);
-        self::assertSame(['edit' => false, 'assign' => false, 'book' => false, 'chooseLeader' => false], $page['may']);
+        self::assertSame(['edit' => false, 'assign' => false, 'delete' => false, 'book' => false, 'chooseLeader' => false], $page['may']);
         self::assertSame(['change' => false], $this->only($page)['may']);
 
         $this->send($member, 'PATCH', $this->path($enquiry) . '/consultations/' . $id, $this->ahead());
@@ -369,6 +370,75 @@ final class ConsultationsTest extends ApiTestCase
         self::assertSame(['CANCELLED', ''], [self::value($cancelled, 'STATUS'), self::value($cancelled, 'LOCATION')]);
         self::assertGreaterThan((int) self::value($before, 'SEQUENCE'), (int) self::value($cancelled, 'SEQUENCE'));
         self::assertNotContains('consultation-' . $old . '@soirely', Vec\map($this->vevents($calendar), static fn (VEvent $event): string => self::value($event, 'UID')));
+    }
+
+    #[Test]
+    public function erasingAnEnquiryTakesEveryConsultationsPlaceAndLinkFromTheDatabaseTheApiAndTheFeed(): void
+    {
+        $enquiry = $this->enquiry($this->owner, $this->owner);
+        $inPerson = $this->only($this->book($this->owner, $enquiry, ['date' => '2030-11-14', 'time' => '10:00', 'timeZone' => 'UTC', 'how' => 'in_person', 'where' => '12 Marylebone Lane']))['id'];
+        $video = $this->rows($this->book($this->owner, $enquiry, ['date' => '2030-11-15', 'time' => '10:00', 'timeZone' => 'UTC', 'how' => 'video_call', 'link' => 'https://meet.example.com/lf']))[1]['id'];
+        $path = $this->feedLink($this->owner);
+        $before = $this->event($this->parse($this->fetch($path)), 'consultation-' . $video . '@soirely');
+        $connection = self::service(Connection::class);
+        $connection->executeStatement("UPDATE consultations SET starts_at = starts_at - INTERVAL '5 years' WHERE enquiry_id = :id", ['id' => $enquiry]);
+        $connection->executeStatement("UPDATE enquiries SET changed_at = NOW() - INTERVAL '13 months', last_consultation_at = NOW() - INTERVAL '13 months' WHERE id = :id", ['id' => $enquiry]);
+        self::service(EntityManagerInterface::class)->clear();
+
+        self::assertSame(1, self::service(EnquiryRetention::class)->eraseDue());
+
+        self::assertSame([[null, null], [null, null]], Vec\map(
+            $connection->fetchAllNumeric('SELECT place, link FROM consultations WHERE enquiry_id = :id ORDER BY starts_at', ['id' => $enquiry]),
+            static fn (array $row): array => [$row[0], $row[1]],
+        ));
+        $page = $this->send($this->owner, 'GET', $this->path($enquiry));
+        self::assertSame(
+            [[$inPerson, null, null, false], [$video, null, null, false]],
+            Vec\map($this->rows($page), static fn (array $row): array => [$row['id'], $row['where'], $row['link'], Type\shape(['change' => Type\bool()])->coerce($row['may'])['change']]),
+        );
+        self::assertFalse(Type\shape(['book' => Type\bool()], true)->coerce($page['may'])['book']);
+        $this->send($this->owner, 'POST', $this->path($enquiry) . '/consultations', ['date' => '2031-01-01', 'time' => '10:00', 'timeZone' => 'UTC']);
+        self::assertResponseStatusCodeSame(409);
+
+        $body = $this->fetch($path);
+        self::assertStringNotContainsString('Marylebone', $body);
+        self::assertStringNotContainsString('meet.example.com', $body);
+        $after = $this->event($this->parse($body), 'consultation-' . $video . '@soirely');
+        self::assertSame('', self::value($after, 'LOCATION'));
+        self::assertGreaterThan((int) self::value($before, 'SEQUENCE'), (int) self::value($after, 'SEQUENCE'));
+    }
+
+    #[Test]
+    public function deletingAnEnquiryTakesItsConsultationsOffTheCalendarCancelsThemInTheFeedAndTellsNobody(): void
+    {
+        $member = $this->joined('kemi@ire.events', 'Kemi Bello', SeededRole::Member);
+        $enquiry = $this->enquiry($this->owner, $member, 'Lucía Fernández', ['eventType' => 'wedding']);
+        $id = $this->only($this->book($this->owner, $enquiry, ['date' => '2030-11-14', 'time' => '10:00', 'timeZone' => 'UTC', 'how' => 'in_person', 'where' => '12 Marylebone Lane']))['id'];
+        $feed = $this->feedLink($member);
+        $notices = $this->noticeKinds();
+        self::assertSame(['2030-11-14 09:00:00'], $this->due(self::REMINDER));
+
+        $this->send($this->owner, 'DELETE', $this->path($enquiry));
+        self::assertResponseStatusCodeSame(204);
+
+        self::assertSame([], $this->due(self::REMINDER), 'no reminder fires');
+        self::assertSame($notices, $this->noticeKinds(), 'nobody is told');
+        foreach ([$this->owner, $member] as $viewer) {
+            $calendar = $this->send($viewer, 'GET', '/api/orgs/' . $this->organisation->getId()->toRfc4122() . '/calendar/consultations');
+            self::assertSame([], $calendar['consultations']);
+        }
+
+        $body = $this->fetch($feed);
+        $calendar = $this->parse($body);
+        self::assertSame([], Vec\filter($calendar->validate(), static fn (array $warning): bool => $warning['level'] > 1), 'RFC 5545 warnings');
+        $cancelled = $this->event($calendar, 'consultation-' . $id . '@soirely');
+        self::assertSame(['CANCELLED', 'Consultation', '', ''], [self::value($cancelled, 'STATUS'), self::value($cancelled, 'SUMMARY'), self::value($cancelled, 'LOCATION'), self::value($cancelled, 'URL')]);
+        self::assertStringNotContainsString($enquiry, $body);
+        self::assertStringNotContainsString('Marylebone', $body);
+
+        self::service(Connection::class)->executeStatement("UPDATE consultations SET cancelled_at = NOW() - INTERVAL '31 days' WHERE id = :id", ['id' => $id]);
+        self::service(EntityManagerInterface::class)->clear();
+        self::assertNotContains('consultation-' . $id . '@soirely', Vec\map($this->vevents($this->parse($this->fetch($feed))), static fn (VEvent $event): string => self::value($event, 'UID')));
     }
 
     /** @return array{date: string, time: string, timeZone: string} */

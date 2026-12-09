@@ -67,6 +67,7 @@ final readonly class ConsultationEditor
         $consultation->setHow($fields->how, $fields->where, $fields->link);
         $this->entityManager->persist($consultation);
         $enquiry->setChangedAt($now);
+        $this->keepLatest($enquiry, $consultation);
 
         $this->record(self::BOOKED, $consultation, $viewer, ['startsAt' => [null, self::instant($consultation)], 'ledBy' => [null, $leader->getId()->toRfc4122()]]);
         $this->consultationNotices->given($consultation, $viewer->user);
@@ -115,6 +116,7 @@ final readonly class ConsultationEditor
 
         $consultation->changed($now);
         $enquiry->setChangedAt($now);
+        $this->keepLatest($enquiry);
         $this->record(self::CHANGED, $consultation, $viewer, $changes);
 
         $newLeader = !self::same($leaderBefore, $leader);
@@ -137,6 +139,7 @@ final readonly class ConsultationEditor
 
         $this->cancelOne($consultation, $now, Actor::User, $viewer->user->getId(), $viewer->user->getName());
         $enquiry->setChangedAt($now);
+        $this->keepLatest($enquiry);
         $this->consultationNotices->cancelled($consultation, $viewer->user);
         $this->entityManager->flush();
     }
@@ -157,7 +160,20 @@ final readonly class ConsultationEditor
             ++$cancelled;
         }
 
+        $this->keepLatest($enquiry);
+
         return $cancelled;
+    }
+
+    /** Its enquiry is being deleted (sc-31235): each leaves it and the Calendar, and the feed marks it cancelled. Nobody is told and no reminder fires. Flushing is the caller's. */
+    public function deleteWith(Enquiry $enquiry): void
+    {
+        $now = $this->clock->now();
+
+        foreach ($this->consultationRepository->findOn($enquiry) as $consultation) {
+            $consultation->leaveDeleted($now);
+            $this->consultationNotices->remind($consultation);
+        }
     }
 
     /** Whoever leaves the organisation leads nothing: Nobody leading, and no reminder until someone is given it. Flushing is the caller's. */
@@ -182,6 +198,24 @@ final readonly class ConsultationEditor
         if (!$viewer->sees($enquiry)) {
             throw ApiException::forbidden('consultations.edit_refused');
         }
+
+        if (null !== $enquiry->getErasedAt()) {
+            throw ApiException::conflict('enquiries.erased');
+        }
+    }
+
+    /** What keeps the enquiry from erasure as a change does: its latest start not cancelled. `$added` is not yet flushed, so no query finds it. */
+    private function keepLatest(Enquiry $enquiry, ?Consultation $added = null): void
+    {
+        $latest = null;
+
+        foreach ([...$this->consultationRepository->findOn($enquiry), ...(null === $added ? [] : [$added])] as $consultation) {
+            if (!$consultation->isCancelled() && (null === $latest || $consultation->getStartsAt() > $latest)) {
+                $latest = $consultation->getStartsAt();
+            }
+        }
+
+        $enquiry->setLastConsultationAt($latest);
     }
 
     private function mayChange(Consultation $consultation, DateTimeImmutable $now): void

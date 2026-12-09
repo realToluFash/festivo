@@ -56,7 +56,7 @@ final readonly class ConsultationNotices
             $key,
             $consultation->getId()->toRfc4122(),
             Trigger::at($dueAt),
-            Audience::members($consultation->getEnquiry()->getOrganisation()->getId(), [$leader->getId()]),
+            Audience::members($consultation->getOrganisation()->getId(), [$leader->getId()]),
             ConsultationReminder::payload($consultation, $leader),
         );
     }
@@ -76,7 +76,7 @@ final readonly class ConsultationNotices
             ConsultationNotice::NAME . ':' . $kind . ':' . $source . ':' . $now->format(DateTimeInterface::RFC3339_EXTENDED),
             $source,
             Trigger::at($now),
-            Audience::members($consultation->getEnquiry()->getOrganisation()->getId(), [$leader->getId()]),
+            Audience::members($consultation->getOrganisation()->getId(), [$leader->getId()]),
             ConsultationNotice::payload($consultation, $kind, $by, $leader),
         );
     }

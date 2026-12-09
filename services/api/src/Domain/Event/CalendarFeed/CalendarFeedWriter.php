@@ -166,12 +166,13 @@ final readonly class CalendarFeedWriter
         ];
     }
 
-    /** @return list<string> never the client's name, phone or email: a feed travels to calendars Soirely does not control */
+    /** @return list<string> never the client's name, phone or email: a feed travels to calendars Soirely does not control. One whose enquiry was deleted has no link back (sc-31235). */
     private function consultation(Consultation $consultation, DateTimeZone $zone): array
     {
         $tzid = ';TZID=' . $zone->getName();
-        $link = $this->link('/app/enquiries/' . $consultation->getEnquiry()->getId()->toRfc4122());
-        $eventType = $consultation->getEnquiry()->getEventType();
+        $enquiry = $consultation->hasEnquiry() ? $consultation->getEnquiry() : null;
+        $link = null === $enquiry ? null : $this->link('/app/enquiries/' . $enquiry->getId()->toRfc4122());
+        $eventType = $enquiry?->getEventType();
         $summary = null === $eventType
             ? $this->translator->trans('calendar_feed.consultation')
             : $this->translator->trans('calendar_feed.consultation_of', ['{type}' => $this->translator->trans('audit.value.' . $eventType->value)]);
@@ -188,8 +189,10 @@ final readonly class CalendarFeedWriter
             'DTEND' . $tzid . ':' . ICalendarLines::local($consultation->getEndsAt(), $zone),
             'SUMMARY:' . ICalendarLines::text($summary),
             ...(null === $place ? [] : ['LOCATION:' . ICalendarLines::text($place)]),
-            'DESCRIPTION:' . ICalendarLines::text($this->translator->trans('calendar_feed.open_line', ['{link}' => $link])),
-            'URL:' . $link,
+            ...(null === $link ? [] : [
+                'DESCRIPTION:' . ICalendarLines::text($this->translator->trans('calendar_feed.open_line', ['{link}' => $link])),
+                'URL:' . $link,
+            ]),
             'STATUS:' . ($consultation->isCancelled() ? FeedEntryStatus::Cancelled->value : FeedEntryStatus::Confirmed->value),
             'TRANSP:OPAQUE',
             'END:VEVENT',
