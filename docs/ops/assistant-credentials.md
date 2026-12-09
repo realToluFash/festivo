@@ -42,7 +42,9 @@ A second key, apart from production's, for sc-3986's evaluation run
   of the company's once Soirely Ltd exists (sc-134204).
 - **Who reads it:** only the evaluation run, and only on invented fixtures, never guest data.
 - **Where it sits:** `~/.config/soirely/assistant-test.key` on the owner's machine, mode 600,
-  one line. The run reads it from there.
+  one line. sc-3986 owns the wiring and reads the file itself; the key is never `export`ed
+  in a shell, where `docker compose` would pass `ASSISTANT_API_KEY` on into a container. If it
+  must come from the shell, set it on that one command only: `ASSISTANT_API_KEY="$(cat …)" make …`.
 - **Where it never goes:** any `.env`, compose file, image, CI secret, log, comment or ticket.
   Every stack (local, QA, the demo) and every suite, CI included, stays
   `ASSISTANT_PROVIDER=scripted` with no key. QA calls nothing.
@@ -114,7 +116,8 @@ Zero data retention is enabled per organisation and is not inherited by a new on
 Ltd's organisation exists, the owner asks Anthropic sales for it, and checks the status under
 Console → Settings → Privacy Controls → Data retention before the gate on sc-5344 opens. It
 does not cover the Batch API, the Files API, message threads, code execution, Managed Agents
-or dynamic-filtering web tools, so the assistant calls none of them with guest data.
+dynamic-filtering web tools or the Console's Workbench, so the assistant calls none of them
+with guest data, and nobody pastes a real guest list into the Workbench.
 
 Sources: <https://www.anthropic.com/legal/commercial-terms>,
 <https://platform.claude.com/docs/en/manage-claude/api-and-data-retention>,
