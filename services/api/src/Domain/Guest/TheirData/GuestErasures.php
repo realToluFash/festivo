@@ -27,7 +27,6 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\LockMode;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
-use Psl\Iter;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
@@ -67,7 +66,7 @@ final readonly class GuestErasures
             $records = $this->theirDataExports->covered($organisation, $start, $shown);
             $now = $this->clock->now();
             $ids = CoveredRecords::ids($records);
-            $ended = $this->close($ids, $now);
+            [, $ended] = $this->close($ids, $now);
             $erasure = new GuestErasure($organisation, $by, $now, $ids, CoveredRecords::events($records));
             $this->entityManager->persist($erasure);
             $this->auditor->record(self::ERASED, TheirDataExports::SUBJECT, $organisation->getId(), Actor::User, $by->getId(), $by->getName(), TheirDataExports::counted($records));
@@ -83,29 +82,31 @@ final readonly class GuestErasures
         return $erasure;
     }
 
-    /** @param list<string> $eventIds */
-    public function eraseEvents(Organisation $organisation, array $eventIds, DateTimeImmutable $at): int
+    /**
+     * Inside the caller's transaction: closes every guest of the events not yet erased and records the erasure, for `finish()` once it commits.
+     *
+     * @param non-empty-list<string> $eventIds
+     *
+     * @return array{GuestErasure, int, list<string>} the erasure, how many guests it closed, and the files of the exports it ended
+     */
+    public function closeEvents(Organisation $organisation, array $eventIds, DateTimeImmutable $at): array
     {
-        if ([] === $eventIds) {
-            return 0;
-        }
+        $ids = Vec\map(
+            $this->connection->fetchFirstColumn('SELECT id FROM guests WHERE event_id IN (:events) ORDER BY id', ['events' => $eventIds], ['events' => ArrayParameterType::STRING]),
+            static fn (mixed $id): string => (string) $id,
+        );
+        [$closed, $ended] = $this->close($ids, $this->clock->now());
+        $erasure = new GuestErasure($organisation, null, $at, $ids, $eventIds);
+        $this->entityManager->persist($erasure);
 
-        [$erasure, $ended] = $this->entityManager->wrapInTransaction(function () use ($organisation, $eventIds, $at): array {
-            $ids = Vec\map(
-                $this->connection->fetchFirstColumn('SELECT id FROM guests WHERE event_id IN (:events) ORDER BY id', ['events' => $eventIds], ['events' => ArrayParameterType::STRING]),
-                static fn (mixed $id): string => (string) $id,
-            );
-            $ended = $this->close($ids, $this->clock->now());
-            $erasure = new GuestErasure($organisation, null, $at, $ids, $eventIds);
-            $this->entityManager->persist($erasure);
-            $this->entityManager->flush();
+        return [$erasure, $closed, $ended];
+    }
 
-            return [$erasure, $ended];
-        });
+    /** @param list<string> $ended */
+    public function finish(GuestErasure $erasure, array $ended): void
+    {
         $this->theirDataExports->discard($ended);
         $this->run($erasure);
-
-        return Iter\count($erasure->getGuestIds());
     }
 
     public function run(GuestErasure $erasure): bool
@@ -168,11 +169,11 @@ final readonly class GuestErasures
     /**
      * @param list<string> $ids
      *
-     * @return list<string> the files of the exports it ended, for `TheirDataExports::discard()`
+     * @return array{int, list<string>} how many guests it closed, and the files of the exports it ended, for `TheirDataExports::discard()`
      */
     private function close(array $ids, DateTimeImmutable $now): array
     {
-        $this->connection->executeStatement(
+        $closed = $this->connection->executeStatement(
             'UPDATE guests SET erased_at = :now, link_token = NULL, check_in_code = NULL, version = version + 1 WHERE id IN (:ids) AND erased_at IS NULL',
             ['now' => $now, 'ids' => $ids],
             ['now' => Types::DATETIME_IMMUTABLE, 'ids' => ArrayParameterType::STRING],
@@ -186,7 +187,7 @@ final readonly class GuestErasures
             ['now' => Types::DATETIME_IMMUTABLE, 'ids' => ArrayParameterType::STRING],
         );
 
-        return $this->guestDataExportRepository->endCovering($ids, $now);
+        return [(int) $closed, $this->guestDataExportRepository->endCovering($ids, $now)];
     }
 
     /**

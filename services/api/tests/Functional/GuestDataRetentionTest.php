@@ -21,6 +21,7 @@ use App\Tests\ApiTestCase;
 use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
+use Doctrine\Persistence\ManagerRegistry;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Iter;
@@ -29,6 +30,7 @@ use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Throwable;
 
 final class GuestDataRetentionTest extends ApiTestCase
 {
@@ -193,6 +195,62 @@ final class GuestDataRetentionTest extends ApiTestCase
         $released = $this->as($this->owner, 'DELETE', $this->path('/holds/' . $old));
         self::assertSame(200, $this->statusCode(), Json\encode($released));
         self::assertSame([], $released['held']);
+
+        $on = $this->as($this->owner, 'PUT', $this->path(), ['periodDays' => 90]);
+        self::assertSame(200, $this->statusCode(), Json\encode($on));
+        self::assertSame([$old], $this->nextRunIds($on), 'the event released while Off is in the first run once it is on again');
+        self::assertStringContainsString("Adunni & Femi's wedding", Iter\last($this->notices())['body'] ?? '', 'and named in its notice');
+    }
+
+    #[Test]
+    public function aRunCountsOnlyTheGuestsItErased(): void
+    {
+        $old = $this->ended("Adunni & Femi's wedding", '2026-03-14T22:00:00+00:00');
+        $this->guest($old, 'Adaeze Okonkwo', 'adaeze@example.com');
+        $this->as($this->owner, 'PUT', $this->path(), ['periodDays' => 90]);
+        self::service(Connection::class)->executeStatement("UPDATE guests SET erased_at = '2026-10-18 09:00:00', link_token = NULL, check_in_code = NULL WHERE event_id = :event AND full_name = 'Kemi Adebayo'", ['event' => $old]);
+
+        self::mockTime(new DateTimeImmutable(self::RUN_AT));
+        self::service(GuestDataRetentions::class)->runDue();
+
+        self::assertSame([null, 1], $this->audited(GuestDataRetentions::RAN)->getChanges()['guestCount'] ?? null, 'a guest their own request erased earlier is not counted again');
+    }
+
+    #[Test]
+    public function aRunThatFailsPartWayErasesNothingAndIsErasedAndAuditedOnceOnItsRetry(): void
+    {
+        $old = $this->ended("Adunni & Femi's wedding", '2026-03-14T22:00:00+00:00');
+        $guest = $this->guest($old, 'Adaeze Okonkwo', 'adaeze@example.com');
+        $this->as($this->owner, 'PUT', $this->path(), ['periodDays' => 90]);
+        $connection = self::service(Connection::class);
+        $connection->executeStatement(<<<'SQL'
+            CREATE FUNCTION refuse_run_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'no run audit today'; END $$;
+            CREATE TRIGGER refuse_run_audit BEFORE INSERT ON audit_entries FOR EACH ROW WHEN (NEW.action = 'guest_data.ran') EXECUTE FUNCTION refuse_run_audit();
+            SQL);
+        self::mockTime(new DateTimeImmutable(self::RUN_AT));
+
+        try {
+            self::service(GuestDataRetentions::class)->runDue();
+            self::fail('the run did not fail');
+        } catch (Throwable) {
+        }
+
+        $connection->executeStatement('DROP TRIGGER refuse_run_audit ON audit_entries; DROP FUNCTION refuse_run_audit()');
+        self::serviceById('doctrine', ManagerRegistry::class)->resetManager();
+        self::assertNotNull($this->guestRow($guest)['full_name'], 'a run that fails erases nothing');
+
+        self::mockTime(new DateTimeImmutable('2026-10-24T13:21:00+00:00'));
+        self::assertSame(1, self::service(GuestDataRetentions::class)->runDue());
+        self::assertSame(0, self::service(GuestDataRetentions::class)->runDue(), 'a run is taken once');
+
+        self::assertNull($this->guestRow($guest)['full_name']);
+        self::assertSame(1, $connection->fetchOne("SELECT count(*) FROM audit_entries WHERE action = 'guest_data.ran'"));
+        self::assertSame([
+            'runAt' => [null, '2026-10-24T13:20:00+00:00'],
+            'events' => [null, [$old]],
+            'eventCount' => [null, 1],
+            'guestCount' => [null, 2],
+        ], $this->audited(GuestDataRetentions::RAN)->getChanges());
     }
 
     #[Test]

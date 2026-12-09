@@ -229,30 +229,37 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
     private function runOn(GuestDataRetention $retention, DateTimeImmutable $runAt): void
     {
         $organisation = $retention->getOrganisation();
-        $eventIds = Vec\map($this->runEvents->named($retention->getRunEventIds()), static fn (RunEvent $event): string => $event->id);
-        $erased = $this->guestErasures->eraseEvents($organisation, $eventIds, $runAt);
-
-        $this->entityManager->wrapInTransaction(function () use ($retention, $organisation, $runAt, $eventIds, $erased): void {
+        $erased = $this->entityManager->wrapInTransaction(function () use ($retention, $organisation, $runAt): ?array {
             $this->entityManager->lock($organisation, LockMode::PESSIMISTIC_WRITE);
             $this->entityManager->refresh($retention);
 
             if ($retention->getRunAt()?->getTimestamp() !== $runAt->getTimestamp()) {
-                return;
+                return null;
             }
 
+            $eventIds = $this->runEvents->unheld($retention->getRunEventIds());
+            $erased = null;
+
             if ([] !== $eventIds) {
+                $erased = $this->guestErasures->closeEvents($organisation, $eventIds, $runAt);
                 $this->auditor->record(self::RAN, self::SUBJECT, $organisation->getId(), changes: [
                     'runAt' => [null, $runAt->format(\DATE_ATOM)],
                     'events' => [null, $eventIds],
                     'eventCount' => [null, Iter\count($eventIds)],
-                    'guestCount' => [null, $erased],
+                    'guestCount' => [null, $erased[1]],
                 ], occurredAt: $runAt);
             }
 
             $noticed = $this->schedule($retention, $runAt);
             $this->entityManager->flush();
             $this->notice($organisation, $noticed);
+
+            return $erased;
         });
+
+        if (null !== $erased) {
+            $this->guestErasures->finish($erased[0], $erased[2]);
+        }
     }
 
     private function restart(GuestDataRetention $retention): void

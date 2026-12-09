@@ -48,6 +48,27 @@ final readonly class RunEvents
     }
 
     /**
+     * @param list<string> $ids
+     *
+     * @return list<string> the events a notice named that a run erases: those not held back since, nor deleted
+     */
+    public function unheld(array $ids): array
+    {
+        return [] === $ids ? [] : Vec\map(
+            $this->connection->fetchFirstColumn(
+                <<<'SQL'
+                    SELECT e.id FROM events e
+                    WHERE  e.id IN (:ids) AND e.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM guest_data_holds h WHERE h.event_id = e.id)
+                    ORDER BY e.closes_at, e.name, e.id
+                    SQL,
+                ['ids' => $ids],
+                ['ids' => ArrayParameterType::STRING],
+            ),
+            static fn (mixed $id): string => Type\string()->coerce($id),
+        );
+    }
+
+    /**
      * @param array<string, mixed>                     $parameters
      * @param array<string, string|ArrayParameterType> $types
      *
