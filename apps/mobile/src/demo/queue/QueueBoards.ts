@@ -37,6 +37,6 @@ export const QUEUE_BOARDS = (Object.keys(LEAD) as QueueStateName[]).map((state) 
 
 export const NEXT_BOARDS = (Object.keys(WAITER) as QueueStateName[]).map((state) => ({
   title: WAITER[state]?.[0] ?? '',
-  what: WAITER[state]?.[1] ?? '',
+  what: `${WAITER[state]?.[1] ?? ''}; the rest of the screen is as Next, the tray draws it`,
   href: `/demo/queue-next?state=${state}`,
 }));
