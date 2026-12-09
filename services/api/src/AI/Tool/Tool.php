@@ -52,6 +52,7 @@ final readonly class Tool
      */
     public function call(ToolScope $scope, array $args): array
     {
+        $scope = $scope->running($this->declaration->permission);
         $values = Vec\map($this->method->getParameters(), fn (ReflectionParameter $parameter): mixed => ToolScope::class === self::typeOf($parameter)
             ? $scope
             : $this->argument($parameter, $args));

@@ -24,8 +24,9 @@ final class RenamingWriteTool
     #[AssistantTool(name: 'test_rename_event', description: 'Renames the event.', access: ToolAccess::Write, permission: Permission::EventsManage)]
     public function rename(ToolScope $scope, Uuid $eventId, string $name): array
     {
+        $event = $this->toolReach->event($scope, $eventId);
         ++self::$runs;
-        $this->toolReach->event($scope, $eventId)->setName($name);
+        $event->setName($name);
 
         return ['name' => $name];
     }

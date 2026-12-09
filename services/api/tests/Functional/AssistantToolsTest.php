@@ -249,6 +249,26 @@ final class AssistantToolsTest extends ApiTestCase
     }
 
     #[Test]
+    public function aWriteToolInTheOrganisationsConversationReachesNoEventWhereItsPermissionIsNotHeld(): void
+    {
+        $member = $this->member('editor@example.com');
+        $edited = $this->anEvent($this->organisation);
+        $viewed = $this->anEvent($this->organisation);
+        self::onEvent($member, $edited->getId()->toRfc4122(), EventRole::CanEdit);
+        self::onEvent($member, $viewed->getId()->toRfc4122(), EventRole::CanView);
+        $this->signIn($member);
+        $this->issueCall($this->organisationPath());
+
+        $body = $this->callTool($this->organisationPath(), 'test_rename_event', ['eventId' => $viewed->getId()->toRfc4122(), 'name' => 'Mine now']);
+
+        self::assertResponseStatusCodeSame(404);
+        self::assertSame(self::worded(ApiException::notFound('access.not_found')), $body['detail']);
+        self::assertSame(0, RenamingWriteTool::$runs);
+        self::assertSame('Ada’s Wedding', $this->reload($viewed)->getName());
+        self::assertSame(ToolCallOutcome::NotFound, $this->lastCall()->getOutcome());
+    }
+
+    #[Test]
     public function aWriteToolWhoseSaveFailsIsRecordedAsFailedAndKeepsNothing(): void
     {
         $event = $this->anEvent($this->organisation);

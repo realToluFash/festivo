@@ -6,13 +6,13 @@ namespace App\AI\Tool;
 
 use App\AI\Interfaces\ReachedEventLoaderInterface;
 use App\Entity\Event;
-use App\Enum\Permission;
 use App\Http\Access\Interfaces\EventDirectoryInterface;
 use App\Http\Access\Interfaces\MembershipDirectoryInterface;
 use App\Http\Exception\ApiException;
+use LogicException;
 use Symfony\Component\Uid\Uuid;
 
-/** How a tool loads an id the model sent: behind the asking person's grants and within the conversation's scope, as the routes do, and never by the id alone. Out of reach is 404, never 403 (sc-79). */
+/** How a tool loads an id the model sent: behind the asking person's grants on that event for the permission the tool names, within the conversation's scope, as the routes do, and never by the id alone. Out of reach is 404, never 403 (sc-79). */
 final readonly class ToolReach
 {
     public function __construct(
@@ -24,6 +24,8 @@ final readonly class ToolReach
 
     public function event(ToolScope $scope, Uuid $eventId): Event
     {
+        $permission = $scope->permission ?? throw new LogicException('ToolReach is reached only from a running tool, whose scope names its permission.');
+
         if (null !== $scope->eventId && !$scope->eventId->equals($eventId)) {
             throw self::notFound();
         }
@@ -36,7 +38,7 @@ final readonly class ToolReach
 
         $grants = $this->membershipDirectory->grantsOnEvent($scope->user, $organisationId, $eventId);
 
-        if (null === $grants || !$grants->holds(Permission::EventsRead)) {
+        if (null === $grants || !$grants->holds($permission)) {
             throw self::notFound();
         }
 
