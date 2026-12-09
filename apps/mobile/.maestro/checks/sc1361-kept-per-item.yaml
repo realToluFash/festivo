@@ -1,0 +1,52 @@
+# sc-1361: Next of ${EV} with a paused tray in hand; the API is stopped from outside once it shows (it waits up to 4 minutes for the strip to say so). Carry on, then mark ${P3}'s Chef's choice On, and read every stop for where Waiting to send shows: only beside that item.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'next.inHand'
+    timeout: 40000
+- extendedWaitUntil:
+    visible:
+      text: 'No connection.*'
+    timeout: 240000
+- waitForAnimationToEnd
+- takeScreenshot: offline-top
+- scrollUntilVisible:
+    element:
+      id: 'next.carryOn'
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: 'next.carryOn'
+- scrollUntilVisible:
+    element:
+      id: 'next.mark.${P3}.~chefs-choice.on'
+    direction: UP
+    timeout: 30000
+- tapOn:
+    id: 'next.mark.${P3}.~chefs-choice.on'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: kept-1
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: kept-2
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: kept-3
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: kept-4
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: kept-5
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: kept-6

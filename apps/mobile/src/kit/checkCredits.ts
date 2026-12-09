@@ -1,0 +1,42 @@
+import type { GuestMessageChannel, GuestMessageCheck } from '@soirely/api-client';
+
+export type CreditLine =
+  | { kind: 'emailFree' }
+  | {
+      kind: 'uses';
+      key: 'textsUse' | 'whatsAppUse' | 'textsAndWhatsAppUse';
+      count: number;
+      after: number | null;
+    }
+  | { kind: 'emailEitherWay' }
+  | { kind: 'waits'; key: 'whatsAppHeld' | 'smsHeld'; count: number };
+
+/** What the check says of credits, as the web's: what goes now uses them, what the balance does not cover waits with WhatsApp's line first, and nothing promises the balance after while anything waits (sc-3946, sc-3963). */
+export function creditLines(
+  check: Pick<GuestMessageCheck, 'credits' | 'textsHeld' | 'whatsAppHeld'>,
+  channels: readonly GuestMessageChannel[],
+): CreditLine[] {
+  if (check.credits == null) return [];
+  const sms = channels.includes('sms');
+  const whatsApp = channels.includes('whatsapp');
+
+  if (!sms && !whatsApp) return [{ kind: 'emailFree' }];
+
+  const textsHeld = sms ? check.textsHeld : 0;
+  const whatsAppHeld = whatsApp ? check.whatsAppHeld : 0;
+  const waiting = textsHeld + whatsAppHeld > 0;
+  const lines: CreditLine[] = [];
+
+  if (check.credits.used > 0)
+    lines.push({
+      kind: 'uses',
+      key: !whatsApp ? 'textsUse' : !sms ? 'whatsAppUse' : 'textsAndWhatsAppUse',
+      count: check.credits.used,
+      after: waiting ? null : check.credits.after,
+    });
+  if (waiting && channels.includes('email')) lines.push({ kind: 'emailEitherWay' });
+  if (whatsAppHeld > 0) lines.push({ kind: 'waits', key: 'whatsAppHeld', count: whatsAppHeld });
+  if (textsHeld > 0) lines.push({ kind: 'waits', key: 'smsHeld', count: textsHeld });
+
+  return lines;
+}

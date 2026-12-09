@@ -1,0 +1,20 @@
+# sc-123319: Create an organisation walked to Ready to create it? (no field focused); Cancel and Keep editing driven by adb.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- runFlow: ../open-create-organisation.yaml
+- tapOn:
+    id: 'createWalk.name'
+- inputText: 'Ready Kept'
+- tapOn:
+    id: 'createWalk.primary'
+- tapOn:
+    id: 'createWalk.search'
+- inputText: 'Portugal'
+- tapOn:
+    id: 'createWalk.country.PT'
+- hideKeyboard:
+    optional: true
+- waitForAnimationToEnd: { timeout: 3000 }
+- tapOn:
+    id: 'createWalk.primary'
