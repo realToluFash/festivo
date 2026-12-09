@@ -181,7 +181,7 @@ function Shell({ pages }: { pages: RouteObject[] }) {
   const atPhone = usePhoneWidth();
   const shown = pathShown(location);
   const fits = fitsPhone(shown);
-  // Wider than a phone no page has the band (sc-39509, sc-60699): each page's own top carries the bell, as Today, Events and Calendar do in a phone's window (sc-57468).
+  // Wider than a phone no page has the band (sc-39509, sc-60699): each page's own top carries the bell, as Today, Events, Calendar and Enquiries do in a phone's window (sc-57468, sc-42749).
   const bandless = !atPhone || fits;
   const ownNotices = placesItsNotices(shown);
   // An event's areas at a desk say they are offline in Events' amber box, above their crumb row (sc-65646).

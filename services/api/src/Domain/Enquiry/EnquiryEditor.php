@@ -14,16 +14,18 @@ use App\Entity\Organisation;
 use App\Enum\Actor;
 use App\Enum\EnquiryLostReason;
 use App\Enum\EnquiryStatus;
+use App\Enum\ErrorCode;
 use App\Enum\MembershipStatus;
 use App\Http\Exception\ApiException;
 use App\Locale\Money;
 use App\Repository\EnquiryNoteRepository;
 use App\Repository\MembershipRepository;
 use DateTimeImmutable;
-use DateTimeZone;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Dict;
 use Psl\Iter;
+use Psl\Str;
+use Psl\Type;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\Uid\Uuid;
 
@@ -35,9 +37,10 @@ final readonly class EnquiryEditor
     public const string ASSIGNED = 'enquiry.assigned';
     public const string CLOSED_AS_LOST = 'enquiry.closed_as_lost';
     public const string REOPENED = 'enquiry.reopened';
+    public const string DELETED = 'enquiry.deleted';
 
-    /** The audit trail outlives sc-31235's erasure, so an edit to one of these is recorded without its values. */
-    private const array ERASED = ['clientName', 'phone', 'email', 'where'];
+    /** The audit trail outlives sc-31235's erasure, so an edit to one of these is recorded without its values, and a date as its month. */
+    private const array ERASED = ['clientName', 'phone', 'email', 'where', 'bestWay'];
 
     public function __construct(
         private EnquiryRules $enquiryRules,
@@ -93,6 +96,10 @@ final readonly class EnquiryEditor
             }
         }
 
+        if (Iter\contains_key($changes, 'date')) {
+            $changes['date'] = [self::month($changes['date'][0]), self::month($changes['date'][1])];
+        }
+
         if ([] !== $changes) {
             $enquiry->setChangedAt($this->clock->now());
             $this->recordChange(self::UPDATED, $enquiry, $viewer, $changes);
@@ -107,6 +114,7 @@ final readonly class EnquiryEditor
             throw ApiException::forbidden('enquiries.assign_refused');
         }
 
+        $this->mayEdit($enquiry, $viewer);
         $was = $enquiry->getAssignedTo();
         $now = null === $assignedTo ? null : $this->assignee($enquiry->getOrganisation(), $assignedTo);
 
@@ -170,9 +178,11 @@ final readonly class EnquiryEditor
             throw ApiException::conflict('enquiries.not_open');
         }
 
+        $now = $this->clock->now();
         $enquiry->setStatus(EnquiryStatus::Lost);
         $enquiry->setLost($reason, $line);
-        $enquiry->setChangedAt($this->clock->now());
+        $enquiry->setClosedAt($now);
+        $enquiry->setChangedAt($now);
         $this->recordChange(self::CLOSED_AS_LOST, $enquiry, $viewer, [
             'status' => [EnquiryStatus::Open->value, EnquiryStatus::Lost->value],
             'lostReason' => [null, $reason->value],
@@ -191,6 +201,7 @@ final readonly class EnquiryEditor
         $reason = $enquiry->getLostReason();
         $enquiry->setStatus(EnquiryStatus::Open);
         $enquiry->setLost(null, null);
+        $enquiry->setClosedAt(null);
         $enquiry->setChangedAt($this->clock->now());
         $this->recordChange(self::REOPENED, $enquiry, $viewer, [
             'status' => [EnquiryStatus::Lost->value, EnquiryStatus::Open->value],
@@ -199,10 +210,30 @@ final readonly class EnquiryEditor
         $this->entityManager->flush();
     }
 
+    /** For good, with its notes (sc-31235): an Owner's or an Admin's, whenever a client asks, on any enquiry that has not become an event. */
+    public function delete(Enquiry $enquiry, EnquiryViewer $viewer): void
+    {
+        if (!$viewer->manages) {
+            throw ApiException::forbidden('enquiries.delete_refused');
+        }
+
+        if (EnquiryStatus::Won === $enquiry->getStatus()) {
+            throw new ApiException(ErrorCode::EnquiryHasEvent, 'enquiries.has_event');
+        }
+
+        $this->recordChange(self::DELETED, $enquiry, $viewer, occurredAt: $this->clock->now());
+        $this->entityManager->remove($enquiry);
+        $this->entityManager->flush();
+    }
+
     private function mayEdit(Enquiry $enquiry, EnquiryViewer $viewer): void
     {
         if (!$viewer->sees($enquiry)) {
             throw ApiException::notFound('enquiries.not_found');
+        }
+
+        if (null !== $enquiry->getErasedAt()) {
+            throw ApiException::conflict('enquiries.erased');
         }
     }
 
@@ -219,9 +250,7 @@ final readonly class EnquiryEditor
 
     private function todayFor(EnquiryViewer $viewer): DateTimeImmutable
     {
-        $zone = $viewer->user->getTimezone();
-
-        return $this->clock->now()->setTimezone(new DateTimeZone(null === $zone || '' === $zone ? 'UTC' : $zone));
+        return $this->clock->now()->setTimezone($viewer->zone());
     }
 
     private static function applyFields(Enquiry $enquiry, EnquiryFields $fields): void
@@ -244,7 +273,7 @@ final readonly class EnquiryEditor
         $currency = $enquiry->getBudgetCurrency();
 
         return [
-            'clientName' => $enquiry->getClientName(),
+            'clientName' => Type\string()->assert($enquiry->getClientName()),
             'phoneNumber' => $enquiry->getPhone(),
             'phoneCountryCode' => $enquiry->getPhoneCountryCode(),
             'email' => $enquiry->getEmail(),
@@ -279,9 +308,14 @@ final readonly class EnquiryEditor
         ];
     }
 
-    /** @param array<string, array{0: mixed, 1: mixed}> $changes */
-    private function recordChange(string $action, Enquiry $enquiry, EnquiryViewer $viewer, array $changes = []): void
+    private static function month(mixed $day): ?string
     {
-        $this->auditor->record($action, 'Enquiry', $enquiry->getId(), Actor::User, $viewer->user->getId(), $viewer->user->getName(), $changes);
+        return null === $day ? null : Str\slice(Type\string()->coerce($day), 0, 7);
+    }
+
+    /** @param array<string, array{0: mixed, 1: mixed}> $changes */
+    private function recordChange(string $action, Enquiry $enquiry, EnquiryViewer $viewer, array $changes = [], ?DateTimeImmutable $occurredAt = null): void
+    {
+        $this->auditor->record($action, 'Enquiry', $enquiry->getId(), Actor::User, $viewer->user->getId(), $viewer->user->getName(), $changes, $occurredAt);
     }
 }

@@ -132,7 +132,7 @@ final class OrganisationExportTest extends ApiTestCase
 
     /** In the archive only where the plan has Enquiries or the organisation holds one (sc-31226). */
     private const array ENQUIRY_TABLES = [
-        'enquiries' => ['id', 'client_name', 'phone', 'email', 'best_way', 'event_type', 'date', 'guests', 'place', 'budget_minor', 'budget_currency', 'found_via', 'assigned_to_id', 'assigned_to', 'status', 'lost_reason', 'lost_line', 'created_by', 'created_at', 'changed_at'],
+        'enquiries' => ['id', 'client_name', 'phone', 'email', 'best_way', 'event_type', 'date', 'guests', 'place', 'budget_minor', 'budget_currency', 'found_via', 'assigned_to_id', 'assigned_to', 'status', 'lost_reason', 'lost_line', 'created_by', 'created_at', 'changed_at', 'closed_at', 'erased_at'],
         'enquiry_notes' => ['id', 'enquiry_id', 'author', 'text', 'written_at', 'edited_at'],
     ];
 
@@ -553,8 +553,8 @@ final class OrganisationExportTest extends ApiTestCase
 
         self::assertSame(
             [
-                [$open, 'Bísí Adéwálé', '+2348031234567', 'bisi@example.com', 'whatsapp', 'wedding', '2026-12-20', 250, 'Eko Hotel', 1500000000, 'NGN', 'instagram', $assignee->getId()->toRfc4122(), 'Julien Moreau', 'open', null, null, 'Folake Adeyemi', '2026-10-16T09:00:00Z', '2026-10-17T10:30:00Z'],
-                [$lost, 'Tunde Bello', '+2348039876543', null, null, null, null, null, null, null, null, null, null, null, 'lost', 'budget', 'Went with a cheaper planner', 'Folake Adeyemi', '2026-10-18T09:00:00Z', '2026-10-19T09:00:00Z'],
+                [$open, 'Bísí Adéwálé', '+2348031234567', 'bisi@example.com', 'whatsapp', 'wedding', '2026-12-20', 250, 'Eko Hotel', 1500000000, 'NGN', 'instagram', $assignee->getId()->toRfc4122(), 'Julien Moreau', 'open', null, null, 'Folake Adeyemi', '2026-10-16T09:00:00Z', '2026-10-17T10:30:00Z', null, null],
+                [$lost, 'Tunde Bello', '+2348039876543', null, null, null, null, null, null, null, null, null, null, null, 'lost', 'budget', 'Went with a cheaper planner', 'Folake Adeyemi', '2026-10-18T09:00:00Z', '2026-10-19T09:00:00Z', null, null],
             ],
             Vec\map($enquiries, static fn (array $row): array => Vec\values($row)),
         );

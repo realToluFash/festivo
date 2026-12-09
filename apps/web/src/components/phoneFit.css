@@ -1,4 +1,4 @@
-/* Today, Events and Calendar in a phone's browser, 40rem and under (sc-57468): every word whole at 390 and 320 px, in English and French. The page's frame carries `fits-phone`: the shell on those three pages, and their demos. Today's arrangement by the page's width, shared with a narrow desk window, is todayFit.css. */
+/* Today, Events, Calendar and Enquiries with its pages (sc-42749, sc-31226) in a phone's browser, 40rem and under (sc-57468): every word whole at 390 and 320 px, in English and French. The page's frame carries `fits-phone`: the shell on those pages, and their demos. Today's arrangement by the page's width, shared with a narrow desk window, is todayFit.css. */
 
 /* At 320 px the strip has 281 px for "Anteriores 13" (sc-119568), and from 641 to 720 px the desk strip has 324 px where Portuguese asks for 358 (sc-121685): each word keeps its own line, and its count and the chosen tab's tick go under it. Over 720 px the strip is as on the desk; it scrolls only at 640 px and under. */
 @media (width <= 45rem) {

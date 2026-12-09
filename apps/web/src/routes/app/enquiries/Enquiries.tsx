@@ -9,7 +9,7 @@ import {
 import { searching } from '@soirely/domain';
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, Navigate, Outlet, useOutletContext } from 'react-router';
+import { Link, Navigate, Outlet, useLocation, useNavigate, useOutletContext } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { EventsLoading } from '../../../components/EventsList.tsx';
@@ -22,7 +22,18 @@ import { dateLocale } from '../../../i18n/index.ts';
 import { keepsWhatLoaded, useOffline } from '../../../offline.ts';
 import { useServerNow } from '../../../serverNow.ts';
 import { useSession } from '../../../session.ts';
-import { NEW, changedWords, enquiryPath, hasEnquiries, whatLine } from './enquiryWords.ts';
+import { Toast } from '../../../components/Toast.tsx';
+import { ErasedChip, Hourglass, deletedOf } from './EnquiryErase.tsx';
+import {
+  NEW,
+  changedWords,
+  enquiryPath,
+  erasedTitle,
+  hasEnquiries,
+  shortDay,
+  whatLine,
+} from './enquiryWords.ts';
+import '../../../components/phoneFit.css';
 import './enquiries.css';
 
 type Load = { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; list: EnquiryList };
@@ -101,6 +112,9 @@ function EnquiriesOf({ organisation }: { organisation: Membership }) {
   const desk = useDeskTop();
   const look = useOutletContext<Look>();
   const { tab, setTab, mine, setMine, searched } = look;
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [deleted, setDeleted] = useState(() => deletedOf(location.state));
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [found, setFound] = useState<Found>({ kind: 'none' });
   const [searchAttempt, setSearchAttempt] = useState(0);
@@ -129,6 +143,11 @@ function EnquiriesOf({ organisation }: { organisation: Membership }) {
       current = false;
     };
   }, [organisation.id, tab, mine, attempt, refresh, watch]);
+
+  useEffect(() => {
+    if (!deletedOf(location.state)) return;
+    void navigate({ pathname: location.pathname }, { replace: true, state: null });
+  }, [location, navigate]);
 
   const term = searching(searched) ? searched.trim() : null;
 
@@ -291,6 +310,7 @@ function EnquiriesOf({ organisation }: { organisation: Membership }) {
         {top}
         {body()}
       </div>
+      {deleted && <Toast words={t('enquiries.erase.deleted')} onClose={() => setDeleted(false)} />}
     </div>
   );
 }
@@ -299,28 +319,43 @@ function EnquiryRowLink({ enquiry }: { enquiry: EnquiryRow }) {
   const { t } = useTranslation();
   const now = useServerNow();
   const locale = dateLocale();
-  const what = whatLine(
-    enquiry,
-    (type) => t(`eventTypes.${type}`),
-    t('enquiries.noDate'),
-    now,
-    locale,
-  );
+  const typeWord = (type: string) => t(`eventTypes.${type}`);
   const who = enquiry.assignedTo?.name ?? t('enquiries.notAssigned');
   const when = changedWords(enquiry.changedAt, now, locale);
+  const whoLine = (
+    <span key="who">
+      {who}
+      <span className="enq-when-inline"> · {when}</span>
+    </span>
+  );
 
   return (
     <li>
       <Link className="desk-row ev-row enq-row" to={enquiryPath(enquiry.id)}>
         <RowWords
-          title={enquiry.clientName}
-          lines={[
-            what,
-            <span key="who">
-              {who}
-              <span className="enq-when-inline"> · {when}</span>
-            </span>,
-          ]}
+          title={
+            enquiry.erasedAt == null
+              ? (enquiry.clientName ?? '')
+              : erasedTitle(enquiry, t('enquiries.erase.erasedEnquiry'), typeWord, locale)
+          }
+          lines={
+            enquiry.erasedAt == null
+              ? [
+                  whatLine(enquiry, typeWord, t('enquiries.noDate'), now, locale),
+                  whoLine,
+                  ...(enquiry.erasesOn == null
+                    ? []
+                    : [
+                        <span key="warns" className="enq-warns">
+                          <Hourglass />
+                          {t('enquiries.erase.warning', {
+                            date: shortDay(enquiry.erasesOn, locale),
+                          })}
+                        </span>,
+                      ]),
+                ]
+              : [<ErasedChip key="erased" />, whoLine]
+          }
         />
         <span className="ev-soon enq-when">{when}</span>
         <Chevron />
