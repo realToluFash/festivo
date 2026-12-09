@@ -430,7 +430,11 @@
     "mobile:enquiries.page.notes",
     "messagesCounts:audit.field.date",
     "mobile:station.print.roll",
-    "mobile:station.print.jobName"
+    "mobile:station.print.jobName",
+    "web:service.queue.tables_one",
+    "web:service.queue.tables_other",
+    "mobile:service.queue.tables_one",
+    "mobile:service.queue.tables_other"
   ],
   "pt": [
     "messagesCounts:invitation.email.from",
