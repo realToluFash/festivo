@@ -128,6 +128,23 @@ export function sectionQueue(read: FloorRead, sectionId: string): SectionQueueRe
   return read.queues?.find((one) => one.section.id === sectionId) ?? null;
 }
 
+/** Floor's read with a section's queue as a lead's change announced it, so Next follows the change before the next whole read; an older version changes nothing. */
+export function withSectionQueue(read: FloorRead, queue: SectionQueueRead): FloorRead {
+  const was = sectionQueue(read, queue.section.id);
+  if (read.queues == null || (was != null && was.version >= queue.version)) return read;
+
+  return {
+    ...read,
+    queues:
+      was == null ? [...read.queues, queue] : read.queues.map((one) => (one === was ? queue : one)),
+  };
+}
+
+/** A fresh read, keeping any section's queue that an announced change has already made newer than the read. */
+export function withNewerQueues(read: FloorRead, seen: FloorRead): FloorRead {
+  return (seen.queues ?? []).reduce(withSectionQueue, read);
+}
+
 export function inQueueOrder<T extends Pick<ServiceTableRead, 'key'>>(
   tables: readonly T[],
   queue: SectionQueueRead | null,
