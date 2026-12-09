@@ -27,6 +27,7 @@ import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
 import { blockName } from '../kit/blockName.ts';
 import { useServiceRoom } from '../kit/useServiceRoom.ts';
+import { roomShape } from '../kit/serviceUpright.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
 import { DestructiveButton, PrimaryButton, QuietButton, SecondaryButton } from './Buttons.tsx';
@@ -201,6 +202,7 @@ function Room({
   const { t, word, language } = useWords();
   const kind = useLayout().kind;
   const wide = kind === 'tabletLandscape';
+  const shape = roomShape(kind);
   const pad = kind === 'phone' ? tokens.spaceXl : 28;
   const [firing, setFiring] = useState<Firing | null>(null);
   const [confirming, setConfirming] = useState<Confirming>(null);
@@ -371,7 +373,7 @@ function Room({
         <Text size={15} weight="medium" style={styles.secondary}>
           {event}
         </Text>
-        <Strip freshness={freshness} marksNotStarted />
+        {shape !== 'column' && <Strip freshness={freshness} marksNotStarted />}
         <Bar
           room={room}
           online={online}
@@ -412,6 +414,7 @@ function Room({
             );
           }}
         />
+        {shape === 'column' && <Strip freshness={freshness} marksNotStarted />}
       </View>
       {(refusal?.at !== 'threshold' || !stepsShown) && refusalCard}
       {result.length > 0 && (
@@ -497,10 +500,11 @@ function Room({
 
   return (
     <View style={styles.grow}>
-      {wide ? (
+      {shape !== 'phone' ? (
         <ServiceWholeRoom
           eventId={eventId}
           phase={room.phase}
+          shape={shape}
           top={top}
           contentStyle={contentStyle}
         />
@@ -516,12 +520,7 @@ function Room({
             />
           )}
           {manage && (
-            <ServiceQueue
-              eventId={eventId}
-              manage={manage}
-              online={online}
-              layout={kind === 'phone' ? 'phone' : 'portrait'}
-            />
+            <ServiceQueue eventId={eventId} manage={manage} online={online} layout="phone" />
           )}
         </ScrollView>
       )}

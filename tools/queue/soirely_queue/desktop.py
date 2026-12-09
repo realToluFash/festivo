@@ -4,9 +4,11 @@ or restarts it.
 
 A socket that does not answer is started, then restarted if that start did not bring it back.
 A socket that answers while no container starts is restarted once two probes in a row hang: a
-busy engine can hold one start for minutes, and while a build runs they must hang for twenty
-(sc-139038). A restart that mends neither files one `machine` item, and nothing restarts again
-while it is open (sc-119708)."""
+busy engine can hold one start for minutes, and while a build runs, or more is waiting to run
+than the machine has cores, they must hang for twenty (sc-139038). On Linux a restart can leave
+the VM up with its dockerd exited on the build cache: that cache is set aside and Desktop
+restarted once more. A restart that mends neither files one `machine` item, and nothing
+restarts again while it is open (sc-119708)."""
 
 import os
 import pathlib
@@ -31,13 +33,58 @@ QUIT_SECONDS = 60
 IMAGE = "busybox:1.36"
 LABEL = "soirely.probe"
 KEY = "docker-desktop"
+CONSOLE = "~/.docker/desktop/console.sock"
+CONSOLE_SECONDS = 30
 
 
 def open_docker(command):
     subprocess.run(command, capture_output=True, timeout=COMMAND_SECONDS, check=True)
 
 
+def vm_console(command, seconds=CONSOLE_SECONDS, path=CONSOLE):
+    """One command on the Desktop VM's serial console, a root shell that stays up after its
+    dockerd has exited. Its output, or None when the console did not answer in time. The
+    markers are written split, so the console's echo of the command never matches them."""
+    begin, end = "soirely-begin", "soirely-end"
+    line = (f"stty -echo 2>/dev/null; echo {begin[:4]}''{begin[4:]}; {command}; "
+            f"echo {end[:4]}''{end[4:]}\n")
+    deadline = time.monotonic() + seconds
+    reply = b""
+    try:
+        with socket.socket(socket.AF_UNIX) as conn:
+            conn.settimeout(1)
+            conn.connect(os.path.expanduser(path))
+            conn.sendall(line.encode())
+            while end.encode() not in reply and time.monotonic() < deadline:
+                try:
+                    chunk = conn.recv(65536)
+                except socket.timeout:
+                    continue
+                if not chunk:
+                    break
+                reply += chunk
+    except OSError:
+        return None
+    text = reply.decode(errors="replace")
+    if begin not in text or end not in text:
+        return None
+    return text.split(begin, 1)[1].split(end, 1)[0].replace("\r", "").strip()
+
+
+def set_cache_aside(console=vm_console, now=time.time):
+    """Moves the VM's build cache aside when its dockerd has exited, and says whether it did.
+    After an unclean stop dockerd starts, then exits on that cache, and Desktop never starts
+    it again. Only the cache is lost. A rename not synced is undone by the restart that
+    follows, which stops the VM within seconds."""
+    if console("pgrep dockerd >/dev/null && echo running || echo exited") != "exited":
+        return False
+    aside = time.strftime("buildkit.aside-%Y%m%d-%H%M%S", time.localtime(now()))
+    return console(f"mv /var/lib/docker/buildkit /var/lib/docker/{aside} && sync && sync "
+                   "&& echo moved") == "moved"
+
+
 def restart_linux():
+    set_cache_aside()
     open_docker(["systemctl", "--user", "restart", "docker-desktop"])
 
 
@@ -66,13 +113,15 @@ class Desktop(typing.NamedTuple):
     socket: str
     start: list
     restart: typing.Callable
+    mend: typing.Optional[typing.Callable] = None
 
 
 DOCKER_DESKTOP = {
     "darwin": Desktop(pathlib.Path("/Applications/Docker.app"), "~/.docker/run/docker.sock",
                       ["open", "-a", "Docker"], restart_mac),
     "linux": Desktop(pathlib.Path("/opt/docker-desktop"), "~/.docker/desktop/docker.sock",
-                     ["systemctl", "--user", "start", "docker-desktop"], restart_linux),
+                     ["systemctl", "--user", "start", "docker-desktop"], restart_linux,
+                     set_cache_aside),
 }
 
 
@@ -141,6 +190,7 @@ def may_restart(state, now):
 def restart_desktop(db, state, now, restart, why, say):
     """Remembered before it runs, so a tick killed part way never restarts twice."""
     state["after_start"] = state.pop("started", None) is not None
+    state.pop("mended", None)
     state.pop("hung", None)
     state.pop("hung_since", None)
     state.update(restarted=now, tried=now, probed=now, unproven=True, back=False)
@@ -153,8 +203,17 @@ def restart_desktop(db, state, now, restart, why, say):
     say(f"restarted Docker Desktop: {why}")
 
 
+def machine_busy(load=os.getloadavg, cores=os.cpu_count):
+    """Whether more is waiting to run than the machine has cores. A start then takes minutes
+    on an engine a restart would not make faster."""
+    try:
+        return load()[0] > (cores() or 1)
+    except OSError:
+        return False
+
+
 def wake_docker(db, now, say=print, system=None, app=None, answers=None, start=None,
-                restart=None):
+                restart=None, mend=None):
     """Docker Desktop, started from this tick when its socket does not answer, and restarted
     at the next try when that start did not bring it back. True when it did either."""
     desktop = installed(system, app)
@@ -169,6 +228,20 @@ def wake_docker(db, now, say=print, system=None, app=None, answers=None, start=N
     if state.get("unproven") and not state.get("back"):
         if now - state["restarted"] < WAKE_SECONDS:
             return False
+        mend = mend or desktop.mend
+        if mend and not state.get("mended"):
+            state["mended"] = True
+            save(db, state)
+            try:
+                if mend():
+                    state.update(restarted=now, tried=now)
+                    save(db, state)
+                    (restart or desktop.restart)()
+                    say("restarted Docker Desktop again with its build cache set aside: its "
+                        "dockerd had exited after the restart")
+                    return True
+            except (OSError, subprocess.SubprocessError) as error:
+                say(f"Docker Desktop would not restart with its build cache set aside: {error}")
         failed = "its socket did not come back after the restart"
         if state.get("after_start"):
             failed = "its socket came back after neither the start nor the restart"
@@ -241,7 +314,7 @@ def build_running(run=subprocess.run):
 
 
 def probe_docker(db, now, say=print, system=None, app=None, answers=None, run=subprocess.run,
-                 restart=None, building=build_running):
+                 restart=None, building=build_running, busy=machine_busy):
     """Starts a tiny container at most every five minutes, and restarts Desktop when two in a
     row have not finished in a minute while the socket still answers. `ps` and `info` answer
     through such a wedge, so only a start shows it."""
@@ -287,9 +360,12 @@ def probe_docker(db, now, say=print, system=None, app=None, answers=None, run=su
     before, state["hung"] = state.get("hung"), now
     since = state["hung_since"] = state.get("hung_since", before) if before else now
     save(db, state)
-    if before and now - since < BUILD_PATIENCE_SECONDS and building():
+    held = None
+    if before and now - since < BUILD_PATIENCE_SECONDS:
+        held = "a build runs" if building() else "the machine is busy" if busy() else None
+    if held:
         at = time.strftime("%H:%M", time.localtime(since))
-        say(f"the Docker probe timed out, nothing restarted while a build runs: {hung}; "
+        say(f"the Docker probe timed out, nothing restarted while {held}: {hung}; "
             f"timing out since {at}")
     elif before and state.get("unproven"):
         left = ", ".join(created(sock, run)) or "none"
