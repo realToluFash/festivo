@@ -55,13 +55,15 @@ export interface SheetPadding {
   frameBottom: number;
 }
 
-/** A phone's sheet is flush with the bottom and the side insets, a tablet's card clear of every edge (sc-8606). */
+/** A phone's sheet is flush with the bottom and the side insets, a docked panel with the bottom, a tablet's card clear of every edge (sc-8606). */
 export function sheetPadding({
   phone,
+  docks = false,
   keysCover,
   insets,
 }: {
   phone: boolean;
+  docks?: boolean;
   /** How far the keys reach up into the sheet's window, or null while they are down. */
   keysCover: number | null;
   insets: EdgeInsets;
@@ -73,6 +75,17 @@ export function sheetPadding({
       scrimRight: insets.right,
       scrimBottom: 0,
       // The card runs on under the keys, so a rounding of where they start shows card, never the screen behind (sc-9472).
+      frameBottom: keysCover ?? insets.bottom,
+    };
+  }
+
+  if (docks) {
+    // With no avoiding view on a tablet, the panel's own foot is all that keeps its last field above the keys (sc-103134).
+    return {
+      scrimTop: 0,
+      scrimLeft: 0,
+      scrimRight: 0,
+      scrimBottom: 0,
       frameBottom: keysCover ?? insets.bottom,
     };
   }

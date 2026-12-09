@@ -163,7 +163,7 @@ function SheetFrame({
   const [windowHeight, setWindowHeight] = useState<number | null>(null);
   const keysTop = useKeyboardTopAhead();
   const keysCover = sheetKeysCover({ avoids, keysUp, windowHeight, keysTop });
-  const padding = sheetPadding({ phone, keysCover, insets });
+  const padding = sheetPadding({ phone, docks, keysCover, insets });
   useFocusBack(open, opener);
   const reduced = useReducedMotion();
   const [onScreen, setOnScreen] = useState(false);
@@ -260,7 +260,7 @@ function SheetFrame({
                 ? {
                     paddingTop: insets.top,
                     paddingRight: insets.right,
-                    paddingBottom: insets.bottom,
+                    paddingBottom: padding.frameBottom,
                   }
                 : { paddingBottom: padding.frameBottom },
               frame,

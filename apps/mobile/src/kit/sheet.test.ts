@@ -99,6 +99,20 @@ describe('a tablet card', () => {
   });
 });
 
+describe('a docked panel in landscape (sc-103134)', () => {
+  it('pads its foot above the home indicator while the keys are down', () => {
+    expect(
+      sheetPadding({ phone: false, docks: true, keysCover: null, insets: sideways }).frameBottom,
+    ).toBe(21);
+  });
+
+  it('pads its foot above the keys with the keys up, not only by its inset', () => {
+    expect(
+      sheetPadding({ phone: false, docks: true, keysCover: 291, insets: sideways }).frameBottom,
+    ).toBe(291);
+  });
+});
+
 describe('every tablet sheet (sc-112050)', () => {
   const taskbar = { top: 24, bottom: 48, left: 0, right: 0 };
 
