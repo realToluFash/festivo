@@ -72,6 +72,15 @@ class StaffMember
     #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
     private ?StaffStation $asWellStation = null;
 
+    /** Their shift's end when Team added it, the As well station ending with it. */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $asWellUntil = null;
+
+    /** Who last changed their stations, for the 409 on a beaten move (sc-36034). */
+    #[ORM\ManyToOne(targetEntity: User::class)]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?User $stationsBy = null;
+
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
     private bool $floorLead = false;
 
@@ -230,9 +239,25 @@ class StaffMember
         return $this->asWellStation;
     }
 
-    public function setAsWellStation(?StaffStation $station): void
+    public function setAsWellStation(?StaffStation $station, ?DateTimeImmutable $until = null): void
     {
         $this->asWellStation = $station;
+        $this->asWellUntil = null === $station ? null : $until;
+    }
+
+    public function getAsWellUntil(): ?DateTimeImmutable
+    {
+        return $this->asWellUntil;
+    }
+
+    public function getStationsBy(): ?User
+    {
+        return $this->stationsBy;
+    }
+
+    public function setStationsBy(?User $by): void
+    {
+        $this->stationsBy = $by;
     }
 
     public function isFloorLead(): bool

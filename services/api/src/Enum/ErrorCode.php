@@ -21,6 +21,8 @@ enum ErrorCode: string
     case TableNotYours = 'table_not_yours';
     case TrayNotYours = 'tray_not_yours';
     case TrayGiven = 'tray_given';
+    case TeamMoved = 'team_moved';
+    case StationNotWorked = 'station_not_worked';
     case PlateStageInvalid = 'plate_stage_invalid';
     case RequestNotTaken = 'request_not_taken';
     case RequestNotClosed = 'request_not_closed';
@@ -248,7 +250,7 @@ enum ErrorCode: string
             self::Conflict, self::PhoneTaken, self::ProviderTaken, self::LastSignInMethod, self::ProviderKeptByRule, self::TwoFactorAlreadyOn, self::TwoFactorNotEnrolled, self::TwoFactorOff, self::TwoFactorKeptByRule => 409,
             self::TwoFactorLastFactor, self::PasskeyLimit, self::PasskeysNotOffered => 409,
             self::RecoveryNobodyToApprove, self::RecoveryRequestClosed, self::RecoveryRequestProved, self::RecoveryRequestReplaced => 409,
-            self::LastOwner, self::TrayGiven => 409,
+            self::LastOwner, self::TrayGiven, self::TeamMoved => 409,
             self::AlreadyLinked, self::AddressLimitReached, self::AddressNotVerified, self::PrimaryAddress, self::LastVerifiedAddress => 409,
             self::RecoveryRequestInvalid => 404,
             self::InvitationNeedsEmail, self::PhoneAlternative => 409,
@@ -286,7 +288,7 @@ enum ErrorCode: string
             self::AuditExportTooMany, self::SeatingNoteInvalid => 422,
             self::ContactRequired, self::ContactInvalid => 422,
             self::GuestErased, self::CoveredRecordsChanged => 409,
-            self::LevelNotAllowedForCode => 422,
+            self::LevelNotAllowedForCode, self::StationNotWorked => 422,
             self::PlateStageInvalid, self::PlateEmpty, self::TableNothingToServe, self::TrayCheckIncomplete, self::UndoExpired, self::ServiceChanged, self::RequestNotTaken, self::RequestNotClosed, self::DishNotForGuest => 409,
             self::EventNotHappening, self::ServiceNotStarted, self::ServiceEnded, self::ServiceNoMenu, self::ServiceLastCourse, self::CourseFired => 409,
             self::SsoUntested, self::SsoNotOn, self::SsoRequiredOn, self::SsoDomainUnproved => 409,

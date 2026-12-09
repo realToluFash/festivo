@@ -393,7 +393,7 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
 
     public function sendBack(ServicePlate $plate, SentBackReason $reason, Expected $expected, Grants $grants, User $by): void
     {
-        $this->requireTable($plate, $grants, $by);
+        $this->requireTableOrTray($plate, $grants, $by);
         $this->write($plate->getEvent(), [$plate], function (DateTimeImmutable $now) use ($plate, $reason, $expected, $by): void {
             $this->serviceExpectations->plates($plate->getEvent(), $expected, [$plate]);
 
@@ -464,6 +464,20 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
     private function requireTable(ServicePlate $plate, Grants $grants, User $by): void
     {
         $this->serviceTables->requireYours($grants, $by, $this->servingTables->find($plate->getEvent(), $plate->getTableKey())?->section);
+    }
+
+    /** A plate on the tray they started is theirs to finish at its table, even after Team took them off its section (sc-36034). */
+    private function requireTableOrTray(ServicePlate $plate, Grants $grants, User $by): void
+    {
+        $tray = $plate->getTray();
+
+        if (null !== $tray && $tray->getWaiter()->getId()->equals($by->getId()) && !$tray->wasGivenAwayFrom($by)) {
+            $grants->requireServiceAt(ServicePlace::Floor);
+
+            return;
+        }
+
+        $this->requireTable($plate, $grants, $by);
     }
 
     private function requireTray(ServiceTray $tray, Grants $grants, User $by, bool $whilePaused = false): void
