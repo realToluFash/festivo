@@ -48,6 +48,7 @@ import { SKELETON_AFTER_MS, useShownAfter } from '../../../shownAfter.ts';
 import { FlagLine } from './FlagLine.tsx';
 import { HowItsGoing } from './HowItsGoing.tsx';
 import { alertWords } from './howItsGoingRead.ts';
+import { SectionQueues } from './SectionQueue.tsx';
 import { servingTableName } from './servingTableName.ts';
 import './room.css';
 
@@ -414,16 +415,19 @@ function Room({
       )}
       <Views view={view} manage={read.manage} onChoose={choose} />
       {view === 'going' ? (
-        <HowItsGoing
-          eventId={eventId}
-          online={online}
-          giveFirst={giveFirst}
-          onGiveOpened={() => setGiveFirst(null)}
-          onGoToTable={(alert) => {
-            choose(hasPlan ? 'plan' : 'list');
-            openPanel(alert.table, alert.kind === 'request' ? alert.request : null);
-          }}
-        />
+        <>
+          <HowItsGoing
+            eventId={eventId}
+            online={online}
+            giveFirst={giveFirst}
+            onGiveOpened={() => setGiveFirst(null)}
+            onGoToTable={(alert) => {
+              choose(hasPlan ? 'plan' : 'list');
+              openPanel(alert.table, alert.kind === 'request' ? alert.request : null);
+            }}
+          />
+          {read.manage && <SectionQueues eventId={eventId} online={online} />}
+        </>
       ) : (
         <div className="sr-room" data-panel={openTable != null || undefined}>
           <div className="sr-floor">
