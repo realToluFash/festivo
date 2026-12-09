@@ -185,7 +185,7 @@ final readonly class GuestSerialiser
         return [
             'id' => $host->getId()->toRfc4122(),
             'fullName' => $this->name($host),
-            'erased' => $host->isErased(),
+            'erasedAt' => $host->getErasedAt()?->format(\DATE_ATOM),
             'greetAs' => $host->getGreetAs(),
             'group' => null === $group ? null : self::group($group),
             'walkIn' => $host->isWalkIn(),

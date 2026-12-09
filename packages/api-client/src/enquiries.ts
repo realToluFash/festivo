@@ -53,8 +53,17 @@ export interface Consultation {
   /** Null is Nobody leading: whoever led it has left. */
   ledBy: EnquiryPerson | null;
   status: ConsultationStatus;
+  /** The message Tell {client} writes (sc-37133); null where it is not offered, from its start on. */
+  told: ConsultationTold | null;
+  /** The zone's city, CLDR's, in each of the four languages a message is written in. */
+  cities: Record<'en' | 'es' | 'fr' | 'pt', string>;
   may: { change: boolean };
 }
+
+export const CONSULTATION_TOLD = ['booked', 'changed', 'cancelled'] as const;
+export type ConsultationTold = (typeof CONSULTATION_TOLD)[number];
+export const TELL_WAYS = ['whatsapp', 'email', 'copy'] as const;
+export type TellWay = (typeof TELL_WAYS)[number];
 
 /** What Book a consultation and Change send: the whole form. `date` is YYYY-MM-DD and `time` HH:MM, read in `timeZone`. */
 export interface ConsultationInput {

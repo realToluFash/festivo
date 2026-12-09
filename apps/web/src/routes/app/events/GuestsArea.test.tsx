@@ -4751,6 +4751,51 @@ describe('Remove from the list, with a short undo (sc-3774)', () => {
   });
 });
 
+describe('An erased guest’s details (sc-30193)', () => {
+  const ERASED_AT = '2026-11-05T14:20:07+00:00';
+  const ERASED = { ...NGOZI, fullName: 'Erased guest', email: null, mobile: null };
+
+  async function openErased() {
+    signedIn();
+    const sent = await onGuests({
+      'GET /api/events/ev_1/guests': () => json(listOf([ERASED, AMAKA])),
+      'GET /api/events/ev_1/guests/g_1': () =>
+        tagged({ ...DETAILS, ...ERASED, erasedAt: ERASED_AT }, '"1"'),
+      'GET /api/orgs/org_1/their-data': () =>
+        json({ erased: true, erasing: false, erasedAt: ERASED_AT, records: [], events: 0 }),
+    });
+    fireEvent.click(await screen.findByRole('link', { name: /^Erased guest/u }));
+    const heading = await screen.findByRole('heading', { level: 2, name: 'Erased guest' });
+
+    return { sent, details: heading.closest('.gs-guest') as HTMLElement };
+  }
+
+  it('says when they were erased and what stays, under their name', async () => {
+    const { details } = await openErased();
+
+    expect(
+      within(details).getByText(
+        /^Erased on .+\. Their reply, seat and place in the counts stay\.$/u,
+      ),
+    ).toBeDefined();
+  });
+
+  it('offers nothing to change and draws no contact rows, as the demo’s erased state has it', async () => {
+    const { details, sent } = await openErased();
+
+    expect([
+      within(details).queryByRole('button', { name: 'Edit' }),
+      within(details).queryByRole('button', { name: 'Remove from the list' }),
+      within(details).queryByRole('button', { name: /^Replace link…/u }),
+      within(details).queryByRole('button', { name: /^Copy invitation link/u }),
+      within(details).queryByText('Email address'),
+      within(details).queryByText('Mobile number'),
+    ]).toEqual([null, null, null, null, null, null]);
+    expect(within(details).getByText('Coming')).toBeDefined();
+    expect(sent.some(({ line }) => line.endsWith('/link'))).toBe(false);
+  });
+});
+
 describe('Select many guests, then Add to group or Remove from the list (sc-3776)', () => {
   const BRIDE = {
     id: 'gr_1',

@@ -229,8 +229,8 @@ export interface Guest {
   walkIn?: boolean;
   /** Recorded at the door (sc-1454); null until then, and absent reads as null. */
   arrival?: Arrival | null;
-  /** Erased on a guest's request (sc-30193): `fullName` is the API's Erased guest, with no contact; absent reads as false. */
-  erased?: boolean;
+  /** When they were erased on a guest's request (sc-30193): `fullName` is the API's Erased guest, with no contact; null until then, and absent reads as null. */
+  erasedAt?: string | null;
 }
 
 /** How a guest told the host who recorded their reply (sc-3787). */
@@ -905,7 +905,7 @@ export function asGuest(value: unknown): Guest | null {
     fromEmailLink: reply !== 'noReply' && row.replySource === 'emailLink',
     walkIn: row.walkIn === true,
     arrival: asArrival(row.arrival),
-    erased: row.erased === true,
+    erasedAt: typeof row.erasedAt === 'string' ? row.erasedAt : null,
   };
 }
 

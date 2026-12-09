@@ -5946,7 +5946,7 @@
       "state": {
         "within": "Respecté",
         "close": "Proche",
-        "over_if_all_come": "Dépassé si tous viennent",
+        "over_if_all_come": "Dépassement possible",
         "over": "Dépassé"
       },
       "sentence": {
@@ -6673,6 +6673,76 @@
       "noMatch": "Aucune demande ne correspond",
       "searched": "Vous avez cherché « {{search}} ».",
       "failed": "La recherche n’a pas pu être chargée. Réessayez dans un instant."
+    },
+    "tell": {
+      "tell": "Informer {{client}}",
+      "title": "Informer {{client}}",
+      "close": "Fermer",
+      "language": "Langue",
+      "message": "Le message",
+      "ways": {
+        "whatsapp": "Envoyer sur WhatsApp",
+        "email": "Envoyer par e-mail",
+        "copy": "Copier le message"
+      },
+      "waysTo": {
+        "whatsapp": "Envoyer sur WhatsApp à {{client}}",
+        "email": "Envoyer par e-mail à {{client}}",
+        "copy": "Copier le message pour {{client}}"
+      },
+      "subjectLine": "Objet : {{subject}}",
+      "copied": "Copié",
+      "notCopied": "Maintenez le message appuyé pour le copier.",
+      "offerLine": {
+        "booked": "Dites à {{client}} quand et comment.",
+        "changed": "Dites à {{client}} ce qui a changé.",
+        "cancelled": "Dites à {{client}} que la consultation est annulée."
+      },
+      "done": "Terminé",
+      "fromNotification": "Ouvert depuis la notification : « {{words}} »",
+      "messages": {
+        "booked": {
+          "video_one": "Bonjour {{client}}, ici {{org}}, pour confirmer notre consultation : {{day}} à {{time}}, heure de {{city}}, pendant {{minutes, number}} minutes, par appel vidéo. Le lien : {{link}}",
+          "video_many": "Bonjour {{client}}, ici {{org}}, pour confirmer notre consultation : {{day}} à {{time}}, heure de {{city}}, pendant {{minutes, number}} minutes, par appel vidéo. Le lien : {{link}}",
+          "video_other": "Bonjour {{client}}, ici {{org}}, pour confirmer notre consultation : {{day}} à {{time}}, heure de {{city}}, pendant {{minutes, number}} minutes, par appel vidéo. Le lien : {{link}}",
+          "videoNoLink_one": "Bonjour {{client}}, ici {{org}}, pour confirmer notre consultation : {{day}} à {{time}}, heure de {{city}}, pendant {{minutes, number}} minutes, par appel vidéo.",
+          "videoNoLink_many": "Bonjour {{client}}, ici {{org}}, pour confirmer notre consultation : {{day}} à {{time}}, heure de {{city}}, pendant {{minutes, number}} minutes, par appel vidéo.",
+          "videoNoLink_other": "Bonjour {{client}}, ici {{org}}, pour confirmer notre consultation : {{day}} à {{time}}, heure de {{city}}, pendant {{minutes, number}} minutes, par appel vidéo.",
+          "inPerson_one": "Bonjour {{client}}, ici {{org}}, pour confirmer notre consultation : {{day}} à {{time}}, heure de {{city}}, pendant {{minutes, number}} minutes, en personne. Lieu : {{where}}",
+          "inPerson_many": "Bonjour {{client}}, ici {{org}}, pour confirmer notre consultation : {{day}} à {{time}}, heure de {{city}}, pendant {{minutes, number}} minutes, en personne. Lieu : {{where}}",
+          "inPerson_other": "Bonjour {{client}}, ici {{org}}, pour confirmer notre consultation : {{day}} à {{time}}, heure de {{city}}, pendant {{minutes, number}} minutes, en personne. Lieu : {{where}}",
+          "inPersonNoWhere_one": "Bonjour {{client}}, ici {{org}}, pour confirmer notre consultation : {{day}} à {{time}}, heure de {{city}}, pendant {{minutes, number}} minutes, en personne.",
+          "inPersonNoWhere_many": "Bonjour {{client}}, ici {{org}}, pour confirmer notre consultation : {{day}} à {{time}}, heure de {{city}}, pendant {{minutes, number}} minutes, en personne.",
+          "inPersonNoWhere_other": "Bonjour {{client}}, ici {{org}}, pour confirmer notre consultation : {{day}} à {{time}}, heure de {{city}}, pendant {{minutes, number}} minutes, en personne.",
+          "phone_one": "Bonjour {{client}}, ici {{org}}, pour confirmer notre consultation : {{day}} à {{time}}, heure de {{city}}, pendant {{minutes, number}} minutes, par téléphone. Nous vous appellerons.",
+          "phone_many": "Bonjour {{client}}, ici {{org}}, pour confirmer notre consultation : {{day}} à {{time}}, heure de {{city}}, pendant {{minutes, number}} minutes, par téléphone. Nous vous appellerons.",
+          "phone_other": "Bonjour {{client}}, ici {{org}}, pour confirmer notre consultation : {{day}} à {{time}}, heure de {{city}}, pendant {{minutes, number}} minutes, par téléphone. Nous vous appellerons."
+        },
+        "changed": {
+          "video_one": "Bonjour {{client}}, ici {{org}}. Notre consultation a été modifiée. Elle a désormais lieu {{day}} à {{time}}, heure de {{city}}, pendant {{minutes, number}} minutes, par appel vidéo. Le lien : {{link}}",
+          "video_many": "Bonjour {{client}}, ici {{org}}. Notre consultation a été modifiée. Elle a désormais lieu {{day}} à {{time}}, heure de {{city}}, pendant {{minutes, number}} minutes, par appel vidéo. Le lien : {{link}}",
+          "video_other": "Bonjour {{client}}, ici {{org}}. Notre consultation a été modifiée. Elle a désormais lieu {{day}} à {{time}}, heure de {{city}}, pendant {{minutes, number}} minutes, par appel vidéo. Le lien : {{link}}",
+          "videoNoLink_one": "Bonjour {{client}}, ici {{org}}. Notre consultation a été modifiée. Elle a désormais lieu {{day}} à {{time}}, heure de {{city}}, pendant {{minutes, number}} minutes, par appel vidéo.",
+          "videoNoLink_many": "Bonjour {{client}}, ici {{org}}. Notre consultation a été modifiée. Elle a désormais lieu {{day}} à {{time}}, heure de {{city}}, pendant {{minutes, number}} minutes, par appel vidéo.",
+          "videoNoLink_other": "Bonjour {{client}}, ici {{org}}. Notre consultation a été modifiée. Elle a désormais lieu {{day}} à {{time}}, heure de {{city}}, pendant {{minutes, number}} minutes, par appel vidéo.",
+          "inPerson_one": "Bonjour {{client}}, ici {{org}}. Notre consultation a été modifiée. Elle a désormais lieu {{day}} à {{time}}, heure de {{city}}, pendant {{minutes, number}} minutes, en personne. Lieu : {{where}}",
+          "inPerson_many": "Bonjour {{client}}, ici {{org}}. Notre consultation a été modifiée. Elle a désormais lieu {{day}} à {{time}}, heure de {{city}}, pendant {{minutes, number}} minutes, en personne. Lieu : {{where}}",
+          "inPerson_other": "Bonjour {{client}}, ici {{org}}. Notre consultation a été modifiée. Elle a désormais lieu {{day}} à {{time}}, heure de {{city}}, pendant {{minutes, number}} minutes, en personne. Lieu : {{where}}",
+          "inPersonNoWhere_one": "Bonjour {{client}}, ici {{org}}. Notre consultation a été modifiée. Elle a désormais lieu {{day}} à {{time}}, heure de {{city}}, pendant {{minutes, number}} minutes, en personne.",
+          "inPersonNoWhere_many": "Bonjour {{client}}, ici {{org}}. Notre consultation a été modifiée. Elle a désormais lieu {{day}} à {{time}}, heure de {{city}}, pendant {{minutes, number}} minutes, en personne.",
+          "inPersonNoWhere_other": "Bonjour {{client}}, ici {{org}}. Notre consultation a été modifiée. Elle a désormais lieu {{day}} à {{time}}, heure de {{city}}, pendant {{minutes, number}} minutes, en personne.",
+          "phone_one": "Bonjour {{client}}, ici {{org}}. Notre consultation a été modifiée. Elle a désormais lieu {{day}} à {{time}}, heure de {{city}}, pendant {{minutes, number}} minutes, par téléphone. Nous vous appellerons.",
+          "phone_many": "Bonjour {{client}}, ici {{org}}. Notre consultation a été modifiée. Elle a désormais lieu {{day}} à {{time}}, heure de {{city}}, pendant {{minutes, number}} minutes, par téléphone. Nous vous appellerons.",
+          "phone_other": "Bonjour {{client}}, ici {{org}}. Notre consultation a été modifiée. Elle a désormais lieu {{day}} à {{time}}, heure de {{city}}, pendant {{minutes, number}} minutes, par téléphone. Nous vous appellerons."
+        },
+        "cancelled_one": "Bonjour {{client}}, ici {{org}}. Notre consultation du {{day}} à {{time}}, heure de {{city}}, est annulée.",
+        "cancelled_many": "Bonjour {{client}}, ici {{org}}. Notre consultation du {{day}} à {{time}}, heure de {{city}}, est annulée.",
+        "cancelled_other": "Bonjour {{client}}, ici {{org}}. Notre consultation du {{day}} à {{time}}, heure de {{city}}, est annulée."
+      },
+      "subject": {
+        "booked": "Consultation avec {{org}}, {{day}}",
+        "cancelled": "Consultation annulée, {{day}}"
+      }
     }
   }
 }

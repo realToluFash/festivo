@@ -6,11 +6,13 @@ namespace App\Tests\Functional;
 
 use App\Domain\Billing\Catalogue\CatalogueKeeper;
 use App\Domain\Organisation\OrganisationFounder;
+use App\Domain\Organisation\Plan\PlanChanger;
 use App\Domain\User\UserRegistrar;
 use App\Entity\Organisation;
 use App\Entity\User;
 use App\Enum\CataloguePart;
 use App\Enum\ErrorCode;
+use App\Enum\Plan;
 use App\Repository\CatalogueVersionRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Traits\OnboardsAccounts;
@@ -85,6 +87,29 @@ final class BudgetEntitlementsTest extends ApiTestCase
     }
 
     #[Test]
+    public function withoutMarginEveryShareOfTheEventKeepsTheClientPricesStored(): void
+    {
+        $this->plan(Plan::Enterprise);
+        $flowers = $this->line('Flowers', '800');
+        $this->line('Marquee', '1000');
+        $this->as('PUT', $this->budget('/lines/' . $flowers . '/charge'), ['price' => '4321.77', 'currency' => 'GBP']);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->as('PUT', $this->budget('/markup'), ['markup' => '25']);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        [, $before] = $this->shareLink();
+        $withMargin = $this->share($before);
+
+        $this->plan(Plan::Free);
+        $this->refusedForThePlan('GET', $this->budget('/margin'), null, 'margin');
+        [, $after] = $this->shareLink();
+
+        self::assertSame(['confirmed' => '5571.77', 'potential' => '5571.77'], $withMargin['total'] ?? null);
+        self::assertNull($withMargin['payments'] ?? null);
+        self::assertSame($withMargin, $this->share($before), 'a link made before the move');
+        self::assertSame($withMargin, $this->share($after), 'a link made after the move');
+    }
+
+    #[Test]
     public function withoutVendorsTheDirectoryAndQuotesStayReadableAndNothingIsAddedOrPaid(): void
     {
         $quote = $this->quote();
@@ -155,6 +180,13 @@ final class BudgetEntitlementsTest extends ApiTestCase
         self::assertSame([ErrorCode::PlanRequired->type(), $feature], [$answer['type'] ?? null, $answer['feature'] ?? null], $where);
     }
 
+    private function plan(Plan $plan): void
+    {
+        $organisation = self::em()->find(Organisation::class, $this->organisation->getId()) ?? self::fail('no organisation');
+        self::service(PlanChanger::class)->change($organisation, $plan, 'Ada at Soirely', 'A test moves the plan.');
+        self::em()->flush();
+    }
+
     private function movedOntoFreeWithout(string ...$features): void
     {
         $first = self::service(CatalogueVersionRepository::class)->findOneByName(CataloguePart::Plans, '2026-10-19') ?? self::fail('no catalogue');
@@ -186,6 +218,15 @@ final class BudgetEntitlementsTest extends ApiTestCase
     private function openShare(#[SensitiveParameter] string $token): void
     {
         $this->client->request('POST', '/api/budget-shares/page', server: ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT_LANGUAGE' => 'en'], content: Json\encode(['token' => $token]));
+    }
+
+    /** @return array<string, mixed> */
+    private function share(#[SensitiveParameter] string $token): array
+    {
+        $this->openShare($token);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+
+        return Type\dict(Type\string(), Type\mixed())->coerce($this->last()['share'] ?? null);
     }
 
     private function quote(?string $eventId = null): string

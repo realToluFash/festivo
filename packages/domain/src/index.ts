@@ -131,3 +131,4 @@ export * from './payerSending.ts';
 export * from './markPaid.ts';
 export * from './messageCountdown.ts';
 export * from './googleMaps.ts';
+export * from './tellClient.ts';

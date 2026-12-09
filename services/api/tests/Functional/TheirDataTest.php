@@ -320,6 +320,8 @@ final class TheirDataTest extends ApiTestCase
         self::assertSame(['bisi@example.com', 'sent'], $this->deliveryRow($otherDelivery));
         self::assertSame('Bisi Adewale', $this->details($this->party, $other)['fullName'] ?? null);
         $details = $this->details($this->wedding, $adaeze);
+        self::assertSame('2026-11-05T14:20:07+00:00', $details['erasedAt'] ?? null);
+        self::assertNull($this->details($this->party, $other)['erasedAt'] ?? null);
         self::assertSame(['Erased guest', ['Erased guest']], [$details['fullName'] ?? null, Vec\map(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($details['companions'] ?? null), static fn (array $companion): mixed => $companion['fullName'] ?? null)]);
         $listed = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->as($this->owner, 'GET', '/api/events/' . $this->party . '/guests')['guests'] ?? null);
         self::assertSame(['Erased guest', 'Bisi Adewale'], Vec\map($listed, static fn (array $guest): mixed => $guest['fullName'] ?? null));

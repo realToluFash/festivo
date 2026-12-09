@@ -6830,7 +6830,7 @@
       "save": "Guardar o teto",
       "saved": "Teto guardado.",
       "notSaved_one": "Há um campo por corrigir, por isso nada foi guardado.",
-      "notSaved_many": "Há {{count, number}} campos por corrigir, por isso nada foi guardado.",
+      "notSaved_many": "Há {{count, number}} de campos por corrigir, por isso nada foi guardado.",
       "notSaved_other": "Há {{count, number}} campos por corrigir, por isso nada foi guardado.",
       "negative": "O teto não pode ser inferior a 0. Introduza 0 ou mais.",
       "wrongCurrency": "Introduza o teto em {{currency}}, a moeda deste evento.",
@@ -10678,6 +10678,76 @@
       "noMatch": "Nenhum pedido corresponde",
       "searched": "Pesquisou por «{{search}}».",
       "failed": "A pesquisa não foi carregada. Tente novamente daqui a pouco."
+    },
+    "tell": {
+      "tell": "Informar {{client}}",
+      "title": "Informar {{client}}",
+      "close": "Fechar",
+      "language": "Idioma",
+      "message": "A mensagem",
+      "ways": {
+        "whatsapp": "Enviar por WhatsApp",
+        "email": "Enviar por e-mail",
+        "copy": "Copiar mensagem"
+      },
+      "waysTo": {
+        "whatsapp": "Enviar por WhatsApp a {{client}}",
+        "email": "Enviar por e-mail a {{client}}",
+        "copy": "Copiar mensagem para {{client}}"
+      },
+      "subjectLine": "Assunto: {{subject}}",
+      "copied": "Copiado",
+      "notCopied": "Não foi copiada. Selecione a mensagem e copie-a.",
+      "offerLine": {
+        "booked": "Diga a {{client}} quando e como.",
+        "changed": "Diga a {{client}} o que mudou.",
+        "cancelled": "Diga a {{client}} que a consulta foi cancelada."
+      },
+      "done": "Concluído",
+      "fromNotification": "Aberto a partir da notificação: «{{words}}»",
+      "messages": {
+        "booked": {
+          "video_one": "Olá {{client}}, daqui fala {{org}}, a confirmar a nossa consulta: {{day}}, à {{time}}, hora de {{city}}, durante {{minutes, number}} minutos, por videochamada. A ligação: {{link}}",
+          "video_many": "Olá {{client}}, daqui fala {{org}}, a confirmar a nossa consulta: {{day}}, às {{time}}, hora de {{city}}, durante {{minutes, number}} minutos, por videochamada. A ligação: {{link}}",
+          "video_other": "Olá {{client}}, daqui fala {{org}}, a confirmar a nossa consulta: {{day}}, às {{time}}, hora de {{city}}, durante {{minutes, number}} minutos, por videochamada. A ligação: {{link}}",
+          "videoNoLink_one": "Olá {{client}}, daqui fala {{org}}, a confirmar a nossa consulta: {{day}}, à {{time}}, hora de {{city}}, durante {{minutes, number}} minutos, por videochamada.",
+          "videoNoLink_many": "Olá {{client}}, daqui fala {{org}}, a confirmar a nossa consulta: {{day}}, às {{time}}, hora de {{city}}, durante {{minutes, number}} minutos, por videochamada.",
+          "videoNoLink_other": "Olá {{client}}, daqui fala {{org}}, a confirmar a nossa consulta: {{day}}, às {{time}}, hora de {{city}}, durante {{minutes, number}} minutos, por videochamada.",
+          "inPerson_one": "Olá {{client}}, daqui fala {{org}}, a confirmar a nossa consulta: {{day}}, à {{time}}, hora de {{city}}, durante {{minutes, number}} minutos, presencialmente, em {{where}}.",
+          "inPerson_many": "Olá {{client}}, daqui fala {{org}}, a confirmar a nossa consulta: {{day}}, às {{time}}, hora de {{city}}, durante {{minutes, number}} minutos, presencialmente, em {{where}}.",
+          "inPerson_other": "Olá {{client}}, daqui fala {{org}}, a confirmar a nossa consulta: {{day}}, às {{time}}, hora de {{city}}, durante {{minutes, number}} minutos, presencialmente, em {{where}}.",
+          "inPersonNoWhere_one": "Olá {{client}}, daqui fala {{org}}, a confirmar a nossa consulta: {{day}}, à {{time}}, hora de {{city}}, durante {{minutes, number}} minutos, presencialmente.",
+          "inPersonNoWhere_many": "Olá {{client}}, daqui fala {{org}}, a confirmar a nossa consulta: {{day}}, às {{time}}, hora de {{city}}, durante {{minutes, number}} minutos, presencialmente.",
+          "inPersonNoWhere_other": "Olá {{client}}, daqui fala {{org}}, a confirmar a nossa consulta: {{day}}, às {{time}}, hora de {{city}}, durante {{minutes, number}} minutos, presencialmente.",
+          "phone_one": "Olá {{client}}, daqui fala {{org}}, a confirmar a nossa consulta: {{day}}, à {{time}}, hora de {{city}}, durante {{minutes, number}} minutos, por telefone. Telefonamos-lhe nós.",
+          "phone_many": "Olá {{client}}, daqui fala {{org}}, a confirmar a nossa consulta: {{day}}, às {{time}}, hora de {{city}}, durante {{minutes, number}} minutos, por telefone. Telefonamos-lhe nós.",
+          "phone_other": "Olá {{client}}, daqui fala {{org}}, a confirmar a nossa consulta: {{day}}, às {{time}}, hora de {{city}}, durante {{minutes, number}} minutos, por telefone. Telefonamos-lhe nós."
+        },
+        "changed": {
+          "video_one": "Olá {{client}}, daqui fala {{org}}. A nossa consulta foi alterada. Passa a ser {{day}}, à {{time}}, hora de {{city}}, durante {{minutes, number}} minutos, por videochamada. A ligação: {{link}}",
+          "video_many": "Olá {{client}}, daqui fala {{org}}. A nossa consulta foi alterada. Passa a ser {{day}}, às {{time}}, hora de {{city}}, durante {{minutes, number}} minutos, por videochamada. A ligação: {{link}}",
+          "video_other": "Olá {{client}}, daqui fala {{org}}. A nossa consulta foi alterada. Passa a ser {{day}}, às {{time}}, hora de {{city}}, durante {{minutes, number}} minutos, por videochamada. A ligação: {{link}}",
+          "videoNoLink_one": "Olá {{client}}, daqui fala {{org}}. A nossa consulta foi alterada. Passa a ser {{day}}, à {{time}}, hora de {{city}}, durante {{minutes, number}} minutos, por videochamada.",
+          "videoNoLink_many": "Olá {{client}}, daqui fala {{org}}. A nossa consulta foi alterada. Passa a ser {{day}}, às {{time}}, hora de {{city}}, durante {{minutes, number}} minutos, por videochamada.",
+          "videoNoLink_other": "Olá {{client}}, daqui fala {{org}}. A nossa consulta foi alterada. Passa a ser {{day}}, às {{time}}, hora de {{city}}, durante {{minutes, number}} minutos, por videochamada.",
+          "inPerson_one": "Olá {{client}}, daqui fala {{org}}. A nossa consulta foi alterada. Passa a ser {{day}}, à {{time}}, hora de {{city}}, durante {{minutes, number}} minutos, presencialmente, em {{where}}.",
+          "inPerson_many": "Olá {{client}}, daqui fala {{org}}. A nossa consulta foi alterada. Passa a ser {{day}}, às {{time}}, hora de {{city}}, durante {{minutes, number}} minutos, presencialmente, em {{where}}.",
+          "inPerson_other": "Olá {{client}}, daqui fala {{org}}. A nossa consulta foi alterada. Passa a ser {{day}}, às {{time}}, hora de {{city}}, durante {{minutes, number}} minutos, presencialmente, em {{where}}.",
+          "inPersonNoWhere_one": "Olá {{client}}, daqui fala {{org}}. A nossa consulta foi alterada. Passa a ser {{day}}, à {{time}}, hora de {{city}}, durante {{minutes, number}} minutos, presencialmente.",
+          "inPersonNoWhere_many": "Olá {{client}}, daqui fala {{org}}. A nossa consulta foi alterada. Passa a ser {{day}}, às {{time}}, hora de {{city}}, durante {{minutes, number}} minutos, presencialmente.",
+          "inPersonNoWhere_other": "Olá {{client}}, daqui fala {{org}}. A nossa consulta foi alterada. Passa a ser {{day}}, às {{time}}, hora de {{city}}, durante {{minutes, number}} minutos, presencialmente.",
+          "phone_one": "Olá {{client}}, daqui fala {{org}}. A nossa consulta foi alterada. Passa a ser {{day}}, à {{time}}, hora de {{city}}, durante {{minutes, number}} minutos, por telefone. Telefonamos-lhe nós.",
+          "phone_many": "Olá {{client}}, daqui fala {{org}}. A nossa consulta foi alterada. Passa a ser {{day}}, às {{time}}, hora de {{city}}, durante {{minutes, number}} minutos, por telefone. Telefonamos-lhe nós.",
+          "phone_other": "Olá {{client}}, daqui fala {{org}}. A nossa consulta foi alterada. Passa a ser {{day}}, às {{time}}, hora de {{city}}, durante {{minutes, number}} minutos, por telefone. Telefonamos-lhe nós."
+        },
+        "cancelled_one": "Olá {{client}}, daqui fala {{org}}. A nossa consulta de {{day}}, à {{time}}, hora de {{city}}, foi cancelada.",
+        "cancelled_many": "Olá {{client}}, daqui fala {{org}}. A nossa consulta de {{day}}, às {{time}}, hora de {{city}}, foi cancelada.",
+        "cancelled_other": "Olá {{client}}, daqui fala {{org}}. A nossa consulta de {{day}}, às {{time}}, hora de {{city}}, foi cancelada."
+      },
+      "subject": {
+        "booked": "Consulta com {{org}}, {{day}}",
+        "cancelled": "Consulta cancelada, {{day}}"
+      }
     }
   },
   "guestData": {

@@ -8,6 +8,7 @@
 import type {
   CalendarConsultation,
   ConsultationInput,
+  ConsultationTold,
   Enquiry,
   EnquiryEdit,
   EnquiryList,
@@ -16,6 +17,7 @@ import type {
   EnquirySearchResults,
   EnquiryStatus,
   NewEnquiryInput,
+  TellWay,
   SameClientMatch,
   SameClientQuery,
 } from './enquiries.ts';
@@ -2872,6 +2874,19 @@ export class ApiClient {
   ): Promise<Enquiry> {
     return this.post<Enquiry>(
       `${this.enquiriesPath(organisationId, enquiryId, 'consultations')}/${encodeURIComponent(consultationId)}/cancel`,
+    );
+  }
+
+  /** Counts a press of a Tell {client} way: no member, nothing of the client and no words (sc-37133). */
+  async tellConsultation(
+    organisationId: string,
+    enquiryId: string,
+    consultationId: string,
+    press: { way: TellWay; told: ConsultationTold },
+  ): Promise<void> {
+    await this.post(
+      `${this.enquiriesPath(organisationId, enquiryId, 'consultations')}/${encodeURIComponent(consultationId)}/tellings`,
+      press,
     );
   }
 

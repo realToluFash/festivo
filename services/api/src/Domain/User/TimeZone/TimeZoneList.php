@@ -50,6 +50,26 @@ final class TimeZoneList
         });
     }
 
+    /** One zone's city as `at()` names it in that language: Lisbon, Lisboa, Lisbonne (sc-37133). */
+    public static function cityIn(string $id, string $locale): string
+    {
+        $places = SupportedLocales::places($locale);
+        $key = Str\replace(IntlTimeZone::getCanonicalID($id) ?: $id, '/', ':');
+
+        foreach (Vec\unique([$places, $locale, 'root']) as $one) {
+            $city = (self::$cities[$one] ??= self::exemplarCities($one))[$key] ?? null;
+
+            if (null !== $city) {
+                return $city;
+            }
+        }
+
+        return self::cityOf($id);
+    }
+
+    /** @var array<string, array<string, string>> ICU's, so the same for every request this process answers */
+    private static array $cities = [];
+
     private static function cityOf(string $id): string
     {
         return Str\replace(Iter\last(Str\split($id, '/')) ?? $id, '_', ' ');
