@@ -41,6 +41,7 @@ import {
   taxLineShows,
 } from './pricing.ts';
 import '../routes/public/pricing.css';
+import './pricingMonth.css';
 
 const COMPARE = 'planAndBilling.compare';
 const AMOUNT = '\u2063';
@@ -50,21 +51,28 @@ function Written({
   text,
   amount,
   amountClass = 'pr-whole',
+  wordsClass,
 }: {
   text: string;
   amount: string;
   amountClass?: string;
+  wordsClass?: string;
 }) {
   const [before = '', ...after] = text.split(AMOUNT);
+  const rest = after.join('');
 
   return (
     <>
       {before}
       <span className={amountClass}>{amount}</span>
-      {after.join('')}
+      {wordsClass == null ? rest : <span className={wordsClass}>{rest}</span>}
     </>
   );
 }
+
+/** A month line before tax: its words sit under the amount, so the amount's width cannot move them (qa2 #142607). */
+const wordsUnder = (plus: string | null | undefined) =>
+  plus == null ? undefined : 'pr-month-words';
 
 /** /pricing (sc-131639): the two plans in the visitor's country's currency, for somebody with no account. */
 export function PricingPage() {
@@ -347,7 +355,11 @@ function Plan({
             {price != null && (
               <>
                 <p className="pr-month">
-                  <Written {...month(price.month)} amountClass="pr-amount" />
+                  <Written
+                    {...month(price.month)}
+                    amountClass="pr-amount"
+                    wordsClass={wordsUnder(price.month.plus)}
+                  />
                 </p>
                 {price.year.value !== 0 && (
                   <p className="pr-year">
@@ -465,7 +477,15 @@ function Bar({ text = GAP, className = '' }: { text?: string; className?: string
 }
 
 /** A price line's words as bars, its amount a bar of an amount's width. */
-function BarWritten({ text, amountClass }: { text: string; amountClass: string }) {
+function BarWritten({
+  text,
+  amountClass,
+  wordsClass,
+}: {
+  text: string;
+  amountClass: string;
+  wordsClass?: string;
+}) {
   const [before = '', ...after] = text.split(AMOUNT);
   const rest = after.join('');
 
@@ -473,7 +493,14 @@ function BarWritten({ text, amountClass }: { text: string; amountClass: string }
     <>
       {before !== '' && <Bar text={before} />}
       <Bar className={amountClass} />
-      {rest !== '' && <Bar text={rest} />}
+      {rest !== '' &&
+        (wordsClass == null ? (
+          <Bar text={rest} />
+        ) : (
+          <span className={wordsClass}>
+            <Bar text={rest} />
+          </span>
+        ))}
     </>
   );
 }
@@ -510,7 +537,11 @@ function LoadingPlan({
       </p>
       <div className="pr-price">
         <p className="pr-month">
-          <BarWritten text={month} amountClass="pr-amount pr-ghost-amount" />
+          <BarWritten
+            text={month}
+            amountClass="pr-amount pr-ghost-amount"
+            wordsClass={wordsUnder(plus)}
+          />
         </p>
         {enterprise && (
           <>
