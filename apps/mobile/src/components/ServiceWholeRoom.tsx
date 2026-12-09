@@ -22,7 +22,7 @@ import {
   sortedRows,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Pressable,
@@ -45,6 +45,14 @@ import {
   sectionName,
 } from '../kit/floorRequestWords.ts';
 import { KEY_FLAGGED, KEY_REQUEST, KEY_WORDS, keyLine } from '../kit/roomKey.ts';
+import { SETTLED_MS } from '../kit/keyboard.ts';
+import {
+  type RoomBlock,
+  type RoomShape,
+  columnOrder,
+  offlineLines,
+  viewsA11y,
+} from '../kit/serviceUpright.ts';
 import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
@@ -64,6 +72,7 @@ import {
 } from './FloorScreen.tsx';
 import { Glyph, type GlyphName } from './Glyph.tsx';
 import { useReadOut } from './ReadOut.tsx';
+import { Sheet, SheetScrollView } from './Sheet.tsx';
 import { StatusChip } from './StatusChip.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { Text } from './Text.tsx';
@@ -145,15 +154,17 @@ function useChosenView(
   return [view === 'plan' && !hasPlan ? 'list' : view, choose];
 }
 
-/** Service's whole room on a tablet in landscape (sc-4026): the section cards over Plan or List, and beside them Alerts, or the open table's panel docked at the side. */
+/** Service's whole room on a tablet (sc-4026): on its side the section cards over Plan or List, and beside them Alerts, or the open table's panel docked at the side; upright the same in one column, the panel in the app's sheet (sc-114849). */
 export function ServiceWholeRoom({
   eventId,
   phase,
+  shape,
   top,
   contentStyle,
 }: {
   eventId: string;
   phase: ServicePhase;
+  shape: Exclude<RoomShape, 'phone'>;
   /** Service's header and what sc-4009 shows under it, above the room. */
   top: ReactNode;
   contentStyle: StyleProp<ViewStyle>;
@@ -173,7 +184,9 @@ export function ServiceWholeRoom({
   }, []);
 
   if (floor.seen.kind === 'loading')
-    return <Page top={top} contentStyle={contentStyle} docked={null} body={<Loading />} />;
+    return (
+      <Page top={top} contentStyle={contentStyle} docked={null} body={<Loading shape={shape} />} />
+    );
   if (floor.seen.kind !== 'shown')
     return (
       <Page
@@ -197,18 +210,19 @@ export function ServiceWholeRoom({
       read={floor.seen.floor}
       floor={floor}
       phase={phase}
+      shape={shape}
       page={{ top, contentStyle }}
     />
   );
 }
 
-function Loading() {
+function Loading({ shape }: { shape: RoomShape }) {
   const { t } = useTranslation();
   const [view, choose] = useChosenView(true, false);
 
   return (
     <View style={styles.room}>
-      <Views view={view} manage={false} onChoose={choose} />
+      <Views view={view} manage={false} shape={shape} onChoose={choose} />
       <View accessible accessibilityLabel={t('service.room.loading')} testID="room.loading">
         <View style={[styles.skeleton, { height: 88 }]} />
         <View style={[styles.skeleton, { height: 360 }]} />
@@ -220,23 +234,28 @@ function Loading() {
 function Views({
   view,
   manage,
+  shape,
   onChoose,
 }: {
   view: ServiceView;
   manage: boolean;
+  shape: RoomShape;
   onChoose: (view: ServiceView) => void;
 }) {
   const { t } = useTranslation();
   const views: readonly ServiceView[] = manage ? ['going', 'plan', 'list'] : ['plan', 'list'];
 
   return (
-    <View style={styles.views} accessibilityRole="tablist">
+    <View
+      style={[styles.views, shape === 'column' && styles.viewsWrap]}
+      accessibilityRole={viewsA11y(shape, false).row}
+    >
       {views.map((one) => (
         <Pressable
           key={one}
           onPress={() => onChoose(one)}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: view === one }}
+          accessibilityRole={viewsA11y(shape, view === one).role}
+          accessibilityState={viewsA11y(shape, view === one).state}
           style={[styles.view, view === one && styles.viewOn]}
           testID={`room.view.${one}`}
         >
@@ -280,12 +299,14 @@ function Room({
   read,
   floor,
   phase,
+  shape,
   page,
 }: {
   eventId: string;
   read: FloorRead;
   floor: Floor;
   phase: ServicePhase;
+  shape: Exclude<RoomShape, 'phone'>;
   page: Omit<PageProps, 'body' | 'docked'>;
 }) {
   const { t } = useTranslation();
@@ -299,12 +320,16 @@ function Room({
   const [sort, setSort] = useState<RoomSort>({ key: 'table', reversed: false });
   const [lines, setLines] = useState<Record<string, RequestLine>>({});
   const [offline, setOffline] = useState(false);
+  const [refusedInCard, setRefusedInCard] = useState(false);
   const [say, setSay] = useState<string | null>(null);
   const [said, setSaid] = useState(0);
   const tiles = useRef(new Map<string, ViewInstance | null>());
   const heading = useRef<ViewInstance | null>(null);
   const focusTo = useRef<'panel' | string | null>(null);
   const heard = useRef<Set<string> | null>(null);
+  const openedBy = useRef<string | null>(null);
+  const cardBack = useRef<ViewInstance | null>(null);
+  const column = shape === 'column';
   const started = phase !== 'notStarted';
   const alerts = read.manage && started ? roomAlerts(read) : [];
   const openTable = tables.find((one) => one.key === open?.key) ?? null;
@@ -318,6 +343,20 @@ function Room({
     focusTo.current = null;
     moveScreenReaderFocus(to === 'panel' ? heading.current : (tiles.current.get(to) ?? null));
   });
+
+  const openKey = open?.key ?? null;
+  const shapeBefore = useRef(shape);
+  // The card and a panel moved by a turn of the tablet are drawn once the window settles, so the heading takes focus after it.
+  useEffect(() => {
+    const turned = shapeBefore.current !== shape;
+    shapeBefore.current = shape;
+    if (openKey == null) return;
+    cardBack.current = null;
+    if (shape !== 'column' && !turned) return;
+    const focus = setTimeout(() => moveScreenReaderFocus(heading.current), SETTLED_MS);
+
+    return () => clearTimeout(focus);
+  }, [shape, openKey]);
 
   const alertIds = alerts.map((one) => one.id).join(' ');
   useEffect(() => {
@@ -336,19 +375,28 @@ function Room({
     setSaid((n) => n + 1);
   }
 
-  function openPanel(key: string, top: string | null = null): void {
+  function openPanel(key: string, top: string | null = null, from: string = key): void {
     setOpen({ key, top });
+    setRefusedInCard(false);
+    openedBy.current = from;
     focusTo.current = 'panel';
   }
 
   function closePanel(): void {
     const key = open?.key ?? null;
     setOpen(null);
-    focusTo.current = key;
+    setRefusedInCard(false);
+    if (!column) {
+      focusTo.current = key;
+      return;
+    }
+    // The sheet hands focus back to what opened the card once it has gone.
+    cardBack.current = tiles.current.get(openedBy.current ?? key ?? '') ?? null;
   }
 
   function refusedOffline(): void {
     setOffline(true);
+    setRefusedInCard(column && open != null);
     announce(t('service.room.offline'));
   }
 
@@ -370,140 +418,198 @@ function Room({
     tiles.current.set(key, node);
   };
 
-  const body = (
-    <View style={styles.room} testID="room">
-      {offline && !online && (
-        <View accessibilityRole="alert" style={styles.notice} testID="room.offline">
-          <Glyph name="wifiOff" ink={tokens.colorInk} />
-          <Text size={15} weight="semibold" style={styles.grow}>
-            {t('service.room.offline')}
-          </Text>
-        </View>
-      )}
-      <Views view={view} manage={read.manage} onChoose={choose} />
-      {view === 'going' ? (
-        <ServiceGoing
-          eventId={eventId}
-          online={online}
-          wide
-          giveFirst={giveFirst}
-          onGiveOpened={() => setGiveFirst(null)}
-          onGoToTable={(alert) => {
-            choose(hasPlan ? 'plan' : 'list');
-            openPanel(alert.table, alert.kind === 'request' ? alert.request : null);
-          }}
+  const offlineAt = offlineLines(
+    shape,
+    offline && !online,
+    column && openTable != null && refusedInCard,
+  );
+  const views = <Views view={view} manage={read.manage} shape={shape} onChoose={choose} />;
+  const going = (
+    <ServiceGoing
+      eventId={eventId}
+      online={online}
+      wide={!column}
+      giveFirst={giveFirst}
+      onGiveOpened={() => setGiveFirst(null)}
+      onGoToTable={(alert) => {
+        choose(hasPlan ? 'plan' : 'list');
+        openPanel(alert.table, alert.kind === 'request' ? alert.request : null);
+      }}
+    />
+  );
+  const sectionCards = <Sections sections={sections} column={column} />;
+  const plan = hasPlan ? (
+    <Plan
+      read={read}
+      sections={sections}
+      open={open?.key ?? null}
+      tileRef={tileRef}
+      onOpen={(key) => openPanel(key)}
+    />
+  ) : (
+    <View style={styles.card} testID="room.noPlan">
+      <Text size={20} weight="bold" accessibilityRole="header">
+        {t('service.room.noPlan')}
+      </Text>
+      <View style={styles.start}>
+        <SecondaryButton
+          label={t('service.room.showList')}
+          onPress={() => choose('list')}
+          testID="room.showList"
         />
+      </View>
+    </View>
+  );
+  const list = hasPlan ? (
+    <List
+      read={read}
+      tables={sortedRows(tables, sort, locale)}
+      sort={sort}
+      open={open?.key ?? null}
+      tileRef={tileRef}
+      onSort={(key) => setSort(pressSort(sort, key))}
+      onOpen={(key) => openPanel(key)}
+    />
+  ) : (
+    <View style={styles.card} testID="room.noPlanList">
+      <Text size={20} weight="bold" accessibilityRole="header">
+        {t('service.room.noPlan')}
+      </Text>
+      <Text size={15} style={styles.secondary}>
+        {t('service.room.noPlanLine')}
+      </Text>
+    </View>
+  );
+  const alertsCard = (
+    <Alerts
+      alerts={alerts}
+      tables={tables}
+      read={read}
+      tileRef={tileRef}
+      onGo={(alert) =>
+        openPanel(alert.table, alert.kind === 'request' ? alert.request : null, `go.${alert.id}`)
+      }
+      onGive={(alert) => {
+        setGiveFirst(alert.id);
+        choose('going');
+      }}
+    />
+  );
+  const blocks: Record<RoomBlock, ReactNode> = {
+    offline: offlineAt.page != null && (
+      <OfflineLine said={offlineAt.page === 'said'} testID="room.offline" />
+    ),
+    views,
+    going,
+    sections: sectionCards,
+    plan,
+    list,
+    alerts: alertsCard,
+  };
+
+  const body = column ? (
+    <View style={styles.room} testID="room">
+      {columnOrder(view, { offline: offlineAt.page != null, hasPlan, manage: read.manage }).map(
+        (block) => (
+          <Fragment key={block}>{blocks[block]}</Fragment>
+        ),
+      )}
+    </View>
+  ) : (
+    <View style={styles.room} testID="room">
+      {offlineAt.page != null && <OfflineLine said testID="room.offline" />}
+      {views}
+      {view === 'going' ? (
+        going
       ) : (
         <View style={styles.columns}>
           <View style={[styles.grow, styles.stack]}>
-            {hasPlan && <Sections sections={sections} />}
-            {view === 'plan' ? (
-              hasPlan ? (
-                <Plan
-                  read={read}
-                  sections={sections}
-                  open={open?.key ?? null}
-                  tileRef={tileRef}
-                  onOpen={(key) => openPanel(key)}
-                />
-              ) : (
-                <View style={styles.card} testID="room.noPlan">
-                  <Text size={20} weight="bold" accessibilityRole="header">
-                    {t('service.room.noPlan')}
-                  </Text>
-                  <View style={styles.start}>
-                    <SecondaryButton
-                      label={t('service.room.showList')}
-                      onPress={() => choose('list')}
-                      testID="room.showList"
-                    />
-                  </View>
-                </View>
-              )
-            ) : hasPlan ? (
-              <List
-                read={read}
-                tables={sortedRows(tables, sort, locale)}
-                sort={sort}
-                open={open?.key ?? null}
-                tileRef={tileRef}
-                onSort={(key) => setSort(pressSort(sort, key))}
-                onOpen={(key) => openPanel(key)}
-              />
-            ) : (
-              <View style={styles.card} testID="room.noPlanList">
-                <Text size={20} weight="bold" accessibilityRole="header">
-                  {t('service.room.noPlan')}
-                </Text>
-                <Text size={15} style={styles.secondary}>
-                  {t('service.room.noPlanLine')}
-                </Text>
-              </View>
-            )}
+            {hasPlan && sectionCards}
+            {view === 'plan' ? plan : list}
           </View>
-          {openTable == null && read.manage && (
-            <Alerts
-              alerts={alerts}
-              tables={tables}
-              read={read}
-              onGo={(alert) =>
-                openPanel(alert.table, alert.kind === 'request' ? alert.request : null)
-              }
-              onGive={(alert) => {
-                setGiveFirst(alert.id);
-                choose('going');
-              }}
-            />
-          )}
+          {openTable == null && read.manage && alertsCard}
         </View>
       )}
     </View>
   );
 
+  const panel = openTable != null && (
+    <Panel
+      read={read}
+      inCard={column}
+      cardLine={offlineAt.card && <OfflineLine said testID="room.card.offline" />}
+      table={openTable}
+      top={open?.top ?? null}
+      floor={floor}
+      lines={lines}
+      heading={heading}
+      onClose={closePanel}
+      onTake={(request) => {
+        void floor.takeRequest(request.id).then((answer) => {
+          if (answer === 'offline') refusedOffline();
+          else lineFor(request.id, answer === 'taken' ? null : answer);
+          if (answer === 'taken') announce(t('service.room.said.taken', { words: request.words }));
+        });
+      }}
+      onDone={(request) => {
+        void floor
+          .finishRequest(request.id)
+          .then((answer) => closed(request, answer, 'service.room.said.done'));
+      }}
+      onDecline={async (request, reason) => {
+        const answer = await floor.declineRequest(request.id, reason);
+        closed(request, answer, 'service.room.said.declined');
+
+        return answer;
+      }}
+      onRefused={(request, line) => {
+        if (line === 'offline') refusedOffline();
+        else lineFor(request.id, line);
+      }}
+    />
+  );
   const docked =
-    openTable == null ? null : (
+    column || openTable == null ? null : (
       <View style={styles.docked} testID="room.docked">
         <ScrollView contentContainerStyle={styles.dockedBody} keyboardShouldPersistTaps="handled">
-          <Panel
-            read={read}
-            table={openTable}
-            top={open?.top ?? null}
-            floor={floor}
-            lines={lines}
-            heading={heading}
-            onClose={closePanel}
-            onTake={(request) => {
-              void floor.takeRequest(request.id).then((answer) => {
-                if (answer === 'offline') refusedOffline();
-                else lineFor(request.id, answer === 'taken' ? null : answer);
-                if (answer === 'taken')
-                  announce(t('service.room.said.taken', { words: request.words }));
-              });
-            }}
-            onDone={(request) => {
-              void floor
-                .finishRequest(request.id)
-                .then((answer) => closed(request, answer, 'service.room.said.done'));
-            }}
-            onDecline={async (request, reason) => {
-              const answer = await floor.declineRequest(request.id, reason);
-              closed(request, answer, 'service.room.said.declined');
-
-              return answer;
-            }}
-            onRefused={(request, line) => {
-              if (line === 'offline') refusedOffline();
-              else lineFor(request.id, line);
-            }}
-          />
+          {panel}
         </ScrollView>
       </View>
     );
 
-  return <Page {...page} body={body} docked={docked} />;
+  return (
+    <>
+      <Page {...page} body={body} docked={docked} />
+      {column && (
+        <Sheet
+          open={openTable != null}
+          onClose={closePanel}
+          scrimLabel={t('service.room.close')}
+          opener={cardBack}
+          testID="room.sheet"
+        >
+          {panel}
+        </Sheet>
+      )}
+    </>
+  );
 }
 
-function Sections({ sections }: { sections: readonly RoomSection[] }) {
+/** A request action refused with no connection; only the copy a screen reader is given is an alert. */
+function OfflineLine({ said, testID }: { said: boolean; testID: string }) {
+  const { t } = useTranslation();
+
+  return (
+    <View accessibilityRole={said ? 'alert' : undefined} style={styles.notice} testID={testID}>
+      <Glyph name="wifiOff" ink={tokens.colorInk} />
+      <Text size={15} weight="semibold" style={styles.grow}>
+        {t('service.room.offline')}
+      </Text>
+    </View>
+  );
+}
+
+function Sections({ sections, column }: { sections: readonly RoomSection[]; column: boolean }) {
   const { t } = useTranslation();
 
   return (
@@ -515,7 +621,7 @@ function Sections({ sections }: { sections: readonly RoomSection[] }) {
         return (
           <View
             key={section.id}
-            style={[styles.card, styles.section]}
+            style={[styles.card, styles.section, column && styles.sectionColumn]}
             testID={`room.section.${section.id}`}
           >
             <View style={[styles.tile, nobody && styles.tileNobody]} {...hidden}>
@@ -781,12 +887,14 @@ function Alerts({
   alerts,
   tables,
   read,
+  tileRef,
   onGo,
   onGive,
 }: {
   alerts: readonly RoomAlertRead[];
   tables: readonly FloorTable[];
   read: FloorRead;
+  tileRef: (key: string) => (node: ViewInstance | null) => void;
   onGo: (alert: RoomAlertRead & { table: string }) => void;
   onGive: (alert: RoomAlertRead) => void;
 }) {
@@ -865,6 +973,7 @@ function Alerts({
                   'table' in alert && (
                     <View style={styles.start}>
                       <SecondaryButton
+                        ref={tileRef(`go.${alert.id}`)}
                         label={t('service.room.alerts.go')}
                         onPress={() => onGo(alert)}
                         testID={`room.go.${alert.id}`}
@@ -884,6 +993,8 @@ function Alerts({
 /** The table's panel (sc-4026): it acts on requests and nothing else. */
 function Panel({
   read,
+  inCard,
+  cardLine,
   table,
   top,
   floor,
@@ -896,6 +1007,9 @@ function Panel({
   onRefused,
 }: {
   read: FloorRead;
+  /** Upright, in the app's sheet: its head stays put over the part that scrolls, with the offline line under it. */
+  inCard: boolean;
+  cardLine: ReactNode;
   table: FloorTable;
   top: string | null;
   floor: Floor;
@@ -925,21 +1039,22 @@ function Panel({
     ].join(' · ');
   };
 
-  return (
-    <View style={styles.panel} testID={`room.panel.${table.key}`}>
-      <View style={styles.panelHead}>
-        <View ref={heading} accessible style={[styles.grow, styles.tight]}>
-          <Text size={24} weight="bold" accessibilityRole="header">
-            {blockName(t, table)}
-          </Text>
-          <StateLine table={table} size={15} />
-          <Text size={14} style={styles.secondary}>
-            {headerWords(t, table)}
-          </Text>
-        </View>
-        <SecondaryButton label={t('service.room.close')} onPress={onClose} testID="room.close" />
+  const head = (
+    <View style={styles.panelHead}>
+      <View ref={heading} accessible style={[styles.grow, styles.tight]}>
+        <Text size={24} weight="bold" accessibilityRole="header">
+          {blockName(t, table)}
+        </Text>
+        <StateLine table={table} size={15} />
+        <Text size={14} style={styles.secondary}>
+          {headerWords(t, table)}
+        </Text>
       </View>
-
+      <SecondaryButton label={t('service.room.close')} onPress={onClose} testID="room.close" />
+    </View>
+  );
+  const body = (
+    <>
       {table.flagged.length > 0 && (
         <Part title={t('service.floor.flaggedGuests')}>
           {table.flagged.map((guest) => (
@@ -1065,6 +1180,26 @@ function Panel({
       <View style={[styles.sep, styles.onIt]}>
         <Text size={14}>{onItWords(t, table, dateLocale())}</Text>
       </View>
+    </>
+  );
+
+  if (inCard)
+    return (
+      <View style={styles.cardPanel} testID={`room.panel.${table.key}`}>
+        <View style={styles.cardHead}>
+          {head}
+          {cardLine}
+        </View>
+        <SheetScrollView contentContainerStyle={styles.cardBody} testID="room.card.scroll">
+          {body}
+        </SheetScrollView>
+      </View>
+    );
+
+  return (
+    <View style={styles.panel} testID={`room.panel.${table.key}`}>
+      {head}
+      {body}
     </View>
   );
 }
@@ -1179,9 +1314,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   viewOn: { backgroundColor: tokens.colorCard },
+  viewsWrap: { flexWrap: 'wrap' },
   side: { width: 320 },
   sections: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
   section: { flexDirection: 'row', flexGrow: 1, flexBasis: 170, padding: tokens.spaceMd },
+  sectionColumn: { flexBasis: 300 },
   tile: {
     width: 44,
     height: 44,
@@ -1265,6 +1402,16 @@ const styles = StyleSheet.create({
   dockedBody: { padding: tokens.spaceLg, paddingTop: tokens.spaceXl },
   panel: { gap: tokens.spaceLg },
   panelHead: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
+  cardPanel: { flexShrink: 1 },
+  cardHead: {
+    gap: tokens.spaceMd,
+    paddingHorizontal: tokens.spaceXxl,
+    paddingTop: tokens.spaceXxl,
+    paddingBottom: tokens.spaceMd,
+    borderBottomWidth: 1,
+    borderBottomColor: tokens.colorBorder,
+  },
+  cardBody: { gap: tokens.spaceLg, padding: tokens.spaceXxl, paddingTop: tokens.spaceMd },
   ring: { alignSelf: 'center' },
   seat: { gap: 4, paddingVertical: 10 },
   seatHead: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
