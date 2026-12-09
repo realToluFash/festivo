@@ -552,6 +552,14 @@
     "mobile:eventMessages.held.lineBoth",
     "web:pricing.subject",
     "web:budgetTemplates.typeGroup.gala",
-    "mobile:eventBudget.category.catering"
+    "mobile:eventBudget.category.catering",
+    "web:enquiries.bestWays.whatsapp",
+    "web:enquiries.sources.whatsapp",
+    "web:enquiries.sources.instagram",
+    "web:enquiries.page.whatsapp",
+    "mobile:enquiries.bestWays.whatsapp",
+    "mobile:enquiries.foundVias.whatsapp",
+    "mobile:enquiries.foundVias.instagram",
+    "mobile:enquiries.page.whatsapp"
   ]
 }
