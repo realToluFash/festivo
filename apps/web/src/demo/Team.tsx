@@ -39,6 +39,7 @@ import {
   teamStateOf,
   tryOffline,
 } from './team.ts';
+import '../routes/app/events/room.css';
 import './queue.css';
 import './team.css';
 
@@ -132,20 +133,19 @@ function Team({ name }: { name: TeamStateName }) {
               )}
             </div>
           </header>
-          <div className="team-tabs-bar">
-            <ul className="team-tabs" aria-label="Service">
-              {(state.manage ? ['How it’s going', 'Plan', 'List', 'Team'] : ['Plan', 'List']).map(
-                (tab) => (
-                  <li
-                    key={tab}
-                    className="team-tab"
-                    aria-current={tab === (state.manage ? 'Team' : 'Plan') ? 'page' : undefined}
-                  >
-                    {tab}
-                  </li>
-                ),
-              )}
-            </ul>
+          <div className="rk-views" role="group" aria-label="Show">
+            {(state.manage ? ['How it’s going', 'Plan', 'List', 'Team'] : ['Plan', 'List']).map(
+              (view) => (
+                <button
+                  key={view}
+                  type="button"
+                  className="rk-view"
+                  aria-pressed={view === (state.manage ? 'Team' : 'Plan')}
+                >
+                  {view}
+                </button>
+              ),
+            )}
           </div>
           <div className="queue-body">
             {!state.manage ? (
