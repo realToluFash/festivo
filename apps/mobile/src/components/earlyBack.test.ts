@@ -224,6 +224,32 @@ describe('the hold a picker takes at its tap (sc-44486)', () => {
     expect(listeners.size).toBe(0);
   });
 
+  it('closes the menu on a Back pressed before it is in place, and the screen hears only the Back after (sc-104924)', () => {
+    const screen = vi.fn(() => true);
+    listeners.add(screen);
+    const back = (at = Date.now()) =>
+      [...listeners].reverse().some((heard) => heard({ timeStamp: at }));
+
+    render()();
+    open = true;
+    render();
+    vi.advanceTimersByTime(100);
+    const early = Date.now();
+
+    expect(back(early)).toBe(true);
+    expect(open).toBe(false);
+    render();
+    vi.advanceTimersByTime(300);
+    // The same Back handed to the window beneath as the menu goes.
+    expect(windowTookBack(early)).toBe(true);
+    expect(screen).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(700);
+    expect(back()).toBe(true);
+    expect(screen).toHaveBeenCalledOnce();
+    listeners.delete(screen);
+  });
+
   const source = (file: string) => readFileSync(join(import.meta.dirname, file), 'utf8');
 
   it('is taken by every sheet picker on New event', () => {
@@ -263,16 +289,6 @@ describe('the hold a picker takes at its tap (sc-44486)', () => {
         '../../modules/escape-as-back/android/src/main/java/expo/modules/escapeasback/EscapeAsBackModule.kt',
       ),
     ).toContain('if (!passes() || !back) return inner.dispatchKeyEvent(event)');
-  });
-
-  it('hears no Back from the release a window is sent cancelled as focus leaves it, so one early Back is one (qa2 #126616)', () => {
-    expect(
-      source(
-        '../../modules/escape-as-back/android/src/main/java/expo/modules/escapeasback/EscapeAsBackModule.kt',
-      ),
-    ).toMatch(
-      /if \(event\.isCanceled && \(back \|\| event\.keyCode == KeyEvent\.KEYCODE_ESCAPE\)\) return true\s*if \(!passes\(\)/,
-    );
   });
 
   it('has its leaving window give up focus, so no Back is handed to it as it is torn down (qa2 #126023)', () => {
