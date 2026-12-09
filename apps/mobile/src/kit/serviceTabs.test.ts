@@ -9,13 +9,43 @@ import {
   nightOf,
   opensOn,
   SERVICE_TABS,
+  serviceTabsFor,
   serviceTitle,
 } from './serviceTabs.ts';
 
 describe('the service tabs (sc-4009, sc-1361)', () => {
-  it('draws Next, Floor and Service for anyone on the floor, with service.manage or without it (sc-4026)', () => {
-    expect(SERVICE_TABS).toEqual(['next', 'floor', 'service']);
+  it('draws Next, Floor and Service on a tablet, with service.manage or without it (sc-4026)', () => {
+    expect(serviceTabsFor({ phone: false, manage: true })).toEqual(['next', 'floor', 'service']);
+    expect(serviceTabsFor({ phone: false, manage: false })).toEqual(['next', 'floor', 'service']);
     expect(OPENS_ON).toBe('floor');
+  });
+
+  it('draws Service on a phone only for service.manage (sc-34107, Decided 9 Dec)', () => {
+    expect(serviceTabsFor({ phone: true, manage: true })).toEqual(['next', 'floor', 'service']);
+    expect(serviceTabsFor({ phone: true, manage: false })).toEqual(['next', 'floor']);
+  });
+
+  it("opens a waiter's phone on Next or Floor, never on a Service it does not draw", () => {
+    const tabs = serviceTabsFor({ phone: true, manage: false });
+
+    expect(firstTab({ named: 'service', onSection: true, manage: false, last: null, tabs })).toBe(
+      'next',
+    );
+    expect(firstTab({ named: null, onSection: true, manage: false, last: 'service', tabs })).toBe(
+      'next',
+    );
+    expect(firstTab({ named: 'service', onSection: false, manage: false, last: null, tabs })).toBe(
+      'floor',
+    );
+  });
+
+  it('builds the bar from the device and service.manage', () => {
+    const source = readFileSync('src/components/ServiceTabs.tsx', 'utf8');
+
+    expect(source).toMatch(
+      /serviceTabsFor\(\{ phone: kind === 'phone', manage: read\?\.manage \?\? true \}\)/,
+    );
+    expect(source).toMatch(/tabs\.includes\('service'\) && \(/);
   });
 
   it('opens on Service only when the link names it (sc-114856)', () => {

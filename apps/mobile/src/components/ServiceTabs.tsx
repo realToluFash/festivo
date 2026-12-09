@@ -4,7 +4,8 @@ import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { choseServiceTab, lastServiceTab } from '../kit/lastServiceTab.ts';
-import { type ServiceTabId, SERVICE_TABS, firstTab, serviceTitle } from '../kit/serviceTabs.ts';
+import { type ServiceTabId, firstTab, serviceTabsFor, serviceTitle } from '../kit/serviceTabs.ts';
+import { useLayout } from '../layout/useLayout.ts';
 import { TAB_SIZE } from '../layout/undoBand.ts';
 import { tokens } from '../theme/tokens.ts';
 import { FloorScreen } from './FloorScreen.tsx';
@@ -48,7 +49,8 @@ export function ServiceTabs({
     (manage: boolean, event: string, onSection: boolean) => setRead({ manage, event, onSection }),
     [],
   );
-  const tabs = SERVICE_TABS;
+  const { kind } = useLayout();
+  const tabs = serviceTabsFor({ phone: kind === 'phone', manage: read?.manage ?? true });
   const [floorTitle, setFloorTitle] = useState<string | null>(null);
   const [opens, setOpens] = useState<{ key: string; at: number } | null>(null);
   const { t } = useTranslation();
@@ -60,14 +62,15 @@ export function ServiceTabs({
   const chosen =
     read == null || last == null
       ? tab
-      : (tab ??
-        firstTab({
-          named: opensOn,
-          onSection: read.onSection,
-          manage: read.manage,
-          last: last.tab,
-          tabs,
-        }));
+      : tab != null && tabs.includes(tab)
+        ? tab
+        : firstTab({
+            named: opensOn,
+            onSection: read.onSection,
+            manage: read.manage,
+            last: last.tab,
+            tabs,
+          });
 
   useShownTitle(
     serviceTitle(
@@ -109,20 +112,26 @@ export function ServiceTabs({
           <View style={[styles.page, chosen !== 'next' && styles.hidden]}>
             <NextScreen eventId={eventId} saysMoved={chosen === 'next'} />
           </View>
-          <View
-            style={[styles.page, { paddingTop: insets.top }, chosen !== 'service' && styles.hidden]}
-          >
-            <ServiceTab
-              eventId={eventId}
-              event={read.event}
-              manage={read.manage}
-              back={back}
-              onGoToTable={(key) => {
-                setOpens({ key, at: Date.now() });
-                pick('floor');
-              }}
-            />
-          </View>
+          {tabs.includes('service') && (
+            <View
+              style={[
+                styles.page,
+                { paddingTop: insets.top },
+                chosen !== 'service' && styles.hidden,
+              ]}
+            >
+              <ServiceTab
+                eventId={eventId}
+                event={read.event}
+                manage={read.manage}
+                back={back}
+                onGoToTable={(key) => {
+                  setOpens({ key, at: Date.now() });
+                  pick('floor');
+                }}
+              />
+            </View>
+          )}
           {bar}
         </>
       )}
