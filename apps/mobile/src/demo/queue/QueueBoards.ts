@@ -6,7 +6,6 @@ const LEAD: Record<QueueStateName, readonly [string, string]> = {
   moved: ['Queue after Bring forward', 'Table 4 first, focus kept on it'],
   oneTable: ['Queue · one table', 'Section C: no Bring forward, Move up or Move down'],
   noTables: ['No tables', 'Section E has no Queue'],
-  noManage: ['Without service.manage', 'No Queue at all'],
   buildEmpty: ['Build the queue', 'Nothing placed, Save off'],
   buildPartial: ['Build the queue · four placed', 'The rest after, as they are now'],
   buildAll: ['Build the queue · all placed', 'Every table has its place'],

@@ -127,7 +127,9 @@
     "mobile:enquiries.foundVias.whatsapp",
     "mobile:enquiries.foundVias.instagram",
     "mobile:enquiries.page.whatsapp",
-    "mobile:station.print.roll"
+    "mobile:station.print.roll",
+    "web:enquiries.consultations.linkPlaceholder",
+    "mobile:enquiries.consultations.linkPlaceholder"
   ],
   "fr": [
     "web:enquiries.erase.dates",
@@ -430,7 +432,31 @@
     "mobile:enquiries.page.notes",
     "messagesCounts:audit.field.date",
     "mobile:station.print.roll",
-    "mobile:station.print.jobName"
+    "mobile:station.print.jobName",
+    "web:service.queue.tables_one",
+    "web:service.queue.tables_other",
+    "mobile:service.queue.tables_one",
+    "mobile:service.queue.tables_other",
+    "web:calendar.consultation",
+    "web:calendar.consultationLine",
+    "web:calendar.keyConsultation",
+    "web:enquiries.consultations.title",
+    "web:enquiries.consultations.date",
+    "web:enquiries.consultations.lengths.15",
+    "web:enquiries.consultations.lengths.30",
+    "web:enquiries.consultations.lengths.45",
+    "web:enquiries.consultations.linkPlaceholder",
+    "mobile:calendar.consultation",
+    "mobile:calendar.consultationLine",
+    "mobile:calendar.keyConsultation",
+    "mobile:enquiries.consultations.title",
+    "mobile:enquiries.consultations.date",
+    "mobile:enquiries.consultations.lengths.15",
+    "mobile:enquiries.consultations.lengths.30",
+    "mobile:enquiries.consultations.lengths.45",
+    "mobile:enquiries.consultations.linkPlaceholder",
+    "messages:calendar_feed.consultation",
+    "messages:calendar_feed.consultation_of"
   ],
   "pt": [
     "messagesCounts:invitation.email.from",
@@ -566,6 +592,8 @@
     "mobile:enquiries.foundVias.whatsapp",
     "mobile:enquiries.foundVias.instagram",
     "mobile:enquiries.page.whatsapp",
-    "mobile:station.print.roll"
+    "mobile:station.print.roll",
+    "web:enquiries.consultations.linkPlaceholder",
+    "mobile:enquiries.consultations.linkPlaceholder"
   ]
 }

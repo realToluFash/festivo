@@ -9,9 +9,9 @@ import { ActionPair } from './ActionPair.tsx';
 import { BrokenLine } from './CalendarWeeks.tsx';
 import { Glyph } from './Glyph.tsx';
 
-const IN_FEED = ['inName', 'inTimes', 'inVenue', 'inMilestones'] as const;
+const IN_FEED = ['inName', 'inTimes', 'inVenue', 'inMilestones', 'inConsultations'] as const;
 
-const NEVER_IN_FEED = ['outGuests', 'outContacts', 'outDietary', 'outMoney'] as const;
+const NEVER_IN_FEED = ['outGuests', 'outClients', 'outContacts', 'outDietary', 'outMoney'] as const;
 
 /** Where the reader's own feed link comes from: read, reset and copied. */
 export interface FeedSource {

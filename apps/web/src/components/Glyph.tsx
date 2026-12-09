@@ -102,6 +102,12 @@ const GLYPHS = {
     { d: 'M5 12v8h14v-8' },
     { d: 'M10 20v-5h4v5' },
   ],
+  inbox: [
+    { d: 'M22 12h-6l-2 3h-4l-2-3H2' },
+    {
+      d: 'M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z',
+    },
+  ],
   users: [
     { d: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2' },
     { cx: 9, cy: 7, r: 4 },
@@ -386,6 +392,8 @@ const GLYPHS = {
     { d: 'M9 12h6' },
   ],
   choiceOn: [{ x: 4, y: 4, w: 16, h: 16, rx: 3 }, { d: 'M8 12.5l2.5 2.5L16 9.5' }],
+  bringForward: [{ d: 'M5 4h14' }, { d: 'M12 20V9' }, { d: 'm7 13 5-5 5 5' }],
+  tray: [{ d: 'M4 16h16' }, { d: 'M6 16a6 6 0 0 1 12 0' }],
 } satisfies Record<string, readonly Shape[]>;
 
 export type GlyphName = keyof typeof GLYPHS;

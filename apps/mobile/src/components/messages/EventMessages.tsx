@@ -3065,7 +3065,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.space3xl,
   },
   refusalBody: { textAlign: 'center', maxWidth: 420 },
-  phoneList: { paddingHorizontal: tokens.spaceXxl, paddingBottom: tokens.space3xl },
+  phoneList: { paddingHorizontal: tokens.spaceXxl, paddingTop: 14, paddingBottom: tokens.space3xl },
   phoneFoot: { paddingHorizontal: 14 },
   phonePage: {
     gap: tokens.spaceLg,

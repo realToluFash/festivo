@@ -1,10 +1,18 @@
-import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Glyph } from '../../components/Glyph.tsx';
 import { Row, RowList, TextAction } from '../../components/SummaryRows.tsx';
 import { Text } from '../../components/Text.tsx';
 import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
+import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { EventFrame } from '../events/EventFrame.tsx';
 import type { Shown as EventShown } from '../events/EventsModel.ts';
@@ -84,7 +92,8 @@ function RowButton({
   );
 }
 
-function ListRow({ m, go, it }: { m: Seating; go: Go; it: Item }) {
+/** At the accessibility sizes what ends the row goes under its line, as SectionHead does (sc-37693): 'n of m', then its buttons. */
+function ListRow({ m, go, it, grown }: { m: Seating; go: Go; it: Item; grown: boolean }) {
   const picked = m.picked != null;
   const names = namesLine(it);
   const seats = (
@@ -97,6 +106,26 @@ function ListRow({ m, go, it }: { m: Seating; go: Go; it: Item }) {
       testID={picked ? `seating.row.${it.id}.seats` : `seating.row.${it.id}`}
     />
   );
+  const of = (
+    <Text size={14.5} weight="semibold" style={styles.figures}>
+      {ofWords(it)}
+    </Text>
+  );
+  const buttons = picked ? (
+    <View style={styles.rowButtons}>
+      <RowButton
+        m={m}
+        label={W.seatHere}
+        name={it.name}
+        on
+        onPress={() => go({ type: 'seatAt', id: it.id })}
+        testID={`seating.row.${it.id}`}
+      />
+      {seats}
+    </View>
+  ) : grown ? (
+    <View style={styles.rowButtons}>{seats}</View>
+  ) : undefined;
   return (
     <Row
       title={it.name}
@@ -105,27 +134,22 @@ function ListRow({ m, go, it }: { m: Seating; go: Go; it: Item }) {
       selected={m.lit.includes(it.id)}
       pad={11}
       below={
-        picked ? (
-          <View style={styles.rowButtons}>
-            <RowButton
-              m={m}
-              label={W.seatHere}
-              name={it.name}
-              on
-              onPress={() => go({ type: 'seatAt', id: it.id })}
-              testID={`seating.row.${it.id}`}
-            />
-            {seats}
+        grown ? (
+          <View style={styles.under}>
+            {of}
+            {buttons}
           </View>
-        ) : undefined
+        ) : (
+          buttons
+        )
       }
       trail={
-        <View style={styles.trail}>
-          <Text size={14.5} weight="semibold" style={styles.figures}>
-            {ofWords(it)}
-          </Text>
-          {!picked && seats}
-        </View>
+        grown ? undefined : (
+          <View style={styles.trail}>
+            {of}
+            {!picked && seats}
+          </View>
+        )
       }
     />
   );
@@ -219,6 +243,7 @@ function GuestPage({ m, go }: { m: Seating; go: Go }) {
 }
 
 function Body({ m, go }: { m: Seating; go: Go }) {
+  const { fontScale } = useWindowDimensions();
   if (m.load === 'loading')
     return (
       <View style={styles.page} accessible accessibilityLabel={W.loading}>
@@ -244,6 +269,7 @@ function Body({ m, go }: { m: Seating; go: Go }) {
         </Text>
       </View>
     );
+  const grown = atAccessibilitySizes(fontScale);
   const party = partyOf(m, m.picked);
   const lit =
     party == null ? m.lit : m.items.filter((it) => free(it) >= partySize(party)).map((it) => it.id);
@@ -283,6 +309,7 @@ function Body({ m, go }: { m: Seating; go: Go }) {
         items={TABS.map((tab) => ({ key: tab, label: say.tab(tab, listed(m.items, tab).length) }))}
         on={m.listTab}
         onPick={(tab) => go({ type: 'listTab', tab })}
+        stacked={grown}
         testID="seating.listTab"
       />
       <RowList
@@ -290,7 +317,7 @@ function Body({ m, go }: { m: Seating; go: Go }) {
           key: it.id,
           inset: 52,
           selected: m.lit.includes(it.id),
-          row: <ListRow m={m} go={go} it={it} />,
+          row: <ListRow m={m} go={go} it={it} grown={grown} />,
         }))}
       />
     </View>
@@ -407,6 +434,7 @@ const styles = StyleSheet.create({
     borderRadius: tokens.sizeHitPhonePrimary / 2,
     justifyContent: 'center',
   },
+  under: { gap: tokens.spaceXxs, paddingTop: tokens.spaceXxs },
   rowButtons: {
     flexDirection: 'row',
     flexWrap: 'wrap',

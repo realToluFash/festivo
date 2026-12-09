@@ -1,4 +1,4 @@
-import { instantWords, type ReaderZone, runAfter, zoneFor } from './dataSettings.ts';
+import { AS_ADMIN, instantWords, type ReaderZone, runAfter, zoneFor } from './dataSettings.ts';
 import { SAMPLE } from './rules.ts';
 import { type DemoLink, VIEWERS, type Viewer } from './settings.ts';
 
@@ -355,7 +355,7 @@ export function dataControlViewerKey(
   if (page === 'emailDomains' && state === 'oo_not_owner') return VIEWERS.julien.key;
   if (page === 'export' && (state === 'ex_ready_other' || state === 'not_owner'))
     return VIEWERS.julien.key;
-  if (page === 'deleteGuestData' && state === 'not_owner') return VIEWERS.julien.key;
+  if (page === 'deleteGuestData' && AS_ADMIN.includes(state)) return VIEWERS.julien.key;
 
   return as;
 }

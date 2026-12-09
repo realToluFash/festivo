@@ -36,7 +36,6 @@ export interface QueueState {
   notice: Notice | null;
   say: string;
   focus: { place: string; control: Control } | null;
-  manage: boolean;
   rivalFirst: boolean;
   moved: { place: string; by: string } | null;
   waiterToast: string;
@@ -156,7 +155,6 @@ export function fresh(): QueueState {
     notice: null,
     say: '',
     focus: null,
-    manage: true,
     rivalFirst: false,
     moved: null,
     waiterToast: '',
@@ -486,7 +484,6 @@ export const QUEUE_STATES = [
   'moved',
   'oneTable',
   'noTables',
-  'noManage',
   'buildEmpty',
   'buildPartial',
   'buildAll',
@@ -531,8 +528,6 @@ export function seed(name: QueueStateName): QueueState {
       return { ...s, selected: 'C' };
     case 'noTables':
       return { ...s, selected: 'E' };
-    case 'noManage':
-      return { ...s, manage: false };
     case 'buildEmpty':
       return { ...s, selected: 'D', build: { section: 'D', picked: [] } };
     case 'buildPartial':

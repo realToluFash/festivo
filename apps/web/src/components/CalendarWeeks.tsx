@@ -23,6 +23,9 @@ import {
   itemKey,
   markLabel,
   markWords,
+  meetingLabel,
+  meetingTitle,
+  meetingWords,
   monthEdge,
   monthKey,
   monthName,
@@ -276,6 +279,14 @@ function BarLink({
   );
 }
 
+function MeetingShape({ size }: { size: number }) {
+  return (
+    <span className="cal-meeting" aria-hidden="true">
+      <Glyph name="users" size={size} weight={2.4} />
+    </span>
+  );
+}
+
 function YouDot() {
   return <span className="cal-you" aria-hidden="true" />;
 }
@@ -294,6 +305,22 @@ function MarkLink({
   const { t } = useTranslation();
   const { zone, linkOf } = useContext(CalendarFrameContext);
   const { item } = mark;
+
+  if (item.kind === 'consultation')
+    return (
+      <Link
+        to={linkOf(item)}
+        className={`cal-piece cal-mark is-consultation is-from-${mark.from} is-row-${mark.row}`}
+        data-piece={mark.key}
+        aria-label={meetingLabel(t, item, zone, locale)}
+        tabIndex={-1}
+        onKeyDown={onKeyDown}
+      >
+        <MeetingShape size={12} />
+        <span className="cal-mark-words">{meetingWords(t, item, locale)}</span>
+      </Link>
+    );
+
   const late = lens?.late(item) === true;
 
   return (
@@ -353,6 +380,33 @@ function ItemRow({
           <RowWords
             title={item.event.name}
             tag={<Tag {...phaseTag(item.event.shown, t)} />}
+            lines={[rowLine(t, item, zone, locale, now)]}
+          />
+          <Chevron />
+        </Link>
+      </li>
+    );
+
+  if (item.kind === 'consultation')
+    return (
+      <li>
+        <Link
+          className="desk-row cal-row"
+          to={linkOf(item)}
+          aria-label={meetingLabel(t, item, zone, locale)}
+          tabIndex={tabIndex}
+        >
+          <span className="cal-tile is-consultation" aria-hidden="true">
+            <MeetingShape size={18} />
+          </span>
+          <RowWords
+            title={meetingTitle(t, item)}
+            tag={
+              <span className="desk-tag cal-consultation-tag">
+                <MeetingShape size={13} />
+                {t('calendar.consultation')}
+              </span>
+            }
             lines={[rowLine(t, item, zone, locale, now)]}
           />
           <Chevron />

@@ -295,6 +295,8 @@ export function calendarEvents(
 }
 
 function atOf(item: ProductItem): number {
+  if (item.kind === 'consultation') return Date.parse(item.consultation.startsAt);
+
   return Date.parse(item.kind === 'milestone' ? item.milestone.at : item.event.startsAt);
 }
 
@@ -350,7 +352,9 @@ export function needsWhen(item: ProductItem, locale: string, now: Date = NOW): s
 export function needsLabel(item: ProductItem, locale: string, now: Date = NOW): string {
   const words = overdueIn(item, 'needs', now) ? say.needsRowLabelOverdue : say.needsRowLabel;
 
-  return words(rowTitle(item), item.event.name, rowWhen(item, locale));
+  const event = item.kind === 'consultation' ? '' : item.event.name;
+
+  return words(rowTitle(item, t), event, rowWhen(item, locale));
 }
 
 /** The words the demo's board says for an empty day and an empty month, under each Show option. */
@@ -389,6 +393,7 @@ export function agendaOf(
 /** An event opens its page; a milestone its action's link, or else its event's dates, which the demo's Schedule stands for. */
 export function itemHref(item: ProductItem): string {
   if (item.kind === 'event') return eventHref(item.event.id);
+  if (item.kind === 'consultation') return '/demo/consultations?state=upcoming';
 
   return item.milestone.action?.link ?? eventHref(item.event.id, { area: 'schedule' });
 }

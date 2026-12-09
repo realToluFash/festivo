@@ -25,8 +25,13 @@ import {
   bounds,
   chairPoints,
   cardNames,
-  clearCorner,
   ringPlaces,
+  ringOut,
+  ROOM_RING_STEP,
+  stackOn,
+  clearStack,
+  ringPills,
+  stackPlaces,
   detailOf,
   extent,
   filled,
@@ -52,20 +57,22 @@ import {
   plateLabels,
 } from './SeatingGeometry.ts';
 import {
+  type Choice,
   type Seating,
   accName,
   arrangeable,
-  choicesOn,
   chairWord,
+  onChair,
   handlesLive,
   hexOf,
   itemOf,
   length,
   ofWords,
+  ringsOf,
   roomLine,
   sectionOf,
 } from './SeatingModel.ts';
-import { NO_SECTION_EDGE, type Item, type Person } from './SeatingSample.ts';
+import { NO_SECTION_EDGE, type Item } from './SeatingSample.ts';
 import { EMPTY_EDGE, OFF_EDGE, OFF_FILL, SUNK, TAKEN_FILL } from './SeatingParts.tsx';
 import { PROPOSED } from './SeatingTokens.ts';
 import { say } from './SeatingWords.ts';
@@ -82,22 +89,21 @@ const NAME_LINE = 18;
 
 export interface Look {
   lit?: boolean;
-  ring?: Person;
+  rings?: readonly Choice[];
   overlap?: boolean;
   faint?: boolean;
   handles?: number;
 }
 
-/** A colleague's initials on the table they have chosen, placed once every word in the room is known (sc-31783). */
+/** The colleagues' initials on one item or chair, a pill for each ring in the order they chose it, placed together once every word in the room is known (sc-31783, sc-140932). */
 interface Badge {
   key: string;
-  corners: Point[];
-  colour: string;
-  words: string;
+  pills: { corners: Point[]; colour: string; words: string }[];
 }
 
 const BADGE_W = 30;
 const BADGE_H = 22;
+const ROOM_STEP = ROOM_RING_STEP;
 
 interface Label {
   key: string;
@@ -291,57 +297,125 @@ function itemShape({
       {body}
     </G>,
   );
-  const ring = look.ring == null ? null : ringAbout(it, s, detail, look.lit === true);
+  const stack = stackOn(look.rings ?? [], detail);
+  const ring = stack.length === 0 ? null : ringAbout(it, s, detail, look.lit === true);
   if (look.faint !== true)
-    addWords(it, cx, cy, s, v.oy + m.room.l * s, detail, labels, ring?.hy ?? 0);
-  if (look.ring != null && ring != null) {
-    const c = look.ring.colour;
-    const words = initials(look.ring.name);
-    const badge = (corners: Point[]) => {
-      badges.push({ key: `${it.id}.ring`, corners, colour: c, words });
-    };
-    if (circle) {
-      const rr = ring.r;
-      out.push(
-        <Circle
-          key="gap"
-          cx={cx}
-          cy={cy}
-          r={rr}
-          fill="none"
-          stroke={tokens.colorCard}
-          strokeWidth={4}
-        />,
-      );
-      out.push(
-        <Circle key="ring" cx={cx} cy={cy} r={rr + 1.5} fill="none" stroke={c} strokeWidth={3} />,
-      );
-      badge(ringPlaces(cx, cy, rr + 1.5, BADGE_W, BADGE_H));
-    } else {
-      const { gw, gh } = ring;
+    addWords(
+      it,
+      cx,
+      cy,
+      s,
+      v.oy + m.room.l * s,
+      detail,
+      labels,
+      ring == null ? 0 : ringOut(ring, stack.length - 1).hy,
+    );
+  if (ring != null) {
+    const pills = stack.map((one, k) => {
+      const size = ringOut(ring, k);
+      const c = one.who.colour;
+      const pill = {
+        corners: ringPills(it, cx, cy, ring, k, BADGE_W, BADGE_H),
+        colour: c,
+        words: initials(one.who.name),
+      };
+      if (circle) {
+        const rr = size.r;
+        out.push(
+          <Circle
+            key={`gap${k}`}
+            cx={cx}
+            cy={cy}
+            r={rr}
+            fill="none"
+            stroke={tokens.colorCard}
+            strokeWidth={4}
+          />,
+          <Circle
+            key={`ring${k}`}
+            cx={cx}
+            cy={cy}
+            r={rr + 1.5}
+            fill="none"
+            stroke={c}
+            strokeWidth={3}
+          />,
+        );
+        return pill;
+      }
+      const { gw, gh } = size;
+      const at = `translate(${cx} ${cy}) rotate(${it.rot})`;
+      if (k > 0)
+        out.push(
+          <Rect
+            key={`gap${k}`}
+            x={-gw}
+            y={-gh}
+            width={2 * gw}
+            height={2 * gh}
+            rx={9 + ROOM_STEP * k}
+            fill="none"
+            stroke={tokens.colorCard}
+            strokeWidth={4}
+            transform={at}
+          />,
+        );
       out.push(
         <Rect
-          key="ring"
+          key={`ring${k}`}
           x={-gw - 1.5}
           y={-gh - 1.5}
           width={2 * gw + 3}
           height={2 * gh + 3}
-          rx={10}
+          rx={10 + ROOM_STEP * k}
           fill="none"
           stroke={c}
           strokeWidth={3}
-          transform={`translate(${cx} ${cy}) rotate(${it.rot})`}
+          transform={at}
         />,
       );
-      badge([
-        { x: cx - gw - 4, y: cy - gh - 11 },
-        { x: cx + gw + 4 - BADGE_W, y: cy - gh - 11 },
-        { x: cx - gw - 4, y: cy + gh - 11 },
-        { x: cx + gw + 4 - BADGE_W, y: cy + gh - 11 },
-        { x: cx + gw + 1.5 - BADGE_W / 2, y: cy - BADGE_H / 2 },
-        { x: cx - gw - 1.5 - BADGE_W / 2, y: cy - BADGE_H / 2 },
-      ]);
-    }
+      return pill;
+    });
+    badges.push({ key: `${it.id}.ring`, pills });
+  }
+  if (detail !== 'out' && look.faint !== true) {
+    const r0 = CHAIR_R * s + 2 + 3.5;
+    chairPoints(it).forEach((p0, i) => {
+      const seated = onChair(look.rings ?? [], i);
+      if (seated.length === 0) return;
+      const p = turn(p0, it.rot);
+      const x = cx + p.x * s;
+      const y = cy + p.y * s;
+      const pills = seated.map((one, k) => {
+        const rr = r0 + ROOM_STEP * k;
+        out.push(
+          <Circle
+            key={`gap${i}.${k}`}
+            cx={x}
+            cy={y}
+            r={rr}
+            fill="none"
+            stroke={tokens.colorCard}
+            strokeWidth={4}
+          />,
+          <Circle
+            key={`ring${i}.${k}`}
+            cx={x}
+            cy={y}
+            r={rr + 1.5}
+            fill="none"
+            stroke={one.who.colour}
+            strokeWidth={3}
+          />,
+        );
+        return {
+          corners: ringPlaces(x, y, rr + 1.5, BADGE_W, BADGE_H),
+          colour: one.who.colour,
+          words: initials(one.who.name),
+        };
+      });
+      badges.push({ key: `${it.id}.${i}.ring`, pills });
+    });
   }
   if (look.overlap === true)
     out.push(
@@ -519,7 +593,8 @@ function Bars({
   if (detailOf(v.s) !== 'out') return null;
   const clear = (it: Item) => {
     const look = looks[it.id];
-    return look?.ring == null ? 0 : ringAbout(it, v.s, 'out', look.lit === true).hy;
+    const deep = stackOn(look?.rings ?? [], 'out').length;
+    return deep === 0 ? 0 : ringOut(ringAbout(it, v.s, 'out', look?.lit === true), deep - 1).hy;
   };
   return (
     <>
@@ -636,29 +711,34 @@ export function RoomDrawing({
   });
   if (placed == null) plateLabels(labels, platedNames(items, looks, v, m.room));
   const taken = labels.map((l) => wordsBox(l.x, l.y, l.words, l.size, l.start === true));
-  const pills = badges.map((b) => {
-    const at = clearCorner(b.corners, BADGE_W, BADGE_H, taken);
-    taken.push({ x: at.x, y: at.y, w: BADGE_W, h: BADGE_H });
-    labels.push({
-      key: b.key,
-      x: at.x + BADGE_W / 2,
-      y: at.y + BADGE_H / 2,
-      words: b.words,
-      size: 12,
-      bold: true,
-      ink: tokens.colorInkOnDark,
+  const pills = badges.flatMap((b) => {
+    const corners = b.pills.map((one) => one.corners);
+    const placed = stackPlaces(corners, clearStack(corners, BADGE_W, BADGE_H, taken), BADGE_H);
+    return b.pills.flatMap((one, k) => {
+      const at = placed[k];
+      if (at == null) return [];
+      taken.push({ x: at.x, y: at.y, w: BADGE_W, h: BADGE_H });
+      labels.push({
+        key: `${b.key}${k}`,
+        x: at.x + BADGE_W / 2,
+        y: at.y + BADGE_H / 2,
+        words: one.words,
+        size: 12,
+        bold: true,
+        ink: tokens.colorInkOnDark,
+      });
+      return [
+        <Rect
+          key={`${b.key}${k}`}
+          x={at.x}
+          y={at.y}
+          width={BADGE_W}
+          height={BADGE_H}
+          rx={BADGE_H / 2}
+          fill={one.colour}
+        />,
+      ];
     });
-    return (
-      <Rect
-        key={b.key}
-        x={at.x}
-        y={at.y}
-        width={BADGE_W}
-        height={BADGE_H}
-        rx={BADGE_H / 2}
-        fill={b.colour}
-      />
-    );
   });
   return (
     <>
@@ -741,10 +821,7 @@ export function looksOf(
       lit: true,
       ...(handles != null && handlesLive(m) ? { handles } : {}),
     });
-  Object.keys(m.rings).forEach((id) => {
-    const first = choicesOn(m, id)[0];
-    if (first != null) add(id, { ring: first.who });
-  });
+  Object.entries(ringsOf(m)).forEach(([id, rings]) => add(id, { rings }));
   m.outside.forEach((id) => add(id, { overlap: true }));
   const chosen = itemOf(m, m.chosen);
   if (chosen != null) {

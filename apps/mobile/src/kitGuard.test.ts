@@ -2416,3 +2416,22 @@ describe('useNameColumn measures each name through namePieces (sc-125245)', () =
     expect(hook).not.toMatch(/piecesIn\(/u);
   });
 });
+
+describe('the phone seating List reads whole at the largest text (sc-4027)', () => {
+  const seating = readFileSync(
+    join(__dirname, 'components', 'seating', 'EventSeating.tsx'),
+    'utf8',
+  );
+
+  it("puts 'n of m' and Seats under a row's line from AX1 on, leaving nothing trailing it", () => {
+    expect(seating).toContain('const grown = useAccessibilitySizes();');
+    expect(seating).toMatch(/trail=\{\s*grown \? undefined :/u);
+    expect(seating).toMatch(
+      /: grown \? \(\s*<View style=\{styles\.rowButtons\}>\{seats\}<\/View>/u,
+    );
+  });
+
+  it('stacks the three List tabs from AX1 on', () => {
+    expect(seating).toMatch(/onPick=\{setTab\}\s*stacked=\{grown\}/u);
+  });
+});
