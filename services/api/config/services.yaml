@@ -88,7 +88,7 @@ services:
 
     # The first thing that makes PDFs (sc-3911); WeasyPrint is on the image's PATH (sc-5821).
     App\Pdf\Interfaces\PdfMakerInterface: '@App\Pdf\WeasyPrint'
-    App\Pdf\Interfaces\PngMakerInterface: '@App\Pdf\Pdftoppm'
+    App\Pdf\Interfaces\PngMakerInterface: '@App\Pdf\Pdftocairo'
 
     # The documents that carry guests' names go through the render service (sc-5635), which has the fonts for every script.
     App\Pdf\RenderService:
