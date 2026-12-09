@@ -146,12 +146,13 @@ final readonly class ConsultationNotice implements NotificationTypeInterface
             'when' => $this->consultationWording->dayAndTime($consultation, $reader, $locale),
         ], $locale);
         $lines = self::CANCELLED === $notice['kind'] ? [] : $this->consultationWording->placeLines($consultation);
+        $tells = self::GIVEN !== $notice['kind'];
 
         if (NotificationChannel::Email === $channel) {
-            return new RenderedNotification($title, $this->consultationWording->email($title, $lines, $consultation, $locale));
+            return new RenderedNotification($title, $this->consultationWording->email($title, $lines, $consultation, $locale, $tells));
         }
 
-        return new RenderedNotification($title, $lines[0] ?? '', $lines, ConsultationWording::path($consultation));
+        return new RenderedNotification($title, $lines[0] ?? '', $lines, ConsultationWording::path($consultation, $tells));
     }
 
     /**

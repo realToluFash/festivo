@@ -467,6 +467,106 @@ final class ConsultationsTest extends ApiTestCase
         self::assertNotContains('consultation-' . $id . '@soirely', Vec\map($this->vevents($this->parse($this->fetch($feed))), static fn (VEvent $event): string => self::value($event, 'UID')));
     }
 
+    #[Test]
+    public function tellWritesTheBookedMessageUntilWhatTheClientWasToldChangesAndAPlaceOrLinkAddedLaterIsNoChange(): void
+    {
+        $member = $this->joined('kemi@ire.events', 'Kemi Bello', SeededRole::Member);
+        $enquiry = $this->enquiry($this->owner, $this->owner);
+        $video = ['date' => '2030-11-14', 'time' => '15:00', 'timeZone' => 'Europe/Lisbon', 'how' => 'video_call'];
+        $id = $this->only($this->book($this->owner, $enquiry, $video))['id'];
+
+        self::assertSame('booked', $this->only($this->send($this->owner, 'GET', $this->path($enquiry)))['told']);
+        self::assertSame('booked', $this->changeTo($enquiry, $id, [...$video, 'link' => 'https://meet.example.com/abc'])['told'], 'a link where there was none confirms it again');
+        self::assertSame('booked', $this->changeTo($enquiry, $id, [...$video, 'link' => 'https://meet.example.com/abc', 'ledBy' => $this->membershipOf($member)->getId()->toRfc4122()])['told'], 'Led by alone is no change');
+        self::assertSame('changed', $this->changeTo($enquiry, $id, [...$video, 'link' => 'https://meet.example.com/xyz'])['told'], 'a link changed afterwards is');
+        self::assertSame('booked', $this->changeTo($enquiry, $id, [...$video, 'link' => 'https://meet.example.com/abc'])['told'], 'put back as it was told, it is as booked');
+        self::assertSame('changed', $this->changeTo($enquiry, $id, [...$video, 'time' => '16:00', 'link' => 'https://meet.example.com/abc'])['told']);
+        self::assertSame('changed', $this->changeTo($enquiry, $id, [...$video, 'timeZone' => 'Europe/London', 'time' => '14:00', 'link' => 'https://meet.example.com/abc'])['told'], 'the same instant in another zone is a change');
+
+        $page = $this->send($this->owner, 'POST', $this->path($enquiry) . '/consultations/' . $id . '/cancel');
+        self::assertSame('cancelled', $this->only($page)['told']);
+        self::assertSame(['en' => 'Lisbon', 'es' => 'Lisboa', 'fr' => 'Lisbonne', 'pt' => 'Lisboa'], $this->only($this->book($this->owner, $this->enquiry($this->owner, $this->owner), $video))['cities']);
+
+        $this->startAt($id, new DateTimeImmutable('-10 minutes'));
+        self::assertNull($this->only($this->send($this->owner, 'GET', $this->path($enquiry)))['told'], 'cancelled with its start passed');
+
+        $held = $this->enquiry($this->owner, $this->owner, 'Bisi Adeyemi');
+        $heldId = $this->only($this->book($this->owner, $held, ['date' => '2030-11-14', 'time' => '10:00', 'timeZone' => 'America/Sao_Paulo', 'how' => 'in_person']))['id'];
+        self::assertSame('São Paulo', $this->only($this->send($this->owner, 'GET', $this->path($held)))['cities']['pt']);
+        $this->startAt($heldId, new DateTimeImmutable('-10 minutes'));
+        self::assertNull($this->only($this->send($this->owner, 'GET', $this->path($held)))['told'], 'held');
+    }
+
+    #[Test]
+    public function aPressIsCountedWithNoMemberClientOrWordsByAReadOnlyLeaderTooAndChangesNothingOnTheEnquiry(): void
+    {
+        $member = $this->joined('kemi@ire.events', 'Kemi Bello', SeededRole::Member);
+        $enquiry = $this->enquiry($this->owner, $this->owner);
+        $id = $this->only($this->book($this->owner, $enquiry, [...$this->ahead(), 'ledBy' => $this->membershipOf($member)->getId()->toRfc4122()]))['id'];
+        $before = $this->send($this->owner, 'GET', $this->path($enquiry));
+        $audited = $this->audited();
+
+        $this->send($member, 'POST', $this->path($enquiry) . '/consultations/' . $id . '/tellings', ['way' => 'whatsapp', 'told' => 'booked']);
+        self::assertResponseStatusCodeSame(204);
+        $this->send($this->owner, 'POST', $this->path($enquiry) . '/consultations/' . $id . '/tellings', ['way' => 'copy', 'told' => 'booked']);
+        self::assertResponseStatusCodeSame(204);
+
+        $rows = self::service(Connection::class)->fetchAllAssociative('SELECT * FROM consultation_tellings ORDER BY pressed_at, id');
+        self::assertSame(['id', 'consultation_id', 'way', 'told', 'pressed_at'], Vec\keys($rows[0]));
+        self::assertSame([[$id, 'whatsapp', 'booked'], [$id, 'copy', 'booked']], Vec\map($rows, static fn (array $row): array => [$row['consultation_id'], $row['way'], $row['told']]));
+        self::assertSame($audited, $this->audited(), 'nothing in the audit trail');
+        self::assertSame($before['changedAt'], $this->send($this->owner, 'GET', $this->path($enquiry))['changedAt']);
+
+        $this->send($member, 'POST', $this->path($enquiry) . '/consultations/' . $id . '/tellings', ['way' => 'sms', 'told' => 'booked']);
+        self::assertResponseStatusCodeSame(422);
+
+        $this->startAt($id, new DateTimeImmutable('-10 minutes'));
+        $this->send($this->owner, 'POST', $this->path($enquiry) . '/consultations/' . $id . '/tellings', ['way' => 'email', 'told' => 'booked']);
+        self::assertResponseStatusCodeSame(409, 'not offered once held');
+
+        $this->moveTo(Plan::Free);
+        $this->send($this->owner, 'POST', $this->path($enquiry) . '/consultations/' . $id . '/tellings', ['way' => 'copy', 'told' => 'booked']);
+        self::assertFalse($this->client->getResponse()->isSuccessful(), 'none of it on Free');
+    }
+
+    #[Test]
+    public function aMoveOrACancelOpensThePageAtTheConsultationWithTellOfferedAndBeingGivenOneDoesNot(): void
+    {
+        $member = $this->joined('kemi@ire.events', 'Kemi Bello', SeededRole::Member);
+        $enquiry = $this->enquiry($this->owner, $member);
+        $id = $this->only($this->book($this->owner, $enquiry, $this->ahead()))['id'];
+        $this->send($this->owner, 'PATCH', $this->path($enquiry) . '/consultations/' . $id, [...$this->ahead(), 'time' => '11:00']);
+        $this->send($this->owner, 'POST', $this->path($enquiry) . '/consultations/' . $id . '/cancel');
+        $recipient = new Recipient(NotificationAudienceKind::Member, $member->getId(), 'Kemi Bello', 'en', 'kemi@ire.events');
+        $payloads = Vec\map(
+            Type\vec(Type\string())->coerce(self::service(Connection::class)->fetchFirstColumn('SELECT payload FROM scheduled_notifications WHERE type = :type ORDER BY created_at, id', ['type' => self::NOTICE])),
+            static fn (string $payload): array => Type\dict(Type\string(), Type\mixed())->coerce(Json\decode($payload)),
+        );
+        $notice = self::service(ConsultationNotice::class);
+        $page = '/app/enquiries/' . $enquiry;
+
+        self::assertSame(
+            [$page, $page . '?tell=' . $id, $page . '?tell=' . $id],
+            Vec\map($payloads, static fn (array $payload): ?string => $notice->render(NotificationChannel::Push, $recipient, [$payload])->place),
+        );
+        self::assertStringContainsString($page . '?tell=' . $id, $notice->render(NotificationChannel::Email, $recipient, [$payloads[2]])->body);
+    }
+
+    /**
+     * @param array<string, mixed> $fields
+     *
+     * @return array<string, mixed> the consultation as it is now
+     */
+    private function changeTo(string $enquiry, string $id, array $fields): array
+    {
+        return $this->only($this->send($this->owner, 'PATCH', $this->path($enquiry) . '/consultations/' . $id, $fields));
+    }
+
+    private function audited(): int
+    {
+        return Type\int()->coerce(self::service(Connection::class)->fetchOne('SELECT COUNT(*) FROM audit_entries'));
+    }
+
     /** @return array{date: string, time: string, timeZone: string} */
     private function ahead(): array
     {

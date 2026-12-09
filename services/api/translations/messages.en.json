@@ -753,6 +753,7 @@
     "consultations.lead_refused": "Only owners and admins can change who leads it.",
     "consultations.held": "This consultation has started, so it can no longer be changed or cancelled.",
     "consultations.cancelled": "This consultation is cancelled.",
+    "consultations.not_told": "This consultation can no longer be passed on to the client.",
     "validation.consultation_date_required": "Choose the date it starts.",
     "validation.consultation_time_required": "Choose the time it starts.",
     "validation.consultation_start_passed": "That time has passed.",
