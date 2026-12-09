@@ -124,7 +124,11 @@ final readonly class PhoneCodeDispatch
         $texted = 0;
 
         foreach ($due as $challenge) {
-            $texted += $this->fallBack($challenge, failed: false) ? 1 : 0;
+            try {
+                $texted += $this->fallBack($challenge, failed: false) ? 1 : 0;
+            } catch (Throwable $e) {
+                $this->logger->error('A silent phone code could not be texted; the rest go on.', ['challenge' => $challenge->getId()->toRfc4122(), 'exception' => $e::class]);
+            }
         }
 
         $this->verificationChallengeRepository->forgetLapsedCodes();
