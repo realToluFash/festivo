@@ -100,6 +100,8 @@ export const SEATING_STATES = [
   'presenceOne',
   'presenceChose',
   'presenceBoth',
+  'presenceChoseFit',
+  'presenceBothFit',
   'presenceSix',
   'presenceViewer',
   'presenceSeatTables',
