@@ -237,6 +237,23 @@ describe("a link to an area of an event in another of the account's organisation
     expect(workingIn()).toBe('org_2');
   });
 
+  it("shows Messages' own refusal as before when nothing moved", async () => {
+    signedIn();
+    answering(() =>
+      json({
+        event: {
+          ...event('org_1'),
+          permissions: OWNER_PERMISSIONS.filter((one) => !one.startsWith('messages.')),
+        },
+      }),
+    );
+    openLink('/app/events/ev_1/messages');
+
+    const refused = await screen.findByText('You do not have access to this');
+    expect(refused.closest('.ev-msgs')).toBeNull();
+    expect(workingIn()).toBe('org_1');
+  });
+
   it('is not available, and moves nothing, for an organisation the account is not in', async () => {
     signedIn([IRE]);
     answering(() => json({ event: event('org_2') }));
@@ -304,4 +321,23 @@ describe("a link to an area of an event in another of the account's organisation
       expect(screen.queryByRole('link', { name: /Guests/u })).toBeNull();
     },
   );
+
+  it("keeps the event's sidebar, and the link pressed, on a move between its areas", async () => {
+    signedIn();
+    let reads = 0;
+    answering(() => {
+      reads += 1;
+
+      return reads === 1 ? json({ event: event('org_1') }) : new Promise<Response>(() => {});
+    });
+    openLink('/app/events/ev_1');
+
+    const messages = await screen.findByRole('link', { name: /Messages/u });
+    messages.focus();
+    fireEvent.click(messages);
+
+    await waitFor(() => expect(reads).toBe(2));
+    expect(screen.getByRole('link', { name: /Guests/u })).toBeTruthy();
+    expect(document.activeElement?.textContent).toMatch(/Messages/u);
+  });
 });

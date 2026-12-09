@@ -55,7 +55,7 @@ import { EventCrumb, Overview, PhaseChange } from './EventOverview.tsx';
 import { MovedHere, MovedNotice } from './MovedHere.tsx';
 import { OutsideOverview } from './OutsideOverview.tsx';
 import { OutsideGone } from '../OutsideShell.tsx';
-import { useGoneEvent, useShowEvent } from './EventNav.tsx';
+import { useGoneEvent, useShowEvent, useShownEvent } from './EventNav.tsx';
 import { Arrived, Skeleton } from '../../../components/Skeleton.tsx';
 import { Switched } from '../../../components/Switched.tsx';
 import { NotFound } from '../../public/NotFound.tsx';
@@ -329,11 +329,13 @@ function EventOf({
   }, [load, eventId]);
   const budgetUnseen =
     page === 'budget' && load.kind === 'loaded' && !canOn(load.event, PAGE_NEEDS.budget);
+  const shownBefore = useShownEvent(eventId);
+  const [cameFromInside] = useState(shownBefore != null);
   useShowEvent(eventId, load.kind === 'loaded' ? load.event : undefined);
-  // Until the page has the event, Overview or an area stands under the organisation's sidebar, the switcher still naming the one worked in (sc-80863, sc-133431).
+  // Until the page has the event, Overview or an area opened from outside it stands under the organisation's sidebar, the switcher still naming the one worked in (sc-80863, sc-133431); a move between its areas keeps the event's sidebar, and the focus on it.
   useGoneEvent(
     eventId,
-    (outside == null && load.kind !== 'loaded') ||
+    (outside == null && !cameFromInside && load.kind !== 'loaded') ||
       load.kind === 'notFound' ||
       (load.kind === 'failed' && load.offline === true),
   );
@@ -355,9 +357,11 @@ function EventOf({
   if (page === 'messages' && load.kind === 'loaded')
     return canOn(load.event, PAGE_NEEDS.messages) ? (
       <MessagesArea event={load.event} moved={switched} />
+    ) : switched == null ? (
+      <Forbidden />
     ) : (
       <div className="ev-msgs">
-        {switched != null && <div className="mg-moved">{switched}</div>}
+        <div className="mg-moved">{switched}</div>
         <Forbidden />
       </div>
     );
