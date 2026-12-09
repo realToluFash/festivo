@@ -891,9 +891,19 @@ function NoteTag({ x, y, words }: { x: number; y: number; words: string }) {
   );
 }
 
-export function Pill({ x, y, words }: { x: number; y: number; words: string }) {
+export function Pill({
+  x,
+  y,
+  words,
+  more = false,
+}: {
+  x: number;
+  y: number;
+  words: string;
+  more?: boolean;
+}) {
   return (
-    <g className="st-pill" aria-hidden="true">
+    <g className={more ? 'st-pill st-pill-more' : 'st-pill'} aria-hidden="true">
       <rect x={f(x - 4)} y={f(y - 11)} width="30" height="22" rx="11" />
       <text x={f(x + 11)} y={f(y)} textAnchor="middle" dominantBaseline="central">
         {words}

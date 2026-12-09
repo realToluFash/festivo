@@ -5,12 +5,11 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'react-native';
 
-import { BackButton } from '../../components/AppFrame.tsx';
 import { PrimaryButton } from '../../components/Buttons.tsx';
 import { SearchField, SearchRow } from '../../components/EventsSearch.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
-import { ListTop } from '../../components/ListTop.tsx';
 import { Refreshing } from '../../components/Refreshing.tsx';
+import { Back } from '../../components/SettingsParts.tsx';
 import { Notice } from '../../components/Notice.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { kindOf, useShell } from '../../components/settingsShell.ts';
@@ -28,9 +27,10 @@ import { AssignedToMe, EmptyTab, EnquiryTabs } from '../../components/EnquiryPar
 import { tokens } from '../../theme/tokens.ts';
 import { backToEvents } from '../events/EventFrame.tsx';
 import { OfflineBand } from '../events/EventsList.tsx';
-import { Bell, OrgPill } from '../settings/Frame.tsx';
+import { Bell } from '../settings/Frame.tsx';
 import { nextFor, openOrder, relativeWords } from './ConsultationsModel.ts';
 import { EnquiriesFrame } from './EnquiriesFrame.tsx';
+import { EnquiriesTop } from './EnquiriesTop.tsx';
 import {
   type Enquiry,
   type EnquiryState,
@@ -255,26 +255,23 @@ export function EnquiriesList({
     };
   };
 
+  const kind = kindOf(shell.layout);
+  const backPill = (
+    <Back label={t('todayScreen.tab.events')} onPress={backToEvents} testID="enquiries.back" />
+  );
   const top = (
-    <>
-      <BackButton
-        label={t('todayScreen.tab.events')}
-        onPress={backToEvents}
-        testID="enquiries.back"
-      />
-      <ListTop
-        kind={kindOf(shell.layout)}
-        title={W.enquiries}
-        pill={<OrgPill />}
-        bell={<Bell tell={shell.tell} />}
-        primary={{
-          label: W.newEnquiry,
-          onPress: openNew,
-          testID: 'enquiries.new',
-        }}
-        under={refreshing && <Refreshing testID="enquiries.refreshing" />}
-      />
-    </>
+    <EnquiriesTop
+      kind={kind}
+      title={W.enquiries}
+      back={backPill}
+      bell={<Bell tell={shell.tell} />}
+      primary={{
+        label: W.newEnquiry,
+        onPress: openNew,
+        testID: 'enquiries.new',
+      }}
+      under={refreshing && <Refreshing testID="enquiries.refreshing" />}
+    />
   );
 
   if (start.loading)

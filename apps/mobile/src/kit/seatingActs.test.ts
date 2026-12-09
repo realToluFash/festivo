@@ -101,6 +101,24 @@ describe("a table's sheet", () => {
     ]);
   });
 
+  it('names all five colleagues on one chair, uncapped', () => {
+    const ring = (name: string, chair: number) => ({
+      userId: name,
+      name,
+      initials: name.slice(0, 1),
+      tone: 0,
+      editor: true,
+      chair,
+    });
+    const rings = ['Priya', 'Ana', 'Julien', 'Tom', 'Ngozi'].map((name) => ring(name, 1));
+
+    expect(
+      sheetChairs(plan, rows[0]!, [...rings, ring('Olu', 2)]).map((chair) =>
+        chair.choosers.map((one) => one.name),
+      ),
+    ).toEqual([['Priya', 'Ana', 'Julien', 'Tom', 'Ngozi'], ['Olu'], []]);
+  });
+
   it('moves only to another place with a free chair', () => {
     expect(moveTargets(rows, 't1').map((row) => row.id)).toEqual(['t3']);
   });

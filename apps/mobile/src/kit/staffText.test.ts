@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import en from '../i18n/locales/en.json';
 import { acts, offersMarkSent, offersReplace } from './staffRoster.ts';
 import {
+  briefingCheckLines,
   checkLines,
   offersText,
   owedCount,
@@ -235,6 +236,35 @@ describe('the check before sending (sc-3931)', () => {
     ]);
     expect(skipLines(t, skipped, false)).toEqual(['1 has no mobile number.']);
     expect(skipLines(t, check({ people: 4, stopped: 2 }), false)).toEqual([]);
+  });
+
+  it('gives the briefing its SMS line for the texts that go, the total and the balance after, even when credits fall short (sc-95657)', () => {
+    const short = briefingCheckLines(
+      t,
+      check({ people: 4, messages: 4, credits: { used: 126, after: 4 }, waitForCredits: 1 }),
+    );
+    expect(short.map((line) => line.words)).toEqual([
+      '3 SMS messages · 126 credits',
+      'In total · 126 credits',
+      'Credits after sending: 4.',
+      '1 SMS message will wait for credits.',
+    ]);
+    const quiet = briefingCheckLines(
+      t,
+      check({
+        people: 2,
+        messages: 2,
+        credits: { used: 124, after: 1376 },
+        quiet: { people: 2, until: '09:00' },
+      }),
+    );
+    expect(quiet.map((line) => line.kind)).toEqual(['sms', 'total', 'after', 'quiet']);
+    expect(
+      briefingCheckLines(
+        t,
+        check({ messages: 1, credits: { used: 0, after: 0 }, waitForCredits: 1 }),
+      ).map((line) => line.kind),
+    ).toEqual(['total', 'after', 'waits']);
   });
 
   it('says the one quiet text waits until the morning', () => {
