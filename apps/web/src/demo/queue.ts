@@ -486,7 +486,6 @@ export const QUEUE_STATES = [
   'moved',
   'oneTable',
   'noTables',
-  'noManage',
   'buildEmpty',
   'buildPartial',
   'buildAll',
@@ -531,8 +530,6 @@ export function seed(name: QueueStateName): QueueState {
       return { ...s, selected: 'C' };
     case 'noTables':
       return { ...s, selected: 'E' };
-    case 'noManage':
-      return { ...s, manage: false };
     case 'buildEmpty':
       return { ...s, selected: 'D', build: { section: 'D', picked: [] } };
     case 'buildPartial':
