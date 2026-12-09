@@ -750,7 +750,7 @@
     "consultations.lead_refused": "Solo los propietarios y los administradores pueden cambiar quién la dirige.",
     "consultations.held": "Esta reunión ya ha empezado, así que ya no se puede cambiar ni cancelar.",
     "consultations.cancelled": "Esta reunión está cancelada.",
-    "consultations.not_told": "This consultation can no longer be passed on to the client.",
+    "consultations.not_told": "Esta reunión ya no se puede comunicar al cliente.",
     "validation.consultation_date_required": "Elija la fecha en que empieza.",
     "validation.consultation_time_required": "Elija la hora a la que empieza.",
     "validation.consultation_start_passed": "Esa hora ya ha pasado.",
