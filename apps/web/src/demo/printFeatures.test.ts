@@ -423,6 +423,25 @@ describe('the room’s features on the printed floor plan (sc-110753)', () => {
     expect(fit).toEqual(floorFit(plan.room!, A4));
   });
 
+  it('keeps a hemmed pillar’s margin name level with it, its line running under Table 10’s name, as the build does', () => {
+    for (const plan of [hemmedPillar(), edgePillar()]) {
+      const fit = printFit(plan, A4);
+      const pillar = placeChips(plan, fit).find((chip) => chip.id === 'f6')!;
+      const own = featureBox(
+        plan.features!.find((one) => one.id === 'f6')!,
+        fit,
+      );
+      const table10 = labelsOf(plan, fit).find((label) => label.id === 't10')!.box;
+      const under = pillar.leader!.filter(([, y]) => y > table10.y1);
+
+      expect(pillar.y).toBeCloseTo((own.y0 + own.y1) / 2, 6);
+      expect(pillar.leader!).toHaveLength(5);
+      expect(under).toHaveLength(2);
+      expect(Math.min(...under.map(([x]) => x))).toBeLessThan(table10.x0);
+      expect(Math.max(...under.map(([x]) => x))).toBeGreaterThan(table10.x1);
+    }
+  });
+
   it('puts an Exit’s name on the room’s side of its wall', () => {
     const plan = printedRoom();
     const fit = printFit(plan, A4);
