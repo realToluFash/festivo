@@ -972,5 +972,7 @@
     "audit.field.guestRecords": "Registros de invitados",
     "audit.field.eventsCovered": "Eventos",
     "budget_share_card.title": "Su parte de {event}",
-    "budget_share_card.description": "Siempre actualizada. Ábrala para ver las cifras más recientes."
+    "budget_share_card.description": "Siempre actualizada. Ábrala para ver las cifras más recientes.",
+    "audit.what.enquiry.erased": "Erased the client's details on enquiry {target}",
+    "audit.what.enquiry.deleted": "Deleted enquiry {target}"
 }

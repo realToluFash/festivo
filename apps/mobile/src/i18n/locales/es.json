@@ -6337,6 +6337,28 @@
       "failed": "No se ha podido cargar la consulta. Vuelva a intentarlo en un momento.",
       "notChanged": "No se ha cambiado nada. Vuelva a intentarlo."
     },
+    "deleted": "Consulta eliminada.",
+    "erased": {
+      "title": "Consulta borrada",
+      "chip": "Borrada",
+      "line": "Los datos del cliente se borraron el {{date}}, 12 meses después del último cambio de esta consulta.",
+      "warning": "Los datos de esta consulta se borrarán el {{date}} si no cambia.",
+      "dates": "Fechas",
+      "created": "Creada",
+      "closedAsLost": "Cerrada como perdida"
+    },
+    "delete": {
+      "open": "Eliminar consulta…",
+      "consequence": "Se elimina para siempre, con sus notas y consultas. No se puede deshacer.",
+      "consequenceErased": "Se elimina para siempre, con sus consultas. No se puede deshacer.",
+      "title": "¿Eliminar esta consulta?",
+      "body": "Los datos, las notas y las consultas de {{client}} se eliminarán definitivamente.",
+      "bodyErased": "Esta consulta borrada y sus consultas se eliminarán definitivamente.",
+      "keep": "Conservarla",
+      "notDeleted": "No se ha eliminado. No se ha cambiado nada. Vuelva a intentarlo.",
+      "offline": "No se ha eliminado: no hay conexión. No se guarda nada para enviarlo después. Conéctese y vuelva a intentarlo.",
+      "eventFirst": "Para eliminar esta consulta, elimine primero su evento."
+    },
     "search": {
       "label": "Buscar consultas",
       "count_one": "{{count, number}} consulta",

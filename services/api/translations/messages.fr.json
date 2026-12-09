@@ -745,5 +745,8 @@
     "their_data.covered_records_changed": "Les fiches concernées ont changé. Vérifiez-les, puis refaites votre demande.",
     "their_data.guest_erased": "Les données de cet invité ont été effacées : plus rien ne peut y être modifié.",
     "their_data.export_used": "Ce téléchargement a déjà servi ou a expiré.",
-    "guest.erased_name": "Invité effacé"
+    "guest.erased_name": "Invité effacé",
+    "enquiries.erased": "Les coordonnées du client de cette demande ont été effacées : elle ne peut plus changer.",
+    "enquiries.delete_refused": "Seule une personne ayant le rôle Propriétaire ou Administrateur peut supprimer une demande.",
+    "enquiries.has_event": "Pour supprimer cette demande, supprimez d’abord son événement."
 }
