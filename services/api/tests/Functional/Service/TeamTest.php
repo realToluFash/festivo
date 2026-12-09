@@ -10,7 +10,9 @@ use App\Domain\Staff\StaffRoster;
 use App\Domain\Staff\Station\StationPlan;
 use App\Entity\AuditEntry;
 use App\Entity\Event;
+use App\Entity\Membership;
 use App\Entity\MenuCourse;
+use App\Entity\Role;
 use App\Entity\SeatingPlan;
 use App\Entity\SeatingSection;
 use App\Entity\ShiftAttendance;
@@ -18,13 +20,18 @@ use App\Entity\StaffJob;
 use App\Entity\StaffShift;
 use App\Entity\StaffStation;
 use App\Entity\User;
+use App\Enum\EventRole;
+use App\Enum\MembershipStatus;
 use App\Enum\SectionColour;
+use App\Enum\SeededRole;
 use App\Enum\StaffAccess;
 use App\Enum\StationKind;
 use App\Locale\NameNormaliser;
 use App\Repository\EmailAddressRepository;
 use App\Repository\StaffStationRepository;
+use App\Tests\Traits\PutsPeopleOnEvents;
 use DateTimeImmutable;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Iter;
 use Psl\Json;
@@ -34,6 +41,8 @@ use Psl\Vec;
 /** sc-36034: Team lists the sections then the kitchen, and moves someone in Here onto a station As well or Instead, within their access, at most two, refused with a 409 when beaten, ended with their shift, and audited. */
 final class TeamTest extends ServiceTestCase
 {
+    use PutsPeopleOnEvents;
+
     private SeatingSection $sectionB;
 
     private StaffShift $shift;
@@ -111,6 +120,26 @@ final class TeamTest extends ServiceTestCase
             ['Kemi Obi', ['section']],
             ['Tunde Ola', ['kitchen']],
         ], $here, 'Lola has not clocked in; Can view works nowhere');
+    }
+
+    /** @return iterable<string, array{EventRole|SeededRole, list<string>}> */
+    public static function theOtherLevels(): iterable
+    {
+        yield 'an Owner' => [SeededRole::Owner, ['section', 'kitchen']];
+        yield 'an Admin' => [SeededRole::Admin, ['section', 'kitchen']];
+        yield 'a Member as Lead' => [EventRole::Lead, ['section', 'kitchen']];
+        yield 'Can edit' => [EventRole::CanEdit, ['section', 'kitchen']];
+        yield 'Can check guests in' => [EventRole::CanCheckIn, []];
+    }
+
+    /** @param list<string> $works */
+    #[Test]
+    #[DataProvider('theOtherLevels')]
+    public function eachOtherLevelAndMemberRoleWorksTheHalvesItsAccessOpens(EventRole|SeededRole $role, array $works): void
+    {
+        $this->person('Sola Ige', 'sola@lagoslights.example', $role, null);
+
+        self::assertSame($works, $this->worksOf('Sola Ige'));
     }
 
     #[Test]
@@ -214,9 +243,57 @@ final class TeamTest extends ServiceTestCase
 
         $this->caller = $bisi;
         $this->toTheTable($tray);
+        $this->post('/trays/' . Type\string()->coerce($tray['id']) . '/all-served');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
         $plate = Type\string()->coerce(Type\vec(Type\mixed())->coerce($tray['plates'])[0]);
         $this->post('/plates/' . $plate . '/sent-back', ['reason' => 'wrongDish']);
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+
+        $this->caller = $this->user('Kemi Obi');
+        self::assertSame($plate, Type\vec(Type\mixed())->coerce($this->startTray()['plates'])[0], 'owed to the table, it goes First on the next tray there, carried by whoever is on its section');
+    }
+
+    #[Test]
+    public function aStartedTrayIsGivenOnByTheLeadOncePausedAfterInsteadAndItsFirstWaitersNextTapIsRefused(): void
+    {
+        $this->arrive(...self::GUESTS);
+        $this->fire();
+        $bisi = $this->user('Bisi Ade');
+        $this->caller = $bisi;
+        $tray = $this->startTray();
+        $id = Type\string()->coerce($tray['id']);
+
+        $this->caller = $this->owner;
+        $this->move('Kemi Obi', 'Section A', true, ['Section B']);
+        $this->move('Bisi Ade', 'Section B', true, ['Section A']);
+        $this->post('/trays/' . $id . '/pause');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $kemi = $this->user('Kemi Obi');
+        $this->raw('POST', '/api/events/' . $this->event->getId()->toRfc4122() . '/service/trays/' . $id . '/give', ['to' => $kemi->getId()->toRfc4122(), 'waiter' => $bisi->getId()->toRfc4122()]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+
+        $this->caller = $bisi;
+        $mark = self::marksOf($tray)[0];
+        $this->put('/trays/' . $id . '/marks', ['plateId' => $mark['plateId'], 'item' => $mark['item'], 'mark' => 'on']);
+        $this->assertRefused(409, 'https://soirely.com/errors/tray_given');
+
+        $this->caller = $kemi;
+        $this->put('/trays/' . $id . '/marks', ['plateId' => $mark['plateId'], 'item' => $mark['item'], 'mark' => 'on']);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+    }
+
+    #[Test]
+    public function aMoveLeavingAStationWithNobodyRaisesItsAlertAtOnce(): void
+    {
+        $this->arrive(...self::GUESTS);
+        $this->fire();
+        self::assertSame([[], []], [$this->alertsOf('nobody'), $this->alertsOf('stationNobody')]);
+
+        $this->move('Bisi Ade', 'Section B', true, ['Section A']);
+        self::assertSame(['Section A'], Vec\map($this->alertsOf('nobody'), static fn (array $one): mixed => Type\mixed_dict()->coerce($one['section'])['name']));
+
+        $this->move('Tunde Ola', $this->passId(), true, ['Grill']);
+        self::assertSame(['Grill'], Vec\map($this->alertsOf('stationNobody'), static fn (array $one): mixed => Type\mixed_dict()->coerce($one['station'])['name']));
     }
 
     #[Test]
@@ -263,7 +340,7 @@ final class TeamTest extends ServiceTestCase
         self::assertSame(404, $this->statusCode());
     }
 
-    private function person(string $name, string $address, string $role, ?string $station, bool $here = true): void
+    private function person(string $name, string $address, string|EventRole|SeededRole $role, ?string $station, bool $here = true): void
     {
         $user = $this->account($address, $name);
 
@@ -288,9 +365,43 @@ final class TeamTest extends ServiceTestCase
             self::em()->flush();
         }
 
-        $this->as('POST', '/api/events/' . $this->event->getId()->toRfc4122() . '/people', ['address' => $address, 'role' => $role]);
-        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        if ($role instanceof SeededRole || EventRole::Lead === $role) {
+            $organisation = $event->getOrganisation();
+            $seededAs = $role instanceof SeededRole ? $role : SeededRole::Member;
+            $seeded = self::em()->getRepository(Role::class)->findOneBy(['organisation' => $organisation, 'seededAs' => $seededAs]) ?? self::fail('no ' . $seededAs->value);
+            self::em()->persist(new Membership($organisation, $user, $seeded, MembershipStatus::Active, new DateTimeImmutable('2027-03-01T00:00:00Z')));
+            self::em()->flush();
+
+            if ($role instanceof EventRole) {
+                self::onEvent($user, $this->event->getId()->toRfc4122(), $role);
+            }
+        } else {
+            $this->as('POST', '/api/events/' . $this->event->getId()->toRfc4122() . '/people', ['address' => $address, 'role' => $role instanceof EventRole ? $role->value : $role]);
+            self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        }
         $this->people[$name] = $entry->getId()->toRfc4122();
+    }
+
+    private function user(string $name): User
+    {
+        return self::em()->getRepository(User::class)->findOneBy(['name' => $name]) ?? self::fail('no ' . $name);
+    }
+
+    /** @return list<array<array-key, mixed>> How it's going's alerts of one kind (sc-34107) */
+    private function alertsOf(string $kind): array
+    {
+        $body = $this->raw('GET', '/api/events/' . $this->event->getId()->toRfc4122() . '/service/how-its-going');
+        self::assertSame(200, $this->statusCode(), Json\encode($body));
+
+        return Vec\filter(Type\vec(Type\mixed_dict())->coerce($body['alerts']), static fn (array $one): bool => $one['kind'] === $kind);
+    }
+
+    /** @return list<string> */
+    private function worksOf(string $name): array
+    {
+        $here = Type\vec(Type\shape(['name' => Type\string(), 'works' => Type\vec(Type\string())], true))->coerce($this->team()['here']);
+
+        return (Iter\search($here, static fn (array $p): bool => $p['name'] === $name) ?? self::fail('no ' . $name))['works'];
     }
 
     private function theEvent(): Event
