@@ -12,7 +12,6 @@ appId: host.exp.Exponent
 - runScript:
     file: qa3-93-live.js
     env:
-      API: http://127.0.0.1:38080
       TOKEN: ${TOKEN}
       EVENT_ID: ${EVENT_ID}
       LINE_ID: ${LINE_ID}

@@ -21,7 +21,6 @@ appId: host.exp.Exponent
 - runScript:
     file: qa3-93-cancel.js
     env:
-      API: http://127.0.0.1:38080
       TOKEN: ${TOKEN}
       EVENT_ID: ${EVENT_ID}
       PAY_ID: ${PAY_ID}
