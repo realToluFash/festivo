@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\AI\Tool;
 
-use App\AI\Exception\ReadToolWrote;
+use App\AI\Exception\ToolWrote;
 use Doctrine\Bundle\DoctrineBundle\Attribute\AsDoctrineListener;
 use Doctrine\ORM\Event\OnFlushEventArgs;
 use Doctrine\ORM\Events;
 
-/** Fails the flush that would write anything while a read tool runs, so its declaration is what holds it to reading. */
+/** Fails the flush that would write anything while a tool runs: no tool may save a change, a propose tool included (sc-3985). */
 #[AsDoctrineListener(event: Events::onFlush)]
 final class ReadOnlyGuard
 {
@@ -46,7 +46,7 @@ final class ReadOnlyGuard
             || [] !== $unitOfWork->getScheduledEntityDeletions()
             || [] !== $unitOfWork->getScheduledCollectionUpdates()
             || [] !== $unitOfWork->getScheduledCollectionDeletions()) {
-            throw new ReadToolWrote('A read tool tried to save a change.');
+            throw new ToolWrote('An assistant tool tried to save a change.');
         }
     }
 }

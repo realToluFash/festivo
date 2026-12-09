@@ -11,7 +11,6 @@ use LogicException;
 use Psl\Dict;
 use Psl\Iter;
 use Psl\Str;
-use Psl\Type;
 use Psl\Vec;
 use ReflectionMethod;
 use ReflectionNamedType;
@@ -48,16 +47,16 @@ final readonly class Tool
     /**
      * @param array<string, mixed> $args
      *
-     * @return array<string, mixed>
+     * @return mixed what the method returned: a read tool's answer, a propose tool's `Proposal`
      */
-    public function call(ToolScope $scope, array $args): array
+    public function call(ToolScope $scope, array $args): mixed
     {
         $scope = $scope->running($this->declaration->permission);
         $values = Vec\map($this->method->getParameters(), fn (ReflectionParameter $parameter): mixed => ToolScope::class === self::typeOf($parameter)
             ? $scope
             : $this->argument($parameter, $args));
 
-        return Type\dict(Type\string(), Type\mixed())->coerce($this->method->invokeArgs($this->service, $values));
+        return $this->method->invokeArgs($this->service, $values);
     }
 
     /** @return list<ReflectionParameter> the parameters the model fills, the scope left out */

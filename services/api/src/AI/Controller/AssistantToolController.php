@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\AI\Controller;
 
-use App\AI\Exception\ReadToolWrote;
+use App\AI\Exception\ToolWrote;
 use App\AI\Tool\CallTracer;
 use App\AI\Tool\Tool;
 use App\AI\Tool\ToolCallRecorder;
@@ -105,7 +105,7 @@ final readonly class AssistantToolController
         }
 
         try {
-            $result = $this->toolRunner->run($scope, $body['name'], $args);
+            $result = $this->toolRunner->run($scope, $body['name'], $args, $request->getLocale());
         } catch (Throwable $e) {
             $outcome = match (true) {
                 $e instanceof ApiException && ErrorCode::NotFound === $e->errorCode => ToolCallOutcome::NotFound,
@@ -113,7 +113,7 @@ final readonly class AssistantToolController
                 default => ToolCallOutcome::Failed,
             };
             if (ToolCallOutcome::Failed === $outcome) {
-                $this->logger->error('Assistant tool {tool} failed', ['tool' => $body['name'], 'exception' => $e, 'readToolWrote' => $e instanceof ReadToolWrote]);
+                $this->logger->error('Assistant tool {tool} failed', ['tool' => $body['name'], 'exception' => $e, 'toolWrote' => $e instanceof ToolWrote]);
             }
 
             $this->toolCallRecorder->record($scope, $body['sessionId'], $body['callId'], $body['name'], $args, $outcome);

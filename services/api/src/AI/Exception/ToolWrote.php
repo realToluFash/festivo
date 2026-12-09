@@ -6,6 +6,6 @@ namespace App\AI\Exception;
 
 use LogicException;
 
-final class ReadToolWrote extends LogicException
+final class ToolWrote extends LogicException
 {
 }

@@ -96,6 +96,7 @@ final readonly class AuditEntryView
                 'time' => $time,
                 'when' => $this->userMailer->stamp($entry->getOccurredAt(), $reader, $locale),
                 ...$this->facts($entry, $context, $locale, $reader),
+                'assistantProposedIn' => $entry->getAssistantProposedIn()?->toRfc4122(),
             ];
         });
     }
@@ -133,14 +134,15 @@ final readonly class AuditEntryView
                 'network_address' => Type\nullable(Type\string())->coerce($facts['address']),
                 'device' => Type\nullable(Type\string())->coerce($facts['device']),
                 'reference' => Type\string()->coerce($facts['reference']),
+                'assistant_proposed_in' => $entry->getAssistantProposedIn()?->toRfc4122(),
             ];
         });
     }
 
-    /** @return list<string> the export's columns, in order */
+    /** @return list<string> the export's columns, in order; the last names the assistant's interaction when it proposed the change (sc-3985) */
     public static function columns(): array
     {
-        return ['occurred_at', 'type', 'type_name', 'action', 'what', 'who', 'who_email', 'on', 'changes', 'network_address', 'device', 'reference'];
+        return ['occurred_at', 'type', 'type_name', 'action', 'what', 'who', 'who_email', 'on', 'changes', 'network_address', 'device', 'reference', 'assistant_proposed_in'];
     }
 
     public function whoName(string $kind, ?string $name, string $locale): string
