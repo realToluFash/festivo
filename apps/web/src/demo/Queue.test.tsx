@@ -69,6 +69,7 @@ describe('/demo/queue (sc-36033)', () => {
     await open('buildEmpty');
     const shut = screen.getByRole('button', { name: 'Tap a table to start' });
     expect(shut.getAttribute('aria-disabled')).toBe('true');
+    expect(shut.previousElementSibling?.textContent).toBe('Cancel');
     fireEvent.click(shut);
     expect(button('Tap a table to start')).toBeTruthy();
 
