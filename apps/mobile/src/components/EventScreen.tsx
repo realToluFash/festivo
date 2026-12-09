@@ -41,6 +41,7 @@ import {
   OPENS_DUE,
   areaBack,
   hiddenPlaces,
+  seatInDetails,
 } from '../kit/eventNav.ts';
 import { markDeleted, takeCoverRefused } from '../kit/eventSaved.ts';
 import {
@@ -677,7 +678,7 @@ export function EventScreen({
             navigation.setParams({ [EVENT_AREA]: 'messages', [EVENT_MESSAGE]: messageId })
           }
           withdrawAction={withdrawToastAction}
-          onSeating={phone && !noSeating ? toSeating : undefined}
+          onSeating={seatInDetails(phone, event.permissions) ? toSeating : undefined}
           onTop={setGuestsTop}
           heading={
             <>
