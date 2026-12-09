@@ -304,9 +304,32 @@ export function ringAbout(it: Item, s: number, detail: Detail, lit: boolean): Ri
   return { r: 0, gw, gh, hx: gw * c + gh * n + 3, hy: gw * n + gh * c + 3 };
 }
 
-export function ringAt(it: Item, cx: number, cy: number, size: RingSize): Ring {
+export function ringAt(it: Item, cx: number, cy: number, size: RingSize, deep = 1): Ring {
   const round = isCircle(it);
-  return { cx, cy, hx: size.hx, hy: size.hy, round, stroke: round ? 5 : 3 };
+  const out = ringOut(size, deep - 1);
+  const band = ROOM_RING_STEP * (deep - 1);
+  return { cx, cy, hx: out.hx, hy: out.hy, round, stroke: (round ? 5 : 3) + band };
+}
+
+/** Each colleague on one item in the room rings 5 px outside the one before, a 2 px white gap between them, the same on screen at every zoom (sc-4719, sc-140932). */
+export const ROOM_RING_STEP = 5;
+
+/** The k-th ring of an item's stack, counting from 0 nearest the item. */
+export function ringOut(size: RingSize, k: number): RingSize {
+  const d = ROOM_RING_STEP * k;
+  const grow = (n: number) => (n === 0 ? 0 : n + d);
+  return {
+    r: grow(size.r),
+    gw: grow(size.gw),
+    gh: grow(size.gh),
+    hx: size.hx + d,
+    hy: size.hy + d,
+  };
+}
+
+/** The colleagues ringed about an item itself, in the order they chose: from 50% those who chose all of it, since a seat's choosers ring that chair; below 50%, where chairs are hidden, every one of them in one stack (sc-140932). */
+export function stackOn<T extends { seat?: number }>(choices: readonly T[], detail: Detail): T[] {
+  return detail === 'out' ? [...choices] : choices.filter((one) => one.seat == null);
 }
 
 export function outWords(
@@ -322,7 +345,7 @@ export function outWords(
 }
 
 export interface Marks {
-  ring?: unknown;
+  rings?: readonly { seat?: number }[];
   lit?: boolean;
   faint?: boolean;
 }
@@ -347,9 +370,10 @@ export function roomWords(
   const ringed = new Map<string, Ring>();
   items.forEach((it) => {
     const mark = marks[it.id];
-    if (mark?.ring == null) return;
+    const deep = stackOn(mark?.rings ?? [], detail).length;
+    if (deep === 0) return;
     const c = centre(it);
-    ringed.set(it.id, ringAt(it, c.x, c.y, ringAbout(it, v.s, detail, mark.lit === true)));
+    ringed.set(it.id, ringAt(it, c.x, c.y, ringAbout(it, v.s, detail, mark?.lit === true), deep));
   });
   const rings = [...ringed.values()];
   const said = items.filter((it) => marks[it.id]?.faint !== true);
@@ -380,6 +404,29 @@ export function wordsApart(words: readonly Box[], rings: readonly Ring[]): boole
 
 function meets(a: Box, b: Box): boolean {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+}
+
+/** Which of the places one stack of pills takes together, each pill at its own ring's place of that index: the first where none covers a word, or the one that covers least, so the outer ring's pill stays above the inner one's (sc-140932). */
+export function clearStack(
+  stack: readonly (readonly Point[])[],
+  w: number,
+  h: number,
+  words: readonly Box[],
+): number {
+  const at = (i: number): Box[] =>
+    stack.flatMap((places) => {
+      const p = places[i];
+      return p == null ? [] : [{ x: p.x, y: p.y, w, h }];
+    });
+  const covered = (i: number) =>
+    at(i).reduce((n, p) => n + words.reduce((t, b) => t + overlapArea(p, b), 0), 0);
+  const count = stack[0]?.length ?? 0;
+  let best = 0;
+  for (let i = 0; i < count; i += 1) {
+    if (!at(i).some((p) => words.some((b) => meets(p, b)))) return i;
+    if (covered(i) < covered(best)) best = i;
+  }
+  return best;
 }
 
 /** Where a w × h mark may sit on a round table's ring of radius r about (cx, cy): its four corners, then the ring's right and left, each as the mark's top left. */
@@ -584,9 +631,10 @@ export function platedNames(
   const rings = new Map<string, Ring>();
   items.forEach((it) => {
     const mark = marks[it.id];
-    if (mark?.ring == null) return;
+    const deep = stackOn(mark?.rings ?? [], detail).length;
+    if (deep === 0) return;
     const c = centre(it);
-    rings.set(it.id, ringAt(it, c.x, c.y, ringAbout(it, v.s, detail, mark.lit === true)));
+    rings.set(it.id, ringAt(it, c.x, c.y, ringAbout(it, v.s, detail, mark?.lit === true), deep));
   });
   if (rings.size === 0) return plated;
   items.forEach((it) => {

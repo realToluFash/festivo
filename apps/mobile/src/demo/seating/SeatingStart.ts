@@ -37,6 +37,17 @@ const TWO = {
   t9: [{ who: JULIEN }, { who: TOM }, { who: NGOZI }],
 };
 const FIVE = [PRIYA, ANA, JULIEN, TOM, NGOZI];
+/** The Floor plan's stacks (sc-140932): Priya Shah then Ana Souza on Table 7; five on Table 10; on Table 4, Lena Fischer the table, then Sofia Rossi and Yuki Tanaka its seat 2. */
+const STACKED = {
+  t7: [{ who: PRIYA }, { who: ANA }],
+  t10: [JULIEN, TOM, NGOZI, ...NEXT_FOUR.slice(0, 2)].map((who) => ({ who })),
+  t4: [
+    { who: ABOVE_FOUR[0] ?? PRIYA },
+    { who: ABOVE_FOUR[1] ?? PRIYA, seat: 1 },
+    { who: ABOVE_FOUR[2] ?? PRIYA, seat: 1 },
+  ],
+};
+const STACKED_PEOPLE = [...FIVE, ...NEXT_FOUR.slice(0, 2), ...ABOVE_FOUR.slice(0, 3)];
 
 export function blank(layout: Layout): Seating {
   const day = layout === 'phone';
@@ -570,6 +581,14 @@ function tablet(state: SeatingState, b: Seating): Seating {
       };
     case 'presenceBothTables':
       return chosen(b, 't7', { view: 'Tables', rings: { t7: [{ who: PRIYA }] }, people: BOTH });
+    case 'presenceStack':
+      return { ...b, people: STACKED_PEOPLE, rings: STACKED };
+    case 'presenceStackOut':
+      return { ...b, people: STACKED_PEOPLE, rings: STACKED, zoom: at(0.2, 1200, 900) };
+    case 'presenceStackSeat':
+      return { ...b, people: STACKED_PEOPLE, rings: STACKED, zoom: at(0.375, 1590, 760) };
+    case 'presenceStackChosen':
+      return chosen(b, 't7', { people: STACKED_PEOPLE, rings: STACKED });
     case 'reconnecting':
       return { ...b, presence: 'reconnecting', people: [] };
     case 'left':

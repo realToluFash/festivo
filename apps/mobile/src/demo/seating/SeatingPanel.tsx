@@ -532,14 +532,13 @@ function fieldsOf(m: Seating, go: Go, it: Item) {
 }
 
 function Notes({ m, it }: { m: Seating; it: Item }) {
-  const ring = choicesOn(m, it.id)[0]?.who;
+  const names = [...new Set(choicesOn(m, it.id).map((one) => one.who.name))];
   return (
     <>
       {m.fields.added != null && <Notice words={m.fields.added} tone="green" />}
       {m.fields.changedBy != null && <Notice words={m.fields.changedBy} tone="amber" />}
-      {ring != null && m.fields.changedBy == null && (
-        <Notice words={say.bothChose(ring.name)} tone="note" />
-      )}
+      {m.fields.changedBy == null &&
+        names.map((name) => <Notice key={name} words={say.bothChose(name)} tone="note" />)}
       {m.fields.note != null && <Notice words={m.fields.note} tone="note" />}
       {m.fields.warn != null && <Notice words={m.fields.warn} tone="amber" />}
     </>
