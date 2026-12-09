@@ -1,0 +1,28 @@
+# sc-114604: as service.manage on ${EV}: the moments carry Done and Decline with nobody leading; the floor lead is set on another device; after going back and in again, no button on them.
+appId: host.exp.Exponent
+---
+- runScript: { file: ../scripts/sc114604-prep.js, env: { LEAD: none } }
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- tapOn: { id: 'floor.row.Table 1' }
+- extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
+- scrollUntilVisible:
+    { element: { text: 'Toast for the couple' }, timeout: 15000, centerElement: true }
+- assertVisible:
+    { id: 'floor\.request\.done\..*', below: { text: 'Toast for the couple' }, index: 0 }
+- takeScreenshot: lead-before
+- runScript: { file: ../scripts/sc114604-lead.js }
+- waitForAnimationToEnd: { timeout: 5000 }
+- assertVisible: { id: floor.requests }
+- takeScreenshot: lead-live
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- tapOn: { id: 'floor.row.Table 1' }
+- extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
+- scrollUntilVisible:
+    { element: { text: 'Toast for the couple' }, timeout: 15000, centerElement: true }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: floor.requests }
+- assertNotVisible:
+    { id: 'floor\.request\.done\..*', below: { text: 'Toast for the couple' }, index: 0 }
+- takeScreenshot: lead-after
