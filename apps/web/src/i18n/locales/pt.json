@@ -10350,13 +10350,13 @@
       "changeFailed": "Essa alteração não foi guardada. Tente novamente daqui a pouco."
     },
     "search": {
-      "label": "Search enquiries",
-      "count_one": "{{count, number}} enquiry",
-      "count_other": "{{count, number}} enquiries",
-      "count_many": "{{count, number}} enquiries",
-      "noMatch": "No enquiries match",
-      "searched": "You searched for “{{search}}”.",
-      "failed": "The search did not load. Try again in a moment."
+      "label": "Pesquisar pedidos",
+      "count_one": "{{count, number}} pedido",
+      "count_many": "{{count, number}} de pedidos",
+      "count_other": "{{count, number}} pedidos",
+      "noMatch": "Nenhum pedido corresponde",
+      "searched": "Pesquisou por «{{search}}».",
+      "failed": "A pesquisa não foi carregada. Tente novamente daqui a pouco."
     }
   }
 }
