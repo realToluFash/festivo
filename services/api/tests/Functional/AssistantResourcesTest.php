@@ -32,6 +32,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Dict;
 use Psl\Json;
+use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use Symfony\Component\Uid\Uuid;
@@ -107,7 +108,7 @@ final class AssistantResourcesTest extends ApiTestCase
         $this->signIn($member);
 
         $bodies = Vec\map(
-            [$notTheirs->getId()->toRfc4122(), $elsewhere->getId()->toRfc4122(), Uuid::v7()->toRfc4122()],
+            [$notTheirs->getId()->toRfc4122(), $elsewhere->getId()->toRfc4122(), Uuid::v7()->toRfc4122(), Str\uppercase($notTheirs->getId()->toRfc4122())],
             function (string $eventId): array {
                 $body = $this->chat($this->organisationChat(), ['soirely://events/' . $eventId]);
                 self::assertResponseStatusCodeSame(404);
@@ -125,6 +126,7 @@ final class AssistantResourcesTest extends ApiTestCase
         self::assertSame($route, $bodies[0]);
         self::assertSame($bodies[0], $bodies[1]);
         self::assertSame($bodies[0], $bodies[2]);
+        self::assertSame($bodies[0], $bodies[3], 'an upper-case id out of reach answers as its lower-case spelling does');
         self::assertSame(0, $this->interactionCount(), 'nothing was sent and no usage recorded');
     }
 
@@ -168,6 +170,9 @@ final class AssistantResourcesTest extends ApiTestCase
         yield 'a bare id' => [Uuid::v7()->toRfc4122()];
         yield 'an id that is not a UUID' => ['soirely://events/42'];
         yield 'a template the context does not accept' => ['soirely://test-things/' . Uuid::v7()->toRfc4122()];
+        yield 'an id without its hyphens' => ['soirely://events/' . Str\replace(Uuid::v7()->toRfc4122(), '-', '')];
+        yield 'an id in braces' => ['soirely://events/{' . Uuid::v7()->toRfc4122() . '}'];
+        yield 'an id as a URN' => ['soirely://events/urn:uuid:' . Uuid::v7()->toRfc4122()];
     }
 
     #[Test]
@@ -206,6 +211,86 @@ final class AssistantResourcesTest extends ApiTestCase
         self::assertResponseIsSuccessful();
         self::assertSame([$uri], $body['data']['resources']);
         self::assertSame(1, \substr_count($this->lastInteraction()->getResourceContext() ?? '', $uri . "\n"));
+    }
+
+    #[Test]
+    public function anEventNamedInLowerAndUpperCaseIsReadOnceAndRecordedInLowerCase(): void
+    {
+        $event = $this->anEvent($this->organisation);
+        $uri = self::uriOf($event);
+
+        $body = $this->chat($this->organisationChat(), [$uri, self::upperCaseIdOf($event)]);
+
+        self::assertResponseIsSuccessful();
+        self::assertSame([$uri], $body['data']['resources']);
+        $turn = $this->lastInteraction();
+        self::assertSame(1, \substr_count($turn->getResourceContext() ?? '', '"name": "Ada’s Wedding"'), 'one event, one section');
+        self::assertSame([$uri], $turn->getResources());
+    }
+
+    #[Test]
+    public function anUpperCaseSchemeAndHostReachTheSameEvent(): void
+    {
+        $event = $this->anEvent($this->organisation);
+        $uri = self::uriOf($event);
+
+        $body = $this->chat($this->organisationChat(), [Str\uppercase($uri)]);
+
+        self::assertResponseIsSuccessful();
+        self::assertSame([$uri], $body['data']['resources']);
+        self::assertStringContainsString('"name": "Ada’s Wedding"', $this->lastInteraction()->getResourceContext() ?? '');
+    }
+
+    #[Test]
+    public function aTurnNamingOnlyAnUpperCaseSpellingIsAnsweredAndLabelledInLowerCase(): void
+    {
+        $event = $this->anEvent($this->organisation);
+        $uri = self::uriOf($event);
+
+        $body = $this->chat(self::eventChat($event), [self::upperCaseIdOf($event)]);
+
+        self::assertResponseIsSuccessful();
+        self::assertSame([$uri], $body['data']['resources']);
+        $turn = $this->lastInteraction();
+        self::assertStringContainsString($uri . "\n", $turn->getResourceContext() ?? '');
+        self::assertStringNotContainsString(self::upperCaseIdOf($event), $turn->getResourceContext() ?? '');
+        self::assertSame([$uri], $turn->getResources());
+    }
+
+    #[Test]
+    public function twoEventsInMixedSpellingsAreReadInTheOrderFirstNamed(): void
+    {
+        $first = $this->anEvent($this->organisation);
+        $second = $this->anEvent($this->organisation);
+
+        $body = $this->chat($this->organisationChat(), [self::upperCaseIdOf($second), self::uriOf($first), self::uriOf($second), Str\uppercase(self::uriOf($first))]);
+
+        self::assertResponseIsSuccessful();
+        self::assertSame([self::uriOf($second), self::uriOf($first)], $body['data']['resources']);
+        $turn = $this->lastInteraction();
+        self::assertSame([self::uriOf($second), self::uriOf($first)], $turn->getResources());
+        self::assertSame(2, \substr_count($turn->getResourceContext() ?? '', '"name": "Ada’s Wedding"'));
+    }
+
+    #[Test]
+    public function twentySpellingsOfOneEventAreReadOnceAndTwentyOneRefused(): void
+    {
+        $event = $this->anEvent($this->organisation);
+        $uri = self::uriOf($event);
+        $twenty = Vec\map(Vec\range(1, 20), static fn (int $n): string => 0 === $n % 2 ? $uri : self::upperCaseIdOf($event));
+
+        $body = $this->chat($this->organisationChat(), $twenty);
+
+        self::assertResponseIsSuccessful();
+        self::assertSame([$uri], $body['data']['resources']);
+        self::assertSame(1, \substr_count($this->lastInteraction()->getResourceContext() ?? '', '"name": "Ada’s Wedding"'));
+
+        $body = $this->chat($this->organisationChat(), [...$twenty, $uri]);
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame('too_large', $body['violations'][0]['code']);
+        self::assertSame('At most 20 resources may be named; this request names 21.', $body['violations'][0]['message']);
+        self::assertSame(1, $this->interactionCount(), 'the refused turn sent nothing');
     }
 
     #[Test]
@@ -255,6 +340,11 @@ final class AssistantResourcesTest extends ApiTestCase
     private static function uriOf(Event $event): string
     {
         return 'soirely://events/' . $event->getId()->toRfc4122();
+    }
+
+    private static function upperCaseIdOf(Event $event): string
+    {
+        return 'soirely://events/' . Str\uppercase($event->getId()->toRfc4122());
     }
 
     /**

@@ -60,6 +60,14 @@ final readonly class Resolver
         return $ids;
     }
 
+    /** @param array<string, Uuid> $ids as `match` found them */
+    public function canonical(array $ids): string
+    {
+        [$origin, $path] = self::split($this->template());
+
+        return Str\lowercase($origin) . Regex\replace_with($path, '/\{([a-zA-Z]+)\}/', fn (array $name): string => ($ids[$name[1]] ?? throw new LogicException(Str\format('Resource "%s" was not given $%s.', $this->template(), $name[1])))->toRfc4122());
+    }
+
     /**
      * @param array<string, Uuid> $ids as `match` found them
      *
@@ -82,15 +90,24 @@ final readonly class Resolver
         return $type instanceof ReflectionNamedType && ToolScope::class === $type->getName();
     }
 
-    /** @return non-empty-string RFC 6570 level 1: each `{name}` takes one path segment; everything else is literal */
+    /** @return non-empty-string RFC 6570 level 1: each `{name}` takes one path segment; the scheme and host match in any case (RFC 3986 §6.2.2.1), the rest exactly */
     private static function patternOf(string $template): string
     {
-        $pattern = '';
+        [$origin, $path] = self::split($template);
+        $pattern = '(?i:' . \preg_quote($origin, '~') . ')';
 
-        foreach (Regex\every_match($template, '/\{([a-zA-Z]+)\}|[^{]+/') ?? [] as $part) {
+        foreach (Regex\every_match($path, '/\{([a-zA-Z]+)\}|[^{]+/') ?? [] as $part) {
             $pattern .= isset($part[1]) ? '(?<' . $part[1] . '>[^/?#]+)' : \preg_quote($part[0], '~');
         }
 
         return '~^' . $pattern . '$~';
+    }
+
+    /** @return array{string, string} the scheme and host, then the rest */
+    private static function split(string $template): array
+    {
+        $origin = Regex\first_match($template, '~^[a-zA-Z][a-zA-Z0-9+.-]*://[^/?#{]*~')[0] ?? '';
+
+        return [$origin, Str\slice($template, Str\length($origin))];
     }
 }
