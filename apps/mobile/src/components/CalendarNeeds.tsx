@@ -26,7 +26,7 @@ export function needsParts(t: TFunction, readerZone: string, now: Date): ShowPar
           {late && <Glyph name="clock" size={13} ink={tokens.colorBroken} weight={2.4} />}
           <RowLine words={when} figures late={late} />
         </View>
-        <RowLine words={item.event.name} />
+        {item.kind !== 'consultation' && <RowLine words={item.event.name} />}
       </DayRow>
     );
   }

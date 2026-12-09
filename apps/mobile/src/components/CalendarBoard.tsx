@@ -272,7 +272,7 @@ export function CalendarBoard<S extends string, E extends CalEvent>({
   }, [personId, view, at, pinnedKey]);
 
   const loaded = load === 'loaded';
-  const none = loaded && events.length === 0;
+  const none = loaded && events.length === 0 && days.size === 0;
   const items = days.get(lastDay ?? '') ?? [];
 
   const closeDay = useCallback(() => setOpen(null), []);
