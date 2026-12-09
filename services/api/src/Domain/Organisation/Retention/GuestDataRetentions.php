@@ -33,10 +33,7 @@ use Psr\Clock\ClockInterface;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-/**
- * Delete guest data after an event (sc-30194), on Enterprise. Only an Owner sets the period; an Owner or an Admin holds an event back and releases it.
- * Each run is one instant, its notice's plus 7 × 24 hours, and erases exactly the events its notice named, less any held since.
- */
+/** Delete guest data after an event (sc-30194): each run erases exactly the events its notice named, less any held since. */
 final readonly class GuestDataRetentions implements EnterpriseSettingInterface
 {
     public const string SUBJECT = 'Organisation';

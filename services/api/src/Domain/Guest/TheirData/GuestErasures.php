@@ -83,13 +83,7 @@ final readonly class GuestErasures
         return $erasure;
     }
 
-    /**
-     * A guest data run (sc-30194): every guest of these events, companions too, erased for those events only, as `erase()` erases them. Nobody asked it, so it records no one.
-     *
-     * @param list<string> $eventIds
-     *
-     * @return int how many guests it erased
-     */
+    /** @param list<string> $eventIds */
     public function eraseEvents(Organisation $organisation, array $eventIds, DateTimeImmutable $at): int
     {
         if ([] === $eventIds) {
@@ -172,10 +166,7 @@ final readonly class GuestErasures
     }
 
     /**
-     * Stops each guest at once: no link, no code, no delivery still to go, no export of theirs left to download.
-     *
      * @param list<string> $ids
-     *
      * @return list<string> the files of the exports it ended, for `TheirDataExports::discard()`
      */
     private function close(array $ids, DateTimeImmutable $now): array

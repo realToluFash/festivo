@@ -43,10 +43,10 @@ final readonly class RetentionNoticeMailer
             $count = Iter\count($events);
 
             $this->userMailer->send(AccountMail::RetentionNotice, $address, $locale, 'retentionNotice.subject', [
-                $this->userMailer->line('retentionNotice.when', $locale, [...$named, ...$instant, '{days}' => (string) $periodDays]),
+                $this->userMailer->line('retentionNotice.when', $locale, ['organisation' => $organisation->getName(), 'instant' => $instant['{instant}'], 'days' => $periodDays]),
                 1 === $count
                     ? $this->userMailer->line('retentionNotice.eventsOne', $locale)
-                    : $this->userMailer->line('retentionNotice.eventsMany', $locale, ['{count}' => (string) $count]),
+                    : $this->userMailer->line('retentionNotice.eventsMany', $locale, ['count' => $count]),
                 ...Vec\map($events, fn (RunEvent $event): string => $this->userMailer->line('retentionNotice.event', $locale, [
                     '{event}' => $event->name,
                     '{day}' => $this->userMailer->day($event->endedAt, $administrator, $locale),

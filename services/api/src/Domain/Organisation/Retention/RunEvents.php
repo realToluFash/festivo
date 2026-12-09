@@ -34,10 +34,7 @@ final readonly class RunEvents
     }
 
     /**
-     * The events a notice named that a run still takes: any held since are left out.
-     *
      * @param list<string> $ids
-     *
      * @return list<RunEvent>
      */
     public function named(array $ids): array
