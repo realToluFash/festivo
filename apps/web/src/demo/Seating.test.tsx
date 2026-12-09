@@ -2567,7 +2567,7 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
         screen.getByText('Seats proposed by Auto-seat and not yet accepted print as Empty.'),
       ).toBeDefined();
       expect(screen.getByText('Adaeze & Tunde’s wedding – Floor plan.pdf')).toBeDefined();
-      expect(screen.getByText('As of Tuesday, November 3, 16:05')).toBeDefined();
+      expect(screen.getByText('As of Tuesday 3 November, 16:05')).toBeDefined();
       expect(screen.getAllByText('Garden side')).toHaveLength(6);
     },
   );

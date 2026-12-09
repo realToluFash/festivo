@@ -466,6 +466,7 @@ export function useBriefing({
                       handHeld={handHeld?.id === id ? handHeld.url : null}
                       onCopy={() => void copy(one)}
                       onMark={() => void mark(one)}
+                      brief={false}
                     />
                   );
                 })}
@@ -680,6 +681,8 @@ function CheckBody({
       </div>
     );
 
+  const paid = costs.messages - costs.waitForCredits;
+
   return (
     <div className="rs-check bf-check" aria-busy={sending || undefined}>
       <p className="bf-check-people">{t('briefing.people', { count: costs.people })}</p>
@@ -687,9 +690,9 @@ function CheckBody({
         <p className="rs-check-hint">{t('roster.textNoMobile', { count: costs.noMobile })}</p>
       )}
       <ul className="bf-check-lines">
-        {costs.messages > 0 && (
+        {paid > 0 && (
           <li>
-            {t('briefing.smsLine', { count: costs.messages })} ·{' '}
+            {t('briefing.smsLine', { count: paid })} ·{' '}
             {t('briefing.credits', { count: costs.credits.used })}
           </li>
         )}
@@ -937,6 +940,7 @@ function CopyRow({
   handHeld,
   onCopy,
   onMark,
+  brief = true,
 }: {
   one: StaffEntry;
   times: StaffTimes;
@@ -946,6 +950,7 @@ function CopyRow({
   handHeld: string | null;
   onCopy: () => void;
   onMark: () => void;
+  brief?: boolean;
 }) {
   const { t } = useTranslation();
   const note = noteOf(one, t);
@@ -956,19 +961,23 @@ function CopyRow({
     <li className="bf-copy-row">
       <div className="bf-copy-who">
         <p className="bf-copy-name">{one.fullName}</p>
-        <p className="bf-copy-shift">
-          {[
-            one.job?.name,
-            shift == null ? null : rangeWords(shift.startsAt, shift.endsAt, times, t),
-            one.station?.name,
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-        </p>
-        <span className="bf-copy-state">
-          <BriefWord briefing={one.briefing} />
-          <NoteLine note={note} />
-        </span>
+        {brief && (
+          <p className="bf-copy-shift">
+            {[
+              one.job?.name,
+              shift == null ? null : rangeWords(shift.startsAt, shift.endsAt, times, t),
+              one.station?.name,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+        )}
+        {brief && (
+          <span className="bf-copy-state">
+            <BriefWord briefing={one.briefing} />
+            <NoteLine note={note} />
+          </span>
+        )}
         <CopiedLine one={one} times={times} />
         {missed && <Missed />}
         {handHeld != null && <HandHeld one={one} url={handHeld} short />}

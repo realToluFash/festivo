@@ -13,6 +13,7 @@ import {
   EVENT_DAY,
   MADE_AT,
   asOf,
+  paperDates,
   usualPaper,
   countryName,
   eventDay,
@@ -579,6 +580,13 @@ describe('dates on paper (sc-4024)', () => {
     expect(asOf(MADE_AT, 'en-US')).toBe('Tuesday, November 3, 16:05');
     expect(asOf(MADE_AT, 'en-GB')).toBe('Tuesday 3 November, 16:05');
     expect(eventDay(EVENT_DAY, 'en-US')).toBe('Thursday, Nov 5, 2026');
+  });
+
+  it('dates a paper as the PDF does: English as en-GB, other languages without their region (sc-138040)', () => {
+    expect(asOf(MADE_AT, paperDates('en-US'))).toBe('Tuesday 3 November, 16:05');
+    expect(paperDates('en')).toBe('en-GB');
+    expect(paperDates('fr-CA')).toBe('fr');
+    expect(paperDates('pt_BR')).toBe('pt');
   });
 });
 

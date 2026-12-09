@@ -298,7 +298,7 @@ function SeatRings({
 
     return { seat: place.seat, x: cx + px * v.s, y: cy + py * v.s };
   });
-  const at = seatRingsAt(rings, chairs, CHAIR_RADIUS_CM * v.s);
+  const { rings: at, mores } = seatRingsAt(rings, chairs, CHAIR_RADIUS_CM * v.s);
 
   if (at.length === 0) return null;
 
@@ -334,6 +334,22 @@ function SeatRings({
           ring={ring}
           at={{ position: 'absolute', left: pillLeft, top: pillTop }}
         />
+      ))}
+      {mores.map(({ seat, words, pillLeft, pillTop }) => (
+        <View
+          key={`more${seat}`}
+          {...unheard}
+          testID="seating.chairMore"
+          style={[
+            styles.initials,
+            styles.more,
+            { position: 'absolute', left: pillLeft, top: pillTop },
+          ]}
+        >
+          <Text size={12} weight="bold" accessible={false}>
+            {words}
+          </Text>
+        </View>
       ))}
     </>
   );

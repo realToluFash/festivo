@@ -2774,10 +2774,12 @@
   flex: 1;
 }
 
+/* sc-138040: the card's foot in Regular, as the PDF prints it. */
 .sp-foot.is-card {
   bottom: 16px;
   align-items: flex-end;
   gap: 12px;
+  font-weight: 400;
 }
 
 /* sc-138040: a file name too long for one line grows up into the face's margin; the page count stays on the paper's last line. */
@@ -3054,7 +3056,6 @@
   margin: 0;
   padding: 0 28px;
   font: 700 99px/1.1 var(--fontFamily);
-  letter-spacing: -0.02em;
   text-align: center;
   overflow-wrap: anywhere;
 }
@@ -3076,7 +3077,7 @@
   top: -18px;
   right: 12px;
   color: color-mix(in srgb, var(--colorPrintInk) 65%, var(--colorCard));
-  font: 500 12px/1 var(--fontFamily);
+  font: 400 12px/1 var(--fontFamily);
 }
 
 /* Choosing many (sc-4717): the toolbar under the views, the box, the grid's outline and the Selection panel. */

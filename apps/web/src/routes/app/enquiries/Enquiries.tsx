@@ -33,6 +33,7 @@ import {
   shortDay,
   whatLine,
 } from './enquiryWords.ts';
+import '../../../components/phoneFit.css';
 import './enquiries.css';
 
 type Load = { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; list: EnquiryList };
