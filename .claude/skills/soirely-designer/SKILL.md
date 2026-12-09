@@ -144,7 +144,7 @@ it on the owner's list to draw, which `sq web` shows with a copy button:
 
 ```sh
 sq ux to-draw sc-N <<'EOF'
-/soirely-designer Draw sc-N (<story name>) on page `<epic number> · <area>` in https://claude.ai/artifact/M2NtaKFfJZMku2AFZ28jBW.
+/soirely-designer Draw sc-N (<story name>) on page `<epic number> · <area>` in Soirely — Redesign 3, https://claude.ai/artifact/Nn7MDPDSC9QJiiDtsESKFB.
 Screens: <each screen, by artboard name>, in the four layouts.
 States: <the states the AC asks for, each named>.
 Fields: <each field and the API field that feeds it; what is required and valid>.
@@ -234,10 +234,9 @@ nor any AC feeds comes out (`SHARED.md`, **Three boards per screen**).
 
 ## 6. Publishing
 
-**Every new board goes in one artifact:
-https://claude.ai/artifact/M2NtaKFfJZMku2AFZ28jBW**, one page per epic. The owner set one
-artifact for every epic on 30 Oct 2026, and moved the work to this one on 22 Nov 2026. Its
-canvas is titled "Soirely Settings · Summary first"; leave its title as it is. Inside an epic's page, one artboard per screen, named for what it is —
+**Every new board goes in one artifact, Soirely — Redesign 3:
+https://claude.ai/artifact/Nn7MDPDSC9QJiiDtsESKFB**, one page per epic. The owner set one
+artifact for every epic on 30 Oct 2026, and the work has been in this one since 8 Dec 2026. Inside an epic's page, one artboard per screen, named for what it is —
 `SignIn.dc.html`, `VerifyEmail-Phone.dc.html`. Add your boards to your epic's page, and add
 the page first when the epic has none: id `e<epic number>`, name `<epic number> · <area>`,
 the area as the epic's handoff file titles it (`27 · Accounts and sign-in`).
@@ -246,12 +245,16 @@ Update it with `Artifact` using **`url` + `root` + `files`**. **Never create an 
 from `type_url`**, for any epic: a second artifact splits the design and the stories'
 links.
 
-The one before it, Soirely — Redesign (https://claude.ai/artifact/5cRzwbgmEK6wqbxp4j1zqx), is
-closed to new boards: its canvas holds 512 files, the limit for one canvas, and a publish
-to it times out. Never draw in it. Links to it stay as they are. A board revised from it
-is drawn again in the new artifact, and the story's Design section then links the new one.
+The two before it are closed to new boards. A canvas holds 512 files at most, and a
+publish to a full one times out:
 
-Three per-epic artifacts came before that and are superseded too. They stay as they are,
+- "Soirely Settings · Summary first", https://claude.ai/artifact/M2NtaKFfJZMku2AFZ28jBW, from 22 Nov 2026
+- Soirely — Redesign, https://claude.ai/artifact/5cRzwbgmEK6wqbxp4j1zqx, from 30 Oct 2026
+
+Never draw in either. Links to them stay as they are. A board revised from one is drawn
+again in Soirely — Redesign 3, and the story's Design section then links that.
+
+Three per-epic artifacts came before those and are superseded too. They stay as they are,
 and nothing is drawn in them:
 
 - epic 27, Accounts and sign-in: https://claude.ai/artifact/Y5GEeEUCtzd38NPaLRt48t
@@ -262,8 +265,8 @@ Read it before you change it (`action: "read"`). Other sessions publish to it to
 board's live copy before you change it and fold in what differs, publish only your files in
 patch mode, and edit `canvas.json` with text edits rather than rewriting it.
 
-Page `32 · Menu` is the worked example: `SeePicks.dc.html`, `MenuPicksCard.dc.html` and
-`SeePicks-fd.dc.html`. Match its density and level of finish, and start your own drawing from your epic
+Page `32 · Menu` of "Soirely Settings · Summary first" is the worked example:
+`SeePicks.dc.html`, `MenuPicksCard.dc.html` and `SeePicks-fd.dc.html`. Match its density and level of finish, and start your own drawing from your epic
 page's proposal boards.
 
 ## 7. Write the story's Design section

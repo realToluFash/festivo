@@ -88,14 +88,15 @@ building anything.**
 
 ## Step two: build the missing screens
 
-**Every new board goes in one artifact: https://claude.ai/artifact/M2NtaKFfJZMku2AFZ28jBW**,
-one page per epic. Add your boards to your own epic's page, and add that page first when
-the epic has none. The owner set one artifact for every epic on 30 Oct 2026, and moved the
-work to this one on 22 Nov 2026. Its canvas is titled "Soirely Settings · Summary first";
-leave its title as it is.
+**Every new board goes in one artifact, Soirely — Redesign 3:
+https://claude.ai/artifact/Nn7MDPDSC9QJiiDtsESKFB**, one page per epic. Add your boards to your own epic's page, and add that page first when
+the epic has none. The owner set one artifact for every epic on 30 Oct 2026, and the
+work has been in this one since 8 Dec 2026.
 
-The one before it, Soirely — Redesign (https://claude.ai/artifact/5cRzwbgmEK6wqbxp4j1zqx),
-is closed to new boards: on 22 Nov 2026 its canvas held 512 files, the limit for one
+The one before it, "Soirely Settings · Summary first"
+(https://claude.ai/artifact/M2NtaKFfJZMku2AFZ28jBW), took new boards from 22 Nov 2026 and is
+closed to them now. So is the first, Soirely — Redesign
+(https://claude.ai/artifact/5cRzwbgmEK6wqbxp4j1zqx): on 22 Nov 2026 its canvas held 512 files, the limit for one
 canvas, and some boards that Design sections still name were no longer in its live
 version. Links to it stay as they are. A board revised from it is drawn again in the new
 artifact, and the story's Design section then links the new one. **A story's Design section
