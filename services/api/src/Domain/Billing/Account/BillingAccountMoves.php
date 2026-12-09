@@ -446,8 +446,10 @@ final readonly class BillingAccountMoves
             $moved = Math\maxva(0, Math\minva($grant['left'], $this->freeCredits($from)));
 
             if ($moved > 0) {
-                $this->creditLedger->write($from->getId(), $organisation->getId(), CreditLedgerKind::Moved, -$moved, 'month/' . $grant['id'] . '/out');
-                $this->creditLedger->write($to->getId(), $organisation->getId(), CreditLedgerKind::Moved, $moved, 'month/' . $grant['id'] . '/in');
+                // A month can move out, back and out again, so each move is its own pair of lines and never meets an earlier one's reference.
+                $reference = 'month/' . $grant['id'] . '/' . Uuid::v7()->toRfc4122();
+                $this->creditLedger->write($from->getId(), $organisation->getId(), CreditLedgerKind::Moved, -$moved, $reference . '/out');
+                $this->creditLedger->write($to->getId(), $organisation->getId(), CreditLedgerKind::Moved, $moved, $reference . '/in');
             }
 
             $connection->executeStatement('UPDATE included_credit_grants SET billing_account_id = :to WHERE id = :id', ['to' => $to->getId()->toRfc4122(), 'id' => $grant['id']]);
