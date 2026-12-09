@@ -160,7 +160,7 @@ export function AssignedToMe({
   );
 }
 
-/** Open, Won and Lost as one segment, the lit tab white with a tick, each with its count, as Events' tabs are. */
+/** Open, Won and Lost as one segment, the lit tab a raised card in accent ink, each with its count; a cell takes its content's width. */
 export function EnquiryTabs({
   tab,
   counts,
@@ -189,7 +189,6 @@ export function EnquiryTabs({
             accessibilityLabel={t('enquiries.tabRead', { tab: name, count: counts[each] })}
             testID={`enquiries.tab.${each}`}
           >
-            {on && <Glyph name="tick" size={14} ink={tokens.colorAccent} weight={2.6} />}
             <Text
               size={14.5}
               weight={on ? 'semibold' : 'medium'}
@@ -202,6 +201,7 @@ export function EnquiryTabs({
             <Text
               size={14.5}
               weight={on ? 'semibold' : 'medium'}
+              numberOfLines={1}
               accessible={false}
               style={[{ color: ink }, styles.count]}
             >
@@ -295,7 +295,9 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorInsetBorder,
   },
   cell: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 'auto',
     minWidth: 0,
     height: 38,
     paddingHorizontal: 10,
@@ -313,7 +315,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 1 },
     elevation: 2,
   },
-  count: { opacity: 0.8, fontVariant: ['tabular-nums'] },
+  count: { flexShrink: 0, opacity: 0.8, fontVariant: ['tabular-nums'] },
   empty: { gap: tokens.spaceXs, paddingTop: tokens.spaceXxs },
   emptyTitle: { letterSpacing: -0.18, lineHeight: 18 * 1.25 },
   emptyLine: { lineHeight: 15 * 1.45 },

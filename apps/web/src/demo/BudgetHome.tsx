@@ -1585,7 +1585,7 @@ function CeilingBlock({
             return (
               <li key={key}>
                 <BudgetRow
-                  title={`${ceilingName(key)} · ${money(amount)}`}
+                  title={`${ceilingName(key)} · ${whole(amount)}`}
                   lines={[ceilingSentence(now.settled, now.ifAll, amount)]}
                   lead={<RingMark state={now.state} />}
                   end={<StateTag state={now.state} />}

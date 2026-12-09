@@ -20,6 +20,7 @@ import {
   type AssistField,
   type AssistState,
   accepted,
+  costLine,
   delivered,
   dismissed,
   drafting,
@@ -27,6 +28,7 @@ import {
   failed,
   proposalOf,
   sourceLine,
+  spent,
   stillProposed,
   typedOf,
   valuesOf,
@@ -116,6 +118,8 @@ export function useAssistant({
     setTimed(true);
   };
   const left = stillProposed(assist);
+  const shown = assist.phase !== 'off' && !spent(assist.allowance);
+  const cost = costLine(assist.allowance, locale);
 
   const strip = (field: AssistField): ReactNode => {
     const proposal = proposalOf(assist, field);
@@ -154,7 +158,7 @@ export function useAssistant({
 
   const panel = (
     <View style={styles.panel}>
-      {assist.phase !== 'off' && (
+      {shown && (
         <Pill
           label={assist.drafts > 0 ? AD.again : AD.draft}
           kind={off || assist.phase === 'drafting' ? 'off' : 'secondary'}
@@ -164,6 +168,16 @@ export function useAssistant({
           onPress={draft}
           testID="events.new.assist.draft"
         />
+      )}
+      {shown && cost != null && (
+        <Text
+          size={13}
+          weight="medium"
+          style={[styles.secondary, styles.lines, styles.cost]}
+          testID="events.new.assist.cost"
+        >
+          {cost}
+        </Text>
       )}
       {assist.said != null && (
         <View style={styles.line}>
@@ -302,6 +316,7 @@ const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },
   lines: { lineHeight: 15 * 1.45 },
+  cost: { marginTop: -tokens.spaceSm, alignSelf: 'stretch' },
   strip: { gap: tokens.spaceXs, alignItems: 'flex-start' },
   mark: {
     flexDirection: 'row',

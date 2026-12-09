@@ -11,11 +11,14 @@ export function roomShape(kind: LayoutKind): RoomShape {
   return kind === 'tabletPortrait' ? 'column' : 'side';
 }
 
+/** The app draws Team as a tab of its own (sc-36034), never as one of the room's views. */
+export type RoomView = Exclude<ServiceView, 'team'>;
+
 export type RoomBlock = 'offline' | 'views' | 'going' | 'sections' | 'plan' | 'list' | 'alerts';
 
 /** The room under Service's header, top to bottom, on a tablet upright: Alerts stay in the page while a table's card is open. */
 export function columnOrder(
-  view: ServiceView,
+  view: RoomView,
   room: { offline: boolean; hasPlan: boolean; manage: boolean },
 ): readonly RoomBlock[] {
   const top: RoomBlock[] = [...(room.offline ? (['offline'] as const) : []), 'views'];

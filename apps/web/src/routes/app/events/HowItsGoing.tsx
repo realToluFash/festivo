@@ -6,6 +6,7 @@ import {
   type HowItsGoingRead,
   type RoomAlertRead,
   alertButton,
+  alertTeamPlace,
   giveCandidates,
   goingSectionOf,
 } from '@soirely/domain';
@@ -45,6 +46,7 @@ export function HowItsGoing({
   giveFirst = null,
   onGiveOpened,
   onGoToTable,
+  onTeam,
   queue,
 }: {
   eventId: string;
@@ -54,6 +56,8 @@ export function HowItsGoing({
   giveFirst?: string | null;
   onGiveOpened?: () => void;
   onGoToTable: (alert: RoomAlertRead & { table: string }) => void;
+  /** Team on an alert's section or station (sc-36034). */
+  onTeam?: ((place: string) => void) | undefined;
 }) {
   const { t } = useTranslation();
   const { seen, readAgain } = useHowItsGoing(eventId);
@@ -168,6 +172,7 @@ export function HowItsGoing({
                     setGive(paused);
                   }}
                   onGo={onGoToTable}
+                  onTeam={onTeam}
                 />
               ))}
             </ul>
@@ -478,14 +483,17 @@ function AlertRow({
   nameOf,
   onGive,
   onGo,
+  onTeam,
 }: {
   alert: RoomAlertRead;
   nameOf: (key: string) => string;
   onGive: (alert: Extract<RoomAlertRead, { kind: 'paused' }>) => void;
   onGo: (alert: RoomAlertRead & { table: string }) => void;
+  onTeam?: ((place: string) => void) | undefined;
 }) {
   const { t } = useTranslation();
-  const button = alertButton(alert);
+  const button = alertButton(alert, onTeam != null);
+  const teamPlace = alertTeamPlace(alert, '');
   const words = alertWords(t, alert, nameOf);
 
   return (
@@ -506,6 +514,10 @@ function AlertRow({
           onClick={() => onGive(alert)}
         >
           {t('service.room.alerts.giveTo')}
+        </button>
+      ) : button === 'team' && teamPlace != null && onTeam != null ? (
+        <button className="button hg-alert-button" type="button" onClick={() => onTeam(teamPlace)}>
+          {t('service.team.title')}
         </button>
       ) : (
         button === 'goToTable' &&

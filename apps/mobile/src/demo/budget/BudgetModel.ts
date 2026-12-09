@@ -143,6 +143,10 @@ export function whole(pence: number, locale = 'en-US'): string {
   }).format(pence / 100);
 }
 
+export function ceilingRowOf(limit: number, locale = 'en-US'): string {
+  return say.ceilingRow(whole(limit, locale));
+}
+
 function at(day: string): Date {
   return new Date(`${day}T12:00:00Z`);
 }

@@ -36,6 +36,7 @@ import { EditEnquiry, EnquiryPage, NewEnquiry } from './app/enquiries/EnquiryPag
 import { NewEvent } from './app/events/NewEvent.tsx';
 import { AuditLog } from './app/settings/AuditLog.tsx';
 import { DataAndControl } from './app/settings/DataAndControl.tsx';
+import { DeleteGuestData } from './app/settings/DeleteGuestData.tsx';
 import { EmailDomains } from './app/settings/EmailDomains.tsx';
 import { ExportAllData } from './app/settings/ExportAllData.tsx';
 import { General } from './app/settings/General.tsx';
@@ -147,6 +148,7 @@ const appPages: RouteObject[] = [
       { path: 'settings/data-and-control/email-domains', element: <EmailDomains /> },
       { path: 'settings/data-and-control/audit-log', element: <AuditLog /> },
       { path: 'settings/data-and-control/guest-request', element: <GuestRequest /> },
+      { path: 'settings/data-and-control/delete-guest-data', element: <DeleteGuestData /> },
     ],
   },
 ];

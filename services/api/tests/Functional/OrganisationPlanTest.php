@@ -13,6 +13,7 @@ use App\Domain\Organisation\Plan\EnterpriseSettings;
 use App\Domain\Organisation\Plan\PlanChangeEffects;
 use App\Domain\Organisation\Plan\PlanChanger;
 use App\Domain\Organisation\Plan\PlanDowngradeMailer;
+use App\Domain\Organisation\Retention\GuestDataRetentions;
 use App\Domain\User\UserRegistrar;
 use App\Entity\AuditEntry;
 use App\Entity\Organisation;
@@ -261,6 +262,7 @@ final class OrganisationPlanTest extends ApiTestCase
                 self::service(PlanDowngradeMailer::class),
                 $settings,
                 self::service(Catalogue::class),
+                self::service(GuestDataRetentions::class),
                 self::service(ClockInterface::class),
             ),
         );

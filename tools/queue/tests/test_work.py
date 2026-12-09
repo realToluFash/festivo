@@ -399,7 +399,7 @@ class Queue(unittest.TestCase):
     def test_an_unlabelled_ready_story_is_one_item_every_developer_can_claim(self):
         items = [i for i in work.queue_items([story(state="Ready For Dev")]) if i["pool"] == "dev"]
         self.assertEqual(len(items), 1)
-        self.assertEqual(sorted(items[0]["roles"]), ["dev", "dev2", "dev3", "dev4"])
+        self.assertEqual(sorted(items[0]["roles"]), ["dev", "dev2", "dev3", "dev4", "dev5"])
 
     def test_beyond_ready_for_dev_a_developer_sees_only_its_own_label(self):
         for state in ("Failed Code Review", "Failed QA", "In Progress", "Ready For Dev"):
@@ -432,7 +432,7 @@ class Queue(unittest.TestCase):
     def test_needs_ios_holds_back_only_the_testers(self):
         ready = story(state="Ready For Dev", labels=["needs ios"])
         items = work.queue_items([ready], ios=False)
-        self.assertEqual([i["roles"] for i in items], [["dev", "dev2", "dev3", "dev4"]])
+        self.assertEqual([i["roles"] for i in items], [["dev", "dev2", "dev3", "dev4", "dev5"]])
 
     def test_needs_xcode_is_no_developer_s_without_xcode(self):
         ready = story(state="Ready For Dev", labels=["needs xcode"])
@@ -440,9 +440,9 @@ class Queue(unittest.TestCase):
         items = work.queue_items([ready], ios=True)
         self.assertEqual([i["roles"] for i in items], [["dev", "dev2", "dev3", "dev4", "dev5"]])
 
-    def test_dev5_takes_only_needs_xcode(self):
+    def test_dev5_takes_a_story_that_needs_no_xcode_too(self):
         plain = story(state="Ready For Dev")
-        self.assertEqual([i["roles"] for i in work.queue_items([plain], ios=True)], [["dev", "dev2", "dev3", "dev4"]])
+        self.assertEqual([i["roles"] for i in work.queue_items([plain], ios=True)], [["dev", "dev2", "dev3", "dev4", "dev5"]])
 
     def test_needs_xcode_leaves_a_claimed_story_with_its_developer(self):
         failed = story(state="Failed QA", labels=["dev2", "needs xcode"])

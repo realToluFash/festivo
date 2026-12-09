@@ -8,14 +8,12 @@ use App\Entity\Event;
 use App\Entity\MenuCourse;
 use App\Entity\ServicePlate;
 use App\Entity\ServiceTray;
-use App\Entity\StaffMember;
 use App\Entity\User;
 use App\Enum\PlateStage;
 use App\Repository\ServiceTrayRepository;
 use App\Repository\StaffMemberRepository;
 use App\Repository\UserRepository;
 use Closure;
-use Psl\Dict;
 use Psl\Iter;
 use Psl\Vec;
 use Symfony\Component\Uid\Uuid;
@@ -60,12 +58,15 @@ final readonly class TrayRead
     /** @return array<string, list<string>> who dishes at each stop, by stop id, as the roster names them, for "{cook} dishes here" on Next (sc-1361) */
     public function cooksByStop(Event $event): array
     {
-        $atStations = Vec\filter($this->staffMemberRepository->findOnEvent($event), static fn (StaffMember $one): bool => null !== $one->getStation());
+        $cooks = [];
 
-        return Dict\map(
-            Dict\group_by($atStations, static fn (StaffMember $one): string => $one->getStation()?->getId()->toRfc4122() ?? ''),
-            static fn (array $cooks): array => Vec\map($cooks, static fn (StaffMember $one): string => $one->getFullName()),
-        );
+        foreach ($this->staffMemberRepository->findOnEvent($event) as $one) {
+            foreach (Vec\filter_nulls([$one->getStation(), $one->getAsWellStation()]) as $station) {
+                $cooks[$station->getId()->toRfc4122()][] = $one->getFullName();
+            }
+        }
+
+        return $cooks;
     }
 
     /**

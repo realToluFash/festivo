@@ -41,7 +41,16 @@ import { useLayout } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, QuietButton, SecondaryButton } from './Buttons.tsx';
 import { Field, TextField } from './Field.tsx';
-import { FlagWords, Moved, NotSent, Strip, UndoLine, clock, movedLine } from './FloorScreen.tsx';
+import {
+  FlagWords,
+  Moved,
+  NotSent,
+  type SectionRefs,
+  Strip,
+  UndoLine,
+  clock,
+  movedLine,
+} from './FloorScreen.tsx';
 import { UndoBand, useBandFoot } from './UndoBand.tsx';
 import { Glyph } from './Glyph.tsx';
 import { NextTrayInHand, type TrayStep, Waiting, Who, dishOf } from './NextTrayInHand.tsx';
@@ -106,7 +115,7 @@ export function NextScreen({
   const [starting, setStarting] = useState(false);
   const [moved, setMoved] = useState<string | null>(null);
   const trayWas = useRef<{ id: string; table: string } | null>(null);
-  const yoursWas = useRef<string[] | null>(null);
+  const yoursWas = useRef<SectionRefs | null>(null);
   const says = useRef(saysMoved);
   useEffect(() => {
     says.current = saysMoved;
@@ -132,10 +141,16 @@ export function NextScreen({
   useEffect(() => {
     if (read == null) return;
     const was = yoursWas.current;
-    yoursWas.current = read.yours.map((one) => one.id);
-    const now = was == null ? null : sectionsMoved(was, read.yours);
+    yoursWas.current = read.yours.map((one) => ({ id: one.id, name: one.name }));
+    const now =
+      was == null
+        ? null
+        : sectionsMoved(
+            was.map((one) => one.id),
+            read.yours,
+          );
     if (now == null) return;
-    const line = now.length === 0 ? null : movedLine(t, now);
+    const line = movedLine(t, was ?? [], read.yours);
     setMoved(line);
     if (line != null && says.current) setHeard(line);
   }, [read, t]);

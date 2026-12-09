@@ -31,6 +31,7 @@ import {
   categoriesIn,
   LIVE_CHANGE,
   categoryState,
+  ceilingRowOf,
   ceilingState,
   days,
   isOverdue,
@@ -333,7 +334,7 @@ function Ceiling({
       <Section title={W.ceiling}>
         <Wash on={washes(m, 'ceiling')} onDone={onWashed}>
           <MoneyRow
-            title={say.ceilingRow(money(limit, locale))}
+            title={ceilingRowOf(limit, locale)}
             line={sentence}
             lead={
               <CeilingMark

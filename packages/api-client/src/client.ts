@@ -109,6 +109,7 @@ import {
   vendorsQuery,
 } from './vendors.ts';
 import { type WhatIf, type WhatIfChange, asWhatIf } from './budget.ts';
+import { type TeamMoveResult, type TeamRead, beatenOf, teamOf } from './team.ts';
 import {
   ApiError,
   ApiUnreachableError,
@@ -117,6 +118,11 @@ import {
   toProblem,
 } from './problem.ts';
 import { type EmailDomainsPage, asEmailDomainsPage } from './emailDomains.ts';
+import {
+  type GuestDataPeriod,
+  type GuestDataRetentionPage,
+  asGuestDataRetentionPage,
+} from './guestDataRetention.ts';
 import { type OrganisationExportPage, asOrganisationExportPage } from './organisationExport.ts';
 import { type TheirDataPage, type TheirStart, asTheirDataPage } from './theirData.ts';
 import { downloadName } from './fileName.ts';
@@ -3354,6 +3360,64 @@ export class ApiClient {
     );
   }
 
+  /** Data and control › Delete guest data after an event (sc-30194): an Owner's or an Admin's; a Member is refused, and a change, a hold or a release off Enterprise `plan_required`. */
+  async guestDataRetention(organisationId: string): Promise<GuestDataRetentionPage> {
+    return this.readGuestDataRetention(
+      await this.get<unknown>(
+        `/api/orgs/${encodeURIComponent(organisationId)}/guest-data-retention`,
+      ),
+    );
+  }
+
+  /** Null is Off. The Owner's alone: `owner_required` to an Admin. */
+  async setGuestDataPeriod(
+    organisationId: string,
+    periodDays: GuestDataPeriod | null,
+  ): Promise<GuestDataRetentionPage> {
+    return this.readGuestDataRetention(
+      await this.put<unknown>(
+        `/api/orgs/${encodeURIComponent(organisationId)}/guest-data-retention`,
+        {
+          periodDays,
+        },
+      ),
+    );
+  }
+
+  /** 422 on `reason` when it is blank or over 500 characters once trimmed. */
+  async holdGuestData(
+    organisationId: string,
+    eventId: string,
+    reason: string,
+  ): Promise<GuestDataRetentionPage> {
+    return this.readGuestDataRetention(
+      await this.post<unknown>(
+        `/api/orgs/${encodeURIComponent(organisationId)}/guest-data-retention/holds`,
+        { eventId, reason },
+      ),
+    );
+  }
+
+  async releaseGuestData(organisationId: string, eventId: string): Promise<GuestDataRetentionPage> {
+    return this.readGuestDataRetention(
+      await this.delete<unknown>(
+        `/api/orgs/${encodeURIComponent(organisationId)}/guest-data-retention/holds/${encodeURIComponent(eventId)}`,
+      ),
+    );
+  }
+
+  private readGuestDataRetention(raw: unknown): GuestDataRetentionPage {
+    const page = asGuestDataRetentionPage(raw);
+
+    if (page == null) {
+      throw new Error(
+        'The API answered /api/orgs/{id}/guest-data-retention in a shape this client does not know. Check GuestDataRetentionController in services/api.',
+      );
+    }
+
+    return page;
+  }
+
   private readEmailDomains(raw: unknown): EmailDomainsPage {
     const page = asEmailDomainsPage(raw);
 
@@ -5597,6 +5661,40 @@ export class ApiClient {
           queue: error.problem.queue as SectionQueueRead,
           by: error.problem.changedBy ?? null,
         };
+      throw error;
+    }
+  }
+
+  /** Team (sc-36034): tonight's places and who is on each, and who is in Here; 403 without service.manage. */
+  async team(
+    eventId: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<TeamRead> {
+    return teamOf(
+      await this.get<unknown>(
+        `${this.servicePath(eventId)}/team`,
+        signal == null ? undefined : { signal },
+      ),
+    );
+  }
+
+  /** Team's move, sent at once and never kept: `seen` is the person's stations as Team showed them, `instead` left out for someone on no station. A 409 answers who moved them first. */
+  async moveOnTeam(
+    eventId: string,
+    move: { person: string; station: string; instead: boolean | null; seen: string[] },
+  ): Promise<TeamMoveResult> {
+    const { instead, ...rest } = move;
+
+    try {
+      const team = await this.post<unknown>(
+        `${this.servicePath(eventId)}/team/moves`,
+        instead == null ? rest : { ...rest, instead },
+      );
+
+      return { kind: 'moved', team: teamOf(team) };
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409 && error.code === 'team_moved')
+        return { kind: 'beaten', ...beatenOf(error.problem as unknown as Record<string, unknown>) };
       throw error;
     }
   }

@@ -599,6 +599,17 @@ describe('the stack a person tests on', () => {
     expect(android.ports.API_PORT).toBe(ports.API_PORT + 1000);
   });
 
+  it('gives the testing web id to a native build on every tester stack and never to Expo Go or lan', () => {
+    for (const tester of TESTERS) {
+      const { app, nativeApp } = qaConfig(tester);
+      expect(app).not.toHaveProperty('EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID');
+      expect(nativeApp.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID).toMatch(/\.apps\.googleusercontent\.com$/);
+    }
+    const lan = qaConfig(LAN, '192.168.1.40');
+    expect(lan.app).not.toHaveProperty('EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID');
+    expect(lan.nativeApp).toEqual({});
+  });
+
   it('gives the Android line http addresses on the LAN address for every app URL', () => {
     const { android, urls } = qaConfig(LAN, '192.168.1.40');
 
@@ -611,6 +622,7 @@ describe('the stack a person tests on', () => {
       expect(value).toMatch(/^http:\/\/192\.168\.1\.40:\d+/);
     }
     expect(Object.keys(android.app).filter((k) => k.startsWith('EXPO_PUBLIC_'))).toHaveLength(6);
+    expect(android.app).not.toHaveProperty('EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID');
   });
 
   it('accepts a token the sandbox signed at the Android line address', () => {

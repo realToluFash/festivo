@@ -95,7 +95,19 @@ function answering(answers: Record<string, () => Response>) {
       answers[line] ??
       (line === 'GET /api/orgs/org_1/email-domains'
         ? () => json({ plan: 'enterprise', domains: [] })
-        : null);
+        : line === 'GET /api/orgs/org_1/guest-data-retention'
+          ? () =>
+              json({
+                plan: 'enterprise',
+                leftEnterpriseAt: null,
+                leftEnterprise: null,
+                ownerChanges: true,
+                periodDays: null,
+                nextRun: null,
+                firstRun: null,
+                held: [],
+              })
+          : null);
     if (answer == null) throw new TypeError('Failed to fetch');
 
     return answer();

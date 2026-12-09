@@ -28,6 +28,25 @@ describe('Draft with the assistant on New event from an enquiry (sc-31233)', () 
     expect(await screen.findByRole('button', { name: 'Draft with the assistant' })).toBeDefined();
   });
 
+  it('says what a draft will take under the button, and describes the button with it', async () => {
+    at('ready');
+    const button = await screen.findByRole('button', { name: 'Draft with the assistant' });
+    const line = screen.getByText('12 of 100 included drafts left this month');
+    expect(button.getAttribute('aria-describedby')).toBe(line.id);
+  });
+
+  it('names the credits once the included drafts are used', async () => {
+    at('ready-credits');
+    expect(await screen.findByText('A draft costs 13 credits · 240 credits left')).toBeDefined();
+  });
+
+  it('draws no cost line on a plan with no cap', async () => {
+    at('ready-uncapped');
+    const button = await screen.findByRole('button', { name: 'Draft with the assistant' });
+    expect(button.getAttribute('aria-describedby')).toBeNull();
+    expect(screen.queryByText(/included drafts left|A draft costs/)).toBeNull();
+  });
+
   it('marks each proposal with its source, and still lets the person type', async () => {
     at('proposed');
 

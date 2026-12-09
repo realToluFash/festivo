@@ -139,6 +139,17 @@ final readonly class UserMailer
         return $this->dateAt($local, self::zone($local, $user, $locale), $locale);
     }
 
+    /** The reader's own day for an instant, with no time, in the house order `deadline()` writes it: "Saturday 14 Mar". */
+    public function day(DateTimeImmutable $at, User $user, string $locale): string
+    {
+        $local = self::local($at, $user);
+        $dates = SupportedLocales::dates($locale);
+        $pattern = new IntlDatePatternGenerator($dates)->getBestPattern('EEEEMMMd') ?: 'EEEE d MMM';
+        $formatter = IntlDateFormatter::create($dates, IntlDateFormatter::NONE, IntlDateFormatter::NONE, $local->getTimezone()->getName(), null, $pattern);
+
+        return $formatter?->format($local) ?: $local->format('Y-m-d');
+    }
+
     /** To the second, with the year and the zone, as an audit entry's detail states it (sc-611): "Thursday 5 Nov 2026 at 14:20:07 GMT+1". */
     public function stamp(DateTimeImmutable $at, User $user, string $locale): string
     {
