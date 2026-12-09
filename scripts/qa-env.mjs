@@ -5940,6 +5940,194 @@ async function paddle(args) {
   );
 }
 
+export const GOOGLE_ACCOUNT_VARIABLES = [
+  'GOOGLE_TEST_ACCOUNT_EMAIL',
+  'GOOGLE_TEST_ACCOUNT_PASSWORD',
+];
+export const GOOGLE_RUNBOOK = 'docs/ops/google-sign-in-credentials.md';
+export const MASK = '********';
+
+export function envValue(text, name) {
+  const line = text.split('\n').find((l) => l.startsWith(`${name}=`));
+  if (line === undefined) return '';
+  return line
+    .slice(name.length + 1)
+    .trim()
+    .replace(/^(['"])(.*)\1$/, '$2');
+}
+
+// Names the variable that is missing and never a value.
+export function googleAccount(envText) {
+  const account = Object.fromEntries(
+    GOOGLE_ACCOUNT_VARIABLES.map((n) => [n, envValue(envText, n)]),
+  );
+  const missing = GOOGLE_ACCOUNT_VARIABLES.filter((n) => account[n] === '');
+  if (missing.length) {
+    throw new Error(
+      `${missing.join(' and ')} ${missing.length > 1 ? 'are' : 'is'} missing or empty in the stack's root .env. Nothing was typed. See ${GOOGLE_RUNBOOK}.`,
+    );
+  }
+  return {
+    email: account.GOOGLE_TEST_ACCOUNT_EMAIL,
+    password: account.GOOGLE_TEST_ACCOUNT_PASSWORD,
+  };
+}
+
+// The forms a run may write a value in: as is, and percent-encoded or JSON-escaped.
+export function forms(secret) {
+  return [...new Set([secret, encodeURIComponent(secret), JSON.stringify(secret).slice(1, -1)])];
+}
+
+export function maskText(text, secret) {
+  return forms(secret).reduce((out, form) => out.split(form).join(MASK), text);
+}
+
+// A stream is masked in pieces, so the tail that could be the start of the value waits for the next piece.
+export function maskingStream(secret, write) {
+  const keep = Math.max(...forms(secret).map((f) => f.length)) - 1;
+  let held = '';
+  return {
+    push(chunk) {
+      const text = maskText(held + chunk, secret);
+      const cut = Math.max(0, text.length - keep);
+      write(text.slice(0, cut));
+      held = text.slice(cut);
+    },
+    end() {
+      write(maskText(held, secret));
+      held = '';
+    },
+  };
+}
+
+function files(dir) {
+  try {
+    if (statSync(dir).isFile()) return [dir];
+    return readdirSync(dir, { recursive: true, withFileTypes: true })
+      .filter((e) => e.isFile())
+      .map((e) => join(e.parentPath, e.name));
+  } catch {
+    return [];
+  }
+}
+
+function holds(path, secret) {
+  const bytes = readFileSync(path);
+  return forms(secret).some((form) => bytes.includes(Buffer.from(form)));
+}
+
+// The files under the places that hold the value. It prints none of it.
+export function filesHolding(places, secret) {
+  return places.flatMap(files).filter((path) => {
+    try {
+      return holds(path, secret);
+    } catch {
+      return false;
+    }
+  });
+}
+
+// Rewrites text a run left behind. A binary file (a screenshot) is left to filesHolding to report.
+export function scrub(places, secret) {
+  const scrubbed = [];
+  for (const path of filesHolding(places, secret)) {
+    const text = readFileSync(path, 'utf8');
+    if (text.includes('\u0000')) continue;
+    writeFileSync(path, maskText(text, secret));
+    scrubbed.push(path);
+  }
+  return scrubbed;
+}
+
+export function newerRuns(dir, since) {
+  try {
+    return readdirSync(dir)
+      .map((name) => join(dir, name))
+      .filter((path) => statSync(path).mtimeMs >= since);
+  } catch {
+    return [];
+  }
+}
+
+// The Google testing account's password reaches Maestro in its environment, never as a flow
+// argument, and every place a run writes is masked once it ends (sc-141595).
+async function googleSignIn(args) {
+  const root = qaWorktree();
+  if (!args.includes('--android'))
+    throw new Error('google-sign-in runs on the emulator: add --android');
+  const { email, password } = googleAccount(readFileSync(join(root, '.env'), 'utf8'));
+  const device = maestroDevice(args);
+  const out = join(root, '.qa', 'google-sign-in');
+  spawnSync('rm', ['-rf', out]);
+  mkdirSync(out, { recursive: true });
+  const flows = join(root, '.qa/.maestro-android');
+  aloneFlows(join(root, 'apps/mobile/.maestro'), flows, {
+    catalogues: catalogues(root),
+    onAndroid: true,
+  });
+  const started = Date.now();
+  const tools = androidTools();
+  const code = await new Promise((done) => {
+    const child = spawn(
+      maestroBin() ?? 'maestro',
+      [
+        ...maestroTarget(device, true, CONFIG.driverPort),
+        'test',
+        '--debug-output',
+        out,
+        join(flows, 'google-sign-in.yaml'),
+      ],
+      {
+        cwd: root,
+        env: {
+          ...process.env,
+          ...tools.env,
+          MAESTRO_GOOGLE_EMAIL: email,
+          MAESTRO_GOOGLE_PASSWORD: password,
+        },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      },
+    );
+    const streams = [
+      [child.stdout, process.stdout],
+      [child.stderr, process.stderr],
+    ].map(([from, to]) => {
+      const mask = maskingStream(password, (text) => to.write(text));
+      from.on('data', (chunk) => mask.push(chunk.toString()));
+      from.on('end', () => mask.end());
+      return mask;
+    });
+    child.on('exit', (status) => done(status));
+    child.on('error', () => done(1));
+    void streams;
+  });
+  const places = [out, ...newerRuns(join(homedir(), '.maestro/tests'), started - 1000)];
+  scrub(places, password);
+  const left = filesHolding(places, password);
+  if (left.length) {
+    process.stderr.write(`\nThe password is still in: ${left.join(', ')}. Delete them.\n`);
+    process.exitCode = 1;
+  }
+  console.log(`\nEvidence in ${out}. Runbook: ${GOOGLE_RUNBOOK}`);
+  if (code !== 0) process.exitCode = 1;
+}
+
+// Lists the files that hold the password, without printing it (sc-141595).
+function googleLeaks() {
+  const root = qaWorktree();
+  const { password } = googleAccount(readFileSync(join(root, '.env'), 'utf8'));
+  const tracked = spawnSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' })
+    .stdout.split('\0')
+    .filter(Boolean)
+    .map((path) => join(root, path));
+  const found = [
+    ...filesHolding([join(root, '.qa'), join(homedir(), '.maestro')], password),
+    ...tracked.filter((path) => filesHolding([path], password).length),
+  ];
+  console.log(found.length ? found.join('\n') : 'no file holds the password');
+  if (found.length) process.exitCode = 1;
+}
+
 const COMMANDS = {
   setup,
   'browser-host': browserHost,
@@ -5955,6 +6143,8 @@ const COMMANDS = {
   link,
   talkback,
   maestro,
+  'google-sign-in': googleSignIn,
+  'google-leaks': googleLeaks,
   batch,
   hierarchy,
   account,

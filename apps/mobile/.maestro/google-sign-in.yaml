@@ -1,0 +1,39 @@
+# Types the Google testing account into Google's own sign-in page. sc-141595.
+#
+#   node scripts/qa-env.mjs google-sign-in --android
+#
+# The values arrive as MAESTRO_GOOGLE_EMAIL and MAESTRO_GOOGLE_PASSWORD in Maestro's
+# environment, set by the harness from the stack's ignored root .env. Never `-e`: that puts
+# the password in the command line. No screenshot after the password is typed.
+appId: com.android.chrome
+---
+- extendedWaitUntil:
+    visible: 'Email or phone'
+    timeout: 5000
+    label: "Google's sign-in page is not open"
+- tapOn: 'Email or phone'
+- inputText: ${MAESTRO_GOOGLE_EMAIL}
+- tapOn: 'Next'
+- extendedWaitUntil:
+    visible: 'Enter your password'
+    timeout: 15000
+    label: 'Google stopped on a page that is not the password step'
+- tapOn:
+    text: 'Enter your password'
+    index: 0
+# The one and only time the password is typed in a run.
+- inputText: ${MAESTRO_GOOGLE_PASSWORD}
+- tapOn: 'Next'
+- extendedWaitUntil:
+    notVisible: 'Enter your password'
+    timeout: 20000
+    label: 'Google kept the password step open'
+- assertNotVisible:
+    text: '.*Wrong password.*'
+    label: 'Google stopped on: Wrong password'
+- assertNotVisible:
+    text: '.*(Type the text|not a robot|CAPTCHA).*'
+    label: 'Google stopped on: a CAPTCHA'
+- assertNotVisible:
+    text: ".*Verify it's you.*"
+    label: "Google stopped on: Verify it's you"
