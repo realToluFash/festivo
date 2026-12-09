@@ -6310,6 +6310,15 @@
       "notDeleted": "Non supprimée. Rien n’a été modifié. Réessayez.",
       "offline": "Non supprimée : vous êtes hors ligne. Rien n’est gardé pour un envoi ultérieur. Connectez-vous, puis réessayez.",
       "eventFirst": "Pour supprimer cette demande, supprimez d’abord son événement."
+    },
+    "search": {
+      "label": "Search enquiries",
+      "count_one": "{{count, number}} enquiry",
+      "count_other": "{{count, number}} enquiries",
+      "count_many": "{{count, number}} enquiries",
+      "noMatch": "No enquiries match",
+      "searched": "You searched for “{{search}}”.",
+      "failed": "The search did not load. Try again in a moment."
     }
   }
 }

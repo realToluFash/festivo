@@ -5971,6 +5971,14 @@
       "notDeleted": "Not deleted. Nothing was changed. Try again.",
       "offline": "Not deleted: you’re offline. Nothing is kept to send later. Connect, then try again.",
       "eventFirst": "To delete this enquiry, delete its event first."
+    },
+    "search": {
+      "label": "Search enquiries",
+      "count_one": "{{count, number}} enquiry",
+      "count_other": "{{count, number}} enquiries",
+      "noMatch": "No enquiries match",
+      "searched": "You searched for “{{search}}”.",
+      "failed": "The search did not load. Try again in a moment."
     }
   }
 }

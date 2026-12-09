@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Domain\Organisation\OrganisationFounder;
+use App\Domain\Seating\FloorGeometry;
 use App\Domain\Seating\Print\InstrumentSans;
 use App\Domain\Seating\Print\MarginLine;
 use App\Domain\Seating\Print\Model\Box;
@@ -28,6 +29,7 @@ use App\Enum\FeatureShape;
 use App\Enum\MembershipStatus;
 use App\Enum\RoomFeatureKind;
 use App\Enum\SeededRole;
+use App\Enum\TableShape;
 use App\Locale\NameNormaliser;
 use App\Pdf\RenderService;
 use App\Repository\SeatingPlanRepository;
@@ -54,6 +56,7 @@ use Psl\Type;
 use Psl\Vec;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\HttpClient\HttpClient;
+use ZipArchive;
 
 /** The plan on paper (sc-4024): Table lists and Table cards, with nothing private on them. */
 final class SeatingPrintTest extends ApiTestCase
@@ -913,11 +916,110 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
-    public function twoHundredFortyCentimetreTablesOnA4AreRefusedAsTooDenseWithNothingMadeWithinTenSeconds(): void
+    public function twoHundredFourSeatFortyCentimetreTablesInSixtyByFortyMetresOnA4PrintAsAnOverviewAndPartsAndAZipWithinTenSeconds(): void
     {
-        $this->crowdedHall(200);
-        foreach (self::em()->getRepository(SeatingTable::class)->findAll() as $table) {
-            $table->lay($table->getShape(), $table->getSeats(), SeatingTable::SIZE_MINIMUM_CM, SeatingTable::SIZE_MINIMUM_CM, 0, 0, []);
+        $this->startPlan(6000, 4000);
+        $this->addFortyCentimetreTables(200);
+        $private = $this->seedPrivateGuests();
+        $first = (self::em()->getRepository(SeatingTable::class)->findOneBy(['name' => 'Table 1']) ?? self::fail('no Table 1'))->getId()->toRfc4122();
+        $this->seat($private['host'], $first, 1);
+        $this->seat($private['companion'], $first, 2);
+        self::service(ScriptedRenderMaker::class)->real();
+
+        $started = \microtime(true);
+        $bytes = $this->pdf('floor-plan', '?paper=a4');
+        self::assertLessThan(self::PRINT_TIME_LIMIT, \microtime(true) - $started, 'pdf, of which the render took ' . Math\round(self::service(ScriptedRenderMaker::class)->seconds, 2) . ' s');
+        $html = self::service(ScriptedRenderMaker::class)->html ?? '';
+        $pages = $this->assertPartsClear($html, 200);
+        self::assertSame($pages, $this->pageCount($bytes));
+        self::assertGreaterThan(2, $pages);
+        $this->assertPdfUa($bytes, 'parts');
+        $text = $this->pdftotext($bytes);
+        foreach (self::PRIVATE as $secret) {
+            self::assertStringNotContainsString($secret, $text);
+        }
+        foreach (Vec\range(1, 200) as $n) {
+            self::assertCount(1, Regex\every_match($text, '~(?<![0-9])Table ' . $n . '(?![0-9])~') ?? [], 'Table ' . $n . ' once, in its page\'s key');
+        }
+
+        $started = \microtime(true);
+        $zip = $this->pdf('floor-plan', '?paper=a4&format=png');
+        self::assertLessThan(self::PRINT_TIME_LIMIT, \microtime(true) - $started, 'png');
+        $this->assertZipOfPages($zip, $pages);
+    }
+
+    #[Test]
+    public function aHundredAndSixtyFortyCentimetreTablesInFortyByTwentySixMetresPrintOnOnePageWithinTenSeconds(): void
+    {
+        $this->startPlan(4000, 2600);
+        $this->addFortyCentimetreTables(160);
+        self::service(ScriptedRenderMaker::class)->real();
+
+        $started = \microtime(true);
+        $bytes = $this->pdf('floor-plan', '?paper=a4');
+        self::assertLessThan(self::PRINT_TIME_LIMIT, \microtime(true) - $started, 'pdf');
+        $html = self::service(ScriptedRenderMaker::class)->html ?? '';
+        self::assertSame(1, $this->pageCount($bytes));
+        self::assertStringNotContainsString('<section class="sheet"', $html);
+        self::assertCount(160, $this->assertReferencesClear($html));
+        $this->assertNothingUnderSevenPoints($html);
+
+        $started = \microtime(true);
+        $this->pdf('floor-plan', '?paper=a4&format=png');
+        self::assertLessThan(self::PRINT_TIME_LIMIT, \microtime(true) - $started, 'png');
+        self::assertSame('image/png', $this->client->getResponse()->headers->get('Content-Type'));
+        self::assertStringContainsString(\rawurlencode('Owambe – Floor plan.png'), (string) $this->client->getResponse()->headers->get('Content-Disposition'));
+    }
+
+    #[Test]
+    public function twoHundredFourSeatFortyCentimetreTablesInFortyByTwentySixMetresPrintOnTwoParts(): void
+    {
+        $this->startPlan(4000, 2600);
+        $this->addFortyCentimetreTables(200);
+        self::service(ScriptedRenderMaker::class)->real();
+
+        $bytes = $this->pdf('floor-plan', '?paper=a4');
+        $html = self::service(ScriptedRenderMaker::class)->html ?? '';
+        self::assertSame(3, $this->assertPartsClear($html, 200), 'the overview and 2 parts');
+        self::assertSame(3, $this->pageCount($bytes));
+        self::assertStringContainsString('<h1>Floor plan · Overview</h1>', $html);
+        self::assertStringContainsString('<h1>Floor plan · Part A</h1>', $html);
+        self::assertStringContainsString('<h1>Floor plan · Part B</h1>', $html);
+        self::assertStringContainsString('Page 3 of 3', $html);
+        self::assertSame(2, \substr_count($html, 'page: tall;'), 'each part of a room cut in two along its length is upright');
+
+        $this->assertZipOfPages($this->pdf('floor-plan', '?paper=a4&format=png'), 3);
+    }
+
+    #[Test]
+    public function twoHundredFortyCentimetreTablesCloseTogetherInAHundredAndFiftyByAHundredMetresAreRefusedOnlyAfterNinePartsWithinTenSeconds(): void
+    {
+        $this->startPlan(15000, 10000);
+        $this->addFortyCentimetreTables(200);
+        self::service(ScriptedRenderMaker::class)->real();
+
+        foreach (['', '&format=png'] as $format) {
+            self::service(ScriptedRenderMaker::class)->html = null;
+            $started = \microtime(true);
+            $body = $this->as($this->owner, 'POST', $this->path('floor-plan') . '?paper=a4' . $format);
+
+            self::assertLessThan(self::PRINT_TIME_LIMIT, \microtime(true) - $started, 'pdf' . $format);
+            self::assertSame(409, $this->statusCode(), 'pdf' . $format);
+            self::assertSame('https://soirely.com/errors/seating_plan_too_dense', $body['type'] ?? null, 'pdf' . $format);
+            self::assertNull(self::service(ScriptedRenderMaker::class)->html, 'nothing is sent to be made' . $format);
+        }
+    }
+
+    #[Test]
+    public function tablesStackedOnOneSpotAreRefusedEvenAcrossNinePartsWithNothingMadeWithinTenSeconds(): void
+    {
+        $this->startPlan(2400, 1800);
+        $ids = [];
+        for ($i = 0; $i < 40; ++$i) {
+            $ids[] = $this->addTable();
+        }
+        foreach ($ids as $id) {
+            (self::em()->find(SeatingTable::class, $id) ?? self::fail('no table'))->moveTo(1200, 900);
         }
         self::em()->flush();
         self::em()->clear();
@@ -931,7 +1033,7 @@ final class SeatingPrintTest extends ApiTestCase
             self::assertLessThan(self::PRINT_TIME_LIMIT, \microtime(true) - $started, 'pdf' . $format);
             self::assertSame(409, $this->statusCode(), 'pdf' . $format);
             self::assertSame('https://soirely.com/errors/seating_plan_too_dense', $body['type'] ?? null, 'pdf' . $format);
-            self::assertSame('The plan has too many tables, rows and seats too close together to label each one clearly on one page.', $body['detail'] ?? null, 'pdf' . $format);
+            self::assertSame('Some tables, rows and seats are too close together to label each one clearly, even across several pages.', $body['detail'] ?? null, 'pdf' . $format);
             self::assertNull(self::service(ScriptedRenderMaker::class)->html, 'nothing is sent to be made' . $format);
         }
         foreach (['table-lists', 'table-cards'] as $document) {
@@ -940,7 +1042,7 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
-    public function tenNamedExitsOnOneWallBesideFortyTablesAreRefusedAsTooDenseForANameWithNoPlaceWithinTenSeconds(): void
+    public function tenNamedExitsOnOneWallBesideFortyTablesPrintInPartsWithEveryExitsNameOnTheOverviewWithinTenSeconds(): void
     {
         $this->startPlan(3000, 2000);
         foreach (Vec\range(0, 9) as $i) {
@@ -953,15 +1055,15 @@ final class SeatingPrintTest extends ApiTestCase
 
         foreach (['a4', 'letter'] as $paper) {
             foreach (['', '&format=png'] as $format) {
-                self::service(ScriptedRenderMaker::class)->html = null;
                 $started = \microtime(true);
-                $body = $this->as($this->owner, 'POST', $this->path('floor-plan') . '?paper=' . $paper . $format);
+                $this->as($this->owner, 'POST', $this->path('floor-plan') . '?paper=' . $paper . $format);
 
                 self::assertLessThan(self::PRINT_TIME_LIMIT, \microtime(true) - $started, $paper . $format);
-                self::assertSame(409, $this->statusCode(), $paper . $format);
-                self::assertSame('https://soirely.com/errors/seating_plan_too_dense', $body['type'] ?? null, $paper . $format);
-                self::assertSame('The plan has too many tables, rows and seats too close together to label each one clearly on one page.', $body['detail'] ?? null, $paper . $format);
-                self::assertNull(self::service(ScriptedRenderMaker::class)->html, 'nothing is sent to be made ' . $paper . $format);
+                self::assertSame(200, $this->statusCode(), $paper . $format);
+                self::assertSame('' === $format ? 'application/pdf' : 'application/zip', $this->client->getResponse()->headers->get('Content-Type'), $paper . $format);
+                $html = self::service(ScriptedRenderMaker::class)->html ?? '';
+                self::assertStringContainsString('<section class="sheet"', $html, $paper . $format);
+                self::assertSame(10, \substr_count($html, '<div class="chip exit"'), $paper . $format . ': every exit named once, on the overview');
             }
         }
         foreach (['table-lists', 'table-cards'] as $document) {
@@ -2046,19 +2148,20 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
-    public function theSameNamedGridOnLetterIsRefusedAsThePdfAndThePngWithNothingMadeWithinTenSeconds(): void
+    public function theSameNamedGridOnLetterPrintsInPartsAsThePdfAndThePngWithinTenSeconds(): void
     {
         $this->namedGrid();
 
         foreach (['', '&format=png'] as $format) {
-            self::service(ScriptedRenderMaker::class)->html = null;
             $started = \microtime(true);
-            $body = $this->as($this->owner, 'POST', $this->path('floor-plan') . '?paper=letter' . $format);
+            $this->as($this->owner, 'POST', $this->path('floor-plan') . '?paper=letter' . $format);
 
             self::assertLessThan(self::PRINT_TIME_LIMIT, \microtime(true) - $started, 'letter' . $format);
-            self::assertSame(409, $this->statusCode(), 'letter' . $format);
-            self::assertSame('https://soirely.com/errors/seating_plan_too_dense', $body['type'] ?? null, 'letter' . $format);
-            self::assertNull(self::service(ScriptedRenderMaker::class)->html, 'nothing is sent to be made letter' . $format);
+            self::assertSame(200, $this->statusCode(), 'letter' . $format);
+            self::assertSame('' === $format ? 'application/pdf' : 'application/zip', $this->client->getResponse()->headers->get('Content-Type'), 'letter' . $format);
+            $html = self::service(ScriptedRenderMaker::class)->html ?? '';
+            self::assertGreaterThan(2, $this->assertPartsClear($html, 120), 'letter' . $format);
+            self::assertSame(20, \substr_count($html, '<div class="chip'), 'letter' . $format . ': every feature named once, on the overview');
         }
     }
 
@@ -2394,6 +2497,82 @@ final class SeatingPrintTest extends ApiTestCase
         $this->feature(RoomFeatureKind::Exit, null, FeatureShape::Rectangle, 160, 30, 2385, 620, 90);
         $this->feature(RoomFeatureKind::Pillar, '', FeatureShape::Oval, 50, 50, 1005, 820);
         $this->feature(RoomFeatureKind::Area, 'Cake table', FeatureShape::Rectangle, 150, 150, 2200, 260);
+    }
+
+    /** Named "Table {n}" and set where Add table sets a table, at the room's centre or the nearest free floor, but already 40 cm with 4 seats: Add table itself piles a full floor's tables on the centre until sc-126260. */
+    private function addFortyCentimetreTables(int $count): void
+    {
+        $event = self::em()->find(Event::class, $this->eventId) ?? self::fail('no event');
+        $plan = self::service(SeatingPlanRepository::class)->findOneForEvent($event) ?? self::fail('no plan');
+        $tables = [];
+        for ($n = 1; $n <= $count; ++$n) {
+            $table = new SeatingTable($plan, 'Table ' . $n, NameNormaliser::key('Table ' . $n), TableShape::Round, Math\div($plan->getWidthCm(), 2), Math\div($plan->getLengthCm(), 2), null);
+            $table->lay(TableShape::Round, 4, SeatingTable::SIZE_MINIMUM_CM, SeatingTable::SIZE_MINIMUM_CM, 0, 0, []);
+            [$x, $y] = FloorGeometry::nearestFree($table, $tables, [], $plan, Math\div($plan->getWidthCm(), 2), Math\div($plan->getLengthCm(), 2));
+            $table->moveTo($x, $y);
+            self::em()->persist($table);
+            $tables[] = $table;
+        }
+        self::em()->flush();
+        self::em()->clear();
+    }
+
+    /**
+     * sc-124567's document: an overview with no reference, then part pages each at one scale, whose references sit clear on their tops or on their lines, each item's on exactly one page and in exactly one key, the page's own.
+     *
+     * @return int how many pages
+     */
+    private function assertPartsClear(string $html, int $items): int
+    {
+        $sections = Vec\map(Regex\every_match($html, '~<section class="sheet"[^>]*>(.*?)</section>~s', Type\shape([1 => Type\string()], true)) ?? [], static fn (array $one): string => $one[1]);
+        self::assertGreaterThan(2, Iter\count($sections));
+        self::assertStringNotContainsString('<span class="ref', $sections[0], 'the overview carries no reference');
+        self::assertStringNotContainsString('<div class="label', $sections[0], 'nor any name or count');
+        $placed = [];
+        $keyed = [];
+        $widths = [];
+        foreach (Vec\drop($sections, 1) as $section) {
+            $own = Regex\replace($section, '~<div class="clip".*?(?=<div class="room bare")~s', '');
+            $refs = Vec\values($this->assertReferencesClear($own));
+            $keys = Vec\map(Regex\every_match($section, '~<td class="r">([^<]*)</td>~', Type\shape([1 => Type\string()], true)) ?? [], static fn (array $one): string => \html_entity_decode($one[1], \ENT_QUOTES));
+            self::assertSame(Vec\sort($refs), Vec\sort($keys), 'the page keys the references on it');
+            $placed = [...$placed, ...$refs];
+            $keyed = [...$keyed, ...$keys];
+            $widths[] = (Regex\first_match($section, '~<div class="room bare" style="left: [-0-9.]+mm; top: [-0-9.]+mm; width: ([0-9.]+)mm;~', Type\shape([1 => Type\string()], true)) ?? self::fail('no part'))[1];
+        }
+        self::assertCount($items, $placed);
+        self::assertCount($items, Dict\unique($placed), 'each reference on one page');
+        self::assertCount($items, Dict\unique($keyed), 'each item in one key');
+        self::assertCount(1, Dict\unique($widths), 'every part page at one scale');
+        $this->assertNothingUnderSevenPoints($html);
+
+        return Iter\count($sections);
+    }
+
+    private function assertZipOfPages(string $zip, int $pages): void
+    {
+        self::assertSame('application/zip', $this->client->getResponse()->headers->get('Content-Type'));
+        self::assertStringContainsString(\rawurlencode('Owambe – Floor plan.zip'), (string) $this->client->getResponse()->headers->get('Content-Disposition'));
+        $file = Filesystem\create_temporary_file(null, 'parts');
+        File\write($file, $zip);
+        $archive = new ZipArchive();
+        self::assertTrue($archive->open($file));
+
+        try {
+            self::assertSame($pages, $archive->numFiles);
+            $names = ['Owambe – Floor plan – Overview.png', ...Vec\map(Vec\range(0, $pages - 2), static fn (int $at): string => 'Owambe – Floor plan – Part ' . Str\chr(65 + $at) . '.png')];
+            foreach ($names as $name) {
+                $png = $archive->getFromName($name);
+                self::assertIsString($png, $name);
+                $size = \getimagesizefromstring($png);
+                self::assertNotFalse($size, $name);
+                self::assertEqualsWithDelta(3508, Math\maxva($size[0], $size[1]), 1, $name . ' at 300 dpi on A4, long');
+                self::assertEqualsWithDelta(2480, Math\minva($size[0], $size[1]), 1, $name . ' at 300 dpi on A4, short, to the pixel the PDF page rounds to');
+            }
+        } finally {
+            $archive->close();
+            Filesystem\delete_file($file);
+        }
     }
 
     /** QA's room on sc-5032 (#111625): 60 m by 40 m, and Table 1 to Table 120 of 10 seats each added with Add table. */

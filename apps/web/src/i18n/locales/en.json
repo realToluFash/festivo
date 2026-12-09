@@ -7214,7 +7214,7 @@
     "preparing": "Preparing {{document}}…",
     "downloaded": "Downloaded: {{file}}",
     "failed": "{{document}} could not be made. Nothing on the plan changed.",
-    "tooDense": "{{document}} could not be made: the plan has too many tables, rows and seats too close together to label each one clearly on one page. Nothing on the plan changed.",
+    "tooDense": "{{document}} could not be made: some tables, rows and seats are too close together to label each one clearly, even across several pages. Nothing on the plan changed.",
     "floor": "Floor plan",
     "floorLine": "The room on one page",
     "who": "Who sits where",
@@ -9749,6 +9749,14 @@
       "deleting": "Deleting…",
       "close": "Close",
       "notDeleted": "Not deleted. Nothing was changed. Try again."
+    },
+    "search": {
+      "label": "Search enquiries",
+      "count_one": "{{count, number}} enquiry",
+      "count_other": "{{count, number}} enquiries",
+      "noMatch": "No enquiries match",
+      "searched": "You searched for “{{search}}”.",
+      "failed": "The search did not load. Try again in a moment."
     }
   }
 }

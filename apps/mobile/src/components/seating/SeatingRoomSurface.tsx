@@ -16,6 +16,7 @@ import Svg, { G, Line, Rect } from 'react-native-svg';
 import { dateLocale } from '../../i18n/index.ts';
 import { CARD_NAME_SIZE, clearPlace, nameWidth } from '../../kit/seatingCard.ts';
 import type { ListRow } from '../../kit/seatingList.ts';
+import { colleagueReach } from '../../kit/seatingRing.ts';
 import { ringedBy, sayChosen } from '../../kit/seatingPresence.ts';
 import {
   HANDLE_DRAWN,
@@ -42,7 +43,6 @@ import {
   PILL_WIDTH,
   type ShapeLook,
   type ShapePill,
-  colleagueReach,
   hidden,
   placeShape,
 } from './SeatingShapes.tsx';
@@ -416,7 +416,7 @@ export function SeatingRoomSurface({
     return placeShape({ plan, item: row.item, v, look, labels: tabs, pills });
   });
   const { labels, bars } = roomWords(t, plan, shownRows, v, rings, tabs, (item) =>
-    colleagueReach(item, v),
+    colleagueReach(item, v, chosen === item.one.id || lit.includes(item.one.id)),
   );
   const chairLabels =
     detail === 'near'

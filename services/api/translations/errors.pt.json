@@ -144,7 +144,7 @@
     "owner_claim_unavailable": "Já há alguém ativo com a função Proprietário nesta organização.",
     "owner_claim_own": "Não pode interromper o seu próprio pedido.",
     "seating_items_outside": "Algo na sala ficaria fora dela.",
-    "seating_plan_too_dense": "A planta tem demasiadas mesas, filas e lugares, demasiado próximos para identificar claramente cada um numa só página.",
+    "seating_plan_too_dense": "Há mesas, filas e lugares demasiado próximos para identificar claramente cada um, mesmo em várias páginas.",
     "seating_table_full": "Essa mesa está cheia.",
     "seating_table_short": "Essa mesa não tem lugares livres suficientes para o grupo.",
     "seating_seat_taken": "Alguém acabou de ocupar esse lugar.",

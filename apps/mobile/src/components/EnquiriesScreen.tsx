@@ -1,9 +1,21 @@
-import { ApiError, type EnquiryList, type EnquiryRow } from '@soirely/api-client';
-import type { EventType } from '@soirely/domain';
+import {
+  ApiError,
+  ENQUIRY_STATUSES,
+  type EnquiryList,
+  type EnquiryRow,
+  type EnquirySearchResults,
+} from '@soirely/api-client';
+import { type EventType, searching } from '@soirely/domain';
 import { type Href, Redirect, router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { RefreshControl, StyleSheet, View, type ViewInstance } from 'react-native';
+import {
+  RefreshControl,
+  StyleSheet,
+  type TextInputInstance,
+  View,
+  type ViewInstance,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '../api.ts';
@@ -29,12 +41,23 @@ import { ErasedChip, WarningLine } from './EnquiryErased.tsx';
 import { AssignedToMe, EmptyTab, type EnquiryTab, EnquiryTabs } from './EnquiryParts.tsx';
 import { EnquiryFormScreen } from './EnquiryFormScreen.tsx';
 import { EventsFailed } from './Events.tsx';
+import { SearchField, SearchRow } from './EventsSearch.tsx';
 import { type ListAndPageSpacing, ListAndPage, useListAndPageLayout } from './ListAndPage.tsx';
 import { LIST_EDGES, LIST_GAP } from './listFrame.ts';
 import { Refreshing } from './Refreshing.tsx';
+import { useReadOut } from './ReadOut.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { Arrived } from './Skeleton.tsx';
-import { LoadingBlock, PageToast, Row, RowList, SunkTabs } from './Summary.tsx';
+import {
+  HeadCount,
+  LoadingBlock,
+  PageToast,
+  Row,
+  RowList,
+  SectionHead,
+  SunkTabs,
+  TextAction,
+} from './Summary.tsx';
 import { Text, type TextHandle } from './Text.tsx';
 import { phoneTabBarClearance } from './TodayCover.tsx';
 
@@ -46,7 +69,18 @@ type Load =
 
 const LOADING: Load = { kind: 'loading' };
 
-/** Enquiries (sc-31226), pushed from Events with Events still selected: Open, Won and Lost with their counts, Assigned to me for Owners and Admins, and New enquiry. */
+type Found = { kind: 'failed' } | { kind: 'found'; results: EnquirySearchResults };
+
+/** How long typing rests before it searches; Return searches at once. */
+const SEARCH_PAUSE_MS = 300;
+
+const SEARCH_WIDTH: Record<'phone' | 'tabletPortrait' | 'tabletLandscape', number | null> = {
+  phone: null,
+  tabletPortrait: 420,
+  tabletLandscape: 440,
+};
+
+/** Enquiries (sc-31226), pushed from Events with Events still selected: Open, Won and Lost with their counts, Assigned to me for Owners and Admins, and New enquiry. Search enquiries above them (sc-42749) lives while this screen does, under any enquiry opened from it. */
 export function EnquiriesScreen() {
   const { t } = useTranslation();
   const { kind } = useListAndPageLayout(SPACING, 'nothing');
@@ -66,6 +100,11 @@ export function EnquiriesScreen() {
   const shown = useRef(false);
   const [deleted, setDeleted] = useState(false);
   const insets = useSafeAreaInsets();
+  const field = useRef<TextInputInstance>(null);
+  const [typed, setTyped] = useState('');
+  const [searched, setSearched] = useState('');
+  const [found, setFound] = useState<Found | null>(null);
+  const [searchAttempt, setSearchAttempt] = useState(0);
 
   const reload = useCallback(() => {
     setLoad((before) => (before.kind === 'loaded' ? { ...before, refreshing: true } : LOADING));
@@ -78,6 +117,31 @@ export function EnquiriesScreen() {
     focusTitle: () => moveScreenReaderFocus(title.current),
   });
   const pull = usePullToRefresh(load.kind === 'loaded' && load.refreshing, stale?.retry ?? freshen);
+  const searchOff = stale != null;
+  const term = !searchOff && searching(searched) ? searched.trim() : null;
+
+  if (term == null && found != null) setFound(null);
+
+  useEffect(() => {
+    if (typed === searched || typed.trim() === '') return undefined;
+    const wait = setTimeout(() => setSearched(typed), SEARCH_PAUSE_MS);
+
+    return () => clearTimeout(wait);
+  }, [typed, searched]);
+
+  useEffect(() => {
+    if (organisationId == null || !unlocked || term == null) return;
+    let live = true;
+
+    api.searchEnquiries(organisationId, term, mine).then(
+      (results) => live && setFound({ kind: 'found', results }),
+      () => live && setFound({ kind: 'failed' }),
+    );
+
+    return () => {
+      live = false;
+    };
+  }, [organisationId, unlocked, term, mine, searchAttempt]);
 
   useEffect(() => {
     if (organisationId == null || !unlocked) return;
@@ -101,7 +165,10 @@ export function EnquiriesScreen() {
   useFocusEffect(
     useCallback(() => {
       if (takeEnquiryDeleted()) setDeleted(true);
-      if (shown.current) reload();
+      if (shown.current) {
+        reload();
+        setSearchAttempt((n) => n + 1);
+      }
       shown.current = true;
     }, [reload, setDeleted]),
   );
@@ -120,6 +187,15 @@ export function EnquiriesScreen() {
     setLoad((before) => (before.kind === 'loaded' ? { ...before, refreshing: true } : LOADING));
     if (next.tab != null) setTab(next.tab);
     if (next.mine != null) setMine(next.mine);
+  };
+
+  const onTyped = (next: string) => {
+    setTyped(next);
+    if (next.trim() === '') setSearched('');
+  };
+  const clearSearch = () => {
+    setTyped('');
+    setSearched('');
   };
 
   const row = (enquiry: EnquiryRow) => {
@@ -185,20 +261,62 @@ export function EnquiriesScreen() {
       <EventsFailed words={t('enquiries.listFailed')} onRetry={reload} testID="enquiries.failed" />
     ) : (
       <Arrived style={styles.stack}>
-        {load.list.may.assign && (
-          <View style={styles.filter}>
-            <AssignedToMe
-              on={load.list.mine}
-              off={stale != null}
-              onPress={() => choose({ mine: !mine })}
+        <SearchRow
+          offline={searchOff}
+          field={
+            <SearchField
+              typed={typed}
+              off={searchOff}
+              label={t('enquiries.search.label')}
+              width={SEARCH_WIDTH[kind]}
+              onTyped={onTyped}
+              onSearch={() => setSearched(typed)}
+              onClear={clearSearch}
+              testID="enquiries.search"
+              ref={field}
             />
-          </View>
-        )}
-        <EnquiryTabs tab={tab} counts={load.list.counts} onTab={(next) => choose({ tab: next })} />
-        {load.list.status !== tab ? null : load.list.enquiries.length === 0 ? (
-          <EmptyTab tab={tab} onNew={stale == null ? openNew : null} />
+          }
+          filter={
+            load.list.may.assign && (
+              <AssignedToMe
+                on={load.list.mine}
+                off={searchOff}
+                onPress={() => choose({ mine: !mine })}
+              />
+            )
+          }
+        />
+        {term != null && found != null ? (
+          found.kind === 'failed' ? (
+            <EventsFailed
+              words={t('enquiries.search.failed')}
+              onRetry={() => setSearchAttempt((n) => n + 1)}
+              testID="enquiries.search.failed"
+            />
+          ) : (
+            <EnquiryResults
+              results={found.results}
+              searched={searched.trim()}
+              row={row}
+              onClear={() => {
+                clearSearch();
+                field.current?.focus();
+              }}
+            />
+          )
         ) : (
-          <RowList items={load.list.enquiries.map(row)} />
+          <>
+            <EnquiryTabs
+              tab={tab}
+              counts={load.list.counts}
+              onTab={(next) => choose({ tab: next })}
+            />
+            {load.list.status !== tab ? null : load.list.enquiries.length === 0 ? (
+              <EmptyTab tab={tab} onNew={stale == null ? openNew : null} />
+            ) : (
+              <RowList items={load.list.enquiries.map(row)} />
+            )}
+          </>
         )}
       </Arrived>
     );
@@ -269,9 +387,73 @@ export function EnquiriesScreen() {
   );
 }
 
+/** The total, read out as it changes; then each group with its name and count, in that tab's order, or what found nothing. Never the empty tab's line, never New enquiry. */
+function EnquiryResults({
+  results,
+  searched,
+  row,
+  onClear,
+}: {
+  results: EnquirySearchResults;
+  searched: string;
+  row: (enquiry: EnquiryRow) => { key: string; inset: number; row: ReactNode };
+  onClear: () => void;
+}) {
+  const { t } = useTranslation();
+  const words = t('enquiries.search.count', { count: results.total });
+
+  useReadOut(words);
+
+  return (
+    <View style={styles.results}>
+      <View style={styles.countRow}>
+        <Text size={16} weight="semibold" style={styles.figures} testID="enquiries.count">
+          {words}
+        </Text>
+      </View>
+      {results.total === 0 ? (
+        <View style={styles.noMatch} testID="enquiries.noMatch">
+          <Text size={18} weight="bold" accessibilityRole="header" style={styles.emptyTitle}>
+            {t('enquiries.search.noMatch')}
+          </Text>
+          <Text size={15} weight="medium" style={[styles.secondary, styles.emptyLine]}>
+            {t('enquiries.search.searched', { search: searched })}
+          </Text>
+          <View style={styles.noMatchActions}>
+            <TextAction
+              label={t('eventsSearch.clearSearch')}
+              onPress={onClear}
+              testID="enquiries.noMatch.clearSearch"
+            />
+          </View>
+        </View>
+      ) : (
+        <View style={styles.groups}>
+          {ENQUIRY_STATUSES.filter((status) => results.results[status].length > 0).map((status) => (
+            <View key={status} testID={`enquiries.group.${status}`}>
+              <SectionHead
+                title={t(`enquiries.tabs.${status}`)}
+                right={<HeadCount text={String(results.counts[status])} />}
+              />
+              <RowList items={results.results[status].map(row)} />
+            </View>
+          ))}
+        </View>
+      )}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   stack: { gap: tokens.spaceMd },
-  filter: { flexDirection: 'row' },
+  figures: { fontVariant: ['tabular-nums'] },
+  emptyTitle: { letterSpacing: -0.18, lineHeight: 18 * 1.25 },
+  emptyLine: { lineHeight: 15 * 1.45 },
+  results: { gap: 18 },
+  countRow: { minHeight: tokens.sizeHit, flexDirection: 'row', alignItems: 'center' },
+  groups: { gap: tokens.spaceMd },
+  noMatch: { gap: tokens.spaceXs, paddingTop: tokens.spaceXxs },
+  noMatchActions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: tokens.space3xl },
   secondary: { color: tokens.colorInkSecondary },
   below: { gap: 2 },
   phone: { ...LIST_EDGES.phone, gap: LIST_GAP, paddingBottom: tokens.space6xl * 2 },

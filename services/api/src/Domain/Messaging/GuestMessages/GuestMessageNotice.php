@@ -199,7 +199,7 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
     {
         $number = $recipient->emailAddress ?? throw new LogicException('A text needs a number.');
         $guest ??= throw new LogicException('A text needs the guest\'s page.');
-        $first = $this->firstTexts->isFirst($message->getEvent()->getOrganisation()->getId(), $number, self::NAME, $message->getId()->toRfc4122(), $recipient->id);
+        $first = $this->firstTexts->isFirst($message->getEvent()->getOrganisation()->getId(), $number);
 
         return new RenderedNotification('', $this->smsBody($message->getEvent(), $guest, $recipient->locale, $number, $first, false, $message->isInvitation()), senderName: $this->smsSenders->to($number)->sender);
     }
@@ -239,7 +239,7 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
             return null;
         }
 
-        $first = $this->firstTexts->isFirst($event->getOrganisation()->getId(), $number, self::NAME, null, $guest->getId());
+        $first = $this->firstTexts->isFirst($event->getOrganisation()->getId(), $number);
         $sent = $this->smsBody($event, $guest, $locale, $number, $first, false, $invitation);
 
         return new SmsPreview($this->smsBody($event, $guest, $locale, $number, $first, true, $invitation), SmsSegmentCounter::count($sent), $first);

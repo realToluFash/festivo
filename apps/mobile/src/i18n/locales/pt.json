@@ -6310,6 +6310,15 @@
       "notDeleted": "Não eliminado. Nada foi alterado. Tente novamente.",
       "offline": "Não eliminado: está offline. Nada fica guardado para enviar mais tarde. Ligue-se e tente novamente.",
       "eventFirst": "Para eliminar este pedido, elimine primeiro o respetivo evento."
+    },
+    "search": {
+      "label": "Search enquiries",
+      "count_one": "{{count, number}} enquiry",
+      "count_other": "{{count, number}} enquiries",
+      "count_many": "{{count, number}} enquiries",
+      "noMatch": "No enquiries match",
+      "searched": "You searched for “{{search}}”.",
+      "failed": "The search did not load. Try again in a moment."
     }
   }
 }

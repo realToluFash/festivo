@@ -31,7 +31,7 @@ import {
   EventView,
 } from './app/events/EventView.tsx';
 import { Events } from './app/events/Events.tsx';
-import { Enquiries } from './app/enquiries/Enquiries.tsx';
+import { Enquiries, EnquiriesArea } from './app/enquiries/Enquiries.tsx';
 import { EditEnquiry, EnquiryPage, NewEnquiry } from './app/enquiries/EnquiryPage.tsx';
 import { NewEvent } from './app/events/NewEvent.tsx';
 import { AuditLog } from './app/settings/AuditLog.tsx';
@@ -114,10 +114,16 @@ const appPages: RouteObject[] = [
   { path: 'events/:eventId/budget/*', element: <EventBudget /> },
   { path: 'events/:eventId/:area', element: <EventAreaPage /> },
   { path: 'due/:reminderId', element: <DueNowPage /> },
-  { path: 'enquiries', element: <Enquiries /> },
-  { path: 'enquiries/new', element: <NewEnquiry /> },
-  { path: 'enquiries/:enquiryId', element: <EnquiryPage /> },
-  { path: 'enquiries/:enquiryId/edit', element: <EditEnquiry /> },
+  {
+    path: 'enquiries',
+    element: <EnquiriesArea />,
+    children: [
+      { index: true, element: <Enquiries /> },
+      { path: 'new', element: <NewEnquiry /> },
+      { path: ':enquiryId', element: <EnquiryPage /> },
+      { path: ':enquiryId/edit', element: <EditEnquiry /> },
+    ],
+  },
   { path: 'calendar', element: <Calendar /> },
   { path: 'menu-library', element: <MenuLibrary /> },
   { path: 'guests', element: <Navigate to="/app" replace /> },

@@ -1,8 +1,8 @@
-import { ApiError, type Enquiry, type EnquiryStatus } from '@soirely/api-client';
+import { ApiError, type Enquiry } from '@soirely/api-client';
 import { neverReached } from '@soirely/domain';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useLocation, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { ConfirmDialog } from '../../../components/ConfirmDialog.tsx';
@@ -10,24 +10,9 @@ import { Glyph } from '../../../components/Glyph.tsx';
 import { useDialogKeys } from '../../../dialogFocus.ts';
 import { LIST } from './enquiryWords.ts';
 
-/** Where an enquiry was opened from on the list, so Delete lands back on that tab and filter (sc-31235). */
-export interface ListPlace {
-  tab: EnquiryStatus;
-  mine: boolean;
-}
-
-export function placeOf(state: unknown): ListPlace | null {
-  const from = (state as { from?: Partial<ListPlace> } | null)?.from;
-
-  return from?.tab === 'open' || from?.tab === 'won' || from?.tab === 'lost'
-    ? { tab: from.tab, mine: from.mine === true }
-    : null;
-}
-
-export function deletedOf(state: unknown): ListPlace | null {
-  const deleted = (state as { deleted?: unknown } | null)?.deleted;
-
-  return deleted === true ? (placeOf(state) ?? { tab: 'open', mine: false }) : null;
+/** The list was reached by deleting an enquiry, so it says so; its tab and filter are the ones Enquiries kept (sc-31235). */
+export function deletedOf(state: unknown): boolean {
+  return (state as { deleted?: unknown } | null)?.deleted === true;
 }
 
 export function Hourglass() {
@@ -173,7 +158,6 @@ export function useDelete({
   onWon: () => void;
 }) {
   const { t } = useTranslation();
-  const location = useLocation();
   const navigate = useNavigate();
   const [asking, setAsking] = useState<Asking>('none');
 
@@ -192,8 +176,7 @@ export function useDelete({
       return;
     }
 
-    const place = placeOf(location.state) ?? { tab: 'open', mine: false };
-    void navigate(LIST, { state: { from: place, deleted: true } });
+    void navigate(LIST, { state: { deleted: true } });
   }
 
   const dialog =
