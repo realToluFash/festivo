@@ -973,6 +973,6 @@
     "audit.field.eventsCovered": "Eventos",
     "budget_share_card.title": "Su parte de {event}",
     "budget_share_card.description": "Siempre actualizada. Ábrala para ver las cifras más recientes.",
-    "audit.what.enquiry.erased": "Erased the client's details on enquiry {target}",
-    "audit.what.enquiry.deleted": "Deleted enquiry {target}"
+    "audit.what.enquiry.erased": "Borró los datos del cliente de la consulta de {target}",
+    "audit.what.enquiry.deleted": "Eliminó la consulta de {target}"
 }
