@@ -309,9 +309,7 @@ function EnquiriesOf({ organisation }: { organisation: Membership }) {
         {top}
         {body()}
       </div>
-      {deleted && (
-        <Toast words={t('enquiries.erase.deleted')} onClose={() => setDeleted(false)} />
-      )}
+      {deleted && <Toast words={t('enquiries.erase.deleted')} onClose={() => setDeleted(false)} />}
     </div>
   );
 }
