@@ -5969,7 +5969,7 @@
     "runLine_one": "{{count, number}} evento está en la próxima ejecución.",
     "runLine_other": "{{count, number}} eventos están en la próxima ejecución.",
     "runLine_many": "{{count, number}} de eventos están en la próxima ejecución.",
-    "checkRun_one": "Revisar el evento",
+    "checkRun_one": "Revisar {{count, number}} evento",
     "checkRun_other": "Revisar los {{count, number}} eventos",
     "checkRun_many": "Revisar los {{count, number}} de eventos"
   },

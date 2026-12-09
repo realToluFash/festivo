@@ -5969,7 +5969,7 @@
     "runLine_one": "{{count, number}} événement figure dans la prochaine exécution.",
     "runLine_other": "{{count, number}} événements figurent dans la prochaine exécution.",
     "runLine_many": "{{count, number}} d’événements figurent dans la prochaine exécution.",
-    "checkRun_one": "Vérifier l’événement",
+    "checkRun_one": "Vérifier {{count, number}} événement",
     "checkRun_other": "Vérifier les {{count, number}} événements",
     "checkRun_many": "Vérifier les {{count, number}} d’événements"
   },
