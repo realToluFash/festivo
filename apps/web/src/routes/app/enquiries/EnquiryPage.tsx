@@ -29,6 +29,15 @@ import { dateLocale } from '../../../i18n/index.ts';
 import { LayersContext, useDeskLayers } from '../../../layers.ts';
 import { useServerNow } from '../../../serverNow.ts';
 import { can, useSession } from '../../../session.ts';
+import {
+  BookConsultation,
+  CancelConsultation,
+  CloseLostCancels,
+  type ConsultationPanel,
+  ConsultationsCard,
+  LeaderReadsNotice,
+} from './Consultations.tsx';
+import { cancelledByLost } from './consultationWords.ts';
 import { DeleteFoot, ErasedChip, WarningNote, useDelete } from './EnquiryErase.tsx';
 import { AssignedSelect, EnquiryForm, NoteCounter } from './EnquiryForm.tsx';
 import { type FormTyped, blankTyped, counts, fieldsOf, typedOf } from './enquiryForm.ts';
@@ -46,7 +55,7 @@ import {
 } from './enquiryWords.ts';
 import './enquiries.css';
 
-type Said = 'saved' | 'closed' | 'reopened';
+type Said = 'saved' | 'closed' | 'reopened' | 'booked' | 'changed' | 'cancelled';
 
 function saidOf(state: unknown): Said | null {
   const said = (state as { said?: unknown } | null)?.said;
@@ -330,11 +339,14 @@ function PageOf({ organisation }: { organisation: Membership }) {
         <Toast
           key={said}
           words={
-            said === 'saved'
-              ? t('enquiries.form.saved')
-              : said === 'closed'
-                ? t('enquiries.page.closed')
-                : t('enquiries.page.reopened')
+            {
+              saved: t('enquiries.form.saved'),
+              closed: t('enquiries.page.closed'),
+              reopened: t('enquiries.page.reopened'),
+              booked: t('enquiries.consultations.booked'),
+              changed: t('enquiries.consultations.changed'),
+              cancelled: t('enquiries.consultations.cancelledSaid'),
+            }[said]
           }
           onClose={() => setSaid(null)}
         />
@@ -433,11 +445,14 @@ function LiveLoaded({
   const { t } = useTranslation();
   const locale = dateLocale();
   const [closing, setClosing] = useState(false);
+  const [panel, setPanel] = useState<ConsultationPanel | null>(null);
   const [failed, setFailed] = useState(false);
+  const [notOpen, setNotOpen] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const lost = enquiry.lost;
   const edits = enquiry.may.edit;
+  const booking = panel?.kind === 'book';
 
   useEffect(() => title.current?.focus(), []);
 
@@ -446,6 +461,7 @@ function LiveLoaded({
     said: Said | null = null,
   ): Promise<Enquiry | null> {
     setFailed(false);
+    setNotOpen(false);
     try {
       const next = await send();
       onChanged(next, said);
@@ -496,6 +512,7 @@ function LiveLoaded({
           </p>
         )}
       </header>
+      {notOpen && <Broken>{t('enquiries.consultations.notOpen')}</Broken>}
       {enquiry.erasesOn != null && (
         <WarningNote>
           {t('enquiries.erase.warning', { date: shortDay(enquiry.erasesOn, locale) })}
@@ -516,8 +533,9 @@ function LiveLoaded({
           )}
         </div>
       )}
-      <div className={closing && !narrow ? 'enq-split is-docked' : 'enq-split'}>
-        <div className="enq-sections" inert={closing && narrow}>
+      {enquiry.readsAsLeader && <LeaderReadsNotice enquiry={enquiry} />}
+      <div className={(closing || booking) && !narrow ? 'enq-split is-docked' : 'enq-split'}>
+        <div className="enq-sections" inert={(closing || booking) && narrow}>
           <ReachThem enquiry={enquiry} />
           <AboutIt enquiry={enquiry} />
           <AssignedTo
@@ -527,11 +545,21 @@ function LiveLoaded({
               void change(() => api.editEnquiry(organisationId, enquiry.id, { assignedTo }))
             }
           />
-          <Notes
-            organisationId={organisationId}
+          <ConsultationsCard
             enquiry={enquiry}
-            onChanged={(next) => onChanged(next, null)}
+            onOpen={(opened) => {
+              setNotOpen(false);
+              setClosing(false);
+              setPanel(opened);
+            }}
           />
+          {!enquiry.readsAsLeader && (
+            <Notes
+              organisationId={organisationId}
+              enquiry={enquiry}
+              onChanged={(next) => onChanged(next, null)}
+            />
+          )}
           {lost == null && enquiry.status === 'open' && edits && (
             <div className="enq-foot">
               <button
@@ -539,7 +567,10 @@ function LiveLoaded({
                 type="button"
                 className="button enq-lose"
                 aria-expanded={closing}
-                onClick={() => setClosing(true)}
+                onClick={() => {
+                  setPanel(null);
+                  setClosing(true);
+                }}
               >
                 {t('enquiries.page.closeAsLost')}
               </button>
@@ -547,8 +578,47 @@ function LiveLoaded({
           )}
           <DeleteFoot enquiry={enquiry} manages={manages} onOpen={deleting.open} />
         </div>
-        {closing && <CloseAsLost docked={!narrow} onKeep={keepOpen} onClose={closeAsLost} />}
+        {closing && (
+          <CloseAsLost
+            docked={!narrow}
+            cancels={cancelledByLost(enquiry.consultations)}
+            onKeep={keepOpen}
+            onClose={closeAsLost}
+          />
+        )}
+        {panel?.kind === 'book' && (
+          <BookConsultation
+            key={panel.change?.id ?? 'new'}
+            organisationId={organisationId}
+            enquiry={enquiry}
+            change={panel.change}
+            docked={!narrow}
+            onClose={() => setPanel(null)}
+            onDone={(next) => {
+              setPanel(null);
+              onChanged(next, panel.change == null ? 'booked' : 'changed');
+            }}
+            onNotOpen={() => {
+              setPanel(null);
+              void change(() => api.enquiry(organisationId, enquiry.id)).then(
+                (now) => now != null && setNotOpen(true),
+              );
+            }}
+          />
+        )}
       </div>
+      {panel?.kind === 'cancel' && (
+        <CancelConsultation
+          organisationId={organisationId}
+          enquiry={enquiry}
+          consultation={panel.consultation}
+          onKeep={() => setPanel(null)}
+          onDone={(next) => {
+            setPanel(null);
+            onChanged(next, 'cancelled');
+          }}
+        />
+      )}
       {deleting.dialog}
     </>
   );
@@ -667,6 +737,9 @@ function ErasedLoaded({
               )}
             </dl>
           </Card>
+          {enquiry.consultations.length > 0 && (
+            <ConsultationsCard enquiry={enquiry} onOpen={() => undefined} />
+          )}
           <DeleteFoot enquiry={enquiry} manages={manages} onOpen={deleting.open} />
         </div>
       </div>
@@ -1138,10 +1211,12 @@ function NoteBox({
 /** Docked beside the page at a desk; at 40rem and under it is the web's confirm, which stacks its two buttons. */
 function CloseAsLost({
   docked,
+  cancels,
   onKeep,
   onClose,
 }: {
   docked: boolean;
+  cancels: number;
   onKeep: () => void;
   onClose: (reason: EnquiryLostReason, line: string | null) => Promise<void>;
 }) {
@@ -1204,6 +1279,7 @@ function CloseAsLost({
 
   const fields = (
     <>
+      <CloseLostCancels count={cancels} />
       <fieldset
         className="enq-why"
         aria-describedby={reasonError == null ? undefined : `${id}-why-error`}
