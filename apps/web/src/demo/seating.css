@@ -3077,7 +3077,7 @@
   top: -18px;
   right: 12px;
   color: color-mix(in srgb, var(--colorPrintInk) 65%, var(--colorCard));
-  font: 500 12px/1 var(--fontFamily);
+  font: 400 12px/1 var(--fontFamily);
 }
 
 /* Choosing many (sc-4717): the toolbar under the views, the box, the grid's outline and the Selection panel. */

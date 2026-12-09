@@ -627,6 +627,8 @@
     "door_codes.shift_over": "That shift has ended. Pick a shift that has not, or no shift.",
     "people.service_level_outside_only": "The service levels are for people working a shift. Give a member one of the event roles.",
     "service.tray_not_yours": "This tray is {name}’s. Ask them or the floor lead.",
+    "service.tray_given": "{name} has this tray now.",
+    "service.give_to_not_on_section": "Choose somebody else on this tray’s section.",
     "service.tray_paused": "This tray is paused. Carry on before you change it.",
     "service.plates_per_trip_yours": "Only the waiter sets their own plates per trip.",
     "service.plates_per_trip_invalid": "Plates per trip is from 1 to 8.",

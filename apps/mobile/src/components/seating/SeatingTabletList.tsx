@@ -1,4 +1,10 @@
-import { type ColleagueRing, type SeatingPlan, chairChosenBy, chosenBy } from '@soirely/api-client';
+import {
+  type ColleagueRing,
+  type SeatingPlan,
+  chairChosenBy,
+  chosenBy,
+  ringsOnChair,
+} from '@soirely/api-client';
 import type { WaitingParty } from '@soirely/domain';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -362,11 +368,9 @@ function ChairLine({
       >
         {word}
       </Text>
-      {rings
-        .filter((ring) => ring.chair === seat)
-        .map((ring) => (
-          <WhoPill key={ring.userId} ring={ring} />
-        ))}
+      {ringsOnChair(rings, seat).map((ring) => (
+        <WhoPill key={ring.userId} ring={ring} />
+      ))}
     </>
   );
   const testID = `seating.list.chair.${row.id}.${seat}`;

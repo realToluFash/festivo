@@ -28,9 +28,9 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
     );
 
     expect(source).toMatch(/floor\.seen\.kind === 'loading'\)[\s\S]*?body=\{\s*<Loading \/>/u);
-    expect(loading).toMatch(/useChosenView\(true\)/u);
+    expect(loading).toMatch(/useChosenView\(true, false\)/u);
     expect(loading).toMatch(
-      /<Views view=\{view\} onChoose=\{choose\} \/>[\s\S]*testID="room\.loading"/u,
+      /<Views view=\{view\} manage=\{false\} onChoose=\{choose\} \/>[\s\S]*testID="room\.loading"/u,
     );
   });
 

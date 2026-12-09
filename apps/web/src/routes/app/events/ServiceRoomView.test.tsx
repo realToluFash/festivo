@@ -136,6 +136,7 @@ beforeEach(() => {
   floor.declineRequest.mockReset();
   try {
     localStorage.clear();
+    localStorage.setItem('soirely.serviceRoom.view', 'plan');
   } catch {
     // Storage is optional here.
   }
@@ -266,7 +267,7 @@ describe('Service room', () => {
       .slice(1)
       .map((one) => within(one).getAllByRole('cell')[0]?.textContent);
     expect(rows).toEqual(['Table 10', 'Table 1', 'Table 2']);
-    expect(localStorage.getItem('soirely.serviceRoom.view')).toBe('list');
+    expect(localStorage.getItem('soirely.serviceRoom.view')).toMatch(/^list@/u);
   });
 
   it('shows no Alerts and no request buttons without service.manage', () => {

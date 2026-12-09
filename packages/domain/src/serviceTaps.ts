@@ -110,7 +110,7 @@ function text(value: unknown): string | null {
 
 /** Each plate or item the refusal names, as its own line; any other refusal is one line with its problem's title. */
 export function tapRefusals(problem: TapProblem): TapRefusal[] {
-  if (problem.type === `${ERRORS}tray_not_yours`) {
+  if (problem.type === `${ERRORS}tray_not_yours` || problem.type === `${ERRORS}tray_given`) {
     const name = isRecord(problem.waiter) ? text(problem.waiter.name) : null;
 
     return name == null

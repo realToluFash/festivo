@@ -73,6 +73,9 @@ describe('a refused tap', () => {
     expect(
       tapRefusals({ type: `${ERRORS}tray_not_yours`, title: 't', waiter: { name: 'Bisi' } }),
     ).toEqual([{ kind: 'trayNotYours', name: 'Bisi' }]);
+    expect(
+      tapRefusals({ type: `${ERRORS}tray_given`, title: 't', waiter: { name: 'Bisi' } }),
+    ).toEqual([{ kind: 'trayNotYours', name: 'Bisi' }]);
     expect(tapRefusals({ type: `${ERRORS}undo_expired`, title: 't' })).toEqual([
       { kind: 'undoExpired' },
     ]);

@@ -950,11 +950,11 @@
     "audit.what.organisation.billing_left": "{target} passou a pagar em separado na sua renovação",
     "audit.what.organisation.billing_account_left": "Outra organização passou a pagar em separado da conta de faturação de {target} na sua renovação",
     "validation.enquiry_budget_decimals": "{count, plural, =0 {{currency} não admite casas decimais.} one {{currency} admite {count, number, ::group-auto} casa decimal.} many {{currency} admite {count, number, ::group-auto} de casas decimais.} other {{currency} admite {count, number, ::group-auto} casas decimais.}}",
-    "audit.what.enquiry.created": "Registou o pedido de {target}",
-    "audit.what.enquiry.updated": "Editou o pedido de {target}",
-    "audit.what.enquiry.assigned": "Atribuiu o pedido de {target}",
-    "audit.what.enquiry.closed_as_lost": "Fechou como perdido o pedido de {target}",
-    "audit.what.enquiry.reopened": "Reabriu o pedido de {target}",
+    "audit.what.enquiry.created": "Registou o pedido {target}",
+    "audit.what.enquiry.updated": "Editou o pedido {target}",
+    "audit.what.enquiry.assigned": "Atribuiu o pedido {target}",
+    "audit.what.enquiry.closed_as_lost": "Fechou como perdido o pedido {target}",
+    "audit.what.enquiry.reopened": "Reabriu o pedido {target}",
     "audit.field.clientName": "Nome do cliente",
     "audit.field.phone": "Telefone",
     "audit.field.where": "Local",
@@ -973,6 +973,6 @@
     "audit.field.eventsCovered": "Eventos",
     "budget_share_card.title": "A sua parte em {event}",
     "budget_share_card.description": "Sempre atualizada. Abra para ver os valores mais recentes.",
-    "audit.what.enquiry.erased": "Apagou os dados do cliente do pedido de {target}",
-    "audit.what.enquiry.deleted": "Eliminou o pedido de {target}"
+    "audit.what.enquiry.erased": "Apagou os dados do cliente do pedido {target}",
+    "audit.what.enquiry.deleted": "Eliminou o pedido {target}"
 }

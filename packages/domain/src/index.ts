@@ -64,6 +64,7 @@ export * from './serviceNext.ts';
 export * from './serviceRequests.ts';
 export * from './serviceRoom.ts';
 export * from './serviceRoomPlan.ts';
+export * from './howItsGoing.ts';
 export * from './serviceTaps.ts';
 export * from './serverClock.ts';
 export * from './venueLookup.ts';
