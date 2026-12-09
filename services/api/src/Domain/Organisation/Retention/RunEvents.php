@@ -35,6 +35,7 @@ final readonly class RunEvents
 
     /**
      * @param list<string> $ids
+     *
      * @return list<RunEvent>
      */
     public function named(array $ids): array
@@ -47,8 +48,8 @@ final readonly class RunEvents
     }
 
     /**
-     * @param array<string, mixed>                          $parameters
-     * @param array<string, string|ArrayParameterType>       $types
+     * @param array<string, mixed>                     $parameters
+     * @param array<string, string|ArrayParameterType> $types
      *
      * @return list<RunEvent>
      */

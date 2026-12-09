@@ -167,6 +167,7 @@ final readonly class GuestErasures
 
     /**
      * @param list<string> $ids
+     *
      * @return list<string> the files of the exports it ended, for `TheirDataExports::discard()`
      */
     private function close(array $ids, DateTimeImmutable $now): array
