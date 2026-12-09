@@ -100,8 +100,7 @@ canvas, and some boards that Design sections still name were no longer in its li
 version. Links to it stay as they are. A board revised from it is drawn again in the new
 artifact, and the story's Design section then links the new one. **A story's Design section
 link wins over any artifact a skill names**, whether the skill names it as the place to
-draw or the place to read boards: `soirely-designer`, `screen-from-design` and
-`soirely-qa-tester` all still name the old one. A developer or tester reads the board in
+draw or the place to read boards. A developer or tester reads the board in
 the artifact the Design section links, and only where that read is refused or finds no
 board is it a finding for `[ops]`.
 
