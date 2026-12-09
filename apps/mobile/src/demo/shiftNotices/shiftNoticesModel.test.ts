@@ -13,6 +13,7 @@ import {
   cardOf,
   delivered,
   leftOutOf,
+  reachTallyOf,
   remindedOf,
   rowLines,
   sendsOffered,
@@ -359,5 +360,21 @@ describe('the boards', () => {
       ),
     ];
     for (const one of shown) expect(one).not.toMatch(/[—→]/u);
+  });
+});
+
+describe('the Briefing tally (sc-96965, qa7 #142941)', () => {
+  it("counts a briefed person nothing can reach under Can't be reached, not under their briefing word", () => {
+    const people = [
+      { brief: 'changed' as const, notice: null },
+      { brief: 'changed' as const, notice: { kind: 'unreachable' as const } },
+      { brief: 'none' as const, notice: { kind: 'unreachable' as const } },
+      { brief: 'read' as const, notice: null },
+    ];
+
+    expect(reachTallyOf(people)).toEqual({
+      tally: { read: 1, sent: 0, changed: 1, none: 0 },
+      unreachable: 2,
+    });
   });
 });
