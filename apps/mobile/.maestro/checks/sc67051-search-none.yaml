@@ -1,4 +1,4 @@
-# # sc-67051: an Enquiries search that matches nothing, in the account's language. Run with --lang.
+# sc-67051: an Enquiries search that matches nothing, in the account's language. Run with --lang.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/enquiries

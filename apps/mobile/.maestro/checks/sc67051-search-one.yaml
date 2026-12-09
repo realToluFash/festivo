@@ -1,4 +1,4 @@
-# # sc-67051: an Enquiries search for "Solo" and its count, in the account's language. Run with --lang.
+# sc-67051: an Enquiries search for "Solo" and its count, in the account's language. Run with --lang.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/enquiries
