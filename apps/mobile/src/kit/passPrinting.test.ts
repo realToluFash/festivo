@@ -7,10 +7,12 @@ import {
   NO_RECORD,
   NO_SETTINGS,
   type PrintSettings,
+  afterDialogue,
   choices,
   dueToPrint,
   failed,
   failedAt,
+  oneAtATime,
   printable,
   printedAt,
   printsHere,
@@ -260,8 +262,18 @@ describe('Print tickets and Printed (sc-4018)', () => {
   });
 
   it('records nothing on Cancel, so the tray stays unprinted', () => {
-    expect(printedAt(NO_RECORD, 't4')).toBeNull();
-    expect(choices(here, NO_RECORD, 'unprinted').unprinted).toHaveLength(3);
+    const record = afterDialogue(NO_RECORD, false, ['t4', 'rb'], at(41));
+
+    expect(record).toBe(NO_RECORD);
+    expect(choices(here, record, 'unprinted').unprinted).toHaveLength(3);
+  });
+
+  it('records each tray Printed at the time the dialogue reports it sent', () => {
+    const record = afterDialogue(NO_RECORD, true, ['t4', 'rb'], at(41));
+
+    expect(printedAt(record, 't4')).toBe(at(41));
+    expect(printedAt(record, 'rb')).toBe(at(41));
+    expect(printedAt(record, 't2')).toBeNull();
   });
 
   it('shows Printed once a failed tray is printed by hand', () => {
@@ -281,6 +293,45 @@ function memory() {
     },
   };
 }
+
+describe('one print at a time (sc-4018)', () => {
+  it('sends an automatic print only once an open dialogue has closed', async () => {
+    const lane = oneAtATime();
+    let close: (done: boolean) => void = () => undefined;
+    const sentTo: string[] = [];
+
+    const dialogue = lane(
+      () =>
+        new Promise<boolean>((resolve) => {
+          close = resolve;
+        }),
+    );
+    const automatic = lane(async () => {
+      sentTo.push('Row B');
+      return true;
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(sentTo).toEqual([]);
+
+    close(true);
+
+    await expect(dialogue).resolves.toBe(true);
+    await expect(automatic).resolves.toBe(true);
+    expect(sentTo).toEqual(['Row B']);
+  });
+
+  it('still sends the next print when the one before it fails', async () => {
+    const lane = oneAtATime();
+
+    const first = lane(() => Promise.reject(new Error('unreachable')));
+    const second = lane(async () => 'sent');
+
+    await expect(first).rejects.toThrow('unreachable');
+    await expect(second).resolves.toBe('sent');
+  });
+});
 
 describe('only the Pass prints (sc-4015, sc-4018)', () => {
   const view = (pass: boolean, fired = true) => ({ pass, fired, here: [{ id: 't4' }] });

@@ -118,6 +118,26 @@ export function sent(record: PrintRecord, trayIds: readonly string[], at: string
   return { ...record, printed, failed };
 }
 
+/** The print dialogue closed: Printed only when it reports the job sent, nothing on Cancel. */
+export function afterDialogue(
+  record: PrintRecord,
+  done: boolean,
+  trayIds: readonly string[],
+  at: string,
+): PrintRecord {
+  return done ? sent(record, trayIds, at) : record;
+}
+
+/** Both kinds of print go through the one system print controller, so each waits for the one before it. */
+export function oneAtATime(): <T>(job: () => Promise<T>) => Promise<T> {
+  let last: Promise<unknown> = Promise.resolve();
+  return (job) => {
+    const next = last.then(job, job);
+    last = next.catch(() => undefined);
+    return next;
+  };
+}
+
 export function failed(record: PrintRecord, trayId: string, at: string): PrintRecord {
   return { ...record, failed: { ...record.failed, [trayId]: at } };
 }

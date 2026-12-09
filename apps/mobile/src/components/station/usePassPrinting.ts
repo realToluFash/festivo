@@ -13,9 +13,11 @@ import {
   type PrintSettings,
   type Roll,
   type Which,
+  afterDialogue,
   choices,
   dueToPrint,
   failed,
+  oneAtATime,
   printable,
   readRecord,
   readSettings,
@@ -62,6 +64,7 @@ export function usePassPrinting({
   const settingsRef = useRef<PrintSettings>(NO_SETTINGS);
   const dialogue = useRef(false);
   const autoBusy = useRef(false);
+  const lane = useMemo(() => oneAtATime(), []);
 
   useEffect(() => {
     let live = true;
@@ -123,28 +126,21 @@ export function usePassPrinting({
       dialogue.current = true;
       const roll = settingsRef.current.roll;
       const page = html(trays, roll);
-      setTimeout(() => {
-        void native
-          .print(page, rollWidth(roll), t('station.print.jobName', { event }))
-          .then((done) => {
-            if (done) {
-              const at = serverClock.now().toISOString();
-              update((was) =>
-                sent(
-                  was,
-                  trays.map((one) => one.tray.id),
-                  at,
-                ),
-              );
-            }
-          })
-          .catch(() => undefined)
-          .finally(() => {
-            dialogue.current = false;
-          });
-      }, afterMs);
+      const ids = trays.map((one) => one.tray.id);
+      void lane(async () => {
+        await new Promise((resolve) => setTimeout(resolve, afterMs));
+        return native.print(page, rollWidth(roll), t('station.print.jobName', { event }));
+      })
+        .then((done) => {
+          const at = serverClock.now().toISOString();
+          update((was) => afterDialogue(was, done, ids, at));
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          dialogue.current = false;
+        });
     },
-    [html, t, event, update],
+    [lane, html, t, event, update],
   );
 
   useEffect(() => {
@@ -169,9 +165,9 @@ export function usePassPrinting({
     void (async () => {
       for (const one of trays) {
         const roll = settingsRef.current.roll;
-        const done = await native
-          .printTo(printer.url, html([one], roll), rollWidth(roll), job)
-          .catch(() => false);
+        const done = await lane(() =>
+          native.printTo(printer.url, html([one], roll), rollWidth(roll), job),
+        ).catch(() => false);
         const at = serverClock.now().toISOString();
         update((was) => (done ? sent(was, [one.tray.id], at) : failed(was, one.tray.id, at)));
         if (!done) readOut(t('station.print.didNotPrint', { table: one.tray.table }));
@@ -179,7 +175,7 @@ export function usePassPrinting({
       autoBusy.current = false;
       setKick((n) => n + 1);
     })();
-  }, [ios, loaded, settings, here, html, t, event, update, kick]);
+  }, [ios, loaded, settings, here, lane, html, t, event, update, kick]);
 
   const c = choices(
     here.map((one) => ({ id: one.tray.id })),
