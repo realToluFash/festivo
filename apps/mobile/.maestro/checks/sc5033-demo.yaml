@@ -1,0 +1,8 @@
+# sc-5033: the app's design demo, Seating A, state ${STATE}, on the tablet in ${ORIENT}. Vars: METRO_URL, ORIENT, STATE.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=${STATE}
+- extendedWaitUntil: { visible: '.*Seating.*', timeout: 40000 }
+- waitForAnimationToEnd
+- takeScreenshot: demo-${STATE}

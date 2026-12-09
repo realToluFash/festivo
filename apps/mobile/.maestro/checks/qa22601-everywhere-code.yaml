@@ -1,0 +1,92 @@
+# sc-22601: two-factor on, Sign out everywhere else through Google to the code step: "Signed in with Google", the code field, the header's Continue; a blank code, then the limit at the code step and its lifting; Continue is off while limited (asserted), the return key's refusal is shown by its screenshot. Needs ${METRO_URL}, ${SUBJECT}, a batch holding TOTP_SECRET, and the account's sign_out_elsewhere_account window already full, or the limit wait fails.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/security
+- extendedWaitUntil:
+    visible:
+      id: 'security.password'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'security.everywhere'
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- tapOn:
+    id: 'security.everywhere'
+- runFlow:
+    when:
+      visible:
+        id: 'security.everywhere.confirm'
+    commands:
+      - tapOn:
+          id: 'security.everywhere.confirm'
+- extendedWaitUntil:
+    visible:
+      id: 'security.confirm.provider'
+    timeout: 15000
+- takeScreenshot: before
+- tapOn:
+    id: 'security.confirm.provider'
+- runFlow: sc22601/google-page.yaml
+- extendedWaitUntil:
+    visible:
+      id: 'security.confirm.code'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: code-step
+- tapOn:
+    id: 'security.confirm.continue'
+- extendedWaitUntil:
+    visible:
+      id: 'security.confirm.code'
+    timeout: 10000
+- takeScreenshot: blank-code
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /code
+- tapOn:
+    id: 'security.confirm.code'
+- inputText: ${output.helper.code}
+- tapOn:
+    id: 'security.confirm.continue'
+- extendedWaitUntil:
+    visible: '.*(Try again at|Réessayez à|Inténtelo de nuevo a partir de esta hora|Tente novamente a partir desta hora).*'
+    timeout: 20000
+- takeScreenshot: limited
+- assertVisible:
+    id: 'security.confirm.continue'
+    enabled: false
+- tapOn:
+    id: 'security.confirm.continue'
+- assertVisible: '.*(Try again at|Réessayez à|Inténtelo de nuevo a partir de esta hora|Tente novamente a partir desta hora).*'
+- assertVisible:
+    id: 'security.confirm.code'
+- takeScreenshot: limited-pressed
+- tapOn:
+    id: 'security.confirm.code'
+- pressKey: Enter
+- assertVisible: '.*(Try again at|Réessayez à|Inténtelo de nuevo a partir de esta hora|Tente novamente a partir desta hora).*'
+- assertVisible:
+    id: 'security.confirm.code'
+- takeScreenshot: limited-return
+- extendedWaitUntil:
+    notVisible: '.*(Try again at|Réessayez à|Inténtelo de nuevo a partir de esta hora|Tente novamente a partir desta hora).*'
+    timeout: 400000
+- takeScreenshot: lifted
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /code
+- tapOn:
+    id: 'security.confirm.code'
+- eraseText: 30
+- inputText: ${output.helper.code}
+- tapOn:
+    id: 'security.confirm.continue'
+- extendedWaitUntil:
+    notVisible:
+      id: 'security.confirm.code'
+    timeout: 15000
+- takeScreenshot: done
