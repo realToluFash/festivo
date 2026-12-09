@@ -403,7 +403,9 @@ function SectionRow({
         waiter.trays.length === 0
           ? [
               <View key={waiter.id} style={styles.waiter}>
-                <Initials name={waiter.name} />
+                <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                  <Initials name={waiter.name} />
+                </View>
                 <Text size={14} weight="medium" style={styles.grow}>
                   {t('service.going.noTray', { name: waiter.name })}
                 </Text>
@@ -411,7 +413,9 @@ function SectionRow({
             ]
           : waiter.trays.map((tray) => (
               <View key={`${waiter.id}:${tray.id}`} style={styles.waiter}>
-                <Initials name={waiter.name} />
+                <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                  <Initials name={waiter.name} />
+                </View>
                 <View style={[styles.grow, styles.tight]}>
                   <Text size={14} weight="medium">
                     {t('service.going.waiterTray', {
@@ -446,8 +450,8 @@ function SectionRow({
 
 function Initials({ name }: { name: string }) {
   return (
-    <View style={styles.initials} {...hidden}>
-      <Text size={13} weight="bold">
+    <View style={styles.initials}>
+      <Text size={13} weight="bold" accessible={false}>
         {name
           .split(' ')
           .map((part) => part[0] ?? '')
@@ -703,7 +707,9 @@ function GiveSheet({
                   ]}
                   testID={`going.give.to.${one.user}`}
                 >
-                  <Initials name={one.name} />
+                  <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                    <Initials name={one.name} />
+                  </View>
                   <View style={[styles.grow, styles.tight]}>
                     <Text size={16} weight="semibold">
                       {one.name}

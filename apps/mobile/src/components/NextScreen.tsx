@@ -42,7 +42,7 @@ import { FlagWords, Moved, NotSent, Strip, UndoLine, clock, movedLine } from './
 import { UndoBand, useBandFoot } from './UndoBand.tsx';
 import { Glyph } from './Glyph.tsx';
 import { NextTrayInHand, type TrayStep, Waiting, Who, dishOf } from './NextTrayInHand.tsx';
-import { useReadOut } from './ReadOut.tsx';
+import { ReadOut, useReadOut } from './ReadOut.tsx';
 import { Text } from './Text.tsx';
 
 interface NextUndo extends UndoKept {
@@ -973,9 +973,11 @@ function GivenTray({ tray }: { tray: NextTray }) {
         {t('service.next.trayTitle', { table, count: tray.plates.length })}
       </Text>
       {tray.tray.given != null && (
-        <Text size={15} weight="semibold" accessibilityLiveRegion="polite">
-          {t('service.next.givenLine', { table, lead: tray.tray.given.by.name })}
-        </Text>
+        <ReadOut words={t('service.next.givenLine', { table, lead: tray.tray.given.by.name })}>
+          <Text size={15} weight="semibold">
+            {t('service.next.givenLine', { table, lead: tray.tray.given.by.name })}
+          </Text>
+        </ReadOut>
       )}
     </View>
   );
