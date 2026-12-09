@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Event\Assistant;
 
 use App\AI\Resource\AssistantResource;
+use App\AI\Resource\ResourceContent;
 use App\AI\Tool\AssistantTool;
 use App\AI\Tool\ToolArgument;
 use App\AI\Tool\ToolReach;
@@ -33,10 +34,14 @@ final readonly class EventLookup
         return $this->eventMapper->map($this->toolReach->event($scope, $eventId));
     }
 
-    /** @return array<string, ?string> */
-    #[AssistantResource(uriTemplate: 'soirely://events/{eventId}', permission: Permission::EventsRead)]
-    public function readEvent(ToolScope $scope, Uuid $eventId): array
+    /** Labelled "the event's details" on its own chat, and by its name on its organisation's, where several may be read (sc-3984). */
+    #[AssistantResource(uriTemplate: 'soirely://events/{eventId}', permission: Permission::EventsRead, lookedAt: 'assistant.looked_at.event')]
+    public function readEvent(ToolScope $scope, Uuid $eventId): ResourceContent
     {
-        return $this->getEvent($scope, $eventId);
+        $event = $this->getEvent($scope, $eventId);
+
+        return null === $scope->eventId
+            ? new ResourceContent($event, 'assistant.looked_at.event_named', ['{name}' => $event['name'] ?? ''])
+            : new ResourceContent($event);
     }
 }

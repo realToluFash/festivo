@@ -11,9 +11,16 @@ use App\AI\Exception\AssistantSwitchedOff;
 use App\AI\Exception\AssistantUnavailable;
 use App\AI\InteractionRecorder;
 use App\AI\Interfaces\AssistantInterface;
+use App\AI\Model\Answer;
 use App\AI\Model\Ask;
 use App\AI\Model\ToolDefinition;
 use App\AI\Model\Turn;
+use App\AI\Reference\GuestReferences;
+use App\AI\Reference\NameSwap;
+use App\AI\Reference\ReadableGuest;
+use App\AI\Reference\ReadableGuests;
+use App\AI\Reference\ReferenceBook;
+use App\AI\Resource\Reading;
 use App\AI\Resource\ResourceReader;
 use App\AI\SystemPrompt;
 use App\AI\Tool\ToolScope;
@@ -27,6 +34,7 @@ use App\Http\Access\Policy\InOrganisation;
 use App\Http\Exception\ApiException;
 use App\Http\Input;
 use Doctrine\ORM\EntityManagerInterface;
+use Psl\Regex;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
@@ -59,6 +67,8 @@ final class AssistantController
         private readonly EventDirectoryInterface $eventDirectory,
         private readonly Security $security,
         private readonly ResourceReader $resourceReader,
+        private readonly GuestReferences $guestReferences,
+        private readonly ReadableGuests $readableGuests,
     ) {
     }
 
@@ -94,7 +104,7 @@ final class AssistantController
             );
         }
 
-        $ask = $this->ask($request, $organisationId, $eventId);
+        [$ask, $lookedAt, $references, $readable] = $this->ask($request, $organisationId, $eventId);
         $prompt = $this->systemPrompt->build($ask);
 
         try {
@@ -148,11 +158,70 @@ final class AssistantController
                     'outputTokens' => $answer->outputTokens,
                 ],
                 'resources' => $ask->resources,
+                'lookedAt' => $lookedAt,
+                'references' => (object) $this->namesFor($answer, $ask, $references, $readable),
             ],
         ]);
     }
 
-    private function ask(Request $request, Uuid $organisationId, ?Uuid $eventId): Ask
+    /**
+     * Each reference in the answer that resolves for this person, with the guest's name as the list answers it; one this conversation never gave is a model error, logged when the answer's text says it or an argument is nothing but it (sc-3984).
+     *
+     * @param array<string, ReadableGuest> $readable
+     *
+     * @return array<string, array{guestId: string, name: string}>
+     */
+    private function namesFor(Answer $answer, Ask $ask, ReferenceBook $references, array $readable): array
+    {
+        $said = [...self::referencesIn($answer->text ?? '', true), ...null === $answer->toolCall ? [] : self::referencesInArgs($answer->toolCall->args)];
+        $names = [];
+
+        foreach ($said as [$reference, $meant]) {
+            if (isset($names[$reference])) {
+                continue;
+            }
+
+            $guestId = $references->guestOf($reference);
+
+            if (null === $guestId) {
+                if ($meant) {
+                    $this->logger->error('The assistant named a guest reference its conversation never issued: {reference} in {sessionId}', [
+                        'reference' => $reference,
+                        'sessionId' => $ask->sessionId ?? '(none)',
+                    ]);
+                }
+
+                continue;
+            }
+
+            $guest = $readable[$guestId->toRfc4122()] ?? null;
+
+            if (null !== $guest) {
+                $names[$reference] = ['guestId' => $guest->id->toRfc4122(), 'name' => $guest->fullName];
+            }
+        }
+
+        return $names;
+    }
+
+    /** @return list<array{string, bool}> each reference-shaped word, and whether it can only be meant as one */
+    private static function referencesIn(string $text, bool $meant): array
+    {
+        return Vec\map(Regex\every_match($text, '/(?<![\p{L}\p{N}_])g\d+(?![\p{L}\p{N}_])/u') ?? [], static fn (array $match): array => [$match[0], $meant]);
+    }
+
+    /** @return list<array{string, bool}> an argument that is a reference alone is meant as one; one inside other words may be a fragment of something else */
+    private static function referencesInArgs(mixed $value): array
+    {
+        return match (true) {
+            \is_string($value) => Regex\matches($value, '/^g\d+$/') ? [[$value, true]] : self::referencesIn($value, false),
+            \is_array($value) => Vec\flat_map($value, self::referencesInArgs(...)),
+            default => [],
+        };
+    }
+
+    /** @return array{Ask, list<string>, ReferenceBook, array<string, ReadableGuest>} the turn as it goes to the model, with guest names swapped for references, then what it was told was read */
+    private function ask(Request $request, Uuid $organisationId, ?Uuid $eventId): array
     {
         $body = Input::body($request, Type\shape([
             'context' => Type\string(),
@@ -194,11 +263,16 @@ final class AssistantController
             ]);
         }
 
-        $read = $this->resourceReader->read(new ToolScope($this->user(), $organisationId, $eventId), $context, $body['resources'] ?? []);
+        $scope = new ToolScope($this->user(), $organisationId, $eventId);
+        $sessionId = $body['sessionId'] ?? null;
+        $references = $this->guestReferences->open($this->user(), $organisationId, $sessionId);
+        $readable = $this->readableGuests->in($scope);
+        $names = new NameSwap($readable, $references);
+        $read = $this->resourceReader->read($scope, $context, $body['resources'] ?? [], new Reading($references, $context->readsNeedCodes()), $names, $request->getLocale());
 
-        return new Ask(
+        return [new Ask(
             context: $context,
-            conversation: \array_map($this->turn(...), $body['messages']),
+            conversation: \array_map(fn (array $message): Turn => $this->turn($message, $names), $body['messages']),
             tools: \array_map(
                 static fn (array $t): ToolDefinition => new ToolDefinition(
                     name: $t['name'],
@@ -209,11 +283,11 @@ final class AssistantController
             ),
             locale: $request->getLocale(),
             resourceContext: $read->section,
-            sessionId: $body['sessionId'] ?? null,
+            sessionId: $sessionId,
             organisationId: $organisationId,
             eventId: $eventId,
             resources: $read->uris,
-        );
+        ), $read->lookedAt, $references, $readable];
     }
 
     /** @param array<string, mixed> $body */
@@ -265,22 +339,22 @@ final class AssistantController
     }
 
     /** @param array<string, mixed> $message */
-    private function turn(array $message): Turn
+    private function turn(array $message, NameSwap $names): Turn
     {
         /** @var string $role */
         $role = $message['role'];
 
         return match ($role) {
-            'user' => Turn::user(Type\string()->coerce($message['content'] ?? '')),
-            'assistant' => Turn::assistant(Type\string()->coerce($message['content'] ?? '')),
+            'user' => Turn::user($names->text(Type\string()->coerce($message['content'] ?? ''))),
+            'assistant' => Turn::assistant($names->text(Type\string()->coerce($message['content'] ?? ''))),
             'tool_call' => Turn::toolCall(
                 Type\string()->coerce($message['callId'] ?? ''),
                 Type\string()->coerce($message['name'] ?? ''),
-                Type\dict(Type\string(), Type\mixed())->coerce($message['args'] ?? []),
+                Type\dict(Type\string(), Type\mixed())->coerce($names->value($message['args'] ?? [])),
             ),
             'tool_result' => Turn::toolResult(
                 Type\string()->coerce($message['callId'] ?? ''),
-                $message['result'] ?? null,
+                $names->value($message['result'] ?? null),
             ),
             default => throw new ApiException(ErrorCode::BadRequest, 'assistant.role_unknown', parameters: ['{role}' => $role]),
         };

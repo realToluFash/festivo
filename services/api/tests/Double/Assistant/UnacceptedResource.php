@@ -15,7 +15,7 @@ final class UnacceptedResource
     public static int $reads = 0;
 
     /** @return array<string, string> */
-    #[AssistantResource(uriTemplate: 'soirely://test-things/{thingId}', permission: Permission::EventsRead)]
+    #[AssistantResource(uriTemplate: 'soirely://test-things/{thingId}', permission: Permission::EventsRead, lookedAt: 'assistant.looked_at.event')]
     public function read(ToolScope $scope, Uuid $thingId): array
     {
         ++self::$reads;
