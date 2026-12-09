@@ -187,6 +187,27 @@ describe('Plan and billing in A (sc-3934): the page', () => {
     expect(screen.getAllByText('Enterprise')).toHaveLength(2);
   });
 
+  it('gives an Owner Add credits on Credits, on Free and on Enterprise, as the product does (sc-138979)', async () => {
+    for (const state of ['a', 'a-free', 'ba-free-left-self']) {
+      const router = createMemoryRouter(routes, { initialEntries: [`${AT}?state=${state}`] });
+      const { unmount } = render(<RouterProvider router={router} />);
+      await screen.findByRole('heading', { level: 1, name: 'Plan and billing' }, FIRST_LOAD);
+      fireEvent.click(within(card('Credits')).getByRole('button', { name: 'Add credits' }));
+      expect(router.state.location.search).toBe('?state=packs');
+      unmount();
+    }
+  });
+
+  it('leaves Add credits out for an Administrator', async () => {
+    await billing('?state=a&as=julien');
+    expect(within(card('Credits')).queryByRole('button', { name: 'Add credits' })).toBeNull();
+  });
+
+  it('leaves Add credits out where Soirely does not sell', async () => {
+    await billing('?state=a-not-sold');
+    expect(within(card('Credits')).queryByRole('button', { name: 'Add credits' })).toBeNull();
+  });
+
   it('gives a Member the forbidden page with the owner line', async () => {
     await billing('?state=a&as=ana', 'You do not have access to this');
 
