@@ -71,6 +71,7 @@ import { blockName } from '../kit/blockName.ts';
 import { flagWords } from '../kit/flagWords.ts';
 import { alertWords } from '../kit/goingWords.ts';
 import { ServiceGoing } from './ServiceGoing.tsx';
+import { ServiceQueue } from './ServiceQueue.tsx';
 
 const VIEW_KEY = 'soirely.serviceRoom.view';
 
@@ -382,17 +383,20 @@ function Room({
       )}
       <Views view={view} manage={read.manage} onChoose={choose} />
       {view === 'going' ? (
-        <ServiceGoing
-          eventId={eventId}
-          online={online}
-          wide
-          giveFirst={giveFirst}
-          onGiveOpened={() => setGiveFirst(null)}
-          onGoToTable={(alert) => {
-            choose(hasPlan ? 'plan' : 'list');
-            openPanel(alert.table, alert.kind === 'request' ? alert.request : null);
-          }}
-        />
+        <>
+          <ServiceGoing
+            eventId={eventId}
+            online={online}
+            wide
+            giveFirst={giveFirst}
+            onGiveOpened={() => setGiveFirst(null)}
+            onGoToTable={(alert) => {
+              choose(hasPlan ? 'plan' : 'list');
+              openPanel(alert.table, alert.kind === 'request' ? alert.request : null);
+            }}
+          />
+          <ServiceQueue eventId={eventId} manage={read.manage} online={online} layout="landscape" />
+        </>
       ) : (
         <View style={styles.columns}>
           <View style={[styles.grow, styles.stack]}>

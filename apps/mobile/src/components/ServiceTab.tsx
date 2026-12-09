@@ -32,6 +32,7 @@ import { tokens } from '../theme/tokens.ts';
 import { DestructiveButton, PrimaryButton, QuietButton, SecondaryButton } from './Buttons.tsx';
 import { Strip } from './FloorScreen.tsx';
 import { ServiceGoing } from './ServiceGoing.tsx';
+import { ServiceQueue } from './ServiceQueue.tsx';
 import { ServiceWholeRoom } from './ServiceWholeRoom.tsx';
 import { Glyph } from './Glyph.tsx';
 import { RadioMark } from './RadioMark.tsx';
@@ -512,6 +513,14 @@ function Room({
               online={online}
               wide={false}
               onGoToTable={(alert) => onGoToTable(alert.table)}
+            />
+          )}
+          {manage && (
+            <ServiceQueue
+              eventId={eventId}
+              manage={manage}
+              online={online}
+              layout={kind === 'phone' ? 'phone' : 'portrait'}
             />
           )}
         </ScrollView>
