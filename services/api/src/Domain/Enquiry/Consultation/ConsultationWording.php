@@ -43,13 +43,16 @@ final readonly class ConsultationWording
         return $consultation->getWhere() ?? $consultation->getLink();
     }
 
-    public static function path(Consultation $consultation): string
+    /** `$tells` opens the page at the consultation with Tell {client} offered, as a move or a cancel does (sc-37133). */
+    public static function path(Consultation $consultation, bool $tells = false): string
     {
-        return '/app/enquiries/' . $consultation->getEnquiry()->getId()->toRfc4122();
+        $page = '/app/enquiries/' . $consultation->getEnquiry()->getId()->toRfc4122();
+
+        return $tells ? $page . '?tell=' . $consultation->getId()->toRfc4122() : $page;
     }
 
     /** @param list<string> $lines */
-    public function email(string $title, array $lines, Consultation $consultation, string $locale): string
+    public function email(string $title, array $lines, Consultation $consultation, string $locale, bool $tells = false): string
     {
         $origin = Str\trim_right($this->webOrigin, '/');
 
@@ -57,7 +60,7 @@ final readonly class ConsultationWording
             $title,
             ...([] === $lines ? [] : ['', ...$lines]),
             '',
-            $this->trans('consultation_notice.email.link', ['label' => $this->trans('consultation_notice.email.open', [], $locale), 'url' => $origin . self::path($consultation)], $locale),
+            $this->trans('consultation_notice.email.link', ['label' => $this->trans('consultation_notice.email.open', [], $locale), 'url' => $origin . self::path($consultation, $tells)], $locale),
             '',
             $this->trans('consultation_notice.email.footer', ['organisation' => $consultation->getOrganisation()->getName()], $locale),
             $this->trans('consultation_notice.email.link', ['label' => $this->trans('consultation_notice.email.settings', [], $locale), 'url' => $origin . '/app/account/notifications'], $locale),
