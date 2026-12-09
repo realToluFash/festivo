@@ -21,6 +21,7 @@ import {
   isTable,
   itemOf,
   length,
+  namedOn,
   noSectionLine,
   nobodyComing,
   partySize,
@@ -532,7 +533,7 @@ function fieldsOf(m: Seating, go: Go, it: Item) {
 }
 
 function Notes({ m, it }: { m: Seating; it: Item }) {
-  const names = [...new Set(choicesOn(m, it.id).map((one) => one.who.name))];
+  const names = namedOn(choicesOn(m, it.id));
   return (
     <>
       {m.fields.added != null && <Notice words={m.fields.added} tone="green" />}

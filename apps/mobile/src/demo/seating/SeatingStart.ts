@@ -588,7 +588,7 @@ function tablet(state: SeatingState, b: Seating): Seating {
     case 'presenceStackSeat':
       return { ...b, people: STACKED_PEOPLE, rings: STACKED, zoom: at(0.375, 1590, 760) };
     case 'presenceStackChosen':
-      return chosen(b, 't7', { people: STACKED_PEOPLE, rings: STACKED });
+      return chosen(b, 't4', { people: STACKED_PEOPLE, rings: STACKED });
     case 'reconnecting':
       return { ...b, presence: 'reconnecting', people: [] };
     case 'left':

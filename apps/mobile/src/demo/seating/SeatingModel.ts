@@ -223,6 +223,11 @@ export function cardMarks(choices: readonly Choice[]): { rings: readonly Choice[
   };
 }
 
+/** Who the panel's note names: each colleague who chose the whole table or row, once, in the order they chose it; a seat's choosers stay ringed but unnamed, as on the desk (sc-140932). */
+export function namedOn(choices: readonly Choice[]): readonly string[] {
+  return [...new Set(choices.filter((one) => one.seat == null).map((one) => one.who.name))];
+}
+
 /** Every colleague on one chair, uncapped, as the List's chair line shows and names them; only a card's drawing caps them (sc-139836). */
 export function onChair(choices: readonly Choice[], seat: number): readonly Choice[] {
   return choices.filter((one) => one.seat === seat);

@@ -97,6 +97,7 @@ import {
   partyOf,
   seatedId,
   swapLine,
+  namedOn,
 } from './SeatingModel.ts';
 import { ANA, COMING, PRIYA, ROOM, SADE } from './SeatingSample.ts';
 import { blank, startOf } from './SeatingStart.ts';
@@ -1958,10 +1959,10 @@ describe('the tablet Floor plan’s stacked rings (sc-140932)', () => {
 
   it('keep your own Tint nearest the item, every colleague’s ring outside it', () => {
     const mine = startOf('presenceStackChosen', 'landscape');
-    expect(mine.chosen).toBe('t7');
-    const t7 = item(mine, 't7');
-    const lit = ringAbout(t7, 0.26, 'fit', true);
-    expect(lit.r - 2).toBeGreaterThan(litAbout(t7, 0.26, 'fit').x);
+    expect(mine.chosen).toBe('t4');
+    const t4 = item(mine, 't4');
+    const lit = ringAbout(t4, 0.26, 'fit', true);
+    expect(lit.r - 2).toBeGreaterThan(litAbout(t4, 0.26, 'fit').x);
   });
 
   it('ring nobody while reconnecting, and only from who has chosen what now after', () => {
@@ -1978,10 +1979,14 @@ describe('the tablet Floor plan’s stacked rings (sc-140932)', () => {
     expect(names(choicesOn(shared, 't7'))).toEqual(['Priya Shah', 'Ana Souza']);
   });
 
-  it('give the panel one “has chosen this too” for each colleague, in the order they chose', () => {
+  it('give the panel one “has chosen this too” for each whole-table chooser, in the order they chose', () => {
+    expect(namedOn(choicesOn(stack, 't7'))).toEqual(['Priya Shah', 'Ana Souza']);
+    const mine = startOf('presenceStackChosen', 'portrait');
+    expect(names(choicesOn(mine, 't4'))).toEqual(['Lena Fischer', 'Sofia Rossi', 'Yuki Tanaka']);
+    expect(namedOn(choicesOn(mine, 't4'))).toEqual(['Lena Fischer']);
     const panel = readFileSync(join(__dirname, 'SeatingPanel.tsx'), 'utf8');
+    expect(panel).toContain('const names = namedOn(choicesOn(m, it.id));');
     expect(panel).toContain('names.map((name) => <Notice key={name} words={say.bothChose(name)}');
-    expect(panel).not.toContain('choicesOn(m, it.id)[0]');
   });
 
   it('open in the iPad’s two layouts', () => {
