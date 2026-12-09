@@ -1,0 +1,18 @@
+# sc-140241: the erased-details and deleted-enquiry audit lines, in the account's language.
+# Needs: signed in as the owner of an Enterprise organisation whose log holds an enquiry.erased entry for ${ERASED} and an enquiry.deleted entry for ${DELETED}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/data-and-control/audit-log
+- extendedWaitUntil:
+    visible:
+      id: 'audit.filter.type'
+    timeout: 30000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element: '.*${DELETED}.*'
+    timeout: 40000
+- scrollUntilVisible:
+    element: '.*${ERASED}.*'
+    timeout: 20000
+- assertVisible: '.*${DELETED}.*'
+- takeScreenshot: audit-lines
