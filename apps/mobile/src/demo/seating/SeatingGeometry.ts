@@ -14,8 +14,8 @@ export const PILL_STEP = 44;
 
 /** A Tables card rings four colleagues; from the fifth they are a +n on the fourth ring (sc-138508). */
 export const CARD_RINGS = 4;
-/** A chair on a card's drawing rings three colleagues; from the fourth, one +n beside the third pill counts the rest, so no mark climbs out of its card (sc-139836). */
-export const CHAIR_RINGS = 3;
+/** A chair on a card's drawing draws at most three marks: up to three colleagues ringed, and from the fourth two rings and a +n in the third pill's place (sc-139836). */
+export const CHAIR_MARKS = 3;
 /** The room about a card: four rings deep, and half a pill more above for the pills on the fourth ring. */
 export const CARD_ROOM = CARD_RING_STEP * CARD_RINGS;
 export const CARD_ROOM_TOP = CARD_ROOM + PILL_H / 2;
@@ -40,7 +40,6 @@ export function cardPillLeft(k: number): number {
 export const CARD_W = 212;
 export const CARD_DRAWING_W = 188;
 export const CARD_DRAWING_H = 132;
-export const CHAIR_MORE_GAP = 4;
 
 /** The card drawing's px per cm: the item and its chairs fit, never above 0.45. */
 export function cardScale(it: Item): number {

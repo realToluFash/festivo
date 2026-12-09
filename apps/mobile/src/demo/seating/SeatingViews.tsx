@@ -27,7 +27,6 @@ import {
   CARD_ROOM,
   CARD_ROOM_TOP,
   CARD_W,
-  CHAIR_MORE_GAP,
   CHAIR_R,
   PILL_H,
   PILL_STEP,
@@ -376,6 +375,7 @@ function SeatRings({
       </Svg>
       {at.map(({ one, seat, k, more }, i) => {
         const { x: left, y: top } = chairPillAt(it, s, w, h, seat, k);
+        const plus = chairPillAt(it, s, w, h, seat, k + 1);
         return (
           <Fragment key={i}>
             <WhoPill who={one.who} at={{ position: 'absolute', left, top }} />
@@ -388,7 +388,7 @@ function SeatRings({
                 style={[
                   styles.initials,
                   styles.more,
-                  { position: 'absolute', left: left + PILL_W + CHAIR_MORE_GAP, top },
+                  { position: 'absolute', left: plus.x, top: plus.y },
                 ]}
               >
                 <Text size={12} weight="bold" accessible={false}>

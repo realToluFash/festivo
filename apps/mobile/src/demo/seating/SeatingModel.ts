@@ -1,6 +1,6 @@
 import {
   CARD_RINGS,
-  CHAIR_RINGS,
+  CHAIR_MARKS,
   type Pad,
   type Point,
   type Room,
@@ -222,20 +222,22 @@ export function onChair(choices: readonly Choice[], seat: number): readonly Choi
   return choices.filter((one) => one.seat === seat);
 }
 
-/** What a chair on a Tables card's drawing marks: a ring for each of its first three colleagues, and how many more the +n beside the third pill counts (sc-139836). */
+/** What a chair on a Tables card's drawing marks: up to three colleagues ringed; from the fourth, the first two ringed and how many more the +n in the third pill's place counts (sc-139836). */
 export function chairMarks(
   choices: readonly Choice[],
   seat: number,
 ): { rings: readonly Choice[]; more: number } {
   const on = onChair(choices, seat);
-  return { rings: on.slice(0, CHAIR_RINGS), more: Math.max(0, on.length - CHAIR_RINGS) };
+  const ringed = on.length > CHAIR_MARKS ? CHAIR_MARKS - 1 : on.length;
+  return { rings: on.slice(0, ringed), more: on.length - ringed };
 }
 
 /** ", chosen by Priya Shah and Ana Souza, seat 2 chosen by Julien Moreau", what a marked card, row or room item adds to its name. */
 export function chosenWords(choices: readonly Choice[]): string {
   const whole = choices.filter((one) => one.seat == null).map((one) => one.who.name);
-  const seats = choices.flatMap((one) =>
-    one.seat == null ? [] : [say.seatChosenBy(one.seat + 1, one.who.name)],
+  const seats = [...new Set(choices.flatMap((one) => (one.seat == null ? [] : [one.seat])))].map(
+    (seat) =>
+      say.seatChosenBy(seat + 1, say.names(onChair(choices, seat).map((one) => one.who.name))),
   );
   return (whole.length === 0 ? '' : say.chosenBy(say.names(whole))) + seats.join('');
 }

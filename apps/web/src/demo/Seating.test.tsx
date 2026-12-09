@@ -1674,7 +1674,7 @@ describe('a colleague’s choice on Tables and the List (sc-60717)', () => {
   );
 
   it(
-    'rings three colleagues on a chair and counts the fourth and fifth as +2, naming all five',
+    'rings two colleagues on a chair and counts the third to fifth as +3, naming all five',
     SLOW,
     async () => {
       await seating('presenceChairFive');
@@ -1684,14 +1684,13 @@ describe('a colleague’s choice on Tables and the List (sc-60717)', () => {
       expect([...art.querySelectorAll('.st-ring')].map((ring) => ring.textContent)).toEqual([
         'PS',
         'AS',
-        'JM+2',
       ]);
-      expect(art.querySelector('.st-pill-more')?.textContent).toBe('+2');
-      expect(art.querySelector('.st-pill-more')?.closest('.st-ring')).not.toBeNull();
+      expect(art.querySelector('.st-pill-more')?.textContent).toBe('+3');
+      expect(art.querySelector('.st-pill-more')?.closest('.st-ring')).toBeNull();
       expect(ringsOn(table)).toEqual(['PS', 'AS', 'JM', 'TB+1']);
       expect(ringsOn(card('Table 4'))).toEqual(['DR', 'BC']);
       expect(table.getAttribute('aria-label')).toMatch(
-        /, seat 1 chosen by Priya Shah, seat 1 chosen by Ana Souza, seat 1 chosen by Julien Moreau, seat 1 chosen by Tom Baker, seat 1 chosen by Ngozi Eze$/u,
+        /, seat 1 chosen by Priya Shah, Ana Souza, Julien Moreau, Tom Baker and Ngozi Eze$/u,
       );
       view('List');
       const row = listRow(/^Table 6/u);
