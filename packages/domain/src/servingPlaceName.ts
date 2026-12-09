@@ -13,11 +13,7 @@ export type ServingPlaceWords =
 
 const NUMBERED = /^(?:(.*\S)\s+)?(\d+)$/u;
 
-/**
- * How a place a tray serves is named (sc-4005, sc-36033): a table by its name, a row as a row, a
- * lone seat by its own name, and a block by its first and last seat. Seats named alike with a
- * number ("Seat 1" … "Seat 10"), or by a number alone, read by their numbers, the stem said once.
- */
+/** Seats named alike with a number ("Seat 1" … "Seat 10") read by their numbers, so "Seat" is said once. */
 export function servingPlaceWords({ kind, name, seats }: ServingPlace): ServingPlaceWords {
   if (name != null) return kind === 'row' ? { kind: 'row', label: name } : { kind: 'name', name };
 

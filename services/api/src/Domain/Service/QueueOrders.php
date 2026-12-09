@@ -169,17 +169,17 @@ final readonly class QueueOrders implements SectionsFollowerInterface
         }
 
         $first = $one->seats[0] ?? '';
-        $last = $one->seats[Iter\count($one->seats) - 1] ?? $first;
+        $last = Iter\last($one->seats) ?? $first;
 
-        if (Iter\count($one->seats) < 2) {
+        if (Iter\count($one->seats) <= 1) {
             return $first;
         }
 
-        $numbered = Vec\map($one->seats, static fn (string $seat): ?array => Regex\first_match(Str\trim($seat), '/^(.*\S)\s+(\d+)$/u'));
-        $stem = $numbered[0][1] ?? null;
+        $numbered = Vec\map($one->seats, static fn (string $seat): ?array => Regex\first_match(Str\trim($seat), '/^(?<stem>.*\S)\s+(?<number>\d+)$/u'));
+        $stem = $numbered[0]['stem'] ?? null;
 
-        if (null !== $stem && Iter\all($numbered, static fn (?array $match): bool => null !== $match && $match[1] === $stem)) {
-            return $this->translator->trans('service.place.seats', ['first' => $numbered[0][2] ?? $first, 'last' => $numbered[Iter\count($numbered) - 1][2] ?? $last]);
+        if (null !== $stem && Iter\all($numbered, static fn (?array $match): bool => null !== $match && ($match['stem'] ?? null) === $stem)) {
+            return $this->translator->trans('service.place.seats', ['first' => $numbered[0]['number'] ?? $first, 'last' => Iter\last($numbered)['number'] ?? $last]);
         }
 
         return $this->translator->trans('service.place.span', ['first' => $first, 'last' => $last]);
