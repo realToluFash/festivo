@@ -16,6 +16,7 @@ use App\Repository\SeatingPlanRepository;
 use App\Repository\SeatingSectionRepository;
 use App\Repository\ServiceQueueRepository;
 use Closure;
+use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Dict;
 use Psl\Iter;
@@ -101,9 +102,15 @@ final readonly class QueueOrders implements SectionsFollowerInterface
                 return;
             }
 
+            $this->entityManager->lock($event, LockMode::PESSIMISTIC_WRITE);
+            $kept = $this->serviceQueueRepository->findOnEvent($event);
+
+            foreach ($kept as $queue) {
+                $this->entityManager->refresh($queue);
+            }
+
             $was = $this->ordersOf($event, $before);
             $now = $this->ordersOf($event, $after);
-            $kept = $this->serviceQueueRepository->findOnEvent($event);
             $plan = $this->seatingPlanRepository->findOneForEvent($event);
 
             foreach (null === $plan ? [] : $this->seatingSectionRepository->findInPlan($plan) as $section) {
