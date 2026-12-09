@@ -130,7 +130,7 @@ export function chosenWords(choices: readonly Choice[] | undefined): string {
   const shown = (choices ?? []).filter(isColleague);
   const whole = shown.filter((one) => one.seat == null).map((one) => one.who.name);
   const seats = [...new Set(shown.flatMap((one) => (one.seat == null ? [] : [one.seat])))].map(
-    (seat) => say(SW.seatChosenBy, { n: seat + 1, name: listed(onSeat(shown, seat)) }),
+    (seat) => say(SW.seatChosenBy, { n: seat + 1, name: listed(namesOf(onSeat(shown, seat))) }),
   );
 
   return (whole.length === 0 ? '' : say(SW.chosenBy, { name: listed(whole) })) + seats.join('');
@@ -145,15 +145,18 @@ export function marksOf(rings: Rings, presence: Presence, id: string): readonly 
 /** A chair on a Tables card draws at most three marks: up to three colleagues ringed, and from the fourth two rings and a +n in the third pill's place (sc-139836). */
 export const CHAIR_MARKS = 3;
 
-function onSeat(choices: readonly Choice[], seat: number): readonly string[] {
-  return choices.filter((one) => one.seat === seat).map((one) => one.who.name);
+function onSeat(choices: readonly Choice[], seat: number): readonly Choice[] {
+  return choices.filter((one) => one.seat === seat);
 }
+
+const namesOf = (choices: readonly Choice[]): readonly string[] =>
+  choices.map((one) => one.who.name);
 
 export function chairMarksOf(
   choices: readonly Choice[],
   seat: number,
 ): { rings: readonly Choice[]; more: number } {
-  const on = choices.filter((one) => one.seat === seat);
+  const on = onSeat(choices, seat);
   const ringed = on.length > CHAIR_MARKS ? CHAIR_MARKS - 1 : on.length;
 
   return { rings: on.slice(0, ringed), more: on.length - ringed };
@@ -161,7 +164,7 @@ export function chairMarksOf(
 
 /** A chair's own words: who chose that seat, joined as the language joins a list. */
 export function seatChosenWords(choices: readonly Choice[], seat: number): string {
-  const names = onSeat(choices, seat);
+  const names = namesOf(onSeat(choices, seat));
 
   return names.length === 0 ? '' : say(SW.chosenBy, { name: listed(names) });
 }
