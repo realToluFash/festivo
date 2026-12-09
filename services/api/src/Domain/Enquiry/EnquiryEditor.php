@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Enquiry;
 
 use App\Audit\Auditor;
+use App\Domain\Enquiry\Consultation\ConsultationEditor;
 use App\Domain\Enquiry\Model\EnquiryFields;
 use App\Domain\Enquiry\Model\EnquiryViewer;
 use App\Entity\Enquiry;
@@ -46,6 +47,7 @@ final readonly class EnquiryEditor
         private EntityManagerInterface $entityManager,
         private Auditor $auditor,
         private ClockInterface $clock,
+        private ConsultationEditor $consultationEditor,
     ) {
     }
 
@@ -172,6 +174,7 @@ final readonly class EnquiryEditor
 
         $enquiry->setStatus(EnquiryStatus::Lost);
         $enquiry->setLost($reason, $line);
+        $this->consultationEditor->cancelAhead($enquiry, $viewer);
         $enquiry->setChangedAt($this->clock->now());
         $this->recordChange(self::CLOSED_AS_LOST, $enquiry, $viewer, [
             'status' => [EnquiryStatus::Open->value, EnquiryStatus::Lost->value],

@@ -32,7 +32,55 @@ export interface EnquiryPerson {
   you: boolean;
 }
 
+export const CONSULTATION_HOWS = ['in_person', 'video_call', 'phone_call'] as const;
+export type ConsultationHow = (typeof CONSULTATION_HOWS)[number];
+
+export const CONSULTATION_LENGTHS = [15, 30, 45, 60, 90, 120] as const;
+
+/** Held from its start; Next is the earliest neither started nor cancelled; a cancelled one stays Cancelled. */
+export type ConsultationStatus = 'next' | 'booked' | 'held' | 'cancelled';
+
+/** A consultation on an enquiry (sc-31228). Instants are UTC; `timeZone` is the one it was booked in. */
+export interface Consultation {
+  id: string;
+  startsAt: string;
+  endsAt: string;
+  timeZone: string;
+  minutes: number;
+  how: ConsultationHow;
+  where: string | null;
+  link: string | null;
+  /** Null is Nobody leading: whoever led it has left. */
+  ledBy: EnquiryPerson | null;
+  status: ConsultationStatus;
+  may: { change: boolean };
+}
+
+/** What Book a consultation and Change send: the whole form. `date` is YYYY-MM-DD and `time` HH:MM, read in `timeZone`. */
+export interface ConsultationInput {
+  date: string;
+  time: string;
+  timeZone: string;
+  minutes: number;
+  how: ConsultationHow;
+  where: string | null;
+  link: string | null;
+  /** A membership id; an Owner's or an Admin's to send, the enquiry's assignee when left out. */
+  ledBy?: string | null;
+}
+
+/** One line on the Calendar: never cancelled, and none off a plan with enquiries. */
+export interface CalendarConsultation {
+  id: string;
+  enquiryId: string;
+  clientName: string;
+  startsAt: string;
+  endsAt: string;
+  timeZone: string;
+}
+
 export interface EnquiryRow {
+  nextConsultation: { startsAt: string; timeZone: string } | null;
   id: string;
   status: EnquiryStatus;
   clientName: string;
@@ -72,8 +120,12 @@ export interface Enquiry extends EnquiryRow {
   foundVia: EnquirySource | null;
   lost: { reason: EnquiryLostReason; line: string | null } | null;
   createdAt: string;
+  /** Empty to someone who only leads a consultation on it. */
   notes: EnquiryNote[];
-  may: { edit: boolean; assign: boolean };
+  consultations: Consultation[];
+  /** A Member who is not assigned it and leads one of its consultations: they read it and change nothing. */
+  readsAsLeader: boolean;
+  may: { edit: boolean; assign: boolean; book: boolean; chooseLeader: boolean };
 }
 
 /** What New enquiry and an edit send; on an edit, a key left out is left as it is. */

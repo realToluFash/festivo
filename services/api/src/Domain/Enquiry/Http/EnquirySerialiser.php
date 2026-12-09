@@ -5,26 +5,36 @@ declare(strict_types=1);
 namespace App\Domain\Enquiry\Http;
 
 use App\Domain\Enquiry\Model\EnquiryViewer;
+use App\Entity\Consultation;
 use App\Entity\Enquiry;
 use App\Entity\EnquiryNote;
 use App\Entity\Membership;
+use App\Enum\EnquiryStatus;
 use App\Locale\Money;
+use App\Repository\ConsultationRepository;
 use App\Repository\EnquiryNoteRepository;
+use DateTimeImmutable;
 use DateTimeInterface;
+use DateTimeZone;
+use Psl\Iter;
 use Psl\Vec;
+use Psr\Clock\ClockInterface;
 
 /** An enquiry as both clients read it (sc-31226): what the viewer may do with it travels with it, so neither client works out a rule of its own. */
 final readonly class EnquirySerialiser
 {
     public function __construct(
         private EnquiryNoteRepository $enquiryNoteRepository,
+        private ConsultationRepository $consultationRepository,
+        private ClockInterface $clock,
     ) {
     }
 
-    /** @return array<string, mixed> a row of the list */
-    public function listRow(Enquiry $enquiry, EnquiryViewer $viewer): array
+    /** @return array<string, mixed> a row of the list, with its Next consultation when the list is Open */
+    public function listRow(Enquiry $enquiry, EnquiryViewer $viewer, ?Consultation $next = null): array
     {
         return [
+            'nextConsultation' => null === $next ? null : ['startsAt' => $next->getStartsAt()->setTimezone(new DateTimeZone('UTC'))->format(DateTimeInterface::ATOM), 'timeZone' => $next->getTimeZone()],
             'id' => $enquiry->getId()->toRfc4122(),
             'status' => $enquiry->getStatus()->value,
             'clientName' => $enquiry->getClientName(),
@@ -42,9 +52,13 @@ final readonly class EnquirySerialiser
         $currency = $enquiry->getBudgetCurrency();
         $phone = $enquiry->getPhone();
         $lostReason = $enquiry->getLostReason();
+        $now = $this->clock->now();
+        $consultations = $this->consultationRepository->findOn($enquiry);
+        $next = Iter\search($consultations, static fn (Consultation $one): bool => $one->isAhead($now));
+        $edits = $viewer->sees($enquiry);
 
         return [
-            ...$this->listRow($enquiry, $viewer),
+            ...$this->listRow($enquiry, $viewer, $next),
             'phone' => null === $phone ? null : ['number' => $phone, 'countryCode' => $enquiry->getPhoneCountryCode()],
             'email' => $enquiry->getEmail(),
             'bestWay' => $enquiry->getBestWay()?->value,
@@ -54,11 +68,40 @@ final readonly class EnquirySerialiser
             'foundVia' => $enquiry->getFoundVia()?->value,
             'lost' => null === $lostReason ? null : ['reason' => $lostReason->value, 'line' => $enquiry->getLostLine()],
             'createdAt' => $enquiry->getCreatedAt()->format(DateTimeInterface::ATOM),
-            'notes' => Vec\map($this->enquiryNoteRepository->findOn($enquiry), fn (EnquiryNote $note): array => $this->note($note, $viewer)),
+            'notes' => $edits ? Vec\map($this->enquiryNoteRepository->findOn($enquiry), fn (EnquiryNote $note): array => $this->note($note, $viewer)) : [],
+            'consultations' => Vec\map($consultations, fn (Consultation $one): array => $this->consultation($one, $viewer, $edits, $one === $next, $now)),
+            'readsAsLeader' => !$edits,
             'may' => [
-                'edit' => $viewer->sees($enquiry),
+                'edit' => $edits,
                 'assign' => $viewer->manages,
+                'book' => $edits && EnquiryStatus::Open === $enquiry->getStatus(),
+                'chooseLeader' => $viewer->manages,
             ],
+        ];
+    }
+
+    /** @return array<string, mixed> its status read at `$now`: Next, Booked, Held from its start, or Cancelled for good */
+    public function consultation(Consultation $consultation, EnquiryViewer $viewer, bool $edits, bool $isNext, DateTimeImmutable $now): array
+    {
+        $status = match (true) {
+            $consultation->isCancelled() => 'cancelled',
+            $consultation->isHeld($now) => 'held',
+            $isNext => 'next',
+            default => 'booked',
+        };
+
+        return [
+            'id' => $consultation->getId()->toRfc4122(),
+            'startsAt' => $consultation->getStartsAt()->setTimezone(new DateTimeZone('UTC'))->format(DateTimeInterface::ATOM),
+            'endsAt' => $consultation->getEndsAt()->setTimezone(new DateTimeZone('UTC'))->format(DateTimeInterface::ATOM),
+            'timeZone' => $consultation->getTimeZone(),
+            'minutes' => $consultation->getMinutes(),
+            'how' => $consultation->getHow()->value,
+            'where' => $consultation->getWhere(),
+            'link' => $consultation->getLink(),
+            'ledBy' => $this->assigneeOf($consultation->getLedBy(), $viewer),
+            'status' => $status,
+            'may' => ['change' => $edits && $consultation->isAhead($now)],
         ];
     }
 

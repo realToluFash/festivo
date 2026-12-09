@@ -6,6 +6,8 @@
  * and most of those would never be exercised.
  */
 import type {
+  CalendarConsultation,
+  ConsultationInput,
   Enquiry,
   EnquiryEdit,
   EnquiryList,
@@ -476,7 +478,13 @@ export interface RecoveryOpening {
 }
 
 export type NotificationCategory =
-  'guest_replies' | 'messages' | 'event_day' | 'event_changes' | 'money' | 'account_security';
+  | 'guest_replies'
+  | 'messages'
+  | 'event_day'
+  | 'event_changes'
+  | 'money'
+  | 'account_security'
+  | 'enquiries';
 
 /** A browser's Web Push subscription, or the app's Expo push token. */
 export type PushTarget =
@@ -2805,6 +2813,50 @@ export class ApiClient {
 
   async reopenEnquiry(organisationId: string, enquiryId: string): Promise<Enquiry> {
     return this.post<Enquiry>(this.enquiriesPath(organisationId, enquiryId, 'reopen'));
+  }
+
+  /** Answers with the enquiry's page; 422 on each field refused (sc-31228). */
+  async bookConsultation(
+    organisationId: string,
+    enquiryId: string,
+    input: ConsultationInput,
+  ): Promise<Enquiry> {
+    return this.post<Enquiry>(
+      this.enquiriesPath(organisationId, enquiryId, 'consultations'),
+      input,
+    );
+  }
+
+  /** 409 once it has started or been cancelled. */
+  async changeConsultation(
+    organisationId: string,
+    enquiryId: string,
+    consultationId: string,
+    input: ConsultationInput,
+  ): Promise<Enquiry> {
+    return this.patch<Enquiry>(
+      `${this.enquiriesPath(organisationId, enquiryId, 'consultations')}/${encodeURIComponent(consultationId)}`,
+      input,
+    );
+  }
+
+  async cancelConsultation(
+    organisationId: string,
+    enquiryId: string,
+    consultationId: string,
+  ): Promise<Enquiry> {
+    return this.post<Enquiry>(
+      `${this.enquiriesPath(organisationId, enquiryId, 'consultations')}/${encodeURIComponent(consultationId)}/cancel`,
+    );
+  }
+
+  /** What the Calendar shows the viewer: asked on every plan, empty off one with enquiries. */
+  async calendarConsultations(organisationId: string): Promise<CalendarConsultation[]> {
+    const body = await this.get<{ consultations: CalendarConsultation[] }>(
+      `/api/orgs/${encodeURIComponent(organisationId)}/calendar/consultations`,
+    );
+
+    return body.consultations;
   }
 
   /** Talk to us: one request to Soirely in 24 hours. */
@@ -10315,6 +10367,7 @@ const NOTIFICATION_CATEGORIES: readonly NotificationCategory[] = [
   'event_changes',
   'money',
   'account_security',
+  'enquiries',
 ];
 
 function notificationCategory(raw: unknown): NotificationCategory | null {
