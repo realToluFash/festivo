@@ -1,0 +1,45 @@
+# sc-5033: on ${EV}'s Floor plan in ${ORIENT}, Arrange, table ${TABLE} chosen: Across ${OVER} onto a neighbour (overlap), Across ${WALL} past the room's edge (refused), then Across ${BACK} with the API stopped (not saved), and the API back. Vars: METRO_URL, EV, ORIENT, TABLE, OVER, WALL, BACK.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.roomSurface' }, timeout: 40000 }
+- tapOn: { id: 'seating\.tab\.arrange' }
+- tapOn: { id: 'seating\.item\.${TABLE}' }
+- extendedWaitUntil: { visible: { id: 'seating\.field\.across' }, timeout: 10000 }
+- tapOn: { id: 'seating\.field\.across' }
+- eraseText: 20
+- inputText: '${OVER}'
+- hideKeyboard
+- tapOn: { id: 'seating\.field\.down' }
+- hideKeyboard
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.field\.across' }
+- takeScreenshot: overlap
+- tapOn: { id: 'seating\.field\.across' }
+- eraseText: 20
+- inputText: '${WALL}'
+- hideKeyboard
+- tapOn: { id: 'seating\.field\.down' }
+- hideKeyboard
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.field\.across' }
+- takeScreenshot: wall
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=stopped
+- tapOn: { id: 'seating\.field\.across' }
+- eraseText: 20
+- inputText: '${BACK}'
+- hideKeyboard
+- tapOn: { id: 'seating\.field\.down' }
+- hideKeyboard
+- waitForAnimationToEnd:
+    timeout: 8000
+- assertVisible: { id: 'seating\.field\.across' }
+- takeScreenshot: not-saved
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
