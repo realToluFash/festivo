@@ -188,22 +188,27 @@ export function followReadingAgain(
   };
 }
 
-/** Reads again every so often from a read that failed until one is answered, whatever the line does: a read that fails while the line stays open is never followed by a publish, and nothing else would read again (sc-138230). */
-export function readAgainAfterFailing(
+/** Reads again every so often while any of the named reads last failed, whatever the line does: a read that fails while the line stays open is never followed by a publish, and nothing else would read again (sc-138230). */
+export function readAgainAfterFailing<Read extends string>(
   read: () => void,
   everyMs: number,
-): { failed: () => void; answered: () => void; stop: () => void } {
+): { failed: (which: Read) => void; answered: (which: Read) => void; stop: () => void } {
+  const failing = new Set<Read>();
   let every: ReturnType<typeof setInterval> | undefined;
-  const answered = () => {
+  const stop = () => {
     clearInterval(every);
     every = undefined;
   };
 
   return {
-    failed: () => {
+    failed: (which) => {
+      failing.add(which);
       every ??= setInterval(read, everyMs);
     },
-    answered,
-    stop: answered,
+    answered: (which) => {
+      failing.delete(which);
+      if (failing.size === 0) stop();
+    },
+    stop,
   };
 }

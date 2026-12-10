@@ -286,32 +286,38 @@ describe('reading again after a read failed, with the line open (sc-138230)', ()
     vi.useRealTimers();
   });
 
-  it('reads every so often from a failed read until one is answered', async () => {
+  it('reads every so often while any read last failed, and stops once none does', async () => {
     const read = vi.fn();
     const stop = followReadingAgain('/events/e1/messages', subscribe, read, EVERY_MS);
     await vi.advanceTimersByTimeAsync(0);
     sources[0]!.listeners.get('open')!();
     read.mockClear();
 
-    const reading = readAgainAfterFailing(read, EVERY_MS);
+    const reading = readAgainAfterFailing<'list' | 'open'>(read, EVERY_MS);
     await vi.advanceTimersByTimeAsync(EVERY_MS * 3);
     expect(read).not.toHaveBeenCalled();
 
-    reading.failed();
-    reading.failed();
+    reading.failed('list');
+    reading.failed('open');
     await vi.advanceTimersByTimeAsync(EVERY_MS);
     expect(read).toHaveBeenCalledTimes(1);
+
+    reading.answered('list');
     await vi.advanceTimersByTimeAsync(EVERY_MS);
     expect(read).toHaveBeenCalledTimes(2);
 
-    reading.answered();
-    await vi.advanceTimersByTimeAsync(EVERY_MS * 3);
-    expect(read).toHaveBeenCalledTimes(2);
+    reading.failed('open');
+    await vi.advanceTimersByTimeAsync(EVERY_MS);
+    expect(read).toHaveBeenCalledTimes(3);
 
-    reading.failed();
+    reading.answered('open');
+    await vi.advanceTimersByTimeAsync(EVERY_MS * 3);
+    expect(read).toHaveBeenCalledTimes(3);
+
+    reading.failed('list');
     reading.stop();
     await vi.advanceTimersByTimeAsync(EVERY_MS * 3);
-    expect(read).toHaveBeenCalledTimes(2);
+    expect(read).toHaveBeenCalledTimes(3);
     stop();
   });
 });
