@@ -76,7 +76,7 @@ describe('a Scheduled message while its event is paused', () => {
 describe('the ten seconds on the message (qa4, #129149)', () => {
   it('keeps the time under the bubble while it counts down', () => {
     expect(page).toMatch(
-      /<Bubble\s*subject=\{shown\.subject\}\s*message=\{shown\.message\}\s*line=\{laterParts\(shown\.sentAt, event\.timeZone\)\.time\}\s*\/>\s*<CountingOn/,
+      /<Bubble\s*subject=\{shown\.subject\}\s*message=\{shown\.message\}\s*line=\{laterParts\(shown\.sentAt, event\.timeZone\)\.time\}\s*focusId=\{shown\.id\}\s*\/>\s*<CountingOn/,
     );
   });
 

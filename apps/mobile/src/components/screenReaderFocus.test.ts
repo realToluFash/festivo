@@ -4,6 +4,11 @@ const native = vi.hoisted(() => ({
   platform: { OS: 'android' },
   sendAccessibilityEvent: vi.fn(),
   setAccessibilityFocus: vi.fn(),
+  holds: vi.fn(),
+}));
+
+vi.mock('../../modules/screen-reader-focus/index.ts', () => ({
+  screenReaderFocusModule: { holds: native.holds },
 }));
 
 vi.mock('react-native', () => ({
@@ -17,7 +22,8 @@ vi.mock('react-native', () => ({
   findNodeHandle: () => 7,
 }));
 
-const { moveFocusBack, moveScreenReaderFocus } = await import('./screenReaderFocus.ts');
+const { moveFocusBack, moveScreenReaderFocus, screenReaderHolds } =
+  await import('./screenReaderFocus.ts');
 
 type Target = Parameters<typeof moveScreenReaderFocus>[0];
 const view = (isConnected: boolean, focus = vi.fn()) =>
@@ -74,5 +80,28 @@ describe('focus handed back once a panel or card closes (sc-146603)', () => {
     const focus = vi.fn();
     moveFocusBack(view(false, focus));
     expect(focus).not.toHaveBeenCalled();
+  });
+});
+
+describe('whether the screen reader is on a view (sc-147622)', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('asks the native check by the view’s tag', async () => {
+    native.holds.mockResolvedValueOnce(true);
+
+    expect(await screenReaderHolds(view(true))).toBe(true);
+    expect(native.holds).toHaveBeenCalledExactlyOnceWith(7);
+  });
+
+  it('says no for a view that has gone, without asking', async () => {
+    expect(await screenReaderHolds(view(false))).toBe(false);
+    expect(await screenReaderHolds(null)).toBe(false);
+    expect(native.holds).not.toHaveBeenCalled();
+  });
+
+  it('says no when the check fails', async () => {
+    native.holds.mockRejectedValueOnce(new Error('gone'));
+
+    expect(await screenReaderHolds(view(true))).toBe(false);
   });
 });

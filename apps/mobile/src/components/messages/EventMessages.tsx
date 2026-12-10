@@ -41,7 +41,6 @@ import { randomUUID } from 'expo-crypto';
 import {
   Fragment,
   type ReactNode,
-  type Ref,
   type RefObject,
   useCallback,
   useContext,
@@ -95,6 +94,7 @@ import {
   type Going,
   toWords,
 } from '../../kit/guestMessages.ts';
+import { forgetFocusAtZero } from '../../kit/focusAtZero.ts';
 import { afterRefusal, type Missed, overAfter, readAsStopped } from '../../kit/notCancelled.ts';
 import { fieldOfWire, fieldWire, inserted, outsideToken } from '../../kit/messageField.ts';
 import {
@@ -282,7 +282,7 @@ function CountingOn({
   message: Counting;
   missed: Missed | null;
   eventId: string;
-  cancelRef: Ref<ViewInstance>;
+  cancelRef: RefObject<ViewInstance | null>;
   onCancel: () => void;
   onOver: () => void;
 }) {
@@ -380,6 +380,7 @@ export function EventMessages({
   }, [missed]);
 
   useEffect(() => forgetSaidLines, []);
+  useEffect(() => forgetFocusAtZero, []);
 
   /** A New message begun before a follow-up was opened, back in the box once New is. */
   const [parked, setParked] = useState<Draft | null>(null);
@@ -1840,7 +1841,7 @@ export function EventMessages({
     />
   ) : sent != null && sent.id === openId && open?.kind === 'message' ? (
     <View style={styles.gap}>
-      <Bubble subject={sent.written.subject} message={sent.written.message} />
+      <Bubble subject={sent.written.subject} message={sent.written.message} focusId={sent.id} />
       {sent.sendsAt == null ? (
         <SendingLine words={t('eventMessages.sending')} />
       ) : (
@@ -2082,6 +2083,7 @@ export function EventMessages({
                   subject={one.subject}
                   message={one.message}
                   line={laterParts(one.sentAt, event.timeZone).time}
+                  focusId={one.id}
                 />
                 <CountingOn
                   message={one}
@@ -2119,6 +2121,7 @@ export function EventMessages({
               <Bubble
                 subject={pendingFollow.written.subject}
                 message={pendingFollow.written.message}
+                focusId={pendingFollow.id}
               />
               {pendingFollow.sendsAt == null ? (
                 <SendingLine words={t('eventMessages.sending')} />
@@ -2235,6 +2238,7 @@ export function EventMessages({
             subject={shown.subject}
             message={shown.message}
             line={laterParts(shown.sentAt, event.timeZone).time}
+            focusId={shown.id}
           />
           <CountingOn
             message={shown}
