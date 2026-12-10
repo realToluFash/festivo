@@ -14,13 +14,15 @@ use App\Domain\Seating\Print\Model\Solid;
 use App\Domain\Seating\Print\Model\Wording;
 use App\Domain\Seating\Print\PartedSheet;
 use App\Domain\Seating\Print\PlanKey;
+use Closure;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psl\Dict;
+use Psl\Iter;
 use Psl\Math;
 use Psl\Vec;
 
-/** How a plan too dense for one page is cut into parts (sc-124567). */
+/** How a plan too dense for one page is cut into parts (sc-124567), the same in every language (sc-144352). */
 final class PartedSheetTest extends TestCase
 {
     #[Test]
@@ -65,6 +67,44 @@ final class PartedSheetTest extends TestCase
         }
     }
 
+    #[Test]
+    public function aLanguageWhoseKeysTakeMoreRoomCutsThePlanTheSameWhicheverLanguageReadsIt(): void
+    {
+        $at = Vec\map(Vec\range(0, 19), static fn (int $n): array => [100.0 + 190.0 * ($n % 10), 200.0 + 600.0 * Math\div($n, 10)]);
+        [$cols, , $alone] = $this->sheet(2000, 1000, $at, []) ?? self::fail('refused');
+        $wordy = /** @param list<PlanItem> $own */ static fn (array $own, float $px, float $w, float $h, float $from): Key => self::widened(PlanKey::of($own, [], $px, $w, $h, $from, [], 'Sin sección', 'Mesas, filas y asientos sueltos', 'es'), Iter\count($own) <= 5);
+
+        $first = $this->sheet(2000, 1000, $at, [$wordy]);
+        $second = $this->sheet(2000, 1000, $at, [$wordy], true);
+
+        self::assertSame(2, $cols);
+        self::assertNotNull($first);
+        self::assertNotNull($second);
+        self::assertGreaterThan(Iter\count($alone), Iter\count($first[2]), 'a key that holds only 5 items asks for more parts');
+        self::assertSame([$first[0], $first[1]], [$second[0], $second[1]], 'the same grid');
+        self::assertSame(
+            Vec\map($first[2], static fn (PartPage $page): array => [$page->cell->letter, (string) $page->fit->s, Vec\map($page->own, static fn (PlanItem $item): string => $item->id)]),
+            Vec\map($second[2], static fn (PartPage $page): array => [$page->cell->letter, (string) $page->fit->s, Vec\map($page->own, static fn (PlanItem $item): string => $item->id)]),
+            'each part holds the same items at the same scale',
+        );
+    }
+
+    #[Test]
+    public function aPlanOneLanguageCannotKeyIsRefusedWhicheverLanguageReadsIt(): void
+    {
+        $at = Vec\map(Vec\range(0, 19), static fn (int $n): array => [100.0 + 190.0 * ($n % 10), 200.0 + 600.0 * Math\div($n, 10)]);
+        $never = /** @param list<PlanItem> $own */ static fn (array $own, float $px, float $w, float $h, float $from): Key => self::widened(PlanKey::of($own, [], $px, $w, $h, $from, [], 'Sans section', 'Tables, rangées et places seules', 'fr'), false);
+
+        self::assertNotNull($this->sheet(2000, 1000, $at, []));
+        self::assertNull($this->sheet(2000, 1000, $at, [$never]));
+        self::assertNull($this->sheet(2000, 1000, $at, [$never], true));
+    }
+
+    private static function widened(Key $key, bool $fits): Key
+    {
+        return new Key($key->px, $key->lead, $key->x0 - 40.0, $key->y0, $key->w + 40.0, $key->refW, $key->nameW, $key->countW, $key->colW, $key->cols, $key->rows, $fits);
+    }
+
     /**
      * @param list<array{float, float}> $at
      *
@@ -72,11 +112,27 @@ final class PartedSheetTest extends TestCase
      */
     private function parted(int $roomW, int $roomL, array $at): array
     {
+        return $this->sheet($roomW, $roomL, $at, []) ?? self::fail('refused');
+    }
+
+    /**
+     * @param list<array{float, float}>                                      $at
+     * @param list<Closure(list<PlanItem>, float, float, float, float): Key> $others other languages' keys, beside English's
+     *
+     * @return ?array{int, int, list<PartPage>}
+     */
+    private function sheet(int $roomW, int $roomL, array $at, array $others, bool $otherReads = false): ?array
+    {
         $items = Vec\map_with_key($at, static fn (int $n, array $xy): PlanItem => new PlanItem('s' . ($n + 1), null, 'Seat ' . ($n + 1), 'Seat ' . ($n + 1), null, $xy[0], $xy[1], 0, 0, 0, [new Point(0.0, 0.0)], '0/1'));
         $refs = ItemReferences::of($items, 'en');
         $solids = Dict\from_entries(Vec\map($items, static fn (PlanItem $item): array => [$item->id, Solid::boxed(Box::around($item->x, $item->y, 44.0, 44.0))]));
+        $english = new Wording($items, $refs, static fn (array $own, float $px, float $w, float $h, float $from): Key => PlanKey::of($own, $refs, $px, $w, $h, $from, [], 'No section', 'Tables, rows and seats', 'en'));
+        $wordings = [];
+        foreach ($others as $keyAt) {
+            $wordings[] = new Wording($items, $refs, $keyAt);
+        }
         $sheet = new PartedSheet(
-            [new Wording($items, $refs, static fn (array $own, float $px, float $w, float $h, float $from): Key => PlanKey::of($own, $refs, $px, $w, $h, $from, [], 'No section', 'Tables, rows and seats', 'en'))],
+            $otherReads ? [...$wordings, $english] : [$english, ...$wordings],
             $solids,
             $roomW,
             $roomL,
@@ -85,6 +141,6 @@ final class PartedSheetTest extends TestCase
             static fn (string $letter): string => 'Part ' . $letter,
         );
 
-        return $sheet->layout(595.28, 841.89) ?? self::fail('refused');
+        return $sheet->layout(595.28, 841.89);
     }
 }

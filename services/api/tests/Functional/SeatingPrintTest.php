@@ -1029,10 +1029,10 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
-    public function qa8sTwoHundredTablesAHundredCentimetresApartAreRefusedInEveryLanguageAsThePdfAndTheImage(): void
+    public function qa8sTwoHundredTablesFiftySixCentimetresApartAreRefusedInEveryLanguageAsThePdfAndTheImage(): void
     {
         $this->startPlan(4000, 2600);
-        $this->tablesApart(100);
+        $this->tablesApart(56);
         self::service(ScriptedRenderMaker::class)->real();
 
         foreach (['en', 'es', 'fr', 'pt'] as $language) {
@@ -1047,26 +1047,6 @@ final class SeatingPrintTest extends ApiTestCase
                 self::assertNull(self::service(ScriptedRenderMaker::class)->html, $language . $format . ': nothing is sent to be made');
             }
         }
-    }
-
-    #[Test]
-    #[TestWith([60])]
-    #[TestWith([100])]
-    #[TestWith([40])]
-    #[TestWith([20])]
-    public function zzProbe(int $apart): void
-    {
-        $this->startPlan(4000, 2600);
-        $this->tablesApart($apart);
-        self::service(ScriptedRenderMaker::class)->real();
-        $out = [];
-        foreach (['en', 'es'] as $language) {
-            $this->as($this->owner, 'POST', $this->path('floor-plan') . '?paper=a4', language: $language);
-            $html = self::service(ScriptedRenderMaker::class)->html ?? '';
-            $out[] = $language . '=' . $this->statusCode() . '/' . \substr_count($html, '<section class="sheet"');
-            self::service(ScriptedRenderMaker::class)->html = null;
-        }
-        \fwrite(\STDERR, 'PROBE ' . $apart . ' ' . Str\join($out, ' ') . "\n");
     }
 
     #[Test]
@@ -2697,7 +2677,7 @@ final class SeatingPrintTest extends ApiTestCase
         $this->feature(RoomFeatureKind::Area, 'Cake table', FeatureShape::Rectangle, 150, 150, 2200, 260);
     }
 
-    /** qa8's plan on sc-130542 (#143586): 200 four-seat tables of 40 cm in the 40 m × 26 m room, 20 across and 10 down, this far apart edge to edge, the grid centred. */
+    /** qa8's plan on sc-130542 (#143586), laid as a grid: 200 four-seat tables of 40 cm in the 40 m × 26 m room, 20 across and 10 down, this far apart edge to edge; at 56 cm nine parts cannot place every reference, at 57 cm they can. */
     private function tablesApart(int $apartCm): void
     {
         $event = self::em()->find(Event::class, $this->eventId) ?? self::fail('no event');
