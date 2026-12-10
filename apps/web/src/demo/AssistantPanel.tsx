@@ -214,7 +214,7 @@ function TurnView({
 }: {
   turn: Turn;
   eventId: string;
-  again: (() => void) | null;
+  again: { ask: () => void; heldBy: string | null } | null;
 }) {
   return (
     <li className="ap-turn">
@@ -238,7 +238,13 @@ function TurnView({
             <Glyph name="alert" size={18} weight={2.2} />
             <p>{AW.cutOff}</p>
             {again != null && (
-              <button type="button" className="ap-pill is-secondary" onClick={again}>
+              <button
+                type="button"
+                className="ap-pill is-secondary"
+                disabled={again.heldBy != null}
+                aria-describedby={again.heldBy ?? undefined}
+                onClick={again.ask}
+              >
                 {AW.tryAgain}
               </button>
             )}
@@ -535,8 +541,8 @@ export function AssistantAside({
               turn={turn}
               eventId={eventId}
               again={
-                at === last && turn.end === 'cutOff' && pending == null && !offline && !full
-                  ? () => askAgain(turn.question)
+                at === last && turn.end === 'cutOff' && pending == null && !full
+                  ? { ask: () => askAgain(turn.question), heldBy: offline ? noticeId : null }
                   : null
               }
             />

@@ -356,6 +356,7 @@ export const PANEL_STATES = [
   'stopped',
   'stoppedEarly',
   'cutOff',
+  'cutOffOffline',
   'busy',
   'busy429',
   'refused',
@@ -385,6 +386,8 @@ export const STATE_NAMES: Record<PanelState, string> = {
   stopped: 'Stopped part way: the text so far kept, marked Stopped (sc-3988)',
   stoppedEarly: 'Stopped before any text: the question kept, marked Stopped (sc-3988)',
   cutOff: 'Cut off: the text so far kept, The answer was cut off., Try again (sc-3988)',
+  cutOffOffline:
+    'Cut off while offline: Try again shown, disabled until the connection is back (sc-3988)',
   busy: 'Busy, the question kept, Try again',
   busy429: 'Busy after a 429, Try again held for Retry-After',
   refused: 'Refused: the question back in the input, no Try again',
@@ -456,6 +459,8 @@ export function startOf(state: PanelState): Start {
       return { ...one(endedAt(ANSWERED, 0, 'stopped')), messages: 1 };
     case 'cutOff':
       return one(endedAt(ANSWERED, CUT_WORDS, 'cutOff'));
+    case 'cutOffOffline':
+      return { ...one(endedAt(ANSWERED, CUT_WORDS, 'cutOff')), offline: true };
     case 'busy':
       return { ...open, typed: KEPT_QUESTION, notice: 'busy' };
     case 'busy429':

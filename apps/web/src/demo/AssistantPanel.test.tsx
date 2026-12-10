@@ -264,6 +264,19 @@ describe('the assistant beside an event area (sc-3982)', () => {
     expect(within(panel()).queryByRole('button', { name: 'Try again' })).toBeNull();
   });
 
+  it('holds a cut-off turn’s Try again while offline, tied to the offline line (sc-3988)', async () => {
+    guests('cutOffOffline');
+    const again = (await within(
+      await screen.findByRole('complementary', { name: 'Assistant' }),
+    ).findByRole('button', { name: 'Try again' })) as HTMLButtonElement;
+    const line = within(panel()).getByText('You are offline. Your question has been kept.');
+
+    expect(again.disabled).toBe(true);
+    expect(again.getAttribute('aria-describedby')).toBe(line.closest('[id]')?.id);
+    fireEvent.click(again);
+    expect(within(panel()).queryByRole('button', { name: 'Stop' })).toBeNull();
+  });
+
   it('cuts a stream off part way when the demo drops it, announcing that and not the fragments (sc-3988)', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     guests('empty');
