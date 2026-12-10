@@ -1004,7 +1004,6 @@
     "audit.what.guest_data.ran": "A supprimé les données des invités après des événements",
     "audit.field.periodDays": "Supprimer les données des invités après un événement",
     "audit.field.event": "Événement",
-    "audit.field.runAt": "Exécution",
     "audit.field.eventCount": "Événements",
     "audit.field.guestCount": "Invités",
     "audit.field.section": "Zone",

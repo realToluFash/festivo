@@ -9,6 +9,7 @@ use App\Domain\Guest\Reply\GuestAskAgain;
 use App\Domain\Guest\TheirData\GuestErasures;
 use App\Domain\Guest\TheirData\TheirDataExports;
 use App\Domain\Organisation\Plan\PlanChanger;
+use App\Domain\Organisation\Retention\GuestDataRetentions;
 use App\Domain\Organisation\Roles\SeededRoleLabels;
 use App\Domain\Service\ServiceQueues;
 use App\Domain\Service\ServingPlaceNames;
@@ -18,12 +19,14 @@ use App\Entity\User;
 use App\Enum\Actor;
 use App\Enum\AuditType;
 use App\Enum\SeededRole;
+use App\Locale\SupportedLocales;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use IntlDateFormatter;
 use IntlDatePatternGenerator;
+use MessageFormatter;
 use Psl\Dict;
 use Psl\Iter;
 use Psl\Json;
@@ -47,6 +50,9 @@ final readonly class AuditEntryView
         GuestErasures::ERASED => ['guestRecords', 'eventsCovered'],
         ServiceQueues::MOVED => ['section', 'table'],
         ServiceQueues::BUILT => ['section'],
+        GuestDataRetentions::HELD => ['event', 'reason'],
+        GuestDataRetentions::RELEASED => ['event', 'reason'],
+        GuestDataRetentions::RAN => ['eventCount', 'guestCount'],
     ];
 
     /** The filters in the order their menu buttons stand. */
@@ -297,11 +303,13 @@ final readonly class AuditEntryView
                 continue;
             }
 
-            $value = $changes[$field][1] ?? null;
+            [$before, $after] = $changes[$field];
+            $value = $after ?? $before;
             $words = match ($field) {
                 'format' => \is_string($value) ? $this->format($value, $locale) : null,
                 'filters' => $this->filters(\is_array($value) ? $value : [], $locale),
                 'rows', 'guestRecords', 'eventsCovered' => \is_int($value) ? $this->translator->trans('audit.entries', ['count' => $value], 'messages', $locale) : null,
+                'eventCount', 'guestCount' => \is_int($value) ? (string) MessageFormatter::formatMessage(SupportedLocales::plurals($locale), '{0,number,::precision-integer}', [$value]) : null,
                 'table' => $this->servingPlaceNames->named($value, $locale),
                 default => \is_string($value) && '' !== Str\trim($value) ? $value : null,
             };

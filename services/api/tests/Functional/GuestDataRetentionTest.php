@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Audit\Auditor;
 use App\Deletion\Pruner;
 use App\Domain\Organisation\AuditLog\AuditEntryView;
 use App\Domain\Organisation\OrganisationFounder;
@@ -208,6 +209,41 @@ final class GuestDataRetentionTest extends ApiTestCase
         self::assertStringEndsWith('Desactivado → 30 días', (string) $view->exported('es', $on)[0]['changes']);
         self::assertStringEndsWith('30 jours → Désactivé', (string) $view->exported('fr', $off)[0]['changes']);
         self::assertStringEndsWith('Desativado → 30 dias', (string) $view->exported('pt', $on)[0]['changes']);
+    }
+
+    #[Test]
+    public function theAuditLogShowsAHoldAndAReleaseWithTheirEventAndReasonAndARunWithItsCounts(): void
+    {
+        $old = $this->ended("Adunni & Femi's wedding", '2026-03-14T22:00:00+00:00');
+        $this->as($this->owner, 'PUT', $this->path(), ['periodDays' => 90]);
+        $this->as($this->owner, 'POST', $this->path('/holds'), ['eventId' => $old, 'reason' => 'The couple asked for their list back.']);
+        $held = $this->audited(GuestDataRetentions::HELD);
+        $this->as($this->owner, 'DELETE', $this->path('/holds/' . $old));
+        $released = $this->audited(GuestDataRetentions::RELEASED);
+        $ran = self::service(Auditor::class)->record(GuestDataRetentions::RAN, 'Organisation', $this->organisation->getId(), changes: [
+            'runAt' => [null, self::RUN_AT],
+            'events' => [null, [$old]],
+            'eventCount' => [null, 1],
+            'guestCount' => [null, 12345],
+        ]);
+        self::em()->flush();
+        $view = self::service(AuditEntryView::class);
+        $rows = static fn (array $entry): array => Vec\map(
+            Type\vec(Type\shape(['label' => Type\string(), 'value' => Type\string()]))->coerce($entry['recorded']),
+            static fn (array $row): string => $row['label'] . ': ' . $row['value'],
+        );
+
+        $event = "Event: Adunni & Femi's wedding";
+        $reason = 'Reason: The couple asked for their list back.';
+        self::assertSame([$event, $reason], $rows($view->shown($this->owner, 'en', $held)[0]));
+        self::assertSame([$event, $reason], $rows($view->shown($this->owner, 'en', $released)[0]), 'a release shows the hold it ended');
+        self::assertSame(['Events: 1', 'Guests: 12,345'], $rows($view->shown($this->owner, 'en', $ran)[0]), 'the run is dated at its instant, so no Ran at row');
+        self::assertSame([], $view->shown($this->owner, 'en', $ran)[0]['changes']);
+
+        self::assertSame($event . '; ' . $reason, $view->exported('en', $released)[0]['changes']);
+        self::assertSame('Events: 1; Guests: 12,345', $view->exported('en', $ran)[0]['changes']);
+        self::assertSame("Evento: Adunni & Femi's wedding; Motivo: The couple asked for their list back.", $view->exported('es', $held)[0]['changes']);
+        self::assertMatchesRegularExpression('/Invités\D+12\D345$/u', (string) $view->exported('fr', $ran)[0]['changes'], 'grouped as the reader writes it');
     }
 
     #[Test]
