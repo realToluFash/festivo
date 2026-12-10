@@ -11,17 +11,22 @@ use App\Domain\Staff\StaffRoster;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\MenuChoiceOption;
+use App\Entity\MenuCourse;
 use App\Entity\MenuDish;
 use App\Entity\MenuDishChoice;
 use App\Entity\MenuDishVariant;
 use App\Entity\SeatingSection;
+use App\Entity\StaffItemStation;
 use App\Entity\StaffStation;
 use App\Entity\User;
 use App\Enum\ErrorCode;
+use App\Enum\MealAnswerKind;
 use App\Enum\NeedKind;
 use App\Enum\StationKind;
 use App\Locale\NameNormaliser;
 use App\Repository\EmailAddressRepository;
+use App\Tests\Double\Messaging\RecordingHub;
+use App\Tests\Fixtures\Service\AppliedPatch;
 use App\Tests\Traits\StoresMealAnswers;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\Test;
@@ -30,6 +35,7 @@ use Psl\Iter;
 use Psl\Json;
 use Psl\Type;
 use Psl\Vec;
+use Symfony\Component\Mercure\Update;
 
 /** sc-59384: an item run out for the event, who waits for a choice on it, and what a person chooses for them instead. */
 final class RunOutTest extends ServiceTestCase
@@ -421,6 +427,216 @@ final class RunOutTest extends ServiceTestCase
         self::assertSame('runOut', $this->itemAs($this->owner, 'chicken')['state']);
     }
 
+    #[Test]
+    public function aPreparingItemRunOutKeepsItsHeldGuestsHeldNowWaitingForAChoice(): void
+    {
+        $this->arrive('Adaeze Obi');
+        $this->fire();
+        $this->itemState('chicken', 'preparing', 10);
+        self::assertSame([true, ['chicken'], []], [$this->orderOf('Adaeze Obi')['held'], $this->orderOf('Adaeze Obi')['holding'], $this->orderOf('Adaeze Obi')['waitingForChoice']]);
+
+        $this->itemState('chicken', 'runOut');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $order = $this->orderOf('Adaeze Obi');
+        self::assertSame([true, ['chicken'], ['chicken']], [$order['held'], $order['holding'], $order['waitingForChoice']]);
+        self::assertSame(['runOut', null, null], [$this->item('chicken')['state'], $this->item('chicken')['readyIn'], $this->item('chicken')['preparingSince']]);
+    }
+
+    #[Test]
+    public function aReplacementThatIsPreparingHoldsTheGuestAgain(): void
+    {
+        $this->arrive('Adaeze Obi');
+        $this->fire();
+        $this->itemState('beef', 'preparing', 10);
+        $this->itemState('chicken', 'runOut');
+
+        $this->replace('chicken', 'beef', 'Adaeze Obi');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $order = $this->orderOf('Adaeze Obi');
+        self::assertSame([true, ['beef'], []], [$order['held'], $order['holding'], $order['waitingForChoice']]);
+
+        $this->itemState('beef', 'ready');
+        self::assertFalse($this->orderOf('Adaeze Obi')['held']);
+    }
+
+    #[Test]
+    public function serveWithoutLeavesListedAPlateItWouldEmptyAndRefusesItForOneGuest(): void
+    {
+        $course = self::em()->find(MenuCourse::class, $this->course->getId()) ?? self::fail('no course');
+        $course->listOwnItems([]);
+        self::em()->flush();
+        ($this->answerOf(self::em()->find(Guest::class, $this->guests['Bola Ade']->getId()) ?? self::fail('no Bola'), $this->chicken) ?? self::fail('no answer'))->answer(MealAnswerKind::Chosen, $this->beef, null, [], []);
+        self::em()->flush();
+        $this->arrive('Adaeze Obi', 'Bola Ade');
+        $this->fire();
+        $this->itemState('chicken', 'runOut');
+        self::assertSame(['chicken'], self::itemKeys($this->orderOf('Adaeze Obi')));
+
+        self::assertSame(['covers' => 0], $this->panel('chicken')['without'], 'Serve without covers no plate it would empty');
+        $this->replace('chicken', null);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame(0, $this->last()['changed']);
+        self::assertSame(['chicken'], $this->orderOf('Adaeze Obi')['waitingForChoice'], 'she stays listed for her own choice');
+        self::assertSame([['Adaeze Obi', true]], Vec\map(Type\vec(Type\mixed_dict())->coerce($this->panel('chicken')['waiting']), static fn (array $one): array => [$one['name'], $one['emptied']]));
+
+        $this->replace('chicken', null, 'Adaeze Obi');
+        $this->assertRefused(409, ErrorCode::PlateEmpty->type());
+        self::assertSame(['chicken'], self::itemKeys($this->orderOf('Adaeze Obi')), 'nothing changed');
+    }
+
+    #[Test]
+    public function aStandingChoiceReachesAPlateSentBackAndAnItemLeftToFollow(): void
+    {
+        $this->flag('Bola Ade', ['peanuts']);
+        $this->arrive('Adaeze Obi', 'Bola Ade');
+        $this->fire();
+        $tray = $this->startTray();
+        $trayId = Type\string()->coerce($tray['id']);
+        $adaeze = Type\string()->coerce($this->orderOf('Adaeze Obi')['id']);
+        $this->takeOff($trayId, Type\string()->coerce($this->orderOf('Bola Ade')['id']));
+        $this->markAll(self::trayOf($this->read(), $trayId), 'on');
+        $this->toTheTable(self::trayOf($this->read(), $trayId));
+        $this->post('/trays/' . $trayId . '/all-served');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+
+        $this->itemState('chicken', 'runOut');
+        self::assertSame([], $this->orderOf('Adaeze Obi')['waitingForChoice'], 'served with it On, she has it');
+        $this->replace('chicken', 'beef');
+        self::assertSame('beef', Type\mixed_dict()->coerce($this->item('chicken')['standing'])['with']);
+
+        $this->post('/plates/' . $adaeze . '/sent-back', ['reason' => 'dropped']);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame([], $this->orderOf('Adaeze Obi')['waitingForChoice'], 'the plate sent back gets the standing choice at once');
+        $hers = [...self::itemKeys($this->orderOf('Adaeze Obi')), ...Vec\flat_map($this->owed('Adaeze Obi'), self::itemKeys(...))];
+        self::assertContains('beef', $hers);
+        self::assertNotContains('chicken', $hers);
+
+        $this->put('/plates/' . Type\string()->coerce($this->orderOf('Bola Ade')['id']) . '/choice', ['choice' => 'whatsReadyNow']);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $bola = Type\string()->coerce($this->orderOf('Bola Ade')['id']);
+        $second = $this->startTray();
+        $this->toTheTable($second);
+        $this->post('/trays/' . Type\string()->coerce($second['id']) . '/plates/' . $bola . '/served');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame([['toFollow', ['chicken']]], Vec\map($this->owed('Bola Ade'), static fn (array $one): array => [$one['owedReason'], self::itemKeys($one)]), 'a flagged guest is never covered');
+
+        $this->flag('Bola Ade', []);
+        $this->arrive('Chidi Eze');
+        self::assertSame([['toFollow', ['beef']]], Vec\map($this->owed('Bola Ade'), static fn (array $one): array => [$one['owedReason'], self::itemKeys($one)]), 'the next write gives her To follow item the standing choice');
+        self::assertSame([], $this->orderOf('Bola Ade')['waitingForChoice']);
+    }
+
+    #[Test]
+    public function aReplacementOnAnUncheckedPlateAddsItsStationAsAStop(): void
+    {
+        $grill = new StaffStation($this->event, StationKind::Place, 'Grill', NameNormaliser::key('Grill'), null, 0);
+        $grill->setWalkPosition(1);
+        self::em()->persist($grill);
+        self::em()->persist(new StaffItemStation($this->course, 'beef', $grill));
+        self::em()->flush();
+        $this->arrive('Adaeze Obi');
+        $this->fire();
+        $tray = $this->startTray();
+        $trayId = Type\string()->coerce($tray['id']);
+        self::assertSame(['Pass'], Vec\map(Type\vec(Type\mixed_dict())->coerce($tray['stops']), static fn (array $stop): mixed => $stop['name']));
+        $this->itemState('chicken', 'runOut');
+
+        $this->replace('chicken', 'beef', 'Adaeze Obi');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $stops = Type\vec(Type\mixed_dict())->coerce(self::trayOf($this->read(), $trayId)['stops']);
+        self::assertSame(['Pass', 'Grill'], Vec\map($stops, static fn (array $stop): mixed => $stop['name']));
+        self::assertSame([['beef', null]], Vec\map(Type\vec(Type\mixed_dict())->coerce($stops[1]['marks']), static fn (array $mark): array => [$mark['item'], $mark['mark'] ?? null]), 'unmarked at its stop');
+    }
+
+    #[Test]
+    public function aStationAccountMarksRunOutAndAvailableAgainAndIsGivenNoNames(): void
+    {
+        $tunde = $this->worker('tunde@ire.events', 'Tunde Disher', 'can_work_pass');
+        $this->arrive('Adaeze Obi', 'Bola Ade');
+        $this->fire();
+        $this->caller = $tunde;
+
+        $this->itemState('chicken', 'runOut');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->replace('chicken', 'beef');
+        self::assertSame(403, $this->statusCode(), 'choosing needs service.manage');
+        $this->caller = $this->owner;
+        $this->replace('chicken', 'beef', 'Bola Ade');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->caller = $tunde;
+
+        $read = $this->read();
+        $body = Json\encode($read);
+        foreach (self::GUESTS as $name) {
+            self::assertStringNotContainsString($name, $body, 'a station’s read names nobody');
+        }
+        self::assertStringNotContainsString('Ifeoma Nduka', $body);
+        $adaeze = $this->guests['Adaeze Obi']->getId()->toRfc4122();
+        $guest = Iter\search(Type\vec(Type\mixed_dict())->coerce(self::tableOf($read)['guests']), static fn (array $one): bool => $adaeze === $one['id']) ?? self::fail('no Adaeze');
+        self::assertSame(['chicken'], Type\mixed_dict()->coerce($guest['order'])['waitingForChoice'], 'with seats and who waits');
+
+        $this->post('/course/' . $this->courseId() . '/items/available', ['item' => 'chicken', 'expected' => null]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame($tunde->getId()->toRfc4122(), Type\vec(Type\mixed_dict())->coerce($this->itemAs($this->owner, 'chicken')['runOuts'])[0]['availableBy']);
+        self::assertSame(['chicken', 'jollof rice', 'plantain'], self::itemKeys($this->orderOfAs($this->owner, 'Adaeze Obi')));
+        self::assertSame(['beef', 'jollof rice', 'plantain'], self::itemKeys($this->orderOfAs($this->owner, 'Bola Ade')));
+    }
+
+    #[Test]
+    public function anotherOrganisationsEventIsNotFound(): void
+    {
+        $this->arrive('Adaeze Obi');
+        $this->fire();
+        $this->itemState('chicken', 'runOut');
+        $this->caller = $this->account('other@elsewhere.events', 'Tunde Other');
+
+        $this->post('/course/' . $this->courseId() . '/items/available', ['item' => 'chicken', 'expected' => null]);
+        self::assertSame(404, $this->statusCode(), 'available ' . Json\encode($this->last()));
+        $this->as('GET', '/api/events/' . $this->event->getId()->toRfc4122() . '/service/course/' . $this->courseId() . '/items/choices?item=chicken');
+        self::assertSame(404, $this->statusCode(), 'choices ' . Json\encode($this->last()));
+        $this->replace('chicken', 'beef');
+        self::assertSame(404, $this->statusCode(), 'replacements ' . Json\encode($this->last()));
+        self::assertSame('runOut', $this->itemAs($this->owner, 'chicken')['state']);
+    }
+
+    #[Test]
+    public function aClientThatAppliesEachPatchHasWhatARefetchReturns(): void
+    {
+        $this->flag('Adaeze Obi', ['peanuts']);
+        $this->arrive('Adaeze Obi', 'Bola Ade', 'Chidi Eze');
+        $this->fire();
+        $steps = [
+            'a run out' => fn () => $this->itemState('chicken', 'runOut'),
+            'a choice for one guest' => fn () => $this->replace('chicken', 'grilled fish', 'Adaeze Obi'),
+            'a bulk choice' => fn () => $this->replace('chicken', 'beef'),
+            'a choice made again' => fn () => $this->replace('chicken', null, 'Bola Ade'),
+            'Mark available again' => fn () => $this->post('/course/' . $this->courseId() . '/items/available', ['item' => 'chicken', 'expected' => null]),
+        ];
+
+        foreach ($steps as $what => $step) {
+            $before = $this->read();
+            $hub = self::service(RecordingHub::class);
+            $hub->published = [];
+
+            $step();
+
+            self::assertLessThan(300, $this->statusCode(), $what . ': ' . Json\encode($this->last()));
+            $patched = $before;
+            $patches = Vec\filter($hub->published, static fn (Update $update): bool => isset(Type\mixed_dict()->coerce(Json\decode($update->getData()))['patch']));
+            self::assertNotSame([], $patches, $what . ' published nothing');
+
+            foreach ($patches as $update) {
+                $data = Type\mixed_dict()->coerce(Json\decode($update->getData()));
+                $patched = AppliedPatch::to($patched, Type\vec(Type\shape(['op' => Type\string(), 'path' => Type\string(), 'value' => Type\optional(Type\mixed())]))->coerce($data['patch']));
+            }
+
+            self::em()->clear();
+            $now = $this->read();
+            unset($now['phase'], $patched['phase']);
+            self::assertSame($now, $patched, $what);
+        }
+    }
+
     /** @return array<array-key, mixed> */
     private function item(string $key): array
     {
@@ -485,7 +701,18 @@ final class RunOutTest extends ServiceTestCase
         self::em()->flush();
     }
 
-    private function waiter(string $address, string $name): User
+    /** @return array<array-key, mixed> */
+    private function orderOfAs(User $user, string $name): array
+    {
+        $caller = $this->caller;
+        $this->caller = $user;
+        $order = $this->orderOf($name);
+        $this->caller = $caller;
+
+        return $order;
+    }
+
+    private function worker(string $address, string $name, string $role): User
     {
         $user = $this->account($address, $name);
 
@@ -493,6 +720,15 @@ final class RunOutTest extends ServiceTestCase
             $email->setVerifiedAt(new DateTimeImmutable('2027-03-01T00:00:00Z'));
         }
 
+        self::em()->flush();
+        $this->as('POST', '/api/events/' . $this->event->getId()->toRfc4122() . '/people', ['address' => $address, 'role' => $role]);
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+
+        return self::em()->find(User::class, $user->getId()) ?? self::fail('no ' . $name);
+    }
+
+    private function waiter(string $address, string $name): User
+    {
         $event = self::em()->find(Event::class, $this->event->getId()) ?? self::fail('no event');
         $section = self::em()->find(SeatingSection::class, $this->section->getId()) ?? self::fail('no section');
         $owner = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner');
@@ -500,9 +736,7 @@ final class RunOutTest extends ServiceTestCase
         self::em()->persist($station);
         self::service(StaffRoster::class)->add($event, new StaffDetails($name, null, $address), null, null, $owner, allowShared: true)->setStation($station);
         self::em()->flush();
-        $this->as('POST', '/api/events/' . $this->event->getId()->toRfc4122() . '/people', ['address' => $address, 'role' => 'can_work_floor']);
-        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
 
-        return self::em()->find(User::class, $user->getId()) ?? self::fail('no waiter');
+        return $this->worker($address, $name, 'can_work_floor');
     }
 }
