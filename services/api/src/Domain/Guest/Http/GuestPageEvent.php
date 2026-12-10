@@ -34,7 +34,7 @@ final readonly class GuestPageEvent
             'thankYou' => GuestPagePhase::Finished === $phase ? $event->getThankYou() : null,
             'startsAt' => $event->getStartsAt()->format(\DATE_ATOM),
             'timeZone' => $event->getTimeZone(),
-            'venue' => null === $venue ? null : ['name' => $venue->name, 'address' => $venue->address?->formatted],
+            'venue' => null === $venue ? null : ['name' => $venue->name, 'address' => $venue->address?->formatted, 'placeId' => $venue->address?->placeId],
             'arrivalNote' => $event->getArrivalNote(),
             'replyBy' => $event->getReplyBy()?->format('Y-m-d'),
         ];

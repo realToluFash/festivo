@@ -440,8 +440,8 @@ export interface GuestPage {
     /** With the event's own offset. */
     startsAt: string;
     timeZone: string;
-    /** The address as the host entered it. */
-    venue: { name: string | null; address: string | null } | null;
+    /** The address as the host entered it, and Google's place for it when it was picked from the suggestions (sc-141292). */
+    venue: { name: string | null; address: string | null; placeId: string | null } | null;
     /** Shown as the host wrote it, with its line breaks, whether or not there is a venue (sc-24385). */
     arrivalNote: string | null;
     /** The day to answer by, in `timeZone` (sc-3780); null when answers stay open until the start. */

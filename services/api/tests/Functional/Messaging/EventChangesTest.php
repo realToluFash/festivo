@@ -491,6 +491,46 @@ final class EventChangesTest extends MessagingTestCase
     }
 
     #[Test]
+    public function openInMapsCarriesThePlaceIdOnlyWhileTheEventStillHasTheAddressTheEmailShows(): void
+    {
+        $event = $this->liveEvent(venue: ['name' => 'Hall A', 'address' => '3 Bourdillon Road, Ikoyi']);
+        $id = $event->getId()->toRfc4122();
+
+        $this->edit($event, $this->ada, ['venue' => ['name' => 'Hall A', 'address' => '12 Admiralty Way, Lekki']]);
+        self::connection()->executeStatement('UPDATE events SET venue_place_id = :place WHERE id = :id', ['place' => 'ChIJ+Lekki/12=', 'id' => $id]);
+        $this->settleAndRead();
+        self::at('2026-11-02 10:30');
+        self::runUntilIdle();
+
+        self::assertStringContainsString("12 Admiralty Way, Lekki\nOpen in maps: https://www.google.com/maps/search/?api=1&query=12%20Admiralty%20Way%2C%20Lekki&query_place_id=ChIJ%2BLekki%2F12%3D\n", $this->email($this->bola)->body);
+
+        $this->edit($event, $this->ada, ['venue' => ['name' => 'Hall A', 'address' => '3 Bourdillon Road, Ikoyi']]);
+        self::connection()->executeStatement('UPDATE events SET venue_address = :address, venue_place_id = :place WHERE id = :id', ['address' => '7 Kofo Abayomi Street', 'place' => 'ChIJ+Kofo/7=', 'id' => $id]);
+        $this->settleAndRead();
+        self::at('2026-11-02 11:30');
+        self::runUntilIdle();
+
+        self::assertStringContainsString("3 Bourdillon Road, Ikoyi\nOpen in maps: https://www.google.com/maps/search/?api=1&query=3%20Bourdillon%20Road%2C%20Ikoyi\n", ($this->emails($this->bola)[1] ?? self::fail('No second email.'))->body);
+    }
+
+    #[Test]
+    public function anEventDayEmailsOpenInMapsCarriesThePlaceId(): void
+    {
+        $event = $this->liveEvent(startsOn: '2026-11-03', venue: ['name' => 'Hall A', 'address' => '3 Bourdillon Road, Ikoyi']);
+        self::service(NotificationPreferenceSetter::class)->set($this->bola, NotificationCategory::EventDay, NotificationChannel::Email, true);
+
+        self::at('2026-11-02 18:00');
+        $this->edit($event, $this->ada, ['venue' => ['name' => 'Hall A', 'address' => '12 Admiralty Way, Lekki']]);
+        self::connection()->executeStatement('UPDATE events SET venue_place_id = :place WHERE id = :id', ['place' => 'ChIJ+Lekki/12=', 'id' => $event->getId()->toRfc4122()]);
+        self::runUntilIdle();
+        self::at('2026-11-02 18:30');
+        self::runUntilIdle();
+
+        self::assertSame('event_day', $this->items($this->bola)[0]['category']);
+        self::assertStringContainsString("12 Admiralty Way, Lekki\nOpen in maps: https://www.google.com/maps/search/?api=1&query=12%20Admiralty%20Way%2C%20Lekki&query_place_id=ChIJ%2BLekki%2F12%3D\n", $this->email($this->bola)->body);
+    }
+
+    #[Test]
     public function aTimeZoneThatReadsTheSameOnBothSidesMakesNoItem(): void
     {
         $event = $this->liveEvent(zone: 'Europe/Paris');
