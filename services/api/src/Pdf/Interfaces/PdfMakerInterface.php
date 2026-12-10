@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Pdf\Interfaces;
 
+use App\Pdf\Deadline;
 use App\Pdf\Exception\PdfNotMade;
 
 /** Turns a whole HTML document into a tagged PDF (PDF/UA-1, ISO 14289-1): its headings and tables become the PDF's structure. */
@@ -16,9 +17,11 @@ interface PdfMakerInterface
     public const float PATIENCE = self::REQUEST_LIMIT - 1.0;
 
     /**
+     * @param ?Deadline $deadline when the request gives the PDF up, if sooner than the maker's own patience
+     *
      * @return string the PDF's bytes
      *
      * @throws PdfNotMade
      */
-    public function make(string $html): string;
+    public function make(string $html, ?Deadline $deadline = null): string;
 }

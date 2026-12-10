@@ -247,6 +247,7 @@ describe('The invitation in New message (sc-3971)', () => {
         note: 'Dress code: {colours} of the sunset.',
         channels: ['email', 'sms'],
         goes: 'countdown',
+        pressedAt: expect.any(String),
         kind: 'invitation',
         again: false,
       }),

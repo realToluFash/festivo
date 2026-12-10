@@ -31,9 +31,13 @@ use App\Enum\RoomFeatureKind;
 use App\Enum\SeededRole;
 use App\Enum\TableShape;
 use App\Locale\NameNormaliser;
+use App\Pdf\Interfaces\PdfMakerInterface;
+use App\Pdf\Pdftocairo;
 use App\Pdf\RenderService;
+use App\Pdf\WeasyPrint;
 use App\Repository\SeatingPlanRepository;
 use App\Tests\ApiTestCase;
+use App\Tests\Double\ScriptedPngMaker;
 use App\Tests\Double\ScriptedRenderMaker;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
@@ -972,6 +976,39 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
+    public function anExitOnAPartEdgeKeepsItsNameOverTheOverviewsDashedEdgeAndEveryHeadKeepsItsAsOfBesideTheEventInEveryLocale(): void
+    {
+        $this->startPlan(6000, 4000);
+        $this->feature(RoomFeatureKind::Exit, 'Garden exit', FeatureShape::Rectangle, 200, 30, 3000, 15);
+        $this->addFortyCentimetreTables(200);
+        self::service(ScriptedRenderMaker::class)->real();
+
+        foreach (['fr' => ['a4', 'jour', 'Partie'], 'es' => ['letter', 'Actualización:', 'Parte'], 'pt' => ['a4', 'Atualização:', 'Parte'], 'en' => ['letter', 'As', 'Part']] as $language => [$paper, $asOf, $part]) {
+            $this->as($this->owner, 'POST', $this->path('floor-plan') . '?paper=' . $paper, language: $language);
+            self::assertSame(200, $this->statusCode(), $language);
+            $html = self::service(ScriptedRenderMaker::class)->html ?? self::fail('no html');
+            $overview = Str\split($html, '</section>')[0];
+            self::assertLessThan(
+                Str\search($overview, '<div class="chip exit"') ?? self::fail('no exit chip'),
+                Str\search($overview, '<span class="marks" style="left: 0.00mm; top: 0.00mm;') ?? self::fail('no part edges'),
+                $language . ': the dashed part edges are drawn under the exit\'s name',
+            );
+
+            $pages = $this->pageWords((string) $this->client->getResponse()->getContent());
+            self::assertCount(5, $pages, $language);
+            foreach ($pages as $n => $words) {
+                $top = static fn (string $text): array => Iter\first(Vec\filter($words, static fn (array $word): bool => $text === $word['text'])) ?? self::fail($language . ' page ' . ($n + 1) . ': no ' . $text);
+                self::assertEqualsWithDelta($top('Owambe')['yMax'], $top($asOf)['yMax'], 1.0, $language . ' page ' . ($n + 1) . ': the as-of sits on the event\'s line');
+                $tags = Vec\filter($words, static fn (array $word): bool => $part === $word['text'] && $word['yMin'] > $top('Owambe')['yMin']);
+                self::assertNotSame([], $tags, $language . ' page ' . ($n + 1) . ': a part named in the room or on a match line');
+                foreach (Vec\filter($words, static fn (array $word): bool => $word['yMin'] > $top('Owambe')['yMin'] + 0.5) as $drawn) {
+                    self::assertGreaterThan($top($asOf)['yMax'] + 10, $drawn['yMin'], $language . ' page ' . ($n + 1) . ': the room\'s "' . $drawn['text'] . '" is under the head\'s rule');
+                }
+            }
+        }
+    }
+
+    #[Test]
     public function twoHundredFourSeatFortyCentimetreTablesInFortyByTwentySixMetresPrintOnTwoParts(): void
     {
         $this->startPlan(4000, 2600);
@@ -989,6 +1026,30 @@ final class SeatingPrintTest extends ApiTestCase
         self::assertSame(2, \substr_count($html, 'page: tall;'), 'each part of a room cut in two along its length is upright');
 
         $this->assertZipOfPages($this->pdf('floor-plan', '?paper=a4&format=png'), 3);
+    }
+
+    #[Test]
+    public function aLongerHeadInSpanishFrenchOrPortugueseKeepsItsAsOfLineAndRuleAboveTheRoomOnEveryPage(): void
+    {
+        $this->startPlan(4000, 2600);
+        $this->addFortyCentimetreTables(200);
+        self::service(ScriptedRenderMaker::class)->real();
+
+        foreach (['es' => 'Actualización:', 'fr' => 'Mise', 'pt' => 'Atualização:'] as $language => $asOf) {
+            $this->assertHeadsAboveTheRoom($language, $asOf);
+        }
+    }
+
+    #[Test]
+    public function anUprightOverviewWhoseTitleWrapsInSpanishStartsTheRoomUnderItsSecondLine(): void
+    {
+        $this->startPlan(2600, 4000);
+        $this->addFortyCentimetreTables(260);
+        self::service(ScriptedRenderMaker::class)->real();
+
+        $first = $this->assertHeadsAboveTheRoom('es', 'Actualización:');
+        $at = static fn (string $text): float => (Iter\first(Vec\filter($first, static fn (array $word): bool => $text === $word['text'])) ?? self::fail('no ' . $text))['yMin'];
+        self::assertGreaterThan($at('Plano') + 10, $at('general'), 'the title wraps on an upright overview');
     }
 
     #[Test]
@@ -2209,6 +2270,65 @@ final class SeatingPrintTest extends ApiTestCase
         \fclose($silent);
     }
 
+    #[Test]
+    public function aFloorPlanWhoseRequestHasRunOutOfTimeStopsInItsLayoutWithA503(): void
+    {
+        $this->startPlan();
+        $this->addTable();
+        self::service(ScriptedRenderMaker::class)->answer('%PDF-');
+        $who = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no user');
+
+        $this->client->request('POST', $this->path('floor-plan'), server: [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_AUTHORIZATION' => 'Bearer ' . self::service(JWTTokenManagerInterface::class)->create($who),
+            'REQUEST_TIME_FLOAT' => \microtime(true) - PdfMakerInterface::PATIENCE - 1.0,
+        ]);
+        $body = $this->last();
+
+        self::assertSame(503, $this->statusCode(), Json\encode($body));
+        self::assertSame('https://soirely.com/errors/service_unavailable', $body['type'] ?? null);
+        self::assertNull(self::service(ScriptedRenderMaker::class)->html, 'the layout gave up before the render service was asked');
+    }
+
+    /** @param positive-int $pages */
+    #[Test]
+    #[TestWith([1])]
+    #[TestWith([3])]
+    public function aPageDrawerThatNeverFinishesEndsTheFloorPlansImageIn503WithinTheRequestsLimitAndLeavesNothingBehind(int $pages): void
+    {
+        $this->startPlan();
+        $this->addTable();
+        $temp = Filesystem\canonicalize(\sys_get_temp_dir()) ?? self::fail('no temporary directory');
+        self::service(ScriptedRenderMaker::class)->answer(self::service(WeasyPrint::class)->make('<!doctype html><html lang="en"><head><title>Pages</title></head><body>' . Str\repeat('<p style="break-after: page">Page</p>', $pages) . '</body></html>'));
+        self::service(ScriptedPngMaker::class)->through(new Pdftocairo(__DIR__ . '/../Fixtures/Print/never-draws'));
+        $who = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no user');
+
+        $started = \microtime(true);
+        $this->client->request('POST', $this->path('floor-plan') . '?format=png', server: [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_AUTHORIZATION' => 'Bearer ' . self::service(JWTTokenManagerInterface::class)->create($who),
+            'REQUEST_TIME_FLOAT' => $started - (PdfMakerInterface::PATIENCE - 2.0),
+        ]);
+        $took = \microtime(true) - $started;
+        $body = $this->last();
+
+        self::assertSame(503, $this->statusCode(), Json\encode($body));
+        self::assertSame('https://soirely.com/errors/service_unavailable', $body['type'] ?? null);
+        self::assertArrayNotHasKey('detail', $body);
+        self::assertFalse($this->client->getResponse()->headers->has('Retry-After'));
+        self::assertLessThan(PdfMakerInterface::REQUEST_LIMIT - (PdfMakerInterface::PATIENCE - 2.0), $took);
+
+        $logs = Vec\filter(Filesystem\read_directory($temp), static fn (string $file): bool => Str\starts_with(Filesystem\get_basename($file), 'never-draws-'));
+        self::assertCount($pages, $logs);
+        foreach ($logs as $log) {
+            $page = Str\trim(File\read($log));
+            Filesystem\delete_file($log);
+            self::assertFalse(Filesystem\exists('/proc/' . Str\strip_prefix(Str\strip_suffix(Filesystem\get_basename($log), '.log'), 'never-draws-')), 'a drawer is still running');
+            self::assertFalse(Filesystem\exists($page . '.png'), $page);
+            self::assertFalse(Filesystem\exists(Regex\replace($page, '~-\\d+$~', '')), 'the PDF its pages came from');
+        }
+    }
+
     /** @return array{host: string, companion: string} a host with a note and needs and an unnamed companion */
     private function seedPrivateGuests(): array
     {
@@ -2547,6 +2667,32 @@ final class SeatingPrintTest extends ApiTestCase
         $this->assertNothingUnderSevenPoints($html);
 
         return Iter\count($sections);
+    }
+
+    /**
+     * sc-130542: on every page of a plan in parts, the as-of line and the head's rule under it sit above the room's wall, however many lines the head takes.
+     *
+     * @return list<array{text: string, xMin: float, yMin: float, xMax: float, yMax: float, width: float}> the overview's words
+     */
+    private function assertHeadsAboveTheRoom(string $language, string $asOf): array
+    {
+        $this->as($this->owner, 'POST', $this->path('floor-plan') . '?paper=a4', language: $language);
+        self::assertSame(200, $this->statusCode(), $language);
+        $pdf = (string) $this->client->getResponse()->getContent();
+        $html = self::service(ScriptedRenderMaker::class)->html ?? '';
+        $sections = Vec\map(Regex\every_match($html, '~<section class="sheet"[^>]*>(.*?)</section>~s', Type\shape([1 => Type\string()], true)) ?? [], static fn (array $one): string => $one[1]);
+        $pages = $this->pageWords($pdf);
+        self::assertGreaterThan(2, Iter\count($sections), $language . ': a plan in parts');
+        self::assertCount(Iter\count($sections), $pages, $language);
+        foreach ($sections as $n => $section) {
+            $wall = 0 === $n
+                ? 30 + $this->verticals($section)[0] / (25.4 / 72)
+                : 30 + Type\float()->coerce((Regex\first_match($section, '~<div class="clip" style="left: [-0-9.]+pt; top: ([-0-9.]+)pt;~', Type\shape([1 => Type\string()], true)) ?? self::fail('no part'))[1]);
+            $made = Iter\first(Vec\filter($pages[$n], static fn (array $word): bool => $asOf === $word['text'])) ?? self::fail($language . ': no as-of line on page ' . ($n + 1));
+            self::assertLessThanOrEqual($wall, $made['yMax'] + 10 + 1.5, $language . ': the as-of line and the head\'s rule above the room on page ' . ($n + 1));
+        }
+
+        return $pages[0];
     }
 
     private function assertZipOfPages(string $zip, int $pages): void

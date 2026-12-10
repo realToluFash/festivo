@@ -9,6 +9,7 @@ use App\Entity\Event;
 use App\Entity\SeatAssignment;
 use App\Enum\Paper;
 use App\Locale\SupportedLocales;
+use App\Pdf\Deadline;
 use App\Repository\SeatAssignmentRepository;
 use App\Repository\SeatingPlanRepository;
 use App\Repository\SeatingRowRepository;
@@ -158,14 +159,14 @@ final readonly class SeatingPaper
         return Str\replace_every($base, ['/' => '-', '\\' => '-']) . '.png';
     }
 
-    public function html(Event $event, PrintDocument $document, Paper $paper, string $locale, string $extension = 'pdf'): string
+    public function html(Event $event, PrintDocument $document, Paper $paper, string $locale, string $extension = 'pdf', ?Deadline $deadline = null): string
     {
         $title = $this->word($document->value, $locale);
         $made = $this->word('as_of', $locale, ['at' => $this->asOf($event->getTimeZone(), $locale)]);
         $file = $this->fileName($event, $document, $locale, $extension);
 
         if (PrintDocument::FloorPlan === $document) {
-            return $this->floorPlan->html($event, $paper, $locale, $title, $this->headLine($event, $locale), $made, $file, 'png' === $extension ? fn (int $n): string => $this->pageFileName($event, $locale, $n) : null);
+            return $this->floorPlan->html($event, $paper, $locale, $title, $this->headLine($event, $locale), $made, $file, 'png' === $extension ? fn (int $n): string => $this->pageFileName($event, $locale, $n) : null, $deadline);
         }
 
         if (PrintDocument::WhoSitsWhere === $document) {

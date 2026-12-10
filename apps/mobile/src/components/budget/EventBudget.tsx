@@ -59,6 +59,7 @@ import type { Shown } from '../../kit/eventsList.ts';
 import type { LayoutKind } from '../../layout/classify.ts';
 import { useAccessibilitySizes } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { PaneBell } from '../BellButton.tsx';
 import { bodyEdges } from '../bodyEdges.ts';
 import { CardBackdrop } from '../EventCard.tsx';
 import { readOut } from '../ReadOut.tsx';
@@ -400,7 +401,10 @@ export function EventBudget({
               ? t('eventBudget.payers.title')
               : (openPayer?.name ?? page.name)}
         </BodyTitle>
-        {seen.kind === 'shown' && seen.live && <LiveMark word={t('eventBudget.liveMark')} />}
+        {seen.kind === 'shown' && seen.live && seen.liveMark === true && (
+          <LiveMark word={t('eventBudget.liveMark')} />
+        )}
+        <PaneBell />
       </View>
       {phone && onTab && (
         <Text size={15} weight="medium" style={styles.secondary}>

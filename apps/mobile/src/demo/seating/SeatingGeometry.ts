@@ -350,12 +350,38 @@ export interface Marks {
   faint?: boolean;
 }
 
-/** What the room says below 50% (sc-31783): every name and count where none meet each other or a colleague's ring; else the names alone, placed as the iPhone's card places them, a ringed item reaching to its ring, where those sit apart; else none. From 50% it says everything. */
-export type RoomWords =
-  | { says: 'all' }
-  | { says: 'names'; names: { id: string; x: number; y: number }[] }
-  | { says: 'none' };
+/** One item's words below 50%: its name, and a table's count and bar under it, or no count. */
+export interface ItemWords {
+  id: string;
+  name: Point;
+  count: Point | null;
+}
 
+/** What the room says below 50% (sc-31783, sc-5033): everything where every word keeps its usual place; else each item's words on their own, as a map places its labels, so one meeting never empties the room. From 50% it says everything. */
+export type RoomWords = { says: 'all' } | { says: 'some'; words: ItemWords[] };
+
+/** An item's body as drawn below 50%, and a row's tab: what no other item's word may sit on (sc-5033). */
+export function drawnBodies(it: Item, v: View): Box[] {
+  const cx = v.ox + it.x * v.s;
+  const cy = v.oy + it.y * v.s;
+  if (it.kind === 'single') {
+    const r = Math.max(5, CHAIR_R * v.s);
+    return [{ x: cx - r, y: cy - r, w: 2 * r, h: 2 * r }];
+  }
+  const half = aboutHalf(it, 'out');
+  const a = (it.rot * Math.PI) / 180;
+  const c = Math.abs(Math.cos(a));
+  const n = Math.abs(Math.sin(a));
+  const hx = (isCircle(it) ? half.x : half.x * c + half.y * n) * v.s;
+  const hy = (isCircle(it) ? half.y : half.x * n + half.y * c) * v.s;
+  const body = { x: cx - hx, y: cy - hy, w: 2 * hx, h: 2 * hy };
+  if (it.kind !== 'row') return [body];
+  const tab = turn({ x: -((it.chairs.length - 1) / 2) * it.spacing - 52, y: 0 }, it.rot);
+  const th = Math.max(20, 2 * CHAIR_R * v.s);
+  return [body, { x: cx + tab.x * v.s - 12, y: cy + tab.y * v.s - th / 2, w: 24, h: th }];
+}
+
+/** Below 50%, in the room's reading order: each name at its usual place, else the first clear one of the iPhone card's places, else none; then each table's count and bar under a name at its usual place, where clear. Clear means inside the walls and off every word kept, every colleague's ring, and every other item's body and tab (sc-5033). */
 export function roomWords(
   items: readonly Item[],
   marks: Readonly<Record<string, Marks>>,
@@ -376,22 +402,57 @@ export function roomWords(
     ringed.set(it.id, ringAt(it, c.x, c.y, ringAbout(it, v.s, detail, mark?.lit === true), deep));
   });
   const rings = [...ringed.values()];
-  const said = items.filter((it) => marks[it.id]?.faint !== true);
-  const all = said.flatMap((it) => {
-    const c = centre(it);
-    const w = outWords(it, c.x, c.y, v.s, floor, ringed.get(it.id)?.hy ?? 0);
-    const name = lettersBox(w.name.x, w.name.y, it.name, 12, false);
-    return w.count == null
-      ? [name]
-      : [name, lettersBox(w.count.x, w.count.y, count(it), 12, false)];
+  const walls: Box = { x: v.ox, y: v.oy, w: room.w * v.s, h: room.l * v.s };
+  const bodies = items.map((it) => ({ id: it.id, boxes: drawnBodies(it, v) }));
+  const kept: Box[] = [];
+  const clear = (it: Item, b: Box) =>
+    b.x >= walls.x &&
+    b.y >= walls.y &&
+    b.x + b.w <= walls.x + walls.w &&
+    b.y + b.h <= walls.y + walls.h &&
+    kept.every((k) => !meets(b, k)) &&
+    rings.every((ring) => !crosses(ring, b)) &&
+    bodies.every((o) => o.id === it.id || o.boxes.every((d) => !meets(b, d)));
+  const said = inReadingOrder(items).filter((it) => marks[it.id]?.faint !== true);
+  const usual = new Map(
+    said.map((it) => {
+      const c = centre(it);
+      return [it.id, outWords(it, c.x, c.y, v.s, floor, ringed.get(it.id)?.hy ?? 0)] as const;
+    }),
+  );
+  const names = new Map<string, { at: Point; usual: boolean }>();
+  said.forEach((it) => {
+    const w = usual.get(it.id);
+    if (w == null) return;
+    const letters = (p: Point) => lettersBox(p.x, p.y, it.name, 12, false);
+    const there = clear(it, letters(w.name));
+    const at = there
+      ? w.name
+      : cardSides(it.name, cardBody(it, v, ringed.get(it.id)))
+          .flat()
+          .map((b) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 }))
+          .find((p) => clear(it, letters(p)));
+    if (at == null) return;
+    kept.push(letters(at));
+    names.set(it.id, { at, usual: there });
   });
-  if (wordsApart(all, rings)) return { says: 'all' };
-  const names = cardNames(items, v, room, ringed);
-  const named = names.flatMap((n) => {
-    const it = said.find((one) => one.id === n.id);
-    return it == null ? [] : [lettersBox(n.x, n.y, it.name, 12, false)];
+  const words = said.flatMap((it): ItemWords[] => {
+    const name = names.get(it.id);
+    const w = usual.get(it.id);
+    if (name == null || w == null) return [];
+    if (w.count == null || !name.usual) return [{ id: it.id, name: name.at, count: null }];
+    const letters = lettersBox(w.count.x, w.count.y, count(it), 12, false);
+    const bar = { x: w.count.x - 22, y: w.name.y + 10, w: 44, h: 5 };
+    if (!clear(it, letters) || !clear(it, bar)) return [{ id: it.id, name: name.at, count: null }];
+    kept.push(letters, bar);
+    return [{ id: it.id, name: name.at, count: w.count }];
   });
-  return wordsApart(named, rings) ? { says: 'names', names } : { says: 'none' };
+  const everything =
+    words.length === said.length &&
+    words.every(
+      (w) => names.get(w.id)?.usual === true && (w.count != null || usual.get(w.id)?.count == null),
+    );
+  return everything ? { says: 'all' } : { says: 'some', words };
 }
 
 /** Whether every word in the room sits apart: no two meet, and no colleague's ring runs through one (sc-31783). */
@@ -892,6 +953,33 @@ function overlapArea(a: Box, b: Box): number {
 
 const ROW_SLACK = 20;
 
+/** An item's room on the iPhone card: its chairs' bounds, or its colleague's ring where that reaches further. */
+function cardBody(it: Item, v: View, ring?: Ring): Box {
+  const b = bounds(it);
+  const hx = Math.max(b.x * v.s, ring?.hx ?? 0);
+  const hy = Math.max(b.y * v.s, ring?.hy ?? 0);
+  const cx = v.ox + it.x * v.s;
+  const cy = v.oy + it.y * v.s;
+  return { x: cx - hx, y: cy - hy, w: 2 * hx, h: 2 * hy };
+}
+
+/** A name's places about its item's room, in the card's order: below, above (each up to 12 px aside), then right and left. */
+function cardSides(name: string, body: Box): Box[][] {
+  const w = wordsBox(0, 0, name, 12, false).w;
+  const cx = body.x + body.w / 2;
+  const cy = body.y + body.h / 2;
+  const nudged = (y: number) =>
+    [0, 6, -6, 12, -12].map((dx) => ({ x: cx - w / 2 + dx, y, w, h: CARD_LINE }));
+  return [
+    nudged(body.y + body.h + 1),
+    nudged(body.y - 1 - CARD_LINE),
+    [
+      { x: body.x + body.w + 3, y: cy - CARD_LINE / 2, w, h: CARD_LINE },
+      { x: body.x - 3 - w, y: cy - CARD_LINE / 2, w, h: CARD_LINE },
+    ],
+  ];
+}
+
 /** The iPhone room card's words (sc-31783): each item's name alone, the List carrying the counts. From the bottom of the room up, each name goes below its item, else above (either up to 12 px aside), right or left: the first place inside the walls that keeps 8 px off every other item and 2 px off each name already placed, so a name sits nearer its own item than any other, or else the place that covers least. Tables whose centres lie within 20 cm of each other's are a row, and a row's names all go below it, else all above, else on whichever side covers least, so no name reads as the next row's. */
 export function cardNames(
   items: readonly Item[],
@@ -906,32 +994,11 @@ export function cardNames(
     w: b.w + 2 * n,
     h: b.h + 2 * n,
   });
-  const bodies = items.map((it) => {
-    const b = bounds(it);
-    const ring = rings.get(it.id);
-    const hx = Math.max(b.x * v.s, ring?.hx ?? 0);
-    const hy = Math.max(b.y * v.s, ring?.hy ?? 0);
-    const cx = v.ox + it.x * v.s;
-    const cy = v.oy + it.y * v.s;
-    return { x: cx - hx, y: cy - hy, w: 2 * hx, h: 2 * hy };
-  });
+  const bodies = items.map((it) => cardBody(it, v, rings.get(it.id)));
   const sides = (i: number): Box[][] => {
     const it = items[i];
     const body = bodies[i];
-    if (it == null || body == null) return [];
-    const w = wordsBox(0, 0, it.name, 12, false).w;
-    const cx = body.x + body.w / 2;
-    const cy = body.y + body.h / 2;
-    const nudged = (y: number) =>
-      [0, 6, -6, 12, -12].map((dx) => ({ x: cx - w / 2 + dx, y, w, h: CARD_LINE }));
-    return [
-      nudged(body.y + body.h + 1),
-      nudged(body.y - 1 - CARD_LINE),
-      [
-        { x: body.x + body.w + 3, y: cy - CARD_LINE / 2, w, h: CARD_LINE },
-        { x: body.x - 3 - w, y: cy - CARD_LINE / 2, w, h: CARD_LINE },
-      ],
-    ];
+    return it == null || body == null ? [] : cardSides(it.name, body);
   };
   const cost = (i: number, p: Box, placed: readonly Box[]) =>
     p.w * p.h -
