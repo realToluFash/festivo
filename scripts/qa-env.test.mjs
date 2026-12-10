@@ -3587,6 +3587,34 @@ describe('the batch helper', () => {
     }
   });
 
+  it("puts an iPhone's on-screen keys away or back, and leaves Android alone", async () => {
+    const switched = [];
+    const keyboard = (udid, connected) => switched.push(`${udid} ${connected}`) > 0;
+    const ios = await helperFor('running', undefined, { onAndroid: false, device: 'SE', keyboard });
+    const android = await helperFor('running', undefined, { onAndroid: true, keyboard });
+    const stuck = await helperFor('running', undefined, {
+      onAndroid: false,
+      device: 'SE',
+      keyboard: () => false,
+    });
+    try {
+      expect(await ios.ask('/keys?to=off')).toEqual({ keys: 'off' });
+      expect(await ios.ask('/keys?to=on')).toEqual({ keys: 'on' });
+      expect(await ios.ask('/keys?to=away')).toEqual({
+        error: 'keys how? /keys?to=off|on gave away',
+      });
+      expect(await android.ask('/keys?to=off')).toEqual({ keys: null });
+      expect(await stuck.ask('/keys?to=off')).toEqual({
+        error: 'the on-screen keys did not switch off on SE',
+      });
+      expect(switched).toEqual(['SE true', 'SE false']);
+    } finally {
+      ios.server.close();
+      android.server.close();
+      stuck.server.close();
+    }
+  });
+
   it('turns an Android device to landscape, and leaves iOS to Maestro', async () => {
     const turned = [];
     const landscape = () => turned.push('landscape') && 1;

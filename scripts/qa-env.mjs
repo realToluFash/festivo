@@ -4900,6 +4900,7 @@ export function startHelper({
   reload = reloadOnEmulator,
   portrait = portraitOnEmulator,
   landscape = landscapeOnEmulator,
+  keyboard = connectHardwareKeyboard,
   shoot = (file) => screenshotDevice(device, onAndroid, file),
   out,
   port = CONFIG.helperPort,
@@ -4961,6 +4962,16 @@ export function startHelper({
       }
       if (url.pathname === '/landscape') {
         return reply(200, { rotation: onAndroid ? landscape() : null });
+      }
+      // Expo Go's launch brings an iPhone's on-screen keys back after `keys off`, so a check that
+      // types without them asks here once the app is open (sc-145284).
+      if (url.pathname === '/keys') {
+        const to = url.searchParams.get('to');
+        if (!['off', 'on'].includes(to)) throw new Error(`keys how? /keys?to=off|on gave ${to}`);
+        if (onAndroid) return reply(200, { keys: null });
+        if (!keyboard(device, to === 'off'))
+          throw new Error(`the on-screen keys did not switch ${to} on ${device}`);
+        return reply(200, { keys: to });
       }
       if (url.pathname === '/shot') {
         const name = url.searchParams.get('name') ?? '';
