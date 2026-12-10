@@ -37,7 +37,7 @@ class Watched(unittest.TestCase):
     def setUp(self):
         self.db = store.connect(":memory:")
         self.engine = Engine()
-        self.building, self.busy, self.cache_exited = False, False, False
+        self.building, self.cache_exited = False, False
         self.vm = True
         self.pressure, self.load = None, None
         self.started, self.restarted, self.mended, self.said = [], [], [], []
@@ -55,7 +55,7 @@ class Watched(unittest.TestCase):
         desktop.probe_docker(self.db, now, self.said.append, system="linux", app=APP,
                              answers=lambda: self.engine.answers, run=self.engine.run,
                              restart=lambda: self.restarted.append(now),
-                             building=lambda: self.building, busy=lambda: self.busy,
+                             building=lambda: self.building,
                              pressure=lambda: self.pressure, cores=lambda: self.load)
 
     def ticks(self, first, last):
@@ -125,7 +125,7 @@ class Probe(Watched):
         self.assertEqual((self.restarted, len(self.items(DAY + 6 * FIVE))), ([DAY + FIVE], 1))
 
     def test_a_busy_machine_holds_the_restart_for_twenty_minutes_and_no_longer(self):
-        self.engine.probe, self.busy = None, True
+        self.engine.probe, self.load = None, (20.0, 16)
         self.ticks(DAY, DAY + 4 * FIVE - MINUTE)
         self.assertEqual(self.restarted, [])
         self.assertRegex(self.said[-1], r"nothing restarted while the machine is busy: .*; "
@@ -134,9 +134,22 @@ class Probe(Watched):
         self.assertEqual(self.restarted, [DAY + 4 * FIVE])
 
     def test_a_machine_is_busy_with_more_waiting_than_it_has_cores(self):
-        self.assertTrue(desktop.machine_busy(lambda: (16.5, 9, 9), lambda: 16))
-        self.assertFalse(desktop.machine_busy(lambda: (16.0, 30, 30), lambda: 16))
-        self.assertFalse(desktop.machine_busy(mock.Mock(side_effect=OSError), lambda: 16))
+        self.assertTrue(desktop.machine_busy((16.5, 16)))
+        self.assertFalse(desktop.machine_busy((16.0, 16)))
+        self.assertFalse(desktop.machine_busy(None))
+
+    def test_the_busy_hold_and_its_figures_come_from_one_reading(self):
+        readings = iter([(16.5, 16), (16.5, 16)])
+        self.engine.probe = None
+        for now in (DAY, DAY + 5 * MINUTE):
+            desktop.probe_docker(self.db, now, self.said.append, system="linux", app=APP,
+                                 answers=lambda: self.engine.answers, run=self.engine.run,
+                                 restart=lambda: self.restarted.append(now),
+                                 building=lambda: False, pressure=lambda: None,
+                                 cores=lambda: next(readings))
+        self.assertEqual(self.restarted, [])
+        self.assertIn("nothing restarted while the machine is busy", self.said[-1])
+        self.assertIn("one-minute load 16.50 on 16 cores", self.said[-1])
 
     def test_only_a_docker_build_counts_as_one(self):
         for command in ("docker compose up -d --build --remove-orphans",
@@ -422,14 +435,14 @@ class Load(Watched):
                       "cores", self.said[-1])
 
     def test_just_under_the_threshold_with_the_load_over_the_cores_is_held_as_busy(self):
-        self.pressure, self.load, self.busy = {"cpu": 24.99, "io": 24.99}, (16.5, 16), True
+        self.pressure, self.load = {"cpu": 24.99, "io": 24.99}, (16.5, 16)
         self.hang(DAY, 5)
         self.assertEqual(self.restarted, [])
         self.assertIn("nothing restarted while the machine is busy", self.said[-1])
         self.assertIn("one-minute load 16.50 on 16 cores", self.said[-1])
 
     def test_loaded_and_busy_at_once_names_the_load(self):
-        self.pressure, self.load, self.busy = {"cpu": 1.0, "io": 25.0}, (16.5, 16), True
+        self.pressure, self.load = {"cpu": 1.0, "io": 25.0}, (16.5, 16)
         self.hang(DAY, 5)
         self.assertEqual(self.restarted, [])
         self.assertIn("nothing restarted while the host is loaded", self.said[-1])
@@ -453,7 +466,7 @@ class Load(Watched):
         self.assertIn("one-minute load 2.00 on 16 cores", self.said[-1])
 
     def test_no_pressure_file_still_holds_a_busy_machine(self):
-        self.pressure, self.load, self.busy = None, (20.0, 16), True
+        self.pressure, self.load = None, (20.0, 16)
         self.hang(DAY, 5)
         self.assertEqual(self.restarted, [])
         self.assertIn("nothing restarted while the machine is busy", self.said[-1])

@@ -257,13 +257,10 @@ def restart_desktop(db, state, now, restart, why, say):
     say(f"restarted Docker Desktop: {why}")
 
 
-def machine_busy(load=os.getloadavg, cores=os.cpu_count):
+def machine_busy(reading):
     """Whether more is waiting to run than the machine has cores. A start then takes minutes
     on an engine a restart would not make faster."""
-    try:
-        return load()[0] > (cores() or 1)
-    except OSError:
-        return False
+    return bool(reading) and reading[0] > reading[1]
 
 
 def restart_without_vm(db, state, now, restart, say):
@@ -392,8 +389,7 @@ def build_running(run=subprocess.run):
 
 
 def probe_docker(db, now, say=print, system=None, app=None, answers=None, run=subprocess.run,
-                 restart=None, building=build_running, busy=machine_busy, pressure=None,
-                 cores=load_and_cores):
+                 restart=None, building=build_running, pressure=None, cores=load_and_cores):
     """Starts a tiny container at most every five minutes, and restarts Desktop when two in a
     row have not finished in a minute while the socket still answers. `ps` and `info` answer
     through such a wedge, so only a start shows it."""
@@ -438,15 +434,16 @@ def probe_docker(db, now, say=print, system=None, app=None, answers=None, run=su
     linux = (system or sys.platform) == "linux"
     figures = (pressure or read_pressure)() if linux else None
     loaded = bool(figures) and max(figures.values()) >= LOADED
+    reading = cores()
     hung = (f"`docker run --rm {IMAGE} true` had not finished within {PROBE_SECONDS} seconds"
-            f"{load_figures(figures, cores() if linux else None)}")
+            f"{load_figures(figures, reading if linux else None)}")
     before, state["hung"] = state.get("hung"), now
     since = state["hung_since"] = state.get("hung_since", before) if before else now
     save(db, state)
     held = None
     if before and now - since < BUILD_PATIENCE_SECONDS:
         held = ("a build runs" if building() else "the host is loaded" if loaded
-                else "the machine is busy" if busy() else None)
+                else "the machine is busy" if machine_busy(reading) else None)
     if held:
         at = time.strftime("%H:%M", time.localtime(since))
         say(f"the Docker probe timed out, nothing restarted while {held}: {hung}; "

@@ -441,8 +441,10 @@ ops work of its own kind, `machine`, in the queue `ops@<machine>`:
   tick does this even while the item is open, at most 3 times per item and 15 minutes apart, and
   the journal says `1 of 3`; after the third it says so once and restarts nothing until ops closes
   the item (sc-139150). A Linux host whose cpu or io `some avg60` in `/proc/pressure` is 25.00 or
-  more holds two hung probes like a build does, for 20 minutes; every hung-probe line gives both
-  figures, so the 25 can be tuned.
+  more holds two hung probes like a build does, for 20 minutes, and so does one whose one-minute
+  load is over its cores. Every Linux hung-probe line gives both pressure figures and the load
+  and cores the hold used, so the thresholds can be tuned; a held line names a build first,
+  then a loaded host, then a busy machine.
 - **No Claude run starts or restarts Docker Desktop.** An app a run opens is quit when the
   run ends, so a Docker started with `open -a Docker` from a run stops seconds after it (sc-46912). The
   minute tick runs outside every session and does it instead; a run that finds Docker
