@@ -9,7 +9,7 @@ const givingWay = frame.slice(frame.indexOf('function GivingWay('));
 
 describe('Refreshing… on Guests opened with its list kept (sc-57731)', () => {
   it('is placed only once Back’s row has measured it', () => {
-    expect(givingWay).toMatch(/const measured = slot > 0 && back > 0 && status > 0;/u);
+    expect(givingWay).toMatch(/const measured = statusMeasured\(row\);/u);
     expect(givingWay).toMatch(/if \(measured\) onPlaced\(fits\);/u);
     expect(givingWay).toMatch(/useEffect\(\(\) => \(\) => onPlaced\(null\), \[onPlaced\]\);/u);
   });

@@ -71,7 +71,7 @@ import {
 import { leaveThen } from '../leaveHeld.ts';
 import { frameTitleSize } from '../layout/textSize.ts';
 import { backScale } from '../layout/focusedHeader.ts';
-import { statusFits } from '../layout/titleFit.ts';
+import { statusFits, statusMeasured } from '../layout/titleFit.ts';
 import {
   type LayoutKind,
   useAccessibilitySizes,
@@ -1664,8 +1664,9 @@ function GivingWay({ beside, children }: { beside: GivesWay; children: ReactNode
   const [slot, setSlot] = useState(0);
   const [back, setBack] = useState(0);
   const [status, setStatus] = useState(0);
-  const fits = statusFits({ room: slot, lead: back, ends: [], status, gap: tokens.spaceMd });
-  const measured = slot > 0 && back > 0 && status > 0;
+  const row = { room: slot, lead: back, ends: [], status, gap: tokens.spaceMd };
+  const fits = statusFits(row);
+  const measured = statusMeasured(row);
   const { onPlaced } = beside;
 
   useEffect(() => {
