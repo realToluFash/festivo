@@ -9531,6 +9531,7 @@ function asGuestPage(raw: unknown): GuestPage | null {
           : {
               name: typeof venue.name === 'string' ? venue.name : null,
               address: typeof venue.address === 'string' ? venue.address : null,
+              placeId: typeof venue.placeId === 'string' ? venue.placeId : null,
             },
       arrivalNote: typeof what.arrivalNote === 'string' ? what.arrivalNote : null,
       replyBy: typeof what.replyBy === 'string' ? what.replyBy : null,

@@ -3129,6 +3129,33 @@ describe("on the event's day (sc-24381)", () => {
     expect(document.querySelector('.gp-cover-line')?.textContent).toMatch(/·/u);
   });
 
+  it("leads Open in maps to the planner's pick by its place ID, before the day and on the day (sc-141292)", async () => {
+    const picked = {
+      name: 'The Civic Centre',
+      address: 'Plot 1, Ozumba Mbadiwe Ave, Lagos',
+      placeId: 'ChIJ+Civic/1=',
+    };
+    const link =
+      'https://www.google.com/maps/search/?api=1&query=Plot+1%2C+Ozumba+Mbadiwe+Ave%2C+Lagos&query_place_id=ChIJ%2BCivic%2F1%3D';
+    api({
+      '/api/guest-links/page': [
+        { status: 200, body: { ...PAGE, event: { ...PAGE.event, venue: picked } } },
+        {
+          status: 200,
+          body: today(answered('coming'), { event: { ...PAGE.event, venue: picked } }),
+        },
+      ],
+    });
+    const first = open();
+    expect(await screen.findByText('Plot 1, Ozumba Mbadiwe Ave, Lagos')).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Open in maps' }).getAttribute('href')).toBe(link);
+    first.unmount();
+
+    open();
+    await screen.findByRole('region', { name: 'Where' });
+    expect(screen.getByRole('link', { name: 'Open in maps' }).getAttribute('href')).toBe(link);
+  });
+
   it('shows a name with no address without Open in maps', async () => {
     api({
       '/api/guest-links/page': [
