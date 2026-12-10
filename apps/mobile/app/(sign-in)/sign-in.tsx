@@ -15,8 +15,8 @@ import { tap } from '../../src/steps/haptics.ts';
 import { InsideField } from '../../src/steps/InsideField.tsx';
 import { Heading, Says } from '../../src/steps/Lines.tsx';
 import { useShake } from '../../src/steps/shake.ts';
-import { useSignInOver } from '../../src/steps/signInOver.ts';
-import { InSheet, NavBar, StepScreen, useStepsInSheet } from '../../src/steps/StepScreen.tsx';
+import { signInOver, useSignInOver } from '../../src/steps/signInOver.ts';
+import { NavBar, StepScreen, useInSheet } from '../../src/steps/StepScreen.tsx';
 import { signInThroughSingleSignOn, singleSignOnAt } from '../../src/ssoSignIn.ts';
 import { currentLocale, dateLocale } from '../../src/i18n/index.ts';
 import { emailMessage, useFormChecks } from '../../src/kit/formChecks.ts';
@@ -46,7 +46,7 @@ type Status =
 export default function SignIn() {
   const { t } = useTranslation();
   const below = useSignInOver();
-  const sheet = useStepsInSheet() && below;
+  const sheet = useInSheet();
   const params = useLocalSearchParams<{
     rule?: string;
     organisation?: string;
@@ -188,6 +188,7 @@ export default function SignIn() {
   const back = () => (router.canGoBack() ? router.back() : router.replace('/welcome'));
   const forgot = () => {
     const email = typed.current.email.trim();
+    signInOver(false);
     router.push({ pathname: '/forgot-password', params: email === '' ? {} : { email } });
   };
 
@@ -198,226 +199,222 @@ export default function SignIn() {
   );
 
   return (
-    <InSheet value={sheet}>
-      <StepScreen
-        nav={
-          <NavBar
-            left={sheet ? { label: t('steps.cancel'), onPress: back } : 'back'}
-            onLeft={back}
-            testID="signIn"
+    <StepScreen
+      nav={
+        <NavBar
+          left={sheet ? { label: t('steps.cancel'), onPress: back } : 'back'}
+          onLeft={back}
+          testID="signIn"
+        />
+      }
+      foot={
+        refusal?.kind === 'providerOnly' ? undefined : throughProvider != null ? (
+          <PrimaryButton
+            label={t('signIn.ssoContinue', { provider: throughProvider.provider })}
+            onPress={() => void leave()}
+            busy={leaving}
+            testID="signIn.sso.continue"
           />
-        }
-        foot={
-          refusal?.kind === 'providerOnly' ? undefined : throughProvider != null ? (
-            <PrimaryButton
-              label={t('signIn.ssoContinue', { provider: throughProvider.provider })}
-              onPress={() => void leave()}
-              busy={leaving}
-              testID="signIn.sso.continue"
-            />
-          ) : (
-            <PrimaryButton
-              label={
-                locked
-                  ? t('signIn.lockedUntil', { time: status.retryAt })
-                  : busy
-                    ? t('signIn.submitting')
-                    : t('signIn.submit')
-              }
-              onPress={submit}
-              busy={busy}
-              off={locked}
-              testID="signIn.submit"
-            />
-          )
-        }
-      >
-        <Heading title={t('signIn.title')} />
-
-        {locked && <Line words={t('signIn.lockedTitle')} />}
-        {status.kind === 'codeTimedOut' && (
-          <Line words={`${t('signIn.codeTimedOutTitle')}. ${t('signIn.endedBody')}`} />
-        )}
-        {status.kind === 'failed' && (
-          <Says words={`${t('signIn.failedTitle')}. ${t('signIn.failedBody')}`} />
-        )}
-        {status.kind === 'providerFailed' && (
-          <Says
-            words={`${t('signIn.providerFailedTitle', { provider: status.provider })}. ${t('signIn.providerFailedBody', { provider: status.provider })}`}
-          />
-        )}
-
-        {refusal?.kind === 'providerOnly' ? (
-          <View style={styles.providerOnly}>
-            <Line
-              words={`${t('signIn.providerOnlyTitle', { organisation: refusal.organisation })}. ${t(
-                'signIn.providerOnlyBody',
-                {
-                  organisation: refusal.organisation,
-                  providers: listFormat(currentLocale(), { type: 'disjunction' }).format(
-                    providerNames(refusal.providers),
-                  ),
-                },
-              )}`}
-            />
-            {refusal.email !== '' && (
-              <InsideField
-                label={t('signIn.email')}
-                value={refusal.email}
-                editable={false}
-                testID="signIn.email"
-              />
-            )}
-            <ProviderButtons
-              only={refusal.providers}
-              alone={!below}
-              onFailed={(provider) => setStatus({ kind: 'providerFailed', provider })}
-              onSsoRequired={(rule) => setStatus({ kind: 'ruled', refusal: rule })}
-            />
-            <Text size={tokens.typeSmall.size} muted>
-              {t('signIn.providerOnlyFootnote', { organisation: refusal.organisation })}
-            </Text>
-            <QuietButton
-              label={t('signIn.anotherAccount')}
-              // The form comes back with its address field focused on arrival.
-              onPress={() => {
-                typed.current = { email: carried, password: '' };
-                setStatus({ kind: 'ready' });
-              }}
-              testID="signIn.anotherAccount"
-            />
-          </View>
         ) : (
-          <>
-            <Animated.View style={[styles.first, shaken]}>
-              <InsideField
-                ref={emailField}
-                label={t('signIn.email')}
-                defaultValue={required?.email || carried}
-                onChangeText={(text) => {
-                  typed.current.email = text;
-                  checks.edited('email', text);
-                  setTypedDomain(domainOf(text));
-                  setAnotherWay(false);
-                  if (required != null) setStatus({ kind: 'ready' });
-                }}
-                onBlur={() => {
-                  checks.left('email', typed.current.email);
-                  discover(typed.current.email);
-                }}
-                state={checks.errors.email == null ? 'plain' : 'blank'}
-                line={checks.errors.email}
-                submitting={busy}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoComplete="email"
-                textContentType="username"
-                returnKeyType="next"
-                submitBehavior="submit"
-                onSubmitEditing={() => passwordField.current?.focus()}
-                autoFocus={carried === ''}
-                testID="signIn.email"
-              />
-              {checks.errors.email != null && <Says words={checks.errors.email} />}
-            </Animated.View>
-            {throughProvider != null ? (
-              <View style={styles.next}>
-                {required != null ? (
+          <PrimaryButton
+            label={
+              locked
+                ? t('signIn.lockedUntil', { time: status.retryAt })
+                : busy
+                  ? t('signIn.submitting')
+                  : t('signIn.submit')
+            }
+            onPress={submit}
+            busy={busy}
+            off={locked}
+            testID="signIn.submit"
+          />
+        )
+      }
+    >
+      <Heading title={t('signIn.title')} />
+
+      {locked && <Line words={t('signIn.lockedTitle')} />}
+      {status.kind === 'codeTimedOut' && (
+        <Line words={`${t('signIn.codeTimedOutTitle')}. ${t('signIn.endedBody')}`} />
+      )}
+      {status.kind === 'failed' && (
+        <Says words={`${t('signIn.failedTitle')}. ${t('signIn.failedBody')}`} />
+      )}
+      {status.kind === 'providerFailed' && (
+        <Says
+          words={`${t('signIn.providerFailedTitle', { provider: status.provider })}. ${t('signIn.providerFailedBody', { provider: status.provider })}`}
+        />
+      )}
+
+      {refusal?.kind === 'providerOnly' ? (
+        <View style={styles.providerOnly}>
+          <Line
+            words={`${t('signIn.providerOnlyTitle', { organisation: refusal.organisation })}. ${t(
+              'signIn.providerOnlyBody',
+              {
+                organisation: refusal.organisation,
+                providers: listFormat(currentLocale(), { type: 'disjunction' }).format(
+                  providerNames(refusal.providers),
+                ),
+              },
+            )}`}
+          />
+          {refusal.email !== '' && (
+            <InsideField
+              label={t('signIn.email')}
+              value={refusal.email}
+              editable={false}
+              testID="signIn.email"
+            />
+          )}
+          <ProviderButtons
+            only={refusal.providers}
+            alone={!below}
+            onFailed={(provider) => setStatus({ kind: 'providerFailed', provider })}
+            onSsoRequired={(rule) => setStatus({ kind: 'ruled', refusal: rule })}
+          />
+          <Text size={tokens.typeSmall.size} muted>
+            {t('signIn.providerOnlyFootnote', { organisation: refusal.organisation })}
+          </Text>
+          <QuietButton
+            label={t('signIn.anotherAccount')}
+            // The form comes back with its address field focused on arrival.
+            onPress={() => {
+              typed.current = { email: carried, password: '' };
+              setStatus({ kind: 'ready' });
+            }}
+            testID="signIn.anotherAccount"
+          />
+        </View>
+      ) : (
+        <>
+          <Animated.View style={[styles.first, shaken]}>
+            <InsideField
+              ref={emailField}
+              label={t('signIn.email')}
+              defaultValue={required?.email || carried}
+              onChangeText={(text) => {
+                typed.current.email = text;
+                checks.edited('email', text);
+                setTypedDomain(domainOf(text));
+                setAnotherWay(false);
+                if (required != null) setStatus({ kind: 'ready' });
+              }}
+              onBlur={() => {
+                checks.left('email', typed.current.email);
+                discover(typed.current.email);
+              }}
+              state={checks.errors.email == null ? 'plain' : 'blank'}
+              line={checks.errors.email}
+              submitting={busy}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoComplete="email"
+              textContentType="username"
+              returnKeyType="next"
+              submitBehavior="submit"
+              onSubmitEditing={() => passwordField.current?.focus()}
+              autoFocus={carried === ''}
+              testID="signIn.email"
+            />
+            {checks.errors.email != null && <Says words={checks.errors.email} />}
+          </Animated.View>
+          {throughProvider != null ? (
+            <View style={styles.next}>
+              {required != null ? (
+                <>
+                  <Says
+                    words={t('signIn.ssoNotice', {
+                      organisation: required.organisation,
+                      provider: required.provider,
+                    })}
+                  />
+                  <Line words={t('signIn.ssoRequiredLine', { domain: domainOf(required.email) })} />
+                </>
+              ) : (
+                handoff != null && (
                   <>
-                    <Says
-                      words={t('signIn.ssoNotice', {
-                        organisation: required.organisation,
-                        provider: required.provider,
+                    <Text
+                      size={tokens.typeRowTitle.size}
+                      weight="semibold"
+                      accessibilityRole="header"
+                    >
+                      {t('signIn.ssoThrough', {
+                        organisation: handoff.organisation,
+                        provider: handoff.provider,
+                      })}
+                    </Text>
+                    <Line
+                      words={t('signIn.ssoThroughLine', {
+                        domain: handoff.domain,
+                        provider: handoff.provider,
                       })}
                     />
-                    <Line
-                      words={t('signIn.ssoRequiredLine', { domain: domainOf(required.email) })}
-                    />
-                  </>
-                ) : (
-                  handoff != null && (
-                    <>
-                      <Text
-                        size={tokens.typeRowTitle.size}
-                        weight="semibold"
-                        accessibilityRole="header"
-                      >
-                        {t('signIn.ssoThrough', {
-                          organisation: handoff.organisation,
-                          provider: handoff.provider,
-                        })}
-                      </Text>
-                      <Line
-                        words={t('signIn.ssoThroughLine', {
-                          domain: handoff.domain,
-                          provider: handoff.provider,
-                        })}
+                    <View style={styles.forgot}>
+                      <QuietButton
+                        label={t('signIn.ssoAnother')}
+                        onPress={() => setAnotherWay(true)}
+                        testID="signIn.sso.anotherWay"
                       />
-                      <View style={styles.forgot}>
-                        <QuietButton
-                          label={t('signIn.ssoAnother')}
-                          onPress={() => setAnotherWay(true)}
-                          testID="signIn.sso.anotherWay"
-                        />
-                      </View>
-                    </>
-                  )
+                    </View>
+                  </>
+                )
+              )}
+            </View>
+          ) : (
+            <>
+              {/* A refusal answered before the keys come up: once they do, the reset link lifts with the field above the docked foot. */}
+              <AboveKeyboardView still={status.kind !== 'refused'}>
+                <Animated.View style={[styles.next, shaken]}>
+                  <InsideField
+                    key={passwordsWiped}
+                    ref={passwordField}
+                    label={t('signIn.password')}
+                    onChangeText={(text) => {
+                      typed.current.password = text;
+                      checks.edited('password', text);
+                      if (status.kind === 'refused') setStatus({ kind: 'ready' });
+                    }}
+                    onBlur={() => checks.left('password', typed.current.password)}
+                    password
+                    state={checks.errors.password == null ? 'plain' : 'blank'}
+                    line={checks.errors.password}
+                    submitting={busy}
+                    autoComplete="current-password"
+                    textContentType="password"
+                    returnKeyType="go"
+                    submitBehavior="submit"
+                    onSubmitEditing={submit}
+                    autoFocus={carried !== ''}
+                    testID="signIn.password"
+                  />
+                </Animated.View>
+                {checks.errors.password != null && <Says words={checks.errors.password} />}
+                {status.kind === 'refused' ? (
+                  // The answer brings the reset link into sight too, above a foot docked on the keys.
+                  <AnswerInView>
+                    <Says words={t('signIn.refused')} />
+                    {forgotLink}
+                  </AnswerInView>
+                ) : (
+                  forgotLink
                 )}
-              </View>
-            ) : (
-              <>
-                {/* A refusal answered before the keys come up: once they do, the reset link lifts with the field above the docked foot. */}
-                <AboveKeyboardView still={status.kind !== 'refused'}>
-                  <Animated.View style={[styles.next, shaken]}>
-                    <InsideField
-                      key={passwordsWiped}
-                      ref={passwordField}
-                      label={t('signIn.password')}
-                      onChangeText={(text) => {
-                        typed.current.password = text;
-                        checks.edited('password', text);
-                        if (status.kind === 'refused') setStatus({ kind: 'ready' });
-                      }}
-                      onBlur={() => checks.left('password', typed.current.password)}
-                      password
-                      state={checks.errors.password == null ? 'plain' : 'blank'}
-                      line={checks.errors.password}
-                      submitting={busy}
-                      autoComplete="current-password"
-                      textContentType="password"
-                      returnKeyType="go"
-                      submitBehavior="submit"
-                      onSubmitEditing={submit}
-                      autoFocus={carried !== ''}
-                      testID="signIn.password"
-                    />
-                  </Animated.View>
-                  {checks.errors.password != null && <Says words={checks.errors.password} />}
-                  {status.kind === 'refused' ? (
-                    // The answer brings the reset link into sight too, above a foot docked on the keys.
-                    <AnswerInView>
-                      <Says words={t('signIn.refused')} />
-                      {forgotLink}
-                    </AnswerInView>
-                  ) : (
-                    forgotLink
-                  )}
-                </AboveKeyboardView>
-                {anotherWay && sso != null && (
-                  <View style={styles.back}>
-                    <QuietButton
-                      label={t('signIn.ssoBackTo', { provider: sso.provider })}
-                      onPress={() => setAnotherWay(false)}
-                      testID="signIn.sso.backTo"
-                    />
-                  </View>
-                )}
-              </>
-            )}
-          </>
-        )}
-      </StepScreen>
-    </InSheet>
+              </AboveKeyboardView>
+              {anotherWay && sso != null && (
+                <View style={styles.back}>
+                  <QuietButton
+                    label={t('signIn.ssoBackTo', { provider: sso.provider })}
+                    onPress={() => setAnotherWay(false)}
+                    testID="signIn.sso.backTo"
+                  />
+                </View>
+              )}
+            </>
+          )}
+        </>
+      )}
+    </StepScreen>
   );
 }
 

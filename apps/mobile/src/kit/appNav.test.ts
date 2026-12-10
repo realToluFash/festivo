@@ -385,14 +385,21 @@ describe("iPad Sign in's scroll view stays out of the sheet's reach (sc-67589)",
     expect(source(join(APP, '_layout.tsx'))).toMatch(/<Stack\.Screen\s+name="\(sign-in\)"/u);
     expect(readdirSync(APP)).not.toContain('sign-in.tsx');
     expect(source(join(APP, '(sign-in)', '_layout.tsx'))).toMatch(
-      /return \(\s*<SignInOver value=\{[^}]+\}>\s*<Stack\b/u,
+      /return \(\s*<SignInOver value=\{[^}]+\}>\s*<InSheet value=\{[^}]+\}>\s*<Stack\b/u,
     );
+  });
+});
+
+describe('iPad Reset your password is pushed inside the Sign in sheet, as the demo draws it (sc-82164)', () => {
+  it('is a screen of the (sign-in) group, not a modal of its own over the sheet', () => {
+    expect(readdirSync(join(APP, '(sign-in)'))).toContain('forgot-password.tsx');
+    expect(readdirSync(APP)).not.toContain('forgot-password.tsx');
   });
 });
 
 describe('Sign in pushed over welcome knows welcome is under it (sc-67709)', () => {
   it('is opened only where its opener says what stays under it, wherever under app/ and src/ a push or a replace reaches it', () => {
-    const SIGN_IN = /'\/sign-in[?']|timedOutSignIn\(|signInRoute\(/u;
+    const SIGN_IN = /'\/sign-in[?']|['`]\/forgot-password[?'`]|timedOutSignIn\(|signInRoute\(/u;
     const openers = (text: string): number[] =>
       [...text.matchAll(/router\.(?:push|replace|navigate)\(\s*(\{[^}]*\}|[^,)]+)/gu)]
         .filter(([, to = '']) =>

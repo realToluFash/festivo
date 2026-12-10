@@ -975,7 +975,7 @@ describe('a refused submit leaves the keyboard as it was, unless dropsKeysAfter 
     'app/verify-phone.tsx',
     'app/(sign-in)/sign-in.tsx',
     'app/register.tsx',
-    'app/forgot-password.tsx',
+    'app/(sign-in)/forgot-password.tsx',
     'app/reset-password.tsx',
     'app/lost-two-factor.tsx',
   ];
@@ -1168,7 +1168,7 @@ describe('a signed-out submit sends one request, and none with the keys down ope
       ["status.kind === 'signingIn'", "status.kind === 'rateLimited'"],
     ],
     ['app/register.tsx', /^\s*setStatus\(\{ kind: 'submitting' \}\);/u, ['busy', 'locked']],
-    ['app/forgot-password.tsx', /^\s*void send\(/u, ["status.kind === 'sending'"]],
+    ['app/(sign-in)/forgot-password.tsx', /^\s*void send\(/u, ["status.kind === 'sending'"]],
     [
       'app/reset-password.tsx',
       /^\s*setStatus\(\{ kind: 'saving'/u,
