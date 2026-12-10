@@ -87,7 +87,8 @@ final readonly class GuestDataRetentionController
         $event = fn (RunEvent $event): array => [
             'id' => $event->id,
             'name' => $event->name,
-            ...$this->instant('endedAt', 'ended', $event->endedAt, $user),
+            'endedAt' => $event->endedAt->format(\DATE_ATOM),
+            'ended' => $this->userMailer->day($event->endedAt, $user, $this->userMailer->formattingLocaleFor($user), year: true),
         ];
 
         return [
