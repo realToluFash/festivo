@@ -81,6 +81,13 @@ final class SeatingPrintTest extends ApiTestCase
 
     private const float PRINT_TIME_LIMIT = 15.0;
 
+    /** sc-144352: an event line that wraps beside Spanish and Portuguese as-of lines made at LONGEST_AS_OF, and in no language at SHORTEST_AS_OF. */
+    private const string NAME_AT_THE_WRAP = 'Adeyemi and Okonkwo wedding Adeyemi and Okonkwo wedd';
+
+    private const string SHORTEST_AS_OF = '2026-05-01T11:11:00+00:00';
+
+    private const string LONGEST_AS_OF = '2026-09-30T20:08:00+00:00';
+
     private User $owner;
 
     private Organisation $organisation;
@@ -1029,7 +1036,7 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
-    public function qa8sTwoHundredTablesFiftySixCentimetresApartAreRefusedInEveryLanguageAsThePdfAndTheImage(): void
+    public function twoHundredTablesFiftySixCentimetresApartAreRefusedInEveryLanguageAsThePdfAndTheImage(): void
     {
         $this->startPlan(4000, 2600);
         $this->tablesApart(56);
@@ -1047,6 +1054,18 @@ final class SeatingPrintTest extends ApiTestCase
                 self::assertNull(self::service(ScriptedRenderMaker::class)->html, $language . $format . ': nothing is sent to be made');
             }
         }
+    }
+
+    #[Test]
+    public function qa8sTwoHundredTablesAHundredCentimetresApartUnderAnEventLineThatWrapsOnlyInSpanishAndPortuguesePrintTheSamePartsAtTheSameScaleInEveryLanguage(): void
+    {
+        $this->startPlan(4000, 2600);
+        $this->tablesApart(100);
+        $this->nameTheEvent(self::NAME_AT_THE_WRAP);
+        self::mockTime(new DateTimeImmutable(self::LONGEST_AS_OF));
+        self::service(ScriptedRenderMaker::class)->real();
+
+        $this->assertTheSamePartsInEveryLanguage(9);
     }
 
     #[Test]
@@ -1074,12 +1093,13 @@ final class SeatingPrintTest extends ApiTestCase
     {
         $this->startPlan(4000, 2600);
         $this->tablesApart(140);
+        $this->nameTheEvent(self::NAME_AT_THE_WRAP);
         self::service(ScriptedRenderMaker::class)->real();
 
         foreach (['en', 'es', 'fr', 'pt'] as $language) {
-            self::mockTime(new DateTimeImmutable('2026-05-01T11:11:00+00:00'));
+            self::mockTime(new DateTimeImmutable(self::SHORTEST_AS_OF));
             $short = $this->partsIn($language);
-            self::mockTime(new DateTimeImmutable('2026-09-30T20:08:00+00:00'));
+            self::mockTime(new DateTimeImmutable(self::LONGEST_AS_OF));
             $long = $this->partsIn($language);
             self::assertNotSame($short['made'], $long['made'], $language);
             self::assertSame([...$short, 'made' => ''], [...$long, 'made' => ''], $language . ': the same grid, parts and scale on both days');
@@ -2691,6 +2711,12 @@ final class SeatingPrintTest extends ApiTestCase
             self::em()->persist($table);
         }
         self::em()->flush();
+        self::em()->clear();
+    }
+
+    private function nameTheEvent(string $name): void
+    {
+        self::service(Connection::class)->executeStatement('UPDATE events SET name = :name WHERE id = :id', ['name' => $name, 'id' => $this->eventId]);
         self::em()->clear();
     }
 
