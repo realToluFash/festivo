@@ -1,4 +1,4 @@
-# sc-140932 (qa4): colleagues (the driver in .qa/sc140932) on ${EV}'s Floor plan: two on Table 1, five on Table 3, clearing the inner one, a table and a seat on Table 4 at three zooms, then choosing Table 4.
+# sc-140932 (qa4): colleagues (the driver in .qa/sc140932) on ${EV}'s Floor plan: two on Table 1, five on Table 3, clearing the inner one, then re-adding it.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
