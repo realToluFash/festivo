@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Seating\Print;
 
 use App\Domain\Seating\Numbers\SeatingNumbers;
+use App\Domain\Seating\Print\Model\Masthead;
 use App\Entity\Event;
 use App\Entity\SeatAssignment;
 use App\Enum\Paper;
@@ -15,10 +16,12 @@ use App\Repository\SeatingPlanRepository;
 use App\Repository\SeatingRowRepository;
 use App\Repository\SeatingSeatRepository;
 use App\Repository\SeatingTableRepository;
+use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
 use IntlDateFormatter;
 use IntlDatePatternGenerator;
+use Psl\Dict;
 use Psl\Html;
 use Psl\Iter;
 use Psl\Math;
@@ -114,8 +117,12 @@ final readonly class SeatingPaper
 
     private const float HEAD_LINE_PT = 16.8;
 
-    /** The foot sits in a 70 pt bottom margin, and each line its file name takes beyond the first raises it by a 12 pt line on 1.3. */
+    /** The foot sits in a 70 pt bottom margin, 20 pt above the paper's edge, under Table lists' note, as many 12 pt lines on 1.3 as it takes across the page, and its 8 pt; each line its file name takes beyond the ones that fit there raises it by a 12 pt line on 1.3. Table lists fits one in English and none where its note takes two lines, Who sits where three, so a foot that fit before keeps the page as it was (sc-137985). */
     private const float FOOT_BOTTOM_PT = 70.0;
+
+    private const float FOOT_PADDING_PT = 20.0;
+
+    private const float NOTE_GAP_PT = 8.0;
 
     private const float FOOT_LINE_PT = 15.6;
 
@@ -166,7 +173,7 @@ final readonly class SeatingPaper
         $file = $this->fileName($event, $document, $locale, $extension);
 
         if (PrintDocument::FloorPlan === $document) {
-            return $this->floorPlan->html($event, $paper, $locale, $title, $this->headLine($event, $locale), $made, $file, 'png' === $extension ? fn (int $n): string => $this->pageFileName($event, $locale, $n) : null, $deadline);
+            return $this->floorPlan->html($event, $paper, $locale, $title, $this->headLine($event, $locale), $made, $file, fn (): array => $this->widest($event, $document, $extension), 'png' === $extension ? fn (int $n): string => $this->pageFileName($event, $locale, $n) : null, $deadline);
         }
 
         if (PrintDocument::WhoSitsWhere === $document) {
@@ -193,7 +200,7 @@ final readonly class SeatingPaper
             $event,
             $title,
             $locale,
-            $this->listsStyle($paper, $locale, $file, $this->headTop($paper, $this->headLine($event, $locale), $made)),
+            $this->listsStyle($paper, $locale, $file, $this->headTop($paper, $this->headLine($event, $locale), $made), $this->word('chairs_numbered', $locale), InstrumentSans::regular(...)),
             $this->head($event, 'again', $title, $made, $locale) . $this->foot($document, $file, $locale) . $this->head($event, 'first', $title, $made, $locale) . $body,
         );
     }
@@ -212,25 +219,30 @@ final readonly class SeatingPaper
             $event,
             $title,
             $locale,
-            $this->listsStyle($paper, $locale, $file, self::HEAD_TOP_PT) . self::WHO_STYLE,
+            $this->listsStyle($paper, $locale, $file, self::HEAD_TOP_PT, '', InstrumentSans::medium(...)) . self::WHO_STYLE,
             $this->foot(PrintDocument::WhoSitsWhere, $file, $locale) . $body,
         );
     }
 
-    private function listsStyle(Paper $paper, string $locale, string $file, float $headTop): string
+    /** @param Closure(string, float): float $face how wide the paper's weight sets a run: Table lists at 400, Who sits where at 500 */
+    private function listsStyle(Paper $paper, string $locale, string $file, float $headTop, string $note, Closure $face): string
     {
+        $width = static fn (string $run): float => $face($run, 12);
+        $noteHeight = '' === $note ? 0.0 : self::FOOT_LINE_PT * LineBreaks::count($note, self::across($paper), $width) + self::NOTE_GAP_PT;
         $page = $this->word('page', $locale, ['n' => "\u{1}", 'm' => "\u{2}"]);
-        $beside = self::across($paper) - InstrumentSans::medium(Str\replace_every($page, ["\u{1}" => '888', "\u{2}" => '888']), 12) - self::GAP_PT;
-        $foot = self::FOOT_BOTTOM_PT + self::FOOT_LINE_PT * (LineBreaks::count($file, $beside, static fn (string $run): float => InstrumentSans::medium($run, 12)) - 1);
+        $beside = self::across($paper) - $face(Str\replace_every($page, ["\u{1}" => '888', "\u{2}" => '888']), 12) - self::GAP_PT;
+        $lines = LineBreaks::count($file, $beside, $width);
+        $fit = Math\floor((self::FOOT_BOTTOM_PT - self::FOOT_PADDING_PT - $noteHeight) / self::FOOT_LINE_PT);
+        $foot = self::FOOT_BOTTOM_PT + self::FOOT_LINE_PT * Math\maxva(0.0, $lines - $fit);
 
         return Str\format(self::LISTS_STYLE, $paper->pageSize(), self::pt($headTop), self::pt($foot), self::cssString($page));
     }
 
-    /** The top margin of Table lists' later pages: the head's event line as many lines as it takes beside "As of …" (sc-137985). */
+    /** The top margin of Table lists' later pages: the head's event line, set at 400 as "As of …" is, as many lines as it takes beside it (sc-137985). */
     private function headTop(Paper $paper, string $line, string $made): float
     {
-        $beside = self::across($paper) - InstrumentSans::medium($made, 12) - self::GAP_PT;
-        $lines = LineBreaks::count($line, $beside, static fn (string $run): float => InstrumentSans::medium($run, 12));
+        $beside = self::across($paper) - InstrumentSans::regular($made, 12) - self::GAP_PT;
+        $lines = LineBreaks::count($line, $beside, static fn (string $run): float => InstrumentSans::regular($run, 12));
 
         return Math\maxva(self::HEAD_TOP_PT, self::HEAD_FIXED_PT + self::HEAD_LINE_PT * $lines);
     }
@@ -413,13 +425,63 @@ final readonly class SeatingPaper
     /** The date in the reader's locale and the time on the 24-hour clock, in the event's time zone. */
     private function asOf(string $zone, string $locale): string
     {
-        $dates = SupportedLocales::dates($locale);
-        $now = DateTimeImmutable::createFromInterface($this->clock->now());
-        $timeZone = new DateTimeZone($zone);
-        $day = IntlDateFormatter::create($dates, IntlDateFormatter::NONE, IntlDateFormatter::NONE, $timeZone, null, new IntlDatePatternGenerator($dates)->getBestPattern('EEEEMMMMd') ?: 'EEEE d MMMM');
-        $time = IntlDateFormatter::create($dates, IntlDateFormatter::NONE, IntlDateFormatter::NONE, $timeZone, null, 'HH:mm');
+        return self::dayAndTime(DateTimeImmutable::createFromInterface($this->clock->now()), new DateTimeZone($zone), $locale);
+    }
 
-        return ($day?->format($now) ?: $now->setTimezone($timeZone)->format('l j F')) . ', ' . ($time?->format($now) ?: $now->setTimezone($timeZone)->format('H:i'));
+    /**
+     * sc-144352: each language's head and foot with the as-of line at its longest, which a Floor plan in parts reserves, so it is cut the same in every language and on every day.
+     *
+     * @return array<string, Masthead>
+     */
+    private function widest(Event $event, PrintDocument $document, string $extension): array
+    {
+        return Dict\from_keys(SupportedLocales::ALL, fn (string $language): Masthead => new Masthead(
+            $this->word($document->value, $language),
+            $this->headLine($event, $language),
+            $this->word('as_of', $language, ['at' => self::longestAsOf($language)]),
+            $this->fileName($event, $document, $language, $extension),
+        ));
+    }
+
+    /** The widest date and time a language's as-of line can show: 28 years from 2028 give every date on every weekday, and neither depends on the event. */
+    private static function longestAsOf(string $language): string
+    {
+        static $longest = [];
+
+        return $longest[$language] ??= (static function () use ($language): string {
+            $days = Dict\from_entries(Vec\map(Vec\range(0, 28 * 365 + 6), static function (int $n): array {
+                $day = new DateTimeImmutable('2028-01-01 00:00:00 UTC')->modify('+' . $n . ' days');
+
+                return [$day->format('N-m-d'), $day];
+            }));
+            $times = Vec\map(Vec\range(0, 24 * 60 - 1), static fn (int $minute): string => Str\format('%02d:%02d', Math\div($minute, 60), $minute % 60));
+
+            return self::widestOf(Vec\map(Vec\values($days), self::asOfDay(new DateTimeZone('UTC'), $language))) . ', ' . self::widestOf($times);
+        })();
+    }
+
+    /** @param list<string> $texts */
+    private static function widestOf(array $texts): string
+    {
+        $widths = Dict\from_keys(Vec\unique($texts), static fn (string $text): float => InstrumentSans::medium($text, 12));
+
+        return Iter\reduce_with_keys($widths, static fn (string $wide, string $text, float $width): string => $width > $widths[$wide] ? $text : $wide, Iter\first_key($widths) ?? '');
+    }
+
+    private static function dayAndTime(DateTimeImmutable $at, DateTimeZone $zone, string $locale): string
+    {
+        $time = IntlDateFormatter::create(SupportedLocales::dates($locale), IntlDateFormatter::NONE, IntlDateFormatter::NONE, $zone, null, 'HH:mm');
+
+        return self::asOfDay($zone, $locale)($at) . ', ' . ($time?->format($at) ?: $at->setTimezone($zone)->format('H:i'));
+    }
+
+    /** @return Closure(DateTimeImmutable): string the as-of line's date: the weekday, the day and the month in full */
+    private static function asOfDay(DateTimeZone $zone, string $locale): Closure
+    {
+        $dates = SupportedLocales::dates($locale);
+        $day = IntlDateFormatter::create($dates, IntlDateFormatter::NONE, IntlDateFormatter::NONE, $zone, null, new IntlDatePatternGenerator($dates)->getBestPattern('EEEEMMMMd') ?: 'EEEE d MMMM');
+
+        return static fn (DateTimeImmutable $at): string => $day?->format($at) ?: $at->setTimezone($zone)->format('l j F');
     }
 
     private static function across(Paper $paper): float
