@@ -441,6 +441,8 @@
     "assistant.role_unknown": "Rôle de message inconnu : \"{role}\". Rôles connus : user, assistant, tool_call, tool_result.",
     "assistant.tool_unknown": "Il n’y a ici aucun outil appelé \"{tool}\".",
     "assistant.call_unknown": "Aucune réponse de cette conversation n’a demandé l’appel \"{callId}\".",
+    "assistant.off": "Your organisation has turned the assistant off.",
+    "assistant.owner_required": "Only an owner can turn the assistant on or off.",
     "assistant.drafting_off": "Les brouillons de l’assistant sont désactivés jusqu’au {date}, ou plus tôt si des crédits sont ajoutés.",
     "assistant.left_out.incomplete": "informations incomplètes",
     "assistant.left_out.out_of_reach": "concerne un élément que vous ne voyez pas ici",

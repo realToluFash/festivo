@@ -126,6 +126,7 @@ import {
   type GuestDataRetentionPage,
   asGuestDataRetentionPage,
 } from './guestDataRetention.ts';
+import { type AssistantSwitch, asAssistantSwitch } from './assistantSwitch.ts';
 import { type OrganisationExportPage, asOrganisationExportPage } from './organisationExport.ts';
 import { type TheirDataPage, type TheirStart, asTheirDataPage } from './theirData.ts';
 import { downloadName } from './fileName.ts';
@@ -3376,6 +3377,20 @@ export class ApiClient {
     );
   }
 
+  /** Data and control › Assistant (sc-3991): any member reads it. */
+  async assistantSwitch(organisationId: string): Promise<AssistantSwitch> {
+    return this.readAssistantSwitch(
+      await this.get<unknown>(`/api/orgs/${encodeURIComponent(organisationId)}/assistant`),
+    );
+  }
+
+  /** The Owner's alone: `owner_required` to an Admin or a Member. */
+  async setAssistant(organisationId: string, on: boolean): Promise<AssistantSwitch> {
+    return this.readAssistantSwitch(
+      await this.put<unknown>(`/api/orgs/${encodeURIComponent(organisationId)}/assistant`, { on }),
+    );
+  }
+
   /** Data and control › Delete guest data after an event (sc-30194): an Owner's or an Admin's; a Member is refused, and a change, a hold or a release off Enterprise `plan_required`. */
   async guestDataRetention(organisationId: string): Promise<GuestDataRetentionPage> {
     return this.readGuestDataRetention(
@@ -3420,6 +3435,18 @@ export class ApiClient {
         `/api/orgs/${encodeURIComponent(organisationId)}/guest-data-retention/holds/${encodeURIComponent(eventId)}`,
       ),
     );
+  }
+
+  private readAssistantSwitch(raw: unknown): AssistantSwitch {
+    const page = asAssistantSwitch(raw);
+
+    if (page == null) {
+      throw new Error(
+        'The API answered /api/orgs/{id}/assistant in a shape this client does not know. Check AssistantSwitchController in services/api.',
+      );
+    }
+
+    return page;
   }
 
   private readGuestDataRetention(raw: unknown): GuestDataRetentionPage {

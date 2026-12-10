@@ -313,10 +313,12 @@ permit = [
 # A person leaving or removed leaves their enquiries assigned to nobody, through
 # EnquiryEditor (sc-31226). The audit log names what a queue change recorded by
 # ServiceQueues' actions, and names its places in the reader's language through
-# ServingPlaceNames (sc-36033); the service floor does not reach back.
+# ServingPlaceNames (sc-36033); the service floor does not reach back. The
+# assistant reads the organisation's own switch through its interface (sc-3991).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Organisation\\"
 permit = [
+    "App\\AI\\Interfaces\\AssistantSwitchInterface",
     "App\\Domain\\Service\\ServiceQueues",
     "App\\Domain\\Service\\ServingPlaceNames",
     "App\\Domain\\Enquiry\\EnquiryEditor",
