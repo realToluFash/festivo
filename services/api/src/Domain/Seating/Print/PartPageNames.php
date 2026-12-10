@@ -87,15 +87,11 @@ final readonly class PartPageNames
         $this->exits = Vec\map(Vec\filter($pieces, static fn (FeatureMark $one): bool => RoomFeatureKind::Exit === $one->kind), static fn (FeatureMark $one): Box => $one->box);
     }
 
-    /**
-     * @param list<FeatureMark> $features in centimetres
-     *
-     * @return array<int, FeatureMark> in centimetres, the part of each feature inside the part, by its place in the room's features: a feature wholly inside stays whole, one across the part's edge is cut at it
-     */
-    public static function piecesIn(array $features, Box $cell): array
+    /** @return array<int, FeatureMark> in centimetres, each feature's part inside the cell, by its place in the room's features */
+    public static function piecesIn(Box $cell, FeatureMark ...$features): array
     {
         $pieces = [];
-        foreach ($features as $at => $feature) {
+        foreach (Vec\values($features) as $at => $feature) {
             $inside = self::overlap($feature->box, $cell);
             if (null === $inside) {
                 continue;
@@ -107,14 +103,17 @@ final readonly class PartPageNames
         return $pieces;
     }
 
-    /**
-     * @param list<FeatureMark> $features in centimetres
-     *
-     * @return list<int> the features a part page shows only in the strips past its match lines, which it draws grey and leaves unnamed
-     */
-    public static function greyIn(array $features, Box $cell, Frame $fit, Box $frame): array
+    /** @return list<int> */
+    public static function greyIn(Box $cell, Frame $fit, Box $frame, FeatureMark ...$features): array
     {
-        return Vec\keys(Dict\filter($features, static fn (FeatureMark $one): bool => null === self::overlap($one->box, $cell) && $one->onPaper($fit)->box->crosses($frame)));
+        $grey = [];
+        foreach (Vec\values($features) as $at => $one) {
+            if (null === self::overlap($one->box, $cell) && $one->onPaper($fit)->box->crosses($frame)) {
+                $grey[] = $at;
+            }
+        }
+
+        return $grey;
     }
 
     /** @return list<Chip> one per piece, in the features' order */
@@ -294,7 +293,7 @@ final readonly class PartPageNames
         return Vec\map($spots, static fn (array $spot): Point => $spot[1]);
     }
 
-    /** @param list<Chip> $placed off the plan: outside the plan's frame, nearest first, with a straight or once-bent line to a dot on the piece clear of every table, chair, reference, name and line */
+    /** @param list<Chip> $placed */
     private function offPlan(int $id, FeatureMark $piece, float $w, float $h, array $placed): Chip
     {
         $own = $piece->box;

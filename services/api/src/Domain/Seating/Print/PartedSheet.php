@@ -267,7 +267,7 @@ final readonly class PartedSheet
                 if (Iter\any($placed, static fn (Ref $ref): bool => !$ref->fits) || Iter\count($placed) < Iter\count($own)) {
                     return null;
                 }
-                $pieces = Dict\map(PartPageNames::piecesIn($features, $cell->box), static fn (FeatureMark $one): FeatureMark => $one->onPaper($fit));
+                $pieces = Dict\map(PartPageNames::piecesIn($cell->box, ...$features), static fn (FeatureMark $one): FeatureMark => $one->onPaper($fit));
                 $named = [] === $pieces ? [] : new PartPageNames($pieces, $fit, $part, $frame, $furniture, $spaces, $placed, $keyPlan, $scale, $matchNames, $sheet, $this->roomW, $this->roomL)->place();
                 if (Iter\any($named, static fn (Chip $chip): bool => !$chip->fits)) {
                     return null;
@@ -291,7 +291,7 @@ final readonly class PartedSheet
                 $keyPlan,
                 $matches,
                 $chips,
-                PartPageNames::greyIn($this->wordings[0]->features, $cell->box, $fit, $frame),
+                PartPageNames::greyIn($cell->box, $fit, $frame, ...$this->wordings[0]->features),
             );
         }
 
