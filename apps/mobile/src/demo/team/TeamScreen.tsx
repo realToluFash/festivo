@@ -1,21 +1,33 @@
 import { useLocalSearchParams } from 'expo-router';
 import { type RefObject, useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  type ViewInstance,
+  useWindowDimensions,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PrimaryButton, QuietButton, SecondaryButton } from '../../components/Buttons.tsx';
-import type { GlyphName } from '../../components/Glyph.tsx';
 import { readOut } from '../../components/ReadOut.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import { SHEET_GRABBER_STRIP, Sheet, SheetScrollView } from '../../components/Sheet.tsx';
 import { PageToast } from '../../components/Summary.tsx';
 import { Text } from '../../components/Text.tsx';
-import { PHONE_TAB_BAR, TabBar, TabBarFade, tabBarFoot } from '../../components/TodayCover.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
+import { FitTabBar } from '../undoDock/UndoDock.tsx';
+import {
+  type ServiceTab,
+  type TabLanguage,
+  tabLanguageOf,
+  undoScale,
+} from '../undoDock/undoDockRules.ts';
 import { Glyph } from '../queue/QueueParts.tsx';
 import {
   CHOOSE_LINE,
@@ -52,10 +64,11 @@ import {
 import { Disc, ModeChoice, MoveButton, OFFLINE_GLYPH, WarnLine } from './TeamParts.tsx';
 
 export function TeamRoute() {
-  const params = useLocalSearchParams<{ state?: string }>();
+  const params = useLocalSearchParams<{ state?: string; lang?: string }>();
   const state = teamStateOf(params.state);
+  const language = tabLanguageOf(params.lang);
 
-  return <Team key={state} start={state} />;
+  return <Team key={`${state}.${language}`} start={state} language={language} />;
 }
 
 const OFFERED = 'In Here, and can work it';
@@ -65,9 +78,17 @@ const GROUPS: readonly { title: string; kind: PlaceKind }[] = [
   { title: 'Kitchen', kind: 'kitchen' },
 ];
 
-function Team({ start }: { start: ReturnType<typeof teamStateOf> }) {
+function Team({
+  start,
+  language,
+}: {
+  start: ReturnType<typeof teamStateOf>;
+  language: TabLanguage;
+}) {
   const { kind } = useLayout();
   const insets = useSafeAreaInsets();
+  const { fontScale } = useWindowDimensions();
+  const [bar, setBar] = useState(0);
   const [s, setS] = useState<TeamState>(() => seed(start));
   const [said, setSaid] = useState(0);
   const movers = useRef(new Map<string, ViewInstance>());
@@ -75,7 +96,6 @@ function Team({ start }: { start: ReturnType<typeof teamStateOf> }) {
   const phone = kind === 'phone';
   const docked = kind === 'tabletLandscape';
   const side = phone ? tokens.sizeHitPhonePrimary : tokens.sizeHit;
-  const foot = tabBarFoot(insets.bottom);
 
   function apply(next: TeamState): void {
     if (next.sheet != null) opener.current = movers.current.get(`row|${next.sheet.place}`) ?? null;
@@ -104,13 +124,7 @@ function Team({ start }: { start: ReturnType<typeof teamStateOf> }) {
 
   return (
     <View style={[styles.page, { paddingTop: insets.top }]}>
-      <ScrollView
-        contentContainerStyle={[
-          styles.body,
-          phone && styles.bodyPhone,
-          phone && { paddingBottom: foot + PHONE_TAB_BAR + tokens.space6xl * 2 },
-        ]}
-      >
+      <ScrollView contentContainerStyle={[styles.body, phone && styles.bodyPhone]}>
         <Pressable
           onPress={goBack}
           accessibilityRole="button"
@@ -122,7 +136,6 @@ function Team({ start }: { start: ReturnType<typeof teamStateOf> }) {
           </Text>
         </Pressable>
         <Header s={s} />
-        {!phone && <Tabs manage={s.manage} side={side} />}
         {!s.manage ? (
           <Text size={15} style={styles.secondary}>
             Without service.manage there is no Team tab: Next, Floor and Service only.
@@ -201,18 +214,16 @@ function Team({ start }: { start: ReturnType<typeof teamStateOf> }) {
           />
         </DemoOnly>
       </ScrollView>
-      {phone && (
-        <>
-          <TabBarFade />
-          <TabBar
-            tabs={tabsOf(s.manage)}
-            bottom={foot}
-            at={s.manage ? 'Team' : 'Service'}
-            onTab={() => {}}
-            ids={TAB_IDS}
-          />
-        </>
-      )}
+      <View onLayout={(e) => setBar(e.nativeEvent.layout.height)}>
+        <FitTabBar
+          tabs={tabsOf(s.manage)}
+          current={s.manage ? 'team' : 'service'}
+          onPick={() => {}}
+          bottom={Math.max(insets.bottom, tokens.spaceSm)}
+          scale={undoScale('device', fontScale)}
+          language={language}
+        />
+      </View>
       {!docked && (
         <Sheet
           open={s.sheet != null}
@@ -234,11 +245,7 @@ function Team({ start }: { start: ReturnType<typeof teamStateOf> }) {
         <PageToast
           words={s.toast}
           onClose={() => setS({ ...s, toast: '' })}
-          bottom={
-            phone
-              ? foot + PHONE_TAB_BAR + tokens.spaceXl + tokens.spaceHair
-              : insets.bottom + tokens.spaceXl
-          }
+          bottom={bar + tokens.spaceXl}
         />
       )}
     </View>
@@ -270,52 +277,11 @@ function Header({ s }: { s: TeamState }) {
   );
 }
 
-type ServiceTab = 'Next' | 'Floor' | 'Service' | 'Team';
-
-const SERVICE_TABS: readonly (readonly [ServiceTab, GlyphName])[] = [
-  ['Next', 'arrow'],
-  ['Floor', 'seating'],
-  ['Service', 'overview'],
-  ['Team', 'people'],
-];
-
-const TAB_IDS: Record<ServiceTab, string> = {
-  Next: 'team.tab.next',
-  Floor: 'team.tab.floor',
-  Service: 'team.tab.service',
-  Team: 'team.tab.team',
-};
+const SERVICE_TABS: readonly ServiceTab[] = ['next', 'floor', 'service', 'team'];
 
 /** Without service.manage there is no Team tab. */
-function tabsOf(manage: boolean): readonly (readonly [ServiceTab, GlyphName])[] {
-  return manage ? SERVICE_TABS : SERVICE_TABS.filter(([t]) => t !== 'Team');
-}
-
-/** Tablet's tab row, a segmented row under the header; the phone has the bottom tab bar. */
-function Tabs({ manage, side }: { manage: boolean; side: number }) {
-  const tabs = tabsOf(manage).map(([t]) => t);
-  const current = manage ? 'Team' : 'Service';
-
-  return (
-    <View style={styles.tabs} accessibilityRole="tablist">
-      {tabs.map((t) => (
-        <View
-          key={t}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: t === current }}
-          style={[styles.tab, { minHeight: side - 4 }, t === current && styles.tabOn]}
-        >
-          <Text
-            size={15}
-            weight={t === current ? 'semibold' : 'medium'}
-            style={t === current ? styles.accent : styles.secondary}
-          >
-            {t}
-          </Text>
-        </View>
-      ))}
-    </View>
-  );
+function tabsOf(manage: boolean): readonly ServiceTab[] {
+  return manage ? SERVICE_TABS : SERVICE_TABS.filter((t) => t !== 'team');
 }
 
 function PlaceRow({
@@ -545,15 +511,6 @@ const styles = StyleSheet.create({
   header: { gap: tokens.spaceXs },
   status: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: tokens.colorAccent },
-  tabs: {
-    flexDirection: 'row',
-    padding: 2,
-    gap: 2,
-    borderRadius: tokens.radiusPill,
-    backgroundColor: tokens.colorInset,
-  },
-  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: tokens.radiusPill },
-  tabOn: { backgroundColor: tokens.colorCard },
   side: { flexDirection: 'row', gap: tokens.spaceLg, alignItems: 'flex-start' },
   sideList: { flex: 1, minWidth: 0, gap: tokens.spaceLg },
   sidePanel: { width: 420 },
