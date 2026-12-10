@@ -24,7 +24,7 @@ describe('pageTakesBack', () => {
 });
 
 describe('headerDrawsBack', () => {
-  const back = { label: 'Back' };
+  const back: { label: string; overTop?: boolean } = { label: 'Back' };
 
   it('draws the back in the header on a phone, and on an upright tablet whose body has none', () => {
     expect(headerDrawsBack('phone', back, false)).toBe(back);
