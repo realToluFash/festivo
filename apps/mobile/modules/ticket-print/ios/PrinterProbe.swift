@@ -7,31 +7,37 @@ import Network
 /// and `print(to:)` reports a job completed after the system's "no longer available" alert is
 /// cancelled, so neither can tell a tray that printed from one that did not (sc-4018).
 enum PrinterProbe {
+  enum Answer {
+    case accepting
+    case refusing
+    case silent
+  }
+
   private static let stopped: UInt32 = 5
   private static let timeout: TimeInterval = 5
 
-  static func ready(_ url: URL, _ done: @escaping (Bool) -> Void) {
+  static func ask(_ url: URL, _ done: @escaping (Answer) -> Void) {
     guard let target = Target(url) else {
-      done(false)
+      done(.silent)
       return
     }
     let connection = NWConnection(to: target.endpoint, using: target.parameters)
     let queue = DispatchQueue(label: "TicketPrint.PrinterProbe")
     var answered = false
     var received = Data()
-    let finish: (Bool) -> Void = { up in
+    let finish: (Answer) -> Void = { answer in
       guard !answered else { return }
       answered = true
       connection.cancel()
-      done(up)
+      done(answer)
     }
     func read() {
       connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { data, _, complete, error in
         if let data { received.append(data) }
         if let whole = response(received) {
-          finish(accepting(whole))
+          finish(accepting(whole) ? .accepting : .refusing)
         } else if complete || error != nil {
-          finish(!received.isEmpty)
+          finish(received.isEmpty ? .silent : .accepting)
         } else {
           read()
         }
@@ -42,16 +48,16 @@ enum PrinterProbe {
       case .ready:
         let host = connection.currentPath?.remoteEndpoint.map(hostHeader) ?? "localhost"
         connection.send(content: request(target, host: host), completion: .contentProcessed { error in
-          if error != nil { finish(false) } else { read() }
+          if error != nil { finish(.silent) } else { read() }
         })
-      case .failed, .waiting:
-        finish(false)
+      case .failed:
+        finish(.silent)
       default:
         break
       }
     }
     connection.start(queue: queue)
-    queue.asyncAfter(deadline: .now() + timeout) { finish(false) }
+    queue.asyncAfter(deadline: .now() + timeout) { finish(.silent) }
   }
 
   private struct Target {

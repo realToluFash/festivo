@@ -46,9 +46,9 @@ public class TicketPrintModule: Module {
         return
       }
       let printer = UIPrinter(url: address)
-      PrinterProbe.ready(address) { up in
+      PrinterProbe.ask(address) { before in
         DispatchQueue.main.async {
-          guard up else {
+          guard before == .accepting else {
             promise.resolve(false)
             return
           }
@@ -59,7 +59,8 @@ public class TicketPrintModule: Module {
               promise.resolve(false)
               return
             }
-            PrinterProbe.ready(address) { stillUp in promise.resolve(stillUp) }
+            // A busy roll printer may answer slowly or not at all mid-job: only a stopped one reads failed.
+            PrinterProbe.ask(address) { after in promise.resolve(after != .refusing) }
           }
         }
       }
