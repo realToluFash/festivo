@@ -73,6 +73,7 @@ final readonly class InteractionRecorder
             inputTokens: $answer?->inputTokens ?? $spent[0],
             outputTokens: $answer?->outputTokens ?? $spent[1],
             resources: $ask->resources,
+            promptVersion: $ask->context->promptVersion(),
         );
 
         $this->entityManager->persist($interaction);
