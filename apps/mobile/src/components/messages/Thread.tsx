@@ -84,11 +84,14 @@ export function Bubble({
   subject,
   message,
   line,
+  onPage = false,
   look = 'sent',
 }: {
   subject: string | null;
   message: string;
   line?: string | undefined;
+  /** Sent: the line opens with the page mark and On their page, as the demo's sent message. */
+  onPage?: boolean;
   /** Dashed until a Scheduled message goes, dimmed while it is open in the box; greyed once it ended without going (sc-3963). */
   look?: 'sent' | 'dashed' | 'dashedDim' | 'greyed';
 }) {
@@ -115,10 +118,28 @@ export function Bubble({
           {plainWords(t, message)}
         </Text>
       </View>
-      {line != null && (
-        <Text size={13} weight="medium" style={[styles.secondary, styles.end]}>
-          {line}
-        </Text>
+      {line != null && onPage ? (
+        <View
+          style={styles.meta}
+          accessible
+          accessibilityLabel={`${t('eventMessages.onTheirPage')}, ${line}`}
+        >
+          <MessageGlyph name="page" size={14} ink={INK2} />
+          <Text
+            size={13}
+            weight="medium"
+            accessible={false}
+            style={[styles.secondary, styles.shrink, styles.end]}
+          >
+            {`${t('eventMessages.onTheirPage')} · ${line}`}
+          </Text>
+        </View>
+      ) : (
+        line != null && (
+          <Text size={13} weight="medium" style={[styles.secondary, styles.end]}>
+            {line}
+          </Text>
+        )
       )}
     </View>
   );
@@ -264,6 +285,7 @@ export function SentMessage({
         subject={message.subject}
         message={message.message}
         line={`${message.sentBy} · ${whenWords(message.sentAt, timeZone)}`}
+        onPage
       />
       {message.sending ? (
         <SendingLine
@@ -289,17 +311,31 @@ export function SentMessage({
           <Text size={14} weight="semibold" style={[styles.figures, styles.end]}>
             {t('eventMessages.reached', counts)}
           </Text>
+          <WhoItReached onWho={onWho} />
         </View>
       )}
-      <View style={styles.right}>
-        <TextAction
-          label={t('eventMessages.whoItReached')}
-          after="chevron"
-          onPress={onWho}
-          testID="messages.who"
-        />
-      </View>
+      {message.sending && (
+        <View style={styles.right}>
+          <WhoItReached onWho={onWho} />
+        </View>
+      )}
       {!message.sending && <HeldSentLine counts={heldCountsOf(message.deliveries)} />}
+    </View>
+  );
+}
+
+/** A text action keeps to its own start, so a box of its width is what the column ends against. */
+function WhoItReached({ onWho }: { onWho: () => void }) {
+  const { t } = useTranslation();
+
+  return (
+    <View>
+      <TextAction
+        label={t('eventMessages.whoItReached')}
+        after="chevron"
+        onPress={onWho}
+        testID="messages.who"
+      />
     </View>
   );
 }
@@ -618,6 +654,7 @@ const styles = StyleSheet.create({
   words: { lineHeight: 15 * 1.45 },
   stream: { gap: 14 },
   right: { alignItems: 'flex-end', gap: 5 },
+  meta: { flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '86%' },
   host: {
     maxWidth: '86%',
     paddingVertical: 11,

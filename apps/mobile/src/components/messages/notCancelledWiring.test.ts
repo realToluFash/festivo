@@ -44,9 +44,7 @@ describe('a Cancel that did not stop it, in the app (sc-134174)', () => {
   it('keeps the It went line with the sent message, above Who it reached', () => {
     expect(page.match(/notCancelled=\{wentLine\(/g)).toHaveLength(2);
     const sent = thread.slice(thread.indexOf('export function SentMessage'));
-    expect(sent.indexOf('notCancelled')).toBeLessThan(
-      sent.indexOf("t('eventMessages.whoItReached')"),
-    );
+    expect(sent.indexOf('notCancelled')).toBeLessThan(sent.indexOf('<WhoItReached'));
   });
 
   it('says the line once per change of words and per failed Cancel, not when it moves', () => {
