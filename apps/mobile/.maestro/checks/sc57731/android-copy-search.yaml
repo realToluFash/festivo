@@ -1,0 +1,17 @@
+# sc-57731, Android: puts ${TEXT} on the system clipboard through Android's own Copy (Maestro's setClipboard does not reach it), from Guests' Find a guest field, then clears the field.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=guests
+- tapOn:
+    id: 'guests.search'
+- inputText: ${TEXT}
+- longPressOn:
+    id: 'guests.search'
+- runFlow:
+    when:
+      visible: 'Select all'
+    commands:
+      - tapOn: 'Select all'
+- tapOn: 'Copy'
+- eraseText: 80
+- hideKeyboard
