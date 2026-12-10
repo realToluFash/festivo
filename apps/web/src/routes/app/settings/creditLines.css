@@ -1,0 +1,120 @@
+.cl-sub {
+  margin: var(--spaceMd) 0 0;
+  font: var(--typeBodyStrong);
+}
+
+.cl-ledger {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cl-entry {
+  display: grid;
+  grid-template-columns: minmax(7rem, auto) 1fr auto;
+  gap: var(--spaceMd);
+  padding: var(--spaceSm) 0;
+  font: var(--typeBody);
+}
+
+.cl-entry.is-new {
+  animation: cl-drop var(--motionBase) var(--motionEase);
+}
+
+.cl-entry-day {
+  color: var(--colorInkSecondary);
+}
+
+.cl-entry-words {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cl-entry-amount {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.cl-entry.is-bones {
+  align-items: center;
+  padding: var(--spaceMd) 0;
+}
+
+.cl-bone-amount {
+  width: 3rem;
+}
+
+.cl-all {
+  align-self: flex-start;
+}
+
+.cl-loading {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceMd);
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: var(--typeBody);
+}
+
+.cl-more {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spaceSm);
+  padding-top: var(--spaceSm);
+}
+
+.cl-more-failed {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceSm);
+  margin: 0;
+  color: var(--colorBrokenText);
+  font: var(--typeBody);
+}
+
+@keyframes cl-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes cl-fade {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cl-entry.is-new {
+    animation-name: cl-fade;
+  }
+}
+
+/* At 320 CSS px the date takes its own line, and the words wrap beside an amount that never does. */
+@media (width <= 40rem) {
+  .cl-entry {
+    grid-template-columns: 1fr auto;
+    gap: var(--spaceXxs) var(--spaceMd);
+  }
+
+  .cl-entry-day {
+    grid-column: 1 / -1;
+  }
+
+  .cl-card {
+    padding: var(--spaceLg);
+  }
+}

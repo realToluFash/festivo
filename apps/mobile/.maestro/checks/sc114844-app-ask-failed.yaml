@@ -1,0 +1,21 @@
+# sc-114844: an admin's Scheduled Send now check, Ask an owner refused (past the hourly limit, or offline), shows "Not sent. Try again in a moment." and keeps the button. Needs ORG, HOME_ORG, EV and MID as sc114844-app-ask.yaml says.
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: ../switch-organisation.yaml
+    env:
+      ORG: ${ORG}
+- runFlow: sc114844-app-check.yaml
+- tapOn:
+    id: 'messages.check.askOwner'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.check.askFailed'
+    timeout: 15000
+- assertVisible:
+    id: 'messages.check.askOwner'
+- takeScreenshot: failed
+- runFlow:
+    file: ../switch-organisation.yaml
+    env:
+      ORG: ${HOME_ORG}
