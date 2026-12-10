@@ -11,7 +11,7 @@ appId: com.soirely.app
 - waitForAnimationToEnd
 - extendedWaitUntil:
     visible:
-      id: 'sso\.(card|failedChecks|save)'
+      id: 'sso\.(card|failedChecks)'
     timeout: 30000
 - takeScreenshot: after-save
 - scrollUntilVisible:
