@@ -203,6 +203,8 @@ export function HowItsGoing({
           paused={giving}
           nameOf={nameOf}
           online={online}
+          refused={refused}
+          onRefused={setRefused}
           onClose={() => {
             closeGive();
             focusTo.current = `[data-give="${giving.id}"]`;
@@ -537,6 +539,8 @@ function GiveDialog({
   paused,
   nameOf,
   online,
+  refused,
+  onRefused,
   onClose,
   onGiven,
 }: {
@@ -545,12 +549,14 @@ function GiveDialog({
   paused: Extract<RoomAlertRead, { kind: 'paused' }>;
   nameOf: (key: string) => string;
   online: boolean;
+  /** Shown in the dialog and under the page's header alike, as the demo has it. */
+  refused: string;
+  onRefused: (line: string) => void;
   onClose: () => void;
   onGiven: (said: string) => void;
 }) {
   const { t } = useTranslation();
   const box = useRef<HTMLDivElement>(null);
-  const [refused, setRefused] = useState('');
   const [busy, setBusy] = useState(false);
   const section = goingSectionOf(read, paused.table);
   const candidates = giveCandidates(read, { table: paused.table, waiter: paused.waiter.id });
@@ -561,7 +567,7 @@ function GiveDialog({
 
   async function giveTo(user: string, name: string): Promise<void> {
     if (!online) {
-      setRefused(t('service.going.offline'));
+      onRefused(t('service.going.offline'));
       return;
     }
     setBusy(true);
@@ -569,7 +575,7 @@ function GiveDialog({
       await api.giveServiceTray(eventId, paused.tray, user, paused.waiter.id);
       onGiven(t('service.going.saidGiven', { table, name }));
     } catch (error) {
-      setRefused(givenLine(t, error) ?? t('service.going.failed'));
+      onRefused(givenLine(t, error) ?? t('service.going.failed'));
     } finally {
       setBusy(false);
     }
