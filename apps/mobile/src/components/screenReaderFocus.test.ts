@@ -17,10 +17,11 @@ vi.mock('react-native', () => ({
   findNodeHandle: () => 7,
 }));
 
-const { moveScreenReaderFocus } = await import('./screenReaderFocus.ts');
+const { moveFocusBack, moveScreenReaderFocus } = await import('./screenReaderFocus.ts');
 
 type Target = Parameters<typeof moveScreenReaderFocus>[0];
-const view = (isConnected: boolean) => ({ isConnected }) as unknown as Target;
+const view = (isConnected: boolean, focus = vi.fn()) =>
+  ({ isConnected, focus }) as unknown as Target;
 
 describe('a focus move on a view that has gone does nothing (sc-87242)', () => {
   beforeEach(() => vi.clearAllMocks());
@@ -45,5 +46,33 @@ describe('a focus move on a view that has gone does nothing (sc-87242)', () => {
     moveScreenReaderFocus(view(false));
     expect(native.sendAccessibilityEvent).not.toHaveBeenCalled();
     expect(native.setAccessibilityFocus).not.toHaveBeenCalled();
+  });
+});
+
+describe('focus handed back once a panel or card closes (sc-146603)', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('on android, the view takes the keyboard’s focus as well as TalkBack’s', () => {
+    native.platform.OS = 'android';
+    const focus = vi.fn();
+    const target = view(true, focus);
+    moveFocusBack(target);
+    expect(native.sendAccessibilityEvent).toHaveBeenCalledExactlyOnceWith(target, 'viewHoverEnter');
+    expect(focus).toHaveBeenCalledOnce();
+  });
+
+  it('on ios, only VoiceOver’s focus moves', () => {
+    native.platform.OS = 'ios';
+    const focus = vi.fn();
+    moveFocusBack(view(true, focus));
+    expect(native.setAccessibilityFocus).toHaveBeenCalledExactlyOnceWith(7);
+    expect(focus).not.toHaveBeenCalled();
+  });
+
+  it('on android, a view that has gone takes no focus', () => {
+    native.platform.OS = 'android';
+    const focus = vi.fn();
+    moveFocusBack(view(false, focus));
+    expect(focus).not.toHaveBeenCalled();
   });
 });
