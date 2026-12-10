@@ -678,7 +678,7 @@ export function EventScreen({
             navigation.setParams({ [EVENT_AREA]: 'messages', [EVENT_MESSAGE]: messageId })
           }
           withdrawAction={withdrawToastAction}
-          onSeating={seatInDetails(phone, event.permissions) ? toSeating : undefined}
+          onSeating={seatInDetails(event.permissions) ? toSeating : undefined}
           onTop={setGuestsTop}
           heading={
             <>

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { building, seatingOpening, tapOutcome } from './seatingTap.ts';
+import { building, panelTab, seatingOpening, tapOutcome } from './seatingTap.ts';
+import { viewOf } from './seatingViewKept.ts';
 
 const on = { editable: true, arrangeTab: true, floorPlan: true, picking: false };
 
@@ -36,6 +37,14 @@ describe('a tap on a table or a chair', () => {
     expect(tapOutcome({ ...tap, editable: false })).toBe('sheet');
   });
 
+  it('does nothing on the picked guest’s own chair: no swap, and they stay picked (sc-145124)', () => {
+    expect(tapOutcome({ ...tap, taken: true, own: true })).toBe('none');
+  });
+
+  it('seats the picked guest on their own table, whose first free chair the API gives (sc-145124)', () => {
+    expect(tapOutcome({ ...tap, own: false })).toBe('seat');
+  });
+
   it('chooses the item while building', () => {
     expect(tapOutcome({ ...tap, builds: true, picking: false })).toBe('choose');
   });
@@ -67,5 +76,34 @@ describe('Seating opened from a guest’s Seat card', () => {
 
   it('opens as usual when nothing was asked for', () => {
     expect(seatingOpening(null, true)).toEqual({ picked: null, sheet: null, trayOpen: false });
+  });
+});
+
+describe('Seating opened from a guest’s Seat card on a tablet (sc-145124)', () => {
+  it('shows the panel on Seat while the guest is picked, whatever tab was chosen', () => {
+    expect(panelTab('arrange', true)).toBe('seat');
+    expect(panelTab('seat', true)).toBe('seat');
+  });
+
+  it('goes back to the chosen tab once the pick is cancelled', () => {
+    expect(panelTab('arrange', false)).toBe('arrange');
+  });
+
+  it('opens on the view the device last used, else the Floor plan', () => {
+    expect(viewOf('plan')).toBe('plan');
+    expect(viewOf('tables')).toBe('tables');
+    expect(viewOf('list')).toBe('list');
+    expect(viewOf(null)).toBe('plan');
+  });
+
+  it('picks the guest with no sheet open, Change and Seat alike', () => {
+    expect(seatingOpening({ guestId: 'g1', seated: true }, true)).toMatchObject({
+      picked: 'g1',
+      sheet: null,
+    });
+    expect(seatingOpening({ guestId: 'g2', seated: false }, true)).toMatchObject({
+      picked: 'g2',
+      sheet: null,
+    });
   });
 });
