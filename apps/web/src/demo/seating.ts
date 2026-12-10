@@ -129,9 +129,9 @@ const isColleague = (one: Choice): boolean => !one.who.viewer;
 export function chosenWords(choices: readonly Choice[] | undefined): string {
   const shown = (choices ?? []).filter(isColleague);
   const whole = shown.filter((one) => one.seat == null).map((one) => one.who.name);
-  const seats = shown
-    .filter((one) => one.seat != null)
-    .map((one) => say(SW.seatChosenBy, { n: (one.seat ?? 0) + 1, name: one.who.name }));
+  const seats = [...new Set(shown.flatMap((one) => (one.seat == null ? [] : [one.seat])))].map(
+    (seat) => say(SW.seatChosenBy, { n: seat + 1, name: listed(namesOf(onSeat(shown, seat))) }),
+  );
 
   return (whole.length === 0 ? '' : say(SW.chosenBy, { name: listed(whole) })) + seats.join('');
 }
@@ -142,9 +142,29 @@ export function marksOf(rings: Rings, presence: Presence, id: string): readonly 
   return (rings[id] ?? []).filter(isColleague);
 }
 
+/** A chair on a Tables card draws at most three marks: up to three colleagues ringed, and from the fourth two rings and a +n in the third pill's place (sc-139836). */
+export const CHAIR_MARKS = 3;
+
+function onSeat(choices: readonly Choice[], seat: number): readonly Choice[] {
+  return choices.filter((one) => one.seat === seat);
+}
+
+const namesOf = (choices: readonly Choice[]): readonly string[] =>
+  choices.map((one) => one.who.name);
+
+export function chairMarksOf(
+  choices: readonly Choice[],
+  seat: number,
+): { rings: readonly Choice[]; more: number } {
+  const on = onSeat(choices, seat);
+  const ringed = on.length > CHAIR_MARKS ? CHAIR_MARKS - 1 : on.length;
+
+  return { rings: on.slice(0, ringed), more: on.length - ringed };
+}
+
 /** A chair's own words: who chose that seat, joined as the language joins a list. */
 export function seatChosenWords(choices: readonly Choice[], seat: number): string {
-  const names = choices.filter((one) => one.seat === seat).map((one) => one.who.name);
+  const names = namesOf(onSeat(choices, seat));
 
   return names.length === 0 ? '' : say(SW.chosenBy, { name: listed(names) });
 }
@@ -185,6 +205,13 @@ export function asOf(iso: string, locale: string, timeZone = TIME_ZONE): string 
 /** The reader's locale, as the browser gives it; dates on paper follow it (CLDR). */
 export function readerLocale(): string {
   return navigator.language === '' ? 'en-US' : navigator.language;
+}
+
+/** sc-138040: the PDF dates a paper in its language alone, and English as en-GB (SupportedLocales::dates), so "As of" breaks where the build's does. */
+export function paperDates(locale: string): string {
+  const language = (locale.split(/[-_]/)[0] ?? '').toLowerCase();
+
+  return language === 'en' ? 'en-GB' : language;
 }
 
 /** CLDR's paperSize: the regions where Letter is the usual sheet. */
@@ -1904,6 +1931,16 @@ export const SEATING_STATES = [
     group: 'Who else is here',
   },
   {
+    key: 'presenceFiveTables',
+    name: 'Tables: five colleagues on Table 4, the fifth as +1, four on Tables 3 and 6',
+    group: 'Who else is here',
+  },
+  {
+    key: 'presenceChairFive',
+    name: 'Tables: five colleagues on seat 1 of Table 6, the third to fifth as +3',
+    group: 'Who else is here',
+  },
+  {
     key: 'presenceBothTables',
     name: 'Tables: you and Priya Shah chose Table 7',
     group: 'Who else is here',
@@ -2249,6 +2286,61 @@ export const SEATING_STATES = [
   {
     key: 'paperWhoGuestsLetter',
     name: 'Paper: who sits where, unnamed companions after their host, US Letter',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperListsLongWord',
+    name: 'Paper: table lists, page 1, a 120-character one-word name and venue (sc-137985)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperWhoLongWord',
+    name: 'Paper: who sits where, page 1, A4, a 120-character one-word name and venue, page breaks estimated (sc-137985)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperWhoLongWordLetter',
+    name: 'Paper: who sits where, page 1, US Letter, a 120-character one-word name and venue, page breaks estimated (sc-137985)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperWhoLongWordEnd',
+    name: 'Paper: who sits where, last page, A4, a 120-character one-word name and venue, page breaks estimated (sc-137985)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperWhoLongWordEndLetter',
+    name: 'Paper: who sits where, last page, US Letter, a 120-character one-word name and venue, page breaks estimated (sc-137985)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperFloorLongWord',
+    name: 'Paper: floor plan, A4, a 120-character one-word name and venue (sc-137985)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperFloorLongWordLetter',
+    name: 'Paper: floor plan, US Letter, a 120-character one-word name and venue (sc-137985)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperCardLongWord',
+    name: 'Paper: a table card, Table 12, A4, a 120-character one-word event name (sc-138040)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperCardLongWordLetter',
+    name: 'Paper: a table card, Table 12, US Letter, a 120-character one-word event name (sc-138040)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperCardLongWordName',
+    name: 'Paper: a table card, a 30-character one-word table name, A4, a 120-character one-word event name (sc-138040)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperCardLongWordNameLetter',
+    name: 'Paper: a table card, a 30-character one-word table name, US Letter, a 120-character one-word event name (sc-138040)',
     group: 'Print and paper',
   },
   { key: 'autoBefore', name: 'Auto-seat by group, before a run', group: AUTO_GROUP },

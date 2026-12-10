@@ -399,7 +399,7 @@ describe('answering', () => {
     expect(rows.every((row) => row.getAttribute('aria-pressed') == null)).toBe(true);
     expect(screen.getByText('The Civic Centre')).toBeDefined();
     expect(screen.getByRole('link', { name: 'Open in maps' }).getAttribute('href')).toBe(
-      'https://www.google.com/maps/search/?api=1&query=Ozumba%20Mbadiwe%20Ave%2C%20Victoria%20Island%2C%20Lagos',
+      'https://www.google.com/maps/search/?api=1&query=Ozumba+Mbadiwe+Ave%2C+Victoria+Island%2C+Lagos',
     );
   });
 

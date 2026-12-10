@@ -9,6 +9,7 @@ import {
   cardOf,
   costLine,
   previewOf,
+  reachTally,
   removalLine,
   rowLines,
   sendsOffered,
@@ -249,5 +250,37 @@ describe('the demo states', () => {
     for (const to of names) expect(to).toMatch(/\?state=briefingNotices/);
     expect(briefingStart('noticesCostShort').notices).not.toBeNull();
     expect(briefingStart('populated').notices).toBeNull();
+  });
+});
+
+describe('the Briefing tally (sc-96965, qa7 #142941)', () => {
+  const one = (o: Partial<Reachable>): Reachable => ({
+    brief: 'sent',
+    shift: '18:00 to 00:00',
+    mobile: '+2348031234567',
+    ...o,
+  });
+
+  it("counts a briefed person nothing can reach under Can't be reached, not under Changed since sent", () => {
+    const people = [
+      one({ brief: 'changed' }),
+      one({ brief: 'changed', mobile: null }),
+      one({ brief: 'none', mobile: null }),
+      one({ brief: 'read', app: true, mobile: null }),
+    ];
+
+    expect(reachTally(people, true)).toEqual({
+      tally: { read: 1, sent: 0, changed: 1, none: 0 },
+      unreachable: 2,
+    });
+  });
+
+  it('counts everyone under their briefing word before the notices', () => {
+    const people = [one({ brief: 'changed', mobile: null }), one({ brief: 'none', mobile: null })];
+
+    expect(reachTally(people, false)).toEqual({
+      tally: { read: 0, sent: 0, changed: 1, none: 1 },
+      unreachable: 0,
+    });
   });
 });

@@ -58,6 +58,7 @@ import { EVENTS_PAGES } from './events.ts';
 import { ENQUIRIES_PAGES } from './enquiries.ts';
 import { ENQUIRY_EVENT_PAGES } from './enquiryToEvent.ts';
 import { ASSIST_PAGES } from './assistantDraft.ts';
+import { ASSISTANT_PAGES, AssistantAreas } from './AssistantAreas.tsx';
 import { ERASE_PAGES } from './enquiryErase.ts';
 import { EnquiriesArea, EnquiriesList } from './Enquiries.tsx';
 import { EditEnquiry, NewEnquiry } from './EnquiryForm.tsx';
@@ -374,6 +375,7 @@ export default function Demo() {
       <Route path="events/:id/schedule/cues/:who" element={<CuePreviewRoute />} />
       <Route path="events/:id/run" element={<RunViewPage />} />
       <Route path="events/:id/night" element={<NightPage />} />
+      <Route path="events/:id/assistant" element={<AssistantAreas />} />
       <Route path="screen/:place" element={<RoomScreenPage />} />
       <Route path="cue/:who" element={<CuePageRoute />} />
       <Route path="handoff" element={<HandoffPage />} />
@@ -481,6 +483,7 @@ const PAGE_IDS = [
   '36',
   '31',
   '28',
+  '38',
   '37',
   '27',
   '41',
@@ -851,6 +854,11 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           <BoardPages pages={STAFF_SIGN_IN_PAGES} />
         </DemoPage>
 
+        <DemoPage id="38" title="38 · AI assistance">
+          <h3>The assistant beside any event area (sc-3982) · desktop, 1280 × 800</h3>
+          <BoardPages pages={ASSISTANT_PAGES} />
+        </DemoPage>
+
         <DemoPage id="37" title="37 · Billing">
           <h3>
             Plan and billing in A · Summary first: Your plan, Usage this period, Credits, Payment
@@ -952,7 +960,6 @@ const QUEUE_WHAT: Record<QueueStateName, string> = {
   moved: 'After Bring forward on Table 4',
   oneTable: 'Section C has one table: no controls, no Build the queue',
   noTables: 'Section E has no tables',
-  noManage: 'Viewed without service.manage: no Queue',
   buildEmpty: 'Building Section D’s queue, nothing placed',
   buildPartial: 'Building Section D’s queue, four of five placed',
   buildAll: 'Building Section D’s queue, all five placed',
@@ -991,7 +998,7 @@ const TEAM_WHAT: Record<TeamStateName, string> = {
   conflict: 'Tobi Adeyemi moved Grace Udo first: refused with 409',
   fromAlert: 'Opened from the alert for Section A, left with nobody',
   empty: 'No sections and no kitchen stations',
-  noManage: 'Viewed without service.manage: no Team tab',
+  noManage: 'Viewed without service.manage: no Team view',
 };
 
 const TEAM_PAGES = [

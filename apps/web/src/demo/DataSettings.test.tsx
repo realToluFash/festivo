@@ -378,6 +378,60 @@ describe('Data and control › Delete guest data after an event at a desk (sc-30
     );
   });
 
+  it('says a refused Turn off on the card, over the page as it now is, and clears it on the next change', async () => {
+    await data(`${AT}?state=rt_refused_owner_page`);
+
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toContain('Only an owner can change this.');
+    expect(alert.textContent).toContain('Nothing changed.');
+    expect(
+      screen.queryByRole('button', { name: /^Delete guest data after an event: /u }),
+    ).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Release Tola & Seun’s wedding' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says a refused Turn off or Release on the card once the organisation has left Enterprise', async () => {
+    await data(`${AT}?state=rt_refused_plan_page`);
+
+    expect(screen.getByRole('alert').textContent).toContain('Available on Enterprise');
+    expect(screen.queryByRole('button', { name: /^Release /u })).toBeNull();
+  });
+
+  it('says a Release already made elsewhere on the card, the hold gone', async () => {
+    await data(`${AT}?state=rt_release_gone`);
+
+    expect(screen.getByRole('alert').textContent).toContain(
+      'Tola & Seun’s wedding is no longer held back.',
+    );
+    expect(screen.queryByRole('heading', { level: 2, name: 'Held back' })).toBeNull();
+  });
+
+  it('says a refused Hold back in its dialog, with no field and the verb off', async () => {
+    await data(`${AT}?state=rt_hold_gone`);
+
+    const dialog = screen.getByRole('dialog', { name: 'Hold back?' });
+    expect(within(dialog).getByRole('alert').textContent).toContain(
+      'Adunni & Femi’s wedding is no longer in the next run, so nothing was held back.',
+    );
+    expect(within(dialog).queryByLabelText('Reason')).toBeNull();
+    expect(
+      within(dialog).getByRole('button', { name: 'Hold back' }).getAttribute('aria-disabled'),
+    ).toBe('true');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Hold back Adunni & Femi’s wedding' })).toBeNull();
+  });
+
+  it('says a Hold back refused off Enterprise in its dialog', async () => {
+    await data(`${AT}?state=rt_hold_refused_plan`);
+
+    const dialog = screen.getByRole('dialog', { name: 'Hold back?' });
+    expect(within(dialog).getByRole('alert').textContent).toContain('Nothing was held back.');
+  });
+
   it('loads, and fails with a way to try again', async () => {
     await data(`${AT}?state=loading`);
     expect(screen.getByRole('status', { name: 'Loading guest data settings…' })).toBeDefined();

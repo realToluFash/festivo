@@ -62,6 +62,7 @@ import { useDialogKeys } from '../../dialogFocus.ts';
 import { PHONE_WIDTH, usePhoneWidth } from '../../phoneWidth.ts';
 import { DeskTopContext, fitsPhone, placesItsNotices } from '../../deskTop.ts';
 import { EventNav, type InsideEvent, eventAreaPath, useInsideEvent } from './events/EventNav.tsx';
+import { hasEnquiries } from './enquiries/enquiryWords.ts';
 import { EventHandoff } from './events/EventHandoff.tsx';
 import { type Handoff, useHandoff } from './events/handoff.ts';
 import { Skeleton } from '../../components/Skeleton.tsx';
@@ -180,7 +181,7 @@ function Shell({ pages }: { pages: RouteObject[] }) {
   const atPhone = usePhoneWidth();
   const shown = pathShown(location);
   const fits = fitsPhone(shown);
-  // Wider than a phone no page has the band (sc-39509, sc-60699): each page's own top carries the bell, as Today, Events and Calendar do in a phone's window (sc-57468).
+  // Wider than a phone no page has the band (sc-39509, sc-60699): each page's own top carries the bell, as Today, Events, Calendar and Enquiries do in a phone's window (sc-57468, sc-42749).
   const bandless = !atPhone || fits;
   const ownNotices = placesItsNotices(shown);
   // An event's areas at a desk say they are offline in Events' amber box, above their crumb row (sc-65646).
@@ -556,12 +557,13 @@ type ShownInside = Omit<InsideEvent, 'area'> & { area: InsideEvent['area'] | nul
 
 const PLACES: readonly (readonly [
   string,
-  'today' | 'events' | 'calendar' | 'menuLibrary',
+  'today' | 'events' | 'enquiries' | 'calendar' | 'menuLibrary',
   GlyphName,
   string | null,
 ])[] = [
   ['/app', 'today', 'today', null],
   ['/app/events', 'events', 'events', null],
+  ['/app/enquiries', 'enquiries', 'message', null],
   ['/app/calendar', 'calendar', 'calendar', null],
   ['/app/menu-library', 'menuLibrary', 'menu', 'menu.read'],
 ];
@@ -587,16 +589,18 @@ function ShellLinks({
 
   return (
     <ul className="today-places">
-      {PLACES.filter(([, , , needs]) => needs == null || canAnywhere(session, needs)).map(
-        ([to, word, glyph]) => (
-          <li key={to}>
-            <NavLink className={placeLook} to={to} end={to === '/app'} onClick={onFollow}>
-              <Glyph name={glyph} />
-              {t(`nav.${word}`)}
-            </NavLink>
-          </li>
-        ),
-      )}
+      {PLACES.filter(
+        ([to, , , needs]) =>
+          (needs == null || canAnywhere(session, needs)) &&
+          (to !== '/app/enquiries' || hasEnquiries(session.organisation)),
+      ).map(([to, word, glyph]) => (
+        <li key={to}>
+          <NavLink className={placeLook} to={to} end={to === '/app'} onClick={onFollow}>
+            <Glyph name={glyph} />
+            {t(`nav.${word}`)}
+          </NavLink>
+        </li>
+      ))}
     </ul>
   );
 }

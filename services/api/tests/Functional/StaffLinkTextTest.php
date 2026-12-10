@@ -101,6 +101,7 @@ final class StaffLinkTextTest extends ApiTestCase
         $this->report(0, 'sent');
         $row = $this->row($this->ada);
         self::assertSame(['sent', 'Ifeoma Nduka', null, 'text'], [$row['link'], $row['linkBy'], $row['linkText'], $row['linkVia']], 'Sent by, not Marked as sent by');
+        self::assertSame(['staff_link'], self::service(Connection::class)->fetchFirstColumn('SELECT line FROM usage_records'), 'under Staff link in Usage this period (sc-134121)');
     }
 
     #[Test]
@@ -230,6 +231,18 @@ final class StaffLinkTextTest extends ApiTestCase
     }
 
     #[Test]
+    public function theCheckSaysTheWaitingTextsOwnTimeWhenTheFirstPersonOwedATextSendsAtOnce(): void
+    {
+        $this->person('Jack Murray', '0412 345 678', 'AU');
+        $this->at('2027-03-01T12:50:00Z');
+
+        $check = $this->as($this->owner, 'POST', $this->path('link-texts/check'));
+
+        self::assertSame(2, $check['people'] ?? null);
+        self::assertSame(['people' => 1, 'until' => '09:00'], $check['quiet'] ?? null, 'the +61 release said in its own zone, never in the +234 number first in the list');
+    }
+
+    #[Test]
     public function quietHoursDoNotHoldATextWhenAShiftOfTheirsStartsBeforeNine(): void
     {
         $early = $this->newShift('2027-03-02T07:00', '2027-03-02T12:00');
@@ -288,7 +301,7 @@ final class StaffLinkTextTest extends ApiTestCase
 
         $check = $this->as($this->owner, 'POST', $this->path('link-texts/check'));
         self::assertSame(200, $this->statusCode(), Json\encode($check));
-        self::assertSame([1, 1, 1, 2], [$check['people'], $check['noMobile'], $check['stopped'], $check['messages']], 'a first text to a Nigerian number carries the stop link line, two parts');
+        self::assertSame([1, 1, 1, 1], [$check['people'], $check['noMobile'], $check['stopped'], $check['messages']], 'messages counts texts the credits pay for, one per person, however many parts');
 
         $result = Type\dict(Type\string(), Type\mixed())->coerce($this->as($this->owner, 'POST', $this->path('link-texts'))['result'] ?? null);
         self::assertSame(['sending' => 1, 'held' => 0, 'waits' => 0, 'until' => null, 'noMobile' => 1, 'stopped' => 1], $result);

@@ -126,6 +126,21 @@ export function stateOf(one: Reachable): Brief | 'unreachable' {
   return one.brief;
 }
 
+/** The Briefing tally counts each person once, under the word their row shows: a row reading Can't be reached counts there, whatever its briefing word was. */
+export function reachTally(
+  people: readonly Reachable[],
+  notices: boolean,
+): { tally: Record<Brief, number>; unreachable: number } {
+  const tally: Record<Brief, number> = { read: 0, sent: 0, changed: 0, none: 0 };
+  let unreachable = 0;
+  for (const one of people) {
+    if (notices && stateOf(one) === 'unreachable') unreachable += 1;
+    else tally[one.brief] += 1;
+  }
+
+  return { tally, unreachable };
+}
+
 /** The lines under the state word in the Briefing column, each with its own mark; a change still waiting once the event is Finished sends nothing, so it is not shown. */
 export function rowLines(
   one: Reachable,

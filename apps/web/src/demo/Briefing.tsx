@@ -26,7 +26,6 @@ import {
   resultLines,
   stoppedFor,
   sendTo,
-  tallyOf,
 } from './briefing.ts';
 import type { SampleEvent } from './events.ts';
 import { Pill } from './GuestsParts.tsx';
@@ -40,6 +39,7 @@ import {
   type Concluded,
   NW,
   cardOf,
+  reachTally,
   removalLine,
   rowLines,
   sendsOffered,
@@ -171,10 +171,7 @@ export function useBriefing({
   const shown = (id: string) => here(id) as Person;
   const all = dueAll(people);
   const changed = dueChanged(people);
-  const tally = tallyOf(people);
-  const unreachable =
-    notices == null ? 0 : people.filter((one) => stateOf(one) === 'unreachable').length;
-  tally.none -= unreachable;
+  const { tally, unreachable } = reachTally(people, notices != null);
 
   function open(next: Side) {
     onSide();

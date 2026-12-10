@@ -57,7 +57,7 @@ describe('copyDelivered', () => {
   });
 });
 
-describe("the tablet's Copy a person's link (sc-95654)", () => {
+describe("Copy a person's link, on the tablet and the phone (sc-95654, sc-138190)", () => {
   const copiedNow = { by: 'Ada Obi', at: '2026-11-30T06:30:00+01:00', marked: false };
   const row = (briefing: StaffEntry['briefing']) => ({
     url,
@@ -87,7 +87,7 @@ describe("the tablet's Copy a person's link (sc-95654)", () => {
   it("gives a changed row on the roster its own Copy link, sharing the list's copy", () => {
     const roster = source('StaffRosterList.tsx');
 
-    expect(roster).toContain("const changed = briefs && entry.briefing === 'changed';");
+    expect(roster).toContain("const changed = entry.briefing === 'changed';");
     expect(roster).toContain('{changed && offersCopy(entry, acts, copying) && (');
     expect(roster).toContain('<CopyOutcomeLines one={entry} state={copying} />');
     expect(roster).toContain('copying={copying}');

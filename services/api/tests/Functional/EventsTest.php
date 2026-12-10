@@ -49,6 +49,8 @@ final class EventsTest extends ApiTestCase
     /** @mago-expect lint:no-literal-password */
     private const string PASSWORD = 'a decent passphrase';
 
+    private const string FORMATTED = 'Ozumba Mbadiwe Avenue, Victoria Island, Lagos, Nigeria';
+
     /** Far enough ahead that its end has not passed. */
     private const string AHEAD = '2030-11-14T16:00';
 
@@ -1381,18 +1383,103 @@ final class EventsTest extends ApiTestCase
     }
 
     #[Test]
-    public function aPickedAddressIsSavedWithItsPartsAsTheClientsReadIt(): void
+    public function aPickedAddressIsSavedWithItsPartsAndPlaceIdAndNoCoordinatesAsTheClientsReadIt(): void
     {
         $id = $this->pick();
 
         $body = $this->as($this->owner, 'POST', $this->path('events'), [
             ...self::valid(),
-            'venue' => ['name' => '  The Civic Centre  ', 'address' => 'Ozumba Mbadiwe', 'addressId' => $id],
+            'venue' => ['name' => '  The Civic Centre  ', 'address' => self::FORMATTED, 'addressId' => $id],
         ]);
 
         self::assertSame(201, $this->statusCode(), Json\encode($body));
-        self::assertSame(self::picked(), $this->event($body)['venue']);
-        self::assertSame(self::picked(), $this->event($this->as($this->owner, 'GET', '/api/events/' . $this->event($body)['id']))['venue']);
+        self::assertSame(self::pickedAs($id), $this->event($body)['venue']);
+        self::assertSame(self::pickedAs($id), $this->event($this->as($this->owner, 'GET', '/api/events/' . $this->event($body)['id']))['venue']);
+        self::assertSame([null, null], self::em()->getConnection()->fetchNumeric('SELECT venue_latitude, venue_longitude FROM events WHERE id = ?', [$this->event($body)['id']]));
+    }
+
+    /** The planner's confirmed wording is kept, not Google's text (sc-141233). */
+    #[Test]
+    public function aPickedAddressKeepsTheWordsAsTheyReadAtTheSave(): void
+    {
+        $id = $this->pick();
+
+        $body = $this->as($this->owner, 'POST', $this->path('events'), [...self::valid(), 'venue' => ['name' => null, 'address' => 'Ozumba Mbadiwe Ave, VI', 'addressId' => $id]]);
+
+        $address = Type\shape(['formatted' => Type\string(), 'city' => Type\nullable(Type\string()), 'placeId' => Type\nullable(Type\string())], true)->coerce(Type\shape(['address' => Type\mixed()], true)->coerce($this->event($body)['venue'])['address']);
+        self::assertSame(['Ozumba Mbadiwe Ave, VI', 'Lagos', $id], [$address['formatted'], $address['city'], $address['placeId']]);
+    }
+
+    /** A pick is held for the planner who made it and their save alone (sc-141233). */
+    #[Test]
+    public function aPlaceIdAnotherPlannerPickedIsSavedAsTyped(): void
+    {
+        $id = $this->pick();
+        $other = $this->member('admin@ire.events', SeededRole::Admin);
+
+        $body = $this->as($other, 'POST', $this->path('events'), [...self::valid(), 'venue' => ['name' => null, 'address' => self::FORMATTED, 'addressId' => $id]]);
+
+        self::assertSame(201, $this->statusCode());
+        self::assertSame(['name' => null, 'address' => self::typed(self::FORMATTED)], $this->event($body)['venue']);
+    }
+
+    #[Test]
+    public function theSaveSpendsThePickButARefusedSaveKeepsIt(): void
+    {
+        $id = $this->pick();
+        $venue = ['name' => null, 'address' => self::FORMATTED, 'addressId' => $id];
+
+        $this->as($this->owner, 'POST', $this->path('events'), [...self::valid(), 'name' => '', 'venue' => $venue]);
+        self::assertSame(422, $this->statusCode());
+
+        $saved = $this->as($this->owner, 'POST', $this->path('events'), [...self::valid(), 'venue' => $venue]);
+        self::assertSame(self::pickedAs($id)['address'], Type\shape(['address' => Type\mixed()], true)->coerce($this->event($saved)['venue'])['address']);
+
+        $again = $this->as($this->owner, 'POST', $this->path('events'), [...self::valid(), 'venue' => $venue]);
+        self::assertSame(['name' => null, 'address' => self::typed(self::FORMATTED)], $this->event($again)['venue']);
+    }
+
+    /** A form still open after its first save sends the same pick again. */
+    #[Test]
+    public function savingTheSamePickAgainKeepsWhatTheFirstSaveStored(): void
+    {
+        $id = $this->create('Owambe', '2026-11-14T16:00');
+        $venue = ['name' => 'The Civic Centre', 'address' => self::FORMATTED, 'addressId' => $this->pick()];
+        $this->edit($id, ['venue' => $venue], $this->tagOf($id));
+        $first = $this->event($this->last())['venue'];
+
+        $this->edit($id, ['name' => 'Owambe night', 'venue' => $venue], $this->tagOf($id));
+
+        self::assertSame(200, $this->statusCode());
+        self::assertSame($first, $this->event($this->last())['venue']);
+        self::assertSame(self::pickedAs($venue['addressId']), $first);
+    }
+
+    /** The saved place ID sent back with new words is not the place it was picked as: the words are kept as typed (sc-141233). */
+    #[Test]
+    public function theSavedPlaceIdWithNewWordsIsSavedAsTyped(): void
+    {
+        $id = $this->create('Owambe', '2026-11-14T16:00');
+        $picked = $this->pick();
+        $this->edit($id, ['venue' => ['name' => null, 'address' => self::FORMATTED, 'addressId' => $picked]], $this->tagOf($id));
+
+        $this->edit($id, ['venue' => ['name' => null, 'address' => '12 Bode Thomas Street, Surulere', 'addressId' => $picked]], $this->tagOf($id));
+
+        self::assertSame(200, $this->statusCode());
+        self::assertSame(['name' => null, 'address' => self::typed('12 Bode Thomas Street, Surulere')], $this->event($this->last())['venue']);
+    }
+
+    /** An event saved before Google keeps its coordinates and has no place ID (sc-141233). */
+    #[Test]
+    public function anEventSavedBeforeGoogleKeepsWhatItHas(): void
+    {
+        $id = $this->create('Owambe', '2026-11-14T16:00');
+        self::em()->getConnection()->executeStatement("UPDATE events SET venue_address = 'Victoria Island, Lagos', venue_city = 'Lagos', venue_latitude = 6.43, venue_longitude = 3.42 WHERE id = ?", [$id]);
+
+        $this->edit($id, ['name' => 'Renamed', 'venue' => ['name' => null, 'address' => 'Victoria Island, Lagos']], $this->tagOf($id));
+
+        $address = Type\shape(['address' => Type\shape(['city' => Type\nullable(Type\string()), 'latitude' => Type\nullable(Type\float()), 'longitude' => Type\nullable(Type\float()), 'placeId' => Type\nullable(Type\string())])], true)->coerce($this->event($this->last())['venue'])['address'];
+        self::assertSame(['city' => 'Lagos', 'latitude' => 6.43, 'longitude' => 3.42, 'placeId' => null], $address);
     }
 
     #[Test]
@@ -1410,6 +1497,7 @@ final class EventsTest extends ApiTestCase
         $id = $this->publishPicked();
 
         $body = $this->as($this->owner, 'POST', $this->path('events'), [...self::valid(), 'venue' => ['name' => null, 'address' => 'Ozumba Mbadiwe Avenue', 'addressId' => $id]]);
+        self::assertSame([], self::service(ScriptedAddressProvider::class)->asked);
 
         self::assertSame(201, $this->statusCode());
         self::assertSame(['name' => null, 'address' => self::typed('Ozumba Mbadiwe Avenue')], $this->event($body)['venue']);
@@ -1501,12 +1589,13 @@ final class EventsTest extends ApiTestCase
     public function anAddressSentBackUnchangedKeepsItsParts(): void
     {
         $id = $this->create('Owambe', '2026-11-14T16:00');
-        $this->edit($id, ['venue' => ['address' => 'Ozumba', 'addressId' => $this->pick()]], $this->tagOf($id));
+        $picked = $this->pick();
+        $this->edit($id, ['venue' => ['address' => self::FORMATTED, 'addressId' => $picked]], $this->tagOf($id));
 
-        $this->edit($id, ['venue' => ['name' => 'The Civic Centre', 'address' => self::picked()['address']['formatted']]], $this->tagOf($id));
+        $this->edit($id, ['venue' => ['name' => 'The Civic Centre', 'address' => self::FORMATTED]], $this->tagOf($id));
 
         self::assertSame(200, $this->statusCode());
-        self::assertSame(self::picked(), $this->event($this->last())['venue']);
+        self::assertSame(self::pickedAs($picked), $this->event($this->last())['venue']);
 
         $this->edit($id, ['venue' => ['name' => 'The Civic Centre', 'address' => 'Victoria Island']], $this->tagOf($id));
         self::assertSame(['name' => 'The Civic Centre', 'address' => self::typed('Victoria Island')], $this->event($this->last())['venue']);
@@ -1528,15 +1617,14 @@ final class EventsTest extends ApiTestCase
     {
         $id = $this->create('Owambe', '2026-11-14T16:00');
 
-        $this->edit($id, ['venue' => ['name' => 'The Civic Centre', 'address' => 'Ozumba', 'addressId' => $this->pick()]], $this->tagOf($id));
+        $this->edit($id, ['venue' => ['name' => 'The Civic Centre', 'address' => self::FORMATTED, 'addressId' => $this->pick()]], $this->tagOf($id));
 
         $entry = self::em()->getRepository(AuditEntry::class)->findOneBy(['action' => EventEditor::UPDATED, 'subjectType' => 'Event']);
         self::assertInstanceOf(AuditEntry::class, $entry);
         self::assertSame([
             'venueName' => [null, 'The Civic Centre'],
-            'venueAddress' => [null, 'Ozumba Mbadiwe Avenue, Victoria Island, Lagos, Nigeria'],
+            'venueAddress' => [null, self::FORMATTED],
             'venueCountryCode' => [null, 'NG'],
-            'venueCoordinates' => [null, [6.4316, 3.4246]],
         ], $entry->getChanges());
     }
 
@@ -1956,7 +2044,15 @@ final class EventsTest extends ApiTestCase
     /** @return array<string, string|null> */
     private static function typed(string $formatted): array
     {
-        return ['formatted' => $formatted, 'line1' => null, 'line2' => null, 'city' => null, 'region' => null, 'postalCode' => null, 'countryCode' => null, 'latitude' => null, 'longitude' => null];
+        return ['formatted' => $formatted, 'line1' => null, 'line2' => null, 'city' => null, 'region' => null, 'postalCode' => null, 'countryCode' => null, 'latitude' => null, 'longitude' => null, 'placeId' => null];
+    }
+
+    /** @return array{name: string, address: array<string, mixed>} the fixture, picked from the place `$id` */
+    private static function pickedAs(string $id): array
+    {
+        $picked = self::picked();
+
+        return ['name' => $picked['name'], 'address' => [...$picked['address'], 'placeId' => $id]];
     }
 
     /** Picked as the clients pick it: the save reads the address their lookup resolved. */
@@ -1969,7 +2065,7 @@ final class EventsTest extends ApiTestCase
         return $id;
     }
 
-    /** A fresh id each time: the lookup's cache outlives a test. */
+    /** A fresh id each time: a held pick outlives a test. Google answers with coordinates, which the event never keeps. */
     private function publishPicked(): string
     {
         $address = Type\shape([
@@ -1980,12 +2076,10 @@ final class EventsTest extends ApiTestCase
             'region' => Type\string(),
             'postalCode' => Type\string(),
             'countryCode' => Type\string(),
-            'latitude' => Type\float(),
-            'longitude' => Type\float(),
         ])->coerce(self::picked()['address']);
-        $id = 'node:' . SecureRandom\int(1, \PHP_INT_MAX);
+        $id = 'ChIJ' . SecureRandom\string(16, 'abcdefghijklmnopqrstuvwxyz0123456789');
 
-        self::service(ScriptedAddressProvider::class)->publish($id, new Address(...$address));
+        self::service(ScriptedAddressProvider::class)->publish($id, new Address(...$address, latitude: 6.4316, longitude: 3.4246, placeId: $id));
 
         return $id;
     }

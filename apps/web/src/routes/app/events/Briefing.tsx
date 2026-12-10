@@ -23,15 +23,17 @@ import { dateLocale } from '../../../i18n/index.ts';
 import { NightLead, NightShift } from '../../public/MyNight.tsx';
 import { headingOf, weekdayOf } from '../../public/myNight.ts';
 import { StationSelect } from './StationsArea.tsx';
-import { NoticeLines, ReminderCard } from './Notices.tsx';
+import { NoticeLines, ReminderCard, UnreachableWord } from './Notices.tsx';
 import { SmsWait } from './MessagesChannels.tsx';
 import { WaysPast } from './MessagesWaysPast.tsx';
-import { countLine, fitRules, noteOf, tallyOf } from './briefing.ts';
+import { countLine, fitRules, noteOf } from './briefing.ts';
 import {
   type NoticeClock,
   briefingDue,
+  cannotBeReached,
   noticeClock,
   noticeLines,
+  reachTally,
   sendsAgain,
 } from '@soirely/domain';
 import { type StaffTimes, clockWords, rangeWords } from './staffTimes.ts';
@@ -145,7 +147,7 @@ export function useBriefing({
   const unsent = briefingDue(people, 'unsent');
   const changed = briefingDue(people, 'changed');
   const here = (id: string) => people.find((one) => one.id === id) ?? null;
-  const tally = tallyOf(people);
+  const { tally, unreachable } = reachTally(people);
 
   function open(next: Side) {
     onSide();
@@ -375,6 +377,12 @@ export function useBriefing({
               <span className="bf-tally-n">{tally[briefing]}</span>
             </li>
           ))}
+          {unreachable > 0 && (
+            <li>
+              <UnreachableWord />
+              <span className="bf-tally-n">{unreachable}</span>
+            </li>
+          )}
         </ul>
         {acts && (
           <div className="bf-acts">
@@ -465,6 +473,7 @@ export function useBriefing({
                       handHeld={handHeld?.id === id ? handHeld.url : null}
                       onCopy={() => void copy(one)}
                       onMark={() => void mark(one)}
+                      brief={false}
                     />
                   );
                 })}
@@ -784,7 +793,7 @@ function BriefCell({
 
   return (
     <span className={place === 'fact' ? 'rs-link-cell bf-fact' : 'rs-link-cell'}>
-      <BriefWord briefing={one.briefing} />
+      {cannotBeReached(one) ? <UnreachableWord /> : <BriefWord briefing={one.briefing} />}
       <NoteLine note={note} />
       <NoticeLines lines={lines} />
       {changed && <CopiedLine one={one} times={times} />}
@@ -936,6 +945,7 @@ function CopyRow({
   handHeld,
   onCopy,
   onMark,
+  brief = true,
 }: {
   one: StaffEntry;
   times: StaffTimes;
@@ -945,6 +955,7 @@ function CopyRow({
   handHeld: string | null;
   onCopy: () => void;
   onMark: () => void;
+  brief?: boolean;
 }) {
   const { t } = useTranslation();
   const note = noteOf(one, t);
@@ -955,19 +966,23 @@ function CopyRow({
     <li className="bf-copy-row">
       <div className="bf-copy-who">
         <p className="bf-copy-name">{one.fullName}</p>
-        <p className="bf-copy-shift">
-          {[
-            one.job?.name,
-            shift == null ? null : rangeWords(shift.startsAt, shift.endsAt, times, t),
-            one.station?.name,
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-        </p>
-        <span className="bf-copy-state">
-          <BriefWord briefing={one.briefing} />
-          <NoteLine note={note} />
-        </span>
+        {brief && (
+          <p className="bf-copy-shift">
+            {[
+              one.job?.name,
+              shift == null ? null : rangeWords(shift.startsAt, shift.endsAt, times, t),
+              one.station?.name,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+        )}
+        {brief && (
+          <span className="bf-copy-state">
+            <BriefWord briefing={one.briefing} />
+            <NoteLine note={note} />
+          </span>
+        )}
         <CopiedLine one={one} times={times} />
         {missed && <Missed />}
         {handHeld != null && <HandHeld one={one} url={handHeld} short />}

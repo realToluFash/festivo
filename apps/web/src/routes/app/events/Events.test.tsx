@@ -2529,7 +2529,7 @@ describe("An event's venue (sc-3589)", () => {
     return sent.find(({ line }) => line === 'PATCH /api/events/ev_1')?.body;
   }
 
-  it('shows the venue on the page, the address opening OpenStreetMap at its coordinates', async () => {
+  it('shows the venue on the page, the address opening Google Maps by its words and place ID (sc-141233)', async () => {
     signedIn();
     serving(
       {},
@@ -2539,8 +2539,7 @@ describe("An event's venue (sc-3589)", () => {
           address: {
             ...TYPED,
             formatted: 'Ozumba Mbadiwe Avenue, Lagos',
-            latitude: 6.4316,
-            longitude: 3.4246,
+            placeId: 'ChIJ3589',
           },
         },
       }),
@@ -2553,9 +2552,11 @@ describe("An event's venue (sc-3589)", () => {
     expect(within(card).getByText(/The Civic Centre$/u)).toBeDefined();
     expect(within(details).getByText('The Civic Centre')).toBeDefined();
     expect(within(details).getByText('Venue · Ozumba Mbadiwe Avenue, Lagos')).toBeDefined();
-    expect(within(details).getByRole('link', { name: 'Open in maps' }).getAttribute('href')).toBe(
-      'https://www.openstreetmap.org/?mlat=6.4316&mlon=3.4246#map=17/6.4316/3.4246',
+    const maps = within(details).getByRole('link', { name: 'Open in maps' });
+    expect(maps.getAttribute('href')).toBe(
+      'https://www.google.com/maps/search/?api=1&query=Ozumba+Mbadiwe+Avenue%2C+Lagos&query_place_id=ChIJ3589',
     );
+    expect(maps.getAttribute('target')).toBe('_blank');
     expect(screen.queryByText('Venue to be confirmed')).toBeNull();
   });
 
@@ -2568,7 +2569,7 @@ describe("An event's venue (sc-3589)", () => {
     expect(within(venue).getByText('Finca Pilar, Toledo')).toBeDefined();
   });
 
-  it('shows a typed address with no maps link', async () => {
+  it('opens a typed address on Google Maps by its words, as a picked one (sc-141233)', async () => {
     signedIn();
     serving(
       {},
@@ -2578,7 +2579,9 @@ describe("An event's venue (sc-3589)", () => {
 
     const details = await screen.findByRole('region', { name: 'Details' });
     expect(within(details).getByText('12 Bode Thomas Street')).toBeDefined();
-    expect(screen.queryByRole('link', { name: 'Open in maps' })).toBeNull();
+    expect(within(details).getByRole('link', { name: 'Open in maps' }).getAttribute('href')).toBe(
+      'https://www.google.com/maps/search/?api=1&query=12+Bode+Thomas+Street',
+    );
   });
 
   it('says Venue to be confirmed, its row opening the venue in place only for events.manage', async () => {
@@ -4424,6 +4427,7 @@ const TYPED = {
   countryCode: null,
   latitude: null,
   longitude: null,
+  placeId: null,
 };
 
 describe('The cover (sc-3590)', () => {

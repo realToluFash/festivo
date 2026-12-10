@@ -33,6 +33,37 @@ final class RoomWaitsTest extends ServiceTestCase
     }
 
     #[Test]
+    public function aSeatingPlanWhoseMenuHasNoCourseYetStillReadsItsTablesAndWhoSitsAtThem(): void
+    {
+        $this->arrive('Adaeze Obi');
+        self::em()->remove($this->course);
+        self::em()->flush();
+
+        $floor = $this->as('GET', '/api/events/' . $this->event->getId()->toRfc4122() . '/service/floor');
+        self::assertSame(200, $this->statusCode(), Json\encode($floor));
+        self::assertSame([], $floor['courses']);
+
+        $tables = Type\vec(Type\mixed_dict())->coerce($floor['tables']);
+        self::assertSame([$this->tableKey()], Vec\map($tables, static fn (array $one): mixed => $one['key']));
+        self::assertSame(['Section A', null], [Type\mixed_dict()->coerce($tables[0]['section'])['name'], $tables[0]['firedAt']]);
+        $guests = Type\vec(Type\mixed_dict())->coerce($tables[0]['guests']);
+        self::assertSame(
+            [null, 'notHereYet', 'notHereYet', 'notHereYet', 'notHereYet'],
+            Vec\map($guests, static fn (array $one): mixed => $one['noOrder']),
+            'an arrived guest is not fired yet, one still to come is not here yet',
+        );
+    }
+
+    #[Test]
+    public function aCourseReadCarriesTheTablesSoTheFloorReadListsNoneOfItsOwn(): void
+    {
+        $floor = $this->as('GET', '/api/events/' . $this->event->getId()->toRfc4122() . '/service/floor');
+        self::assertSame(200, $this->statusCode(), Json\encode($floor));
+
+        self::assertSame([], $floor['tables']);
+    }
+
+    #[Test]
     public function aTableWithNothingToServeHasNoWait(): void
     {
         self::assertSame([null, false], $this->waitOf(), 'nobody here yet');
@@ -316,6 +347,9 @@ final class RoomWaitsTest extends ServiceTestCase
     /** @return list<array<array-key, mixed>> */
     private function alerts(): array
     {
-        return Type\vec(Type\mixed_dict())->coerce($this->room()['alerts']);
+        $sc4026 = ['behind', 'request', 'allergy'];
+
+        // Section A has nobody on it here, which sc-34107 alerts; HowItsGoingTest covers those.
+        return Vec\filter(Type\vec(Type\mixed_dict())->coerce($this->room()['alerts']), static fn (array $one): bool => Iter\contains($sc4026, $one['kind']));
     }
 }

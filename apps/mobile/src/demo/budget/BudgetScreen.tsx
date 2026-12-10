@@ -161,7 +161,6 @@ export function BudgetScreen({
     scrolledOnce.current = true;
     setTimeout(() => scroll.current?.scrollTo({ y: Math.max(0, y - 8), animated: false }), 50);
   };
-  const ownDesign = (what: string) => setToast(say.ownDesign(what));
   const toBudget = () => go({ type: 'view', view: { page: 'home' } });
   const toPayers = () => go({ type: 'view', view: { page: 'payers' } });
   const onPayer = (key: PayerKey) => go({ type: 'view', view: { page: 'payer', key } });
@@ -214,7 +213,6 @@ export function BudgetScreen({
           },
           onUndo: (id, vendor) => go({ type: 'undo', id, words: say.unmarked(vendor) }),
           onPayers: toPayers,
-          onOwnDesign: ownDesign,
           onRetry,
           stepRef: (node: ViewInstance | null) => {
             rows.current.card = node;

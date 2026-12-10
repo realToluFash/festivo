@@ -2,6 +2,7 @@ import type { StaffChange, StaffEntry, StaffReminder } from '@soirely/api-client
 import { wallDay } from './calendar.ts';
 import { clockText, formatEventClock, formatEventWeekday } from './datetime.ts';
 import type { Translate } from './eventWords.ts';
+import type { StaffBriefingState } from './staffRules.ts';
 
 /** A weekday can name two days of an event longer than this, so each carries its date too (sc-4333). */
 const LONG_EVENT_MS = 7 * 86_400_000;
@@ -88,7 +89,40 @@ export function changeWords(change: StaffChange, clock: NoticeClock, t: Translat
   }
 }
 
-export type NoticeMark = 'waiting' | 'told' | 'called_off' | 'ended';
+export type NoticeMark =
+  'waiting' | 'quiet' | 'told' | 'toldByText' | 'failed' | 'unreachable' | 'called_off' | 'ended';
+
+/** A person whose briefing went whom nothing can reach: neither push nor a mobile number (sc-96965). The row reads Can't be reached in place of its briefing word. */
+export function cannotBeReached(one: StaffEntry): boolean {
+  return one.briefing !== 'none' && one.noticeReach === 'none' && one.shifts.length > 0;
+}
+
+/** The Briefing tally counts each person once, under the word their row shows: a row reading Can't be reached counts there, never under its briefing word (sc-96965). */
+export function reachTally(people: readonly StaffEntry[]): {
+  tally: Record<StaffBriefingState, number>;
+  unreachable: number;
+} {
+  const tally: Record<StaffBriefingState, number> = { read: 0, sent: 0, changed: 0, none: 0 };
+  let unreachable = 0;
+  for (const one of people) {
+    if (cannotBeReached(one)) unreachable += 1;
+    else tally[one.briefing] += 1;
+  }
+
+  return { tally, unreachable };
+}
+
+/** A moment given with the recipient's own offset, as their wall clock reads it: a text held for quiet hours goes at 09:00 their time. */
+function theirDay(moment: string, locale: string): { date: string; time: string } {
+  const wall = `${moment.slice(0, 16)}:00Z`;
+
+  return {
+    date: new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' }).format(
+      new Date(wall),
+    ),
+    time: formatEventClock(wall, 'UTC', locale),
+  };
+}
 
 /** The lines under the state word in the Briefing column; a change still waiting once the event is Finished sends nothing, so it is not shown. */
 export function noticeLines(
@@ -97,13 +131,23 @@ export function noticeLines(
   clock: NoticeClock,
   t: Translate,
 ): { mark: NoticeMark | null; words: string }[] {
+  if (cannotBeReached(one)) return [{ mark: 'unreachable', words: t('notices.unreachableLine') }];
   const notice = one.notice;
   if (notice == null) return [];
+  if (notice.state === 'failed')
+    return [
+      {
+        mark: 'failed',
+        words: t('notices.failed', {
+          reason: t(`notices.reason.${notice.reason}`, { code: notice.code ?? '' }),
+        }),
+      },
+    ];
   if (notice.state === 'told')
     return [
       {
-        mark: 'told',
-        words: t('notices.told', {
+        mark: notice.channel === 'text' ? 'toldByText' : 'told',
+        words: t(notice.channel === 'text' ? 'notices.toldByText' : 'notices.told', {
           date: formatEventWeekday(notice.at, clock.timeZone, clock.locale),
           time: formatEventClock(notice.at, clock.timeZone, clock.locale),
         }),
@@ -118,6 +162,8 @@ export function noticeLines(
           ]),
     ];
   if (finished) return [];
+  if (notice.state === 'quiet')
+    return [{ mark: 'quiet', words: t('notices.quiet', theirDay(notice.goesAt, clock.locale)) }];
 
   return [
     {
@@ -135,9 +181,10 @@ export function noticeLines(
 }
 
 export type ReminderCardLines =
-  { kind: 'finished'; line: string } | { kind: 'open'; top: string | null; left: string[] };
+  | { kind: 'finished'; line: string }
+  | { kind: 'open'; top: string | null; cost: string | null; short: number; left: string[] };
 
-/** Once the event is Finished, only the Sent line or why none goes; while the switch is off, nothing under what it does; once the last day's has gone, the Sent line alone. */
+/** Once the event is Finished, only the Sent line or why none goes; while the switch is off, nothing under what it does; once the last day's has gone, the Sent line alone. The cost of the next one's texts, or in its place how many the credits do not cover (sc-96965). */
 export function reminderLines(
   card: StaffReminder,
   locale: string,
@@ -155,8 +202,9 @@ export function reminderLines(
         sent ??
         (card.concluded === 'called_off' ? t('notices.noneCalledOff') : t('notices.noneEnded')),
     };
-  if (!card.on) return { kind: 'open', top: null, left: [] };
-  if (sent != null) return { kind: 'open', top: sent, left: [] };
+  if (!card.on) return { kind: 'open', top: null, cost: null, short: 0, left: [] };
+  if (sent != null) return { kind: 'open', top: sent, cost: null, short: 0, left: [] };
+  const texts = card.next == null ? null : card.texts;
 
   return {
     kind: 'open',
@@ -164,6 +212,11 @@ export function reminderLines(
       card.next == null
         ? t('notices.nobody')
         : t('notices.next', { date: dayWords(card.next.date, locale), count: card.next.count }),
+    cost:
+      texts == null || texts.count === 0 || texts.short > 0
+        ? null
+        : t('notices.cost', { count: texts.count, credits: texts.credits }),
+    short: texts?.short ?? 0,
     left: [
       ...(card.notBriefed > 0 ? [t('notices.notBriefed', { count: card.notBriefed })] : []),
       ...(card.unreachable > 0 ? [t('notices.cannotReach', { count: card.unreachable })] : []),

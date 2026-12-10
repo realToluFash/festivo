@@ -189,6 +189,14 @@ describe('on it', () => {
     ]);
   });
 
+  it('names an owed table first, while Queue keeps Up next on its order', () => {
+    const s = fresh();
+    Object.assign(s.places['Table 8'] ?? {}, { owed: 1, owedAt: '20:40' });
+    expect(onIt(s, 'B')[1]?.line).toBe('Next: Table 8');
+    expect(tagsFor(s, 'B', 'Table 8').map((t) => t.label)).toEqual(['Owed · goes first']);
+    expect(tagsFor(s, 'B', 'Table 6')[0]?.label).toBe('Up next');
+  });
+
   it('says when nobody is on the section', () => {
     expect(onIt(fresh(), 'C')).toEqual([
       { name: 'Nobody on Section C', initials: '–', line: 'Put someone on it from Team' },

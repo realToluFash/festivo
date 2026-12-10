@@ -27,22 +27,25 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
       source.indexOf('function Views('),
     );
 
-    expect(source).toMatch(/floor\.seen\.kind === 'loading'\)[\s\S]*?body=\{\s*<Loading \/>/u);
-    expect(loading).toMatch(/useChosenView\(true\)/u);
+    expect(source).toMatch(
+      /floor\.seen\.kind === 'loading'\)[\s\S]*?body=\{\s*<Loading shape=\{shape\} \/>/u,
+    );
+    expect(loading).toMatch(/useChosenView\(true, false\)/u);
     expect(loading).toMatch(
-      /<Views view=\{view\} onChoose=\{choose\} \/>[\s\S]*testID="room\.loading"/u,
+      /<Views view=\{view\} manage=\{false\} shape=\{shape\} onChoose=\{choose\} \/>[\s\S]*testID="room\.loading"/u,
     );
   });
 
   it('lists no tables and no section card with no floor plan, only the one card', () => {
-    expect(source).toMatch(/\{hasPlan && <Sections sections=\{sections\} \/>\}/u);
+    expect(source).toMatch(/\{hasPlan && sectionCards\}/u);
     expect(source).toMatch(
-      /\) : hasPlan \? \(\s*<List[\s\S]*?testID="room\.noPlanList"[\s\S]*?t\('service\.room\.noPlan'\)[\s\S]*?t\('service\.room\.noPlanLine'\)/u,
+      /const list = hasPlan \? \(\s*<List[\s\S]*?testID="room\.noPlanList"[\s\S]*?t\('service\.room\.noPlan'\)[\s\S]*?t\('service\.room\.noPlanLine'\)/u,
     );
   });
 
   it('offers no Alerts and no request action without service.manage', () => {
-    expect(source).toMatch(/openTable == null && read\.manage && \(\s*<Alerts/u);
+    expect(source).toMatch(/openTable == null && read\.manage && alertsCard/u);
+    expect(source).toMatch(/columnOrder\(view, \{[^}]*manage: read\.manage \}\)/u);
     expect(source).toMatch(/const alerts = read\.manage && started \? roomAlerts\(read\) : \[\];/u);
     expect(source).toMatch(/room=\{\{ top, manage: read\.manage \}\}/u);
   });

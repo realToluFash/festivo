@@ -1,9 +1,68 @@
+import { tokens } from '../../theme/tokens.ts';
 import type { Chair, Item } from './SeatingSample.ts';
 
 /** A chair is 44 cm across; its centre sits 28 cm beyond a table's edge, a cocktail table's places 24 (seating-a-spec §2). */
 export const CHAIR_R = 22;
 const GAP_TABLE = 28;
 const GAP_COCKTAIL = 24;
+
+export const CARD_RING_STEP = 5;
+export const RING_BORDER = 3;
+export const PILL_W = 30;
+export const PILL_H = 22;
+export const PILL_STEP = 44;
+
+/** A Tables card rings four colleagues; from the fifth they are a +n on the fourth ring (sc-138508). */
+export const CARD_RINGS = 4;
+/** A chair on a card's drawing draws at most three marks: up to three colleagues ringed, and from the fourth two rings and a +n in the third pill's place (sc-139836). */
+export const CHAIR_MARKS = 3;
+/** The room about a card: four rings deep, and half a pill more above for the pills on the fourth ring. */
+export const CARD_ROOM = CARD_RING_STEP * CARD_RINGS;
+export const CARD_ROOM_TOP = CARD_ROOM + PILL_H / 2;
+export const CARD_GAP = tokens.spaceXs;
+
+/** How far the k-th ring's outer edge reaches beyond the card. */
+export function cardRingReach(k: number): number {
+  return CARD_RING_STEP * (k + 1);
+}
+
+/** Card-relative top of the k-th ring's pill, centred on the ring's border. */
+export function cardPillTop(k: number): number {
+  return RING_BORDER / 2 - cardRingReach(k) - PILL_H / 2;
+}
+
+/** Card-relative left of the k-th colleague's pill, 14 px from inside the ring's border as the web's `.st-card-ring .st-who` measures it. */
+export function cardPillLeft(k: number): number {
+  return RING_BORDER + 14 + PILL_STEP * k - CARD_RING_STEP * (k + 1);
+}
+
+/** A Tables card on the iPad, 212 wide, its drawing 188 by 132 under the name and section lines. */
+export const CARD_W = 212;
+export const CARD_DRAWING_W = 188;
+export const CARD_DRAWING_H = 132;
+
+/** The card drawing's px per cm: the item and its chairs fit, never above 0.45. */
+export function cardScale(it: Item): number {
+  const e = extent(it);
+  return Math.min((CARD_DRAWING_W - 16) / (2 * e.x), 120 / (2 * e.y), 0.45);
+}
+
+/** Drawing-relative top left of the k-th colleague's pill on a chair, at its ring's top left, each later one a pill higher. */
+export function chairPillAt(
+  it: Item,
+  s: number,
+  w: number,
+  h: number,
+  seat: number,
+  k: number,
+): Point {
+  const p = turn(chairPoints(it)[seat] ?? { x: 0, y: 0 }, it.rot);
+  const rr = CHAIR_R * s + 2 + CARD_RING_STEP * k;
+  return {
+    x: w / 2 + p.x * s - rr * 0.72 - PILL_W / 2,
+    y: h / 2 + p.y * s - rr * 0.72 - PILL_H / 2 - (PILL_H + 2) * k,
+  };
+}
 
 export interface Point {
   x: number;
@@ -245,9 +304,32 @@ export function ringAbout(it: Item, s: number, detail: Detail, lit: boolean): Ri
   return { r: 0, gw, gh, hx: gw * c + gh * n + 3, hy: gw * n + gh * c + 3 };
 }
 
-export function ringAt(it: Item, cx: number, cy: number, size: RingSize): Ring {
+export function ringAt(it: Item, cx: number, cy: number, size: RingSize, deep = 1): Ring {
   const round = isCircle(it);
-  return { cx, cy, hx: size.hx, hy: size.hy, round, stroke: round ? 5 : 3 };
+  const out = ringOut(size, deep - 1);
+  const band = ROOM_RING_STEP * (deep - 1);
+  return { cx, cy, hx: out.hx, hy: out.hy, round, stroke: (round ? 5 : 3) + band };
+}
+
+/** Each colleague on one item in the room rings 5 px outside the one before, a 2 px white gap between them, the same on screen at every zoom (sc-4719, sc-140932). */
+export const ROOM_RING_STEP = 5;
+
+/** The k-th ring of an item's stack, counting from 0 nearest the item. */
+export function ringOut(size: RingSize, k: number): RingSize {
+  const d = ROOM_RING_STEP * k;
+  const grow = (n: number) => (n === 0 ? 0 : n + d);
+  return {
+    r: grow(size.r),
+    gw: grow(size.gw),
+    gh: grow(size.gh),
+    hx: size.hx + d,
+    hy: size.hy + d,
+  };
+}
+
+/** The colleagues ringed about an item itself, in the order they chose: from 50% those who chose all of it, since a seat's choosers ring that chair; below 50%, where chairs are hidden, every one of them in one stack (sc-140932). */
+export function stackOn<T extends { seat?: number }>(choices: readonly T[], detail: Detail): T[] {
+  return detail === 'out' ? [...choices] : choices.filter((one) => one.seat == null);
 }
 
 export function outWords(
@@ -263,7 +345,7 @@ export function outWords(
 }
 
 export interface Marks {
-  ring?: unknown;
+  rings?: readonly { seat?: number }[];
   lit?: boolean;
   faint?: boolean;
 }
@@ -288,9 +370,10 @@ export function roomWords(
   const ringed = new Map<string, Ring>();
   items.forEach((it) => {
     const mark = marks[it.id];
-    if (mark?.ring == null) return;
+    const deep = stackOn(mark?.rings ?? [], detail).length;
+    if (deep === 0) return;
     const c = centre(it);
-    ringed.set(it.id, ringAt(it, c.x, c.y, ringAbout(it, v.s, detail, mark.lit === true)));
+    ringed.set(it.id, ringAt(it, c.x, c.y, ringAbout(it, v.s, detail, mark?.lit === true), deep));
   });
   const rings = [...ringed.values()];
   const said = items.filter((it) => marks[it.id]?.faint !== true);
@@ -321,6 +404,59 @@ export function wordsApart(words: readonly Box[], rings: readonly Ring[]): boole
 
 function meets(a: Box, b: Box): boolean {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+}
+
+/** Where each pill of one stack sits at place i: at its own ring's place, or higher where that would bring it within a 2 px gap of the pill inside it, so no pill covers another whichever place the stack takes (sc-140932). */
+export function stackPlaces(stack: readonly (readonly Point[])[], i: number, h: number): Point[] {
+  const placed: Point[] = [];
+  stack.forEach((places) => {
+    const p = places[i];
+    if (p == null) return;
+    const inside = placed[placed.length - 1];
+    placed.push(inside == null ? p : { x: p.x, y: Math.min(p.y, inside.y - h - 2) });
+  });
+  return placed;
+}
+
+/** Which of the places one stack of pills takes together, each set by stackPlaces: the first where none covers a word, or the one that covers least (sc-140932). */
+export function clearStack(
+  stack: readonly (readonly Point[])[],
+  w: number,
+  h: number,
+  words: readonly Box[],
+): number {
+  const at = (i: number): Box[] => stackPlaces(stack, i, h).map((p) => ({ x: p.x, y: p.y, w, h }));
+  const covered = (i: number) =>
+    at(i).reduce((n, p) => n + words.reduce((t, b) => t + overlapArea(p, b), 0), 0);
+  const count = stack[0]?.length ?? 0;
+  let best = 0;
+  for (let i = 0; i < count; i += 1) {
+    if (!at(i).some((p) => words.some((b) => meets(p, b)))) return i;
+    if (covered(i) < covered(best)) best = i;
+  }
+  return best;
+}
+
+/** Where a w × h pill may sit on the k-th ring of an item's stack about (cx, cy), before stackPlaces sets it above the one inside it. */
+export function ringPills(
+  it: Item,
+  cx: number,
+  cy: number,
+  size: RingSize,
+  k: number,
+  w: number,
+  h: number,
+): Point[] {
+  const { r, gw, gh } = ringOut(size, k);
+  if (isCircle(it)) return ringPlaces(cx, cy, r + 1.5, w, h);
+  return [
+    { x: cx - gw - 4, y: cy - gh - h / 2 },
+    { x: cx + gw + 4 - w, y: cy - gh - h / 2 },
+    { x: cx - gw - 4, y: cy + gh - h / 2 },
+    { x: cx + gw + 4 - w, y: cy + gh - h / 2 },
+    { x: cx + gw + 1.5 - w / 2, y: cy - h / 2 },
+    { x: cx - gw - 1.5 - w / 2, y: cy - h / 2 },
+  ];
 }
 
 /** Where a w × h mark may sit on a round table's ring of radius r about (cx, cy): its four corners, then the ring's right and left, each as the mark's top left. */
@@ -498,16 +634,56 @@ export function wordsAt(it: Item, cy: number, s: number, floor: number, clear = 
   return cy - off - 2 - depth;
 }
 
-/** Where a table's name sits from 50%, in px: on the table when it fits there, else below it, or above it when below would cross the bottom wall at floor. The name is drawn from 10 above to 6 below. */
-export function nameAt(it: Item, cy: number, s: number, floor: number): number {
+/** Where a table's name sits from 50%, in px: on the table when it fits there, else below its chairs, or above them when below would cross the bottom wall at floor; past its own colleague's ring, clear px from its centre, as below 50% (#139839). The name is drawn from 10 above to 6 below. */
+export function nameAt(it: Item, cy: number, s: number, floor: number, clear = 0): number {
   const round = it.kind === 'round' || it.kind === 'cocktail';
   const bw = (round ? it.d : it.w) * s;
   const bh = (round ? it.d : it.l) * s;
   if (wordsBox(0, 0, it.name, 12, false).w <= bw - 3 && bh >= 15) return cy;
-  const e = extent(it).y * s;
-  const below = cy + e + 10;
+  const off = Math.max(extent(it).y * s, clear + 2);
+  const below = cy + off + 10;
   if (below + 6 <= floor - 2) return below;
-  return cy - e - 8;
+  return cy - off - 8;
+}
+
+/** From 50%, the tables whose name a colleague's ring runs through, its own or a neighbour's: each is drawn on the floor's white, so the ring passes behind its letters and the name stays where it is (#139839). */
+export function platedNames(
+  items: readonly Item[],
+  marks: Readonly<Record<string, Marks>>,
+  v: View,
+  room: Room,
+): Set<string> {
+  const detail = detailOf(v.s);
+  const plated = new Set<string>();
+  if (detail === 'out') return plated;
+  const floor = v.oy + room.l * v.s;
+  const centre = (it: Item) => ({ x: v.ox + it.x * v.s, y: v.oy + it.y * v.s });
+  const rings = new Map<string, Ring>();
+  items.forEach((it) => {
+    const mark = marks[it.id];
+    const deep = stackOn(mark?.rings ?? [], detail).length;
+    if (deep === 0) return;
+    const c = centre(it);
+    rings.set(it.id, ringAt(it, c.x, c.y, ringAbout(it, v.s, detail, mark?.lit === true), deep));
+  });
+  if (rings.size === 0) return plated;
+  items.forEach((it) => {
+    if (it.kind === 'single' || it.kind === 'row' || marks[it.id]?.faint === true) return;
+    const c = centre(it);
+    const y = nameAt(it, c.y, v.s, floor, rings.get(it.id)?.hy ?? 0);
+    const box = lettersBox(c.x, y, it.name, 12, false);
+    if ([...rings.values()].some((ring) => crosses(ring, box))) plated.add(it.id);
+  });
+  return plated;
+}
+
+export function plateLabels(
+  labels: readonly { key: string; plate?: boolean }[],
+  plated: ReadonlySet<string>,
+): void {
+  labels.forEach((l) => {
+    if (l.key.endsWith('.name') && plated.has(l.key.slice(0, -'.name'.length))) l.plate = true;
+  });
 }
 
 export function zoomAbout(view: View, factor: number, cx: number, cy: number): View {

@@ -7,6 +7,7 @@
  * of a fact, and two copies diverge while both sides typecheck perfectly.
  */
 export * from './client.ts';
+export * from './enquiries.ts';
 export * from './problem.ts';
 export * from './phoneHint.ts';
 export * from './handover.ts';
@@ -39,8 +40,11 @@ export * from './staff.ts';
 export * from './myNight.ts';
 export * from './shiftHours.ts';
 export * from './whosHere.ts';
+export * from './team.ts';
 export * from './emailDomains.ts';
+export * from './guestDataRetention.ts';
 export * from './organisationExport.ts';
+export * from './theirData.ts';
 export * from './auditLog.ts';
 export * from './dishes.ts';
 export * from './yourMessages.ts';

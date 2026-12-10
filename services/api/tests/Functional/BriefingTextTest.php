@@ -9,6 +9,7 @@ use App\Domain\Messaging\Sms\SmsKeywordAnswerer;
 use App\Domain\Messaging\Sms\SmsSegmentCounter;
 use App\Domain\Messaging\Webhook\SmsStatusWebhook;
 use App\Domain\Organisation\OrganisationFounder;
+use App\Domain\Staff\Link\StaffLinkIssuer;
 use App\Domain\Staff\Link\Text\StaffLinkTextWording;
 use App\Domain\User\UserRegistrar;
 use App\Domain\User\Verification\RecordingTextMessageSender;
@@ -116,9 +117,9 @@ final class BriefingTextTest extends ApiTestCase
     {
         $this->send('unsent');
         $this->work();
-        $records = self::service(Connection::class)->fetchAllAssociative('SELECT kind, quantity FROM usage_records');
+        $records = self::service(Connection::class)->fetchAllAssociative('SELECT kind, quantity, line FROM usage_records');
 
-        self::assertSame([['kind' => 'sms', 'quantity' => 2]], $records, 'a first text to a Nigerian number ends on the stop link: two parts');
+        self::assertSame([['kind' => 'sms', 'quantity' => 2, 'line' => 'briefing']], $records, 'a first text to a Nigerian number ends on the stop link: two parts, under Staff briefing (sc-134121)');
         self::assertLessThan(100000, $this->credits());
     }
 
@@ -129,7 +130,7 @@ final class BriefingTextTest extends ApiTestCase
         $used = Type\shape(['used' => Type\int()], true)->coerce($this->check('unsent')['credits'] ?? null)['used'];
         $this->setCredits(Math\div($used, 2));
 
-        self::assertSame(1, $this->check('unsent')['waitForCredits']);
+        self::assertSame([1, 1], [$this->check('unsent')['messages'], $this->check('unsent')['waitForCredits']], 'one text paid and one held, though the held first text runs to two parts');
         $result = $this->send('unsent');
         self::assertSame([1, 1], [$result['sending'], $result['held']]);
         self::assertSame([['id' => $bola, 'fullName' => 'Bola Ige']], $this->last()['heldPeople'] ?? null);
@@ -139,6 +140,23 @@ final class BriefingTextTest extends ApiTestCase
         self::assertSame(['sending' => 0, 'held' => 0, 'waits' => 0, 'until' => null, 'noMobile' => 0, 'stopped' => 0], $this->send('unsent'));
         $this->work();
         self::assertSame(['+2348031110009'], Vec\map($this->sent(), static fn (array $one): string => $one['to']));
+    }
+
+    #[Test]
+    public function theCheckCountsOnePaidOnePartTextAndOneHeldTwoPartFirstTextAsOneEach(): void
+    {
+        $this->send('unsent');
+        $this->work();
+        $this->secondEvent('2027-03-08T16:00', '2027-03-08T23:00');
+        $this->onShift('Ada Obi', '0803 111 0009');
+        $onePart = $this->creditsUsed();
+        $this->onShift('Bola Ige', '0803 111 0011');
+        self::assertSame(3 * $onePart, $this->creditsUsed(), 'Ada has had a text, so hers is one part; Bola\'s first ends on the stop line, two');
+        $this->setCredits($onePart);
+
+        $check = $this->check('unsent');
+        self::assertSame([2, 1, 1], [$check['people'], $check['messages'], $check['waitForCredits']], '1 SMS message paid, and 1 SMS message will wait for credits');
+        self::assertSame(['used' => $onePart, 'after' => 0], $check['credits'], 'the paid text is priced with its own credits only');
     }
 
     #[Test]
@@ -276,6 +294,24 @@ final class BriefingTextTest extends ApiTestCase
     }
 
     #[Test]
+    public function aChangedBriefingTextThatGoesLeavesTheLinkSentByTheFirstText(): void
+    {
+        $this->send('unsent');
+        $this->work();
+        $this->report(0, 'sent');
+        $first = $this->row($this->ada);
+
+        $this->at('2027-03-01T10:30:00Z');
+        $this->as($this->owner, 'PUT', $this->path('shifts/' . $this->shift['id']), ['startsAt' => '2027-03-06T17:00', 'endsAt' => '2027-03-06T23:00', 'needed' => 2]);
+        self::assertSame(1, $this->send('changed')['sending']);
+        $this->work();
+        $this->report(1, 'sent');
+        $after = $this->row($this->ada);
+
+        self::assertSame(['sent', 'text', $first['linkAt']], [$after['briefing'], $after['linkVia'], $after['linkAt']], 'still Texted by, never Marked as sent by');
+    }
+
+    #[Test]
     public function onceFinishedNoBriefingIsSentOrMetered(): void
     {
         $this->at('2027-03-07T03:00:00Z');
@@ -393,6 +429,154 @@ final class BriefingTextTest extends ApiTestCase
         self::assertStringContainsString($link, $text);
     }
 
+    /** @param non-empty-string $line */
+    #[Test]
+    #[TestWith(['0803 111 0013', 'NG', '2027-03-05T20:00:00Z', '2027-03-05T20:00', '2027-03-06T02:00', '2027-03-06T08:00:00Z', 'Stop texts: '], 'a +234 number, its sender taking no reply')]
+    #[TestWith(['(201) 555-0123', 'US', '2027-03-06T05:00:00Z', '2027-03-06T05:00', '2027-03-06T12:00', '2027-03-06T14:00:00Z', 'Reply STOP to opt out.'], 'a +1 number at midnight in New York')]
+    public function aTextGoingAtOnceWhileAnEarlierOneWaitsForNineCarriesTheStopLineAndTheWaitingOneDoesNot(string $mobile, string $country, string $night, string $from, string $to, string $nine, string $line): void
+    {
+        $this->at($night);
+        $tunde = $this->onShift('Tunde Bakare', $mobile, country: $country);
+        $this->send('unsent');
+        self::assertSame('waits', Type\shape(['state' => Type\string()], true)->coerce($this->row($tunde)['linkText'])['state']);
+
+        $this->secondEvent($from, $to);
+        $again = $this->onShift('Tunde Bakare', $mobile, country: $country);
+        $this->send('unsent');
+        self::assertSame('sending', Type\shape(['state' => Type\string()], true)->coerce($this->row($again)['linkText'])['state'], 'the second event is Happening now');
+        $this->work();
+        $now = $this->sentTo($tunde);
+        self::assertCount(1, $now);
+        $ending = Str\after_last($now[0], "\n") ?? self::fail($now[0]);
+        self::assertStringStartsWith($line, $ending);
+        self::assertStringNotContainsString(StaffLinkIssuer::PATH, $ending, 'the person\'s own stop link, never their staff link');
+
+        $this->at($nine);
+        $this->work();
+        $later = $this->sentTo($tunde);
+        self::assertCount(2, $later);
+        self::assertStringNotContainsString("\n", $later[1], 'a text has gone, so the one that waited carries no line');
+    }
+
+    #[Test]
+    public function aTextGoingAtOnceWhileAnEarlierOneIsHeldForCreditsCarriesTheStopLineAndTheHeldOneDoesNot(): void
+    {
+        $this->setCredits(0);
+        self::assertSame(1, $this->send('unsent')['held']);
+        $this->work();
+        self::assertSame([], $this->sent());
+
+        $this->setCredits(100000);
+        $this->secondEvent('2027-03-01T10:00', '2027-03-01T18:00');
+        $this->onShift('Ada Obi', '0803 111 0009');
+        $this->send('unsent');
+        $this->work();
+        self::assertCount(1, $this->sent());
+        self::assertStringContainsString("\nStop texts: ", $this->sent()[0]['body']);
+
+        $this->at('2027-03-01T10:05:00Z');
+        $this->work();
+        self::assertCount(2, $this->sent());
+        self::assertStringNotContainsString("\n", $this->sent()[1]['body']);
+    }
+
+    #[Test]
+    public function twoWaitingTextsWithNothingGoneGoInOrderAndOnlyTheFirstCarriesTheLine(): void
+    {
+        $this->at('2027-03-05T20:00:00Z');
+        $this->send('unsent');
+        $this->secondEvent('2027-03-08T16:00', '2027-03-08T23:00');
+        $this->onShift('Ada Obi', '0803 111 0009');
+        self::assertSame(1, $this->send('unsent')['waits']);
+
+        $this->at('2027-03-06T08:00:00Z');
+        $this->work();
+        $sent = $this->sent();
+        self::assertCount(2, $sent);
+        self::assertStringContainsString("\nStop texts: ", $sent[0]['body']);
+        self::assertStringNotContainsString("\n", $sent[1]['body']);
+    }
+
+    #[Test]
+    public function aNumberAlreadySentATextGetsNoLineOnAWaitingTextOrOneThatGoesAtOnce(): void
+    {
+        $owambe = $this->eventId;
+        $this->secondEvent('2027-03-08T16:00', '2027-03-08T23:00');
+        $this->onShift('Ada Obi', '0803 111 0009');
+        $this->send('unsent');
+        $this->work();
+        self::assertStringContainsString("\nStop texts: ", $this->sent()[0]['body']);
+
+        $this->at('2027-03-05T20:00:00Z');
+        $this->eventId = $owambe;
+        self::assertSame(1, $this->send('unsent')['waits']);
+        $this->secondEvent('2027-03-05T20:00', '2027-03-06T02:00');
+        $this->onShift('Ada Obi', '0803 111 0009');
+        $this->send('unsent');
+        $this->work();
+        $this->at('2027-03-06T08:00:00Z');
+        $this->work();
+
+        $sent = $this->sent();
+        self::assertCount(3, $sent);
+        self::assertStringNotContainsString("\n", $sent[1]['body'] . $sent[2]['body']);
+    }
+
+    #[Test]
+    public function aNumberWhoseOnlyTextFailedGetsTheLineOnItsNext(): void
+    {
+        $this->send('unsent');
+        $this->work();
+        self::service(Connection::class)->executeStatement("UPDATE notification_deliveries SET status = 'failed'");
+
+        $this->secondEvent('2027-03-08T16:00', '2027-03-08T23:00');
+        $this->onShift('Ada Obi', '0803 111 0009');
+        $this->send('unsent');
+        $this->work();
+
+        self::assertStringContainsString("\nStop texts: ", $this->sent()[1]['body']);
+    }
+
+    #[Test]
+    public function theCheckCountsTheLineForANumberWithATextWaitingAndNoneGone(): void
+    {
+        $this->at('2027-03-05T20:00:00Z');
+        $owambe = $this->eventId;
+        $this->secondEvent('2027-03-05T20:00', '2027-03-06T02:00');
+        $this->onShift('Ada Obi', '0803 111 0009');
+        $afterparty = $this->eventId;
+        $nothingQueued = $this->creditsUsed();
+
+        $this->eventId = $owambe;
+        self::assertSame(1, $this->send('unsent')['waits']);
+        $this->eventId = $afterparty;
+        self::assertSame($nothingQueued, $this->creditsUsed(), 'a waiting text has not gone');
+
+        self::service(Connection::class)->executeStatement("UPDATE notification_deliveries SET status = 'sent'");
+        self::assertLessThan($nothingQueued, $this->creditsUsed(), 'once one has gone, the line is not counted');
+    }
+
+    /** @return list<string> the bodies of the texts to the number of a person on the first event, in the order they went */
+    private function sentTo(string $staffId): array
+    {
+        $number = Type\string()->coerce(self::service(Connection::class)->fetchOne('SELECT mobile FROM staff_members WHERE id = ?', [$staffId]));
+
+        return Vec\values(Vec\map(Vec\filter($this->sent(), static fn (array $text): bool => $text['to'] === $number), static fn (array $text): string => $text['body']));
+    }
+
+    private function creditsUsed(): int
+    {
+        return Type\shape(['used' => Type\int()], true)->coerce($this->check('unsent')['credits'] ?? null)['used'];
+    }
+
+    /** A second event of the organisation, its job and shift, which the paths then address. */
+    private function secondEvent(string $from, string $to): void
+    {
+        $this->eventId = $this->newEvent('Afterparty', $from, $to);
+        $this->jobId = $this->newJob('Bartender');
+        $this->shift = $this->newShift($from, $to);
+    }
+
     /** @return array<string, mixed> */
     private function check(string $scope): array
     {
@@ -424,9 +608,9 @@ final class BriefingTextTest extends ApiTestCase
         return Type\int()->coerce(self::service(Connection::class)->fetchOne("SELECT COUNT(*) FROM scheduled_notifications WHERE type = 'staff.shift_changed' AND status = 'pending'"));
     }
 
-    private function onShift(string $name, ?string $mobile, ?string $shiftId = null): string
+    private function onShift(string $name, ?string $mobile, ?string $shiftId = null, string $country = 'NG'): string
     {
-        $id = $this->person($name, $mobile);
+        $id = $this->person($name, $mobile, $country);
         $this->as($this->owner, 'PUT', $this->path('shifts/' . ($shiftId ?? $this->shift['id']) . '/people/' . $id));
         self::assertLessThan(300, $this->statusCode(), Json\encode($this->last()));
 
@@ -519,13 +703,13 @@ final class BriefingTextTest extends ApiTestCase
         return ['id' => $shift['id'], 'job' => $shift['job']];
     }
 
-    private function newEvent(string $name): string
+    private function newEvent(string $name, string $startsAt = '2027-03-06T16:00', string $endsAt = '2027-03-07T02:00'): string
     {
         $body = $this->as($this->owner, 'POST', '/api/orgs/' . $this->organisation->getId()->toRfc4122() . '/events', [
             'name' => $name,
             'type' => 'wedding',
-            'startsAt' => '2027-03-06T16:00',
-            'endsAt' => '2027-03-07T02:00',
+            'startsAt' => $startsAt,
+            'endsAt' => $endsAt,
         ]);
         self::assertSame(201, $this->statusCode(), Json\encode($body));
         $id = Type\shape(['id' => Type\string()], true)->coerce($body['event'] ?? null)['id'];

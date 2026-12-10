@@ -29,6 +29,22 @@ enum AssistantContext: string
         };
     }
 
+    /** @return list<string> the resource URI templates a chat in this context may name (sc-78) */
+    public function resourceTemplates(): array
+    {
+        return match ($this) {
+            self::Organiser => ['soirely://events/{eventId}', 'soirely://events/{eventId}/guests'],
+        };
+    }
+
+    /** Whether guests reach the model in this context with sc-3777's need codes: only where they do a job, such as seating or counts for catering (sc-3984, GDPR Art. 9). */
+    public function readsNeedCodes(): bool
+    {
+        return match ($this) {
+            self::Organiser => true,
+        };
+    }
+
     public function usageFeature(): string
     {
         return match ($this) {

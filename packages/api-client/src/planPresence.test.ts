@@ -7,6 +7,7 @@ import {
   type SayChosen,
   beat,
   chairChosenBy,
+  chairMarksOf,
   changed,
   chose,
   chosenBy,
@@ -15,6 +16,7 @@ import {
   listed,
   quieted,
   ringsOf,
+  ringsOnChair,
   woke,
 } from './planPresence.ts';
 import { type PlanSubscriber } from './seatingPresence.ts';
@@ -187,6 +189,58 @@ describe('one person on a desk and a tablet (sc-60716)', () => {
   });
 });
 
+describe('colleagues on one item, in the order they chose it (sc-60717)', () => {
+  const NGOZI = tab('n1', 'u_ngozi', 'Ngozi Eze');
+  const TOM = tab('t1', 'u_tom', 'Tom Baker');
+  const table4 = { kind: 'table' as const, id: 't4', chair: null };
+  const inOrder = (state: PresenceState) => (ringsOf(state, ME)['t4'] ?? []).map((one) => one.name);
+  const both = (): PresenceState =>
+    [
+      { userId: 'u_tom', chosen: table4, since: '2026-12-08T17:00:01.000+00:00' },
+      { userId: 'u_ngozi', chosen: table4, since: '2026-12-08T17:00:02.000+00:00' },
+    ].reduce(chose, listed(NOBODY_ELSE, [SELF, TOM, NGOZI], 0));
+
+  it('keeps a choice told again to a newcomer where it was, whoever tells it again first', () => {
+    const toldAgain = [
+      { userId: 'u_ngozi', chosen: table4, since: '2026-12-08T17:00:02.000+00:00' },
+      { userId: 'u_tom', chosen: table4, since: '2026-12-08T17:00:01.000+00:00' },
+    ].reduce(chose, both());
+
+    expect(inOrder(both())).toEqual(['Tom Baker', 'Ngozi Eze']);
+    expect(inOrder(toldAgain)).toEqual(['Tom Baker', 'Ngozi Eze']);
+  });
+
+  it('orders choices heard in any order by when they were made, so a newcomer sees the same order', () => {
+    const newcomer = [
+      { userId: 'u_ngozi', chosen: table4, since: '2026-12-08T17:00:02.000+00:00' },
+      { userId: 'u_tom', chosen: table4, since: '2026-12-08T17:00:01.000+00:00' },
+    ].reduce(chose, listed(NOBODY_ELSE, [SELF, TOM, NGOZI], 0));
+
+    expect(inOrder(newcomer)).toEqual(['Tom Baker', 'Ngozi Eze']);
+  });
+
+  it('puts a colleague who chooses again, anew, after those already there', () => {
+    const away = chose(both(), {
+      userId: 'u_tom',
+      chosen: { kind: 'table', id: 't5', chair: null },
+      since: '2026-12-08T17:00:03.000+00:00',
+    });
+    const back = chose(away, {
+      userId: 'u_tom',
+      chosen: table4,
+      since: '2026-12-08T17:00:04.000+00:00',
+    });
+
+    expect(inOrder(back)).toEqual(['Ngozi Eze', 'Tom Baker']);
+  });
+
+  it('puts a choice that says nothing of when it was made last, as it is heard', () => {
+    const unsaid = chose(both(), { userId: 'u_tom', chosen: table4 });
+
+    expect(inOrder(unsaid)).toEqual(['Ngozi Eze', 'Tom Baker']);
+  });
+});
+
 describe('who chose an item, in its accessible name (sc-60716)', () => {
   const words: SayChosen = (key, { name, by, seat }) =>
     key === 'chosenBy' ? `${name}, chosen by ${by}` : `${name}, seat ${seat} chosen by ${by}`;
@@ -223,5 +277,61 @@ describe('who chose an item, in its accessible name (sc-60716)', () => {
 
     expect(chairChosenBy(words, 'en', 'Seat 3', rings, 3)).toBe('Seat 3, chosen by Kemi');
     expect(chairChosenBy(words, 'en', 'Seat 2', rings, 2)).toBe('Seat 2');
+  });
+});
+
+describe('a chair on a Tables card counts past three (sc-139836)', () => {
+  const on = (names: string, chair: number | null = 1) =>
+    names.split(' ').map((name) => ({ name, chair }));
+  const marks = (rings: readonly { name: string; chair: number | null }[]) => {
+    const { rings: ringed, more } = chairMarksOf(rings, 1);
+
+    return { ringed: ringed.map((one) => one.name).join(' '), more };
+  };
+
+  it('rings one to three in the order they chose it, with no +n', () => {
+    expect(marks(on('Priya'))).toEqual({ ringed: 'Priya', more: 0 });
+    expect(marks(on('Priya Ana Julien'))).toEqual({ ringed: 'Priya Ana Julien', more: 0 });
+  });
+
+  it('rings the first two of four and counts the other two', () => {
+    expect(marks(on('Priya Ana Julien Tom'))).toEqual({ ringed: 'Priya Ana', more: 2 });
+  });
+
+  it('rings the first two of five and counts the other three, while every name is still read', () => {
+    const five = on('Priya Ana Julien Tom Ngozi').map((one) => ({
+      ...one,
+      userId: one.name,
+      initials: one.name.slice(0, 1),
+      tone: 0,
+      editor: true,
+    }));
+    const words: SayChosen = (_key, { name, by }) => `${name}, chosen by ${by}`;
+
+    expect(marks(five)).toEqual({ ringed: 'Priya Ana', more: 3 });
+    expect(chairChosenBy(words, 'en', 'Seat 1', five, 1)).toBe(
+      'Seat 1, chosen by Priya, Ana, Julien, Tom and Ngozi',
+    );
+  });
+
+  it('rings all three left when one of the first two of four clears', () => {
+    expect(marks(on('Ana Julien Tom'))).toEqual({ ringed: 'Ana Julien Tom', more: 0 });
+  });
+
+  it('leaves five on one chair uncapped for a List row, an open row and the Seats sheet', () => {
+    expect(ringsOnChair(on('Priya Ana Julien Tom Ngozi'), 1).map((one) => one.name)).toEqual([
+      'Priya',
+      'Ana',
+      'Julien',
+      'Tom',
+      'Ngozi',
+    ]);
+  });
+
+  it('counts only those on that chair, not the whole card or another chair', () => {
+    expect(marks([...on('Kemi Leo', null), ...on('Sam', 2), ...on('Priya Ana Julien')])).toEqual({
+      ringed: 'Priya Ana Julien',
+      more: 0,
+    });
   });
 });

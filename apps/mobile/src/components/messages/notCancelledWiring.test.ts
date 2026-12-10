@@ -25,6 +25,10 @@ describe('a Cancel that did not stop it, in the app (sc-134174)', () => {
     expect(page.match(/<CountdownLine\b/g)).toHaveLength(1);
   });
 
+  it('gives a Cancel Soirely never answers a time limit, so it ends as an offline one (qa #138171)', () => {
+    expect(stop).toContain('cancelAnswered(api.stopGuestMessageCountdown(event.id, id))');
+  });
+
   it('a second Cancel clears the line as it is pressed, and one that works ends as the first would', () => {
     expect(stop).toMatch(/const was = missed;\s*setMissed\(null\);/);
     expect(stop).toContain('() => stopped(message, id),');
@@ -40,9 +44,7 @@ describe('a Cancel that did not stop it, in the app (sc-134174)', () => {
   it('keeps the It went line with the sent message, above Who it reached', () => {
     expect(page.match(/notCancelled=\{wentLine\(/g)).toHaveLength(2);
     const sent = thread.slice(thread.indexOf('export function SentMessage'));
-    expect(sent.indexOf('notCancelled')).toBeLessThan(
-      sent.indexOf("t('eventMessages.whoItReached')"),
-    );
+    expect(sent.indexOf('notCancelled')).toBeLessThan(sent.indexOf('<WhoItReached'));
   });
 
   it('says the line once per change of words and per failed Cancel, not when it moves', () => {

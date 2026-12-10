@@ -50,21 +50,28 @@ function Written({
   text,
   amount,
   amountClass = 'pr-whole',
+  wordsClass,
 }: {
   text: string;
   amount: string;
   amountClass?: string;
+  wordsClass?: string | undefined;
 }) {
   const [before = '', ...after] = text.split(AMOUNT);
+  const rest = after.join('');
 
   return (
     <>
       {before}
       <span className={amountClass}>{amount}</span>
-      {after.join('')}
+      {wordsClass == null ? rest : <span className={wordsClass}>{rest}</span>}
     </>
   );
 }
+
+/** A month line before tax: its words sit under the amount, so the amount's width cannot move them (qa2 #142607). */
+const wordsUnder = (plus: string | null | undefined) =>
+  plus == null ? undefined : 'pr-month-words';
 
 /** /pricing (sc-131639): the two plans in the visitor's country's currency, for somebody with no account. */
 export function PricingPage() {
@@ -347,7 +354,11 @@ function Plan({
             {price != null && (
               <>
                 <p className="pr-month">
-                  <Written {...month(price.month)} amountClass="pr-amount" />
+                  <Written
+                    {...month(price.month)}
+                    amountClass="pr-amount"
+                    wordsClass={wordsUnder(price.month.plus)}
+                  />
                 </p>
                 {price.year.value !== 0 && (
                   <p className="pr-year">
@@ -407,22 +418,51 @@ function Plan({
           <div key={feature} className="pr-row">
             <dt>{t(`${COMPARE}.features.${feature}`)}</dt>
             <dd>
-              {hasFeature(plan, feature) ? (
-                <span className="pr-mark is-in">
-                  <Glyph name="tick" size={16} weight={2.6} className="pr-tick" />
-                  {t(`${COMPARE}.included`)}
-                </span>
-              ) : (
-                <span className="pr-mark is-out">
-                  <span className="pr-empty" aria-hidden="true" />
-                  {t(`${COMPARE}.notIncluded`)}
-                </span>
-              )}
+              <FeatureValue shown={hasFeature(plan, feature) ? 'in' : 'out'} lang={lang} />
             </dd>
           </div>
         ))}
       </dl>
     </section>
+  );
+}
+
+function FeatureMark({ value, lang }: { value: 'in' | 'out'; lang: PricingLang }) {
+  const t = i18next.getFixedT(lang);
+
+  return value === 'in' ? (
+    <span className="pr-mark is-in">
+      <Glyph name="tick" size={16} weight={2.6} className="pr-tick" />
+      {t(`${COMPARE}.included`)}
+    </span>
+  ) : (
+    <span className="pr-mark is-out">
+      <span className="pr-empty" aria-hidden="true" />
+      {t(`${COMPARE}.notIncluded`)}
+    </span>
+  );
+}
+
+/** The other word stays invisible beside the shown one: which word a row takes comes only from the response. */
+function FeatureValue({ shown, lang }: { shown: 'in' | 'out' | null; lang: PricingLang }) {
+  return (
+    <span className="pr-feature">
+      {shown == null ? (
+        <span className="pr-mark pr-feature-ghost">
+          <span className="pr-ghost pr-ghost-glyph" />
+          <Bar className="pr-feature-bar" />
+        </span>
+      ) : (
+        <FeatureMark value={shown} lang={lang} />
+      )}
+      {(['in', 'out'] as const)
+        .filter((value) => value !== shown)
+        .map((value) => (
+          <span key={value} className="pr-feature-room" aria-hidden="true">
+            <FeatureMark value={value} lang={lang} />
+          </span>
+        ))}
+    </span>
   );
 }
 
@@ -436,7 +476,15 @@ function Bar({ text = GAP, className = '' }: { text?: string; className?: string
 }
 
 /** A price line's words as bars, its amount a bar of an amount's width. */
-function BarWritten({ text, amountClass }: { text: string; amountClass: string }) {
+function BarWritten({
+  text,
+  amountClass,
+  wordsClass,
+}: {
+  text: string;
+  amountClass: string;
+  wordsClass?: string | undefined;
+}) {
   const [before = '', ...after] = text.split(AMOUNT);
   const rest = after.join('');
 
@@ -444,7 +492,14 @@ function BarWritten({ text, amountClass }: { text: string; amountClass: string }
     <>
       {before !== '' && <Bar text={before} />}
       <Bar className={amountClass} />
-      {rest !== '' && <Bar text={rest} />}
+      {rest !== '' &&
+        (wordsClass == null ? (
+          <Bar text={rest} />
+        ) : (
+          <span className={wordsClass}>
+            <Bar text={rest} />
+          </span>
+        ))}
     </>
   );
 }
@@ -481,7 +536,11 @@ function LoadingPlan({
       </p>
       <div className="pr-price">
         <p className="pr-month">
-          <BarWritten text={month} amountClass="pr-amount pr-ghost-amount" />
+          <BarWritten
+            text={month}
+            amountClass="pr-amount pr-ghost-amount"
+            wordsClass={wordsUnder(plus)}
+          />
         </p>
         {enterprise && (
           <>
@@ -544,10 +603,7 @@ function LoadingPlan({
               <Bar text={t(`${COMPARE}.features.${feature}`)} />
             </dt>
             <dd>
-              <span className="pr-mark">
-                <span className="pr-ghost pr-ghost-glyph" />
-                <Bar className="pr-ghost-feature" />
-              </span>
+              <FeatureValue shown={null} lang={lang} />
             </dd>
           </div>
         ))}

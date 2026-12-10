@@ -106,13 +106,16 @@ docker compose up storage-init
 provider key never reaches a browser or a phone — and so rate limiting and caching live on
 one side of that boundary rather than in two client implementations.
 
-OpenStreetMap's Nominatim is the first adapter because it needs no key. The local and QA
-stacks never call the public server: `ADDRESS_ENDPOINT` points at a stand-in in smocker that
-answers the addresses the checks type and an empty list for anything else. A commercial
-provider is another class behind the same interface and one line of configuration.
+The adapter is Google Places API (New) (sc-141233). The local and QA stacks never call
+Google and hold no key: `ADDRESS_ENDPOINT` points at a stand-in in smocker that answers in
+Google's shape for the addresses the checks type, and with nothing for anything else.
+Another provider is another class behind the same interface and one line of configuration.
 
-Queries shorter than three characters are answered without asking anybody; identical
-queries are cached. Autocomplete fires on keystrokes, and every call is billable somewhere.
+Queries shorter than three characters are answered without asking anybody. Google's terms
+let nothing it answers be kept, so nothing is cached: a planner's suggestions and the pick
+that ends them share one session token, so Google bills them as one, and the pick is held
+for that planner's save alone, deleted by the save or after a day. An event keeps the
+address as the planner confirmed it, its parts and the place ID, never coordinates.
 
 A provider outage returns `503` with a specific type, distinct from `404`. Autocomplete
 being down is never a reason to stop somebody saving a venue they typed out themselves.

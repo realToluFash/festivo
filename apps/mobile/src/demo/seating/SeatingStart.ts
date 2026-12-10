@@ -9,11 +9,13 @@ import {
   partySize,
 } from './SeatingModel.ts';
 import {
+  ABOVE_FOUR,
   ANA,
   COLOURS,
   FOLAKE,
   type Item,
   JULIEN,
+  NEXT_FOUR,
   NGOZI,
   PRIYA,
   ROOM,
@@ -35,6 +37,17 @@ const TWO = {
   t9: [{ who: JULIEN }, { who: TOM }, { who: NGOZI }],
 };
 const FIVE = [PRIYA, ANA, JULIEN, TOM, NGOZI];
+/** The Floor plan's stacks (sc-140932): Priya Shah then Ana Souza on Table 7; five on Table 10; on Table 4, Lena Fischer the table, then Sofia Rossi and Yuki Tanaka its seat 2. */
+const STACKED = {
+  t7: [{ who: PRIYA }, { who: ANA }],
+  t10: [JULIEN, TOM, NGOZI, ...NEXT_FOUR.slice(0, 2)].map((who) => ({ who })),
+  t4: [
+    { who: ABOVE_FOUR[0] ?? PRIYA },
+    { who: ABOVE_FOUR[1] ?? PRIYA, seat: 1 },
+    { who: ABOVE_FOUR[2] ?? PRIYA, seat: 1 },
+  ],
+};
+const STACKED_PEOPLE = [...FIVE, ...NEXT_FOUR.slice(0, 2), ...ABOVE_FOUR.slice(0, 3)];
 
 export function blank(layout: Layout): Seating {
   const day = layout === 'phone';
@@ -83,6 +96,7 @@ export function blank(layout: Layout): Seating {
     snap: true,
     listTab: 'With space',
     listOpen: null,
+    listFocus: null,
     tableFilter: null,
     trayOpen: false,
     search: '',
@@ -512,6 +526,14 @@ function tablet(state: SeatingState, b: Seating): Seating {
       return { ...b, rings: { t7: [{ who: PRIYA }] } };
     case 'presenceBoth':
       return chosen(b, 't7', { rings: { t7: [{ who: PRIYA }] }, people: BOTH });
+    case 'presenceChoseFit':
+      return { ...b, rings: { t7: [{ who: PRIYA }] }, zoom: at(0.26, 810, 900) };
+    case 'presenceBothFit':
+      return chosen(b, 't7', {
+        rings: { t7: [{ who: PRIYA }] },
+        people: BOTH,
+        zoom: at(0.26, 810, 900),
+      });
     case 'presenceSix':
       return {
         ...b,
@@ -536,8 +558,37 @@ function tablet(state: SeatingState, b: Seating): Seating {
       return { ...b, view: 'Tables', people: FIVE, rings: TWO };
     case 'presenceTwoList':
       return { ...b, view: 'List', listTab: 'All', people: FIVE, rings: TWO };
+    case 'presenceFiveTables':
+      return {
+        ...b,
+        view: 'Tables',
+        people: [...FIVE, ...NEXT_FOUR, ...ABOVE_FOUR],
+        rings: {
+          t9: FIVE.map((who) => ({ who })),
+          t10: NEXT_FOUR.map((who) => ({ who })),
+          t6: ABOVE_FOUR.map((who) => ({ who })),
+        },
+      };
+    case 'presenceChairFive':
+      return {
+        ...b,
+        view: 'Tables',
+        people: [...FIVE, ...ABOVE_FOUR.slice(0, 2)],
+        rings: {
+          t9: FIVE.map((who) => ({ who, seat: 0 })),
+          t6: ABOVE_FOUR.slice(0, 2).map((who) => ({ who })),
+        },
+      };
     case 'presenceBothTables':
       return chosen(b, 't7', { view: 'Tables', rings: { t7: [{ who: PRIYA }] }, people: BOTH });
+    case 'presenceStack':
+      return { ...b, people: STACKED_PEOPLE, rings: STACKED };
+    case 'presenceStackOut':
+      return { ...b, people: STACKED_PEOPLE, rings: STACKED, zoom: at(0.2, 1200, 900) };
+    case 'presenceStackSeat':
+      return { ...b, people: STACKED_PEOPLE, rings: STACKED, zoom: at(0.375, 1590, 760) };
+    case 'presenceStackChosen':
+      return chosen(b, 't4', { people: STACKED_PEOPLE, rings: STACKED });
     case 'reconnecting':
       return { ...b, presence: 'reconnecting', people: [] };
     case 'left':
@@ -599,6 +650,23 @@ function tablet(state: SeatingState, b: Seating): Seating {
       return { ...seat, view: 'List' };
     case 'listOpen':
       return { ...kwame, view: 'List', listOpen: 't8' };
+    case 'listSwap':
+      return { ...lucia, view: 'List', listOpen: 't4' };
+    case 'listChair':
+      return { ...seat, view: 'List', listOpen: 't4', chair: 1 };
+    case 'listRefused':
+      return run(
+        { ...seat, view: 'List', listOpen: 't4', chair: 1 },
+        { type: 'mark', id: 't4', chair: 1 },
+      );
+    case 'listReadOnly':
+      return { ...seat, view: 'List', listOpen: 't4', readOnly: true, people: [FOLAKE] };
+    case 'listShort':
+      return run(
+        { ...seat, view: 'List' },
+        { type: 'pick', id: 'amaka' },
+        { type: 'seatAt', id: 't4' },
+      );
     default:
       return common(state, b);
   }

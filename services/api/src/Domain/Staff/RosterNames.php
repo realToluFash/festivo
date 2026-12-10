@@ -54,6 +54,14 @@ final readonly class RosterNames
             || (($owners[$entry->getId()->toRfc4122()] ?? null)?->getId()->equals($user->getId()) ?? false);
     }
 
+    /** @return Closure(StaffMember): ?User the account an entry of the event's roster is, as ServiceTables::isTheirs has it */
+    public function accountOf(Event $event): Closure
+    {
+        $owners = $this->owners($this->staffMemberRepository->findOnEvent($event));
+
+        return static fn (StaffMember $entry): ?User => $entry->getMember() ?? $owners[$entry->getId()->toRfc4122()] ?? null;
+    }
+
     /**
      * @param list<StaffMember> $roster
      *

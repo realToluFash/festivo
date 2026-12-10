@@ -40,10 +40,10 @@ describe('Notification settings at a desk, the model (sc-30243)', () => {
   it('says how you hear on the card, the switches that are on counted', () => {
     expect(cardOf(SAMPLE_SETTINGS)).toEqual({
       says: 'You hear by push and email',
-      summary: '5 of 6 by push · 5 of 6 by email',
+      summary: '6 of 7 by push · 6 of 7 by email',
     });
     expect(cardOf(settingFlipped(SAMPLE_SETTINGS, 'messages', 'email', false)).summary).toBe(
-      '5 of 6 by push · 4 of 6 by email',
+      '6 of 7 by push · 5 of 7 by email',
     );
     const pushOff = NOTIFICATION_CATEGORY_ORDER.reduce(
       (now, category) => settingFlipped(now, category, 'push', false),

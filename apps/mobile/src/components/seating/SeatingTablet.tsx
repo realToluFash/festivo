@@ -39,7 +39,7 @@ import {
   percentOf,
   zoomStep,
 } from '../../kit/seatingRoom.ts';
-import { ownChoiceOf } from '../../kit/seatingPresence.ts';
+import { tabletChoiceOf } from '../../kit/seatingPresence.ts';
 import { building } from '../../kit/seatingTap.ts';
 import { type SeatingView, keepView, keptView } from '../../kit/seatingViewKept.ts';
 import { sideWords } from '../../kit/seatingWords.ts';
@@ -75,6 +75,7 @@ const UPRIGHT_ROOM = 560;
 const UPRIGHT_ROOM_LEAST = 160;
 const UPRIGHT_PANEL_END = tokens.space6xl * 3;
 const VIEWS_TOP = 76;
+const VIEWS_TOP_UNDER_BAR = 140;
 const ADD_SHAPES: readonly TableShape[] = ['round', 'rectangular', 'head', 'cocktail'];
 const SHAPE_KEY = {
   round: 'seating.shapeRound',
@@ -99,15 +100,18 @@ export function SeatingTablet({
   onTapPlace,
   onTapChair,
   onMark,
+  opened,
   setRefused,
   refused,
   adopt,
   reload,
   tell,
   list,
+  sheets,
   bar,
   summary,
   titleRef,
+  onView,
 }: {
   kind: Exclude<LayoutKind, 'phone'>;
   event: OrganisationEvent;
@@ -123,15 +127,18 @@ export function SeatingTablet({
   onTapPlace: (row: ListRow) => void;
   onTapChair: (row: ListRow, seat: number) => void;
   onMark: (row: ListRow, seat: number) => void;
+  opened: { id: string; chair: number | null } | null;
   setRefused: (refused: string | null) => void;
   refused: string | null;
   adopt: (seating: Seating) => void;
   reload: () => void;
   tell: (said: Said | null) => void;
-  list: ReactNode;
+  list: (rings: Readonly<Record<string, readonly ColleagueRing[]>>) => ReactNode;
+  sheets: (rings: Readonly<Record<string, readonly ColleagueRing[]>>) => ReactNode;
   bar: ReactNode;
   summary: ReactNode;
   titleRef: RefObject<TextHandle | null>;
+  onView: (was: SeatingView, now: SeatingView) => void;
 }) {
   const { t } = useTranslation();
   const out = atAccessibilitySizes(useWindowDimensions().fontScale);
@@ -150,6 +157,7 @@ export function SeatingTablet({
   const [panelNeed, setPanelNeed] = useState(0);
   const [viewsEnd, setViewsEnd] = useState(0);
   const [barBox, setBarBox] = useState<RoomCaption['bar']>(null);
+  const viewsTop = bar != null || arrange.placing != null ? VIEWS_TOP_UNDER_BAR : VIEWS_TOP;
   const formUp =
     keysTop != null &&
     roomTop > 0 &&
@@ -170,6 +178,7 @@ export function SeatingTablet({
   }, []);
 
   const pickView = (next: SeatingView) => {
+    onView(view, next);
     setView(next);
     keepView(next);
   };
@@ -185,7 +194,13 @@ export function SeatingTablet({
   const presence = usePlanPresence(event.id, manages);
   const [peopleOpen, setPeopleOpen] = useState(false);
   const { tell: tellChoice } = presence;
-  const ownChoice = ownChoiceOf(rows, builds ? arrange.chosen : null, arrange.chair);
+  const ownChoice = tabletChoiceOf(rows, {
+    builds,
+    arranged: { id: arrange.chosen, chair: arrange.chair },
+    manages,
+    onTables: view === 'tables',
+    opened,
+  });
   const ownKey = JSON.stringify(ownChoice);
   const tellChosen = useEffectEvent(() => tellChoice(ownChoice));
   useEffect(() => tellChosen(), [tellChoice, ownKey]);
@@ -233,10 +248,17 @@ export function SeatingTablet({
         rings={presence.rings}
       />
     ) : view === 'tables' ? (
-      <SeatingTables plan={plan} rows={rows} lit={lit} top={VIEWS_TOP} onTap={onTapPlace} />
+      <SeatingTables
+        plan={plan}
+        rows={rows}
+        lit={lit}
+        top={viewsTop}
+        rings={presence.rings}
+        onTap={onTapPlace}
+      />
     ) : (
-      <ScrollView contentContainerStyle={[styles.listView, { paddingTop: VIEWS_TOP }]}>
-        {list}
+      <ScrollView contentContainerStyle={[styles.listView, { paddingTop: viewsTop }]}>
+        {list(presence.rings)}
       </ScrollView>
     );
 
@@ -418,6 +440,7 @@ export function SeatingTablet({
           </ScrollView>
         </View>
         {deleteAsk}
+        {sheets(presence.rings)}
       </View>
     );
 
@@ -456,6 +479,7 @@ export function SeatingTablet({
         </>
       )}
       {deleteAsk}
+      {sheets(presence.rings)}
     </View>
   );
 }
@@ -1038,7 +1062,7 @@ const styles = StyleSheet.create({
     borderRadius: tokens.spaceXxl,
   },
   uprightPanel: { paddingHorizontal: tokens.space3xl, paddingBottom: UPRIGHT_PANEL_END },
-  listView: { padding: tokens.spaceXl, gap: tokens.spaceLg },
+  listView: { padding: tokens.spaceXl, gap: tokens.spaceLg, backgroundColor: tokens.colorCard },
   topLeft: { position: 'absolute', left: tokens.spaceXl, top: tokens.spaceXl },
   bars: { position: 'absolute', left: tokens.spaceXl, right: tokens.spaceXl, maxWidth: 520 },
   bottomLeft: {

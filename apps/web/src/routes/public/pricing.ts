@@ -20,6 +20,7 @@ export const FEATURES_BEFORE_LOAD: readonly string[] = [
   'margin',
   'branding',
   'api',
+  'enquiries',
 ];
 
 /** The countries whose prices show before tax, followed by the tax's name, as the AC names them: what a loading plan knows before the prices arrive. */

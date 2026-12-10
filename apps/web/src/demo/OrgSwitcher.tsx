@@ -431,6 +431,7 @@ const PAUSED_SAMPLE: PausedOrganisation = {
   locale: 'es',
   plan: 'free',
   subscription: { status: 'active', periodEnd: null, retryAt: null, readOnlyAt: null },
+  features: [],
   suspension: {
     reason: 'address_gone',
     domain: PAUSED.domain,

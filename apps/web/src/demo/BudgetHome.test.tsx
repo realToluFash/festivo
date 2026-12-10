@@ -215,7 +215,7 @@ describe('the Budget page at a desk in A (sc-31779)', () => {
       vi.advanceTimersByTime(1000);
     });
     expect(screen.getByText('Ceiling saved.')).toBeTruthy();
-    expect(section('Ceiling').textContent).toContain('Transport · £640.00');
+    expect(section('Ceiling').textContent).toContain('Transport · £640');
   });
 
   it(
@@ -237,8 +237,13 @@ describe('the Budget page at a desk in A (sc-31779)', () => {
 
     const paid = screen.getByRole('region', { name: 'Budget' }).textContent ?? '';
     expect(paid).toContain('Client total');
-    expect(paid).toContain('Margin after payments£4,296 to £4,962');
-    expect(paid).toContain('17.0% to 16.9%');
+    expect(paid).toContain('Margin after payments£3,656 to £4,322');
+    expect(paid).toContain('14.5% to 14.8%');
+    const title = screen.getByRole('heading', { level: 1, name: 'Budget' }).parentElement;
+    expect(within(title as HTMLElement).queryByRole('link', { name: 'Who is paying' })).toBeNull();
+    expect(screen.getByRole('region', { name: 'Markup' }).textContent).toMatch(
+      /Venue.*Photography/su,
+    );
     expect(screen.getByText('Below cost: margin -£100.00.')).toBeTruthy();
     const rows = screen.getByText('Took £360 out of the margin: £9,000 against £8,640 planned');
     expect(rows.closest('li')?.textContent).toContain('Counted at its quote, £9,000');

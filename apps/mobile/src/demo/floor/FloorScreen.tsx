@@ -34,7 +34,7 @@ import {
   TextAction,
   shared,
 } from '../service/HowItsGoingParts.tsx';
-import { DockedUndo, FitTabBar, WholeText, useFoot } from '../undoDock/UndoDock.tsx';
+import { DockedUndo, FitTabBar, WholeFlag, WholeText, useFoot } from '../undoDock/UndoDock.tsx';
 import {
   type ServiceTab,
   type TabLanguage,
@@ -55,6 +55,7 @@ import {
 import {
   EVENT,
   type Floor,
+  type FloorFlags,
   type Guest,
   LEAD,
   type Place,
@@ -100,7 +101,7 @@ import {
   wordOf,
   wordSaid,
   withDish,
-  withPeanut,
+  withFlags,
   cancelSendBack,
 } from './FloorModel.ts';
 import { FloorRequestsPart } from './FloorRequestsPart.tsx';
@@ -118,7 +119,7 @@ const hidden = {
   importantForAccessibility: 'no-hide-descendants',
 } as const;
 
-/** ?from= for the way in it opened from (sc-98893): its ‹ names Overview or Your night. ?size= stands in for the device's text size on the Undo line, the tabs and a table's seats, ?lang=fr for their words (sc-126439, sc-135108). ?dish=long renames Pounded yam to a word too wide for its row; ?flag=peanut flags the guest it is served to, so Flagged guests carry it (sc-136118). ?requests=2 or 0 draws the table's Requests part (sc-137720). */
+/** ?from= for the way in it opened from (sc-98893): its ‹ names Overview or Your night. ?size= stands in for the device's text size on the Undo line, the tabs and a table's seats, ?lang=fr for their words (sc-126439, sc-135108). ?dish=long renames Pounded yam to a word too wide for its row; ?flag=peanut flags the guest it is served to, so Flagged guests carry it (sc-136118); ?flag=more and ?flag=long add the longest flag words (sc-142320). ?requests=2 or 0 draws the table's Requests part (sc-137720). */
 export function FloorRoute() {
   const params = useLocalSearchParams<{
     state?: string;
@@ -133,19 +134,19 @@ export function FloorRoute() {
   const size = undoSizeOf(params.size);
   const language = tabLanguageOf(params.lang);
   const dish = floorDishOf(params.dish);
-  const peanut = floorFlaggedOf(params.flag);
+  const flags = floorFlaggedOf(params.flag);
   const requests = floorRequestsOf(params.requests);
 
   return (
     <FloorDemo
-      key={`${state}:${params.from ?? ''}:${size}:${language}:${dish}:${String(peanut)}:${String(requests)}`}
+      key={`${state}:${params.from ?? ''}:${size}:${language}:${dish}:${flags}:${String(requests)}`}
       start={state}
       back={wayBackOf(params.from)}
       size={size}
       language={language}
       manage={params.size != null}
       dish={dish}
-      peanut={peanut}
+      flags={flags}
       requests={requests}
     />
   );
@@ -158,7 +159,7 @@ function FloorDemo({
   language,
   manage,
   dish,
-  peanut,
+  flags,
   requests,
 }: {
   start: ReturnType<typeof floorStateOf>;
@@ -167,7 +168,7 @@ function FloorDemo({
   language: TabLanguage;
   manage: boolean;
   dish: string;
-  peanut: boolean;
+  flags: FloorFlags;
   requests: number | null;
 }) {
   const insets = useSafeAreaInsets();
@@ -182,7 +183,7 @@ function FloorDemo({
   const [f, setF] = useState<Floor>(() => {
     const seed = floorSeed(start);
 
-    return withDish(peanut ? withPeanut(seed) : seed, dish);
+    return withDish(withFlags(seed, flags), dish);
   });
   const openerRef = useRef<ViewInstance | null>(null);
   const headingRef = useRef<ViewInstance | null>(null);
@@ -668,7 +669,7 @@ function TableView({
   );
 }
 
-/** A flagged guest's name, seat, dish and stage each keep every word whole, as a seat's do (sc-136118); the flags keep their own growth. */
+/** A flagged guest's name, seat, flags, dish and stage each keep every word whole, as a seat's do (sc-136118, sc-142320). */
 function Flagged({
   f,
   p,
@@ -745,8 +746,14 @@ function GuestWords({
           />
         )}
       </View>
-      {g.flags.map((fl) => (
-        <FlagLine key={fl} flag={flagIn(fl, language)} />
+      {g.flags.map((fl, i) => (
+        <WholeFlag
+          key={fl}
+          flag={flagIn(fl, language)}
+          scale={scale}
+          line={room}
+          testID={`floor.flag.${String(g.seat)}.${String(i)}`}
+        />
       ))}
       {g.dish != null && (
         <WholeText words={g.dish} size={dishSize} scale={scale} room={room} weight="medium" />

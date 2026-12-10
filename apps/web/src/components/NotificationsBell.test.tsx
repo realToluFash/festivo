@@ -902,6 +902,7 @@ describe('the marks (sc-83081)', () => {
     ['messages', 'message'],
     ['event_changes', 'calendar'],
     ['event_day', 'day'],
+    ['enquiries', 'inbox'],
     ['money', 'wallet'],
     ['account_security', 'shield'],
   ])('gives %s its category mark, hidden from a screen reader', async (category) => {

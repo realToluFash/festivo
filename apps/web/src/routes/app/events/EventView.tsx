@@ -3,6 +3,7 @@ import {
   type PlaceholderEventArea,
   eventMovesInto,
   formatEventRange,
+  googleMapsLink,
   isPlaceholderEventArea,
   placeWords,
   rememberTabHolding,
@@ -55,12 +56,13 @@ import { EventCrumb, Overview, PhaseChange } from './EventOverview.tsx';
 import { MovedHere, MovedNotice } from './MovedHere.tsx';
 import { OutsideOverview } from './OutsideOverview.tsx';
 import { OutsideGone } from '../OutsideShell.tsx';
-import { useGoneEvent, useShowEvent } from './EventNav.tsx';
+import { useGoneEvent, useShowEvent, useShownEvent } from './EventNav.tsx';
 import { Arrived, Skeleton } from '../../../components/Skeleton.tsx';
 import { Switched } from '../../../components/Switched.tsx';
 import { NotFound } from '../../public/NotFound.tsx';
 import '../../../components/eventsDesk.css';
 import './budget.css';
+import './messages.css';
 
 type Load =
   | { kind: 'loading' }
@@ -328,12 +330,14 @@ function EventOf({
   }, [load, eventId]);
   const budgetUnseen =
     page === 'budget' && load.kind === 'loaded' && !canOn(load.event, PAGE_NEEDS.budget);
+  const shownBefore = useShownEvent(eventId);
+  const [cameFromInside] = useState(shownBefore != null);
   useShowEvent(eventId, load.kind === 'loaded' ? load.event : undefined);
-  // Until Overview has the event, it stands under the organisation's sidebar, the switcher still naming the one worked in (sc-80863).
+  // Until the page has the event, Overview or an area opened from outside it stands under the organisation's sidebar, the switcher still naming the one worked in (sc-80863, sc-133431); a move between its areas keeps the event's sidebar, and the focus on it.
   useGoneEvent(
     eventId,
-    (page === 'event' && outside == null && load.kind !== 'loaded') ||
-      (page === 'guests' && load.kind === 'notFound') ||
+    (outside == null && !cameFromInside && load.kind !== 'loaded') ||
+      load.kind === 'notFound' ||
       (load.kind === 'failed' && load.offline === true),
   );
 
@@ -354,11 +358,13 @@ function EventOf({
   if (page === 'messages' && load.kind === 'loaded')
     return canOn(load.event, PAGE_NEEDS.messages) ? (
       <MessagesArea event={load.event} moved={switched} />
+    ) : switched == null ? (
+      <Forbidden />
     ) : (
-      <>
-        {switched != null && <div className="ev-moved">{switched}</div>}
+      <div className="ev-msgs">
+        <div className="mg-moved">{switched}</div>
         <Forbidden />
-      </>
+      </div>
     );
 
   if (page === 'service' && load.kind === 'loaded')
@@ -660,22 +666,21 @@ function EventTop({
   );
 }
 
-/** The venue's name, else its address, else Venue to be confirmed; Open in maps when it has coordinates (sc-3589). */
+/** The venue's name, else its address, else Venue to be confirmed; Open in maps, on Google Maps, whenever it has an address (sc-141233). */
 function TopVenue({ event }: { event: OrganisationEvent }) {
   const { t } = useTranslation();
   const venue = event.venue;
   const address = venue?.address ?? null;
-  const { latitude, longitude } = address ?? { latitude: null, longitude: null };
   const place = venue?.name ?? address?.formatted ?? null;
   const placeLine = placeWords(place, venueCity(venue), (key, values) => t(key, values ?? {}));
 
   return (
     <div className="event-top-venue" role="group" aria-label={t('eventPage.venue')}>
       <p>{placeLine}</p>
-      {latitude != null && longitude != null && (
+      {address != null && (
         <a
           className="link-button"
-          href={`https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=17/${latitude}/${longitude}`}
+          href={googleMapsLink(address)}
           target="_blank"
           rel="noopener noreferrer"
         >

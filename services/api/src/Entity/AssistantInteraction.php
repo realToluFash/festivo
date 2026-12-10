@@ -77,8 +77,16 @@ class AssistantInteraction
     #[ORM\Column(type: Types::JSON)]
     private array $toolsOffered;
 
+    /** @var list<string> the resource URIs the turn named, read into `resourceContext` (sc-78) */
+    #[ORM\Column(type: Types::JSON)]
+    private array $resources;
+
     #[ORM\Column(type: Types::STRING, length: 80, nullable: true)]
     private ?string $toolCalled;
+
+    /** What a call to the server's tools must carry to be run (sc-79). */
+    #[ORM\Column(type: Types::STRING, length: 128, nullable: true)]
+    private ?string $toolCallId;
 
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $response;
@@ -92,7 +100,10 @@ class AssistantInteraction
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $textErasedAt = null;
 
-    /** @param list<string> $toolsOffered */
+    /**
+     * @param list<string> $toolsOffered
+     * @param list<string> $resources
+     */
     public function __construct(
         Actor $actorType,
         ?Uuid $actorId,
@@ -111,9 +122,11 @@ class AssistantInteraction
         ?string $resourceContext,
         array $toolsOffered,
         ?string $toolCalled = null,
+        ?string $toolCallId = null,
         ?string $response = null,
         int $inputTokens = 0,
         int $outputTokens = 0,
+        array $resources = [],
     ) {
         $this->id = Uuid::v7();
         $this->occurredAt = new DateTimeImmutable();
@@ -133,7 +146,9 @@ class AssistantInteraction
         $this->userPrompt = $userPrompt;
         $this->resourceContext = $resourceContext;
         $this->toolsOffered = $toolsOffered;
+        $this->resources = $resources;
         $this->toolCalled = $toolCalled;
+        $this->toolCallId = $toolCallId;
         $this->response = $response;
         $this->inputTokens = $inputTokens;
         $this->outputTokens = $outputTokens;
@@ -152,6 +167,11 @@ class AssistantInteraction
     public function getActorType(): Actor
     {
         return $this->actorType;
+    }
+
+    public function getActorId(): ?Uuid
+    {
+        return $this->actorId;
     }
 
     public function getSessionId(): ?string
@@ -220,9 +240,20 @@ class AssistantInteraction
         return $this->toolsOffered;
     }
 
+    /** @return list<string> */
+    public function getResources(): array
+    {
+        return $this->resources;
+    }
+
     public function getToolCalled(): ?string
     {
         return $this->toolCalled;
+    }
+
+    public function getToolCallId(): ?string
+    {
+        return $this->toolCallId;
     }
 
     public function getResponse(): ?string

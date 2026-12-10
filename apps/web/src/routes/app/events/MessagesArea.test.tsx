@@ -1028,6 +1028,37 @@ describe('Messages at a desk (sc-3942)', () => {
       vi.useRealTimers();
     });
 
+    it('gives up on a Cancel Soirely never answers after five seconds, and lets it be pressed again', async () => {
+      const { sent, press } = sendNew({
+        ...counting('m_silent', new Date(Date.now() + 20_000).toISOString()),
+        'DELETE /api/events/ev_1/messages/m_silent/countdown': () =>
+          new Promise<Response>(() => undefined),
+      });
+      await press();
+      const cancel = await screen.findByRole('button', { name: 'Cancel' });
+
+      vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+      fireEvent.click(cancel);
+      const held = reads();
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(reads()).toBe(held);
+      expect(screen.queryByText('Not cancelled. Check your connection and try again.')).toBeNull();
+
+      await vi.advanceTimersByTimeAsync(1_500);
+      expect(
+        await screen.findByText('Not cancelled. Check your connection and try again.'),
+      ).toBeTruthy();
+      await waitFor(() => expect(reads()).toMatch(/^Sending in (5|4)…$/u));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      await waitFor(() =>
+        expect(
+          sent.filter(({ line }) => line === 'DELETE /api/events/ev_1/messages/m_silent/countdown'),
+        ).toHaveLength(2),
+      );
+      vi.useRealTimers();
+    });
+
     it('keeps the check greyed and Escape inert while Soirely answers', async () => {
       let answer: ((response: Response) => void) | undefined;
       const { press } = sendNew({
@@ -4343,7 +4374,7 @@ describe('Messages while the event loads (sc-130910)', () => {
     expect(
       await screen.findByRole('heading', { name: 'You do not have access to this' }),
     ).toBeTruthy();
-    expect(document.querySelector('.ev-msgs')).toBeNull();
+    expect(document.querySelector('.ev-msgs .mg')).toBeNull();
     expect(screen.queryByText('Loading the event…')).toBeNull();
   });
 

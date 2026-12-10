@@ -14,7 +14,7 @@ import { MessageGlyph } from './MessageMarks.tsx';
 import { type Draft, dayWords, shownCheckOf } from './MessagesModel.ts';
 import { RESEND, formatCount, BALANCE, MOBILES } from './MessagesSample.ts';
 import type { ResendView } from './Reach.ts';
-import { QuietLine } from './QuietLine.tsx';
+import { QuietLine } from '../../components/messages/QuietLine.tsx';
 import { quietLineOf } from './Sms.ts';
 import { ChannelReach, InsteadLine } from './WhatsAppParts.tsx';
 import { CHANNEL_WORD, type ChannelKey, W, say } from './MessagesWords.ts';

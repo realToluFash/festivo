@@ -9,16 +9,15 @@ import { Field, TextField } from '../../components/Field.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { ListPicker } from '../../components/ListPicker.tsx';
 import { readOut } from '../../components/ReadOut.tsx';
-import { Sheet, SheetActions } from '../../components/Sheet.tsx';
+import { Sheet, SheetActions, SheetScrollView } from '../../components/Sheet.tsx';
 import { Skeleton } from '../../components/Skeleton.tsx';
 import { ShapeMark } from '../../components/StatusMark.tsx';
 import { PageToast } from '../../components/Summary.tsx';
 import { Text } from '../../components/Text.tsx';
 import { useLayout } from '../../layout/useLayout.ts';
-import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { NoticeLines, UnreachableMark, noticeWords } from '../shiftNotices/ShiftNotices.tsx';
-import { afterResend, stateWordOf } from '../shiftNotices/shiftNoticesModel.ts';
+import { SW, afterResend, reachTallyOf, stateWordOf } from '../shiftNotices/shiftNoticesModel.ts';
 import { StatusShape } from '../staffLink/StaffLinkScreen.tsx';
 import { type OnRoster, shiftWithMore } from '../staffLink/StaffRosterModel.ts';
 import {
@@ -47,7 +46,6 @@ import {
   resultLines,
   sendTo,
   stoppedFor,
-  tallyOf,
 } from './briefingModel.ts';
 
 const BRIEFS: readonly Brief[] = ['read', 'sent', 'changed', 'none'];
@@ -90,7 +88,7 @@ function extrasOf(people: readonly Person[]): Record<string, Extra> {
   );
 }
 
-/** The briefing on the roster on a tablet (sc-3917): the card above it, its mark and buttons on each row, and its panels docked on a tablet on its side, centred upright. The roster keeps each row's link status; a briefing copy or send hands its change back through `hold`. */
+/** The briefing on the roster (sc-3917, on a phone sc-138190): the card above it, its mark and buttons on each row, and its panels docked on a tablet on its side, centred upright, and a bottom sheet that scrolls on a phone. The roster keeps each row's link status; a briefing copy or send hands its change back through `hold`. */
 export function useBriefing(
   state: string | null,
   first: BriefingStart | null,
@@ -127,30 +125,13 @@ export function useBriefing(
 
   if (state == null || first == null) return null;
 
-  if (kind === 'phone' && first.anyLayout !== true)
-    return {
-      card: (
-        <DemoOnly title="Demo only: no phone frame">
-          <Text size={15}>
-            The briefing is drawn for the web and the tablets (sc-3917). Open this link on a tablet.
-          </Text>
-        </DemoOnly>
-      ),
-      row: () => null,
-      panels: null,
-      demo: null,
-      restart: () => undefined,
-      people: [],
-      commit: () => undefined,
-    };
-
   const people: Person[] = roster.map((one) => ({ ...one, ...(extras[one.id] ?? NO_BRIEF) }));
   const manage = first.access === 'manage';
   const offers = offersOf(first);
   const { acts, sends } = offers;
   const all = dueAll(people);
   const changed = dueChanged(people);
-  const tally = tallyOf(people);
+  const { tally, unreachable } = reachTallyOf(people);
   const shown = (id: string) => people.find((one) => one.id === id) as Person;
 
   function commit(next: Person[]) {
@@ -312,7 +293,12 @@ export function useBriefing(
           </Text>
         </View>
       )}
-      <View style={styles.tally} accessible accessibilityLabel={tallyWords(tally)}>
+      <View
+        style={styles.tally}
+        accessible
+        accessibilityLabel={tallyWords(tally, unreachable)}
+        testID="briefing.tally"
+      >
         {BRIEFS.map((brief) => (
           <View key={brief} style={styles.inline}>
             <BriefMark brief={brief} />
@@ -324,6 +310,17 @@ export function useBriefing(
             </Text>
           </View>
         ))}
+        {unreachable > 0 && (
+          <View style={styles.inline} testID="briefing.tally.unreachable">
+            <UnreachableMark />
+            <Text size={15} weight="medium" accessible={false} style={styles.attention}>
+              {SW.cantWord}
+            </Text>
+            <Text size={15} weight="bold" accessible={false}>
+              {String(unreachable)}
+            </Text>
+          </View>
+        )}
       </View>
       {acts && (
         <View style={styles.acts}>
@@ -487,7 +484,7 @@ export function useBriefing(
         docked
         testID="briefing.sheet"
       >
-        <View style={styles.sheet}>
+        <Panels phone={kind === 'phone'}>
           {side?.kind === 'copy' && (
             <CopyPanel
               people={people}
@@ -551,7 +548,7 @@ export function useBriefing(
               onCancel={() => setSide(null)}
             />
           )}
-        </View>
+        </Panels>
       </Sheet>
       {toast != null && (
         <PageToast
@@ -574,8 +571,26 @@ export function useBriefing(
   return { card, row, panels, demo, restart, people, commit };
 }
 
-function tallyWords(tally: Record<Brief, number>): string {
-  return BRIEFS.map((brief) => `${BW.tally[brief]} ${tally[brief]}`).join(', ');
+/** On a phone the panel scrolls under its grabber, so with the keys up every line of it, the count and Save changes among them, can be reached (sc-138190). */
+function Panels({ phone, children }: { phone: boolean; children: ReactNode }) {
+  if (!phone) return <View style={styles.sheet}>{children}</View>;
+
+  return (
+    <SheetScrollView
+      holdsHeading
+      style={styles.shrink}
+      contentContainerStyle={[styles.sheet, styles.sheetPhone]}
+    >
+      {children}
+    </SheetScrollView>
+  );
+}
+
+function tallyWords(tally: Record<Brief, number>, unreachable: number): string {
+  return [
+    ...BRIEFS.map((brief) => `${BW.tally[brief]} ${tally[brief]}`),
+    ...(unreachable > 0 ? [`${SW.cantWord} ${unreachable}`] : []),
+  ].join(', ');
 }
 
 /** sc-4333's four marks, told apart by shape: a filled tick, an open tick, a dashed ring and a heavy amber ring. */
@@ -822,6 +837,10 @@ function RulesPanel({
   onClose: () => void;
 }) {
   const count = draft == null ? null : countLine(draft);
+  const phone = useLayout().kind === 'phone';
+  const save = (
+    <PrimaryButton label={BW.save} onPress={onSave} paired={!phone} testID="briefing.rules.save" />
+  );
 
   return (
     <>
@@ -876,13 +895,14 @@ function RulesPanel({
             </View>
           )}
           <SheetActions>
+            {phone && save}
             <QuietButton
               label={BW.cancel}
               onPress={onCancel}
-              inset
+              inset={!phone}
               testID="briefing.rules.cancel"
             />
-            <PrimaryButton label={BW.save} onPress={onSave} paired testID="briefing.rules.save" />
+            {!phone && save}
           </SheetActions>
         </>
       )}
@@ -990,6 +1010,36 @@ function CheckPanel({
   onCancel: () => void;
 }) {
   const short = costs.smsWaits + costs.whatsAppWaits > 0;
+  const phone = useLayout().kind === 'phone';
+  const cancel = (
+    <QuietButton
+      label={BW.cancel}
+      onPress={onCancel}
+      off={sending}
+      inset={!phone}
+      testID="briefing.check.cancel"
+    />
+  );
+  const copy = (
+    <SecondaryButton
+      label={BW.copy}
+      onPress={onCopy}
+      off={sending}
+      paired={!phone}
+      stacked={phone}
+      testID="briefing.check.copy"
+    />
+  );
+  const send = (
+    <PrimaryButton
+      label={verb}
+      busy={sending}
+      off={at !== 'shown'}
+      onPress={onSend}
+      paired={!phone}
+      testID="briefing.check.send"
+    />
+  );
 
   return (
     <>
@@ -1052,28 +1102,19 @@ function CheckPanel({
         </>
       )}
       <SheetActions>
-        <QuietButton
-          label={BW.cancel}
-          onPress={onCancel}
-          off={sending}
-          inset
-          testID="briefing.check.cancel"
-        />
-        <SecondaryButton
-          label={BW.copy}
-          onPress={onCopy}
-          off={sending}
-          paired
-          testID="briefing.check.copy"
-        />
-        <PrimaryButton
-          label={verb}
-          busy={sending}
-          off={at !== 'shown'}
-          onPress={onSend}
-          paired
-          testID="briefing.check.send"
-        />
+        {phone ? (
+          <>
+            {send}
+            {copy}
+            {cancel}
+          </>
+        ) : (
+          <>
+            {cancel}
+            {copy}
+            {send}
+          </>
+        )}
       </SheetActions>
     </>
   );
@@ -1130,6 +1171,7 @@ const styles = StyleSheet.create({
   ringDashed: { borderStyle: 'dashed', borderColor: tokens.colorInkSecondary },
   ringHeavy: { borderWidth: 4, borderColor: tokens.colorAttention },
   sheet: { flexShrink: 1, gap: tokens.spaceLg, padding: tokens.space3xl },
+  sheetPhone: { flexShrink: 0, paddingHorizontal: tokens.spaceXl },
   panelHead: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
   eyebrow: { color: tokens.colorInkSecondary, letterSpacing: 1 },
   copyRow: {

@@ -56,6 +56,15 @@ export interface FacedPlate {
   items: FacedItem[];
 }
 
+/** A plate as its ticket prints it (sc-4018): every item on it in the menu's order, its course when it isn't the latest fired. */
+export interface TicketPlate {
+  plateId: string;
+  seat: string;
+  flags: ServiceFlags;
+  items: { key: string; name: string | null; course: string | null }[];
+  variant: string | null;
+}
+
 export interface StationTray {
   id: string;
   table: string;
@@ -65,6 +74,10 @@ export interface StationTray {
   needs: { key: string; name: string | null; course: string | null; count: number }[];
   startedAt: string;
   hereSince: string | null;
+  /** Paused by its waiter or a lead, so its disher doesn't wait for it (sc-34107). */
+  paused: boolean;
+  /** The station it heads to, named for a disher on two (sc-36034). */
+  station?: string;
 }
 
 export interface StationView {
@@ -74,7 +87,8 @@ export interface StationView {
   latest: string | null;
   left: StationItemLine[];
   heading: StationTray[];
-  here: { tray: StationTray; faced: FacedPlate[] }[];
+  /** `plates` is the tray's own order (sc-4005), never the facing order. */
+  here: { tray: StationTray; faced: FacedPlate[]; plates: TicketPlate[] }[];
 }
 
 export const NO_FLAGS: ServiceFlags = {
@@ -219,6 +233,13 @@ export function stationView(
   const all = seen(fired);
   const courseLabel = (courseId: string) =>
     courseId === latest.course.id ? null : (all.courses.get(courseId) ?? null);
+  const menuOrder = new Map(
+    fired
+      .flatMap((read) => read.items.map((item) => `${read.course.id}|${item.key}`))
+      .map((id, index) => [id, index]),
+  );
+  const inMenu = (plate: ServicePlate, key: string) =>
+    menuOrder.get(`${plate.courseId}|${key}`) ?? Number.MAX_SAFE_INTEGER;
 
   const left: StationItemLine[] = [];
   for (const read of [latest, ...fired.slice(0, -1)]) {
@@ -262,7 +283,7 @@ export function stationView(
   );
 
   const heading: StationTray[] = [];
-  const here: { tray: StationTray; faced: FacedPlate[] }[] = [];
+  const here: StationView['here'] = [];
 
   for (const tray of all.trays.values()) {
     if (!travelling(tray)) continue;
@@ -306,6 +327,7 @@ export function stationView(
       needs: [...needs.values()],
       startedAt: startedAt(tray),
       hereSince: since,
+      paused: tray.paused != null,
     };
 
     if (since == null) {
@@ -333,13 +355,63 @@ export function stationView(
         })),
       };
     });
-    here.push({ tray: read, faced });
+    const printed = plates.map((plate): TicketPlate => {
+      const items = onThePlate(plate)
+        .sort((a, b) => inMenu(plate, a.key) - inMenu(plate, b.key))
+        .map((item) => ({ key: item.key, name: item.name, course: courseLabel(plate.courseId) }));
+      return {
+        plateId: plate.id,
+        seat: all.seats.get(plate.guestId)?.seat ?? '',
+        flags: flagsOf(plate),
+        items,
+        variant:
+          plate.variant == null || items.some((item) => item.name === plate.variant)
+            ? null
+            : plate.variant,
+      };
+    });
+    here.push({ tray: read, faced, plates: printed });
   }
 
   heading.sort((a, b) => time(a.startedAt) - time(b.startedAt));
   here.sort((a, b) => time(a.tray.hereSince) - time(b.tray.hereSince));
 
   return { fired: true, pass: isPass, latest: latest.course.name, left, heading, here };
+}
+
+/** A disher on two stations (sc-36034) sees the trays heading to each, each naming its station. */
+export function stationsView(
+  stations: readonly { id: string; name: string }[],
+  fired: readonly ServiceRead[],
+  now: Date,
+  t: TFunction,
+  passId: string | null,
+): StationView {
+  const views = stations.map((one) => {
+    const view = stationView(one.id, fired, now, t, passId);
+    const named = (tray: StationTray): StationTray => ({ ...tray, station: one.name });
+
+    return {
+      ...view,
+      heading: view.heading.map(named),
+      here: view.here.map((here) => ({ ...here, tray: named(here.tray) })),
+    };
+  });
+  const first = views[0] ?? stationView('', fired, now, t, passId);
+  const time = (at: string | null) => (at == null ? 0 : new Date(at).getTime());
+
+  return {
+    fired: views.some((view) => view.fired),
+    pass: views.every((view) => view.pass),
+    latest: first.latest,
+    left: views.flatMap((view) => view.left),
+    heading: views
+      .flatMap((view) => view.heading)
+      .sort((a, b) => time(a.startedAt) - time(b.startedAt)),
+    here: views
+      .flatMap((view) => view.here)
+      .sort((a, b) => time(a.tray.hereSince) - time(b.tray.hereSince)),
+  };
 }
 
 /** Where a station's screen opens (sc-4015): the roster's station always; on none, the last one picked on this device for the event if it is still a kitchen station; else the list. */

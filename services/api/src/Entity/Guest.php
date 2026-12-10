@@ -205,6 +205,10 @@ class Guest
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
     private bool $walkIn = false;
 
+    /** Erased on a guest's request (sc-30193): from this instant nothing is sent to them and nothing of theirs changes; GuestErasures takes their name and contact details. */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $erasedAt = null;
+
     private function __construct(Event $event, ?Guest $host, ?string $fullName, ?string $nameKey, ?string $email, ?string $mobile, ?GuestReply $reply, int $position, ?User $addedBy, #[SensitiveParameter] ?string $linkToken, #[SensitiveParameter] ?string $checkInCode)
     {
         $this->id = Uuid::v7();
@@ -616,6 +620,16 @@ class Guest
     public function flagLink(): void
     {
         $this->linkFlagged = true;
+    }
+
+    public function isErased(): bool
+    {
+        return null !== $this->erasedAt;
+    }
+
+    public function getErasedAt(): ?DateTimeImmutable
+    {
+        return $this->erasedAt;
     }
 
     public function isRemoved(): bool

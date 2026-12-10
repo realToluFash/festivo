@@ -25,6 +25,10 @@ const tokens = withScheme(undefined);
 const appleAppLink = process.env.EXPO_PUBLIC_APPLE_APP_LINK?.startsWith('https://')
   ? new URL(process.env.EXPO_PUBLIC_APPLE_APP_LINK)
   : null;
+// Google's Confirm it's you comes back the same way (sc-135116); a test build without it comes back on the scheme.
+const googleAppLink = process.env.EXPO_PUBLIC_GOOGLE_APP_LINK?.startsWith('https://')
+  ? new URL(process.env.EXPO_PUBLIC_GOOGLE_APP_LINK)
+  : null;
 
 // A door code's QR carries https://<web>/d/<code> (DoorCodeLink), which opens here where the app is
 // installed: iOS by applinks in the web's apple-app-site-association, Android once assetlinks.json verifies it.
@@ -36,6 +40,9 @@ const verifiedLinks = [
   ...(appleAppLink == null
     ? []
     : [{ scheme: 'https', host: appleAppLink.host, pathPrefix: appleAppLink.pathname }]),
+  ...(googleAppLink == null
+    ? []
+    : [{ scheme: 'https', host: googleAppLink.host, pathPrefix: googleAppLink.pathname }]),
   ...(webLink == null ? [] : [{ scheme: 'https', host: webLink.host, pathPrefix: '/d/' }]),
 ];
 
@@ -67,7 +74,7 @@ const config: ExpoConfig = {
     // Event day pushes are time-sensitive, so they break through Focus (sc-13214).
     entitlements: { 'com.apple.developer.usernotifications.time-sensitive': true },
     // Asked before Open Mail (sc-29071) and Add to my authenticator app (sc-40025) are shown, which iOS answers only for a scheme listed here.
-    infoPlist: { LSApplicationQueriesSchemes: ['message', 'otpauth'] },
+    infoPlist: { LSApplicationQueriesSchemes: ['message', 'otpauth', 'whatsapp', 'mailto'] },
     ...(webLink == null ? {} : { associatedDomains: [`applinks:${webLink.host}`] }),
   },
   android: {
@@ -151,6 +158,7 @@ const config: ExpoConfig = {
     googleIosClientId: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID,
     // Android's account chooser asks for a token whose audience is the web client (sc-554); absent, Android keeps the sandbox.
     googleWebClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
+    googleAppLink: process.env.EXPO_PUBLIC_GOOGLE_APP_LINK,
     appleAuthorizeUrl: process.env.EXPO_PUBLIC_APPLE_AUTHORIZE_URL,
     appleTokenUrl: process.env.EXPO_PUBLIC_APPLE_TOKEN_URL,
     // The Expo push token is issued per EAS project (sc-19684); absent, the app registers no push.

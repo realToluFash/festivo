@@ -142,6 +142,8 @@ vi.mock('../Sheet.tsx', () => ({ Sheet: 'Sheet' }));
 vi.mock('../Text.tsx', () => ({ Text: 'Text' }));
 vi.mock('../useShownTitle.ts', () => ({ useShownTitle: () => undefined }));
 vi.mock('./StationParts.tsx', () => new Proxy({}, { get: (_parts, name) => name }));
+vi.mock('./PrintParts.tsx', () => new Proxy({}, { get: (_parts, name) => name }));
+vi.mock('./usePassPrinting.ts', () => ({ usePassPrinting: () => ({}) }));
 
 const { KitchenStationView } = await import('./KitchenStationView.tsx');
 

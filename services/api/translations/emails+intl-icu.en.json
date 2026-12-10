@@ -58,11 +58,15 @@
     "billingAccount.joinCancelled.body": "{organisation} won’t join the shared billing account. It pays as it did before, and nothing was charged.",
     "billingAccount.leaves.subject": "{organisation} will pay separately",
     "billingAccount.leaves.body": "From {day}, its next renewal, {organisation} pays on its own, on Free from that date. The credits stay on the shared account.",
+    "billingAccount.left.subject": "{organisation} now pays separately",
+    "billingAccount.left.body": "{organisation} now pays on its own, on Free. The credits stay on the shared account.",
     "billingAccount.kept.subject": "{organisation} stays on the shared billing account",
     "billingAccount.kept.body": "{organisation} stays on the shared billing account. Nothing changes on {day}.",
     "billingAccount.newPrice": "From {day} it’s billed {price} a month, in {currency}.",
     "billingAccount.newPriceYearly": "From {day} it’s billed {price} a year, in {currency}.",
     "billingAccount.linkLabel": "Plan and billing",
     "billingAccount.link": "{label}: {url}",
-    "billingAccount.footer": "You’re getting this because you’re an owner of {organisation}."
+    "billingAccount.footer": "You’re getting this because you’re an owner of {organisation}.",
+    "retentionNotice.when": "{organisation} erases guests’ details {days, number, ::group-auto} days after an event ends. The next run is on {instant}.",
+    "retentionNotice.eventsMany": "These {count, number, ::group-auto} events’ guests are in the run:"
 }

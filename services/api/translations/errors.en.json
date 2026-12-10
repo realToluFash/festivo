@@ -25,6 +25,7 @@
     "event_paused": "The event is paused.",
     "event_host_required": "The event needs at least one host.",
     "event_call_off_first": "This event cannot be deleted until it is finished.",
+    "enquiry_has_event": "This enquiry became an event, so it cannot be deleted while the event exists.",
     "budget_line_currency_changed": "The event’s currency has changed since this cost was removed.",
     "budget_has_costs": "This budget already has costs, so nothing was brought across. A budget starts from an earlier one only while it has none.",
     "budget_has_no_costs": "This budget has no costs yet, so there is nothing to save as a template.",
@@ -143,7 +144,7 @@
     "owner_claim_unavailable": "This organisation has an active owner.",
     "owner_claim_own": "You cannot stop your own claim.",
     "seating_items_outside": "Something in the room would sit outside it.",
-    "seating_plan_too_dense": "The plan has too many tables, rows and seats too close together to label each one clearly on one page.",
+    "seating_plan_too_dense": "Some tables, rows and seats are too close together to label each one clearly, even across several pages.",
     "seating_table_full": "That table is full.",
     "seating_table_short": "That table has too few free seats for the party.",
     "seating_seat_taken": "Someone just took that seat.",
@@ -188,6 +189,7 @@
     "table_not_yours": "This table is in somebody else’s section. Ask them or the floor lead.",
     "level_not_allowed_for_code": "A join code cannot let people run the floor. Give Can run the floor to one person, with their own link from the roster.",
     "tray_not_yours": "This tray is {name}’s. Ask them or the floor lead.",
+    "tray_given": "{name} has this tray now.",
     "plate_stage_invalid": "This plate cannot take that step from where it is now.",
     "plate_empty": "A plate with nothing on it is not taken to a guest. Take it off the tray instead.",
     "table_nothing_to_serve": "There is nothing to put on a tray for this table yet.",
@@ -213,5 +215,11 @@
     "nothing_waiting": "This organisation isn’t joining this account.",
     "only_organisation": "This is the only organisation on this account, so it has no other to pay separately from.",
     "already_staying": "This organisation is already staying on this account.",
-    "paid_separately": "This organisation already pays separately."
+    "paid_separately": "This organisation already pays separately.",
+    "guest_erased": "This guest has been erased.",
+    "covered_records_changed": "The records this covers have changed.",
+    "contact_required": "Enter their email address or mobile number.",
+    "contact_invalid": "Enter an email address, or a mobile number with its country code.",
+    "team_moved": "{lead} has just put {name} on {station}.",
+    "station_not_worked": "{name}'s access does not work {station}."
 }

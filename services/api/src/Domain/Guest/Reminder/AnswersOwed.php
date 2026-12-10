@@ -44,7 +44,7 @@ final readonly class AnswersOwed implements AnswersOwedInterface
             $host = $person->getHost();
 
             if (null === $host) {
-                if ($person->isRemoved() || $person->isWalkIn() || !$person->isInvited()) {
+                if ($person->isRemoved() || $person->isErased() || $person->isWalkIn() || !$person->isInvited()) {
                     continue;
                 }
 

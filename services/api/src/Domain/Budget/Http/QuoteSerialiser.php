@@ -124,7 +124,7 @@ final readonly class QuoteSerialiser
         return [
             'currency' => $currency,
             'timeZone' => $event->getTimeZone(),
-            'entitled' => $this->planFeatures->unlocks($event->getOrganisation()->getId(), PlanFeature::Vendors),
+            'entitled' => $this->planFeatures->unlocksOn($event, PlanFeature::Vendors),
             'quotes' => $quotes,
             'due' => Vec\sort($due, static fn (array $a, array $b): int => [$a['dueOn'], Str\lowercase($a['vendor'])] <=> [$b['dueOn'], Str\lowercase($b['vendor'])]),
             'totals' => [

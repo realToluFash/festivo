@@ -28,6 +28,13 @@ function lines(name: string): string[] {
   );
 }
 
+/** A row's value as read: the other word, held only for its width, is hidden. */
+function valueOf(name: HTMLElement): string {
+  const value = name.nextElementSibling?.cloneNode(true) as HTMLElement;
+  for (const room of value.querySelectorAll('[aria-hidden="true"]')) room.remove();
+  return value.textContent ?? '';
+}
+
 const SUBJECT = 'mailto:support@soirely.com?subject=';
 
 describe('Pricing (sc-131639)', () => {
@@ -104,11 +111,27 @@ describe('Pricing (sc-131639)', () => {
     const free = plan('Free');
     expect(free.getByText('Live events').nextSibling?.textContent).toBe('2');
     expect(free.getByText('Storage').nextSibling?.textContent).toBe('2 GB');
-    expect(free.getByText('Audit log').nextSibling?.textContent).toBe('Not included');
+    expect(valueOf(free.getByText('Audit log'))).toBe('Not included');
     const enterprise = plan('Enterprise');
     expect(enterprise.getByText('Live events').nextSibling?.textContent).toBe('Unlimited');
     expect(enterprise.getByText('Credits each month').nextSibling?.textContent).toBe('3,000');
-    expect(enterprise.getByText('Audit log').nextSibling?.textContent).toBe('Included');
+    expect(valueOf(enterprise.getByText('Audit log'))).toBe('Included');
+    expect(valueOf(free.getByText('Enquiries'))).toBe('Not included');
+    expect(valueOf(enterprise.getByText('Enquiries'))).toBe('Included');
+  });
+
+  it('holds each feature value at the wider of its two words, loading and loaded (dev4 #140913)', async () => {
+    for (const path of ['/demo/pricing?state=fr', '/demo/pricing?state=loading&browser=fr-FR']) {
+      await open(path, 'Tarifs');
+      const cells = [...document.querySelectorAll('.pr-feature')].map((cell) =>
+        [...cell.querySelectorAll('.pr-mark')].map((mark) => mark.textContent),
+      );
+      expect(cells).toHaveLength(2 * FEATURE_ORDER.length);
+      for (const words of cells) {
+        expect(words).toEqual(expect.arrayContaining(['Inclus', 'Non inclus']));
+      }
+      cleanup();
+    }
   });
 
   it('opens on the United States for es-419, in Spanish, with no tax line and no offer', async () => {
@@ -254,6 +277,23 @@ describe('Pricing (sc-131639)', () => {
     const us = document.querySelectorAll('.pr-plan-loading')[1];
     expect(us?.querySelector('.pr-tax')).toBeNull();
     expect(us?.querySelector('.pr-offer')).toBeNull();
+  });
+
+  it('sets a before-tax month line’s words under its amount, loading and loaded (qa2 #142607)', async () => {
+    for (const path of [
+      '/demo/pricing?state=es-419',
+      '/demo/pricing?state=loading&browser=es-419',
+    ]) {
+      await open(path, 'Precios');
+      const words = [...document.querySelectorAll('.pr-month .pr-month-words')].map((one) =>
+        one.textContent?.replace(/\s/g, ' '),
+      );
+      expect(words).toEqual([' más impuesto sobre las ventas al mes']);
+      cleanup();
+    }
+
+    await open('/demo/pricing?state=loading');
+    expect(document.querySelector('.pr-month-words')).toBeNull();
   });
 
   it('says the plans did not load, and shows no price of its own', async () => {

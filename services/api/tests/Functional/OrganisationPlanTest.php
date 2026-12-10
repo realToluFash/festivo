@@ -13,6 +13,7 @@ use App\Domain\Organisation\Plan\EnterpriseSettings;
 use App\Domain\Organisation\Plan\PlanChangeEffects;
 use App\Domain\Organisation\Plan\PlanChanger;
 use App\Domain\Organisation\Plan\PlanDowngradeMailer;
+use App\Domain\Organisation\Retention\GuestDataRetentions;
 use App\Domain\User\UserRegistrar;
 use App\Entity\AuditEntry;
 use App\Entity\Organisation;
@@ -162,7 +163,7 @@ final class OrganisationPlanTest extends ApiTestCase
         $mails = $this->mails();
         self::assertCount(1, $mails);
         self::assertStringContainsString('These were switched off on', $mails[0]);
-        self::assertStringContainsString(' WAT and kept as they were:', $mails[0], "the day in the owner's own zone");
+        self::assertStringContainsString(' GMT+1 and kept as they were:', $mails[0], "the day in the owner's own zone");
         self::assertStringContainsString('- Email domains', $mails[0]);
         self::assertStringNotContainsString('Audit log', $mails[0], 'only what was configured');
         self::assertStringContainsString('They come back on as they were with Enterprise. Contact Soirely about Enterprise.', $mails[0]);
@@ -261,6 +262,7 @@ final class OrganisationPlanTest extends ApiTestCase
                 self::service(PlanDowngradeMailer::class),
                 $settings,
                 self::service(Catalogue::class),
+                self::service(GuestDataRetentions::class),
                 self::service(ClockInterface::class),
             ),
         );

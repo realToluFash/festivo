@@ -7,6 +7,7 @@ namespace App\Domain\Staff\Link\Text;
 use App\Domain\Messaging\Interfaces\FollowsDeliveryInterface;
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
 use App\Domain\Messaging\Interfaces\PaidTextInterface;
+use App\Domain\Messaging\Interfaces\UsageLineInterface;
 use App\Domain\Messaging\Model\EventTimes;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
@@ -23,6 +24,7 @@ use App\Enum\NotificationDeliveryStatus;
 use App\Enum\NotificationEventRule;
 use App\Enum\NotificationPriority;
 use App\Enum\StaffLinkTextState;
+use App\Enum\UsageLine;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
@@ -31,7 +33,7 @@ use Psr\Clock\ClockInterface;
 use Symfony\Component\Uid\Uuid;
 
 /** A person's own link by text (sc-77904), or their briefing, which is that link under other words (sc-95657): SMS only, in the organisation's language, paid from its credits and held for them and for the night as a guest's text is. The token is issued as the text goes, so a text that never goes issues none. */
-final readonly class StaffLinkTextNotice implements NotificationTypeInterface, FollowsDeliveryInterface, PaidTextInterface
+final readonly class StaffLinkTextNotice implements NotificationTypeInterface, FollowsDeliveryInterface, PaidTextInterface, UsageLineInterface
 {
     public const string NAME = 'staff.link_text';
 
@@ -109,6 +111,11 @@ final readonly class StaffLinkTextNotice implements NotificationTypeInterface, F
         return false;
     }
 
+    public function usageLine(array $payload): UsageLine
+    {
+        return true === $this->text($payload)?->isBriefing() ? UsageLine::Briefing : UsageLine::StaffLink;
+    }
+
     public function isGuestMessage(): bool
     {
         return false;
@@ -145,7 +152,7 @@ final readonly class StaffLinkTextNotice implements NotificationTypeInterface, F
         $event = $entry->getEvent();
         $number = $recipient->emailAddress ?? throw new LogicException('A text needs a number.');
         $organisation = $event->getOrganisation();
-        $first = $this->firstTexts->isFirst($organisation->getId(), $number, self::NAME, $text->getId()->toRfc4122(), $entry->getId());
+        $first = $this->firstTexts->isFirst($organisation->getId(), $number);
         $from = $this->smsSenders->to($number);
         $stopLink = $first && !$from->takesReplies ? $this->staffStopLinks->url($organisation->getId(), $number) : null;
         $body = $this->staffLinkTextWording->text($event->getName(), $organisation->getName(), $this->staffLinkIssuer->issue($entry), $number, $recipient->locale, $first, $stopLink, $text->isBriefing());
@@ -159,6 +166,11 @@ final readonly class StaffLinkTextNotice implements NotificationTypeInterface, F
         $text = $this->text($payload);
 
         return null === $text ? null : $this->staffTextNight->releaseAt($text->getStaffMember(), $number, $now);
+    }
+
+    public function waitsForCredits(): bool
+    {
+        return true;
     }
 
     public function finished(array $payload, NotificationDeliveryStatus $status, ?Uuid $recipient = null): void

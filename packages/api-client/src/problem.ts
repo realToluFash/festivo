@@ -74,6 +74,8 @@ export interface Problem {
   worksAt?: 'floor' | 'pass';
   /** On a seating plan's or a Scheduled message's `precondition_failed`: who changed it since (sc-3998, sc-3963). */
   changedBy?: string;
+  /** On a 412 saving a section's queue: the queue as it stands now (sc-36033). */
+  queue?: unknown;
   /** On a Floor plan step's `precondition_failed`: every item a colleague changed since, so the whole step was refused (sc-5028). */
   stale?: string[];
   /** On `seating_items_outside`: the tables the refused room size would leave outside it (sc-4000). */
@@ -101,6 +103,8 @@ export interface Problem {
   archived?: boolean;
   /** On a schedule item's `precondition_failed`: the item as it is stored now, which `asScheduleItem` reads (sc-3893). */
   current?: unknown;
+  /** On `covered_records_changed`: Their data as a guest's request covers it now, which `asTheirDataPage` reads (sc-30193). */
+  page?: unknown;
   /** On `payer_covers_costs` (sc-91): the costs the payer covers, in the budget's order, and how many. */
   lineIds?: string[];
   /** And on `menu_change_asks` (sc-3913): how many people the change asks again, for `course`, `whom` they are, and on `allergen` the added allergens they have recorded. */
@@ -153,6 +157,11 @@ export class ApiError extends Error {
     return this.problem.correlationId;
   }
 
+  /** What a person quotes to Soirely support for this refusal, or null when it carries no id. */
+  get reference(): string | null {
+    return referenceOf(this.problem.correlationId);
+  }
+
   is(code: string): boolean {
     return this.code === code;
   }
@@ -174,6 +183,18 @@ export class ApiError extends Error {
 
     return errors;
   }
+}
+
+const REFERENCE_TAIL = /^[0-9a-f]{8}$/i;
+
+/** A correlation id as support searches by it: its last eight characters, in capitals, four and four (sc-138902). */
+export function referenceOf(correlationId: string | null | undefined): string | null {
+  const tail = correlationId?.trim().slice(-8) ?? '';
+  if (!REFERENCE_TAIL.test(tail)) return null;
+
+  const upper = tail.toUpperCase();
+
+  return `${upper.slice(0, 4)}-${upper.slice(4)}`;
 }
 
 /** No answer at all, or a gateway with nothing behind it. Not a refusal, so never a sign-out. */

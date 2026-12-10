@@ -9,6 +9,7 @@ import {
   hasFlags,
   inFloorOrder,
 } from './serviceFloor.ts';
+import { inQueueOrder, sectionQueue } from './serviceQueue.ts';
 import type { GuestRequestRead } from './serviceRequests.ts';
 import type { ItemMark } from './serviceStages.ts';
 
@@ -64,6 +65,8 @@ export interface NextHeld {
 export interface NextView {
   onSection: boolean;
   tray: NextTray | null;
+  /** A tray a lead gave them while another is in hand: next after it, ahead of owed plates (sc-34107). */
+  given: NextTray | null;
   requests: GuestRequestRead[];
   offer: NextOffer | null;
   waiting: NextHeld[];
@@ -151,13 +154,17 @@ function trays(read: FloorRead): ServiceTrayRead[] {
   return [...seen.values()];
 }
 
-/** The tray the person started that isn't done (sc-4005): every plate on it Served or taken off. */
-export function trayInHand(read: FloorRead): ServiceTrayRead | null {
-  return (
-    trays(read).find(
-      (tray) => tray.waiter.id === read.you && !tray.done && tray.plates.length > 0,
-    ) ?? null
+function yoursInHand(read: FloorRead): ServiceTrayRead[] {
+  return trays(read).filter(
+    (tray) => tray.waiter.id === read.you && !tray.done && tray.plates.length > 0,
   );
+}
+
+/** The tray the person started that isn't done (sc-4005): every plate on it Served or taken off. Their own comes before one a lead gave them (sc-34107). */
+export function trayInHand(read: FloorRead): ServiceTrayRead | null {
+  const yours = yoursInHand(read);
+
+  return yours.find((tray) => tray.given == null) ?? yours[0] ?? null;
 }
 
 function stageOf(plates: readonly NextPlate[]): NextTray['stage'] {
@@ -204,8 +211,7 @@ function stopsOf(read: FloorRead, tray: ServiceTrayRead, plates: readonly NextPl
   }));
 }
 
-function inHand(read: FloorRead): NextTray | null {
-  const tray = trayInHand(read);
+function nextTrayOf(read: FloorRead, tray: ServiceTrayRead | null): NextTray | null {
   if (tray == null) return null;
   const table = tableIn(read, tray.table);
   if (table == null) return null;
@@ -282,17 +288,44 @@ function oldestOwed(plates: readonly ServicePlateRead[]): string | null {
   );
 }
 
-/** The next tray (sc-1361): the table with the oldest owed plate, else the first in table order with a guest to serve; up to plates per trip. */
-export function nextOffer(read: FloorRead, locale: string, perTrip: number): NextOffer | null {
-  const queues = myTables(read, locale).flatMap((table) => {
-    const queue = queueAt(read, table.key);
+interface Waiting {
+  table: ServiceTableRead;
+  courseId: string;
+  plates: ServicePlateRead[];
+  owedSince: string | null;
+  place: number;
+  section: number;
+}
 
-    return queue == null ? [] : [{ table, ...queue, owedSince: oldestOwed(queue.plates) }];
-  });
-  const owing = queues
+/** Each of the person's sections' tables with plates waiting, at its place in the section's queue (sc-36033). */
+function waitingTables(read: FloorRead, locale: string): Waiting[] {
+  const tables = myTables(read, locale);
+  const own = [...read.yours].sort((a, b) => Number(a.asWell === true) - Number(b.asWell === true));
+
+  return own.flatMap((section, rank) =>
+    inQueueOrder(
+      tables.filter((table) => table.section?.id === section.id),
+      sectionQueue(read, section.id),
+    ).flatMap((table, place) => {
+      const queue = queueAt(read, table.key);
+
+      return queue == null
+        ? []
+        : [{ table, ...queue, owedSince: oldestOwed(queue.plates), place, section: rank }];
+    }),
+  );
+}
+
+/**
+ * The next tray (sc-1361, sc-36033): the table with the oldest owed plate, across every section the person is on; else the table placed highest in its own section's queue, and on a tie their own section's. Up to plates per trip.
+ */
+export function nextOffer(read: FloorRead, locale: string, perTrip: number): NextOffer | null {
+  const waiting = waitingTables(read, locale);
+  const owing = waiting
     .filter((one) => one.owedSince != null)
     .sort((a, b) => (a.owedSince ?? '').localeCompare(b.owedSince ?? ''));
-  const chosen = owing[0] ?? queues[0];
+  const queued = [...waiting].sort((a, b) => a.place - b.place || a.section - b.section);
+  const chosen = owing[0] ?? queued[0];
   if (chosen == null) return null;
   const all = placed(read);
 
@@ -339,12 +372,15 @@ export function heldGuests(read: FloorRead, tables: readonly ServiceTableRead[])
 }
 
 export function nextView(read: FloorRead, locale: string): NextView {
-  const tray = inHand(read);
+  const held = trayInHand(read);
+  const tray = nextTrayOf(read, held);
+  const given = yoursInHand(read).find((one) => one.id !== held?.id && one.given != null) ?? null;
   const perTrip = read.platesPerTrip ?? PLATES_PER_TRIP.first;
 
   return {
     onSection: read.yours.length > 0,
     tray,
+    given: nextTrayOf(read, given),
     requests: nextRequests(read),
     offer: tray == null ? nextOffer(read, locale, perTrip) : null,
     waiting: heldGuests(read, myTables(read, locale)),

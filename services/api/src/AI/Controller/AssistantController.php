@@ -11,10 +11,20 @@ use App\AI\Exception\AssistantSwitchedOff;
 use App\AI\Exception\AssistantUnavailable;
 use App\AI\InteractionRecorder;
 use App\AI\Interfaces\AssistantInterface;
+use App\AI\Model\Answer;
 use App\AI\Model\Ask;
 use App\AI\Model\ToolDefinition;
 use App\AI\Model\Turn;
+use App\AI\Reference\GuestReferences;
+use App\AI\Reference\NameSwap;
+use App\AI\Reference\ReadableGuest;
+use App\AI\Reference\ReadableGuests;
+use App\AI\Reference\ReferenceBook;
+use App\AI\Resource\Reading;
+use App\AI\Resource\ResourceReader;
 use App\AI\SystemPrompt;
+use App\AI\Tool\ToolScope;
+use App\Entity\User;
 use App\Enum\AssistantContext;
 use App\Enum\ErrorCode;
 use App\Enum\Permission;
@@ -24,10 +34,12 @@ use App\Http\Access\Policy\InOrganisation;
 use App\Http\Exception\ApiException;
 use App\Http\Input;
 use Doctrine\ORM\EntityManagerInterface;
+use Psl\Regex;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use Psr\Log\LoggerInterface;
+use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
@@ -39,7 +51,8 @@ final class AssistantController
     /** @var list<string> */
     private const FORBIDDEN = ['system', 'systemPrompt', 'system_prompt', 'instructions'];
 
-    private const MAX_RESOURCE_CONTEXT = 16384;
+    /** An area names what is on its screen: an event and, from sc-3984, its guests, tables, messages or budget. Twenty is several times that, and each resource here is a fixed set of fields (sc-78). */
+    private const MAX_RESOURCES = 20;
     private const MAX_MESSAGES = 200;
     private const MAX_TOOLS = 64;
 
@@ -52,6 +65,10 @@ final class AssistantController
         private readonly LoggerInterface $logger,
         private readonly RateLimiterFactoryInterface $assistantChatLimiter,
         private readonly EventDirectoryInterface $eventDirectory,
+        private readonly Security $security,
+        private readonly ResourceReader $resourceReader,
+        private readonly GuestReferences $guestReferences,
+        private readonly ReadableGuests $readableGuests,
     ) {
     }
 
@@ -87,7 +104,7 @@ final class AssistantController
             );
         }
 
-        $ask = $this->ask($request, $organisationId, $eventId);
+        [$ask, $lookedAt, $references, $readable] = $this->ask($request, $organisationId, $eventId);
         $prompt = $this->systemPrompt->build($ask);
 
         try {
@@ -124,7 +141,7 @@ final class AssistantController
             );
         }
 
-        $this->interactions->record($ask, $this->assistant, $prompt, InteractionRecorder::outcomeOf($answer), $answer);
+        $this->interactions->record($ask, $this->user(), $this->assistant, $prompt, InteractionRecorder::outcomeOf($answer), $answer);
         $this->entityManager->flush();
 
         return new JsonResponse([
@@ -133,18 +150,78 @@ final class AssistantController
                 'text' => $answer->text,
                 'toolCall' => null === $answer->toolCall ? null : [
                     'name' => $answer->toolCall->name,
-                    'args' => $answer->toolCall->args,
+                    'args' => (object) $answer->toolCall->args,
                     'callId' => $answer->toolCall->callId,
                 ],
                 'usage' => [
                     'inputTokens' => $answer->inputTokens,
                     'outputTokens' => $answer->outputTokens,
                 ],
+                'resources' => $ask->resources,
+                'lookedAt' => $lookedAt,
+                'references' => (object) $this->namesFor($answer, $ask, $references, $readable),
             ],
         ]);
     }
 
-    private function ask(Request $request, Uuid $organisationId, ?Uuid $eventId): Ask
+    /**
+     * Each reference in the answer that resolves for this person, with the guest's name as the list answers it; one this conversation never gave is a model error, logged when the answer's text says it or an argument is nothing but it (sc-3984).
+     *
+     * @param array<string, ReadableGuest> $readable
+     *
+     * @return array<string, array{guestId: string, name: string}>
+     */
+    private function namesFor(Answer $answer, Ask $ask, ReferenceBook $references, array $readable): array
+    {
+        $said = [...self::referencesIn($answer->text ?? '', true), ...null === $answer->toolCall ? [] : self::referencesInArgs($answer->toolCall->args)];
+        $names = [];
+
+        foreach ($said as [$reference, $meant]) {
+            if (isset($names[$reference])) {
+                continue;
+            }
+
+            $guestId = $references->guestOf($reference);
+
+            if (null === $guestId) {
+                if ($meant) {
+                    $this->logger->error('The assistant named a guest reference its conversation never issued: {reference} in {sessionId}', [
+                        'reference' => $reference,
+                        'sessionId' => $ask->sessionId ?? '(none)',
+                    ]);
+                }
+
+                continue;
+            }
+
+            $guest = $readable[$guestId->toRfc4122()] ?? null;
+
+            if (null !== $guest) {
+                $names[$reference] = ['guestId' => $guest->id->toRfc4122(), 'name' => $guest->fullName];
+            }
+        }
+
+        return $names;
+    }
+
+    /** @return list<array{string, bool}> each reference-shaped word, and whether it can only be meant as one */
+    private static function referencesIn(string $text, bool $meant): array
+    {
+        return Vec\map(Regex\every_match($text, '/(?<![\p{L}\p{N}_])g\d+(?![\p{L}\p{N}_])/u') ?? [], static fn (array $match): array => [$match[0], $meant]);
+    }
+
+    /** @return list<array{string, bool}> an argument that is a reference alone is meant as one; one inside other words may be a fragment of something else */
+    private static function referencesInArgs(mixed $value): array
+    {
+        return match (true) {
+            \is_string($value) => Regex\matches($value, '/^g\d+$/') ? [[$value, true]] : self::referencesIn($value, false),
+            \is_array($value) => Vec\flat_map($value, self::referencesInArgs(...)),
+            default => [],
+        };
+    }
+
+    /** @return array{Ask, list<string>, ReferenceBook, array<string, ReadableGuest>} the turn as it goes to the model, with guest names swapped for references, then what it was told was read */
+    private function ask(Request $request, Uuid $organisationId, ?Uuid $eventId): array
     {
         $body = Input::body($request, Type\shape([
             'context' => Type\string(),
@@ -161,7 +238,8 @@ final class AssistantController
                 'description' => Type\optional(Type\string()),
                 'inputSchema' => Type\optional(Type\dict(Type\string(), Type\mixed())),
             ], allowUnknownFields: true))),
-            'resourceContext' => Type\optional(Type\nullable(Type\string())),
+            'resources' => Type\optional(Type\vec(Type\string())),
+            'resourceContext' => Type\optional(Type\mixed()),
             'sessionId' => Type\optional(Type\nullable(Type\string())),
         ], allowUnknownFields: true));
 
@@ -169,6 +247,10 @@ final class AssistantController
             if (\array_key_exists($key, $body)) {
                 throw new ApiException(ErrorCode::BadRequest, 'assistant.system_prompt_forbidden', parameters: ['{field}' => $key]);
             }
+        }
+
+        if (\array_key_exists('resourceContext', $body)) {
+            throw new ApiException(ErrorCode::BadRequest, 'assistant.resource_context_removed');
         }
 
         $this->refuseOversized($body);
@@ -181,9 +263,16 @@ final class AssistantController
             ]);
         }
 
-        return new Ask(
+        $scope = new ToolScope($this->user(), $organisationId, $eventId);
+        $sessionId = $body['sessionId'] ?? null;
+        $references = $this->guestReferences->open($this->user(), $organisationId, $sessionId);
+        $readable = $this->readableGuests->in($scope);
+        $names = new NameSwap($readable, $references);
+        $read = $this->resourceReader->read($scope, $context, $body['resources'] ?? [], new Reading($references, $context->readsNeedCodes()), $names, $request->getLocale());
+
+        return [new Ask(
             context: $context,
-            conversation: \array_map($this->turn(...), $body['messages']),
+            conversation: \array_map(fn (array $message): Turn => $this->turn($message, $names), $body['messages']),
             tools: \array_map(
                 static fn (array $t): ToolDefinition => new ToolDefinition(
                     name: $t['name'],
@@ -193,11 +282,12 @@ final class AssistantController
                 $body['tools'] ?? [],
             ),
             locale: $request->getLocale(),
-            resourceContext: $body['resourceContext'] ?? null,
-            sessionId: $body['sessionId'] ?? null,
+            resourceContext: $read->section,
+            sessionId: $sessionId,
             organisationId: $organisationId,
             eventId: $eventId,
-        );
+            resources: $read->uris,
+        ), $read->lookedAt, $references, $readable];
     }
 
     /** @param array<string, mixed> $body */
@@ -229,15 +319,14 @@ final class AssistantController
             ];
         }
 
-        $resourceContext = $body['resourceContext'] ?? null;
-        if (null !== $resourceContext && \mb_strlen($resourceContext) > self::MAX_RESOURCE_CONTEXT) {
+        if (\count($body['resources'] ?? []) > self::MAX_RESOURCES) {
             $oversized[] = [
-                'propertyPath' => 'resourceContext',
-                'message' => 'assistant.resource_context_too_long',
+                'propertyPath' => 'resources',
+                'message' => 'assistant.too_many_resources',
                 'code' => 'too_large',
                 'parameters' => [
-                    '{most}' => (string) self::MAX_RESOURCE_CONTEXT,
-                    '{count}' => (string) \mb_strlen($resourceContext),
+                    '{most}' => (string) self::MAX_RESOURCES,
+                    '{count}' => (string) \count($body['resources'] ?? []),
                 ],
             ];
         }
@@ -250,22 +339,22 @@ final class AssistantController
     }
 
     /** @param array<string, mixed> $message */
-    private function turn(array $message): Turn
+    private function turn(array $message, NameSwap $names): Turn
     {
         /** @var string $role */
         $role = $message['role'];
 
         return match ($role) {
-            'user' => Turn::user(Type\string()->coerce($message['content'] ?? '')),
-            'assistant' => Turn::assistant(Type\string()->coerce($message['content'] ?? '')),
+            'user' => Turn::user($names->text(Type\string()->coerce($message['content'] ?? ''))),
+            'assistant' => Turn::assistant($names->text(Type\string()->coerce($message['content'] ?? ''))),
             'tool_call' => Turn::toolCall(
                 Type\string()->coerce($message['callId'] ?? ''),
                 Type\string()->coerce($message['name'] ?? ''),
-                Type\dict(Type\string(), Type\mixed())->coerce($message['args'] ?? []),
+                Type\dict(Type\string(), Type\mixed())->coerce($names->value($message['args'] ?? [])),
             ),
             'tool_result' => Turn::toolResult(
                 Type\string()->coerce($message['callId'] ?? ''),
-                $message['result'] ?? null,
+                $names->value($message['result'] ?? null),
             ),
             default => throw new ApiException(ErrorCode::BadRequest, 'assistant.role_unknown', parameters: ['{role}' => $role]),
         };
@@ -274,10 +363,17 @@ final class AssistantController
     /** @param array{cacheable: list<string>, perRequest: list<string>} $prompt */
     private function recordAndRethrow(Ask $ask, array $prompt, string $outcome, ApiException $e): ApiException
     {
-        $this->interactions->record($ask, $this->assistant, $prompt, $outcome);
+        $this->interactions->record($ask, $this->user(), $this->assistant, $prompt, $outcome);
         $this->entityManager->flush();
 
         return $e;
+    }
+
+    private function user(): User
+    {
+        $user = $this->security->getUser();
+
+        return $user instanceof User ? $user : throw new ApiException(ErrorCode::Unauthenticated, 'access.sign_in');
     }
 
     private function limit(Request $request): void

@@ -22,6 +22,11 @@ describe('Mark paid', () => {
     expect(sentAmount('ten', 'en', 'GBP')).toBeNull();
   });
 
+  it('takes the other decimal mark a region’s keypad types, by sc-93’s 9 Dec rule', () => {
+    expect(sentAmount('1000.00', 'fr', 'EUR')).toBe('1000.00');
+    expect(sentAmount('1.000', 'fr', 'EUR')).toBeNull();
+  });
+
   it('refuses a bad amount, a blank or later date and a reference over 100', () => {
     expect(markProblems(t, { amount: '0', paidOn: '', reference: 'r'.repeat(101) }, AT)).toEqual({
       amount: 'enterAmount {"example":"3,500.50"}',

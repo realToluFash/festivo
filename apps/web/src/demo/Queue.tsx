@@ -192,7 +192,7 @@ function Queue({ name }: { name: QueueStateName }) {
                   No tables in {section.name} yet. A table added to it joins the end of its queue.
                 </p>
               )}
-              {state.manage && count > 0 && (
+              {count > 0 && (
                 <section className="queue-card" aria-labelledby="queue-heading">
                   <div className="queue-card-head">
                     <h2 id="queue-heading" className="queue-label">
@@ -341,13 +341,6 @@ function Queue({ name }: { name: QueueStateName }) {
               ? `${RIVAL} will change it first · on`
               : 'Another lead changes the queue first'}
           </button>
-          <button
-            className="button demo-dense"
-            type="button"
-            onClick={() => act({ ...state, manage: !state.manage })}
-          >
-            {state.manage ? 'View without service.manage' : 'View with service.manage'}
-          </button>
         </div>
       </section>
     </div>
@@ -404,6 +397,9 @@ function Build({
         })}
       </ol>
       <div className="queue-build-foot">
+        <button className="button" type="button" onClick={() => act(cancelBuild(state), 'leave')}>
+          Cancel
+        </button>
         <button
           className="button button-primary"
           type="button"
@@ -414,9 +410,6 @@ function Build({
           }}
         >
           {words.saveLabel}
-        </button>
-        <button className="button" type="button" onClick={() => act(cancelBuild(state), 'leave')}>
-          Cancel
         </button>
       </div>
     </>

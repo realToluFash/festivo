@@ -172,6 +172,10 @@ const PAST_DUE = { start: '2026-11-26', end: '2026-12-25', renews: '2026-12-26' 
 export function sampleOf(state: AState): Sample {
   const free = { plan: 'free', usage: FREE_USE, balance: 50, method: null } as const;
   if (baStartOf(state).here === ORGS.acme.id) return FROM_ACME;
+  if (baStartOf(state).here === ORGS.ireti.id)
+    return state === 'ba-free-left-self'
+      ? { ...BASE, ...free }
+      : { ...BASE, plan: 'free', usage: FREE_USE };
   switch (state) {
     case 'a-yearly':
       return { ...BASE, period: 'year', renews: '2027-11-02' };
@@ -473,9 +477,15 @@ export function riseLines(lang: Lang, locale: string): { head: string; units: st
   };
 }
 
+const frCount = (n: number, locale: string, one: string, other: string) => {
+  const form = plural(n, locale);
+
+  return `${num(n, locale)} ${form === 'one' ? one : form === 'many' ? `de ${other}` : other}`;
+};
+
 const people = (n: number, locale: string, lang: Lang) =>
   lang === 'fr'
-    ? `${num(n, locale)} ${plural(n, locale) === 'one' ? 'personne' : 'personnes'}`
+    ? frCount(n, locale, 'personne', 'personnes')
     : `${num(n, locale)} ${plural(n, locale) === 'one' ? 'person' : 'people'}`;
 
 /** The board's English and, for length at 320 only, French; `[en]` owns the words and l10n the French. */
@@ -579,20 +589,24 @@ export const A_WORDS = {
   fr: {
     title: 'Forfait et facturation',
     yourPlan: 'Votre forfait',
-    enterprise: 'Entreprise',
+    enterprise: 'Enterprise',
     free: 'Gratuit',
-    monthly: (price: string, date: string) => `${price} par mois, renouvelé le ${date}`,
-    yearly: (price: string, date: string) => `${price} par an, renouvelé le ${date}`,
+    monthly: (price: string, date: string) => `${price} par mois, renouvellement le ${date}`,
+    yearly: (price: string, date: string) => `${price} par an, renouvellement le ${date}`,
     contractUntil: (date: string) => `Votre contrat court jusqu’au ${date}`,
     contractTalk: 'Pour modifier ou renouveler le contrat, contactez-nous.',
-    notSold: 'Les forfaits ne sont pas encore proposés dans votre pays.',
+    notSold: 'Les forfaits ne sont pas encore disponibles dans votre pays.',
     changePlan: 'Changer de forfait',
     switchYearly: 'Passer à l’annuel',
     talk: 'Nous contacter',
-    status: { failed: 'Paiement refusé', overdue: 'Paiement en retard', readOnly: 'Lecture seule' },
+    status: {
+      failed: 'Échec du paiement',
+      overdue: 'Paiement en retard',
+      readOnly: 'Lecture seule',
+    },
     usage: 'Utilisation sur la période',
     rows: {
-      liveEvents: 'Événements en ligne',
+      liveEvents: 'Événements publiés',
       seats: 'Places d’équipe',
       people: 'Personnes par événement',
       email: 'E-mail',
@@ -602,24 +616,23 @@ export const A_WORDS = {
       storage: 'Stockage',
     },
     rules: {
-      full: 'Plus de nouveaux une fois plein',
+      full: 'Plus aucun ajout une fois la limite atteinte',
       credits: 'Vous prévient, puis utilise des crédits',
-      waits: 'Attend quand les crédits sont épuisés',
-      warns: 'Vous prévient ; jamais facturé',
+      waits: 'Attend si les crédits sont épuisés',
+      warns: 'Vous prévient, sans jamais facturer',
     },
-    full: 'Plein',
-    allUsed: 'Tout utilisé',
+    full: 'Limite atteinte',
+    allUsed: 'Utilisé à 100\u202f%',
     liveEventsOf: (n: number, of: number, l: string) =>
-      `${num(n, l)} sur ${num(of, l)} ${plural(of, l) === 'one' ? 'événement en ligne' : 'événements en ligne'}`,
+      `Événements publiés\u00a0: ${num(n, l)} sur ${num(of, l)}`,
     liveEventsCount: (n: number, l: string) =>
-      `${num(n, l)} ${plural(n, l) === 'one' ? 'événement en ligne' : 'événements en ligne'}`,
+      frCount(n, l, 'événement publié', 'événements publiés'),
     seatsOf: (n: number, of: number, l: string) =>
-      `${num(n, l)} sur ${num(of, l)} ${plural(of, l) === 'one' ? 'place d’équipe' : 'places d’équipe'}`,
-    seatsCount: (n: number, l: string) =>
-      `${num(n, l)} ${plural(n, l) === 'one' ? 'place d’équipe' : 'places d’équipe'}`,
-    unlimited: (count: string) => `${count} · Illimité`,
-    included: (n: string) => `Inclus · ${n} envoyés`,
-    noneIncluded: (n: string) => `Aucun inclus · ${n} envoyés avec des crédits`,
+      `Places d’équipe\u00a0: ${num(n, l)} sur ${num(of, l)}`,
+    seatsCount: (n: number, l: string) => frCount(n, l, 'place d’équipe', 'places d’équipe'),
+    unlimited: (count: string) => `${count} · Sans limite`,
+    included: (n: string) => `Inclus · Envoyés\u00a0: ${n}`,
+    noneIncluded: (n: string) => `Non inclus · Envoyés avec des crédits\u00a0: ${n}`,
     lines: {
       guests: 'Messages aux invités',
       reminders: 'Rappels de réponse',
@@ -629,49 +642,49 @@ export const A_WORDS = {
       other: 'Autres',
     },
     draftsOf: (n: number, of: number, l: string) =>
-      `${num(n, l)} sur ${num(of, l)} ${plural(of, l) === 'one' ? 'brouillon de l’assistant' : 'brouillons de l’assistant'}`,
+      `Brouillons de l’assistant\u00a0: ${num(n, l)} sur ${num(of, l)}`,
     storageOf: (used: string, of: string) => `${used} sur ${of} de stockage`,
     largestOf: (n: number, of: number, event: string, l: string) =>
-      `Plus grand événement : ${num(n, l)} sur ${people(of, l, 'fr')} · ${event}`,
+      `Plus grand événement\u00a0: ${num(n, l)} sur ${people(of, l, 'fr')} · ${event}`,
     largestUpTo: (n: number, of: number, l: string) =>
-      `Plus grand événement : ${people(n, l, 'fr')} · Jusqu’à ${people(of, l, 'fr')} par événement`,
+      `Plus grand événement\u00a0: ${people(n, l, 'fr')} · Jusqu’à ${people(of, l, 'fr')} par événement`,
     upTo: (of: number, l: string) => `Jusqu’à ${people(of, l, 'fr')} par événement`,
     credits: 'Crédits',
-    balance: (n: number, l: string) =>
-      `${num(n, l)} ${plural(n, l) === 'one' ? 'crédit' : 'crédits'}`,
+    balance: (n: number, l: string) => frCount(n, l, 'crédit', 'crédits'),
     eachPeriod: (n: number, l: string) =>
-      `${num(n, l)} ${plural(n, l) === 'one' ? 'crédit inclus' : 'crédits inclus'} à chaque période`,
-    riseHead: (date: string) => `Le coût des crédits change le ${date}.`,
+      `${frCount(n, l, 'crédit inclus', 'crédits inclus')} à chaque période`,
+    riseHead: (date: string) => `Le coût en crédits change le ${date}.`,
     riseUnit: (unit: string, from: number, to: number, l: string) =>
-      `${unit} : de ${num(from, l)} à ${num(to, l)} ${plural(to, l) === 'one' ? 'crédit' : 'crédits'}`,
+      `${unit}\u00a0: de ${num(from, l)} à ${frCount(to, l, 'crédit', 'crédits')}`,
     units: {
-      smsUk: 'SMS, Royaume-Uni, par partie',
+      smsUk: 'SMS, Royaume-Uni, par segment',
       whatsAppBr: 'WhatsApp, Brésil, par message',
       assistant: 'Assistant, par brouillon',
     },
     paymentMethod: 'Moyen de paiement',
     update: 'Modifier',
     updateName: 'Modifier le moyen de paiement',
-    cardNote: 'Les données de carte vont à notre prestataire de paiement, jamais chez nous.',
-    didNotOpen: 'La page de paiement ne s’est pas ouverte.',
+    cardNote:
+      'Les données de carte sont transmises à notre prestataire de paiement, jamais à nous.',
+    didNotOpen: 'La page de paiement n’a pas pu s’ouvrir.',
     didNotOpenLine: 'Réessayez dans quelques minutes. Votre moyen de paiement n’a pas changé.',
     noMethod: 'Aucun moyen de paiement. Vous en ajouterez un en changeant de forfait.',
     freeNeedsNone: 'Le forfait Gratuit n’a pas besoin de moyen de paiement.',
-    invoice: 'Payé sur facture dans le cadre de votre contrat.',
+    invoice: 'Réglé par facture, selon votre contrat.',
     invoiceNote:
       'Chaque facture vient de notre prestataire de paiement et figure ci-dessous, avec son PDF.',
     loading: 'Chargement du forfait et de la facturation…',
     refreshing: 'Actualisation…',
     didNotLoad: {
-      page: 'Le forfait et la facturation ne se sont pas chargés.',
-      plan: 'Votre forfait ne s’est pas chargé.',
-      usage: 'L’utilisation ne s’est pas chargée.',
-      credits: 'Les crédits ne se sont pas chargés.',
-      method: 'Le moyen de paiement ne s’est pas chargé.',
+      page: 'La page Forfait et facturation n’a pas pu être chargée.',
+      plan: 'Votre forfait n’a pas pu être chargé.',
+      usage: 'L’utilisation n’a pas pu être chargée.',
+      credits: 'Les crédits n’ont pas pu être chargés.',
+      method: 'Le moyen de paiement n’a pas pu être chargé.',
     },
     failedLine: 'Vérifiez votre connexion et réessayez. Rien n’a changé dans votre forfait.',
     tryAgain: 'Réessayer',
-    askOwner: 'Demandez à un propriétaire pour le forfait.',
+    askOwner: 'Adressez-vous à un propriétaire au sujet du forfait.',
   },
 } as const;
 

@@ -75,12 +75,11 @@ steps='php bin/console doctrine:migrations:migrate --no-interaction --allow-no-m
 test -f config/crontab
 for command in $(grep -oE "app:(prune|erase)-[a-z-]+" config/crontab | sort -u); do
   echo "Running $command." && php bin/console "$command" --no-interaction
-done'
+done
+echo "Replaying the record of erasures."
+php bin/console app:replay-guest-erasures --no-interaction'
 echo "Migrating the restored database to this commit's schema, then pruning and erasing it."
 "${compose[@]}" run --rm --no-deps api sh -ec "$steps"
-
-# Replaying the record of erasures belongs here, before the API serves. It arrives
-# with sc-30193's erasure (sc-30204, 'Stories not yet merged').
 
 echo "Opening ${present[*]}."
 "${compose[@]}" up -d --wait "${present[@]}"

@@ -1,14 +1,15 @@
 import type { StaffTextCheck as Check } from '@soirely/api-client';
-import type { RefObject } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 
-import { type CheckLine, checkLines, skipLines } from '../../kit/staffText.ts';
+import { type CheckLine, briefingCheckLines, checkLines, skipLines } from '../../kit/staffText.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { PrimaryButton, QuietButton, SecondaryButton } from '../Buttons.tsx';
 import { Glyph } from '../Glyph.tsx';
+import { QuietLine } from '../messages/QuietLine.tsx';
 import { AskOwner } from '../messages/WaysPast.tsx';
-import { Sheet, SheetActions } from '../Sheet.tsx';
+import { Sheet, SheetActions, SheetScrollView } from '../Sheet.tsx';
 import { Text } from '../Text.tsx';
 
 /** sc-3931's check before Text the link or Text links to {n}: the confirm keeps the opener's label, with Cancel beside it. */
@@ -25,6 +26,7 @@ export function StaffTextCheck({
   failedLine,
   checkLine,
   countsStopped = true,
+  perChannel = false,
   cost,
   billing,
   event,
@@ -48,6 +50,8 @@ export function StaffTextCheck({
   checkLine?: string;
   /** The briefing leaves the stopped numbers to its result (sc-95657). */
   countsStopped?: boolean;
+  /** The briefing's check names its SMS line, In total and Credits after sending, as sc-3963's does (sc-95657). */
+  perChannel?: boolean;
   /** The briefing's sheet opens as its check starts (sc-95657): the working line until the cost comes, and the failed line with Try again if it does not. */
   cost?: { failed: boolean; working: string; failedLine: string; onRetry: () => void };
   billing: boolean;
@@ -59,7 +63,8 @@ export function StaffTextCheck({
   testID: string;
 }) {
   const { t } = useTranslation();
-  const lines = check == null ? [] : checkLines(t, check, one);
+  const lines =
+    check == null ? [] : perChannel ? briefingCheckLines(t, check) : checkLines(t, check, one);
   const skips = check == null || one ? [] : skipLines(t, check, countsStopped);
   const waits = check != null && check.waitForCredits > 0;
 
@@ -75,7 +80,7 @@ export function StaffTextCheck({
       <Text
         key={kind}
         size={one && kind === 'uses' ? tokens.typeBodyPhone.size : 15}
-        weight={!one && kind === 'uses' ? 'semibold' : 'regular'}
+        weight={(!one && kind === 'uses') || kind === 'total' ? 'semibold' : 'regular'}
         style={kind === 'after' || kind === 'quiet' ? styles.secondary : null}
         testID={`${testID}.${kind}`}
       >
@@ -88,7 +93,7 @@ export function StaffTextCheck({
       {t('eventMessages.creditsNotInApp')}
     </Text>
   ) : (
-    <AskOwner event={event} testID={testID} />
+    <AskOwner event={event} quiet={!perChannel} testID={testID} />
   );
 
   const go = (
@@ -117,6 +122,7 @@ export function StaffTextCheck({
       onPress={onCopy}
       off={sending}
       paired={!phone}
+      stacked={phone}
       testID={`${testID}.copy`}
     />
   );
@@ -131,7 +137,7 @@ export function StaffTextCheck({
       docked
       testID={testID}
     >
-      <View style={styles.check}>
+      <Body phone={phone}>
         <Text size={tokens.typeTitleSection.size} weight="bold" accessibilityRole="header">
           {title}
         </Text>
@@ -155,7 +161,9 @@ export function StaffTextCheck({
         ) : (
           <>
             {!one && (
-              <Text size={tokens.typeBodyPhone.size}>{checkLine ?? t('staffText.checkLine')}</Text>
+              <Text size={tokens.typeBodyPhone.size} weight={perChannel ? 'semibold' : 'regular'}>
+                {checkLine ?? t('staffText.checkLine')}
+              </Text>
             )}
             {skips.length > 0 && (
               <View style={styles.skips} testID={`${testID}.skips`}>
@@ -169,7 +177,12 @@ export function StaffTextCheck({
             <View style={one ? styles.cost : styles.credits} testID={`${testID}.credits`}>
               {lines.filter(({ kind }) => kind !== 'quiet').map(line)}
               {ways}
-              {quiet != null && line(quiet)}
+              {quiet != null &&
+                (perChannel ? (
+                  line(quiet)
+                ) : (
+                  <QuietLine line={quiet.words} testID={`${testID}.quiet`} />
+                ))}
             </View>
           </>
         )}
@@ -196,13 +209,29 @@ export function StaffTextCheck({
             </>
           )}
         </SheetActions>
-      </View>
+      </Body>
     </Sheet>
+  );
+}
+
+/** On a phone the check's whole content scrolls under the grabber, its heading with it (sc-138190). */
+function Body({ phone, children }: { phone: boolean; children: ReactNode }) {
+  if (!phone) return <View style={styles.check}>{children}</View>;
+
+  return (
+    <SheetScrollView
+      holdsHeading
+      style={styles.shrink}
+      contentContainerStyle={[styles.check, styles.checkPhone]}
+    >
+      {children}
+    </SheetScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   check: { flexShrink: 1, gap: tokens.spaceLg, padding: tokens.space3xl },
+  checkPhone: { flexShrink: 0, paddingHorizontal: tokens.spaceXl },
   skips: { gap: tokens.spaceXs },
   cost: { gap: tokens.spaceSm },
   credits: {

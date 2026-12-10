@@ -38,9 +38,9 @@ import {
   sheetDragSpeed,
   sheetDragStarts,
   sheetTouchHolds,
+  sheetAvoidsKeys,
   sheetKeysCover,
   sheetPadding,
-  sheetUnderKeys,
   sheetWindows,
 } from '../kit/sheet.ts';
 import { useLayout } from '../layout/useLayout.ts';
@@ -50,7 +50,7 @@ import { glide } from '../motion.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
 import { useModalOpen } from '../updateRequired.ts';
 import { pickerTookBack } from './earlyBack.ts';
-import { useKeyboardTop, useKeysUp } from './keyboardWatch.ts';
+import { useKeyboardTopAhead, useKeysUp } from './keyboardWatch.ts';
 import { SETTLED_MS } from './Screen.tsx';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { Text } from './Text.tsx';
@@ -158,12 +158,12 @@ function SheetFrame({
   const insets = useSafeAreaInsets();
   const phone = kind === 'phone';
   const docks = docked && kind === 'tabletLandscape';
-  const underKeys = sheetUnderKeys(Platform.OS, phone);
+  const avoids = sheetAvoidsKeys(Platform.OS, phone);
   const keysUp = useKeysUp();
   const [windowHeight, setWindowHeight] = useState<number | null>(null);
-  const keysTop = useKeyboardTop();
-  const keysCover = sheetKeysCover({ underKeys, keysUp, windowHeight, keysTop });
-  const padding = sheetPadding({ phone, keysCover, insets });
+  const keysTop = useKeyboardTopAhead();
+  const keysCover = sheetKeysCover({ avoids, keysUp, windowHeight, keysTop });
+  const padding = sheetPadding({ phone, docks, keysCover, insets });
   useFocusBack(open, opener);
   const reduced = useReducedMotion();
   const [onScreen, setOnScreen] = useState(false);
@@ -216,7 +216,7 @@ function SheetFrame({
       <KeyboardAvoidingView
         style={styles.fill}
         behavior="padding"
-        enabled={!underKeys}
+        enabled={avoids}
         onLayout={(event) => {
           setWindowHeight(event.nativeEvent.layout.height);
           setLaidOut(true);
@@ -260,7 +260,7 @@ function SheetFrame({
                 ? {
                     paddingTop: insets.top,
                     paddingRight: insets.right,
-                    paddingBottom: insets.bottom,
+                    paddingBottom: padding.frameBottom,
                   }
                 : { paddingBottom: padding.frameBottom },
               frame,
@@ -281,9 +281,7 @@ function SheetFrame({
             </Drags.Provider>
             {drags && <View style={styles.grabber} pointerEvents="none" />}
             {/* The avoiding view's padding can stop short of the keys as they rise, so card shows there, never the screen. */}
-            {phone && !underKeys && (
-              <View style={[styles.skirt, { height }]} pointerEvents="none" />
-            )}
+            {avoids && <View style={[styles.skirt, { height }]} pointerEvents="none" />}
           </Animated.View>
         </View>
       </KeyboardAvoidingView>

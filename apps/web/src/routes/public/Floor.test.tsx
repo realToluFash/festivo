@@ -753,14 +753,14 @@ describe('Floor in the browser (sc-4021)', () => {
       ...table('block', 'B', [guest('s', 1, 'Sade Ojo', 'served')]),
       kind: 'block',
       name: null,
-      seats: ['S1', 'S2'],
+      seats: ['Seat 1', 'Seat 2'],
     });
     open(floor);
     await screen.findByRole('heading', { name: 'Yours · Section B' });
 
     expect(
       screen.getAllByRole('button', { name: /, \d+ covers?/ })[2]!.getAttribute('aria-label'),
-    ).toBe('Seats S1 to S2, Served, 1 of 1 served, 1 cover');
+    ).toBe('Seats 1 to 2, Served, 1 of 1 served, 1 cover');
   });
 
   it('shows a plate sent back under its guest, and Undo says what it saw', async () => {

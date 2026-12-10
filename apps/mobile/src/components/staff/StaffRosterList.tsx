@@ -17,7 +17,7 @@ import { followReadingAgain } from '../../followTopic.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import { rosterLines } from '../../kit/cantMakeIt.ts';
 import { BRIEFING_WORDS, noteOf } from '../../kit/staffBriefing.ts';
-import { noticeClock, noticeLines, roleHolds, sendsAgain } from '@soirely/domain';
+import { cannotBeReached, noticeClock, noticeLines, roleHolds, sendsAgain } from '@soirely/domain';
 import { linkWord, rowLine } from '../../kit/staffRoster.ts';
 import { owedCount, resultLines, rowLinkWord } from '../../kit/staffText.ts';
 import { briefingDock } from '../../layout/briefingDock.ts';
@@ -43,7 +43,7 @@ import {
   useBriefingCopy,
 } from './BriefingCopy.tsx';
 import { BriefingPanel, type BriefingSide } from './BriefingPanel.tsx';
-import { NoticeLines, ReminderCard } from './StaffNotices.tsx';
+import { NoticeLines, ReminderCard, UnreachableMark } from './StaffNotices.tsx';
 import { LinkMark } from './StaffParts.tsx';
 import { StaffTextCheck } from './StaffTextCheck.tsx';
 import { openedFrom } from './openedEntry.ts';
@@ -57,14 +57,12 @@ type Seen =
   | { kind: 'failed' }
   | { kind: 'shown'; staff: StaffEntry[]; rules: string | null };
 
-/** The roster, with the house rules where the briefing shows them. */
-function readRoster(eventId: string, withRules: boolean) {
-  return withRules
-    ? api.staffPlan(eventId).then((plan) => ({ staff: plan.staff, rules: plan.rules }))
-    : api.staff(eventId).then((staff) => ({ staff, rules: null }));
+/** The roster, with the house rules the briefing shows. */
+function readRoster(eventId: string) {
+  return api.staffPlan(eventId).then((plan) => ({ staff: plan.staff, rules: plan.rules }));
 }
 
-/** The event's Staff in the app (sc-77903, sc-77904), as /demo/events/evt-wed-4?area=staff draws it: the roster to read, in the API's roster order, each person opening their own link, and Text links to {n} at its head. */
+/** The event's Staff in the app (sc-77903, sc-77904), as /demo/events/evt-wed-4?area=staff draws it: the briefing and the reminder above the roster on every layout (sc-138190), the roster to read, in the API's roster order, each person opening their own link, and Text links to {n} at its head. */
 export function StaffRosterList({
   eventId,
   when,
@@ -85,8 +83,7 @@ export function StaffRosterList({
   const { t } = useTranslation();
   const locale = dateLocale();
   const { kind, height } = useLayout();
-  /** The briefing is the tablet's (sc-95654); the phone's Staff shows the roster alone. */
-  const briefs = kind !== 'phone';
+  const phone = kind === 'phone';
   const dock = briefingDock(kind, height);
   const clock = noticeClock(when, locale);
   const acts = manages && !finished;
@@ -123,7 +120,7 @@ export function StaffRosterList({
 
   const read = useCallback(() => {
     const mine = ++ticket.current;
-    readRoster(eventId, briefs).then(
+    readRoster(eventId).then(
       ({ staff, rules }) => {
         if (mine !== ticket.current) return;
         held.current = staff;
@@ -134,7 +131,7 @@ export function StaffRosterList({
         setSeen({ kind: 'failed' });
       },
     );
-  }, [eventId, briefs, setSeen]);
+  }, [eventId, setSeen]);
 
   useEffect(() => {
     read();
@@ -352,13 +349,12 @@ export function StaffRosterList({
             const word = rowLinkWord(t, linkWord(t, entry.link), entry, locale);
             const line = rowLine(t, entry, locale);
             const note = noteOf(entry, t, finished);
-            const changed = briefs && entry.briefing === 'changed';
-            const cants = briefs
-              ? rosterLines(t, entry.job?.name ?? null, entry.shifts, locale)
-              : [];
+            const changed = entry.briefing === 'changed';
+            const unreachable = cannotBeReached(entry);
+            const cants = rosterLines(t, entry.job?.name ?? null, entry.shifts, locale);
             const lines = [
               ...cants.map((words) => ({ mark: 'cant' as const, words })),
-              ...(briefs ? noticeLines(entry, finished, clock, t) : []),
+              ...noticeLines(entry, finished, clock, t),
             ];
 
             return {
@@ -386,12 +382,24 @@ export function StaffRosterList({
                             {word}
                           </Text>
                         </View>
-                        {briefs && (
-                          <View style={styles.status} testID={`staff.briefing.${entry.id}`}>
+                        <View style={styles.status} testID={`staff.briefing.${entry.id}`}>
+                          {unreachable ? (
+                            <>
+                              <UnreachableMark side={14} />
+                              <Text
+                                size={14}
+                                weight="semibold"
+                                accessible={false}
+                                style={[styles.shrink, styles.attention]}
+                              >
+                                {t('notices.unreachable')}
+                              </Text>
+                            </>
+                          ) : (
                             <BriefWord briefing={entry.briefing} />
-                          </View>
-                        )}
-                        {briefs && note != null && (
+                          )}
+                        </View>
+                        {note != null && (
                           <Text
                             size={14}
                             weight="medium"
@@ -402,7 +410,7 @@ export function StaffRosterList({
                             {note}
                           </Text>
                         )}
-                        {briefs && <NoticeLines person={entry.id} lines={lines} />}
+                        <NoticeLines person={entry.id} lines={lines} />
                         {changed && <CopiedTrail one={entry} />}
                       </>
                     }
@@ -414,19 +422,17 @@ export function StaffRosterList({
                           ? t('staffRoster.cantMakeItName', { name: entry.fullName })
                           : entry.fullName,
                       line,
-                      status: briefs
-                        ? [
-                            word,
-                            t(BRIEFING_WORDS[entry.briefing]),
-                            ...(note == null ? [] : [note]),
-                            ...lines.map((one) => one.words),
-                          ].join('. ')
-                        : word,
+                      status: [
+                        word,
+                        unreachable ? t('notices.unreachable') : t(BRIEFING_WORDS[entry.briefing]),
+                        ...(note == null ? [] : [note]),
+                        ...lines.map((one) => one.words),
+                      ].join('. '),
                     })}
                     testID={`staff.row.${entry.id}`}
                   />
                   {changed && offersCopy(entry, acts, copying) && (
-                    <View style={styles.rowActs}>
+                    <View style={styles.rowButtons}>
                       {sendsAgain(entry) && (
                         <SecondaryButton
                           ref={(view: ViewInstance | null) => {
@@ -460,6 +466,11 @@ export function StaffRosterList({
             };
           })}
         />
+        {!finished && (
+          <Text size={14} style={styles.secondary} testID="staff.footnote">
+            {t('notices.footnote')}
+          </Text>
+        )}
       </>
     );
 
@@ -480,7 +491,7 @@ export function StaffRosterList({
         />
       </View>
       {texting && owed > 0 && (
-        <View style={briefs ? styles.bulkBeside : undefined} testID="staff.bulkHead">
+        <View style={phone ? undefined : styles.bulkBeside} testID="staff.bulkHead">
           <SecondaryButton
             ref={bulkOpener}
             label={t('staffText.bulk', { count: owed })}
@@ -517,7 +528,7 @@ export function StaffRosterList({
       goLabel={t('staffText.bulk', { count: bulkCheck?.people ?? 0 })}
       open={bulkCheck != null}
       opener={bulkOpener}
-      phone={!briefs}
+      phone={phone}
       sending={bulkBusy === 'text'}
       failed={bulkFailed}
       billing={organisation != null && roleHolds(organisation, 'billing.manage')}
@@ -531,7 +542,7 @@ export function StaffRosterList({
     />
   );
 
-  if (!briefs || seen.kind !== 'shown')
+  if (seen.kind !== 'shown')
     return (
       <View style={styles.page}>
         {entries}
@@ -540,7 +551,15 @@ export function StaffRosterList({
       </View>
     );
 
-  const reminder = <ReminderCard eventId={eventId} manages={manages} roster={seen.staff} />;
+  const reminder = (
+    <ReminderCard
+      eventId={eventId}
+      manages={manages}
+      billing={organisation != null && roleHolds(organisation, 'billing.manage')}
+      organisationId={organisation?.id ?? null}
+      roster={seen.staff}
+    />
+  );
   const card = (
     <BriefingCard
       people={seen.staff}
@@ -604,6 +623,7 @@ export function StaffRosterList({
         onRules={(rules) => setSeen((was) => (was.kind === 'shown' ? { ...was, rules } : was))}
         onClose={closeSide}
         docked={dock.fills}
+        phone={phone}
       />
     );
 
@@ -621,6 +641,7 @@ export function StaffRosterList({
       }
       open={brief != null}
       countsStopped={false}
+      perChannel
       cost={{
         failed: costFailed,
         working: t('briefing.working'),
@@ -636,7 +657,7 @@ export function StaffRosterList({
             ? changedOpener
             : sendOpener
       }
-      phone={!briefs}
+      phone={phone}
       sending={briefBusy === 'text'}
       failed={briefFailed}
       failedLine={t('briefing.sendFailed')}
@@ -681,14 +702,18 @@ export function StaffRosterList({
         docked={dock.docked}
         testID="briefing.dialog"
       >
-        <View
-          style={[
-            styles.dialog,
-            dock.fills ? styles.dialogDocked : { maxHeight: dock.maxHeight ?? undefined },
-          ]}
-        >
-          {panel}
-        </View>
+        {phone ? (
+          panel
+        ) : (
+          <View
+            style={[
+              styles.dialog,
+              dock.fills ? styles.dialogDocked : { maxHeight: dock.maxHeight ?? undefined },
+            ]}
+          >
+            {panel}
+          </View>
+        )}
       </Sheet>
     </View>
   );
@@ -754,6 +779,13 @@ const styles = StyleSheet.create({
   attention: { color: tokens.colorAttentionText },
   shrink: { flexShrink: 1 },
   rowActs: {
+    paddingHorizontal: tokens.spaceLg,
+    paddingBottom: tokens.spaceMd,
+  },
+  rowButtons: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: tokens.spaceMd,
     paddingHorizontal: tokens.spaceLg,
     paddingBottom: tokens.spaceMd,
   },

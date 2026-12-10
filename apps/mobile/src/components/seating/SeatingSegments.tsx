@@ -9,15 +9,24 @@ export function SeatingSegments<K extends string>({
   items,
   on,
   onPick,
+  fit = false,
+  stacked = false,
   testID,
 }: {
   items: readonly { key: K; label: string; mark?: ReactNode }[];
   on: K;
   onPick: (key: K) => void;
+  /** Each segment as wide as its words rather than an equal share, so no label is cut (sc-138425). */
+  fit?: boolean;
+  /** One segment under another, each the control's full width, so no label breaks inside a word (sc-4027). */
+  stacked?: boolean;
   testID: string;
 }) {
   return (
-    <View style={styles.segments} accessibilityRole="tablist">
+    <View
+      style={[styles.segments, fit && styles.segmentsFit, stacked && styles.segmentsStacked]}
+      accessibilityRole="tablist"
+    >
       {items.map(({ key, label, mark }) => {
         const lit = key === on;
 
@@ -25,7 +34,12 @@ export function SeatingSegments<K extends string>({
           <Pressable
             key={key}
             onPress={() => onPick(key)}
-            style={[styles.segment, lit && styles.segmentOn]}
+            style={[
+              styles.segment,
+              fit && styles.segmentFit,
+              stacked && styles.segmentStacked,
+              lit && styles.segmentOn,
+            ]}
             accessibilityRole="tab"
             accessibilityState={{ selected: lit }}
             accessibilityLabel={label}
@@ -64,6 +78,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: tokens.spaceMd,
+  },
+  segmentsFit: { alignSelf: 'flex-start' },
+  segmentFit: { flex: 0 },
+  segmentsStacked: { flexDirection: 'column' },
+  segmentStacked: {
+    flex: 0,
+    justifyContent: 'flex-start',
+    paddingHorizontal: tokens.spaceLg,
+    paddingVertical: tokens.spaceSm,
   },
   segmentOn: {
     backgroundColor: tokens.colorCard,

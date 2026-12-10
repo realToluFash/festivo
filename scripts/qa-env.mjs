@@ -44,10 +44,10 @@ export const DEVELOPMENT_PORTS = {
   AGENT_GATEWAY_PORT: 8095,
 };
 
-export const TESTERS = [1, 2, 3, 4, 5];
+export const TESTERS = [1, 2, 3, 4, 5, 6, 7, 8];
 
-// At 5000, Mercure's 8000 was another project's on this machine.
-const OFFSETS = { 4: 5100, 5: 5200 };
+// At 5000, Mercure's 8000 was another project's on this machine. 5300 is developer 5's. From tester 7, n×10000 is past the last port.
+const OFFSETS = { 4: 5100, 5: 5200, 6: 5400, 7: 5500, 8: 5600 };
 
 export function testerOffset(tester) {
   return OFFSETS[tester] ?? tester * 10000;
@@ -80,6 +80,11 @@ export function lanAddress(env = process.env, interfaces = networkInterfaces()) 
   if (!found) throw new Error('no private network address: set QA_LAN_ADDRESS');
   return found;
 }
+
+// Only a build that carries Google's account chooser takes it: Expo Go has no such module, and
+// the id would send its Google sign-in to a chooser it cannot show (sc-135116).
+export const TESTING_GOOGLE_WEB_CLIENT_ID =
+  '264396322822-kvqpve6ggmr4fmdf2p7erub7gpglmgss.apps.googleusercontent.com';
 
 // 127.0.0.1, not localhost: a cookie ignores the port, so a QA browser on localhost
 // would overwrite a developer's session. One host for web and API keeps SameSite.
@@ -132,6 +137,8 @@ export function stackConfig(
     SOIRELY_GOOGLE_AUTHORIZE_URL: `${browser.oidc}/google/authorize`,
     SOIRELY_APPLE_AUTHORIZE_URL: `${browser.oidc}/apple/authorize`,
     OAUTH_APPLE_RETURN_URI: `${urls.api}/api/auth/oauth/apple/return`,
+    // Google lists localhost, never 127.0.0.1; the emulator reaches either through adb reverse (sc-135116).
+    OAUTH_GOOGLE_RETURN_URI: `http://localhost:${ports.API_PORT}/api/auth/oauth/google/return`,
     DEFAULT_URI: urls.api,
     SSO_SERVICE_ORIGIN: urls.api,
     SSO_SANDBOX_ORIGINS: `http://oidc:8080=${browser.oidc}`,
@@ -196,8 +203,20 @@ export function qaConfig(
     if (push.EAS_PROJECT_ID) app.EAS_PROJECT_ID = push.EAS_PROJECT_ID;
   }
   if (lan) overrides.COMPOSE_FILE = `compose.yaml:${LAN_PROXY_COMPOSE}`;
+  // QA runs the crontab production runs, so nothing scheduled waits on a hand-run (sc-135112).
+  overrides.COMPOSE_PROFILES = 'scheduler';
+  // Ten jobs start each minute, and stacks on one machine must not start theirs together.
+  overrides.SCHEDULER_DELAY_SECONDS = String((slot - 1) * 6);
   // Two test owners signing in with Google must be two accounts, not the sandbox's one user.
   overrides.OIDC_CONFIG = 'interactive.json';
+  const android = lan ? androidRoute(ports, new URL(urls.api).hostname) : null;
+  if (android) {
+    // The sandbox signs a token with the address the phone reached it at, which the API accepts.
+    for (const key of ['OAUTH_GOOGLE_ISSUERS', 'OAUTH_APPLE_ISSUERS']) {
+      const provider = key.includes('GOOGLE') ? 'google' : 'apple';
+      overrides[key] = `${android.urls.oidc}/${provider},${overrides[key]}`;
+    }
+  }
   const label = lan ? 'Soirely QA LAN' : tester === 1 ? 'Soirely QA' : `Soirely QA${tester}`;
   const simulators = {
     phone: { name: `${label} iPhone`, type: 'iPhone 17 Pro' },
@@ -210,13 +229,16 @@ export function qaConfig(
     tablet: { name: `${avd}_Tablet`, device: 'pixel_tablet', ramMb: 4096 },
   };
   // Inside 5554–5584, the only consoles adb finds, and clear of 5554, where one started by hand lands.
-  const emulatorPort = lan ? null : 5570 + 2 * tester;
+  // Tester 8 would be past 5584, so it takes 5556, below tester 1.
+  const emulatorPort = lan ? null : tester <= 7 ? 5570 + 2 * tester : 5540 + 2 * tester;
   return {
     tester,
     simulated: !lan,
+    nativeApp: lan ? {} : { EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: TESTING_GOOGLE_WEB_CLIENT_ID },
     project,
     ports,
     urls,
+    android,
     browser,
     browserHost: host,
     overrides,
@@ -241,6 +263,35 @@ export const PROXIED = {
   STORAGE_PORT: 'storage:4566',
   MAILPIT_UI_PORT: 'mailpit:8025',
 };
+// Android ignores a CA the person installs, so Expo Go there reaches the three services the app
+// calls over plain http, on a port of its own: the https port plus 1000 (sc-137927). The web and
+// Mailpit have none.
+export const PLAIN_OFFSET = 1000;
+export const PLAIN_PROXIED = ['API_PORT', 'MERCURE_PORT', 'OIDC_PORT'];
+
+export function androidRoute(ports, address) {
+  const plain = Object.fromEntries(
+    [...PLAIN_PROXIED, 'METRO_PORT'].map((key) => [key, ports[key] + PLAIN_OFFSET]),
+  );
+  const host = `http://${address}`;
+  const urls = {
+    api: `${host}:${plain.API_PORT}`,
+    mercure: `${host}:${plain.MERCURE_PORT}/.well-known/mercure`,
+    oidc: `${host}:${plain.OIDC_PORT}`,
+    metro: `exp://${address}:${plain.METRO_PORT}`,
+  };
+  const app = {
+    EXPO_PUBLIC_API_URL: urls.api,
+    EXPO_PUBLIC_MERCURE_URL: urls.mercure,
+    EXPO_PUBLIC_GOOGLE_AUTHORIZE_URL: `${urls.oidc}/google/authorize`,
+    EXPO_PUBLIC_GOOGLE_TOKEN_URL: `${urls.oidc}/google/token`,
+    EXPO_PUBLIC_APPLE_AUTHORIZE_URL: `${urls.oidc}/apple/authorize`,
+    EXPO_PUBLIC_APPLE_TOKEN_URL: `${urls.oidc}/apple/token`,
+    REACT_NATIVE_PACKAGER_HOSTNAME: address,
+  };
+  return { ports: plain, urls, app };
+}
+
 const PROXY_IMAGE = 'caddy:2.11.9-alpine';
 const PROXY_HEALTH_PORT = 8000;
 export const LAN_PROXY_COMPOSE = '.qa/lan/compose.tls.yaml';
@@ -254,10 +305,14 @@ export function lanProxy(ports, address, caDir, fingerprint = '') {
     ([key, upstream]) =>
       `https://:${ports[key]} {\n\ttls /certs/server.crt /certs/server.key\n\treverse_proxy ${upstream}\n}`,
   );
+  const plainSites = PLAIN_PROXIED.map(
+    (key) => `http://:${ports[key] + PLAIN_OFFSET} {\n\treverse_proxy ${PROXIED[key]}\n}`,
+  );
   const caddyfile = [
     `{\n\tadmin off\n\tauto_https off\n\tdefault_sni ${address}\n}`,
     `http://:${PROXY_HEALTH_PORT} {\n\trespond "ok"\n}`,
     ...sites,
+    ...plainSites,
     '',
   ].join('\n\n');
   const services = Object.values(PROXIED).map((upstream) => upstream.split(':')[0]);
@@ -280,6 +335,10 @@ export function lanProxy(ports, address, caDir, fingerprint = '') {
     ...services.map((name) => `      - ${name}`),
     '    ports:',
     ...Object.keys(PROXIED).map((key) => `      - '${ports[key]}:${ports[key]}'`),
+    ...PLAIN_PROXIED.map((key) => {
+      const port = ports[key] + PLAIN_OFFSET;
+      return `      - '${port}:${port}'`;
+    }),
     '    volumes:',
     // Compose resolves a path in every file from the project directory, not the file's own.
     `      - ./${dirname(LAN_PROXY_COMPOSE)}/Caddyfile:/etc/caddy/Caddyfile:ro`,
@@ -683,6 +742,60 @@ export function androidPackage(appConfig) {
 
 export function releaseApk(root, sha) {
   return join(root, '.qa/release', `soirely-${sha.slice(0, 12)}.apk`);
+}
+
+export function releaseBuildLog(root, sha) {
+  return join(root, '.qa/release', `build-${sha.slice(0, 12)}.log`);
+}
+
+export function releaseBuildUnit(project, sha) {
+  return `soirely-release-${project}-${sha.slice(0, 12)}`;
+}
+
+// A unit starts with the user manager's environment, not the caller's.
+const BUILD_ENV =
+  /^(PATH|HOME|LANG|NODE_OPTIONS|EAS_PROJECT_ID|(ANDROID|JAVA|GRADLE|SOIRELY|EXPO_PUBLIC)_\w+)$/;
+
+export function releaseUnitArgs({ unit, log, root, sha, env, node, script, tester }) {
+  return [
+    '--user',
+    '--quiet',
+    '--collect',
+    `--unit=${unit}`,
+    '-p',
+    'MemoryMax=10G',
+    '-p',
+    `StandardOutput=append:${log}`,
+    '-p',
+    `StandardError=append:${log}`,
+    '--working-directory',
+    root,
+    ...Object.entries(env)
+      .filter(([name]) => BUILD_ENV.test(name))
+      .map(([name, value]) => `--setenv=${name}=${value}`),
+    node,
+    script,
+    '--tester',
+    String(tester),
+    'release-build',
+    sha,
+    root,
+  ];
+}
+
+// A log left without its apk reads as a failed build, so it goes when the apk does.
+export function staleLogs(builds) {
+  return builds
+    .filter((name) => name.endsWith('.apk'))
+    .map((name) => name.replace(/^soirely-(.*)\.apk$/, 'build-$1.log'));
+}
+
+// What this run does about a release build of one commit.
+export function releaseDecision({ apk, rebuild, running, log }) {
+  if (running) return 'wait';
+  if (apk && !rebuild) return 'built';
+  if (log && !apk) return 'failed';
+  return 'build';
 }
 
 export function releaseApp(root, sha) {
@@ -1439,9 +1552,15 @@ function androidTools() {
     emulator: join(sdk, 'emulator/emulator'),
     avdmanager: join(sdk, 'cmdline-tools/latest/bin/avdmanager'),
     vars,
-    env: { ...process.env, ...vars },
+    env: { ...process.env, ...vars, ...maestroDriverEnv(remoteHost(), process.env) },
   };
 }
+
+// An emulator on another computer boots, and starts Maestro's driver, far more slowly under load (sc-138873).
+export const bootTries = (host) => (host ? 360 : 180);
+
+export const maestroDriverEnv = (host, env) =>
+  host && !env.MAESTRO_DRIVER_STARTUP_TIMEOUT ? { MAESTRO_DRIVER_STARTUP_TIMEOUT: '120000' } : {};
 
 export function missingCmdlineTools({ sdk, avdmanager }, tester = CONFIG.tester) {
   return [
@@ -1662,7 +1781,7 @@ function checkout(args) {
 
   const steps = dependencySteps(
     state.npmLock === npmLock && existsSync(join(root, 'node_modules')),
-    state.composerLock === composerLock && existsSync(join(root, 'services/api/vendor')),
+    state.composerLock === composerLock && vendorHasLockedPackages(root),
   );
   for (const entry of steps) {
     if (entry === 'clearApiCache') {
@@ -1699,6 +1818,16 @@ function checkout(args) {
   status();
   console.log(
     '\nA bundler already running is serving the previous checkout. Restart `ios` or `android`.',
+  );
+}
+
+// An install that died partway leaves a vendor directory the recorded hash still vouches for (sc-126590).
+export function vendorHasLockedPackages(root) {
+  const api = join(root, 'services/api');
+  if (!existsSync(join(api, 'vendor/autoload.php'))) return false;
+  const lock = JSON.parse(readFileSync(join(api, 'composer.lock'), 'utf8'));
+  return [...(lock.packages ?? []), ...(lock['packages-dev'] ?? [])].every((pkg) =>
+    existsSync(join(api, 'vendor', pkg.name)),
   );
 }
 
@@ -1920,19 +2049,30 @@ function withSoftwareKeyboard(udids) {
 
 // Xcode 27 replaced Simulator.app with DeviceHub, which reads neither preference above. Its
 // keyboard switch is CoreSimulator's own, per device, and reaches a headless simulator too.
-export const HARDWARE_KEYBOARD_SCRIPT = `function run([udid, connected, developer]) {
+// CoreSimulator ignores a connect while it already counts the keyboard connected, even after iOS
+// has shown the on-screen keys again, so keys off disconnects first and connects after.
+export const HARDWARE_KEYBOARD_SCRIPT = `function run([udid, states, developer]) {
   ObjC.import('Foundation');
   $.NSBundle.bundleWithPath('/Library/Developer/PrivateFrameworks/CoreSimulator.framework').load;
   const context = $.NSClassFromString('SimServiceContext').sharedServiceContextForDeveloperDirError(developer, null);
   const device = context.defaultDeviceSetWithError(null).devicesByUDID.objectForKey($.NSUUID.alloc.initWithUUIDString(udid));
   if (device.isNil()) throw new Error('no simulator ' + udid);
-  if (!device.setHardwareKeyboardEnabledKeyboardTypeError(connected === 'on', 0, null)) throw new Error('the keyboard did not switch on ' + udid);
+  for (const state of states.split(','))
+    if (!device.setHardwareKeyboardEnabledKeyboardTypeError(state === 'on', 0, null)) throw new Error('the keyboard did not switch on ' + udid);
   return 'ok';
 }`;
 
 export const hardwareKeyboardCommand = (udid, connected, developer) => [
   'osascript',
-  ['-l', 'JavaScript', '-e', HARDWARE_KEYBOARD_SCRIPT, udid, connected ? 'on' : 'off', developer],
+  [
+    '-l',
+    'JavaScript',
+    '-e',
+    HARDWARE_KEYBOARD_SCRIPT,
+    udid,
+    connected ? 'off,on' : 'off',
+    developer,
+  ],
 ];
 
 export const usesDeviceHub = (xcodeVersion) =>
@@ -2212,9 +2352,9 @@ export function bundlerSpawnOptions(root, env, log) {
 }
 
 // Not inherited: a bundler writing to a terminal that closed dies on the first line it prints.
-export function bundlerLog(root) {
+export function bundlerLog(root, suffix = '') {
   mkdirSync(join(root, '.qa'), { recursive: true });
-  return openSync(join(root, '.qa/metro.log'), 'a');
+  return openSync(join(root, `.qa/metro${suffix}.log`), 'a');
 }
 
 async function startBundler(root, env = process.env, args = []) {
@@ -2291,9 +2431,9 @@ function stopBundler() {
   console.log(groups.length ? `Stopped the bundler on ${port}.` : `No bundler on ${port}.`);
 }
 
-async function bundlerUp(seconds = 120) {
+async function bundlerUp(seconds = 120, port = CONFIG.ports.METRO_PORT) {
   for (let i = 0; i < seconds; i++) {
-    if (await bundlerAnswers()) return true;
+    if (await bundlerAnswers(port)) return true;
     await pause(1000);
   }
   return false;
@@ -2398,13 +2538,35 @@ export function qrPng(modules, scale = 8, margin = 4) {
 async function serve() {
   const root = qaWorktree();
   assertQaStack(root);
-  const unit = `${CONFIG.project}-metro`;
-  const pidFile = join(root, '.qa/metro.pid');
-  const port = String(CONFIG.ports.METRO_PORT);
   const env = bundlerEnv({ PATH: process.env.PATH, HOME: homedir() }, CONFIG.app);
   const npx = join(dirname(process.execPath), 'npx');
 
   step('The bundler, left running');
+  const iphone = await serveBundler(root, npx, env, CONFIG.ports.METRO_PORT, '');
+  const { toQR } = await import('toqr');
+  const qr = join(root, '.qa/expo-go-qr.png');
+  writeFileSync(qr, qrPng(toQR(CONFIG.urls.metro)));
+  console.log(`\nExpo Go: ${CONFIG.urls.metro}\nQR code: ${qr}\nTo stop it: ${iphone.stop}`);
+
+  // An Android phone trusts no CA the person installs: its own bundler gives the app plain http.
+  if (CONFIG.android) {
+    const android = CONFIG.android;
+    const androidEnv = bundlerEnv(
+      { PATH: process.env.PATH, HOME: homedir() },
+      { ...CONFIG.app, ...android.app },
+    );
+    const started = await serveBundler(root, npx, androidEnv, android.ports.METRO_PORT, '-android');
+    const androidQr = join(root, '.qa/expo-go-android-qr.png');
+    writeFileSync(androidQr, qrPng(toQR(android.urls.metro)));
+    console.log(
+      `\nAndroid: ${android.urls.metro}\nQR code: ${androidQr}\nTo stop it: ${started.stop}`,
+    );
+  }
+}
+
+async function serveBundler(root, npx, env, port, suffix) {
+  const unit = `${CONFIG.project}-metro${suffix}`;
+  const pidFile = join(root, `.qa/metro${suffix}.pid`);
   if (usesSystemd()) {
     run('systemctl', ['--user', 'stop', unit], { optional: true });
     run('systemd-run', [
@@ -2420,7 +2582,7 @@ async function serve() {
       'expo',
       'start',
       '--port',
-      port,
+      String(port),
     ]);
   } else {
     if (existsSync(pidFile)) {
@@ -2430,25 +2592,23 @@ async function serve() {
         if (error.code !== 'ESRCH') throw error;
       }
     }
-    const log = bundlerLog(root);
+    const log = bundlerLog(root, suffix);
     const metro = spawn(
       npx,
-      ['expo', 'start', '--port', port],
+      ['expo', 'start', '--port', String(port)],
       serveSpawnOptions(root, env, process.env, log),
     );
     writeFileSync(pidFile, String(metro.pid));
     metro.unref();
   }
-  if (!(await bundlerUp())) {
-    const logs = usesSystemd() ? `journalctl --user -u ${unit}` : join(root, '.qa/metro.log');
+  if (!(await bundlerUp(120, port))) {
+    const logs = usesSystemd()
+      ? `journalctl --user -u ${unit}`
+      : join(root, `.qa/metro${suffix}.log`);
     throw new Error(`the bundler did not answer on port ${port}: see ${logs}`);
   }
-
-  const { toQR } = await import('toqr');
-  const qr = join(root, '.qa/expo-go-qr.png');
-  writeFileSync(qr, qrPng(toQR(CONFIG.urls.metro)));
   const stop = usesSystemd() ? `systemctl --user stop ${unit}` : `kill -- -$(cat ${pidFile})`;
-  console.log(`\nExpo Go: ${CONFIG.urls.metro}\nQR code: ${qr}\nTo stop it: ${stop}`);
+  return { stop };
 }
 
 const LAUNCH_RECORDING = '/sdcard/soirely-launch.mp4';
@@ -2701,6 +2861,7 @@ async function bootEmulator(tools, name) {
     booted: () => adbOut(tools, ['shell', 'getprop', 'sys.boot_completed']) === '1',
     gone,
     pause,
+    tries: bootTries(host),
     unauthorized: () =>
       (capture(tools.adb, ['devices'], { env: tools.env }) ?? '').includes(
         `${emulatorSerial()}\tunauthorized`,
@@ -2745,7 +2906,7 @@ export async function waitForBoot({
     }
     await pause(everyMs);
   }
-  throw new Error(`${name} did not boot within three minutes`);
+  throw new Error(`${name} did not boot within ${(tries * everyMs) / 60_000} minutes`);
 }
 
 const mobileExpoRange = (root) =>
@@ -3147,9 +3308,15 @@ function talkback(args) {
 }
 
 // The bundle and fonts inside, so the app runs without Metro, offline from first launch.
-function buildRelease(tools, root, apk) {
+function buildRelease(tools, root, apk, { inUnit = false } = {}) {
   const mobile = join(root, 'apps/mobile');
-  const env = { ...tools.env, ...CONFIG.app, EXPO_PUBLIC_ENVIRONMENT: 'qa', CI: '1' };
+  const env = {
+    ...tools.env,
+    ...CONFIG.app,
+    ...CONFIG.nativeApp,
+    EXPO_PUBLIC_ENVIRONMENT: 'qa',
+    CI: '1',
+  };
 
   // prebuild rewrites the start scripts in package.json to expo run:*, a change nobody asked for.
   const pkg = join(mobile, 'package.json');
@@ -3165,19 +3332,83 @@ function buildRelease(tools, root, apk) {
   const manifest = join(mobile, 'android/app/src/main/AndroidManifest.xml');
   writeFileSync(manifest, allowCleartext(readFileSync(manifest, 'utf8')));
 
-  const [command, args] = capped('10G', './gradlew', [
+  const gradle = [
     'assembleRelease',
     '--no-daemon',
     '--max-workers=4',
     `-PreactNativeArchitectures=${emulatorAbi()}`,
     '-Dorg.gradle.jvmargs=-Xmx4g',
-  ]);
+  ];
+  const [command, args] = inUnit ? ['./gradlew', gradle] : capped('10G', './gradlew', gradle);
   run(command, args, { cwd: join(mobile, 'android'), env: { ...env, NODE_ENV: 'production' } });
 
   mkdirSync(dirname(apk), { recursive: true });
   copyFileSync(join(mobile, 'android/app/build/outputs/apk/release/app-release.apk'), apk);
   rmSync(join(mobile, 'android'), { recursive: true, force: true });
-  for (const name of staleBuilds(readdirSync(dirname(apk)), apk)) rmSync(join(dirname(apk), name));
+  const stale = staleBuilds(readdirSync(dirname(apk)), apk);
+  for (const name of [...stale, ...staleLogs(stale)]) {
+    rmSync(join(dirname(apk), name), { force: true });
+  }
+}
+
+function unitRunning(unit) {
+  return spawnSync('systemctl', ['--user', 'is-active', '--quiet', unit]).status === 0;
+}
+
+// Its own unit, so the worker run that started it can end without ending the build.
+function startReleaseUnit(tools, root, sha) {
+  const unit = releaseBuildUnit(CONFIG.project, sha);
+  const log = releaseBuildLog(root, sha);
+  mkdirSync(dirname(log), { recursive: true });
+  writeFileSync(log, '');
+  run(
+    'systemd-run',
+    releaseUnitArgs({
+      unit,
+      log,
+      root,
+      sha,
+      env: tools.env,
+      node: process.execPath,
+      script: process.argv[1],
+      tester: CONFIG.tester,
+    }),
+  );
+}
+
+async function releaseBuildInUnit([sha, root]) {
+  buildRelease(androidTools(), root, releaseApk(root, sha), { inUnit: true });
+}
+
+async function buildReleaseApk(tools, root, sha, apk, rebuild) {
+  if (!usesSystemd()) {
+    buildRelease(tools, root, apk);
+    return;
+  }
+  const unit = releaseBuildUnit(CONFIG.project, sha);
+  const log = releaseBuildLog(root, sha);
+  const decision = releaseDecision({
+    apk: existsSync(apk),
+    rebuild,
+    running: unitRunning(unit),
+    log: existsSync(log),
+  });
+  if (decision === 'built') {
+    console.log(`  already built: ${apk}`);
+    return;
+  }
+  if (decision === 'failed') {
+    console.log(`  the last release build of ${sha.slice(0, 12)} failed: ${log}`);
+  }
+  if (decision === 'wait') {
+    console.log(`  a build of ${sha.slice(0, 12)} is under way: ${unit}, log ${log}`);
+  } else {
+    rmSync(apk, { force: true });
+    startReleaseUnit(tools, root, sha);
+    console.log(`  building in ${unit}, log ${log}`);
+  }
+  while (unitRunning(unit)) await pause(5000);
+  if (!existsSync(apk)) throw new Error(`the release build of ${sha.slice(0, 12)} failed: ${log}`);
 }
 
 function airplaneMode(tools, on) {
@@ -3306,10 +3537,10 @@ async function releaseAndroid(args) {
 
   const apk = releaseApk(root, sha);
   startAppServices(root);
-  if (existsSync(apk) && !args.includes('--rebuild')) {
+  if (!usesSystemd() && existsSync(apk) && !args.includes('--rebuild')) {
     console.log(`  already built: ${apk}`);
   } else {
-    buildRelease(tools, root, apk);
+    await buildReleaseApk(tools, root, sha, apk, args.includes('--rebuild'));
   }
 
   step(`The ${open}`);
@@ -4050,21 +4281,26 @@ export const MEMBERSHIP_CHANGES = [
 ];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-export const SERVICE_CHANGES = ['reset', 'draft', 'unstart', 'end', 'fire'];
+export const SERVICE_CHANGES = ['reset', 'draft', 'unstart', 'end', 'fire', 'toserve'];
+// Changes that go in while the API is held, so a kept step meets them when it comes back.
+export const SERVICE_CHANGES_HELD = ['toserve'];
 
 // The service state a refusal check sets behind the open screen, one statement each.
-export function serviceStatement({ change, event, course = '', table = '' }) {
+export function serviceStatement({ change, event, course = '', table = '', guest = '' }) {
   if (!SERVICE_CHANGES.includes(change))
     throw new Error(`no service change ${change}: ${SERVICE_CHANGES.join(', ')}`);
   if (!UUID.test(event)) throw new Error(`whose service? /service?event=<id> gave ${event}`);
   if (change === 'fire' && !(UUID.test(course) && UUID.test(table)))
     throw new Error(`fire which course at which table? gave ${course} and ${table}`);
+  if (change === 'toserve' && !UUID.test(guest))
+    throw new Error(`whose plate? /service?change=toserve&guest=<id> gave ${guest}`);
   return {
     reset: `UPDATE events SET status = 'live' WHERE id = '${event}'; DELETE FROM service_firings WHERE event_id = '${event}'; DELETE FROM service_runs WHERE event_id = '${event}'; UPDATE menu_courses SET suggest_at = 80 WHERE event_id = '${event}'`,
     draft: `UPDATE events SET status = 'draft' WHERE id = '${event}'`,
     unstart: `DELETE FROM service_runs WHERE event_id = '${event}'`,
     end: `UPDATE service_runs SET ended_at = now() - interval '1 minute' WHERE event_id = '${event}'`,
     fire: `INSERT INTO service_firings (id, event_id, course_id, table_key, fired_at) VALUES (gen_random_uuid(), '${event}', '${course}', 'table:${table}', now())`,
+    toserve: `UPDATE service_plates SET stage = 'toServe', tray_id = NULL, marks = '[]', marked_at = '{}', to_follow = '[]' WHERE event_id = '${event}' AND guest_id = '${guest}'`,
   }[change];
 }
 
@@ -4407,6 +4643,13 @@ export const API_STATES = ['up', 'paused', 'stopped', 'offline'];
 // the API stopped, the hub still carries the service heartbeat and Floor keeps saying Connected.
 const UP = ['up', '-d', '--wait', '--no-recreate', 'api', 'mercure'];
 
+export const DB_STATES = ['up', 'down'];
+
+const DB_MOVES = {
+  down: ['stop', 'postgres'],
+  up: ['up', '-d', '--wait', '--no-recreate', 'postgres'],
+};
+
 export function apiMoves(from, to) {
   if (from === to) return [];
   if (to === 'up') return { paused: [['unpause', 'api']], stopped: [UP], offline: [UP] }[from];
@@ -4443,11 +4686,37 @@ export function apiControl({
   read,
   healthy = async () => true,
   unreached = (moves) => moves(),
+  workers = () => [],
 }) {
   let state;
+  let dbHeld = false;
   let moving = Promise.resolve();
-  const move = (to) => {
-    const next = moving.then(async () => {
+  const queued = (step) => {
+    const next = moving.then(step);
+    moving = next.catch(() => {});
+    return next;
+  };
+  const compose = async (args) => {
+    if (!(await run(args))) throw new Error(`docker compose ${args.join(' ')} failed`);
+  };
+  // A worker that lost the database exits and then polls for it every 15 s: restarting it ends
+  // that wait. Only after a hold, or a check asking `up` again would restart them each time.
+  const database = async (to) => {
+    const restored = to === 'up' && dbHeld;
+    // Held before the stop runs: one that half works still has to be undone.
+    if (to === 'down') dbHeld = true;
+    await compose(DB_MOVES[to]);
+    const services = restored ? workers() : [];
+    if (services.length) {
+      await compose(['restart', ...services]);
+      await compose(['up', '-d', '--wait', '--no-recreate', ...services]);
+    }
+    dbHeld = to === 'down';
+  };
+  const move = (to) =>
+    queued(async () => {
+      const restore = to === 'up' && dbHeld;
+      if (restore) await database('up');
       state ??= apiStateOf(...(await read()));
       const moves = apiMoves(state, to);
       const through = moves.length > 1 ? unreached : (only) => only();
@@ -4467,15 +4736,12 @@ export function apiControl({
                   : 'up';
         }
       });
-      if (moves.length && state === 'up' && !(await healthy())) {
+      if ((moves.length || restore) && state === 'up' && !(await healthy())) {
         state = undefined;
         throw new Error('the api came back but never answered /api/health');
       }
     });
-    moving = next.catch(() => {});
-    return next;
-  };
-  return { move, state: () => state };
+  return { move, db: (to) => queued(() => database(to)), state: () => state };
 }
 
 // On Android the app reaches the API through adb reverse, so taking that one port away refuses
@@ -4504,6 +4770,7 @@ const composeApi = (root, onAndroid) =>
   apiControl({
     run: (args) => runAsync('docker', ['compose', ...args], { cwd: root }),
     healthy: () => answers(`${CONFIG.urls.api}/api/health`),
+    workers: () => servicesAfterMigrations(composeServices(root)),
     read: () =>
       ['api', 'mercure'].map(
         (service) =>
@@ -4666,6 +4933,13 @@ export function startHelper({
         if (!(await within(8000, apiState.move(to)))) return reply(200, { wait: true });
         return reply(200, { api: to });
       }
+      if (url.pathname === '/db') {
+        const to = url.searchParams.get('to');
+        if (!DB_STATES.includes(to))
+          throw new Error(`no database state ${to}: ${DB_STATES.join(', ')}`);
+        if (!(await within(8000, apiState.db(to)))) return reply(200, { wait: true });
+        return reply(200, { db: to });
+      }
       if (url.pathname === '/membership') {
         if (!changeMembership && url.searchParams.get('change') === 'clear')
           return reply(200, { membership: 'clear' });
@@ -4695,8 +4969,13 @@ export function startHelper({
           event: url.searchParams.get('event') ?? '',
           course: url.searchParams.get('course') ?? '',
           table: url.searchParams.get('table') ?? '',
+          guest: url.searchParams.get('guest') ?? '',
         });
-        if (!(await within(8000, apiState.move('up')))) return reply(200, { wait: true });
+        if (
+          !SERVICE_CHANGES_HELD.includes(url.searchParams.get('change')) &&
+          !(await within(8000, apiState.move('up')))
+        )
+          return reply(200, { wait: true });
         const failure = runSql(statement);
         if (failure)
           throw new Error(`service ${url.searchParams.get('change')} failed: ${failure}`);
@@ -4844,6 +5123,8 @@ async function batch(args) {
   });
 
   const apiState = composeApi(root, onAndroid);
+  // A batch killed while a check held the database left it stopped.
+  await apiState.db('up');
   await apiState.move('up');
   const named = languages[0] !== 'any';
   const signedIn = named ? apiSession(email, password, secret) : null;
@@ -5692,6 +5973,7 @@ const COMMANDS = {
   keys,
   android,
   release,
+  'release-build': releaseBuildInUnit,
   push,
   link,
   talkback,

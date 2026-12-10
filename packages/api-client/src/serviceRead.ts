@@ -77,6 +77,8 @@ export interface ServiceTray {
   plates: string[];
   stops: { id: string; name: string; marks: ServiceTrayMark[] }[];
   steps: { step: string; at: string; by: string }[];
+  /** Paused by its waiter or a lead until Carry on or Give to… (sc-1361, sc-34107). */
+  paused?: { at: string; by: { id: string; name: string } } | null;
   done: boolean;
 }
 
@@ -101,6 +103,8 @@ export interface KitchenStationsRead {
   }[];
   /** The station the reader is on, by the roster; null on none. */
   yours: string | null;
+  /** Every station the reader is on: their own, and one Team added As well (sc-36034). */
+  allYours: string[];
   fired: { id: string; name: string; firedAt: string }[];
 }
 
@@ -330,5 +334,12 @@ export function asKitchenStationsRead(raw: unknown): KitchenStationsRead | null 
   const you = text(raw.you);
   if (stations == null || fired == null || event == null || you == null) return null;
 
-  return { event, you, stations, yours: text(raw.yours), fired };
+  const yours = text(raw.yours);
+  const allYours = Array.isArray(raw.allYours)
+    ? raw.allYours.filter((one): one is string => typeof one === 'string')
+    : yours == null
+      ? []
+      : [yours];
+
+  return { event, you, stations, yours, allYours, fired };
 }

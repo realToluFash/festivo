@@ -1,5 +1,6 @@
 import { semiBold } from './instrumentSans.ts';
 import { letterEm } from './letterEm.ts';
+import { APART, MarginRoutes, type MarginSearch, within } from './printMarginLine.ts';
 import {
   type Feature,
   type FeatureKind,
@@ -439,6 +440,10 @@ export function placeChips(
     one.id,
     [fit.ox + one.x * fit.s, fit.oy + one.y * fit.s],
   ]);
+  const ends = [
+    ...middles,
+    ...features.map((one): [string, Point] => [one.id, firstDot(one, fit, labels)]),
+  ];
   const hard = (box: Box, id: string) =>
     middles.every(
       ([other, [x, y]]) => other === id || !crosses(box, grown({ x0: x, y0: y, x1: x, y1: y }, 3)),
@@ -517,7 +522,7 @@ export function placeChips(
         break;
       }
     }
-    chip ??= inMargin(feature, fit, room0, placed, labels);
+    chip ??= inMargin(feature, fit, room0, placed, labels, ends);
     if (bands != null && (!chip.fits || overrun([chip], fit) > 0))
       chip = inBand(feature, fit, room, placed, labels, furniture, bands) ?? chip;
     placed.push(chip);
@@ -556,13 +561,27 @@ function dotsOn(feature: Feature, fit: Fit): Point[] {
   return [0, 0.3, -0.3, 0.6, -0.6].map((t): Point => [cx + t * half * ux, cy + t * half * uy]);
 }
 
-/** Last resort: beside the wall nearest the feature, outside the room, with a line to a dot on the feature that runs clear of every table's name and count, every chip and every other line. */
+/** Where a feature's line would end with no other name placed yet: its first dot on a part no name covers, else its middle (the build's FeatureChips::firstDots, without its nearest-clear search past the five dots). */
+function firstDot(feature: Feature, fit: Fit, labels: readonly Box[]): Point {
+  const parts = uncovered(featureBox(feature, fit), labels);
+  const on = (box: Box, [x, y]: Point) => box.x0 <= x && x <= box.x1 && box.y0 <= y && y <= box.y1;
+  const middle: Point = [fit.ox + feature.x * fit.s, fit.oy + feature.y * fit.s];
+
+  return (
+    dotsOn(feature, fit).find(
+      (dot) => parts.some((part) => on(part, dot)) && !labels.some((one) => on(one, dot)),
+    ) ?? middle
+  );
+}
+
+/** Last resort: beside the wall nearest the feature, outside the room, with a line to a dot on the feature that runs clear of every table's name and count, every chip and every other feature's middle and first dot (FeatureChips::middlesBut), and keeps 2.5 pt from every other line: straight, else the build's fewest right-angle bends from the name's row (MarginLine::search, sc-126590). */
 function inMargin(
   feature: Feature,
   fit: Fit,
   walls: Box,
   placed: readonly Chip[],
   labels: readonly Box[],
+  avoid: readonly (readonly [string, Point])[],
 ): Chip {
   const cx = fit.ox + feature.x * fit.s;
   const cy = fit.oy + feature.y * fit.s;
@@ -574,13 +593,15 @@ function inMargin(
     ...placed.map((one) => grown(chipBox(one.x, one.y, one.w, one.h), 2)),
     scaleBar(fit, walls).box,
   ];
+  const others = avoid
+    .filter(([id]) => id !== feature.id)
+    .map(([, [mx, my]]) => grown({ x0: mx, y0: my, x1: mx, y1: my }, APART));
+  const blocks = [...labels, ...chips, ...others];
   const drawn = placed.flatMap((one) => segmentsOf(one.leader));
   const clearOf = (path: Point[]) =>
     segmentsOf(path).every(
       (line) =>
-        labels.every((one) => !cuts(line, one)) &&
-        chips.every((one) => !cuts(line, one)) &&
-        drawn.every((one) => !meets(line, one)),
+        blocks.every((one) => !cuts(line, one)) && drawn.every((one) => !within(line, one, APART)),
     );
   const top = fit.oy;
   const foot = fit.h - PLAN_FOOT + 12;
@@ -594,20 +615,37 @@ function inMargin(
     { length: Math.ceil((2 * (foot - top)) / 6) + 2 },
     (_, step) => start + (step % 2 === 0 ? 1 : -1) * Math.ceil(step / 2) * 6,
   ).filter(free);
-  const bend = edge + (left ? 4 : -4);
+  const routes = new MarginRoutes(
+    blocks,
+    drawn,
+    { x0: walls.x0, y0: walls.y0, x1: walls.x1, y1: foot },
+    ys.map((y) => [y, edge] as const),
+  );
+  const dots = dotsOn(feature, fit);
+  const searches = new Map<number, MarginSearch>();
   let best: { y: number; leader: Point[] } | null = null;
 
   for (const y of ys) {
-    for (const dot of dotsOn(feature, fit))
-      for (const leader of [
-        [[edge, y], dot],
-        [[edge, y], [dot[0], y], dot],
-        [[edge, y], [bend, y], [bend, dot[1]], dot],
-      ] as Point[][])
-        if (clearOf(leader)) {
-          best = { y, leader };
-          break;
-        }
+    for (const [at, dot] of dots.entries()) {
+      const straight: Point[] = [[edge, y], dot];
+
+      if (clearOf(straight)) {
+        best = { y, leader: straight };
+        break;
+      }
+      let search = searches.get(at);
+
+      if (search == null) {
+        search = routes.from(dot);
+        searches.set(at, search);
+      }
+      const bent = search.to(y);
+
+      if (bent != null && clearOf(bent)) {
+        best = { y, leader: bent };
+        break;
+      }
+    }
     if (best != null) break;
   }
   const fits = best != null;

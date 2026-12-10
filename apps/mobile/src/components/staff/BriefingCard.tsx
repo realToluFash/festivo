@@ -3,14 +3,15 @@ import type { ReactNode, Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 
-import { briefingDue } from '@soirely/domain';
+import { briefingDue, reachTally } from '@soirely/domain';
 
-import { BRIEFING_STATES, BRIEFING_WORDS, tallyOf } from '../../kit/staffBriefing.ts';
+import { BRIEFING_STATES, BRIEFING_WORDS } from '../../kit/staffBriefing.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { PrimaryButton, QuietButton, SecondaryButton } from '../Buttons.tsx';
 import { Glyph } from '../Glyph.tsx';
 import { ShapeMark } from '../StatusMark.tsx';
 import { Text } from '../Text.tsx';
+import { UnreachableMark } from './StaffNotices.tsx';
 
 /** A briefing state as a shape beside its word, never colour alone: a filled tick, an open tick, a heavy amber ring, a dashed ring. */
 export function BriefMark({ briefing, side = 14 }: { briefing: StaffBriefing; side?: number }) {
@@ -94,7 +95,7 @@ export function BriefingCard({
   openPreviewRef: Ref<ViewInstance>;
 }) {
   const { t } = useTranslation();
-  const tally = tallyOf(people);
+  const { tally, unreachable } = reachTally(people);
   const unsent = briefingDue(people, 'unsent').length;
   const changed = briefingDue(people, 'changed').length;
 
@@ -117,9 +118,10 @@ export function BriefingCard({
       <View
         style={styles.tally}
         accessible
-        accessibilityLabel={`${t('briefing.tally')}: ${BRIEFING_STATES.map(
-          (state) => `${t(BRIEFING_WORDS[state])} ${tally[state]}`,
-        ).join(', ')}`}
+        accessibilityLabel={`${t('briefing.tally')}: ${[
+          ...BRIEFING_STATES.map((state) => `${t(BRIEFING_WORDS[state])} ${tally[state]}`),
+          ...(unreachable > 0 ? [`${t('notices.unreachable')} ${unreachable}`] : []),
+        ].join(', ')}`}
         testID="briefing.tally"
       >
         {BRIEFING_STATES.map((state) => (
@@ -130,6 +132,19 @@ export function BriefingCard({
             </Text>
           </View>
         ))}
+        {unreachable > 0 && (
+          <View style={styles.tallyOne} testID="briefing.tally.unreachable">
+            <View style={styles.word}>
+              <UnreachableMark side={15} />
+              <Text size={15} weight="medium" accessible={false} style={styles.attention}>
+                {t('notices.unreachable')}
+              </Text>
+            </View>
+            <Text size={15} weight="bold" style={styles.figure}>
+              {unreachable}
+            </Text>
+          </View>
+        )}
       </View>
       {acts && (
         <View style={styles.acts}>
@@ -208,6 +223,7 @@ const styles = StyleSheet.create({
     borderColor: tokens.colorBorder,
   },
   secondary: { color: tokens.colorInkSecondary },
+  attention: { color: tokens.colorAttentionText },
   shrink: { flexShrink: 1 },
   figure: { fontVariant: ['tabular-nums'] },
   lock: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },

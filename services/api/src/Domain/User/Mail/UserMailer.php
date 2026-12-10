@@ -16,7 +16,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use IntlDateFormatter;
 use IntlDatePatternGenerator;
-use Psl\Regex;
+use Psl\Math;
 use Psl\Str;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
@@ -115,10 +115,11 @@ final readonly class UserMailer
         return $this->accountLanguage->answeredFormatting();
     }
 
-    /** A time for a person (sc-868), in the zone and with the label `deadline()` shares: their zone, else UTC, "WAT" or "UTC+04:00". */
+    /** A time for a person (sc-868), in the zone and with the label `deadline()` shares: their zone, else UTC, named as `zone()` names it. */
     public function moment(DateTimeImmutable $at, User $user, string $locale): string
     {
-        [$local, $label] = self::local($at, $user);
+        $local = self::local($at, $user);
+        $label = self::zone($local, $user, $locale);
         $formatter = IntlDateFormatter::create(SupportedLocales::dates($locale), IntlDateFormatter::LONG, IntlDateFormatter::SHORT, $local->getTimezone()->getName());
 
         if (null === $formatter) {
@@ -130,26 +131,37 @@ final readonly class UserMailer
         return ($formatter->format($local) ?: $local->format('Y-m-d H:i')) . ' ' . $label;
     }
 
-    /** A deadline in the house order for English (sc-6758), "Saturday 24 Oct at 14:20 WAT"; a tag with a region writes the date part in its order (sc-65714). */
+    /** A deadline in the house order for English (sc-6758), "Saturday 24 Oct at 14:20 GMT+1"; a tag with a region writes the date part in its order (sc-65714). */
     public function deadline(DateTimeImmutable $at, User $user, string $locale): string
     {
-        [$local, $label] = self::local($at, $user);
+        $local = self::local($at, $user);
 
-        return $this->dateAt($local, $label, $locale);
+        return $this->dateAt($local, self::zone($local, $user, $locale), $locale);
     }
 
-    /** To the second, with the year and the zone, as an audit entry's detail states it (sc-611): "Thursday 5 Nov 2026 at 14:20:07 WAT". */
+    /** The reader's own day for an instant, with no time, in the house order `deadline()` writes it: "Saturday 14 Mar". */
+    public function day(DateTimeImmutable $at, User $user, string $locale): string
+    {
+        $local = self::local($at, $user);
+        $dates = SupportedLocales::dates($locale);
+        $pattern = new IntlDatePatternGenerator($dates)->getBestPattern('EEEEMMMd') ?: 'EEEE d MMM';
+        $formatter = IntlDateFormatter::create($dates, IntlDateFormatter::NONE, IntlDateFormatter::NONE, $local->getTimezone()->getName(), null, $pattern);
+
+        return $formatter?->format($local) ?: $local->format('Y-m-d');
+    }
+
+    /** To the second, with the year and the zone, as an audit entry's detail states it (sc-611): "Thursday 5 Nov 2026 at 14:20:07 GMT+1". */
     public function stamp(DateTimeImmutable $at, User $user, string $locale): string
     {
-        [$local, $label] = self::local($at, $user);
+        $local = self::local($at, $user);
 
-        return $this->dateAt($local, $label, $locale, 'EEEEyMMMd', 'H:i:s');
+        return $this->dateAt($local, self::zone($local, $user, $locale), $locale, 'EEEEyMMMd', 'H:i:s');
     }
 
     /** The reader's own day and 24-hour time for an instant, in their zone or UTC (sc-868). @return array{0: string, 1: string} */
     public static function dayAndTime(DateTimeImmutable $at, User $user): array
     {
-        [$local] = self::local($at, $user);
+        $local = self::local($at, $user);
 
         return [$local->format('Y-m-d'), $local->format('H:i')];
     }
@@ -174,13 +186,38 @@ final readonly class UserMailer
         ]);
     }
 
-    /** @return array{0: DateTimeImmutable, 1: string} the moment in the reader's zone, and the zone as it is labelled */
-    private static function local(DateTimeImmutable $at, User $user): array
+    private static function local(DateTimeImmutable $at, User $user): DateTimeImmutable
     {
-        $local = $at->setTimezone(new DateTimeZone($user->getTimezone() ?? 'UTC'));
-        $abbreviation = $local->format('T');
+        return $at->setTimezone(new DateTimeZone($user->getTimezone() ?? 'UTC'));
+    }
 
-        return [$local, Regex\matches($abbreviation, '/^[+-]/') ? 'UTC' . $local->format('P') : $abbreviation];
+    /** CLDR's name in the date's own locale, as the clients write it (sc-138899); never the tz database's abbreviation. */
+    private static function zone(DateTimeImmutable $local, User $user, string $locale): string
+    {
+        if (null === $user->getTimezone()) {
+            return 'UTC';
+        }
+
+        $dates = SupportedLocales::dates($locale);
+        $named = IntlDateFormatter::create($dates, IntlDateFormatter::NONE, IntlDateFormatter::NONE, $local->getTimezone()->getName(), null, 'z')
+            ?? IntlDateFormatter::create($dates, IntlDateFormatter::NONE, IntlDateFormatter::NONE, 'GMT' . $local->format('P'), null, 'z');
+
+        return $named?->format($local) ?: self::offset($local);
+    }
+
+    /** "GMT", "GMT+1", "GMT+5:30", as ICU writes an offset it cannot name. */
+    private static function offset(DateTimeImmutable $local): string
+    {
+        $seconds = $local->getOffset();
+        if (0 === $seconds) {
+            return 'GMT';
+        }
+
+        $minutes = Math\div(Math\abs($seconds), 60);
+        $hours = Math\div($minutes, 60);
+        $rest = $minutes % 60;
+
+        return 'GMT' . ($seconds < 0 ? '-' : '+') . $hours . (0 === $rest ? '' : ':' . Str\format('%02d', $rest));
     }
 
     /**

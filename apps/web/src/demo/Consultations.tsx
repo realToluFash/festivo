@@ -5,9 +5,10 @@ import { Link, useSearchParams } from 'react-router';
 
 import { ActionPair } from '../components/ActionPair.tsx';
 import { ConfirmDialog } from '../components/ConfirmDialog.tsx';
+import { Broken } from '../components/EventPageParts.tsx';
 import { FieldError } from '../components/FieldError.tsx';
 import { Glyph, type GlyphName } from '../components/Glyph.tsx';
-import { Chevron, RowWords, type Tell } from '../components/SettingsParts.tsx';
+import { Chevron, Mark, RowWords, type Tell } from '../components/SettingsParts.tsx';
 import { DemoBell } from './DemoBell.tsx';
 import { EventsShell } from './EventParts.tsx';
 import {
@@ -15,6 +16,7 @@ import {
   type Consultation,
   type ConsultationStart,
   type Draft,
+  type EnquiryStatus,
   FIELD_ORDER,
   type Field,
   HOWS,
@@ -34,6 +36,7 @@ import {
   fixedLeaderWords,
   earliestFirst,
   leaderOf,
+  mayBook,
   mayEdit,
   problemsOf,
   skipWords,
@@ -98,9 +101,12 @@ function EnquiryWithConsultations({ start, tell }: { start: ConsultationStart; t
   const [list, setList] = useState<Consultation[]>(start.list);
   const [panel, setPanel] = useState<Panel>(start.panel);
   const [save, setSave] = useState<Save>(start.save);
-  const [lost, setLost] = useState(false);
+  const [status, setStatus] = useState<EnquiryStatus>(start.status);
+  const [notOpen, setNotOpen] = useState(false);
   const failOnce = useRef(start.save === 'failed');
-  const edits = mayEdit(start.enquiry, start.viewer) && !lost;
+  const title = useRef<HTMLHeadingElement>(null);
+  const edits = mayEdit(start.enquiry, start.viewer) && status !== 'lost';
+  const books = edits && mayBook(status);
   const assignee = Object.values(PEOPLE).find((one) => one.id === start.enquiry.assignedTo);
   const ordered = earliestFirst(list);
 
@@ -122,6 +128,17 @@ function EnquiryWithConsultations({ start, tell }: { start: ConsultationStart; t
     const made = consultationOf(draft, change?.id ?? `con-${Date.now()}`);
 
     if (made == null) return;
+    if (change == null && start.becameMeanwhile != null) {
+      const now = start.becameMeanwhile;
+
+      finish(() => {
+        setPanel({ kind: 'none' });
+        setStatus(now);
+        setNotOpen(true);
+      });
+
+      return;
+    }
     finish(() => {
       setList((now) =>
         change == null ? [...now, made] : now.map((one) => (one.id === change.id ? made : one)),
@@ -130,6 +147,10 @@ function EnquiryWithConsultations({ start, tell }: { start: ConsultationStart; t
       tell(change == null ? CW.booked : CW.changed);
     });
   }
+
+  useEffect(() => {
+    if (notOpen) title.current?.focus();
+  }, [notOpen]);
 
   function open(change: Consultation | null): void {
     setSave('idle');
@@ -156,22 +177,17 @@ function EnquiryWithConsultations({ start, tell }: { start: ConsultationStart; t
           </div>
           <div className="con-head">
             <div className="con-head-words">
-              <h1 className="desk-title con-title">{start.enquiry.client}</h1>
+              <h1 ref={title} className="desk-title con-title" tabIndex={-1}>
+                {start.enquiry.client}
+              </h1>
               <p className="con-status">
-                {lost ? (
-                  <>
-                    <span className="con-lost-mark" aria-hidden="true" />
-                    Lost
-                  </>
-                ) : (
-                  <>
-                    <span className="con-open-ring" aria-hidden="true" />
-                    Open
-                  </>
-                )}
+                {status === 'open' && <span className="con-open-ring" aria-hidden="true" />}
+                {status === 'won' && <Mark kind="yes" />}
+                {status === 'lost' && <span className="con-lost-mark" aria-hidden="true" />}
+                {CW.status[status]}
               </p>
             </div>
-            {edits && (
+            {books && (
               <button
                 type="button"
                 className="button con-outlined"
@@ -181,6 +197,7 @@ function EnquiryWithConsultations({ start, tell }: { start: ConsultationStart; t
               </button>
             )}
           </div>
+          {notOpen && <Broken>{CW.notOpen}</Broken>}
           {!mayEdit(start.enquiry, start.viewer) && (
             <p className="con-read-only" role="note">
               <Glyph name="eye" size={17} weight={2.2} />
@@ -195,7 +212,7 @@ function EnquiryWithConsultations({ start, tell }: { start: ConsultationStart; t
             {ordered.length === 0 ? (
               <div className="con-none">
                 <p className="con-none-title">{CW.none}</p>
-                <p className="desk-line">{CW.noneLine}</p>
+                {mayBook(status) && <p className="desk-line">{CW.noneLine}</p>}
               </div>
             ) : (
               <ul className="con-rows">
@@ -212,7 +229,7 @@ function EnquiryWithConsultations({ start, tell }: { start: ConsultationStart; t
                 ))}
               </ul>
             )}
-            {edits && (
+            {books && (
               <div className="con-card-foot">
                 <button type="button" className="button con-secondary" onClick={() => open(null)}>
                   <Glyph name="plus" size={17} weight={2.4} />
@@ -275,7 +292,7 @@ function EnquiryWithConsultations({ start, tell }: { start: ConsultationStart; t
             setList((now) =>
               now.map((one) => (changeable(one) ? { ...one, cancelled: true } : one)),
             );
-            setLost(true);
+            setStatus('lost');
             setPanel({ kind: 'none' });
           }}
         >

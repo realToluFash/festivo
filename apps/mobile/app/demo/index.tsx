@@ -1426,8 +1426,13 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       },
       {
         title: 'Members · the domain managed elsewhere',
-        what: 'ire.events is managed by another organisation',
+        what: 'Refused, with Reference A1B2-C3D4',
         href: '/demo/settings/members?state=claimManaged',
+      },
+      {
+        title: 'Members · managed elsewhere, no id',
+        what: 'Refused, no reference line',
+        href: '/demo/settings/members?state=claimManagedNoReference',
       },
       {
         title: 'Members · two requests waiting',
@@ -2315,22 +2320,22 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       },
       {
         title: 'Venue · one suggestion, credited',
-        what: 'OpenStreetMap at the list’s foot (sc-80918)',
+        what: 'Google’s logo at the list’s foot (sc-141232)',
         href: '/demo/events/evt-wed-4?state=venueOne',
       },
       {
         title: 'Venue · two letters, no list',
-        what: 'No credit without suggestions (sc-80918)',
+        what: 'No logo without suggestions (sc-141232)',
         href: '/demo/events/evt-wed-4?state=venueShort',
       },
       {
         title: 'Venue · nothing matches',
-        what: 'No credit without suggestions (sc-80918)',
+        what: 'No logo without suggestions (sc-141232)',
         href: '/demo/events/evt-wed-4?state=venueNoMatch',
       },
       {
-        title: 'Venue · the credit in French',
-        what: 'Three suggestions, the line whole (sc-80918)',
+        title: 'Venue · in French',
+        what: 'The logo as in English, read as Google Maps (sc-141232)',
         href: '/demo/events/evt-wed-4?state=venueFrench',
       },
       {
@@ -3012,7 +3017,7 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     })),
   },
   {
-    page: 'Staffing · the briefing above the roster, house rules and everyone’s shift (sc-3917) · tablet portrait and landscape',
+    page: 'Staffing · the briefing above the roster, house rules and everyone’s shift (sc-3917, on a phone sc-138190) · phone, tablet portrait and landscape',
     boards: BRIEFING_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
@@ -3176,7 +3181,7 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     })),
   },
   {
-    page: 'Service · a table’s Flagged guests at the accessibility text sizes, every word whole (sc-136118) · phone, tablet portrait and landscape',
+    page: 'Service · a table’s Flagged guests and its flag lines at the accessibility text sizes, every word whole (sc-136118, sc-142320) · phone, tablet portrait and landscape',
     boards: FLAGGED_WORDS_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
@@ -3557,8 +3562,23 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       { title: 'Replaced', what: 'A newer request', href: '/demo/ending?kind=replaced' },
       {
         title: 'Nobody can confirm',
-        what: 'Contact Soirely support',
+        what: 'Contact Soirely support, on opening: no reference',
         href: '/demo/ending?kind=nobody',
+      },
+      {
+        title: 'Nobody can confirm · send refused',
+        what: 'Reference A1B2-C3D4, Copy reference',
+        href: '/demo/ending?kind=nobody&refused=send',
+      },
+      {
+        title: 'Nobody can confirm · ask refused',
+        what: 'Reference A1B2-C3D4, Copy reference',
+        href: '/demo/ending?kind=nobody&refused=ask',
+      },
+      {
+        title: 'Nobody can confirm · refused, no id',
+        what: 'No reference line',
+        href: '/demo/ending?kind=nobody&refused=send&reference=none',
       },
       {
         title: 'Set up two-factor again',

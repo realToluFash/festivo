@@ -348,6 +348,8 @@ export function AppFrame({
         systemBack?: boolean;
         off?: boolean;
         pill?: boolean;
+        /** A plain ‹ over the screen's own list top, the pill and the bell on a phone, as an enquiry's page demo draws it (sc-31226). */
+        overTop?: boolean;
         /** Read in place of `label` where the name will not sit whole, or alone where `label` is null: a screen with no title (sc-108272). */
         orBack?: { place: string | null; plain: string };
       }
@@ -1024,6 +1026,7 @@ interface FrameHeaderProps {
         onPress: () => void;
         off?: boolean;
         pill?: boolean;
+        overTop?: boolean;
         orBack?: { place: string | null; plain: string };
       }
     | undefined;
@@ -1160,7 +1163,7 @@ function ScreenTop({
   rowStyle?: StyleProp<ViewStyle>;
 }) {
   const { read } = useFocusOnAnswer<TextHandle>(switchAnswer, titleRef);
-  const page = back != null;
+  const page = back != null && back.overTop !== true;
   const backView =
     back == null || backHidden ? null : (
       <BesideBack beside={besideBack}>
@@ -1191,6 +1194,15 @@ function ScreenTop({
     return (
       <>
         {kind !== 'phone' && wayBack}
+        {back != null && !backHidden && (
+          <BackButton
+            label={back.label}
+            onPress={back.onPress}
+            off={back.off}
+            beside={besideBack}
+            testID="frame.back"
+          />
+        )}
         <ListTop
           kind={kind}
           title={title}
@@ -1203,7 +1215,13 @@ function ScreenTop({
               wayBack
             )
           }
-          bell={kind === 'tabletLandscape' ? <BellButton /> : <SearchAndBell />}
+          bell={
+            kind === 'tabletLandscape' || back?.overTop === true ? (
+              <BellButton />
+            ) : (
+              <SearchAndBell />
+            )
+          }
           beside={besideTitle}
           bellUnder={bellUnder}
           primary={primary}

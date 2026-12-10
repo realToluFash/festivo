@@ -90,8 +90,8 @@ services:
       QUIET_HOURS_FILE: /quiet-hours.json
       GUEST_LANGUAGE_FILE: /guest-language.json
       GUEST_IMPORT_ROWS_FILE: /guest-import-rows.json
-      ADDRESS_ENDPOINT: ${ADDRESS_ENDPOINT:-http://smocker:8080/nominatim}
-      ADDRESS_USER_AGENT: ${ADDRESS_USER_AGENT}
+      ADDRESS_ENDPOINT: ${ADDRESS_ENDPOINT:-http://smocker:8080/google}
+      ADDRESS_API_KEY: ${ADDRESS_API_KEY:-stand-in}
       STORAGE_ENDPOINT: ${STORAGE_ENDPOINT}
       STORAGE_PUBLIC_ENDPOINT: ${STORAGE_PUBLIC_ENDPOINT}
       STORAGE_KEY: ${STORAGE_KEY}
@@ -136,10 +136,15 @@ services:
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-sbAmiJbBNzz1IjLSMxtnbf8NDlZPnh4ew19FjP4XbZA}
       OAUTH_GOOGLE_ISSUERS: ${OAUTH_GOOGLE_ISSUERS:-http://localhost:8089/google,http://oidc:8080/google,https://accounts.google.com,accounts.google.com}
       OAUTH_GOOGLE_JWKS_URI: ${OAUTH_GOOGLE_JWKS_URI:-http://oidc:8080/google/jwks,https://www.googleapis.com/oauth2/v3/certs}
-      OAUTH_GOOGLE_CLIENT_IDS: ${OAUTH_GOOGLE_CLIENT_IDS:-soirely-web,soirely-app}
+      OAUTH_GOOGLE_CLIENT_IDS: ${OAUTH_GOOGLE_CLIENT_IDS:-soirely-web,soirely-app,264396322822-kvqpve6ggmr4fmdf2p7erub7gpglmgss.apps.googleusercontent.com}
       OAUTH_GOOGLE_TOKEN_URI: ${OAUTH_GOOGLE_TOKEN_URI:-http://oidc:8080/google/token}
       OAUTH_GOOGLE_WEB_CLIENT_ID: ${OAUTH_GOOGLE_WEB_CLIENT_ID:-soirely-web}
       OAUTH_GOOGLE_WEB_CLIENT_SECRET: ${OAUTH_GOOGLE_WEB_CLIENT_SECRET:-development-secret}
+      # Android's Confirm it's you at the real Google (sc-135116): the testing web client's id and its secret above,
+      # which only a stack's environment holds. Google answers this stack's own API port, reached through adb reverse.
+      OAUTH_GOOGLE_RETURN_URI: ${OAUTH_GOOGLE_RETURN_URI:-http://localhost:${API_PORT:-8080}/api/auth/oauth/google/return}
+      OAUTH_GOOGLE_APP_TOKEN_URI: ${OAUTH_GOOGLE_APP_TOKEN_URI:-https://oauth2.googleapis.com/token}
+      OAUTH_GOOGLE_APP_CLIENT_ID: ${OAUTH_GOOGLE_APP_CLIENT_ID:-264396322822-kvqpve6ggmr4fmdf2p7erub7gpglmgss.apps.googleusercontent.com}
       OAUTH_APPLE_ISSUERS: ${OAUTH_APPLE_ISSUERS:-http://localhost:8089/apple,http://oidc:8080/apple,https://appleid.apple.com}
       OAUTH_APPLE_JWKS_URIS: ${OAUTH_APPLE_JWKS_URIS:-http://oidc:8080/apple/jwks,https://appleid.apple.com/auth/keys}
       OAUTH_APPLE_CLIENT_IDS: ${OAUTH_APPLE_CLIENT_IDS:-soirely-web,soirely-app,com.soirely.app,host.exp.Exponent}
@@ -269,6 +274,47 @@ services:
           'CMD-SHELL',
           "tr '\\0' ' ' < /proc/1/cmdline | grep -q '^php bin/console app:service:heartbeat'",
         ]
+      interval: 60s
+      timeout: 3s
+      retries: 3
+      start_period: 120s
+      start_interval: 2s
+    stop_grace_period: 10s
+    restart: unless-stopped
+
+  # Every line of services/api/config/crontab, the file production's scheduler reads, at its
+  # times (sc-135112). QA stacks turn it on with COMPOSE_PROFILES=scheduler (scripts/qa-env.mjs);
+  # a developer's stack adds the same line to its .env to run it too.
+  #
+  # Ten of those lines start each minute. Several QA stacks on one machine started theirs in the
+  # same second, so each stack's jobs wait its own SCHEDULER_DELAY_SECONDS first, from a copy of
+  # the crontab made as the container starts.
+  scheduler:
+    build: *api-build
+    environment: *api-environment
+    volumes: *api-volumes
+    profiles: [scheduler]
+    command:
+      - sh
+      - -c
+      - >-
+        trap 'exit 0' TERM INT;
+        until php bin/console doctrine:migrations:up-to-date --quiet; do sleep 15; done;
+        grep -E '^[[:space:]]*[^#[:space:]]' /app/config/crontab;
+        [ ${SCHEDULER_DELAY_SECONDS:-0} = 0 ] && exec supercronic -json /app/config/crontab;
+        sed 's# php /app/bin/console # sleep ${SCHEDULER_DELAY_SECONDS:-0} \&\& php /app/bin/console #'
+        /app/config/crontab > /tmp/crontab;
+        exec supercronic -json /tmp/crontab
+    labels:
+      soirely.after-migrations: 'true'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      # Healthy once supercronic has replaced the shell that waits for migrations.
+      test: ['CMD-SHELL', "tr '\\0' ' ' < /proc/1/cmdline | grep -q '^supercronic '"]
       interval: 60s
       timeout: 3s
       retries: 3
@@ -462,6 +508,21 @@ services:
 
   smocker:
     image: thiht/smocker:0.18.5
+    # The mocks live in memory and `smocker-init` does not run again when Docker
+    # restarts, so every start loads them here.
+    command:
+      - sh
+      - -c
+      - |
+        (
+          until wget -q --spider http://localhost:8081/version 2>/dev/null; do sleep 1; done
+          wget -q -O /dev/null --header 'Content-Type: application/x-yaml' \
+            --post-file /mocks/mocks.yml 'http://localhost:8081/mocks?reset=true' \
+            && echo 'Mocks loaded'
+        ) &
+        exec /opt/smocker
+    volumes:
+      - ./infra/smocker:/mocks:ro
     ports:
       - '${SMOCKER_MOCK_PORT:-8086}:8080'
       - '${SMOCKER_UI_PORT:-8088}:8081'
@@ -474,8 +535,8 @@ services:
       start_interval: 2s
     restart: unless-stopped
 
-  # Loads the provider mock definitions, then exits. `docker compose up smocker-init`
-  # re-loads them after editing infra/smocker/mocks.yml.
+  # Reloads the provider mock definitions, then exits. `docker compose up smocker-init`
+  # after editing infra/smocker/mocks.yml.
   smocker-init:
     image: curlimages/curl:8.11.0
     depends_on:

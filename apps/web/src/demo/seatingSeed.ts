@@ -126,6 +126,21 @@ import {
   withMoved,
 } from './selection.ts';
 
+const NGOZI: Person = { name: 'Ngozi Eze', initials: 'NE', tone: 1, viewer: false };
+/** Four colleagues on Table 3, beside the five on Table 4 at a desk, and four on Table 6, below it, so full cards meet side by side and row above row (sc-138508). */
+const NEXT_FOUR: readonly Person[] = [
+  { name: 'Diego Ruiz', initials: 'DR', tone: 5, viewer: false },
+  { name: 'Bea Costa', initials: 'BC', tone: 3, viewer: false },
+  { name: 'Marc Laurent', initials: 'ML', tone: 0, viewer: false },
+  { name: 'Hana Ito', initials: 'HI', tone: 4, viewer: false },
+];
+const BELOW_FOUR: readonly Person[] = [
+  { name: 'Lena Fischer', initials: 'LF', tone: 3, viewer: false },
+  { name: 'Sofia Rossi', initials: 'SR', tone: 5, viewer: false },
+  { name: 'Yuki Tanaka', initials: 'YT', tone: 2, viewer: false },
+  { name: 'Amir Haddad', initials: 'AH', tone: 0, viewer: false },
+];
+
 /** sc-124567: the grid pitch at which tables set out over the whole hall print on 6 parts. */
 const SIX_PITCH = 190;
 
@@ -154,7 +169,18 @@ export type Paper =
   | 'whoNobody'
   | 'whoNobodyLetter'
   | 'whoGuests'
-  | 'whoGuestsLetter';
+  | 'whoGuestsLetter'
+  | 'listsLongWord'
+  | 'floorLongWord'
+  | 'floorLongWordLetter'
+  | 'whoLongWord'
+  | 'whoLongWordLetter'
+  | 'whoLongWordEnd'
+  | 'whoLongWordEndLetter'
+  | 'cardLongWord'
+  | 'cardLongWordLetter'
+  | 'cardLongWordName'
+  | 'cardLongWordNameLetter';
 
 export interface Bar {
   kind: 'tint' | 'amber' | 'undo';
@@ -1105,6 +1131,35 @@ export function seedOf(state: SeatingState | null): Ui {
           ? { view: 'tables' as const }
           : { view: 'list' as const, listTab: 'all' as const }),
       };
+    case 'presenceFiveTables':
+      return {
+        ...ui,
+        view: 'tables',
+        people: [...SIX, NGOZI, ...NEXT_FOUR, ...BELOW_FOUR],
+        presence: 'overflow',
+        rings: {
+          t4: [
+            { who: PRIYA },
+            { who: SIX[2]! },
+            { who: SIX[3]! },
+            { who: SIX[5]! },
+            { who: NGOZI },
+          ],
+          t3: NEXT_FOUR.map((who) => ({ who })),
+          t6: BELOW_FOUR.map((who) => ({ who })),
+        },
+      };
+    case 'presenceChairFive':
+      return {
+        ...ui,
+        view: 'tables',
+        people: [...SIX, NGOZI, ...NEXT_FOUR.slice(0, 2)],
+        presence: 'overflow',
+        rings: {
+          t6: [PRIYA, SIX[2]!, SIX[3]!, SIX[5]!, NGOZI].map((who) => ({ who, seat: 0 })),
+          t4: NEXT_FOUR.slice(0, 2).map((who) => ({ who })),
+        },
+      };
     case 'presenceBothTables':
       return {
         ...ui,
@@ -1692,6 +1747,28 @@ export function seedOf(state: SeatingState | null): Ui {
         ...companionsSeated(ui),
         paper: state === 'paperWhoGuests' ? 'whoGuests' : 'whoGuestsLetter',
       };
+    case 'paperListsLongWord':
+      return { ...ui, paper: 'listsLongWord' };
+    case 'paperFloorLongWord':
+      return { ...ui, plan: spacedRoom(plan), paper: 'floorLongWord' };
+    case 'paperFloorLongWordLetter':
+      return { ...ui, plan: spacedRoom(plan), paper: 'floorLongWordLetter' };
+    case 'paperWhoLongWord':
+      return { ...ui, paper: 'whoLongWord' };
+    case 'paperWhoLongWordLetter':
+      return { ...ui, paper: 'whoLongWordLetter' };
+    case 'paperWhoLongWordEnd':
+      return { ...ui, paper: 'whoLongWordEnd' };
+    case 'paperWhoLongWordEndLetter':
+      return { ...ui, paper: 'whoLongWordEndLetter' };
+    case 'paperCardLongWord':
+      return { ...ui, paper: 'cardLongWord' };
+    case 'paperCardLongWordLetter':
+      return { ...ui, paper: 'cardLongWordLetter' };
+    case 'paperCardLongWordName':
+      return { ...ui, paper: 'cardLongWordName' };
+    case 'paperCardLongWordNameLetter':
+      return { ...ui, paper: 'cardLongWordNameLetter' };
     default:
       return choosingSeed(state, ui);
   }

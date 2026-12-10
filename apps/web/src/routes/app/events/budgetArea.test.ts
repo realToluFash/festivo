@@ -116,7 +116,15 @@ describe('a typed rate, by sc-83’s Form checks (decided 17 Oct)', () => {
     expect(priceProblem('12.5', 'en', 'JPY')).toBe('decimals');
     expect(priceProblem('12.505', 'en', 'KWD')).toBeNull();
     expect(priceProblem('52,50', 'fr', 'GBP')).toBeNull();
-    expect(priceProblem('52.50', 'fr', 'GBP')).toBe('number');
+    expect(priceProblem('52.50', 'fr', 'GBP')).toBeNull();
+  });
+
+  it('reads the other decimal mark by sc-93’s 9 Dec rule, and its decimals too', () => {
+    expect(priceProblem('12,50', 'en', 'GBP')).toBeNull();
+    expect(priceProblem('1000,505', 'en', 'GBP')).toBe('decimals');
+    expect(priceProblem('52.5050', 'fr', 'GBP')).toBe('decimals');
+    expect(priceProblem('52.505', 'fr', 'GBP')).toBe('number');
+    expect(priceProblem('1.000', 'fr', 'EUR')).toBe('number');
   });
 
   it('gives the example at the currency’s minor unit, and says amount on a fixed line', () => {

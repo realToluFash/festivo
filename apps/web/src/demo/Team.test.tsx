@@ -17,6 +17,10 @@ async function open(state: string, title = 'Team'): Promise<void> {
 }
 
 const button = (name: string) => screen.queryByRole('button', { name });
+const views = () =>
+  within(screen.getByRole('group', { name: 'Show' }))
+    .getAllByRole('button')
+    .map((one) => one.textContent);
 const panel = () => screen.queryByRole('complementary', { name: /^Move someone to/ });
 
 describe('/demo/team (sc-36034)', () => {
@@ -92,8 +96,15 @@ describe('/demo/team (sc-36034)', () => {
     expect(screen.queryByRole('region', { name: 'Sections' })).toBeNull();
   });
 
-  it('has no Team tab without service.manage', async () => {
+  it('shows Team as the fourth view beside How it’s going, Plan and List', async () => {
+    await open('populated');
+    expect(views()).toEqual(['How it’s going', 'Plan', 'List', 'Team']);
+    expect(button('Team')?.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('reads Plan · List without service.manage, as the page does', async () => {
     await open('noManage', 'Service');
-    expect(screen.queryByText('Team', { selector: 'li' })).toBeNull();
+    expect(views()).toEqual(['Plan', 'List']);
+    expect(button('Plan')?.getAttribute('aria-pressed')).toBe('true');
   });
 });

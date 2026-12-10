@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Domain\Staff\Link\Text;
 
 use App\Audit\Auditor;
-use App\Domain\Billing\Meter\Model\MeteredUse;
 use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Staff\Link\StaffLinks;
 use App\Domain\Staff\Link\Text\Model\StaffTextCheck;
@@ -19,7 +18,6 @@ use App\Enum\ErrorCode;
 use App\Enum\StaffLinkStatus;
 use App\Http\Exception\ApiException;
 use App\Repository\StaffMemberRepository;
-use DateTimeImmutable;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
@@ -56,18 +54,23 @@ final readonly class StaffLinkTexts
         $due = null === $one ? $this->owed($staff, $stopped) : [$this->textable($one, $stopped)];
         $uses = Vec\map($due, $this->staffTextQueue->use(...));
         $forecast = $this->usageMeter->forecast($event->getOrganisation()->getId(), Vec\filter_nulls($uses));
-        $quiet = Vec\filter_nulls(Vec\map($due, fn (StaffMember $entry): ?DateTimeImmutable => $this->staffTextNight->releaseAt($entry, $entry->getMobile() ?? '', $now)));
+        $quiet = Vec\filter_nulls(Vec\map($due, function (StaffMember $entry) use ($now, $event): ?string {
+            $number = $entry->getMobile() ?? '';
+            $release = $this->staffTextNight->releaseAt($entry, $number, $now);
+
+            return null === $release ? null : StaffTextNight::theirTime($release, $number, $event->getTimeZone());
+        }));
 
         return new StaffTextCheck(
             people: Iter\count($due),
             noMobile: null === $one ? $this->noMobile($staff) : 0,
             stopped: null === $one ? Iter\count($this->stoppedOwed($staff, $stopped)) : 0,
-            messages: Iter\reduce($uses, static fn (int $sum, ?MeteredUse $use): int => $sum + ($use?->quantity ?? 0), 0),
+            messages: Iter\count(Vec\filter($forecast->covered, static fn (bool $is): bool => $is)),
             credits: $forecast->credits,
             creditsAfter: $forecast->creditsAfter,
             waitForCredits: Iter\count(Vec\filter($forecast->covered, static fn (bool $is): bool => !$is)),
             quiet: Iter\count($quiet),
-            quietUntil: [] === $quiet ? null : StaffTextNight::theirTime($quiet[0], $due[0]->getMobile() ?? '', $event->getTimeZone()),
+            quietUntil: $quiet[0] ?? null,
         );
     }
 

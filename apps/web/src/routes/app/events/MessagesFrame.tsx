@@ -40,8 +40,8 @@ export function MessagesFrame({
 
   return (
     <LayersContext value={layers}>
-      {moved != null && !onePane && <div className="ev-moved">{moved}</div>}
       <div ref={root} className="desk ev desk-page ev-msgs">
+        {moved != null && !onePane && <div className="mg-moved">{moved}</div>}
         <div
           className={onePane ? (open ? 'mg is-one is-open' : 'mg is-one') : 'mg'}
           inert={covered}

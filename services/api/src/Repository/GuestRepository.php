@@ -294,7 +294,7 @@ final class GuestRepository extends ServiceEntityRepository implements EventScop
     }
 
     /**
-     * Hosts on the list among these ids, locked for the action that acts on them; any other id is not a guest it can act on (sc-3776).
+     * Hosts on the list among these ids, locked for the action that acts on them; any other id, an erased guest's included (sc-30193), is not a guest it can act on (sc-3776).
      *
      * @param list<string> $ids
      *
@@ -313,6 +313,7 @@ final class GuestRepository extends ServiceEntityRepository implements EventScop
             ->where('g.event = :event')
             ->andWhere('g.host IS NULL')
             ->andWhere('g.removedAt IS NULL')
+            ->andWhere('g.erasedAt IS NULL')
             ->andWhere('g.id IN (:ids)')
             ->setParameter('event', $event->getId(), 'uuid')
             ->setParameter('ids', Vec\map($valid, static fn (string $id): string => Uuid::fromString($id)->toRfc4122()))
@@ -430,6 +431,42 @@ final class GuestRepository extends ServiceEntityRepository implements EventScop
             ->andWhere('g.position > :position OR (g.position = :position AND g.id > :after)')
             ->setParameter('position', $after->getPosition())
             ->setParameter('after', $after->getId(), 'uuid');
+    }
+
+    /**
+     * The names on the lists of these events of one organisation, every event of it for null: hosts and companions still on a list and not erased, for the assistant to swap for references (sc-3984).
+     *
+     * @param list<Uuid>|null $eventIds
+     *
+     * @return list<array{id: Uuid, eventId: Uuid, fullName: string, greetAs: ?string}>
+     */
+    public function findNamesOnListsIn(Uuid $organisationId, ?array $eventIds): array
+    {
+        if ([] === $eventIds) {
+            return [];
+        }
+
+        $query = $this->createQueryBuilder('g')
+            ->select('g.id AS id', 'IDENTITY(g.event) AS eventId', 'g.fullName AS fullName', 'g.greetAs AS greetAs')
+            ->join('g.event', 'e')
+            ->where('e.organisation = :organisation')
+            ->andWhere('g.removedAt IS NULL')
+            ->andWhere('g.erasedAt IS NULL')
+            ->andWhere('g.fullName IS NOT NULL')
+            ->setParameter('organisation', $organisationId, 'uuid')
+            ->orderBy('g.position', 'ASC')
+            ->addOrderBy('g.id', 'ASC');
+
+        if (null !== $eventIds) {
+            $query->andWhere('g.event IN (:events)')->setParameter('events', NameSearch::ids($eventIds));
+        }
+
+        $uuid = static fn (mixed $id): Uuid => $id instanceof Uuid ? $id : Uuid::fromString(Type\string()->coerce($id));
+
+        return Vec\map(
+            Type\vec(Type\shape(['id' => Type\mixed(), 'eventId' => Type\mixed(), 'fullName' => Type\string(), 'greetAs' => Type\nullable(Type\string())]))->coerce($query->getQuery()->getArrayResult()),
+            static fn (array $row): array => ['id' => $uuid($row['id']), 'eventId' => $uuid($row['eventId']), 'fullName' => $row['fullName'], 'greetAs' => $row['greetAs']],
+        );
     }
 
     private function onList(Event $event): QueryBuilder

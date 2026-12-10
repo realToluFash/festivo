@@ -88,6 +88,7 @@ function pausedSession(): Session {
       contactAddress,
       plan,
       subscription,
+      features: [],
       locale,
       suspension: {
         reason: 'address_gone',
@@ -531,8 +532,8 @@ describe('the application tree', () => {
       },
     );
 
-    it.each(['/app/events', '/app/calendar'])(
-      "puts the bell in %s's title row under the phone's bar, with no band (sc-57468)",
+    it.each(['/app/events', '/app/calendar', '/app/enquiries'])(
+      "puts the bell in %s's title row under the phone's bar, with no band (sc-57468, sc-42749)",
       async (place) => {
         atPhoneWidth();
         at(place);

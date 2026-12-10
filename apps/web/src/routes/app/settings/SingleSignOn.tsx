@@ -1,5 +1,5 @@
 import type { Membership, SingleSignOnPage } from '@soirely/api-client';
-import { ssoLiveOf } from '@soirely/domain';
+import { ssoLiveOf, ssoOurValues, ssoProviderLine } from '@soirely/domain';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
@@ -189,8 +189,8 @@ function SsoDesk({ organisation }: { organisation: Membership }) {
           <ul className="desk-rows">
             <li className="desk-row">
               <RowWords
-                title={`${provider.name} · ${t('sso.oidc')}`}
-                lines={[provider.issuer ?? '']}
+                title={`${provider.name} · ${t(provider.protocol === 'saml' ? 'sso.saml' : 'sso.oidc')}`}
+                lines={[ssoProviderLine(provider)]}
               />
             </li>
           </ul>
@@ -286,8 +286,8 @@ function SsoDesk({ organisation }: { organisation: Membership }) {
         <ul className="desk-rows">
           <li className="desk-row">
             <RowWords
-              title={`${provider.name} · ${t('sso.oidc')}`}
-              lines={[provider.issuer ?? '']}
+              title={`${provider.name} · ${t(provider.protocol === 'saml' ? 'sso.saml' : 'sso.oidc')}`}
+              lines={[ssoProviderLine(provider)]}
             />
           </li>
           <li className="desk-row">
@@ -333,8 +333,13 @@ function SsoDesk({ organisation }: { organisation: Membership }) {
         {trouble}
       </section>
       <section className="desk-block">
-        <Head title={t('sso.giveThis')} />
-        <ValueRows values={[{ label: t('sso.redirectUrl'), value: page.ours.oidc.redirectUrl }]} />
+        <Head title={t(provider.protocol === 'saml' ? 'sso.giveThese' : 'sso.giveThis')} />
+        <ValueRows
+          values={ssoOurValues(page.ours, provider.protocol).map(({ key, value }) => ({
+            label: t(key),
+            value,
+          }))}
+        />
       </section>
       {ask === 'required' && (
         <Ask

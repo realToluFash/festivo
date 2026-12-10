@@ -10,6 +10,7 @@ use App\Domain\Messaging\GuestMessages\InvitationWording;
 use App\Domain\Messaging\GuestReplies\GuestReplyWording;
 use App\Domain\Messaging\Interfaces\ClosesForGuestsInterface;
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
+use App\Domain\Messaging\Interfaces\UsageLineInterface;
 use App\Domain\Messaging\Model\EventTimes;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
@@ -28,6 +29,7 @@ use App\Enum\NotificationChannel;
 use App\Enum\NotificationDeliveryStatus;
 use App\Enum\NotificationEventRule;
 use App\Enum\NotificationPriority;
+use App\Enum\UsageLine;
 use App\Locale\ListJoiner;
 use App\Repository\EventRepository;
 use App\Repository\GuestRepository;
@@ -49,7 +51,7 @@ use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /** G3, "We still need your answer" (sc-3974): one a guest a day, on their invitation's channels (sc-112821), listing what they still owe that day as it stands when it goes, and never more than four days' for an event. */
-final readonly class AnswerReminder implements NotificationTypeInterface, ClosesForGuestsInterface
+final readonly class AnswerReminder implements NotificationTypeInterface, ClosesForGuestsInterface, UsageLineInterface
 {
     public const string NAME = 'guests.answer_reminder';
 
@@ -138,6 +140,11 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
         return true;
     }
 
+    public function usageLine(array $payload): UsageLine
+    {
+        return UsageLine::Reminders;
+    }
+
     public function isGuestMessage(): bool
     {
         return true;
@@ -220,7 +227,7 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
         $locale = $recipient->locale;
 
         if (NotificationChannel::Sms === $channel) {
-            return $this->text($event, $guest, $owed, $recipient, self::sourceOf($payloads[0]));
+            return $this->text($event, $guest, $owed, $recipient);
         }
 
         $replyBy = self::replyDay($event);
@@ -287,7 +294,7 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
     }
 
     /** @param list<AnswerDue> $owed its dates carry no weekday, so a Saturday's text stays GSM-7 (sc-112821) */
-    private function text(Event $event, Guest $guest, array $owed, Recipient $recipient, string $source): RenderedNotification
+    private function text(Event $event, Guest $guest, array $owed, Recipient $recipient): RenderedNotification
     {
         $number = $recipient->emailAddress ?? throw new LogicException('A text needs a number.');
         $locale = $recipient->locale;
@@ -316,7 +323,7 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
                 ),
             ], $locale),
         };
-        $first = $this->firstTexts->isFirst($organisation->getId(), $number, self::NAME, $source, $recipient->id);
+        $first = $this->firstTexts->isFirst($organisation->getId(), $number);
         $stopLink = $origin . GuestEmailUnsubscribe::TEXTS_PAGE . $this->guestEmailUnsubscribe->token($guest->getId(), $organisation->getId(), GuestChannel::Texts);
 
         return new RenderedNotification('', $this->smsNoticeText->ended($text, $locale, $from, $first, $stopLink), senderName: $from->sender);

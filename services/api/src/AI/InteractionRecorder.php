@@ -9,6 +9,7 @@ use App\AI\Model\Answer;
 use App\AI\Model\Ask;
 use App\AI\Model\ToolDefinition;
 use App\Entity\AssistantInteraction;
+use App\Entity\User;
 use App\Enum\Actor;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Str;
@@ -31,14 +32,15 @@ final readonly class InteractionRecorder
     /** @param array{cacheable: list<string>, perRequest: list<string>} $prompt as sent */
     public function record(
         Ask $ask,
+        User $askedBy,
         AssistantInterface $assistant,
         array $prompt,
         string $outcome,
         ?Answer $answer = null,
     ): AssistantInteraction {
         $interaction = new AssistantInteraction(
-            actorType: Actor::System,
-            actorId: null,
+            actorType: Actor::User,
+            actorId: $askedBy->getId(),
             actorLabel: null,
             sessionId: $ask->sessionId,
             organisationId: $ask->organisationId,
@@ -54,9 +56,11 @@ final readonly class InteractionRecorder
             resourceContext: $ask->resourceContext,
             toolsOffered: Vec\map($ask->tools, static fn (ToolDefinition $t): string => $t->name),
             toolCalled: $answer?->toolCall?->name,
+            toolCallId: $answer?->toolCall?->callId,
             response: null === $answer?->text ? null : Str\slice($answer->text, 0, self::RESPONSE_LIMIT),
             inputTokens: $answer?->inputTokens ?? 0,
             outputTokens: $answer?->outputTokens ?? 0,
+            resources: $ask->resources,
         );
 
         $this->entityManager->persist($interaction);

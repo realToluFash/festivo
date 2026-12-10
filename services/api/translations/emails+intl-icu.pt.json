@@ -58,11 +58,15 @@
     "billingAccount.joinCancelled.body": "{organisation} não se vai juntar à conta de faturação partilhada. Paga como antes e nada foi cobrado.",
     "billingAccount.leaves.subject": "{organisation} vai pagar em separado",
     "billingAccount.leaves.body": "A partir de {day}, a sua próxima renovação, {organisation} paga por si, com o plano Gratuito a partir dessa data. Os créditos ficam na conta partilhada.",
+    "billingAccount.left.subject": "{organisation} já paga em separado",
+    "billingAccount.left.body": "{organisation} já paga por si, com o plano Gratuito. Os créditos ficam na conta partilhada.",
     "billingAccount.kept.subject": "{organisation} continua na conta de faturação partilhada",
     "billingAccount.kept.body": "{organisation} continua na conta de faturação partilhada. Nada muda na renovação de {day}.",
     "billingAccount.newPrice": "A partir de {day}, é faturado {price} por mês, em {currency}.",
     "billingAccount.newPriceYearly": "A partir de {day}, é faturado {price} por ano, em {currency}.",
     "billingAccount.linkLabel": "Plano e faturação",
     "billingAccount.link": "{label}: {url}",
-    "billingAccount.footer": "Recebe esta mensagem porque é proprietário de {organisation}."
+    "billingAccount.footer": "Recebe esta mensagem porque é proprietário de {organisation}.",
+    "retentionNotice.when": "{organisation} elimina os dados dos convidados {days, number, ::group-auto} dias depois de um evento terminar. A próxima execução é em {instant}.",
+    "retentionNotice.eventsMany": "Os convidados destes {count, number, ::group-auto} eventos estão na execução:"
 }

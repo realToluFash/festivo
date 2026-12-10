@@ -72,6 +72,18 @@ function plan(name: string): HTMLElement {
   return screen.getByRole('region', { name });
 }
 
+function valueOf(name: HTMLElement): string {
+  const value = name.nextElementSibling?.cloneNode(true) as HTMLElement;
+  for (const room of value.querySelectorAll('[aria-hidden="true"]')) room.remove();
+  return value.textContent ?? '';
+}
+
+function featureCells(): string[][] {
+  return [...document.querySelectorAll('.pr-feature')].map((cell) =>
+    [...cell.querySelectorAll('.pr-mark')].map((mark) => mark.textContent ?? ''),
+  );
+}
+
 afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
@@ -116,7 +128,8 @@ describe('Pricing (sc-131639)', () => {
     expect(within(free).getByRole('link', { name: 'Get started' }).getAttribute('href')).toBe(
       '/register',
     );
-    expect(within(free).getByText('Not included')).toBeDefined();
+    expect(valueOf(within(free).getByText('Budget'))).toBe('Not included');
+    expect(valueOf(within(free).getByText('Seating'))).toBe('Included');
   });
 
   it('shows the price before sales tax with no tax line and no offer in the United States', async () => {
@@ -235,6 +248,27 @@ describe('Pricing (sc-131639)', () => {
     expect(before[1]?.offer).toBe(true);
   });
 
+  it('holds each feature value at the wider of its two words, loading and loaded (dev4 #140913)', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(() => {}));
+    const loading = open(['en-GB']);
+    const whileLoading = featureCells();
+    loading.unmount();
+    vi.restoreAllMocks();
+
+    answering((country) => pricing(country));
+    open(['en-GB']);
+    await screen.findByRole('region', { name: 'Enterprise' });
+
+    expect(whileLoading).toHaveLength(2 * FEATURES_BEFORE_LOAD.length);
+    for (const words of whileLoading) {
+      expect(words).toEqual(expect.arrayContaining(['Included', 'Not included']));
+    }
+    expect(featureCells()).toHaveLength(4);
+    for (const words of featureCells()) {
+      expect(words).toEqual(expect.arrayContaining(['Included', 'Not included']));
+    }
+  });
+
   it('draws no tax line and no offer on a loading Enterprise in the United States', () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(() => {}));
     open(['en-US']);
@@ -243,6 +277,28 @@ describe('Pricing (sc-131639)', () => {
     expect(enterprise?.querySelector('.pr-tax')).toBeNull();
     expect(enterprise?.querySelector('.pr-offer')).toBeNull();
     expect(enterprise?.querySelector('.pr-month')?.textContent).toContain('plus sales tax');
+  });
+
+  it('sets a before-tax month line’s words under its amount, loading and loaded (qa2 #142607)', async () => {
+    const monthWords = () =>
+      [...document.querySelectorAll('.pr-month .pr-month-words')].map((one) => one.textContent);
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(() => {}));
+    const loading = open(['en-US']);
+    const whileLoading = monthWords();
+    loading.unmount();
+    vi.restoreAllMocks();
+
+    answering((country) => pricing(country));
+    const loaded = open(['en-US']);
+    await screen.findByRole('region', { name: 'Enterprise' });
+
+    expect(whileLoading).toEqual([' plus sales tax a month']);
+    expect(monthWords()).toEqual([' plus sales tax a month']);
+    loaded.unmount();
+
+    open(['en-GB']);
+    await screen.findByRole('region', { name: 'Enterprise' });
+    expect(document.querySelector('.pr-month-words')).toBeNull();
   });
 
   it('shows placeholders while the prices load, and gives up after 10 seconds', async () => {

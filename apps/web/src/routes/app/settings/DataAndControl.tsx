@@ -1,5 +1,6 @@
 import {
   type EmailDomainsPage,
+  type GuestDataRetentionPage,
   type Membership,
   type OrganisationExportPage,
 } from '@soirely/api-client';
@@ -30,11 +31,15 @@ import { focusWhenFree, useDeskLayers } from '../../../layers.ts';
 import { can, useSession } from '../../../session.ts';
 import { Forbidden } from '../Forbidden.tsx';
 import { AUDIT_LOG } from './AuditLog.tsx';
+import { guestDataRow } from './deleteGuestData.ts';
+import { DELETE_GUEST_DATA } from './DeleteGuestData.tsx';
 import { domainsRow, hubCard } from './emailDomains.ts';
 import { EMAIL_DOMAINS } from './EmailDomains.tsx';
 import { exportRow, saveArchive } from './exportAllData.ts';
 import { DATA_AND_CONTROL } from './ExportAllData.tsx';
+import { GUEST_REQUEST } from './GuestRequest.tsx';
 import { useEmailDomains } from './useEmailDomains.ts';
+import { useGuestDataRetention } from './useGuestDataRetention.ts';
 import { useOrganisationExport } from './useOrganisationExport.ts';
 import '../../../components/SettingsParts.css';
 
@@ -56,22 +61,31 @@ function Hub({ organisation }: { organisation: Membership }) {
   const [both, setBoth] = useState(false);
   const exported = useOrganisationExport(organisation.id, title, both);
   const domains = useEmailDomains(organisation.id, title, both);
-  const bothNow = exported.load.kind === 'loaded' && domains.load.kind === 'loaded';
+  const guestData = useGuestDataRetention(organisation.id, title, both);
+  const bothNow =
+    exported.load.kind === 'loaded' &&
+    domains.load.kind === 'loaded' &&
+    guestData.load.kind === 'loaded';
   if (bothNow !== both) setBoth(bothNow);
-  const failed = exported.load.kind === 'failed' || domains.load.kind === 'failed';
+  const failed =
+    exported.load.kind === 'failed' ||
+    domains.load.kind === 'failed' ||
+    guestData.load.kind === 'failed';
   const reload = () => {
     exported.reload();
     domains.reload();
+    guestData.reload();
   };
 
   return (
     <DeskPage layers={layers}>
       <div className="desk-column" inert={covered}>
-        {(exported.refreshing || domains.refreshing) && <Refreshing />}
+        {(exported.refreshing || domains.refreshing || guestData.refreshing) && <Refreshing />}
         <TitleRow title={t('dataControl.title')} titleRef={title} />
-        {!failed && (exported.load.kind === 'loading' || domains.load.kind === 'loading') && (
-          <PageLoading words={t('dataControl.loading')} />
-        )}
+        {!failed &&
+          (exported.load.kind === 'loading' ||
+            domains.load.kind === 'loading' ||
+            guestData.load.kind === 'loading') && <PageLoading words={t('dataControl.loading')} />}
         {failed && (
           <div className="desk-failed" role="alert">
             <h2>{t('dataControl.failed')}</h2>
@@ -79,14 +93,17 @@ function Hub({ organisation }: { organisation: Membership }) {
             <TextAction label={t('dataControl.tryAgain')} onClick={reload} />
           </div>
         )}
-        {exported.load.kind === 'loaded' && domains.load.kind === 'loaded' && (
-          <Loaded
-            page={exported.load.page}
-            domains={domains.load.page}
-            organisation={organisation}
-            onDownloaded={exported.reload}
-          />
-        )}
+        {exported.load.kind === 'loaded' &&
+          domains.load.kind === 'loaded' &&
+          guestData.load.kind === 'loaded' && (
+            <Loaded
+              page={exported.load.page}
+              domains={domains.load.page}
+              guestData={guestData.load.page}
+              organisation={organisation}
+              onDownloaded={exported.reload}
+            />
+          )}
       </div>
       <div ref={setHost} className="desk-layers" />
     </DeskPage>
@@ -96,11 +113,13 @@ function Hub({ organisation }: { organisation: Membership }) {
 function Loaded({
   page,
   domains,
+  guestData,
   organisation,
   onDownloaded,
 }: {
   page: OrganisationExportPage;
   domains: EmailDomainsPage;
+  guestData: GuestDataRetentionPage;
   organisation: Membership;
   onDownloaded: () => void;
 }) {
@@ -110,8 +129,9 @@ function Loaded({
   const said = useRef<HTMLDivElement>(null);
   const row = exportRow(t, page, organisation.name);
   const domainsLine = domainsRow(t, domains, organisation.name);
+  const guestDataLine = guestDataRow(t, guestData);
   const exported = page.export;
-  const ask = hubCard(t, page, domains, organisation.name, currentLocale());
+  const ask = hubCard(t, page, domains, guestData, organisation.name, currentLocale());
 
   async function download(exportId: string): Promise<void> {
     setBusy(true);
@@ -146,6 +166,12 @@ function Loaded({
           <CardStep
             label={t('emailDomains.prove')}
             onClick={() => void navigate(`${EMAIL_DOMAINS}?prove`)}
+          />
+        )}
+        {ask.does === 'checkRun' && (
+          <CardStep
+            label={t('dataControl.checkRun', { count: ask.count })}
+            onClick={() => void navigate(DELETE_GUEST_DATA)}
           />
         )}
         {ask.does === 'record' && (
@@ -202,6 +228,31 @@ function Loaded({
                 title={t('exportAllData.title')}
                 tag={row.ready && <Tag kind="yes" word={t('dataControl.ready')} />}
                 lines={[row.line]}
+              />
+              <Chevron />
+            </Link>
+          </li>
+          <li>
+            <Link className="desk-row dc-row" to={DELETE_GUEST_DATA}>
+              <span className="dc-lead" aria-hidden="true">
+                <DrawnGlyph name="schedule" />
+              </span>
+              <RowWords
+                title={t('guestData.title')}
+                tag={guestDataLine.locked && <LockTag word={t('dataControl.enterprise')} />}
+                lines={[guestDataLine.line]}
+              />
+              <Chevron />
+            </Link>
+          </li>
+          <li>
+            <Link className="desk-row dc-row" to={GUEST_REQUEST}>
+              <span className="dc-lead" aria-hidden="true">
+                <Glyph name="users" size={22} />
+              </span>
+              <RowWords
+                title={t('guestRequest.title')}
+                lines={[t('dataControl.guestRequestLine')]}
               />
               <Chevron />
             </Link>

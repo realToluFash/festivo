@@ -131,6 +131,8 @@ export interface Companion {
   meal?: boolean;
   /** Recorded at the door (sc-1454); null until then, and absent reads as null. */
   arrival?: Arrival | null;
+  /** Erased on a guest's request (sc-30193): `fullName` is the API's Erased guest, with no contact; absent reads as false. */
+  erased?: boolean;
 }
 
 export interface Arrival {
@@ -227,6 +229,8 @@ export interface Guest {
   walkIn?: boolean;
   /** Recorded at the door (sc-1454); null until then, and absent reads as null. */
   arrival?: Arrival | null;
+  /** When they were erased on a guest's request (sc-30193): `fullName` is the API's Erased guest, with no contact; null until then, and absent reads as null. */
+  erasedAt?: string | null;
 }
 
 /** How a guest told the host who recorded their reply (sc-3787). */
@@ -787,6 +791,7 @@ function asCompanion(value: unknown): Companion | null {
     seat: asCompanionSeat(row.seat),
     meal: row.meal === true,
     arrival: asArrival(row.arrival),
+    erased: row.erased === true,
   };
 }
 
@@ -900,6 +905,7 @@ export function asGuest(value: unknown): Guest | null {
     fromEmailLink: reply !== 'noReply' && row.replySource === 'emailLink',
     walkIn: row.walkIn === true,
     arrival: asArrival(row.arrival),
+    erasedAt: typeof row.erasedAt === 'string' ? row.erasedAt : null,
   };
 }
 

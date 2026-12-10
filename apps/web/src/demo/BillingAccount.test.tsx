@@ -344,7 +344,7 @@ describe('On this account (sc-3944): the card', () => {
 
     const ask = screen.getByRole('alertdialog');
     expect(within(ask).getByRole('alert').textContent).toContain(
-      'Oduduwa Weddings is now paid by invoice under a contract, so it can’t join this account.',
+      'Oduduwa Weddings is now paid by invoice under a contract, so it cannot join this account.',
     );
     expect(within(ask).getByRole('button', { name: 'Close' })).toBeDefined();
   });
@@ -355,5 +355,87 @@ describe('On this account (sc-3944): the card', () => {
     const tax = card('Tax and invoices');
     expect(within(tax).getAllByText('Enterprise · Acme Events').length).toBeGreaterThan(0);
     expect(within(tax).getByText('5,000 credits')).toBeDefined();
+  });
+});
+
+describe('Pay separately, an organisation on Free (sc-138979)', () => {
+  beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
+  afterEach(() => vi.useRealTimers());
+
+  it('asks with no date and no renewal, from now', async () => {
+    await billing('?state=ba-free-leave');
+
+    const ask = screen.getByRole('alertdialog', { name: 'Let Ireti Studio pay separately?' });
+    expect(within(ask).getByText('Ireti Studio pays on its own from now, on Free.')).toBeDefined();
+    expect(
+      within(ask).getByText('The credits stay on this account, with its balance.'),
+    ).toBeDefined();
+    expect(within(ask).queryByText(/renewal|From ,/)).toBeNull();
+    expect(within(ask).getByRole('button', { name: 'Keep it on this account' })).toBeDefined();
+  });
+
+  it('names the organisations keeping the credits when asked from its own row', async () => {
+    await billing('?state=ba-free-leave-self');
+
+    expect(
+      within(screen.getByRole('alertdialog')).getByText(
+        'The credits stay on this account, with Ìrè Events and Acme Events, which keep them.',
+      ),
+    ).toBeDefined();
+  });
+
+  it('takes the row off at once from another organisation, with nothing to keep', async () => {
+    await billing('?state=ba-free-leave');
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Take Ireti Studio off this account' }));
+    await act(() => vi.advanceTimersByTimeAsync(1300));
+
+    expect(within(account()).getByRole('status').textContent).toBe(
+      'Ireti Studio now pays separately.',
+    );
+    expect(within(account()).queryByText('Ireti Studio')).toBeNull();
+    expect(within(account()).queryByText(/^Pays separately from/)).toBeNull();
+    expect(
+      within(account()).queryByRole('button', { name: /^Keep it on this account/ }),
+    ).toBeNull();
+    expect(document.activeElement?.textContent).toBe('On this account');
+  });
+
+  it('shows the organisation that left its own account, on Free, with no payment method', async () => {
+    await billing('?state=ba-free-leave-self');
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Take Ireti Studio off this account' }));
+    await act(() => vi.advanceTimersByTimeAsync(1300));
+
+    expect(within(account()).getByText('Only this organisation is on this account.')).toBeDefined();
+    expect(within(account()).getByRole('status').textContent).toBe(
+      'Ireti Studio now pays separately.',
+    );
+    expect(
+      within(card('Payment method')).getByText(
+        'No payment method. You’ll add one when you change plan.',
+      ),
+    ).toBeDefined();
+    expect(within(card('Payment method')).queryByText(/^This account’s, shared by/)).toBeNull();
+  });
+
+  it('refuses a Keep sent from a page left open, dated the moment it left', async () => {
+    await billing('?state=ba-free-keep-409');
+
+    expect(within(account()).getByRole('alert').textContent).toContain(
+      'Ireti Studio has paid separately since Dec 1. To pay for it here again, use Add an organisation. Nothing has changed.',
+    );
+  });
+
+  it('still keeps a paid organisation waiting for its renewal', async () => {
+    await billing('?state=ba-leave');
+
+    expect(
+      within(screen.getByRole('alertdialog')).getByText(
+        'From Jan 20, 2027, its next renewal, Acme Events pays on its own, on Free from that date.',
+      ),
+    ).toBeDefined();
   });
 });

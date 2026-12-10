@@ -20,6 +20,9 @@ enum ErrorCode: string
     case GrantNotHeld = 'grant_not_held';
     case TableNotYours = 'table_not_yours';
     case TrayNotYours = 'tray_not_yours';
+    case TrayGiven = 'tray_given';
+    case TeamMoved = 'team_moved';
+    case StationNotWorked = 'station_not_worked';
     case PlateStageInvalid = 'plate_stage_invalid';
     case RequestNotTaken = 'request_not_taken';
     case RequestNotClosed = 'request_not_closed';
@@ -54,6 +57,7 @@ enum ErrorCode: string
     case EventPaused = 'event_paused';
     case EventHostRequired = 'event_host_required';
     case EventCallOffFirst = 'event_call_off_first';
+    case EnquiryHasEvent = 'enquiry_has_event';
     case BudgetLineCurrencyChanged = 'budget_line_currency_changed';
     case BudgetHasCosts = 'budget_has_costs';
     case BudgetHasNoCosts = 'budget_has_no_costs';
@@ -110,6 +114,10 @@ enum ErrorCode: string
     case AudienceNameTaken = 'audience_name_taken';
     case AudiencesFull = 'audiences_full';
     case GuestArrived = 'guest_arrived';
+    case GuestErased = 'guest_erased';
+    case CoveredRecordsChanged = 'covered_records_changed';
+    case ContactRequired = 'contact_required';
+    case ContactInvalid = 'contact_invalid';
     case CheckInClosed = 'check_in_closed';
     case StaffNumberShared = 'staff_number_shared';
     case StaffJobStaffed = 'staff_job_staffed';
@@ -242,7 +250,7 @@ enum ErrorCode: string
             self::Conflict, self::PhoneTaken, self::ProviderTaken, self::LastSignInMethod, self::ProviderKeptByRule, self::TwoFactorAlreadyOn, self::TwoFactorNotEnrolled, self::TwoFactorOff, self::TwoFactorKeptByRule => 409,
             self::TwoFactorLastFactor, self::PasskeyLimit, self::PasskeysNotOffered => 409,
             self::RecoveryNobodyToApprove, self::RecoveryRequestClosed, self::RecoveryRequestProved, self::RecoveryRequestReplaced => 409,
-            self::LastOwner => 409,
+            self::LastOwner, self::TrayGiven, self::TeamMoved => 409,
             self::AlreadyLinked, self::AddressLimitReached, self::AddressNotVerified, self::PrimaryAddress, self::LastVerifiedAddress => 409,
             self::RecoveryRequestInvalid => 404,
             self::InvitationNeedsEmail, self::PhoneAlternative => 409,
@@ -257,7 +265,7 @@ enum ErrorCode: string
             self::UnsupportedMediaType => 415,
             self::PreconditionFailed => 412,
             self::PreconditionRequired => 428,
-            self::EventCurrencyInUse, self::EventStateInvalid, self::EventConcluded, self::EventPaused, self::EventHostRequired, self::EventCallOffFirst => 409,
+            self::EventCurrencyInUse, self::EventStateInvalid, self::EventConcluded, self::EventPaused, self::EventHostRequired, self::EventCallOffFirst, self::EnquiryHasEvent => 409,
             self::StaffShiftStarted => 409,
             self::BudgetHasCosts, self::BudgetHasNoCosts, self::VendorAlreadyQuoted, self::QuoteUnchanged, self::PaymentsAlreadyScheduled, self::VendorOwed, self::PaymentAlreadyPaid, self::PaymentCancelled, self::PayerLimit, self::PayerCoversCosts => 409,
             self::PlanLimitReached, self::EventCapacityReached, self::PlanRequired, self::BillingReadOnly => 403,
@@ -278,7 +286,9 @@ enum ErrorCode: string
 
             self::AssistantRefused, self::IdempotencyKeyReused => 422,
             self::AuditExportTooMany, self::SeatingNoteInvalid => 422,
-            self::LevelNotAllowedForCode => 422,
+            self::ContactRequired, self::ContactInvalid => 422,
+            self::GuestErased, self::CoveredRecordsChanged => 409,
+            self::LevelNotAllowedForCode, self::StationNotWorked => 422,
             self::PlateStageInvalid, self::PlateEmpty, self::TableNothingToServe, self::TrayCheckIncomplete, self::UndoExpired, self::ServiceChanged, self::RequestNotTaken, self::RequestNotClosed, self::DishNotForGuest => 409,
             self::EventNotHappening, self::ServiceNotStarted, self::ServiceEnded, self::ServiceNoMenu, self::ServiceLastCourse, self::CourseFired => 409,
             self::SsoUntested, self::SsoNotOn, self::SsoRequiredOn, self::SsoDomainUnproved => 409,

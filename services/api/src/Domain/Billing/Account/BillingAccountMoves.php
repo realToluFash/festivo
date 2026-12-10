@@ -256,19 +256,33 @@ final readonly class BillingAccountMoves
         });
     }
 
-    public function paySeparately(Subscription $here, Uuid $organisationId, User $user): BillingAccountMove
+    /** An organisation on Free has no renewal to wait for, so it leaves at once and null is returned, as a Free join is carried out. */
+    public function paySeparately(Subscription $here, Uuid $organisationId, User $user): ?BillingAccountMove
     {
         $account = $here->getBillingAccount();
         $leaving = $this->subscriptionRepository->findOneBy(['organisation' => $organisationId]);
 
-        if (null === $leaving || !$leaving->getBillingAccount()->getId()->equals($account->getId())) {
+        if (null === $leaving) {
             throw ApiException::notFound('access.not_found');
         }
 
-        $side = $this->consentingSide($leaving, $here, $user);
+        $onAccount = $leaving->getBillingAccount()->getId()->equals($account->getId());
+
+        // A second press from a page drawn before a Free organisation left gets the answer the first one did.
+        $alreadyLeft = !$onAccount && Plan::Free === $leaving->getPlan() && null !== $this->leftAt($leaving, $account);
+
+        if (!$onAccount && !$alreadyLeft) {
+            throw ApiException::notFound('access.not_found');
+        }
+
+        $side = $this->consentingSide($leaving, $here, $account, $user);
 
         if (null === $side) {
             throw new ApiException(ErrorCode::BillingManageRequired, 'billing.account.billing_manage_required');
+        }
+
+        if ($alreadyLeft) {
+            return null;
         }
 
         $waiting = $this->moveRepository->findOf($leaving);
@@ -286,6 +300,17 @@ final readonly class BillingAccountMoves
         }
 
         $now = $this->clock->now();
+
+        if (Plan::Free === $leaving->getPlan()) {
+            $this->entityManager->wrapInTransaction(function () use ($leaving, $side, $user, $account, $now): void {
+                $this->carryOut($leaving, $this->ownAccountFor($leaving), ChangedBy::member($user->getId()), $now);
+                $this->record(self::LEAVE_CHOSEN, self::LEAVE_CHOSEN_HERE, $leaving->getOrganisation(), $side, $user);
+                $this->tell(MoveNotice::Left, $leaving, $account, null);
+            });
+
+            return null;
+        }
+
         $move = new BillingAccountMove($leaving, BillingAccountMoveKind::Leave, $account, $side, $user->getId(), $leaving->getPeriodEnd() ?? $now, $now);
 
         // A downgrade it had already chosen stays its own, so Keep never undoes it.
@@ -421,8 +446,10 @@ final readonly class BillingAccountMoves
             $moved = Math\maxva(0, Math\minva($grant['left'], $this->freeCredits($from)));
 
             if ($moved > 0) {
-                $this->creditLedger->write($from->getId(), $organisation->getId(), CreditLedgerKind::Moved, -$moved, 'month/' . $grant['id'] . '/out');
-                $this->creditLedger->write($to->getId(), $organisation->getId(), CreditLedgerKind::Moved, $moved, 'month/' . $grant['id'] . '/in');
+                // A month can move out, back and out again, so each move is its own pair of lines and never meets an earlier one's reference.
+                $reference = 'month/' . $grant['id'] . '/' . Uuid::v7()->toRfc4122();
+                $this->creditLedger->write($from->getId(), $organisation->getId(), CreditLedgerKind::Moved, -$moved, $reference . '/out');
+                $this->creditLedger->write($to->getId(), $organisation->getId(), CreditLedgerKind::Moved, $moved, $reference . '/in');
             }
 
             $connection->executeStatement('UPDATE included_credit_grants SET billing_account_id = :to WHERE id = :id', ['to' => $to->getId()->toRfc4122(), 'id' => $grant['id']]);
@@ -537,7 +564,7 @@ final readonly class BillingAccountMoves
     }
 
     /** The side whose billing.manage lets Pay separately through: the page's organisation first, then the leaving one, then any other on the account. */
-    private function consentingSide(Subscription $leaving, Subscription $here, User $user): ?Organisation
+    private function consentingSide(Subscription $leaving, Subscription $here, BillingAccount $account, User $user): ?Organisation
     {
         if ($this->manages($user, $here->getOrganisation())) {
             return $here->getOrganisation();
@@ -548,7 +575,7 @@ final readonly class BillingAccountMoves
         }
 
         return Iter\search(
-            $this->paidFor($leaving->getBillingAccount()),
+            $this->paidFor($account),
             fn (Subscription $other): bool => !$other->getId()->equals($leaving->getId()) && $this->manages($user, $other->getOrganisation()),
         )?->getOrganisation();
     }

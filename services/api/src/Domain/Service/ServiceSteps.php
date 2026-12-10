@@ -197,6 +197,34 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
         });
     }
 
+    /** `$saw` is the waiter the lead saw on the tray: one given or carried on since is refused naming who has it now (sc-34107). */
+    public function give(ServiceTray $tray, string $to, string $saw, Grants $grants, User $by): void
+    {
+        $grants->require(Permission::ServiceManage);
+        $section = $this->servingTables->find($tray->getEvent(), $tray->getTableKey())?->section;
+        $accountOf = $this->rosterNames->accountOf($tray->getEvent());
+        $this->write($tray->getEvent(), [$tray], function (DateTimeImmutable $now) use ($tray, $to, $saw, $section, $accountOf, $by): void {
+            if ($tray->getWaiter()->getId()->toRfc4122() !== $saw || null === $tray->pausedSince()) {
+                throw $this->given($tray);
+            }
+
+            $plates = $this->servicePlateRepository->findOnTray($tray);
+
+            if ([] === $plates || Iter\all($plates, static fn (ServicePlate $plate): bool => PlateStage::Served === $plate->getStage())) {
+                throw self::stageInvalid();
+            }
+
+            $waiter = Iter\search(
+                Vec\filter_nulls(Vec\map($this->serviceTables->onSection($section), $accountOf)),
+                static fn (User $one): bool => $one->getId()->toRfc4122() === $to && !$one->getId()->equals($tray->getWaiter()->getId()),
+            ) ?? throw $this->invalid('to', 'service.give_to_not_on_section');
+
+            $before = ServiceUndo::before(trays: [$tray]);
+            $tray->give($waiter, $now, $by);
+            $this->serviceUndo->recorded($tray->getEvent(), ServiceTray::GIVE, $before, ServiceUndo::none(), $by, $now);
+        });
+    }
+
     /** @return positive-int */
     public function platesPerTrip(Event $event, User $waiter): int
     {
@@ -365,7 +393,7 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
 
     public function sendBack(ServicePlate $plate, SentBackReason $reason, Expected $expected, Grants $grants, User $by): void
     {
-        $this->requireTable($plate, $grants, $by);
+        $this->requireTableOrTray($plate, $grants, $by);
         $this->write($plate->getEvent(), [$plate], function (DateTimeImmutable $now) use ($plate, $reason, $expected, $by): void {
             $this->serviceExpectations->plates($plate->getEvent(), $expected, [$plate]);
 
@@ -395,6 +423,10 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
 
             if (!$step->getBy()->getId()->equals($by->getId()) && !$grants->holds(Permission::ServiceManage)) {
                 throw ApiException::permissionRequired(Permission::ServiceManage);
+            }
+
+            if (ServiceTray::GIVE === $step->getKind()) {
+                throw new ApiException(ErrorCode::Conflict, 'service.undo_not_last');
             }
 
             $this->serviceExpectations->undoing($event, $subject, $expected);
@@ -434,9 +466,27 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
         $this->serviceTables->requireYours($grants, $by, $this->servingTables->find($plate->getEvent(), $plate->getTableKey())?->section);
     }
 
+    /** A plate on the tray they started is theirs to finish at its table, even after Team took them off its section (sc-36034). */
+    private function requireTableOrTray(ServicePlate $plate, Grants $grants, User $by): void
+    {
+        $tray = $plate->getTray();
+
+        if (null !== $tray && $tray->getWaiter()->getId()->equals($by->getId()) && !$tray->wasGivenAwayFrom($by)) {
+            $grants->requireServiceAt(ServicePlace::Floor);
+
+            return;
+        }
+
+        $this->requireTable($plate, $grants, $by);
+    }
+
     private function requireTray(ServiceTray $tray, Grants $grants, User $by, bool $whilePaused = false): void
     {
         $grants->require(Permission::ServiceWork);
+
+        if ($tray->wasGivenAwayFrom($by)) {
+            throw $this->given($tray);
+        }
 
         if (!$whilePaused && null !== $tray->pausedSince()) {
             throw new ApiException(ErrorCode::PlateStageInvalid, 'service.tray_paused');
@@ -447,6 +497,20 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
 
             throw new ApiException(ErrorCode::TrayNotYours, 'service.tray_not_yours', members: ['waiter' => ['id' => $tray->getWaiter()->getId()->toRfc4122(), 'name' => $name]], parameters: ['{name}' => $name]);
         }
+    }
+
+    /** 409 naming who has the tray now and, when a lead gave it them, who gave it. */
+    private function given(ServiceTray $tray): ApiException
+    {
+        $nameOf = $this->rosterNames->of($tray->getEvent());
+        $name = $nameOf($tray->getWaiter());
+        $give = $tray->given();
+        $lead = null === $give ? null : $this->entityManager->find(User::class, $give['by']);
+
+        return new ApiException(ErrorCode::TrayGiven, 'service.tray_given', members: [
+            'waiter' => ['id' => $tray->getWaiter()->getId()->toRfc4122(), 'name' => $name],
+            'givenBy' => null === $lead ? null : ['id' => $lead->getId()->toRfc4122(), 'name' => $nameOf($lead)],
+        ], parameters: ['{name}' => $name]);
     }
 
     /** @param list<ServicePlate> $plates */

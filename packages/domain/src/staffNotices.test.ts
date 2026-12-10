@@ -2,7 +2,7 @@ import type { StaffEntry, StaffReminder } from '@soirely/api-client';
 import { describe, expect, it } from 'vitest';
 
 import type { Translate } from './eventWords.ts';
-import { noticeClock, noticeLines, reminderLines, slotWords } from './staffNotices.ts';
+import { noticeClock, noticeLines, reachTally, reminderLines, slotWords } from './staffNotices.ts';
 
 const EN: Record<string, string> = {
   'notices.sent_one': 'Sent on {{date}}, to 1 person.',
@@ -31,6 +31,14 @@ const EN: Record<string, string> = {
   'notices.told': 'Told on {{date}} at {{time}}, by push.',
   'notices.calledOff': 'Called off',
   'notices.ended': 'Event ended',
+  'notices.unreachableLine': 'Can’t be reached: no push notifications and no mobile number.',
+  'notices.quiet': 'Held for quiet hours. Goes {{date}} at {{time}}.',
+  'notices.toldByText': 'Told on {{date}} at {{time}}, by text.',
+  'notices.failed': 'Not delivered: {{reason}}.',
+  'notices.reason.no_credits': 'no credits left',
+  'notices.reason.phone_off': 'phone off or out of signal ({{code}})',
+  'notices.cost_one': '1 by text or WhatsApp, using {{credits}} of your credits.',
+  'notices.cost_other': '{{count}} by text or WhatsApp, using {{credits}} of your credits.',
 };
 
 const t: Translate = (key: string, values?: Record<string, string | number>) => {
@@ -54,6 +62,8 @@ function person(more: Partial<StaffEntry> = {}): StaffEntry {
     fullName: 'Tope Bello',
     briefing: 'sent',
     inApp: true,
+    noticeReach: 'push',
+    shifts: [{ id: 'sh_1' }],
     notice: null,
     ...more,
   } as StaffEntry;
@@ -274,6 +284,70 @@ describe('the Briefing column’s notice lines (sc-4333)', () => {
   });
 });
 
+describe('the Briefing column’s lines by text (sc-96965)', () => {
+  it('reads Can’t be reached for a briefed person neither push nor a number reaches', () => {
+    expect(words(person({ noticeReach: 'none' }))).toEqual([
+      'Can’t be reached: no push notifications and no mobile number.',
+    ]);
+    expect(words(person({ noticeReach: 'none', briefing: 'none' }))).toEqual([]);
+    expect(words(person({ noticeReach: 'stopped' }))).toEqual([]);
+  });
+
+  it('reads a text held for quiet hours at the recipient’s own clock', () => {
+    const quiet = person({
+      noticeReach: 'text',
+      notice: { state: 'quiet', goesAt: '2026-10-16T09:00:00+00:00' },
+    });
+
+    expect(words(quiet)).toEqual(['Held for quiet hours. Goes Friday at 09:00.']);
+    expect(words(quiet, true)).toEqual([]);
+  });
+
+  it('reads told by text, and not delivered with why', () => {
+    expect(
+      words(
+        person({
+          noticeReach: 'text',
+          notice: { state: 'told', at: '2026-10-15T19:40:00+01:00', channel: 'text', ending: null },
+        }),
+      ),
+    ).toEqual(['Told on Thursday, Oct 15 at 19:40, by text.']);
+    expect(
+      words(
+        person({
+          noticeReach: 'text',
+          notice: { state: 'failed', reason: 'phone_off', code: '30003' },
+        }),
+      ),
+    ).toEqual(['Not delivered: phone off or out of signal (30003).']);
+    expect(
+      words(
+        person({
+          noticeReach: 'text',
+          notice: { state: 'failed', reason: 'no_credits', code: null },
+        }),
+      ),
+    ).toEqual(['Not delivered: no credits left.']);
+  });
+});
+
+describe('the Briefing tally (sc-96965)', () => {
+  it('counts a briefed person nothing can reach under Can’t be reached, not under Changed since sent', () => {
+    const people = [
+      person({ briefing: 'changed', noticeReach: 'text' }),
+      person({ briefing: 'changed', noticeReach: 'none' }),
+      person({ briefing: 'none', noticeReach: 'none' }),
+      person({ briefing: 'changed', noticeReach: 'stopped' }),
+      person({ briefing: 'read' }),
+    ];
+
+    expect(reachTally(people)).toEqual({
+      tally: { read: 1, sent: 0, changed: 2, none: 1 },
+      unreachable: 1,
+    });
+  });
+});
+
 describe('the Reminder the day before card (sc-4333)', () => {
   const card: StaffReminder = {
     on: true,
@@ -283,12 +357,15 @@ describe('the Reminder the day before card (sc-4333)', () => {
     unreachable: 2,
     sent: null,
     concluded: null,
+    texts: null,
   };
 
   it('says when the next goes, to how many, and who is left out', () => {
     expect(reminderLines(card, 'en-US', t)).toEqual({
       kind: 'open',
       top: 'Next on Friday, Oct 16, to 3 people as things stand.',
+      cost: null,
+      short: 0,
       left: [
         '1 person has not had their briefing, so will not be reminded.',
         '2 people can’t be reached.',
@@ -299,19 +376,36 @@ describe('the Reminder the day before card (sc-4333)', () => {
     ).toEqual({
       kind: 'open',
       top: 'Nobody to remind yet.',
+      cost: null,
+      short: 0,
       left: [],
     });
+  });
+
+  it('prices the next reminder’s texts, or in its place counts those the credits do not cover (sc-96965)', () => {
+    const lines = (texts: StaffReminder['texts']) => reminderLines({ ...card, texts }, 'en-US', t);
+
+    expect(lines({ count: 2, credits: 124, short: 0 })).toMatchObject({
+      cost: '2 by text or WhatsApp, using 124 of your credits.',
+      short: 0,
+    });
+    expect(lines({ count: 2, credits: 62, short: 1 })).toMatchObject({ cost: null, short: 1 });
+    expect(lines({ count: 0, credits: 0, short: 0 })).toMatchObject({ cost: null, short: 0 });
   });
 
   it('shows nothing under what it does while off, and the Sent line alone once the last has gone', () => {
     expect(reminderLines({ ...card, on: false }, 'en-US', t)).toEqual({
       kind: 'open',
       top: null,
+      cost: null,
+      short: 0,
       left: [],
     });
     expect(reminderLines({ ...card, sent: { date: '2026-10-16', count: 1 } }, 'en-US', t)).toEqual({
       kind: 'open',
       top: 'Sent on Friday, Oct 16, to 1 person.',
+      cost: null,
+      short: 0,
       left: [],
     });
   });

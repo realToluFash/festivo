@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
@@ -841,6 +842,32 @@ describe('a button or link taking keyboard focus moves on from the landing toast
   });
 });
 
+describe("React Native's view reports keyboard focus only on tvOS (sc-41330)", () => {
+  // modules/keyboard-focus defines this method on iOS; an upgrade that defines it there too leaves two, and either may run.
+  it('in RCTViewComponentView.mm', () => {
+    const view = join(
+      dirname(createRequire(import.meta.url).resolve('react-native/package.json')),
+      'React/Fabric/Mounting/ComponentViews/View/RCTViewComponentView.mm',
+    );
+
+    expect(
+      focusOutsideTv(readFileSync(view, 'utf8')),
+      'React Native now reports focus on iOS itself: drop modules/keyboard-focus, or reconcile the two.',
+    ).toEqual([]);
+  });
+
+  it('notices the method outside its #if TARGET_OS_TV block', () => {
+    const method = '- (void)didUpdateFocusInContext:(UIFocusUpdateContext *)context\n{\n}\n';
+
+    expect(focusOutsideTv(`#if TARGET_OS_TV\n${method}#endif\n`)).toEqual([]);
+    expect(focusOutsideTv(`#if !TARGET_OS_TV\n${method}#endif\n`)).toEqual([2]);
+    expect(focusOutsideTv(`#if TARGET_OS_TV\n#else\n${method}#endif\n`)).toEqual([3]);
+    expect(focusOutsideTv(`#if !TARGET_OS_TV\n#else\n${method}#endif\n`)).toEqual([]);
+    expect(focusOutsideTv(`#ifdef FOO\n#else\n${method}#endif\n`)).toEqual([3]);
+    expect(focusOutsideTv(method)).toEqual([1]);
+  });
+});
+
 describe('Your organisation mounts once it knows whether it lists invitations (sc-41296)', () => {
   it('so Organisation name never takes focus on a step that then drops it', () => {
     const text = readFileSync(join('app', 'complete-profile.tsx'), 'utf8');
@@ -948,7 +975,7 @@ describe('a refused submit leaves the keyboard as it was, unless dropsKeysAfter 
     'app/verify-phone.tsx',
     'app/(sign-in)/sign-in.tsx',
     'app/register.tsx',
-    'app/forgot-password.tsx',
+    'app/(sign-in)/forgot-password.tsx',
     'app/reset-password.tsx',
     'app/lost-two-factor.tsx',
   ];
@@ -1141,7 +1168,7 @@ describe('a signed-out submit sends one request, and none with the keys down ope
       ["status.kind === 'signingIn'", "status.kind === 'rateLimited'"],
     ],
     ['app/register.tsx', /^\s*setStatus\(\{ kind: 'submitting' \}\);/u, ['busy', 'locked']],
-    ['app/forgot-password.tsx', /^\s*void send\(/u, ["status.kind === 'sending'"]],
+    ['app/(sign-in)/forgot-password.tsx', /^\s*void send\(/u, ["status.kind === 'sending'"]],
     [
       'app/reset-password.tsx',
       /^\s*setStatus\(\{ kind: 'saving'/u,
@@ -1933,6 +1960,28 @@ function labelLinkBroken(text: string): boolean {
   return shown == null || handed == null || shown !== handed;
 }
 
+function focusOutsideTv(text: string): number[] {
+  const flipped = { tv: 'notTv', notTv: 'tv', other: 'other' } as const;
+  const open: (keyof typeof flipped)[] = [];
+
+  return text.split('\n').flatMap((line, index) => {
+    const directive = /^\s*#\s*(if|ifdef|ifndef|else|elif|endif)\b(.*)$/u.exec(line);
+    if (directive?.[1] === 'endif') open.pop();
+    else if (directive?.[1] === 'else') open.push(flipped[open.pop() ?? 'other']);
+    else if (directive?.[1] === 'elif') open.splice(-1, 1, 'other');
+    else if (directive) {
+      const condition = directive[1] === 'if' ? (directive[2] ?? '').trim() : '';
+      open.push(
+        condition === 'TARGET_OS_TV' ? 'tv' : condition === '!TARGET_OS_TV' ? 'notTv' : 'other',
+      );
+    }
+
+    return !directive && line.includes('didUpdateFocusInContext') && !open.includes('tv')
+      ? [index + 1]
+      : [];
+  });
+}
+
 function propValue(markup: string, name: string): string | null {
   const start = markup.search(new RegExp(`\\b${name}=`, 'u'));
   if (start === -1) return null;
@@ -2087,6 +2136,16 @@ describe('a notice answering a send comes into view (sc-24496)', () => {
     );
     expect(seating).not.toContain('phoneTabBarClearance');
     expect(seating).toMatch(/bar:\s*\{\s*position:\s*'absolute',\s*bottom:\s*tokens\.spaceSm,/u);
+  });
+
+  it('lifts the budget Send bar clear of the phone tab bar, as it sits outside the event body (sc-1300)', () => {
+    const budget = readFileSync(join('src', 'components', 'budget', 'EventBudget.tsx'), 'utf8');
+
+    expect(budget).toMatch(
+      /styles\.sendBar,\s*\{\s*bottom:\s*phoneTabBarClearance\(insets\.bottom\)\s*\+\s*tokens\.spaceMd\s*\}/u,
+    );
+    expect(budget).toMatch(/<\/Screen>\s*\{bar\}/u);
+    expect(budget).not.toContain('useUnderTabs');
   });
 
   it('notices a notice left where it shows', () => {
@@ -2355,5 +2414,24 @@ describe('useNameColumn measures each name through namePieces (sc-125245)', () =
   it('so Adeyemi-Okonkwo never reads Adeye / mi-Okonkwo on Android (QA #126467)', () => {
     expect(hook.match(/namePieces\(line\.text, Platform\.OS\)/gu)).toHaveLength(2);
     expect(hook).not.toMatch(/piecesIn\(/u);
+  });
+});
+
+describe('the phone seating List reads whole at the largest text (sc-4027)', () => {
+  const seating = readFileSync(
+    join(__dirname, 'components', 'seating', 'EventSeating.tsx'),
+    'utf8',
+  );
+
+  it("puts 'n of m' and Seats under a row's line from AX1 on, leaving nothing trailing it", () => {
+    expect(seating).toContain('const grown = useAccessibilitySizes();');
+    expect(seating).toMatch(/trail=\{\s*grown \? undefined :/u);
+    expect(seating).toMatch(
+      /: grown \? \(\s*<View style=\{styles\.rowButtons\}>\{seats\}<\/View>/u,
+    );
+  });
+
+  it('stacks the three List tabs from AX1 on', () => {
+    expect(seating).toMatch(/onPick=\{setTab\}\s*stacked=\{grown\}/u);
   });
 });

@@ -164,21 +164,38 @@ export function floorDishOf(raw: string | undefined): string {
 
 export const PEANUT = 'Peanut allergy';
 
-/** ?flag=peanut flags the guest served Pounded yam, so a table's Flagged guests carry the dish (sc-136118). */
-export function floorFlaggedOf(raw: string | undefined): boolean {
-  return raw === 'peanut';
+export const MOLLUSC = 'Mollusc allergy';
+export const PESCATARIAN = 'Pescatarian meal';
+/** The product's other allergy, written as a word too wide for a seat's row even at the default size (sc-142320). */
+export const LONG_OTHER = `Other allergy · ${LONG_DISH}`;
+
+/** ?flag=peanut flags the guest served Pounded yam, so a table's Flagged guests carry the dish (sc-136118); ?flag=more also gives Tari Briggs the product's longest flag words, and ?flag=long gives Yemi Cole an other allergy too wide for its line (sc-142320). */
+export type FloorFlags = 'none' | 'peanut' | 'more' | 'long';
+
+export function floorFlaggedOf(raw: string | undefined): FloorFlags {
+  return raw === 'peanut' || raw === 'more' || raw === 'long' ? raw : 'none';
 }
 
 export function withPeanut(f: Floor): Floor {
+  return withFlags(f, 'peanut');
+}
+
+export function withFlags(f: Floor, flags: FloorFlags): Floor {
+  if (flags === 'none') return f;
+  const yemi = flags === 'long' ? [PEANUT, LONG_OTHER] : [PEANUT];
+
   return {
     ...f,
     places: f.places.map((p) => ({
       ...p,
-      seats: p.seats.map((g) =>
-        g.dish === POUNDED_YAM && !g.flags.includes(PEANUT)
-          ? { ...g, flags: [...g.flags, PEANUT] }
-          : g,
-      ),
+      seats: p.seats.map((g) => {
+        if (g.dish === POUNDED_YAM)
+          return { ...g, flags: [...g.flags, ...yemi.filter((fl) => !g.flags.includes(fl))] };
+        if (flags === 'more' && p.name === 'Table 2' && g.name === 'Tari Briggs')
+          return { ...g, flags: [MOLLUSC, PESCATARIAN] };
+
+        return g;
+      }),
     })),
   };
 }

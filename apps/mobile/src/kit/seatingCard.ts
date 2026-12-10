@@ -32,7 +32,7 @@ export function nameWidth(name: string): number {
   return name.length * CARD_NAME_SIZE * 0.56;
 }
 
-function overlapArea(a: Box, b: Box): number {
+export function overlapArea(a: Box, b: Box): number {
   const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
   const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
 
@@ -51,25 +51,76 @@ function union(a: Box, b: Box): Box {
   };
 }
 
-/** The first place, a w × h top left, that meets none of the words, else the one that covers least of them. */
-export function clearPlace(
-  places: readonly { x: number; y: number }[],
+/** Where each pill of one stack sits at place `i`: at its own ring's place, or higher where that would bring it within 2 px of the pill inside it, so no pill covers another (sc-140932). */
+export function stackPlaces(
+  stack: readonly (readonly { x: number; y: number }[])[],
+  i: number,
+  h: number,
+): { x: number; y: number }[] {
+  const placed: { x: number; y: number }[] = [];
+  for (const places of stack) {
+    const p = places[i];
+    if (p == null) continue;
+    const inside = placed[placed.length - 1];
+    placed.push(inside == null ? p : { x: p.x, y: Math.min(p.y, inside.y - h - 2) });
+  }
+
+  return placed;
+}
+
+/** Which place one stack of pills takes together: the first where none covers a word, else the one that covers least (sc-140932). */
+export function clearStack(
+  stack: readonly (readonly { x: number; y: number }[])[],
   w: number,
   h: number,
   words: readonly Box[],
-): { x: number; y: number } {
-  const first = places[0] ?? { x: 0, y: 0 };
-  const covered = (p: { x: number; y: number }) =>
-    words.reduce((n, b) => n + overlapArea({ ...p, w, h }, b), 0);
+): number {
+  const covered = (i: number) =>
+    stackPlaces(stack, i, h).reduce(
+      (n, p) => n + words.reduce((t, b) => t + overlapArea({ ...p, w, h }, b), 0),
+      0,
+    );
+  let best = 0;
+  for (let i = 0; i < (stack[0]?.length ?? 0); i += 1) {
+    if (covered(i) === 0) return i;
+    if (covered(i) < covered(best)) best = i;
+  }
 
-  return (
-    places.find((p) => covered(p) === 0) ??
-    places.reduce((a, p) => (covered(p) < covered(a) ? p : a), first)
-  );
+  return best;
 }
 
 function grow(b: Box, n: number): Box {
   return { x: b.x - n, y: b.y - n, w: b.w + 2 * n, h: b.h + 2 * n };
+}
+
+/** An item's room on the phone's card, in px: the floor it takes, reaching to its colleague's ring where that reaches further. */
+function cardBody(box: FloorBox, v: CardView, ring?: Box): Box {
+  const body = {
+    x: v.ox + box.x0 * v.s,
+    y: v.oy + box.y0 * v.s,
+    w: (box.x1 - box.x0) * v.s,
+    h: (box.y1 - box.y0) * v.s,
+  };
+
+  return ring == null ? body : union(body, ring);
+}
+
+/** A name's places about its item's room, in the card's order: below, above (each up to 12 px aside), then right and left. */
+export function cardSides(name: string, body: Box): Box[][] {
+  const w = nameWidth(name);
+  const cx = body.x + body.w / 2;
+  const cy = body.y + body.h / 2;
+  const nudged = (y: number) =>
+    [0, 6, -6, 12, -12].map((dx) => ({ x: cx - w / 2 + dx, y, w, h: CARD_LINE }));
+
+  return [
+    nudged(body.y + body.h + 1),
+    nudged(body.y - 1 - CARD_LINE),
+    [
+      { x: body.x + body.w + 3, y: cy - CARD_LINE / 2, w, h: CARD_LINE },
+      { x: body.x - 3 - w, y: cy - CARD_LINE / 2, w, h: CARD_LINE },
+    ],
+  ];
 }
 
 /** Each item's name on the phone's room card, as the demo's card places them (sc-4027): from the bottom of the room up, below its item, else above (either up to 12 px aside), right or left, the first place inside the walls that keeps 8 px off every other item and 2 px off each name already placed, else the place that covers least. Tables whose centres lie within 20 cm of each other's are a row, whose names all go below it, else all above, else on whichever side covers least. */
@@ -84,34 +135,12 @@ export function cardNames(
     w: room.widthCm * v.s - 2,
     h: room.lengthCm * v.s - 2,
   };
-  const bodies = items.map(({ box, ring }) => {
-    const body = {
-      x: v.ox + box.x0 * v.s,
-      y: v.oy + box.y0 * v.s,
-      w: (box.x1 - box.x0) * v.s,
-      h: (box.y1 - box.y0) * v.s,
-    };
-
-    return ring == null ? body : union(body, ring);
-  });
+  const bodies = items.map(({ box, ring }) => cardBody(box, v, ring));
   const sides = (i: number): Box[][] => {
     const item = items[i];
     const body = bodies[i];
-    if (item == null || body == null) return [];
-    const w = nameWidth(item.name);
-    const cx = body.x + body.w / 2;
-    const cy = body.y + body.h / 2;
-    const nudged = (y: number) =>
-      [0, 6, -6, 12, -12].map((dx) => ({ x: cx - w / 2 + dx, y, w, h: CARD_LINE }));
 
-    return [
-      nudged(body.y + body.h + 1),
-      nudged(body.y - 1 - CARD_LINE),
-      [
-        { x: body.x + body.w + 3, y: cy - CARD_LINE / 2, w, h: CARD_LINE },
-        { x: body.x - 3 - w, y: cy - CARD_LINE / 2, w, h: CARD_LINE },
-      ],
-    ];
+    return item == null || body == null ? [] : cardSides(item.name, body);
   };
   const cost = (i: number, p: Box, placed: readonly Box[]) =>
     p.w * p.h -

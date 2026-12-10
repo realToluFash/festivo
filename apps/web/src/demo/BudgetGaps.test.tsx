@@ -93,8 +93,14 @@ describe('the states Budget A still lacked (sc-85, sc-88, sc-90, sc-91, sc-92, s
       ).toBeTruthy();
       cleanup();
 
+      await open(at('ceiling_over'));
+      expect(section('Ceiling').textContent).toContain('Whole event · £19,000');
+      expect(section('Ceiling').textContent).not.toContain('£19,000.00');
+      cleanup();
+
       await open(at('ceiling_categories_only'));
-      expect(section('Ceiling').textContent).toContain('Catering · £13,000.00');
+      expect(section('Ceiling').textContent).toContain('Catering · £13,000');
+      expect(section('Ceiling').textContent).not.toContain('£13,000.00');
       expect(section('Ceiling').textContent).not.toContain('Whole event');
       cleanup();
 
@@ -239,8 +245,8 @@ describe('the states Budget A still lacked (sc-85, sc-88, sc-90, sc-91, sc-92, s
     expect(section('Costs').textContent).toContain('no markup set0.0%');
     expect(section('Markup').textContent).toContain('No markup set');
     const card = screen.getByRole('region', { name: 'Budget' }).textContent ?? '';
-    expect(card).toContain('Margin after payments£1,730');
-    expect(card).toContain('7.6% to 6.6%');
+    expect(card).toContain('Margin after payments£1,090');
+    expect(card).toContain('4.8% to 4.2%');
   });
 
   it(
@@ -301,7 +307,7 @@ describe('the states Budget A still lacked (sc-85, sc-88, sc-90, sc-91, sc-92, s
       expect(markup().textContent).toContain('No markup set');
       expect(section('Costs').textContent).toContain('no markup set0.0%');
       expect(screen.getByRole('region', { name: 'Budget' }).textContent).toContain(
-        'Margin after payments£1,730',
+        'Margin after payments£1,090',
       );
 
       fireEvent.click(within(section('Costs')).getByRole('button', { name: /^DJ/ }));

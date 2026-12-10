@@ -36,6 +36,8 @@ import {
   emulatorJournalArgs,
   emulatorUnitGone,
   waitForBoot,
+  bootTries,
+  maestroDriverEnv,
   apiControl,
   withoutReverse,
   apiMoves,
@@ -85,6 +87,7 @@ import {
   codeStep,
   databaseCommands,
   dependencySteps,
+  vendorHasLockedPackages,
   composeBatch,
   localise,
   parseBatch,
@@ -160,6 +163,7 @@ import {
   withAvdRam,
   parseTarget,
   hardwareKeyboardOff,
+  HARDWARE_KEYBOARD_SCRIPT,
   hardwareKeyboardCommand,
   keysRequest,
   KEYS_USAGE,
@@ -206,12 +210,16 @@ import {
   recordIosRelease,
   releaseApk,
   releaseApp,
+  releaseDecision,
+  releaseBuildUnit,
+  releaseUnitArgs,
   releasePlatform,
   releaseLink,
   bootCommands,
   shutCommands,
   simulatorArch,
   staleBuilds,
+  staleLogs,
   iosBuildEnv,
   iosReleaseBuildArgs,
   xcodeWorkspace,
@@ -231,6 +239,9 @@ import {
 
 // A port left at its development default is two stacks fighting over it, and a
 // missing project name is the QA reset dropping the developer's database.
+// Google's testing web client lists each stack's return on localhost, which it takes and 127.0.0.1 it may not (sc-135116).
+const GOOGLE_LISTS_LOCALHOST = 'OAUTH_GOOGLE_RETURN_URI';
+
 describe('the QA .env', () => {
   const example = readFileSync(new URL('../.env.example', import.meta.url), 'utf8');
   const rendered = renderQaEnv(example);
@@ -246,8 +257,8 @@ describe('the QA .env', () => {
     expect(values.COMPOSE_PROJECT_NAME).toBe(COMPOSE_PROJECT);
   });
 
-  it('asks the address stand-in, never the public Nominatim server (sc-80880)', () => {
-    expect(values.ADDRESS_ENDPOINT).toBe('http://smocker:8080/nominatim');
+  it('asks the address stand-in, never Google (sc-141233)', () => {
+    expect(values.ADDRESS_ENDPOINT).toBe('http://smocker:8080/google');
   });
 
   it('moves every port the example publishes', () => {
@@ -264,6 +275,7 @@ describe('the QA .env', () => {
     const developmentPorts = [...example.matchAll(/^[A-Z_]+_PORT=(\d+)/gm)].map(([, p]) => p);
 
     for (const [key, list] of Object.entries(values)) {
+      if (key === GOOGLE_LISTS_LOCALHOST) continue;
       for (const value of list.split(/[ ,]/)) {
         if (
           !/^https?:\/\//.test(value) ||
@@ -304,6 +316,7 @@ describe('the QA .env against compose.yaml', () => {
   const compose = readFileSync(new URL('../compose.yaml', import.meta.url), 'utf8');
   const readByTheHarness = [
     'COMPOSE_PROJECT_NAME',
+    'COMPOSE_PROFILES',
     'MAILPIT_URL',
     'METRO_PORT',
     'AGENT_GATEWAY_PORT',
@@ -314,6 +327,49 @@ describe('the QA .env against compose.yaml', () => {
       if (readByTheHarness.includes(key)) continue;
       expect(compose, `compose.yaml never reads ${key}`).toMatch(new RegExp(`\\$\\{${key}[:}]`));
     }
+  });
+
+  it('runs the scheduler on every QA stack, and only through its profile', () => {
+    for (const tester of [...TESTERS, LAN]) {
+      expect(qaConfig(tester, '192.168.1.40').overrides.COMPOSE_PROFILES).toBe('scheduler');
+    }
+    const scheduler = /\n {2}scheduler:\n([\s\S]*?)\n\n/.exec(compose)?.[1] ?? '';
+    expect(scheduler).toContain('profiles: [scheduler]');
+    expect(scheduler).toContain('supercronic -json /app/config/crontab');
+  });
+
+  it("prints the crontab's job lines before the scheduler hands over to supercronic", () => {
+    const scheduler = /\n {2}scheduler:\n([\s\S]*?)\n\n/.exec(compose)?.[1] ?? '';
+    const print = scheduler.indexOf("grep -E '^[[:space:]]*[^#[:space:]]' /app/config/crontab;");
+    expect(print).toBeGreaterThan(-1);
+    expect(print).toBeLessThan(scheduler.indexOf('exec supercronic'));
+    expect(scheduler.replaceAll('${SCHEDULER_DELAY_SECONDS:-0}', '')).not.toContain('$');
+  });
+
+  it("starts no two stacks' jobs in the same second, and a stack with no delay reads the file itself", () => {
+    const delays = [...TESTERS, LAN].map((tester) =>
+      Number(qaConfig(tester, '192.168.1.40').overrides.SCHEDULER_DELAY_SECONDS),
+    );
+    expect(new Set(delays).size).toBe(delays.length);
+    expect(Math.min(...delays)).toBe(0);
+    expect(Math.max(...delays)).toBeLessThan(60);
+    const scheduler = /\n {2}scheduler:\n([\s\S]*?)\n\n/.exec(compose)?.[1] ?? '';
+    expect(scheduler).toContain(
+      '[ ${SCHEDULER_DELAY_SECONDS:-0} = 0 ] && exec supercronic -json /app/config/crontab;',
+    );
+    expect(scheduler).toContain(
+      "sed 's# php /app/bin/console # sleep ${SCHEDULER_DELAY_SECONDS:-0} \\&\\& php /app/bin/console #'",
+    );
+  });
+
+  it('delays every job line of the crontab', () => {
+    const crontab = readFileSync(
+      new URL('../services/api/config/crontab', import.meta.url),
+      'utf8',
+    );
+    const jobs = crontab.split('\n').filter((line) => /^\s*[^#\s]/.test(line));
+    expect(jobs.length).toBeGreaterThan(0);
+    expect(jobs.filter((line) => !line.includes(' php /app/bin/console '))).toEqual([]);
   });
 
   it('overrides every default that reaches the development stack', () => {
@@ -466,6 +522,9 @@ describe('the stack a person tests on', () => {
       expect(urls.api).toBe(address('API_PORT'));
       expect(overrides.STORAGE_PUBLIC_ENDPOINT).toBe(address('STORAGE_PORT'));
       expect(overrides.OAUTH_APPLE_RETURN_URI).toMatch(new RegExp(`^${address('API_PORT')}/`));
+      expect(overrides.OAUTH_GOOGLE_RETURN_URI).toBe(
+        `http://localhost:${ports.API_PORT}/api/auth/oauth/google/return`,
+      );
       expect(overrides.DEFAULT_URI).toBe(address('API_PORT'));
       expect(overrides.CORS_EXPO_WEB_ORIGIN).toBe(address('METRO_PORT'));
       for (const value of Object.values(app)) expect(value).not.toContain(host);
@@ -475,7 +534,8 @@ describe('the stack a person tests on', () => {
 
   it('changes nothing for a stack with no browser host', () => {
     for (const tester of TESTERS) {
-      const { overrides, browser } = qaConfig(tester);
+      const { [GOOGLE_LISTS_LOCALHOST]: _google, ...overrides } = qaConfig(tester).overrides;
+      const { browser } = qaConfig(tester);
       expect(Object.values(overrides).join(' ')).not.toContain('localhost');
       expect(browser.api).toBe(qaConfig(tester).urls.api);
       expect(overrides.OAUTH_GOOGLE_ISSUERS).toBe(
@@ -521,6 +581,60 @@ describe('the stack a person tests on', () => {
     expect(saved.urls.web).toContain('qa2.localhost');
     expect(configFor(2, '/qa2', missing).browserHost).toBeNull();
     expect(configFor(LAN, '/lan', read).browserHost).toBeNull();
+  });
+
+  it('serves the API, Mercure and the sandbox over plain http on a port of their own, and nothing else', () => {
+    const { ports, android } = qaConfig(LAN, '192.168.1.40');
+    const { caddyfile, compose } = lanProxy(ports, '192.168.1.40', '/ca', 'AB:CD');
+
+    for (const key of ['API_PORT', 'MERCURE_PORT', 'OIDC_PORT']) {
+      const plain = ports[key] + 1000;
+      expect(caddyfile).toContain(`http://:${plain} {\n\treverse_proxy ${PROXIED[key]}`);
+      expect(compose).toContain(`- '${plain}:${plain}'`);
+    }
+    for (const key of ['WEB_PORT', 'MAILPIT_UI_PORT', 'STORAGE_PORT']) {
+      expect(caddyfile).not.toContain(`http://:${ports[key] + 1000} `);
+      expect(compose).not.toContain(`'${ports[key] + 1000}:`);
+    }
+    expect(caddyfile.match(/^http:\/\/:\d+ /gm)).toHaveLength(4);
+    expect(android.ports.API_PORT).toBe(ports.API_PORT + 1000);
+  });
+
+  it('gives the testing web id to a native build on every tester stack and never to Expo Go or lan', () => {
+    for (const tester of TESTERS) {
+      const { app, nativeApp } = qaConfig(tester);
+      expect(app).not.toHaveProperty('EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID');
+      expect(nativeApp.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID).toMatch(/\.apps\.googleusercontent\.com$/);
+    }
+    const lan = qaConfig(LAN, '192.168.1.40');
+    expect(lan.app).not.toHaveProperty('EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID');
+    expect(lan.nativeApp).toEqual({});
+  });
+
+  it('gives the Android line http addresses on the LAN address for every app URL', () => {
+    const { android, urls } = qaConfig(LAN, '192.168.1.40');
+
+    expect(android.urls.metro).toBe(`exp://192.168.1.40:${android.ports.METRO_PORT}`);
+    expect(android.ports.METRO_PORT).not.toBe(
+      Number(new URL(urls.metro.replace('exp', 'http')).port),
+    );
+    for (const [key, value] of Object.entries(android.app)) {
+      if (!key.startsWith('EXPO_PUBLIC_')) continue;
+      expect(value).toMatch(/^http:\/\/192\.168\.1\.40:\d+/);
+    }
+    expect(Object.keys(android.app).filter((k) => k.startsWith('EXPO_PUBLIC_'))).toHaveLength(6);
+    expect(android.app).not.toHaveProperty('EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID');
+  });
+
+  it('accepts a token the sandbox signed at the Android line address', () => {
+    const { android, overrides } = qaConfig(LAN, '192.168.1.40');
+
+    expect(overrides.OAUTH_GOOGLE_ISSUERS.split(',')).toContain(`${android.urls.oidc}/google`);
+    expect(overrides.OAUTH_APPLE_ISSUERS.split(',')).toContain(`${android.urls.oidc}/apple`);
+  });
+
+  it('has no Android route on the agent stacks', () => {
+    expect(qaConfig(2).android).toBeNull();
   });
 
   it('puts the proxy on every proxied port and takes those ports off the services', () => {
@@ -1417,9 +1531,15 @@ describe('a release build', () => {
   it('switches the keyboard of one simulator by its UDID, writing no Mac-wide setting', () => {
     const [command, args] = hardwareKeyboardCommand('A-1', true, '/Xcode/Developer');
     expect(command).toBe('osascript');
-    expect(args.slice(-3)).toEqual(['A-1', 'on', '/Xcode/Developer']);
+    expect(args.slice(-3)).toEqual(['A-1', 'off,on', '/Xcode/Developer']);
     expect(hardwareKeyboardCommand('A-1', false, '/d')[1].at(-2)).toBe('off');
     expect(args.join(' ')).not.toMatch(/defaults|com\.apple\.(dt\.Devices|iphonesimulator)/);
+  });
+
+  it('disconnects before connecting, so keys off holds after iOS brought the keys back', () => {
+    const [, args] = hardwareKeyboardCommand('A-1', true, '/d');
+    expect(args.at(-2).split(',')).toEqual(['off', 'on']);
+    expect(HARDWARE_KEYBOARD_SCRIPT).toMatch(/states\.split\(','\)/);
   });
 
   it.each([
@@ -1978,7 +2098,7 @@ describe('the branch for a story', () => {
   });
 });
 
-// Five testers run at once. A port two stacks share is one tester's stack failing to
+// Eight testers run at once. A port two stacks share is one tester's stack failing to
 // start, and a shared project name is one tester's reset dropping another's database.
 describe('the QA testers', () => {
   const configs = TESTERS.map((tester) => qaConfig(tester));
@@ -2082,8 +2202,8 @@ describe('the QA testers', () => {
     expect(result.stderr).toContain('unknown command no-such-command');
   });
 
-  it('stop at five', () => {
-    expect(() => qaConfig(6)).toThrow(/no QA tester 6/);
+  it('stop at eight', () => {
+    expect(() => qaConfig(9)).toThrow(/no QA tester 9/);
   });
 
   it('keep testers 1 to 3 and the lan stack where they were when tester 4 came', () => {
@@ -2134,6 +2254,22 @@ describe('the QA testers', () => {
     });
     expect(testerOf('/Users/x/Projects/soirely-qa5')).toBe(5);
     expect(testerRole(5)).toBe('qa5');
+  });
+
+  it('give testers 6 to 8 the next blocks, and tester 8 a console below tester 1', () => {
+    expect(
+      [6, 7, 8].map((t) => {
+        const c = qaConfig(t);
+        return [c.project, c.ports.API_PORT, c.emulatorPort, c.chromePort, c.driverPort];
+      }),
+    ).toEqual([
+      ['soirely-qa6', 13480, 5582, 9228, 22094],
+      ['soirely-qa7', 13580, 5584, 9229, 22095],
+      ['soirely-qa8', 13680, 5556, 9230, 22096],
+    ]);
+    expect(qaConfig(8).simulators.phone.name).toBe('Soirely QA8 iPhone');
+    expect(testerOf('/Users/x/Projects/soirely-qa8')).toBe(8);
+    expect(testerRole(8)).toBe('qa8');
   });
 });
 
@@ -2705,11 +2841,12 @@ describe('the API a check holds', () => {
   });
 });
 
-function dockerDouble(container, { failing = [], healthy, mercure = 'running' } = {}) {
+function dockerDouble(container, { failing = [], healthy, mercure = 'running', workers } = {}) {
   const ran = [];
   const control = apiControl({
     read: async () => [container, mercure],
     ...(healthy && { healthy }),
+    ...(workers && { workers: () => workers }),
     run: async (args) => {
       ran.push(args.join(' '));
       return !failing.includes(args[0]);
@@ -2838,6 +2975,37 @@ describe('the API brought back up', () => {
     expect(asked).toBe(0);
   });
 
+  it('restarts the workers once the database it held is back, and waits for them', async () => {
+    const { control, ran } = dockerDouble('running', { workers: ['worker', 'heartbeat'] });
+    await control.db('up');
+    await control.db('down');
+    await control.db('up');
+    await control.db('up');
+    expect(ran).toEqual([
+      'up -d --wait --no-recreate postgres',
+      'stop postgres',
+      'up -d --wait --no-recreate postgres',
+      'restart worker heartbeat',
+      'up -d --wait --no-recreate worker heartbeat',
+      'up -d --wait --no-recreate postgres',
+    ]);
+  });
+
+  it('keeps the database held when a worker will not restart, so the next move retries', async () => {
+    const failing = ['restart'];
+    const { control, ran } = dockerDouble('running', { failing, workers: ['worker'] });
+    await control.db('down');
+    await expect(control.move('up')).rejects.toThrow('docker compose restart worker failed');
+    failing.pop();
+    ran.length = 0;
+    await control.move('up');
+    expect(ran).toEqual([
+      'up -d --wait --no-recreate postgres',
+      'restart worker',
+      'up -d --wait --no-recreate worker',
+    ]);
+  });
+
   it('polls the health endpoint until it answers, and gives up at the deadline', async () => {
     const replies = [false, false, true];
     const get = async () => ({ ok: replies.shift() });
@@ -2920,7 +3088,7 @@ describe('a check that holds the API', () => {
     .filter((name) => name.endsWith('.yaml'))
     .map((name) => [name, readFileSync(join(dir, name), 'utf8')]);
 
-  const holds = (flow) => /ASK: '?\/api\?to=(paused|stopped)/.test(flow);
+  const holds = (flow) => /ASK: '?\/(api\?to=(paused|stopped|offline)|db\?to=down)/.test(flow);
   const subflows = (flow) =>
     [...flow.matchAll(/^\s*(?:-\s*runFlow:|file:)\s*(\S+\/\S+\.yaml)\s*$/gm)]
       .map(([, path]) => join(dir, path))
@@ -3081,6 +3249,32 @@ describe('the batch helper', () => {
     return { server, ask, control, ran, languages, begun };
   };
 
+  it('takes the database down for a check, and brings it back when the next check starts', async () => {
+    const { server, ask, ran } = await helperFor('running');
+    try {
+      expect(await ask('/db?to=down')).toEqual({ db: 'down' });
+      expect(ran).toEqual(['stop postgres']);
+      expect(await ask('/started?check=settings')).toEqual({});
+      expect(await ask('/started?check=members')).toEqual({});
+      expect(ran).toEqual(['stop postgres', 'up -d --wait --no-recreate postgres']);
+    } finally {
+      server.close();
+    }
+  });
+
+  it('brings the database back when a check asks, and refuses a state it has not got', async () => {
+    const { server, ask, ran } = await helperFor('running');
+    try {
+      await ask('/db?to=down');
+      expect(await ask('/db?to=up')).toEqual({ db: 'up' });
+      expect(await ask('/db?to=paused')).toEqual({ error: 'no database state paused: up, down' });
+      expect(await ask('/api?to=up')).toEqual({ api: 'up' });
+      expect(ran).toEqual(['stop postgres', 'up -d --wait --no-recreate postgres']);
+    } finally {
+      server.close();
+    }
+  });
+
   it('holds the API for a check, and brings it back when the next check starts', async () => {
     const { server, ask, control, ran, begun } = await helperFor('running');
     try {
@@ -3149,6 +3343,24 @@ describe('the batch helper', () => {
       });
     } finally {
       working.server.close();
+    }
+  });
+
+  it('runs a held service change without bringing the API up (sc-126043)', async () => {
+    const guest = '22222222-2222-4222-8222-222222222222';
+    const event = '11111111-1111-4111-8111-111111111111';
+    const statements = [];
+    const { server, ask, ran } = await helperFor('stopped', undefined, {
+      runSql: (statement) => (statements.push(statement), null),
+    });
+    try {
+      expect(await ask(`/service?change=toserve&event=${event}&guest=${guest}`)).toEqual({
+        service: 'toserve',
+      });
+      expect(statements).toHaveLength(1);
+      expect(ran).toEqual([]);
+    } finally {
+      server.close();
     }
   });
 
@@ -4585,6 +4797,29 @@ describe('the dependencies, from a checkout', () => {
   });
 });
 
+describe('the vendor directory, from a checkout', () => {
+  const checkout = (installed) => {
+    const root = mkdtempSync(join(tmpdir(), 'qa-vendor-'));
+    mkdirSync(join(root, 'services/api/vendor/composer'), { recursive: true });
+    writeFileSync(join(root, 'services/api/vendor/autoload.php'), '');
+    writeFileSync(
+      join(root, 'services/api/composer.lock'),
+      JSON.stringify({ packages: [{ name: 'a/one' }, { name: 'b/two' }], 'packages-dev': [] }),
+    );
+    for (const name of installed)
+      mkdirSync(join(root, 'services/api/vendor', name), { recursive: true });
+    return root;
+  };
+
+  it('accepts a vendor holding every locked package', () => {
+    expect(vendorHasLockedPackages(checkout(['a/one', 'b/two']))).toBe(true);
+  });
+
+  it('rejects one an install left short of a package (sc-126590)', () => {
+    expect(vendorHasLockedPackages(checkout(['a/one']))).toBe(false);
+  });
+});
+
 describe('the database, from a checkout', () => {
   const console_ = ['console'];
   const verbs = (commands) => commands.map((args) => args.slice(0, 2).join(' '));
@@ -5172,6 +5407,19 @@ describe('the owner a batch makes organisations as', () => {
   });
 });
 
+describe('maestroDriverEnv', () => {
+  const host = { ssh: 'me@laptop' };
+
+  it('gives the driver two minutes to start on another computer', () => {
+    expect(maestroDriverEnv(host, {})).toEqual({ MAESTRO_DRIVER_STARTUP_TIMEOUT: '120000' });
+  });
+
+  it('keeps what the caller set, and leaves a local emulator to Maestro', () => {
+    expect(maestroDriverEnv(host, { MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000' })).toEqual({});
+    expect(maestroDriverEnv(null, {})).toEqual({});
+  });
+});
+
 describe('waitForBoot', () => {
   const pause = async () => {};
 
@@ -5191,10 +5439,21 @@ describe('waitForBoot', () => {
     expect(passes).toBe(5);
   });
 
-  it('still gives up after its tries when the emulator neither boots nor stops', async () => {
+  it.each([
+    ['a local emulator', null, 180, 3],
+    ['one on another computer', { ssh: 'me@laptop' }, 360, 6],
+  ])('gives %s its own wait, and names it', async (_, host, passes, minutes) => {
+    let pauses = 0;
     await expect(
-      waitForBoot({ name: 'qa_pixel', booted: () => false, gone: () => null, pause, tries: 3 }),
-    ).rejects.toThrow('qa_pixel did not boot within three minutes');
+      waitForBoot({
+        name: 'qa_pixel',
+        booted: () => false,
+        gone: () => null,
+        pause: async () => void pauses++,
+        tries: bootTries(host),
+      }),
+    ).rejects.toThrow(`qa_pixel did not boot within ${minutes} minutes`);
+    expect(pauses).toBe(passes);
   });
 
   it('names an unauthorized device and the adb-key step, not a boot timeout', async () => {
@@ -5689,6 +5948,15 @@ describe('serviceStatement', () => {
     expect(() => serviceStatement({ change: 'drop', event })).toThrow('no service change drop');
     expect(() => serviceStatement({ change: 'reset', event: "x'; --" })).toThrow('whose service');
     expect(() => serviceStatement({ change: 'fire', event })).toThrow('fire which course');
+    expect(() => serviceStatement({ change: 'toserve', event, guest: "x'; --" })).toThrow(
+      'whose plate',
+    );
+  });
+
+  it("puts one guest's plates back to To serve at that event (sc-126043)", () => {
+    expect(serviceStatement({ change: 'toserve', event, guest: other })).toBe(
+      `UPDATE service_plates SET stage = 'toServe', tray_id = NULL, marks = '[]', marked_at = '{}', to_follow = '[]' WHERE event_id = '${event}' AND guest_id = '${other}'`,
+    );
   });
 });
 
@@ -5754,5 +6022,71 @@ describe('the lan stack push file', () => {
       throw Object.assign(new Error('missing'), { code: 'ENOENT' });
     };
     expect(configFor(2, '/qa2', missing).overrides).not.toHaveProperty('EXPO_PUSH_API_BASE');
+  });
+});
+
+describe('releaseDecision', () => {
+  const none = { apk: false, rebuild: false, running: false, log: false };
+  it('knows a build that exists', () => {
+    expect(releaseDecision({ ...none, apk: true, log: true })).toBe('built');
+  });
+  it('waits for a build under way, even with --rebuild', () => {
+    expect(releaseDecision({ ...none, running: true, log: true })).toBe('wait');
+    expect(releaseDecision({ ...none, running: true, apk: true, rebuild: true })).toBe('wait');
+  });
+  it('names a failed build before building again', () => {
+    expect(releaseDecision({ ...none, log: true })).toBe('failed');
+  });
+  it('builds when nothing is there, or when asked to rebuild', () => {
+    expect(releaseDecision(none)).toBe('build');
+    expect(releaseDecision({ ...none, apk: true, rebuild: true })).toBe('build');
+  });
+  it('names the unit by project and commit', () => {
+    expect(releaseBuildUnit('qa2', 'a'.repeat(40))).toBe('soirely-release-qa2-aaaaaaaaaaaa');
+  });
+});
+
+describe('releaseUnitArgs', () => {
+  const args = releaseUnitArgs({
+    unit: 'soirely-release-qa2-aaaaaaaaaaaa',
+    log: '/qa/.qa/release/build-aaaaaaaaaaaa.log',
+    root: '/elsewhere/qa',
+    sha: 'a'.repeat(40),
+    env: {
+      PATH: '/sdk/platform-tools:/usr/bin',
+      HOME: '/home/t',
+      ANDROID_HOME: '/sdk',
+      ANDROID_SDK_ROOT: '/sdk',
+      JAVA_HOME: '/jdk',
+      SOIRELY_QA_WORKTREE: '/elsewhere/qa',
+      SSH_AUTH_SOCK: '/run/agent',
+    },
+    node: '/usr/bin/node',
+    script: '/qa/scripts/qa-env.mjs',
+    tester: 2,
+  });
+
+  it('hands the unit the environment the build reads, and no more', () => {
+    expect(args.filter((arg) => arg.startsWith('--setenv='))).toEqual([
+      '--setenv=PATH=/sdk/platform-tools:/usr/bin',
+      '--setenv=HOME=/home/t',
+      '--setenv=ANDROID_HOME=/sdk',
+      '--setenv=ANDROID_SDK_ROOT=/sdk',
+      '--setenv=JAVA_HOME=/jdk',
+      '--setenv=SOIRELY_QA_WORKTREE=/elsewhere/qa',
+    ]);
+  });
+
+  it('has the unit build in the root its caller waits on, capped at 10 GB', () => {
+    expect(args.slice(-3)).toEqual(['release-build', 'a'.repeat(40), '/elsewhere/qa']);
+    expect(args).toContain('MemoryMax=10G');
+  });
+});
+
+describe('staleLogs', () => {
+  it('takes the log of each apk that goes, and no log for an app', () => {
+    expect(staleLogs(['soirely-0123456789ab.apk', 'soirely-c8646738ce14.app'])).toEqual([
+      'build-0123456789ab.log',
+    ]);
   });
 });

@@ -16,7 +16,7 @@ import {
 } from '../components/SettingsParts.tsx';
 import { billingAt, methodLine, money } from './billing.ts';
 import { bannerWords, contractStart, standingOf } from './contract.ts';
-import type { Lang } from './credits.ts';
+import { CREDITS_WORDS, type Lang } from './credits.ts';
 import { type AddPlace, BillingAccount } from './BillingAccount.tsx';
 import { BA_WORDS, baStartOf, orgOf, paidFor } from './billingAccount.ts';
 import { DemoBell } from './DemoBell.tsx';
@@ -42,7 +42,6 @@ import { RW, SAMPLE, dayOf, readOnlyOn } from './readOnly.ts';
 import { TaxInvoices } from './TaxInvoices.tsx';
 import { tiStartOf, tiStateOf } from './taxInvoices.ts';
 import '../routes/app/settings/planAndBilling.css';
-import './usageLines.css';
 
 const LOAD_MS = 900;
 
@@ -65,7 +64,7 @@ export function PlanBillingA({
   const w = A_WORDS[lang];
   const navigate = useNavigate();
   const locale = useMemo(() => formattingLocale(lang, navigator.language), [lang]);
-  const [sample] = useState(() => sampleOf(state));
+  const [sample, setSample] = useState(() => sampleOf(state));
   const [page, setPage] = useState(sample.page);
   const [failed, setFailed] = useState<readonly CardKey[]>(sample.failed);
   const [refreshing, setRefreshing] = useState(false);
@@ -225,6 +224,7 @@ export function PlanBillingA({
               place={addPlace(sample)}
               method={methodName(sample, lang)}
               onCount={setShared}
+              onAlone={() => setSample(sampleOf('ba-free-left-self'))}
             />
 
             <section className="desk-block pb-card" aria-labelledby="pb-credits">
@@ -245,6 +245,16 @@ export function PlanBillingA({
                         )}
                   </p>
                   {sample.rise && <Rise lang={lang} locale={locale} />}
+                  {manages && sample.sold && (
+                    <button
+                      type="button"
+                      className="desk-text pb-disclosure"
+                      onClick={() => void navigate(billingAt('packs'))}
+                    >
+                      {CREDITS_WORDS[lang].addCredits}
+                      <Glyph name="chevdown" size={16} weight={2.4} className="pb-chevron" />
+                    </button>
+                  )}
                 </>
               )}
             </section>

@@ -8,6 +8,7 @@ import { useLayout } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { OrgSwitcherProvider } from '../OrgSwitcher.tsx';
 import { type Place, switcherStateOf } from '../OrgSwitcherModel.ts';
+import { EnquiriesWayIn } from '../../components/EnquiriesWayIn.tsx';
 import { PHONE_TAB_BAR, type Tab } from '../../components/TodayCover.tsx';
 import type { Tell } from '../../components/TodayParts.tsx';
 import { useCoverStatusBar } from '../Welcome.tsx';
@@ -44,7 +45,6 @@ import {
 } from '../../components/settingsShell.ts';
 import { PageToast } from '../../components/Summary.tsx';
 import { type WayInState, wayInOf, wayInStateOf } from '../enquiries/WayInModel.ts';
-import { WayInRow } from '../enquiries/WayInRow.tsx';
 
 const OWNER = lookingAs('owner');
 
@@ -153,7 +153,15 @@ function WayInRoute({ state }: { state: WayInState }) {
   return (
     <I18nextProvider i18n={words}>
       <EventsShell key={state}>
-        <EventsList state={way.list} deleted={null} wayIn={way.enterprise && <WayInRow />} />
+        <EventsList
+          state={way.list}
+          deleted={null}
+          wayIn={
+            way.enterprise && (
+              <EnquiriesWayIn onPress={() => router.push('/demo/enquiries' as Href)} />
+            )
+          }
+        />
       </EventsShell>
     </I18nextProvider>
   );

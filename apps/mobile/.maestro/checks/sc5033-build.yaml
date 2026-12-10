@@ -1,7 +1,17 @@
-# sc-5033: on ${EV}'s Floor plan in ${ORIENT}, Arrange: Add table, round, Place at the centre; Across typed and applied, by Return on iOS and on Android by tapping Down (Enter can type into the field there, sc-18648; the field applies on blur); then row ${ROW} chosen shows its seat strip. Vars: METRO_URL, EV, ORIENT, ROW, SAVED.
+# sc-5033: on ${EV}'s Floor plan in ${ORIENT}, Arrange: Add table, round, Place at the centre; Across typed and applied, by Return on iOS and on Android by tapping Down and hiding the keyboard it brings back (Enter can type into the field there, sc-18648; the field applies on blur); then row ${ROW} chosen shows its seat strip. Vars: METRO_URL, EV, ORIENT, ROW, SAVED.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
+- runFlow:
+    when:
+      true: ${ORIENT != 'PORTRAIT'}
+    commands:
+      - runScript:
+          file: ../batch/helper.js
+          env:
+            ASK: /landscape # setOrientation alone leaves the Android QA tablet upright (qa7, #142491)
+      - waitForAnimationToEnd:
+          timeout: 3000
 - openLink: ${METRO_URL}/--/events/${EV}?area=seating
 - extendedWaitUntil: { visible: { id: 'seating\.roomSurface' }, timeout: 40000 }
 - tapOn: { id: 'seating\.tab\.arrange' }
@@ -29,6 +39,7 @@ appId: host.exp.Exponent
     commands:
       - hideKeyboard
       - tapOn: { id: 'seating\.field\.down' }
+      - hideKeyboard
 - extendedWaitUntil: { visible: '${SAVED}', timeout: 10000 }
 - waitForAnimationToEnd
 - takeScreenshot: across-applied

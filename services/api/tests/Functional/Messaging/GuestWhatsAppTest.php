@@ -214,6 +214,7 @@ final class GuestWhatsAppTest extends ApiTestCase
 
         self::assertSame(100000 - 4, $this->credits());
         self::assertSame([['whatsapp', 'utility', 4]], $this->charged());
+        self::assertSame(['guests'], self::service(Connection::class)->fetchFirstColumn("SELECT line FROM usage_records WHERE kind = 'whatsapp'"), 'under Messages to guests in Usage this period (sc-134121)');
     }
 
     /** A dearer category than the hold is absorbed, never charged above it (sc-3929, 26 Oct). */

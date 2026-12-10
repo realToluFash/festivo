@@ -403,6 +403,21 @@ and keeping the nonce itself, which they give the API. What they send differs:
   or leaving its Add account with nothing, is a cancellation; anything else that ends it,
   missing Google Play services included, is a failure. With no web client id configured,
   Android keeps the browser and the sandbox.
+- **Confirm it's you with Google on Android** cannot use the chooser, which has no `prompt=login`
+  or `max_age`, and Google refuses the app's scheme. So it runs as Apple does on Android (below):
+  `POST /api/auth/oauth/google/attempts` answers with the redirect URI, `OAUTH_GOOGLE_RETURN_URI`,
+  and the app opens Google's own sign-in page in Custom Tabs with the web client, `prompt=login`
+  and `max_age=0`. Google answers `GET /api/auth/oauth/google/return`, which 303s to
+  `OAUTH_GOOGLE_APP_LINK` with a one-time handle, `error=cancelled` (Google's Cancel,
+  `access_denied`) or `error=expired` (past the attempt's ten minutes, or a state it never
+  held; the app shows it as a failure). The handle goes to `POST /api/auth/proof` as the
+  `providerSignIn`, and the API redeems the code with `OAUTH_GOOGLE_APP_CLIENT_ID` (the web
+  client's id when it is empty), the web secret and `OAUTH_GOOGLE_APP_TOKEN_URI`: in production the web client and Google's token
+  endpoint, and on development and QA stacks the testing web client and the real Google
+  while the web keeps the sandbox. A Google handle never signs in. In production the App
+  Link is `https://<web origin>/oauth/google/app`; a build without `EXPO_PUBLIC_GOOGLE_APP_LINK`
+  comes back on `soirely://oauth/google/app`, the API's hop to the app, never Google's
+  redirect (sc-135116).
 - **Development and QA trust the real Google beside the sandbox**, as they trust the real
   Apple for the iPhone: `OAUTH_GOOGLE_ISSUERS` adds `https://accounts.google.com,accounts.google.com`
   and `OAUTH_GOOGLE_JWKS_URI` adds `https://www.googleapis.com/oauth2/v3/certs`, so Android
@@ -471,10 +486,11 @@ the same checks, nonce binding and account paths. What differs is what Apple sen
   (`POST /api/auth/oauth/apple/attempts`, its state and PKCE challenge), then opens Apple in
   Custom Tabs. Apple posts to `/api/auth/oauth/apple/return`, which recognises the app's
   state, keeps Apple's code, and 303s to the verified App Link `OAUTH_APPLE_APP_LINK` with a
-  one-time handle (60 seconds, `AppleAppAttempt::HANDLE_SECONDS`). The app trades the handle
+  one-time handle (60 seconds, `ProviderAppAttempt::HANDLE_SECONDS`). The app trades the handle
   and its PKCE verifier at `POST /api/auth/oauth/apple/handle`, and the API redeems the code
   at `OAUTH_APPLE_RETURN_URI`, its own return route; a different `redirectUri` from the client
-  is refused. Neither the code nor tokens travel in the App Link URL. An app state already
+  is refused. Neither the code nor tokens travel in the App Link URL. The attempt is
+  `ProviderAppAttempt`, shared with Google's Confirm it's you. An app state already
   spent or expired goes back to the App Link with `error=expired` and no code; only a state
   the API never saw is the web's.
 

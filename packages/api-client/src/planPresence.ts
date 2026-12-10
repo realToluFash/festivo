@@ -196,14 +196,23 @@ function without(
   return { ...next, tabs, quiet, chosen, spoken, arrived: arrive(next, tab.userId) };
 }
 
-/** An editor's choice; a viewer's is never shared, and is dropped should one arrive. */
+function madeAt(choice: ColleagueChoice): number {
+  const at = choice.since == null ? Number.NaN : Date.parse(choice.since);
+
+  return Number.isNaN(at) ? Number.POSITIVE_INFINITY : at;
+}
+
+/** An editor's choice, kept in the order the choices were first made, so one told again to a newcomer stays where it was; a viewer's is never shared, and is dropped should one arrive. */
 export function chose(state: PresenceState, choice: ColleagueChoice): PresenceState {
   const by = hereNow(state.tabs, choice.userId);
   if (by != null && !by.editor) return state;
 
   const others = state.chosen.filter((one) => one.userId !== choice.userId);
+  const at = madeAt(choice);
+  const after = others.findIndex((one) => madeAt(one) > at);
+  const place = after === -1 ? others.length : after;
 
-  return { ...state, chosen: [...others, choice] };
+  return { ...state, chosen: [...others.slice(0, place), choice, ...others.slice(place)] };
 }
 
 export function colleaguesOf(state: PresenceState, me: string): Colleague[] {
@@ -275,10 +284,7 @@ export function chosenBy(
       say('seatChosenBy', {
         name: said,
         seat,
-        by: namesOf(
-          locale,
-          rings.filter((one) => one.chair === seat),
-        ),
+        by: namesOf(locale, ringsOnChair(rings, seat)),
       }),
     whole.length === 0 ? name : say('chosenBy', { name, by: namesOf(locale, whole) }),
   );
@@ -292,7 +298,29 @@ export function chairChosenBy(
   rings: readonly ColleagueRing[],
   seat: number,
 ): string {
-  const by = rings.filter((one) => one.chair === seat);
+  const by = ringsOnChair(rings, seat);
 
   return by.length === 0 ? name : say('chosenBy', { name, by: namesOf(locale, by) });
+}
+
+/** A chair on a Tables card's drawing has room for three colleagues' marks: up to three are ringed, and from the fourth the first two are ringed and a "+n" in the third pill's place counts the rest (sc-139836). */
+export const CHAIR_MARKS = 3;
+
+/** Every colleague who chose one chair, uncapped, as a List row, an open row's chair line and the Seats sheet show them; only a card's drawing caps them (sc-139836). */
+export function ringsOnChair<T extends { chair: number | null }>(
+  rings: readonly T[],
+  seat: number,
+): readonly T[] {
+  return rings.filter((one) => one.chair === seat);
+}
+
+/** What a chair on a Tables card's drawing marks of the colleagues who chose it, in the order they chose it. */
+export function chairMarksOf<T extends { chair: number | null }>(
+  rings: readonly T[],
+  seat: number,
+): { rings: readonly T[]; more: number } {
+  const on = ringsOnChair(rings, seat);
+  const ringed = on.length > CHAIR_MARKS ? CHAIR_MARKS - 1 : on.length;
+
+  return { rings: on.slice(0, ringed), more: on.length - ringed };
 }

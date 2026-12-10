@@ -12,6 +12,7 @@ import {
   type Freshness,
   type HeldChoice,
   type PlateStage,
+  type QueueMoved,
   type SentBackReason,
   type ServiceGuestRead,
   type ServiceOrderRead,
@@ -28,6 +29,7 @@ import {
   owesSentBack,
   refusalKey,
   roomCourse,
+  movedTo,
   sectionsMoved,
   stageLeftBy,
   undoStanding,
@@ -61,6 +63,7 @@ import { scrollInsets } from '../kit/keyboard.ts';
 import { type QuickWords } from '../kit/quickWords.ts';
 import { floorTitle } from '../kit/serviceTabs.ts';
 import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
+import { useQueueFollow } from '../kit/useQueueFollow.ts';
 import { capInDisc } from '../layout/textSize.ts';
 import { undoDocks } from '../layout/undoBand.ts';
 import { useLayout } from '../layout/useLayout.ts';
@@ -69,11 +72,13 @@ import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
 import { AddRequestForm, RequestsPart } from './FloorRequests.tsx';
 import { undoSaid } from './floorUndoSaid.ts';
 import { Glyph } from './Glyph.tsx';
+import { MOVED_UP_PATHS, QueueGlyph } from './QueueParts.tsx';
 import { LIFT, useKeysCover } from './keyboardWatch.ts';
 import { useReadOut } from './ReadOut.tsx';
 import { ScreenScroll, useScreenScrollView } from './Screen.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { SHEET_GRABBER_STRIP, Sheet, SheetActions, SheetScrollView } from './Sheet.tsx';
+import { StatusChip } from './StatusChip.tsx';
 import { Text } from './Text.tsx';
 import { GrownWords } from './Title.tsx';
 import { UndoBand, useBandFoot } from './UndoBand.tsx';
@@ -166,8 +171,23 @@ function listLine(t: TFunction, read: FloorRead): string {
   return course == null ? read.event : t('service.floor.listLine', { event: read.event, course });
 }
 
-export function movedLine(t: TFunction, sections: string[]): string {
-  const section = new Intl.ListFormat(dateLocale(), { type: 'conjunction' }).format(sections);
+type SectionRef = { id: string; name: string };
+
+export type SectionRefs = readonly SectionRef[];
+
+/** The moved waiter's one line (sc-3918, sc-36034): the section Team added, as well as the one they kept; else where they are now; null on none. */
+export function movedLine(
+  t: TFunction,
+  was: readonly SectionRef[],
+  now: readonly SectionRef[],
+): string | null {
+  const to = movedTo(was, now);
+  if (to?.asWellAs != null)
+    return t('service.floor.movedAsWell', { section: to.to.name, also: to.asWellAs.name });
+  if (now.length === 0) return null;
+  const section = new Intl.ListFormat(dateLocale(), { type: 'conjunction' }).format(
+    to == null ? now.map((one) => one.name) : [to.to.name],
+  );
 
   return t('service.floor.moved', { section });
 }
@@ -193,6 +213,7 @@ export function FloorScreen({
   onTitle,
   blank = false,
   saysMoved = true,
+  opens = null,
 }: {
   eventId: string;
   onBack: () => void;
@@ -206,6 +227,8 @@ export function FloorScreen({
   blank?: boolean;
   /** Whether the moved line is said here; Next says it while Next is the tab showing (sc-1361). */
   saysMoved?: boolean;
+  /** A table to open, as an alert's Go to table on Service asks (sc-34107); `at` tells one press from the next. */
+  opens?: { key: string; at: number } | null;
 }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
@@ -217,7 +240,13 @@ export function FloorScreen({
   const [room, setRoom] = useState(0);
   const foot = useBandFoot();
   const floor = useFloor(eventId);
+  const movedUp = useQueueFollow(eventId).follow.moved;
   const [open, setOpen] = useState<string | null>(null);
+  const [opened, setOpened] = useState<number | null>(null);
+  if (opens != null && opens.at !== opened) {
+    setOpened(opens.at);
+    setOpen(opens.key);
+  }
   const [sending, setSending] = useState<SendingBack | null>(null);
   const [offered, setOffered] = useState<Undoable | null>(null);
   const [moved, setMoved] = useState<string | null>(null);
@@ -230,7 +259,7 @@ export function FloorScreen({
   const requestsSeen = useRef<Set<string> | null>(null);
   const requestsOpener = useRef<ViewInstance | null>(null);
   const [undoHeard, setUndoHeard] = useState<Undoable | null>(null);
-  const yoursWas = useRef<string[] | null>(null);
+  const yoursWas = useRef<SectionRefs | null>(null);
   const says = useRef(saysMoved);
   useEffect(() => {
     says.current = saysMoved;
@@ -282,10 +311,16 @@ export function FloorScreen({
   useEffect(() => {
     if (read == null) return;
     const was = yoursWas.current;
-    yoursWas.current = read.yours.map((one) => one.id);
-    const now = was == null ? null : sectionsMoved(was, read.yours);
+    yoursWas.current = read.yours.map((one) => ({ id: one.id, name: one.name }));
+    const now =
+      was == null
+        ? null
+        : sectionsMoved(
+            was.map((one) => one.id),
+            read.yours,
+          );
     if (now == null) return;
-    const line = now.length === 0 ? null : movedLine(t, now);
+    const line = movedLine(t, was ?? [], read.yours);
     setMoved(line);
     // Left on none, the no-tables line stands in Yours' place; it is only said here.
     if (line != null) {
@@ -514,6 +549,7 @@ export function FloorScreen({
                 <Group
                   key={group.kind === 'yours' ? group.section.id : group.kind}
                   group={group}
+                  movedUp={movedUp}
                   current={wide ? (shown?.key ?? null) : null}
                   phone={phone}
                   onOpen={(key) => {
@@ -896,11 +932,13 @@ export function FlagWords({ guest }: { guest: ServiceGuestRead }) {
 
 function Group({
   group,
+  movedUp,
   current,
   phone,
   onOpen,
 }: {
   group: FloorGroup;
+  movedUp: QueueMoved | null;
   current: string | null;
   phone: boolean;
   onOpen: (key: string) => void;
@@ -931,6 +969,7 @@ function Group({
         <Row
           key={table.key}
           table={table}
+          movedBy={movedUp?.table.key === table.key ? movedUp.by : null}
           other={other}
           current={current === table.key}
           phone={phone}
@@ -943,12 +982,14 @@ function Group({
 
 function Row({
   table,
+  movedBy,
   other,
   current,
   phone,
   onPress,
 }: {
   table: FloorTable;
+  movedBy: string | null;
   other: boolean;
   current: boolean;
   phone: boolean;
@@ -958,8 +999,10 @@ function Row({
   const served = t('service.floor.servedCount', { n: table.served, count: table.ordered });
   const covers = t('service.floor.covers', { count: table.covers });
   const name = tableName(t, table);
+  const moved = movedBy == null ? null : t('service.queue.movedBy', { name: movedBy });
   const said = [
     name,
+    ...(moved == null ? [] : [moved]),
     wordSaid(t, table),
     served,
     covers,
@@ -994,6 +1037,14 @@ function Row({
             </Text>
           )}
         </View>
+        {moved != null && (
+          <View style={styles.movedUp} testID={`floor.movedUp.${name}`}>
+            <QueueGlyph paths={MOVED_UP_PATHS} ink={tokens.colorAccentText} side={15} />
+            <Text size={14} weight="semibold" style={styles.accent}>
+              {moved}
+            </Text>
+          </View>
+        )}
         <WordLine shape={SHAPE_OF_WORD[table.word]} said={wordSaid(t, table)} size={15} />
         <View style={styles.meta}>
           <Text size={14} weight="medium" style={styles.secondary}>
@@ -1229,6 +1280,13 @@ function TableView({
                   stage: tray.stage == null ? '' : t(`service.stage.${tray.stage}`),
                 })}
               </Text>
+              {tray.paused && (
+                <StatusChip
+                  look={{ tone: 'paused', shape: 'bars' }}
+                  word={t('service.floor.paused')}
+                  testID={`floor.paused.${tray.id}`}
+                />
+              )}
             </View>
           ))}
         </Part>
@@ -1301,7 +1359,15 @@ function GuestWords({
           </GrownWords>
         )}
       </View>
-      <FlagWords guest={guest} />
+      {flagWords(t, guest.flags, 'meal').map((word, index) => (
+        <GrownFlag
+          key={word}
+          room={room}
+          testID={`floor.flag.${String(guest.seat)}.${String(index)}`}
+        >
+          {word}
+        </GrownFlag>
+      ))}
       {guest.order != null && (
         <GrownWords size={dishSize} weight="medium" room={room}>
           {itemsOf(guest.order, t)}
@@ -1309,6 +1375,33 @@ function GuestWords({
       )}
       <SeatStage {...stageSaid(t, guest)} waits={waits} />
     </>
+  );
+}
+
+const FLAG_MARK = 13;
+const FLAG_GAP = 4;
+
+/** One flag on a table's sheet: main's mark beside its first line, its words growing and stepping down alone as a seat's do, measured against the line less the mark and its gap (sc-142320). */
+function GrownFlag({ room, testID, children }: { room: number; testID: string; children: string }) {
+  const [first, setFirst] = useState<number | undefined>(undefined);
+
+  return (
+    <View style={styles.sheetFlag} testID={testID}>
+      <View style={[styles.flagMark, { height: first }]}>
+        <Glyph name="flag" size={FLAG_MARK} ink={tokens.colorBrokenText} />
+      </View>
+      <View style={styles.grow}>
+        <GrownWords
+          size={14}
+          weight="semibold"
+          style={styles.flagText}
+          room={Math.max(0, room - FLAG_MARK - FLAG_GAP)}
+          onTextLayout={(event) => setFirst(event.nativeEvent.lines[0]?.height)}
+        >
+          {children}
+        </GrownWords>
+      </View>
+    </View>
   );
 }
 
@@ -1577,6 +1670,7 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceSm },
   accent: { color: tokens.colorAccentText },
+  movedUp: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   secondary: { color: tokens.colorInkSecondary },
   docked: {
     width: 520,
@@ -1669,7 +1763,9 @@ const styles = StyleSheet.create({
   },
   grey: { borderRadius: 3, backgroundColor: tokens.colorTrack },
   filled: { borderRadius: 3, backgroundColor: tokens.colorAccent },
-  flag: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  flag: { flexDirection: 'row', alignItems: 'center', gap: FLAG_GAP },
+  sheetFlag: { flexDirection: 'row', alignItems: 'flex-start', gap: FLAG_GAP },
+  flagMark: { justifyContent: 'center' },
   flagText: { color: tokens.colorBrokenText },
   part: { gap: tokens.spaceSm },
   flagged: {
