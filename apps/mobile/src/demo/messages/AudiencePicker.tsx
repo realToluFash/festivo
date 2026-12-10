@@ -211,8 +211,8 @@ export function AudiencePicker({
     }
     change({ panel: { kind: 'list' }, first: 'row:chosen' });
   };
-  const backToList = (focus: string | null) =>
-    change({ panel: { kind: 'list' }, first: focus ?? `row:${pick}` });
+  const backToList = (focus: string) => change({ panel: { kind: 'list' }, first: focus });
+  const namedFrom = panel.kind === 'rename' ? `more:${panel.id}` : 'save';
 
   const askSave = () => {
     if (conditions.length === 0) {
@@ -264,7 +264,7 @@ export function AudiencePicker({
       deleting: null,
       menu: null,
       said: filled(TW.deletedSaid, { name: saved.name }),
-      first: 'row:who',
+      first: pick === `saved:${saved.id}` ? 'row:who' : `row:${pick}`,
     });
   };
 
@@ -295,6 +295,7 @@ export function AudiencePicker({
             typed={panel.typed}
             chosen={chosenOf(audience)}
             addresses={addresses}
+            phone={phone}
             findRef={findRef}
             refFor={refFor}
             onTyped={(typed) => change({ panel: { kind: 'choose', typed } })}
@@ -307,7 +308,7 @@ export function AudiencePicker({
       <View style={styles.panel}>
         <PanelHead
           title={panel.kind === 'save' ? TW.saveThisAudience : TW.rename}
-          onBack={() => backToList(null)}
+          onBack={() => backToList(namedFrom)}
           onClose={close}
         />
         <NameBody
@@ -330,7 +331,7 @@ export function AudiencePicker({
           fieldRef={nameRef}
           onName={(name) => change({ panel: { ...panel, name } })}
           onSave={panel.kind === 'save' ? save : rename}
-          onCancel={() => backToList(null)}
+          onCancel={() => backToList(namedFrom)}
         />
       </View>
     ) : (

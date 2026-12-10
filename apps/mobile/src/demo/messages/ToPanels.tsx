@@ -1,7 +1,7 @@
 import { type ReactNode, type Ref, type RefObject } from 'react';
 import {
+  FlatList,
   Pressable,
-  ScrollView,
   StyleSheet,
   type TextInputInstance,
   View,
@@ -123,11 +123,12 @@ function FlagLine({ guest }: { guest: Pickable }) {
   );
 }
 
-/** Choose guests (sc-3942 on the app): A to Z with a box each, Find a guest, why email can't reach some, and the chosen count over Done. */
+/** Choose guests (sc-3942 on the app): A to Z with a box each, Find a guest, why email can't reach some, and the chosen count over Done. A FlatList, so an event of hundreds of guests renders only the rows on screen while Find a guest filters on each key. */
 export function ChooseBody({
   typed,
   chosen,
   addresses,
+  phone,
   findRef,
   refFor,
   onTyped,
@@ -136,6 +137,7 @@ export function ChooseBody({
   typed: string;
   chosen: readonly string[];
   addresses: boolean;
+  phone: boolean;
   findRef: RefObject<TextInputInstance | null>;
   refFor: (key: string) => (node: ViewInstance | null) => void;
   onTyped: (typed: string) => void;
@@ -145,24 +147,35 @@ export function ChooseBody({
   const total = PICKABLE.length;
 
   return (
-    <View style={styles.chooseTop}>
-      <SearchField
-        ref={findRef}
-        typed={typed}
-        off={false}
-        width={null}
-        onTyped={onTyped}
-        onSearch={() => undefined}
-        onClear={() => onTyped('')}
-        label={CHW.find}
-        testID="messages.choose.find"
-      />
-      <Text size={13.5} weight="medium" style={[styles.secondary, styles.figures]}>
-        {typed.trim() === ''
-          ? filled(TW.guestsOther, { count: total })
-          : filled(CHW.shown, { shown: shown.length, total })}
-      </Text>
-      {shown.length === 0 && (
+    <FlatList
+      data={shown}
+      keyExtractor={(guest) => guest.id}
+      extraData={chosen}
+      keyboardShouldPersistTaps="handled"
+      style={phone ? styles.shrink : styles.fill}
+      contentContainerStyle={styles.listPad}
+      {...(phone ? { renderScrollComponent: (props) => <SheetScrollView {...props} /> } : {})}
+      ListHeaderComponent={
+        <View style={styles.chooseTop}>
+          <SearchField
+            ref={findRef}
+            typed={typed}
+            off={false}
+            width={null}
+            onTyped={onTyped}
+            onSearch={() => undefined}
+            onClear={() => onTyped('')}
+            label={CHW.find}
+            testID="messages.choose.find"
+          />
+          <Text size={13.5} weight="medium" style={[styles.secondary, styles.figures]}>
+            {typed.trim() === ''
+              ? filled(TW.guestsOther, { count: total })
+              : filled(CHW.shown, { shown: shown.length, total })}
+          </Text>
+        </View>
+      }
+      ListEmptyComponent={
         <View style={styles.none}>
           <Text size={16} weight="semibold">
             {CHW.noMatch}
@@ -174,59 +187,56 @@ export function ChooseBody({
             testID="messages.choose.clear"
           />
         </View>
+      }
+      renderItem={({ item }) => (
+        <ChooseRow
+          guest={item}
+          on={chosen.includes(item.id)}
+          {...{ addresses, refFor, onToggle }}
+        />
       )}
-      {shown.length > 0 && <ChooseList list={shown} {...{ chosen, addresses, refFor, onToggle }} />}
-    </View>
+    />
   );
 }
 
-function ChooseList({
-  list,
-  chosen,
+function ChooseRow({
+  guest,
+  on,
   addresses,
   refFor,
   onToggle,
 }: {
-  list: readonly Pickable[];
-  chosen: readonly string[];
+  guest: Pickable;
+  on: boolean;
   addresses: boolean;
   refFor: (key: string) => (node: ViewInstance | null) => void;
   onToggle: (id: string) => void;
 }) {
   return (
-    <View>
-      {list.map((guest) => {
-        const on = chosen.includes(guest.id);
-
-        return (
-          <Pressable
-            key={guest.id}
-            ref={refFor(`guest:${guest.id}`)}
-            onPress={() => onToggle(guest.id)}
-            style={({ pressed }) => [styles.pick, pressed && styles.pressed]}
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked: on }}
-            accessibilityLabel={pickableLabel(guest, addresses)}
-            testID={`messages.choose.${guest.id}`}
-          >
-            <View style={styles.boxAt}>
-              <CheckMark on={on} />
-            </View>
-            <View style={styles.grow}>
-              <Text size={16} weight="semibold">
-                {guest.name}
-              </Text>
-              {addresses && guest.email != null && (
-                <Text size={13.5} weight="medium" style={styles.secondary}>
-                  {guest.email}
-                </Text>
-              )}
-              <FlagLine guest={guest} />
-            </View>
-          </Pressable>
-        );
-      })}
-    </View>
+    <Pressable
+      ref={refFor(`guest:${guest.id}`)}
+      onPress={() => onToggle(guest.id)}
+      style={({ pressed }) => [styles.pick, pressed && styles.pressed]}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: on }}
+      accessibilityLabel={pickableLabel(guest, addresses)}
+      testID={`messages.choose.${guest.id}`}
+    >
+      <View style={styles.boxAt}>
+        <CheckMark on={on} />
+      </View>
+      <View style={styles.grow}>
+        <Text size={16} weight="semibold">
+          {guest.name}
+        </Text>
+        {addresses && guest.email != null && (
+          <Text size={13.5} weight="medium" style={styles.secondary}>
+            {guest.email}
+          </Text>
+        )}
+        <FlagLine guest={guest} />
+      </View>
+    </Pressable>
   );
 }
 
@@ -270,26 +280,12 @@ export function ChooseFrame({
   phone: boolean;
   height: number | null;
 }) {
-  const list = phone ? (
-    <SheetScrollView style={styles.shrink} contentContainerStyle={styles.listPad}>
-      {body}
-    </SheetScrollView>
-  ) : (
-    <ScrollView
-      style={styles.fill}
-      keyboardShouldPersistTaps="handled"
-      contentContainerStyle={styles.listPad}
-    >
-      {body}
-    </ScrollView>
-  );
-
   return (
     <View
       style={phone ? styles.choosePhone : [styles.choosePop, height == null ? null : { height }]}
     >
       {head}
-      {list}
+      {body}
       {foot}
     </View>
   );
@@ -435,7 +431,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorInset,
   },
   flag: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
-  chooseTop: { gap: tokens.spaceSm },
+  chooseTop: { gap: tokens.spaceSm, paddingBottom: tokens.spaceSm },
   none: { gap: tokens.spaceXs, paddingVertical: tokens.spaceLg },
   pick: {
     minHeight: 56,
