@@ -461,6 +461,7 @@ function SectionRow({
           <Text
             size={14}
             weight="semibold"
+            accessible={false}
             accessibilityElementsHidden
             importantForAccessibility="no"
           >
