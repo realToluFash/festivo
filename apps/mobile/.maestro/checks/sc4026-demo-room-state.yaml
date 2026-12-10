@@ -1,7 +1,8 @@
 # sc-4026: the app demo of Service (/demo/service-room?state=${STATE}) on a tablet in landscape, top and scrolled to the Key.
 appId: host.exp.Exponent
 ---
-- setOrientation: LANDSCAPE_LEFT
+- evalScript: "${http.get(HELPER_URL + '/landscape').body}"
+- waitForAnimationToEnd: { timeout: 3000 }
 - openLink: ${METRO_URL}/--/demo/service-room?state=${STATE}
 - extendedWaitUntil:
     visible:
