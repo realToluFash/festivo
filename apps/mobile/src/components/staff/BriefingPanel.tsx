@@ -6,6 +6,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { api } from '../../api.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import { headingOf, weekdayOf } from '../../kit/myNight.ts';
+import { noteBoxTallest } from '../../kit/noteBox.ts';
 import { shiftLine } from '../../kit/staffRoster.ts';
 import {
   BRIEFING_WORDS,
@@ -336,7 +337,7 @@ function Rules({
       wrong={wrong != null}
       onChangeText={typed}
       submitting={saving}
-      tallest={room == null ? null : room / 2}
+      tallest={noteBoxTallest(room)}
       accessibilityLabel={t('briefing.rules')}
       testID="briefing.rules.box"
     />

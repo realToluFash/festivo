@@ -34,6 +34,7 @@ import {
 import { useTranslation } from 'react-i18next';
 
 import { type EditPart } from '../kit/eventNav.ts';
+import { NOTE_LINE, NOTE_SHORTEST, NOTE_TALLEST } from '../kit/noteBox.ts';
 import { meshFor } from '../kit/today.ts';
 import { weight } from '../theme/fonts.ts';
 import { tokens } from '../theme/tokens.ts';
@@ -1313,7 +1314,7 @@ export function NoteBox({
   ...rest
 }: TextFieldProps & {
   accessibilityLabel: string;
-  /** Shorter than its ten lines where what sits under it must share the space above the keys. */
+  /** Shorter than its ten lines where what sits under it must share the space above the keys: `noteBoxTallest`. */
   tallest?: number | null;
 }) {
   const [focused, setFocused] = useState(false);
@@ -1330,15 +1331,11 @@ export function NoteBox({
       style={[
         styles.noteBox,
         (focused || wrong) && styles.noteBoxLit,
-        tallest != null && { maxHeight: Math.max(NOTE_SHORTEST, Math.min(NOTE_TALLEST, tallest)) },
+        tallest != null && { maxHeight: tallest },
       ]}
     />
   );
 }
-
-const NOTE_LINE = 24;
-const NOTE_SHORTEST = NOTE_LINE * 4 + tokens.spaceSm * 2;
-const NOTE_TALLEST = NOTE_LINE * 10 + tokens.spaceSm * 2;
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
