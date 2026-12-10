@@ -609,6 +609,9 @@ def edit_line(c, a):
     """One exact occurrence of --replace becomes --with, on every target or on none."""
     if c.role == "ux":
         raise Refused("the designer writes only the Design section: use --section Design")
+    if c.role in R.DATED_ONLY:
+        raise Refused(f"{c.role} adds a dated section and changes no other text: "
+                      "use --dated <title>")
     if a.section or a.dated:
         raise Refused("--replace edits text wherever it is: drop --section and --dated")
     if a.with_ is None:
@@ -662,6 +665,8 @@ def edit(c, a):
     name = a.section or a.dated
     if c.role == "ux" and not a.target.startswith("epic-") and not T.is_design(name):
         raise Refused("the designer writes only the Design section")
+    if c.role in R.DATED_ONLY and not a.dated:
+        raise Refused(f"{c.role} adds a dated section and replaces none: use --dated <title>")
     if headed := [h for h, _, _ in T.sections(a.text) if h != T.TOP]:
         raise Refused(f"the text brings its own heading ({headed[0]}), which would add a "
                       f"section beside the one already there: edit that one with "

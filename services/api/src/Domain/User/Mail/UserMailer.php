@@ -140,11 +140,11 @@ final readonly class UserMailer
     }
 
     /** The reader's own day for an instant, with no time, in the house order `deadline()` writes it: "Saturday 14 Mar". */
-    public function day(DateTimeImmutable $at, User $user, string $locale): string
+    public function day(DateTimeImmutable $at, User $user, string $locale, bool $year = false): string
     {
         $local = self::local($at, $user);
         $dates = SupportedLocales::dates($locale);
-        $pattern = new IntlDatePatternGenerator($dates)->getBestPattern('EEEEMMMd') ?: 'EEEE d MMM';
+        $pattern = new IntlDatePatternGenerator($dates)->getBestPattern($year ? 'EEEEyMMMd' : 'EEEEMMMd') ?: ($year ? 'EEEE d MMM y' : 'EEEE d MMM');
         $formatter = IntlDateFormatter::create($dates, IntlDateFormatter::NONE, IntlDateFormatter::NONE, $local->getTimezone()->getName(), null, $pattern);
 
         return $formatter?->format($local) ?: $local->format('Y-m-d');

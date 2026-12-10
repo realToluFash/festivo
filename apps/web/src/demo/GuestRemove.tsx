@@ -1,10 +1,10 @@
-import { type FocusEvent, useEffect, useId, useRef, useState } from 'react';
+import { type FocusEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 
 import { Ask, RowWords } from '../components/SettingsParts.tsx';
 import type { Guest } from './guests.ts';
 import { MarkLead } from './GuestsParts.tsx';
-import { RMW, type Removed, type Removing, UNDO_SECONDS, nextCount } from './guestRemove.ts';
-import { goesWith, removedLine } from './guestRemoveRows.ts';
+import { RMW, type Removing, UNDO_SECONDS, nextCount } from './guestRemove.ts';
+import { goesWith } from './guestRemoveRows.ts';
 import './guestRemove.css';
 
 /** sc-3774: "Remove {full name}?" naming what goes with them; Keep on the list first. A refusal takes the question's place with its one way back. */
@@ -65,13 +65,15 @@ export function RemoveAsk({
   );
 }
 
-/** "{full name} removed" with Undo. The 10 seconds count only while focus and the pointer are both off it, and start again from 10 when they leave. */
+/** The house bottom message: what was done, with Undo. The 10 seconds count only while focus and the pointer are both off it, and start again from 10 when they leave. */
 export function UndoMessage({
-  removed,
+  children,
+  focusOnMount = false,
   onUndo,
   onGone,
 }: {
-  removed: Removed;
+  children: ReactNode;
+  focusOnMount?: boolean;
   onUndo: () => void;
   onGone: () => void;
 }) {
@@ -79,19 +81,21 @@ export function UndoMessage({
   const focused = useRef(false);
   const pointed = useRef(false);
   const gone = useRef(onGone);
+  const undo = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     gone.current = onGone;
   }, [onGone]);
 
   useEffect(() => {
+    if (focusOnMount) undo.current?.focus();
     const timer = window.setInterval(
       () => setLeft((was) => nextCount(was, focused.current || pointed.current)),
       1000,
     );
 
     return () => window.clearInterval(timer);
-  }, []);
+  }, [focusOnMount]);
 
   useEffect(() => {
     if (left === 0) gone.current();
@@ -118,13 +122,13 @@ export function UndoMessage({
       onBlur={blurred}
     >
       <p className="toast-words">
-        {removedLine(removed.guest)}
+        {children}
         <span className="visually-hidden"> {RMW.undoOpen}</span>
       </p>
       <span className="gr-count" aria-hidden="true">
         {RMW.secondsLeft(left)}
       </span>
-      <button type="button" className="toast-undo" data-focus="undo" onClick={onUndo}>
+      <button ref={undo} type="button" className="toast-undo" data-focus="undo" onClick={onUndo}>
         {RMW.undo}
       </button>
     </div>

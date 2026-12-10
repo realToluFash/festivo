@@ -53,6 +53,9 @@ import {
 } from './guestImport.ts';
 import { WEDDING } from './guests.ts';
 import { GW } from './guestsWords.ts';
+import { ImportsSoFar, RunsLayers } from './ImportRuns.tsx';
+import { type RunsStart, runsStart } from './importRuns.ts';
+import { type Runs, useRuns } from './useImportRuns.ts';
 import { LimitRefusal } from './LimitReached.tsx';
 import type { Role } from './limitReached.ts';
 import './guests.css';
@@ -67,12 +70,13 @@ const KEPT_UNTIL = '8 December';
 /** sc-3781: /demo/guests/import, the four steps at a desk inside the event, by ?state=. */
 export function GuestImport() {
   const [params] = useSearchParams();
-  const state = importStateOf(params.get('state'));
+  const raw = params.get('state') ?? '';
+  const state = importStateOf(raw);
 
-  return <ImportAt key={state} start={importStart(state)} />;
+  return <ImportAt key={raw} start={importStart(state)} runs={runsStart(raw, CLOCKS.rest)} />;
 }
 
-function ImportAt({ start }: { start: ImportStart }) {
+function ImportAt({ start, runs }: { start: ImportStart; runs: RunsStart }) {
   const [event] = useState(() => sampleEvent(WEDDING));
 
   if (event == null) return null;
@@ -83,7 +87,7 @@ function ImportAt({ start }: { start: ImportStart }) {
         <EventSidebar event={event} area="guests" now={CLOCKS.rest} tell={tell} inert={covered} />
       )}
     >
-      {(tell) => <ImportPage event={event} start={start} tell={tell} />}
+      {(tell) => <ImportPage event={event} start={start} runsAt={runs} tell={tell} />}
     </EventsShell>
   );
 }
@@ -91,12 +95,15 @@ function ImportAt({ start }: { start: ImportStart }) {
 function ImportPage({
   event,
   start,
+  runsAt,
   tell,
 }: {
   event: SampleEvent;
   start: ImportStart;
+  runsAt: RunsStart;
   tell: Tell;
 }) {
+  const runs = useRuns(runsAt, event, CLOCKS.rest, tell);
   const [step, setStep] = useState<Step>(start.step);
   const [file, setFile] = useState<FileView>(start.file);
   const [columns, setColumns] = useState<readonly Column[]>(start.columns);
@@ -232,6 +239,7 @@ function ImportPage({
         {step === 'file' && (
           <FileStep
             file={file}
+            runs={runs}
             heading={heading}
             onRead={readFile}
             onStop={stopReading}
@@ -301,6 +309,7 @@ function ImportPage({
           />
         )}
       </div>
+      <RunsLayers runs={runs} />
       {discarding && (
         <Ask
           title={IW.discardTitle(on.problems.length, on.file)}
@@ -388,6 +397,7 @@ function StepHead({
 
 function FileStep({
   file,
+  runs,
   heading,
   onRead,
   onStop,
@@ -395,6 +405,7 @@ function FileStep({
   onSheet,
 }: {
   file: FileView;
+  runs: Runs;
   heading: HeadingRef;
   onRead: () => void;
   onStop: () => void;
@@ -468,6 +479,7 @@ function FileStep({
           </div>
         </div>
       )}
+      <ImportsSoFar runs={runs} />
       {file.kind === 'reading' ? (
         <div className="gi-drop is-reading" role="status">
           <span className="pending-spinner desk-turning" aria-hidden="true" />

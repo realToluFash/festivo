@@ -393,6 +393,8 @@
     "web:planAndBilling.compare.features.invitations",
     "web:planAndBilling.compare.features.budget",
     "web:planAndBilling.compare.features.assistant",
+    "web:dataControl.assistantTitle",
+    "messagesCounts:audit.field.assistant",
     "web:eventMessages.soirely",
     "mobile:eventMessages.soirely",
     "mobile:eventMessages.whatsApp",

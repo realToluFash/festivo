@@ -106,6 +106,7 @@ export function SeatingTablet({
   adopt,
   reload,
   tell,
+  onSaving,
   list,
   sheets,
   bar,
@@ -133,6 +134,7 @@ export function SeatingTablet({
   adopt: (seating: Seating) => void;
   reload: () => void;
   tell: (said: Said | null) => void;
+  onSaving: () => void;
   /** The List owns its scroll, so it can show what a tap opens under a row (sc-138425); `top` is the room the bar and the view switcher take over it. */
   list: (rings: Readonly<Record<string, readonly ColleagueRing[]>>, top: number) => ReactNode;
   sheets: (rings: Readonly<Record<string, readonly ColleagueRing[]>>) => ReactNode;
@@ -150,7 +152,15 @@ export function SeatingTablet({
   const [starting, setStarting] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const opener = useRef<ViewInstance>(null);
-  const arrange = useSeatingArrange({ event, seating, rows, adopt, reload, tell });
+  const arrange = useSeatingArrange({
+    event,
+    seating,
+    rows,
+    adopt,
+    reload,
+    tell,
+    onSaving,
+  });
   const keysTop = useKeyboardTop();
   const roomBox = useRef<ViewInstance>(null);
   const panelScroll = useRef<ScrollViewInstance>(null);
@@ -573,6 +583,7 @@ function RoomPlan({
           arranging={builds}
           picking={picking}
           snap={arrange.snap}
+          system={system}
           touch={touch}
           caption={caption}
           rings={rings}
