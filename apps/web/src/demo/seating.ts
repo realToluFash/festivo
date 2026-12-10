@@ -1971,6 +1971,11 @@ export const SEATING_STATES = [
   { key: 'short', name: 'Too small for the party', group: 'Seating guests' },
   { key: 'swap', name: 'A taken chair: Swap', group: 'Seating guests' },
   { key: 'race', name: 'Someone took the seat first', group: 'Seating guests' },
+  {
+    key: 'raceSeated',
+    name: 'Someone took the seat first, and a colleague has seated the guest',
+    group: 'Seating guests',
+  },
   { key: 'undoRefused', name: 'Undo refused', group: 'Seating guests' },
   { key: 'tableGuests', name: 'A table’s guests', group: 'Seating guests' },
   { key: 'moveAll', name: 'Move everyone to…', group: 'Seating guests' },

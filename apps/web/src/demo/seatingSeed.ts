@@ -1307,6 +1307,31 @@ export function seedOf(state: SeatingState | null): Ui {
         people: [PRIYA, SADE],
         bar: { kind: 'amber', words: say(SW.race, { name: 'Lucía Ortega' }) },
       };
+    case 'raceSeated': {
+      const room = moved(plan, 't2', {
+        chairs: byId(plan, 't2').chairs.map((chair, index) =>
+          index === 9 ? { state: 'empty' } : chair,
+        ),
+      });
+      const next = seated(room, ui.tray, 'lucia', 't2');
+      const t2 = byId(next.plan, 't2');
+      const chair = t2.chairs.findIndex((one) => one.who === 'Lucía Ortega');
+
+      return {
+        ...ui,
+        tab: 'seat',
+        plan: next.plan,
+        tray: next.tray,
+        picked: MOVING,
+        moving: { table: 't2', chair },
+        hover: 't2',
+        people: [PRIYA, SADE],
+        bar: {
+          kind: 'amber',
+          words: say(SW.raceSeated, { name: 'Lucía Ortega', place: t2.name }),
+        },
+      };
+    }
     case 'tableGuests':
       return { ...ui, tab: 'seat', chosen: ['t4'] };
     case 'moveAll':

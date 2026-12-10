@@ -255,6 +255,8 @@ export const say = {
   seatIs: (table: string, n: number, name: string) => `${table}, seat ${n} is ${name}’s.`,
   noSeatNow: (name: string) => `${name} has no seat now.`,
   race: (lead: string) => `Someone just took that seat. ${lead} is still without a seat.`,
+  raceSeated: (lead: string, place: string) =>
+    `Someone just took that seat. ${lead} is now at ${place}.`,
   moreNotYet: (n: number) => `${n} more: Not sure yet or No reply`,
   tab: (word: string, n: number) => `${word} · ${n}`,
   summary: (tables: number, seated: number, coming: number, free: number) =>
