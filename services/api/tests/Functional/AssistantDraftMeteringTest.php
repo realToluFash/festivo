@@ -35,6 +35,7 @@ use App\Repository\CatalogueVersionRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\Assistant\ProposingTool;
 use App\Tests\Double\Assistant\RecordingAssistant;
+use App\Tests\Double\Assistant\ScriptedDraftMeter;
 use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -73,6 +74,7 @@ final class AssistantDraftMeteringTest extends ApiTestCase
     {
         parent::setUp();
         ProposingTool::$runs = 0;
+        ScriptedDraftMeter::$chargeFails = false;
 
         $this->owner = $this->account('owner@example.com');
         self::onboard($this->owner);
@@ -197,6 +199,19 @@ final class AssistantDraftMeteringTest extends ApiTestCase
         $this->issueCall();
 
         $this->callTool('test_propose_and_save', ['eventId' => $this->eventId(), 'name' => 'Saved anyway']);
+
+        self::assertResponseStatusCodeSame(500);
+        self::assertSame(0, $this->records());
+        $this->assertNothingHeld();
+    }
+
+    #[Test]
+    public function aChargeThatFailsGivesTheHoldBack(): void
+    {
+        ScriptedDraftMeter::$chargeFails = true;
+        $this->issueCall();
+
+        $this->propose([['eventId' => $this->eventId(), 'name' => 'Ada and Tunde']]);
 
         self::assertResponseStatusCodeSame(500);
         self::assertSame(0, $this->records());

@@ -203,7 +203,15 @@ final readonly class AssistantToolController
             return;
         }
 
-        $this->interactionRecorder->delivered($issuer, $this->draftMeter->charge($hold, $issuer));
+        try {
+            $record = $this->draftMeter->charge($hold, $issuer);
+        } catch (Throwable $e) {
+            $this->draftMeter->release($hold);
+
+            throw $e;
+        }
+
+        $this->interactionRecorder->delivered($issuer, $record);
     }
 
     private function eventScope(string $eventId): ToolScope
