@@ -39,8 +39,19 @@ describe('Write a follow-up in the app (sc-129290)', () => {
   });
 
   it('offers Try again when a follow-up’s details fail to load', () => {
-    expect(page).toContain('() => current && setFollowFailed(openId)');
+    expect(page).toMatch(/failing\.failed\('follows'\);\s*setFollowFailed\(openId\);/);
+    expect(page).toMatch(/failing\.answered\('follows'\);\s*setFollowed\(/);
     expect(opened).toMatch(/followsFailed && \(\s*<Failed/);
+  });
+
+  it('reads again while the list or the open message last failed, and stops once each answers (sc-138230)', () => {
+    expect(page).toMatch(
+      /\} else \{\s*failing\.failed\('list'\);\s*setList\(\(was\) => \(was\.kind === 'loaded' \? was : \{ kind: 'failed' \}\)\);/,
+    );
+    expect(page).toMatch(/failing\.answered\('list'\);\s*setList\(\{ kind: 'loaded'/);
+    expect(page).toMatch(/failing\.answered\('list'\);\s*setList\(\{ kind: 'forbidden' \}\);/);
+    expect(page).toMatch(/failing\.failed\('open'\);\s*setFailedId\(openId\);/);
+    expect(page).toMatch(/failing\.answered\('open'\);\s*setDetail\(found\);/);
   });
 
   it('says a closed event’s 409 over the follow-up being written, in the API’s words', () => {

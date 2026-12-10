@@ -10,6 +10,7 @@ import {
   partySize,
   seatOf,
   seatedId,
+  sheetPaper,
 } from './SeatingModel.ts';
 import {
   ABOVE_FOUR,
@@ -21,6 +22,7 @@ import {
   KWAME,
   NEXT_FOUR,
   NGOZI,
+  ORG_COUNTRY,
   PRIYA,
   ROOM,
   SADE,
@@ -63,6 +65,9 @@ export function blank(layout: Layout): Seating {
     day,
     readOnly: false,
     offline: false,
+    comingBack: false,
+    incoming: null,
+    country: ORG_COUNTRY,
     units: 'metric',
     room: ROOM,
     items: sampleItems(day),
@@ -108,8 +113,9 @@ export function blank(layout: Layout): Seating {
     search: '',
     group: null,
     showNotYet: false,
-    paper: 'A4',
+    paper: sheetPaper(ORG_COUNTRY),
     preparing: null,
+    printAs: 'pdf',
     printFailed: null,
     refreshing: false,
     spoken: null,
@@ -245,9 +251,11 @@ function tablet(state: SeatingState, b: Seating): Seating {
     case 'readOnly':
       return { ...b, readOnly: true, people: [FOLAKE] };
     case 'offline':
+    case 'backOnline':
       return {
         ...b,
         offline: true,
+        comingBack: state === 'backOnline',
         people: [],
         bar: { kind: 'white', words: W.changesNeedConnection, glyph: 'offline' },
       };
@@ -682,9 +690,18 @@ function tablet(state: SeatingState, b: Seating): Seating {
         { type: 'pick', id: 'amaka' },
         { type: 'seatAt', id: 't4' },
       );
+    case 'liveListOpen':
+      return colleagueSeats({ ...seat, view: 'List', listOpen: 't4' }, 'kwame', 't8');
+    case 'liveListLeaves':
+      return colleagueSeats({ ...seat, view: 'List', listOpen: 't6' }, 'lucia', 't6');
     default:
       return common(state, b);
   }
+}
+
+/** A colleague seats a party while the plan is open, and it lands live a moment after the state opens (sc-5034). */
+function colleagueSeats(m: Seating, party: string, at: string): Seating {
+  return { ...m, people: [PRIYA], incoming: { party, at } };
 }
 
 function common(state: SeatingState, b: Seating): Seating {
@@ -692,6 +709,10 @@ function common(state: SeatingState, b: Seating): Seating {
   switch (state) {
     case 'print':
       return print;
+    case 'printLetter':
+      return { ...print, country: 'US', paper: sheetPaper('US') };
+    case 'printImage':
+      return { ...print, preparing: 'Floor plan', printAs: 'png' };
     case 'printPreparing':
       return { ...print, preparing: 'Table cards' };
     case 'printDone':
@@ -754,7 +775,8 @@ function phone(state: SeatingState, b: Seating): Seating {
     case 'readOnly':
       return { ...b, readOnly: true };
     case 'offline':
-      return { ...b, offline: true };
+    case 'backOnline':
+      return { ...b, offline: true, comingBack: state === 'backOnline' };
     case 'seat':
       return open;
     case 'picked':

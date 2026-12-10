@@ -1000,7 +1000,6 @@ const TEAM_WHAT: Record<TeamStateName, string> = {
   offlineTried: 'No connection, a Move pressed: it says why',
   conflict: 'Tobi Adeyemi moved Grace Udo first: refused with 409',
   fromAlert: 'Opened from the alert for Section A, left with nobody',
-  empty: 'No sections and no kitchen stations',
   noManage: 'Viewed without service.manage: no Team view',
 };
 

@@ -70,13 +70,16 @@ import {
   threshold,
   toggle,
 } from './serviceFire.ts';
-import { ALERT_GLYPH, CHECK_GLYPH, INFO_GLYPH, OFFLINE_GLYPH } from './serviceGlyphs.ts';
+import {
+  ALERT_GLYPH,
+  CHECK_GLYPH,
+  FLAME_GLYPH,
+  INFO_GLYPH,
+  OFFLINE_GLYPH,
+} from './serviceGlyphs.ts';
 
 const AREAS = ['Overview', 'Guests', 'Seating', 'Menu', 'Service', 'Messages', 'Reports'];
 
-const FLAME_GLYPH = [
-  'M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z',
-];
 const LOCK_GLYPH = ['M5 11h14v10H5z', 'M8 11V7a4 4 0 0 1 8 0v4'];
 
 type View = 'going' | 'plan' | 'list';

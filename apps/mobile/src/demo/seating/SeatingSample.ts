@@ -55,6 +55,8 @@ export interface Person {
 export const ROOM = { name: 'Main hall', w: 2400, l: 1800 };
 export const VENUE = { name: 'The Landmark', town: 'London' };
 export const ORG = 'Ire Events';
+/** Where Ire Events is based, as its settings hold it (sc-127585). */
+export const ORG_COUNTRY = 'GB';
 export const EVENT_NAME = 'Adaeze & Tunde’s wedding';
 export const COMING = 96;
 export const NOT_SURE_OR_NO_REPLY = 31;
