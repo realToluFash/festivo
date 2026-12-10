@@ -45,7 +45,7 @@ import {
   useScreenScrollView,
   useWindowOrigin,
 } from '../components/Screen.tsx';
-import { dockInline, stepAvoidsKeys } from '../kit/keyboard.ts';
+import { dockInline, stepAvoidsKeys, stepFoot } from '../kit/keyboard.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { glide } from '../motion.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
@@ -193,14 +193,16 @@ export function StepScreen({
   const top = inSheet ? tokens.spaceLg : insets.top;
   const barOver = useBarOver();
   const measured = !stepAvoidsKeys(Platform.OS, kind === 'phone');
-  // The avoiding view hears the keys going down to iOS's bar as a hide, and would leave the docked foot under the bar (sc-121298).
-  const overBar = measured || keysOnScreen ? 0 : barOver;
-  const bottom =
-    overBar > 0
-      ? overBar + tokens.spaceXl
-      : keysUp || inSheet
-        ? tokens.spaceXl
-        : Math.max(insets.bottom, tokens.spaceLg);
+  const { bottom, avoids } = stepFoot({
+    measured,
+    keysOnScreen,
+    barOver,
+    keysUp,
+    inSheet,
+    safeBottom: insets.bottom,
+    gap: tokens.spaceXl,
+    edge: tokens.spaceLg,
+  });
   const page = useRef<ViewInstance>(null);
   const sheetTop = inSheet ? insets.top + SHEET_LIFTED_GAP : 0;
   const origin = useWindowOrigin();
@@ -385,11 +387,7 @@ export function StepScreen({
       style={[styles.page, { paddingTop: top }, measured && { paddingBottom: cover }]}
       onLayout={measured ? measureCover : undefined}
     >
-      <KeyboardAvoidingView
-        style={styles.grow}
-        behavior="padding"
-        enabled={!measured && overBar === 0}
-      >
+      <KeyboardAvoidingView style={styles.grow} behavior="padding" enabled={avoids}>
         {nav != null && (
           <View style={[styles.edge, { paddingHorizontal: side }]}>
             <View style={styles.column}>{nav}</View>

@@ -11,7 +11,9 @@ import {
   focusWaitsForArrival,
   hiddenAtFoot,
   keysOnScreen,
+  keysReach,
   stepAvoidsKeys,
+  stepFoot,
   offsetShowingFoot,
   offsetShowingList,
 } from './keyboard.ts';
@@ -362,6 +364,50 @@ describe('barOver (sc-121298)', () => {
   it('reads no bar under on-screen keys, or with nothing on screen', () => {
     expect(barOver({ screenY: 667 - 260, height: 260 }, 667)).toBe(0);
     expect(barOver({ screenY: 667, height: 48 }, 667)).toBe(0);
+  });
+});
+
+describe('keysReach (sc-121298)', () => {
+  it('reads how far up from the foot the keys reach, and 0 with them off the screen', () => {
+    expect(keysReach({ screenY: 619, height: 48 }, 667)).toBe(48);
+    expect(keysReach({ screenY: 667 - 260, height: 260 }, 667)).toBe(260);
+    expect(keysReach({ screenY: 700, height: 48 }, 667)).toBe(0);
+  });
+});
+
+describe('stepFoot (sc-121298)', () => {
+  const keys = {
+    measured: false,
+    keysOnScreen: false,
+    barOver: 0,
+    keysUp: false,
+    inSheet: false,
+    safeBottom: 34,
+    gap: 16,
+    edge: 12,
+  };
+
+  it('rests the foot on the bar and turns the avoiding view off on an iPhone', () => {
+    expect(stepFoot({ ...keys, barOver: 48 })).toEqual({ bottom: 64, avoids: false });
+  });
+
+  it('lets the avoiding view lift the foot over on-screen keys', () => {
+    expect(stepFoot({ ...keys, barOver: 48, keysOnScreen: true, keysUp: true })).toEqual({
+      bottom: 16,
+      avoids: true,
+    });
+  });
+
+  it('leaves a measured step to its cover, with no avoiding view', () => {
+    expect(stepFoot({ ...keys, measured: true, barOver: 48 })).toEqual({
+      bottom: 34,
+      avoids: false,
+    });
+  });
+
+  it('keeps the safe area with no keys, and the gap in a sheet', () => {
+    expect(stepFoot(keys)).toEqual({ bottom: 34, avoids: true });
+    expect(stepFoot({ ...keys, inSheet: true })).toEqual({ bottom: 16, avoids: true });
   });
 });
 
