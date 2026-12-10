@@ -681,8 +681,6 @@ function CheckBody({
       </div>
     );
 
-  const paid = costs.messages - costs.waitForCredits;
-
   return (
     <div className="rs-check bf-check" aria-busy={sending || undefined}>
       <p className="bf-check-people">{t('briefing.people', { count: costs.people })}</p>
@@ -690,9 +688,9 @@ function CheckBody({
         <p className="rs-check-hint">{t('roster.textNoMobile', { count: costs.noMobile })}</p>
       )}
       <ul className="bf-check-lines">
-        {paid > 0 && (
+        {costs.messages > 0 && (
           <li>
-            {t('briefing.smsLine', { count: paid })} ·{' '}
+            {t('briefing.smsLine', { count: costs.messages })} ·{' '}
             {t('briefing.credits', { count: costs.credits.used })}
           </li>
         )}

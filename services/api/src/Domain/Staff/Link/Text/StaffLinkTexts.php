@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Domain\Staff\Link\Text;
 
 use App\Audit\Auditor;
-use App\Domain\Billing\Meter\Model\MeteredUse;
 use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Staff\Link\StaffLinks;
 use App\Domain\Staff\Link\Text\Model\StaffTextCheck;
@@ -66,7 +65,7 @@ final readonly class StaffLinkTexts
             people: Iter\count($due),
             noMobile: null === $one ? $this->noMobile($staff) : 0,
             stopped: null === $one ? Iter\count($this->stoppedOwed($staff, $stopped)) : 0,
-            messages: Iter\reduce($uses, static fn (int $sum, ?MeteredUse $use): int => $sum + ($use?->quantity ?? 0), 0),
+            messages: Iter\count(Vec\filter($forecast->covered, static fn (bool $is): bool => $is)),
             credits: $forecast->credits,
             creditsAfter: $forecast->creditsAfter,
             waitForCredits: Iter\count(Vec\filter($forecast->covered, static fn (bool $is): bool => !$is)),

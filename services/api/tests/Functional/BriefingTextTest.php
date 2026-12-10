@@ -130,7 +130,7 @@ final class BriefingTextTest extends ApiTestCase
         $used = Type\shape(['used' => Type\int()], true)->coerce($this->check('unsent')['credits'] ?? null)['used'];
         $this->setCredits(Math\div($used, 2));
 
-        self::assertSame(1, $this->check('unsent')['waitForCredits']);
+        self::assertSame([1, 1], [$this->check('unsent')['messages'], $this->check('unsent')['waitForCredits']], 'one text paid and one held, though the held first text runs to two parts');
         $result = $this->send('unsent');
         self::assertSame([1, 1], [$result['sending'], $result['held']]);
         self::assertSame([['id' => $bola, 'fullName' => 'Bola Ige']], $this->last()['heldPeople'] ?? null);
@@ -274,6 +274,24 @@ final class BriefingTextTest extends ApiTestCase
 
         self::assertSame(['sent', 'sent'], [$this->row($this->ada)['briefing'], $this->row($bola)['briefing']]);
         self::assertSame(0, $this->changeMessagesWaiting(), 'the briefing told them; the change message has nothing left to say');
+    }
+
+    #[Test]
+    public function aChangedBriefingTextThatGoesLeavesTheLinkSentByTheFirstText(): void
+    {
+        $this->send('unsent');
+        $this->work();
+        $this->report(0, 'sent');
+        $first = $this->row($this->ada);
+
+        $this->at('2027-03-01T10:30:00Z');
+        $this->as($this->owner, 'PUT', $this->path('shifts/' . $this->shift['id']), ['startsAt' => '2027-03-06T17:00', 'endsAt' => '2027-03-06T23:00', 'needed' => 2]);
+        self::assertSame(1, $this->send('changed')['sending']);
+        $this->work();
+        $this->report(1, 'sent');
+        $after = $this->row($this->ada);
+
+        self::assertSame(['sent', 'text', $first['linkAt']], [$after['briefing'], $after['linkVia'], $after['linkAt']], 'still Texted by, never Marked as sent by');
     }
 
     #[Test]

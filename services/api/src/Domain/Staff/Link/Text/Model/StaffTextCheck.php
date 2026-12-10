@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Staff\Link\Text\Model;
 
-/** sc-3931's check before a staff link text goes (sc-77904): who it texts and passes by, its SMS messages and credits, and how many wait for credits or for 09:00 their time. */
+/** sc-3931's check before a staff link text goes (sc-77904): who it texts and passes by, the SMS messages the credits pay for and what they use, and how many wait for credits or for 09:00 their time. */
 final readonly class StaffTextCheck
 {
     public function __construct(

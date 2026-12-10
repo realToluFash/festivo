@@ -99,13 +99,12 @@ export function checkLines(t: TFunction, check: StaffTextCheck, one: boolean): C
 
 /** The briefing's check (sc-95657) with sc-3963's lines: the SMS that go and what they use, the total, the balance after, what waits for credits, and the night's wait. */
 export function briefingCheckLines(t: TFunction, check: StaffTextCheck): CheckLine[] {
-  const paid = check.messages - check.waitForCredits;
   const lines: CheckLine[] = [];
 
-  if (paid > 0)
+  if (check.messages > 0)
     lines.push({
       kind: 'sms',
-      words: `${t('briefing.smsLine', { count: paid })} · ${t('briefing.credits', { count: check.credits.used })}`,
+      words: `${t('briefing.smsLine', { count: check.messages })} · ${t('briefing.credits', { count: check.credits.used })}`,
     });
   lines.push({ kind: 'total', words: t('briefing.total', { count: check.credits.used }) });
   lines.push({

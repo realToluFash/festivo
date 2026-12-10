@@ -82,7 +82,7 @@ final readonly class BriefingTexts
             people: Iter\count($due),
             noMobile: $noMobile,
             stopped: $stopped,
-            messages: Iter\reduce($uses, static fn (int $sum, ?MeteredUse $use): int => $sum + ($use?->quantity ?? 0), 0),
+            messages: Iter\count(Vec\filter($forecast->covered, static fn (bool $is): bool => $is)),
             credits: $forecast->credits,
             creditsAfter: $forecast->creditsAfter,
             waitForCredits: Iter\count(Vec\filter($covered, static fn (bool $is): bool => !$is)),
