@@ -1,12 +1,13 @@
 import { ApiError, type MyNight, STAFF_RULES_MAXIMUM, type StaffEntry } from '@soirely/api-client';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '../../api.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import { headingOf, weekdayOf } from '../../kit/myNight.ts';
-import { noteBoxTallest } from '../../kit/noteBox.ts';
+import { noteBoxTallest, sheetRoomAboveKeys } from '../../kit/noteBox.ts';
 import { shiftLine } from '../../kit/staffRoster.ts';
 import {
   BRIEFING_WORDS,
@@ -19,6 +20,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { PrimaryButton, QuietButton, SecondaryButton } from '../Buttons.tsx';
 import { Field } from '../Field.tsx';
 import { Glyph } from '../Glyph.tsx';
+import { useKeyboardTopAhead, useKeysCover } from '../keyboardWatch.ts';
 import { ListPicker } from '../ListPicker.tsx';
 import { NoteBox } from '../EventEdits.tsx';
 import { BoxField } from '../MomentPick.tsx';
@@ -73,7 +75,11 @@ export function BriefingPanel({
   phone: boolean;
 }) {
   const { t, i18n } = useTranslation();
-  const [room, setRoom] = useState<number | null>(null);
+  const insets = useSafeAreaInsets();
+  const room = sheetRoomAboveKeys(useKeyboardTopAhead(), insets.top);
+  const sheet = useRef<ViewInstance>(null);
+  // The avoiding view reads the sheet's frame from its parent and can stop short of the keys (sc-31370), so the scroll is padded by what they still cover.
+  const { cover, measure } = useKeysCover(sheet, 0, { on: phone });
   const title =
     side.kind === 'copy'
       ? t('briefing.copyTitle')
@@ -124,16 +130,17 @@ export function BriefingPanel({
 
   if (phone)
     return (
-      <SheetScrollView
-        holdsHeading
-        style={styles.shrink}
-        contentContainerStyle={styles.phoneBody}
-        onLayout={(event) => setRoom(event.nativeEvent.layout.height)}
-        testID="briefing.panel"
-      >
-        {top}
-        {body}
-      </SheetScrollView>
+      <View ref={sheet} onLayout={measure} style={styles.phoneSheet}>
+        <SheetScrollView
+          holdsHeading
+          style={styles.shrink}
+          contentContainerStyle={[styles.phoneBody, { paddingBottom: tokens.space3xl + cover }]}
+          testID="briefing.panel"
+        >
+          {top}
+          {body}
+        </SheetScrollView>
+      </View>
     );
 
   return (
@@ -535,6 +542,7 @@ const styles = StyleSheet.create({
   accent: { color: tokens.colorAccentText },
   broken: { color: tokens.colorBrokenText, flexShrink: 1 },
   shrink: { flexShrink: 1 },
+  phoneSheet: { flexShrink: 1, minHeight: 0 },
   list: { gap: tokens.spaceMd },
   empty: { gap: tokens.spaceMd, alignItems: 'flex-start' },
   copyRow: {
