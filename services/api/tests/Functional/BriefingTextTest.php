@@ -143,6 +143,22 @@ final class BriefingTextTest extends ApiTestCase
     }
 
     #[Test]
+    public function theCheckCountsOnePaidOnePartTextAndOneHeldTwoPartFirstTextAsOneEach(): void
+    {
+        $this->send('unsent');
+        $this->work();
+        $this->secondEvent('2027-03-08T16:00', '2027-03-08T23:00');
+        $this->onShift('Ada Obi', '0803 111 0009');
+        $onePart = $this->creditsUsed();
+        $this->onShift('Bola Ige', '0803 111 0011');
+        self::assertSame(3 * $onePart, $this->creditsUsed(), 'Ada has had a text, so hers is one part; Bola\'s first ends on the stop line, two');
+        $this->setCredits($onePart);
+
+        $check = $this->check('unsent');
+        self::assertSame([2, 1, 1], [$check['people'], $check['messages'], $check['waitForCredits']], '1 SMS message paid, and 1 SMS message will wait for credits');
+    }
+
+    #[Test]
     public function markAsSentAfterABriefingCopyTakesThemOutOfN(): void
     {
         $this->onShift('Bola Ige', '0803 111 0011');
