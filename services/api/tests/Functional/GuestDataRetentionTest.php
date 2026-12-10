@@ -199,6 +199,7 @@ final class GuestDataRetentionTest extends ApiTestCase
     {
         $this->as($this->owner, 'PUT', $this->path(), ['periodDays' => 30]);
         $on = $this->audited(GuestDataRetentions::PERIOD_CHANGED);
+        self::mockTime(new DateTimeImmutable(self::NOW)->modify('+1 minute'));
         $this->as($this->owner, 'PUT', $this->path(), ['periodDays' => null]);
         $off = $this->audited(GuestDataRetentions::PERIOD_CHANGED);
         $view = self::service(AuditEntryView::class);

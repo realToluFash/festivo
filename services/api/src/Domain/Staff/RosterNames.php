@@ -15,9 +15,10 @@ use App\Repository\PhoneNumberRepository;
 use App\Repository\StaffMemberRepository;
 use Closure;
 use Psl\Dict;
+use Psl\Iter;
 use Psl\Vec;
 
-/** The name each person goes by at an event (sc-4015): their roster entry's, the first by id when they are on it twice, else their account's. An entry is theirs as VerifiedContactOwner has it, resolved for the whole roster in one query per kind of contact. */
+/** The name each person goes by at an event (sc-4015): their roster entry's, the first by id when they are on it twice, else their account's. An entry is theirs by its member, the account a code signed in, or as VerifiedContactOwner has it, resolved for the whole roster in one query per kind of contact. */
 final readonly class RosterNames
 {
     public function __construct(
@@ -35,7 +36,7 @@ final readonly class RosterNames
         $names = [];
 
         foreach ($roster as $entry) {
-            foreach ([$entry->getMember(), $owners[$entry->getId()->toRfc4122()] ?? null] as $user) {
+            foreach ([$entry->getMember(), $entry->getAccount(), $owners[$entry->getId()->toRfc4122()] ?? null] as $user) {
                 if (null !== $user) {
                     $names[$user->getId()->toRfc4122()] ??= $entry->getFullName();
                 }
@@ -50,8 +51,10 @@ final readonly class RosterNames
     {
         $owners = $this->owners($this->staffMemberRepository->findOnEvent($event));
 
-        return static fn (StaffMember $entry): bool => ($entry->getMember()?->getId()->equals($user->getId()) ?? false)
-            || (($owners[$entry->getId()->toRfc4122()] ?? null)?->getId()->equals($user->getId()) ?? false);
+        return static fn (StaffMember $entry): bool => Iter\any(
+            [$entry->getMember(), $entry->getAccount(), $owners[$entry->getId()->toRfc4122()] ?? null],
+            static fn (?User $one): bool => true === $one?->getId()->equals($user->getId()),
+        );
     }
 
     /** @return Closure(StaffMember): ?User the account an entry of the event's roster is, as ServiceTables::isTheirs has it */
@@ -59,7 +62,7 @@ final readonly class RosterNames
     {
         $owners = $this->owners($this->staffMemberRepository->findOnEvent($event));
 
-        return static fn (StaffMember $entry): ?User => $entry->getMember() ?? $owners[$entry->getId()->toRfc4122()] ?? null;
+        return static fn (StaffMember $entry): ?User => $entry->getMember() ?? $entry->getAccount() ?? $owners[$entry->getId()->toRfc4122()] ?? null;
     }
 
     /**
