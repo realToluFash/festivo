@@ -15,52 +15,61 @@ import { W, say } from './SeatingWords.ts';
 
 type Go = (action: Action) => void;
 
-/** A guest's Seat card on a tablet (sc-145124): the phone's card (sc-4027), from the plan the demo holds; none for a guest the plan does not list. */
-export function SeatCard({ m, go, name }: { m: Seating; go: Go; name: string }) {
+/** A guest's seat, from the plan the demo holds (sc-4027, sc-145124): the phone's guest page and the tablet's Seat card both show this row. None for a guest the plan does not list. */
+export function seatRow(m: Seating, go: Go, name: string) {
   const seat = seatOf(m, name);
   const it = seat == null ? null : itemOf(m, seat.item);
   const party = m.tray.find((p) => p.lead === name);
-  if ((seat == null || it == null) && party == null) return null;
+  if (seat != null && it != null)
+    return (
+      <Row
+        title={say.tableSeat(it.name, seat.chair + 1)}
+        line={`${sectionName(m, it)} · ${shapeWord(it)}`}
+        lead={tile(m, it)}
+        trail={
+          m.readOnly ? undefined : (
+            <TextAction
+              label={W.change}
+              onPress={() =>
+                go({ type: 'fromGuest', pick: seatedId(seat.item, seat.chair), seated: true })
+              }
+              testID="seating.guest.change"
+            />
+          )
+        }
+      />
+    );
+  if (party == null) return null;
+  return (
+    <Row
+      title={W.noSeat}
+      line={W.notSeatedYet}
+      lead={
+        <View style={styles.seatTile}>
+          <Glyph name="seating" size={20} ink={tokens.colorInkSecondary} />
+        </View>
+      }
+      trail={
+        m.readOnly ? undefined : (
+          <TextAction
+            label={W.seatBlock}
+            onPress={() => go({ type: 'fromGuest', pick: party.id, seated: false })}
+            testID="seating.guest.seat"
+          />
+        )
+      }
+    />
+  );
+}
+
+/** A guest's Seat card on a tablet (sc-145124): the Guests demo's block heading over the seat row. */
+function SeatCard({ m, go, name }: { m: Seating; go: Go; name: string }) {
+  const row = seatRow(m, go, name);
+  if (row == null) return null;
   return (
     <View testID="seating.guest">
       <BlockHead title={W.seatBlock} />
-      {seat != null && it != null ? (
-        <Row
-          title={say.tableSeat(it.name, seat.chair + 1)}
-          line={`${sectionName(m, it)} · ${shapeWord(it)}`}
-          lead={tile(m, it)}
-          trail={
-            m.readOnly ? undefined : (
-              <TextAction
-                label={W.change}
-                onPress={() =>
-                  go({ type: 'fromGuest', pick: seatedId(seat.item, seat.chair), seated: true })
-                }
-                testID="seating.guest.change"
-              />
-            )
-          }
-        />
-      ) : (
-        <Row
-          title={W.noSeat}
-          line={W.notSeatedYet}
-          lead={
-            <View style={styles.seatTile}>
-              <Glyph name="seating" size={20} ink={tokens.colorInkSecondary} />
-            </View>
-          }
-          trail={
-            m.readOnly || party == null ? undefined : (
-              <TextAction
-                label={W.seatBlock}
-                onPress={() => go({ type: 'fromGuest', pick: party.id, seated: false })}
-                testID="seating.guest.seat"
-              />
-            )
-          }
-        />
-      )}
+      {row}
     </View>
   );
 }
