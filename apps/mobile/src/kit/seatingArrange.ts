@@ -35,16 +35,16 @@ function unitText(
   }).format(value);
 }
 
-/** The unit a metric size field writes after its number, in the reader's language ("cm"). */
-export function centimetreUnit(locale: string): string {
+/** The unit a metric field writes after its number, in the reader's language: "cm" for a size, "m" for a room side. */
+export function metricUnit(locale: string, unit: 'centimeter' | 'meter'): string {
   return (
-    numberFormat(locale, { style: 'unit', unit: 'centimeter' })
+    numberFormat(locale, { style: 'unit', unit })
       .formatToParts(1)
-      .find((part) => part.type === 'unit')?.value ?? 'cm'
+      .find((part) => part.type === 'unit')?.value ?? (unit === 'meter' ? 'm' : 'cm')
   );
 }
 
-/** What a field holds for a length: in metric a size's bare centimetres (the field writes "cm" after it), a position as "6.20 m", a room side's bare metres; feet and inches in US units. */
+/** What a field holds for a length: in metric a size's bare centimetres (the field writes "cm" after it), a position as "6.20 m", a room side's bare metres (the field writes "m" after it); feet and inches in US units. */
 export function fieldText(
   t: TFunction,
   locale: string,

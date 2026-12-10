@@ -6,9 +6,9 @@ import { describe, expect, it } from 'vitest';
 import {
   arranged,
   chairChosen,
-  centimetreUnit,
   fieldText,
   itemChosen,
+  metricUnit,
   readField,
   readWhole,
   snapper,
@@ -56,8 +56,22 @@ describe("Arrange's fields", () => {
     expect(fieldText(t, 'en', 'size', 180, 'metric')).toBe('180');
   });
 
-  it('writes "cm" after a metric size in every locale', () => {
-    for (const locale of ['en', 'es', 'fr', 'pt']) expect(centimetreUnit(locale)).toBe('cm');
+  it('writes "cm" after a metric size and "m" after a room side in every locale', () => {
+    for (const locale of ['en', 'es', 'fr', 'pt']) {
+      expect(metricUnit(locale, 'centimeter')).toBe('cm');
+      expect(metricUnit(locale, 'meter')).toBe('m');
+    }
+  });
+
+  it('reads a room side back with or without its "m"', () => {
+    for (const locale of ['en', 'es', 'fr', 'pt']) {
+      expect(
+        readField('room', fieldText(t, locale, 'room', 2450, 'metric'), 'metric', locale),
+      ).toEqual({ kind: 'cm', cm: 2450 });
+      expect(
+        readField('room', `${fieldText(t, locale, 'room', 2450, 'metric')} m`, 'metric', locale),
+      ).toEqual({ kind: 'cm', cm: 2450 });
+    }
   });
 
   it('reads a position back as it is shown, in each locale', () => {

@@ -24,9 +24,9 @@ import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import { api } from '../../api.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import {
-  centimetreUnit,
   type FieldKind,
   fieldText,
+  metricUnit,
   readField,
   readWhole,
 } from '../../kit/seatingArrange.ts';
@@ -35,7 +35,7 @@ import { namedOn } from '../../kit/seatingPresence.ts';
 import { kindWords, sectionWords, sideWords } from '../../kit/seatingWords.ts';
 import { newestOf } from '../../kit/seatingWrites.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { Field, TextField } from '../Field.tsx';
+import { Field, TextField, UnitField } from '../Field.tsx';
 import { Glyph } from '../Glyph.tsx';
 import { OnOffSwitch } from '../OnOffSwitch.tsx';
 import { ReadOut } from '../ReadOut.tsx';
@@ -280,34 +280,19 @@ function ApplyField({
 
   return (
     <Field label={label} error={refusal}>
-      <View>
-        <TextField
-          value={draft ?? value}
-          editable={!off}
-          wrong={refusal != null}
-          keyboardType={numeric ? 'numbers-and-punctuation' : 'default'}
-          returnKeyType="done"
-          onChangeText={setDraft}
-          onSubmitEditing={apply}
-          onBlur={apply}
-          accessibilityLabel={label}
-          accessibilityHint={unit}
-          style={unit == null ? undefined : styles.withUnit}
-          testID={testID}
-        />
-        {unit != null && (
-          <View
-            style={styles.unit}
-            pointerEvents="none"
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-          >
-            <Text size={15} weight="medium" accessible={false} style={styles.secondary}>
-              {unit}
-            </Text>
-          </View>
-        )}
-      </View>
+      <UnitField
+        value={draft ?? value}
+        unit={unit}
+        editable={!off}
+        wrong={refusal != null}
+        keyboardType={numeric ? 'numbers-and-punctuation' : 'default'}
+        returnKeyType="done"
+        onChangeText={setDraft}
+        onSubmitEditing={apply}
+        onBlur={apply}
+        accessibilityLabel={label}
+        testID={testID}
+      />
     </Field>
   );
 }
@@ -383,7 +368,7 @@ function ItemFields({
   const { item } = row;
   const off = !editable;
   const text = (kind: FieldKind, cm: number) => fieldText(t, locale, kind, cm, system);
-  const cmUnit = system === 'us' ? undefined : centimetreUnit(locale);
+  const cmUnit = system === 'us' ? undefined : metricUnit(locale, 'centimeter');
   const refusal = (key: string) => arrange.refusals[key];
   const lengthSaid = (key: string, kind: 'size' | 'position', typed: string): number | null => {
     const reading = readField(kind, typed, system, locale);
@@ -1031,6 +1016,7 @@ function RoomSettings({
           <ApplyField
             label={t('seating.width')}
             value={fieldText(t, locale, 'room', plan.widthCm, system)}
+            unit={system === 'us' ? undefined : metricUnit(locale, 'meter')}
             refusal={arrange.refusals.widthCm}
             off={false}
             numeric
@@ -1042,6 +1028,7 @@ function RoomSettings({
           <ApplyField
             label={t('seating.length')}
             value={fieldText(t, locale, 'room', plan.lengthCm, system)}
+            unit={system === 'us' ? undefined : metricUnit(locale, 'meter')}
             refusal={arrange.refusals.lengthCm}
             off={false}
             numeric
@@ -1050,6 +1037,11 @@ function RoomSettings({
           />
         </Half>
       </Two>
+      {system === 'us' && (
+        <Text size={13} weight="medium" style={styles.secondary}>
+          {t('seating.usHint')}
+        </Text>
+      )}
       <Text size={13} weight="medium" style={styles.secondary}>
         {t('seating.appliesOnLeave')}
       </Text>
@@ -1269,14 +1261,6 @@ const styles = StyleSheet.create({
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs },
   two: { flexDirection: 'row', gap: tokens.spaceMd },
   half: { flex: 1, minWidth: 0 },
-  withUnit: { paddingRight: 44 },
-  unit: {
-    position: 'absolute',
-    right: tokens.spaceLg,
-    top: 0,
-    bottom: 0,
-    justifyContent: 'center',
-  },
   select: {
     minHeight: 48,
     flexDirection: 'row',
