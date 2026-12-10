@@ -2170,7 +2170,11 @@ describe('the tablet Floor plan’s stacked rings (sc-140932)', () => {
     const tools = [{ x: 0, y: 0, w: 800, h: 72 }];
     const low = Array.from({ length: 5 }, (_, k) => ringPills(t7, 300, 200, ring, k, 30, 22));
     expect(clearStack(low, 30, 22, tools, canvas)).toBe(2);
-    expect(choicesOn(startOf('presenceStackWall', 'portrait'), 't2')).toHaveLength(5);
+    for (const layout of ['landscape', 'portrait'] as const) {
+      const wall = startOf('presenceStackWall', layout);
+      expect(item(wall, 't2').y).toBe(130);
+      expect(choicesOn(wall, 't2')).toHaveLength(5);
+    }
   });
 
   it('open in the iPad’s two layouts', () => {

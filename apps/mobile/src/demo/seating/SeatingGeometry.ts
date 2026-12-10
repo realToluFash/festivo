@@ -510,7 +510,7 @@ export function clearStack(
   return best;
 }
 
-/** Where a w × h pill may sit on the k-th ring of an item's stack about (cx, cy), before stackPlaces sets it above the one inside it. */
+/** Where a w × h pill may sit on the k-th ring of an item's stack about (cx, cy), before stackPlaces sets it further out than the one inside it. */
 export function ringPills(
   it: Item,
   cx: number,
