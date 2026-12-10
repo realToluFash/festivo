@@ -1,0 +1,151 @@
+# sc-3963: Scheduled follow-ups in the app, at ${ORIENT}, screenshots named <state>-${LAYOUT}-product. EV1 holds a sent message with two Scheduled follow-ups (F2 the second, "Taxi rank"); on the second: Send now's check and Keep scheduled, Send now, Send and Cancel in the ten seconds, Cancel… and Keep it, Edit. Then the follow-up rows: PFUT on paused EV2 and, scrolled to "Taxi rank", the paused-late second follow-up in its conversation, FIN on finished EV3, LATE on EV4, NOBODY on EV5.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV1}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\..*'
+    timeout: 30000
+- openLink: ${METRO_URL}/--/events/${EV1}?area=messages&message=${F2}
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 6000
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: messages.sched.now
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: followups-${LAYOUT}-product
+- scrollUntilVisible:
+    element:
+      text: '.*Taxi rank.*'
+    timeout: 10000
+- assertVisible: '.*Taxi rank.*'
+- takeScreenshot: followups-second-${LAYOUT}-product
+- tapOn:
+    id: messages.sched.now
+    index: 1
+- extendedWaitUntil:
+    visible:
+      id: messages.check
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: f2-sendNow-check-${LAYOUT}-product
+- scrollUntilVisible:
+    element:
+      id: messages.check.keep
+    timeout: 10000
+- tapOn:
+    id: messages.check.keep
+- extendedWaitUntil:
+    visible:
+      id: messages.sched.now
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: f2-kept-${LAYOUT}-product
+- tapOn:
+    id: messages.sched.now
+    index: 1
+- extendedWaitUntil:
+    visible:
+      id: messages.check
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: messages.check.go
+    timeout: 10000
+- tapOn:
+    id: messages.check.go
+- extendedWaitUntil:
+    visible:
+      id: messages.countdown.cancel
+    timeout: 10000
+- takeScreenshot: f2-countdown-${LAYOUT}-product
+- tapOn:
+    id: messages.countdown.cancel
+- extendedWaitUntil:
+    visible:
+      id: messages.sched.now
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: f2-countdown-cancelled-${LAYOUT}-product
+- assertNotVisible:
+    text: 'Cancelled. Nothing was sent.*'
+- tapOn:
+    id: messages.sched.cancel
+    index: 1
+- extendedWaitUntil:
+    visible:
+      id: messages.ask.keep
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: f2-cancelAsk-${LAYOUT}-product
+- tapOn:
+    id: messages.ask.keep
+- extendedWaitUntil:
+    visible:
+      id: messages.sched.cancel
+    timeout: 10000
+- takeScreenshot: f2-cancelAsk-kept-${LAYOUT}-product
+- tapOn:
+    id: messages.sched.edit
+    index: 1
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.(saveScheduled|body)'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: f2-edit-${LAYOUT}-product
+- openLink: ${METRO_URL}/--/events/${EV2}?area=messages&message=${PFUT}
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 6000
+    optional: true
+- extendedWaitUntil:
+    visible: '.*Late arrivals.*'
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible: '.*waiting while the event is paused.*'
+- assertNotVisible: 'Goes .*'
+- takeScreenshot: fu-paused-${LAYOUT}-product
+- scrollUntilVisible:
+    element:
+      text: '.*Taxi rank.*'
+    timeout: 10000
+- assertVisible: '.*Taxi rank.*'
+- takeScreenshot: fu-pausedLate-${LAYOUT}-product
+- openLink: ${METRO_URL}/--/events/${EV3}?area=messages&message=${FIN}
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 6000
+    optional: true
+- extendedWaitUntil:
+    visible: '.*Late arrivals.*'
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible: '.*finished before this message was due.*'
+- takeScreenshot: fu-finished-${LAYOUT}-product
+- openLink: ${METRO_URL}/--/events/${EV4}?area=messages&message=${LATE}
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 6000
+    optional: true
+- extendedWaitUntil:
+    visible: '.*Late arrivals.*'
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible: '.*not resumed or restored within 48 hours.*'
+- takeScreenshot: fu-tooLate-${LAYOUT}-product
+- openLink: ${METRO_URL}/--/events/${EV5}?area=messages&message=${NOBODY}
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 6000
+    optional: true
+- extendedWaitUntil:
+    visible: '.*Your table.*'
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible: 'Nobody matched when it was due.*'
+- takeScreenshot: fu-nobody-${LAYOUT}-product
