@@ -104,6 +104,7 @@ import { useSidebarCard } from './sidebarCard.ts';
 import { backToEvents, eventTop } from '../kit/eventTop.ts';
 import { overviewGivesWay } from '../kit/eventBack.ts';
 import { toastOverPage } from '../kit/savedRowFocus.ts';
+import { LIST_EDGES } from './listFrame.ts';
 import { EdgeSwipeBack } from './useEdgeSwipeBack.ts';
 import { useLeaveEvent } from './useLeaveEvent.ts';
 import { useSystemBack } from './useSystemBack.ts';
@@ -763,6 +764,7 @@ export function EventScreen({
                   : styles.tabletLandscape),
             ...(area === 'people' ? PEOPLE_UNDER_NAME[kind] : null),
             ...(comingArea ? COMING_UNDER_TITLE[kind] : null),
+            ...(phone && !top.inEvent ? LIST_EDGES.phone : null),
           }}
         >
           {kind === 'tabletLandscape' && cardNamed && refreshing}
