@@ -44,8 +44,9 @@ Each credential has one job (sc-556, bullet 5, decided 10 Dec):
 - The **restricted API key** sends. The API authenticates each send to that subaccount with
   the key's SID and secret (HTTP basic auth, `TwilioTextMessageSender`). The key may only
   create messages.
-- The **auth token** only checks that a delivery report at `/api/webhooks/sms/status` was
-  signed by that subaccount (`TwilioSignature`). It never leaves the API. Twilio signs those
+- The **auth token** is full access to its subaccount, so the API uses it for one thing only:
+  checking that a delivery report at `/api/webhooks/sms/status` was signed by that subaccount
+  (`TwilioSignature`). It never sends and never leaves the API. Twilio signs those
   reports with the subaccount's **primary** auth token, so the value in the secret store must
   be the primary one once a rotation ends.
 
