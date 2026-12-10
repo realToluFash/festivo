@@ -2981,7 +2981,7 @@
     "copiedAnnounce": "Enlace copiado.",
     "copyRefused": "No se ha podido copiar aquí. El enlace está seleccionado: pulse Ctrl+C o Comando+C.",
     "openInApp": "Abrir en la aplicación de calendario",
-    "private": "No comparta este enlace. Cualquiera que lo tenga puede ver los nombres, los horarios y los lugares de estos eventos y reuniones.",
+    "private": "No comparta este enlace. Cualquiera que lo tenga puede ver los nombres, los horarios y los lugares de estos eventos, y la hora y el lugar o el enlace de la videollamada de cada reunión.",
     "inTitle": "Qué incluye",
     "inName": "El nombre y el estado de cada evento",
     "inTimes": "Su inicio y su fin, en la zona horaria del evento",

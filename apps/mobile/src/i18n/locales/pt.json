@@ -2147,7 +2147,7 @@
     "copyRefused": "Não foi possível copiar aqui. Mantenha a ligação premida para a copiar.",
     "openInApp": "Abrir na aplicação de calendário",
     "noApp": "Nenhuma aplicação de calendário abriu a ligação. Copie-a e adicione-a na sua aplicação de calendário.",
-    "private": "Não partilhe esta ligação. Quem a tiver pode ver os nomes, os horários e os locais destes eventos e consultas.",
+    "private": "Não partilhe esta ligação. Quem a tiver pode ver os nomes, os horários e os locais destes eventos, e a hora e o local ou a ligação da videochamada de cada consulta.",
     "inTitle": "O que inclui",
     "inName": "O nome e o estado de cada evento",
     "inTimes": "O início e o fim, no fuso horário do evento",
