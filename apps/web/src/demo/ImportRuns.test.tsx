@@ -75,7 +75,17 @@ describe('Imports so far and reversing an import, in the web’s demo (sc-3783)'
     expect(screen.getByText(/Import reversed: 10 guests removed\. 2 kept/u)).toBeDefined();
     expect(within(runOf('Tunde’s side')).queryByRole('button')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
-    expect(within(runOf('Tunde’s side')).getByRole('button')).toBeDefined();
+    act(() => {
+      vi.advanceTimersByTime(0);
+    });
+
+    const again = within(runOf('Tunde’s side')).getByRole('button', {
+      name: 'Reverse this import',
+    });
+    expect(document.activeElement).toBe(again);
+    expect(
+      screen.getByText('Reverse undone. 10 guests are back, with their replies and seats.'),
+    ).toBeDefined();
   });
 
   it('says a 409 above the list, and nothing was removed', async () => {

@@ -136,6 +136,7 @@ export const RW = {
       : `${figure(count)} from this run have arrived and stay on the list.`,
   keep: 'Keep',
   go: 'Reverse it',
+  going: 'Reversing…',
   done: (removed: number) => `Import reversed: ${plural(removed, 'guest', 'guests')} removed.`,
   undone: (count: number) =>
     `Reverse undone. ${plural(count, 'guest is', 'guests are')} back, with their replies and seats.`,

@@ -158,7 +158,7 @@ export function RunsLayers({ runs }: { runs: Runs }) {
           line={RW.askLine(toRemove(asking))}
           keep={RW.keep}
           go={RW.go}
-          busy={runs.reversing ? 'Reversing…' : undefined}
+          busy={runs.reversing ? RW.going : undefined}
           keepFirst
           onKeep={runs.onKeep}
           onGo={runs.onReverse}
