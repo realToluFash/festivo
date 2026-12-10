@@ -586,13 +586,21 @@ export function TextField({
 export function UnitField({
   unit,
   style,
+  accessibilityLabel,
   ...rest
-}: TextFieldProps & { unit?: string | undefined }) {
-  if (unit == null) return <TextField style={style} {...rest} />;
+}: TextFieldProps & { unit?: string | undefined; accessibilityLabel: string }) {
+  if (unit == null) {
+    return <TextField accessibilityLabel={accessibilityLabel} style={style} {...rest} />;
+  }
 
   return (
     <View>
-      <TextField accessibilityHint={unit} style={[styles.withUnit, style]} {...rest} />
+      <TextField
+        accessibilityLabel={accessibilityLabel}
+        accessibilityHint={unit}
+        style={[styles.withUnit, style]}
+        {...rest}
+      />
       <View
         style={styles.unit}
         pointerEvents="none"
