@@ -505,6 +505,7 @@
     "audit.value.google": "Google",
     "audit.value.apple": "Apple",
     "audit.value.phone_code": "Text message code",
+    "audit.value.days": "{count, plural, one {# day} other {# days}}",
     "audit.value.none": "None",
     "audit.value.ask_again_never": "Don’t ask me again",
     "audit.value.lead": "Lead",

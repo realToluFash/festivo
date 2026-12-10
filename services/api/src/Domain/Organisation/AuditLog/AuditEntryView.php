@@ -71,6 +71,9 @@ final readonly class AuditEntryView
     /** A day the field records as Y-m-d, written for the reader's language with its year: a guest's ask again (sc-1363). */
     private const array DAY_FIELDS = ['askAgain'];
 
+    /** A count of days the field records as an int, read as the screen names it: guest data's period, whose null is Off (sc-30194, #144165). */
+    private const array DAYS_FIELDS = ['periodDays'];
+
     private const array CODED_FIELDS = ['role', 'roleId', 'status', 'membershipStatus', 'suspension', 'type', 'addressKind', 'plan', 'requestLink', 'onlyOurs', 'outcome', 'path', 'signedInWith', 'askAgain'];
 
     private const string UUID = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/';
@@ -373,6 +376,7 @@ final readonly class AuditEntryView
         $coded = Iter\contains(self::CODED_FIELDS, $field);
 
         return match (true) {
+            Iter\contains(self::DAYS_FIELDS, $field) => \is_int($value) ? $this->translator->trans('audit.value.days', ['count' => $value], 'messages', $locale) : $this->translator->trans('audit.value.off', [], 'messages', $locale),
             null === $value, '' === $value, [] === $value => $this->translator->trans('audit.value.none', [], 'messages', $locale),
             true === $value => $this->translator->trans('audit.value.on', [], 'messages', $locale),
             false === $value => $this->translator->trans('audit.value.off', [], 'messages', $locale),
