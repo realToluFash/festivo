@@ -36,6 +36,7 @@ import {
   type QueueBoardRead,
   type QueueMove,
   type SectionQueueRead,
+  type RunOutPanelRead,
   type TapExpected,
   type GuestRequestRead,
   type LockedPage,
@@ -5638,6 +5639,54 @@ export class ApiClient {
     );
   }
 
+  /** Run out (sc-59384), at the item's station: sent at once and never kept. 409 `item_run_out` names who marked it and when. */
+  async runOutItem(
+    eventId: string,
+    courseId: string,
+    item: string,
+    expected: TapExpected,
+    key: string,
+  ): Promise<ServiceRead | null> {
+    const body = await this.request<{ service?: unknown }>(
+      `${this.servicePath(eventId)}/course/${encodeURIComponent(courseId)}/items`,
+      {
+        method: 'PUT',
+        body: { item, state: 'runOut', expected },
+        headers: { 'Idempotency-Key': key },
+      },
+    );
+
+    return asServiceRead(body.service);
+  }
+
+  /** Mark available again (sc-59384): a station write, or the floor lead's on the choice panel. Never kept; 409 `item_not_run_out`. */
+  async markItemAvailable(
+    eventId: string,
+    courseId: string,
+    item: string,
+    key: string,
+  ): Promise<ServiceRead | null> {
+    const body = await this.request<{ service?: unknown }>(
+      `${this.servicePath(eventId)}/course/${encodeURIComponent(courseId)}/items/available`,
+      { method: 'POST', body: { item }, headers: { 'Idempotency-Key': key } },
+    );
+
+    return asServiceRead(body.service);
+  }
+
+  /** The choice panel for an item run out (sc-59384), for service.manage. */
+  async runOutChoices(
+    eventId: string,
+    courseId: string,
+    item: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<RunOutPanelRead> {
+    return this.get<RunOutPanelRead>(
+      `${this.servicePath(eventId)}/course/${encodeURIComponent(courseId)}/items/choices?item=${encodeURIComponent(item)}`,
+      signal == null ? undefined : { signal },
+    );
+  }
+
   /** Bring forward, Move up or Move down, applied to the queue as the API has it: one already made answers the queue unchanged. Never kept. */
   async moveQueueTable(
     eventId: string,
@@ -5712,6 +5761,21 @@ export class ApiClient {
         return { kind: 'beaten', ...beatenOf(error.problem as unknown as Record<string, unknown>) };
       throw error;
     }
+  }
+
+  /** In place of an item run out (sc-59384): `with` null is without; `guest` null is every guest with no flag, and then stands. Never kept. */
+  async replaceRunOut(
+    eventId: string,
+    courseId: string,
+    choice: { item: string; with: string | null; guest: string | null },
+    key: string,
+  ): Promise<{ changed: number; service: ServiceRead | null }> {
+    const body = await this.request<{ changed?: number; service?: unknown }>(
+      `${this.servicePath(eventId)}/course/${encodeURIComponent(courseId)}/items/replacements`,
+      { method: 'POST', body: choice, headers: { 'Idempotency-Key': key } },
+    );
+
+    return { changed: body.changed ?? 0, service: asServiceRead(body.service) };
   }
 
   /** A lead's Pause the tray (sc-34107): sent at once and never kept, as it needs a connection. */
