@@ -51,6 +51,18 @@ describe('a desk places a stack of pills at the first clear place (sc-146691)', 
     }
   });
 
+  it('passes over Saved and Print at the canvas’s top right', () => {
+    const stack = five(700, 180);
+    const print: Box = { x0: 600, y0: 16, x1: 884, y1: 60 };
+    const i = clearStack(stack, CANVAS, [print], []);
+
+    expect(i).not.toBe(TOP_LEFT);
+    expect(i).not.toBe(TOP_RIGHT);
+    for (const p of stackPlaces(stack, i).map(pillBox)) {
+      expect(meets(p, print)).toBe(false);
+    }
+  });
+
   it('passes over the canvas’s edge, as a table by the room’s top wall', () => {
     const stack = five(300, 90);
     const i = clearStack(stack, CANVAS, [], []);
