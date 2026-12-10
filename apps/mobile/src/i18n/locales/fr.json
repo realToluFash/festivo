@@ -4463,7 +4463,7 @@
       "alerts": {
         "title": "Alertes",
         "none": "Rien ne requiert votre attention.",
-        "newestFirst": "Newest first. Each leaves by itself once its cause clears.",
+        "newestFirst": "Les plus récentes d’abord. Chacune disparaît d’elle-même une fois sa cause résolue.",
         "behind": "{{section}} est en retard",
         "behindLine_one": "{{table}} attend depuis le plus longtemps · {{count, number}} min",
         "behindLine_other": "{{table}} attend depuis le plus longtemps · {{count, number}} min",
