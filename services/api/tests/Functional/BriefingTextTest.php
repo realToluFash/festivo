@@ -156,6 +156,7 @@ final class BriefingTextTest extends ApiTestCase
 
         $check = $this->check('unsent');
         self::assertSame([2, 1, 1], [$check['people'], $check['messages'], $check['waitForCredits']], '1 SMS message paid, and 1 SMS message will wait for credits');
+        self::assertSame(['used' => $onePart, 'after' => 0], $check['credits'], 'the paid text is priced with its own credits only');
     }
 
     #[Test]
