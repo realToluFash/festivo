@@ -1016,6 +1016,50 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
+    public function eachPartPageNamesTheFeaturesItDrawsTheGardenExitOnBothPartsItLiesInAndOnceInThePdfsTextWithinTenSeconds(): void
+    {
+        $this->startPlan(6000, 4000);
+        $this->feature(RoomFeatureKind::Exit, 'Garden exit', FeatureShape::Rectangle, 200, 30, 3000, 15);
+        $this->feature(RoomFeatureKind::Bar, null, FeatureShape::Rectangle, 400, 150, 5200, 3600);
+        $this->feature(RoomFeatureKind::Pillar, null, FeatureShape::Oval, 40, 40, 3040, 800);
+        $this->addFortyCentimetreTables(200);
+        self::service(ScriptedRenderMaker::class)->real();
+
+        $started = \microtime(true);
+        $bytes = $this->pdf('floor-plan', '?paper=a4');
+        self::assertLessThan(self::PRINT_TIME_LIMIT, \microtime(true) - $started, 'pdf, of which the render took ' . Math\round(self::service(ScriptedRenderMaker::class)->seconds, 2) . ' s');
+        $html = self::service(ScriptedRenderMaker::class)->html ?? '';
+        self::assertSame(5, $this->assertPartsClear($html, 200), 'the overview and Parts A to D');
+        $sections = Vec\map(Regex\every_match($html, '~<section class="sheet"[^>]*>(.*?)</section>~s', Type\shape([1 => Type\string()], true)) ?? [], static fn (array $one): string => $one[1]);
+        self::assertSame(
+            [[], ['Exit', 'Garden exit'], ['Exit', 'Garden exit', 'Pillar'], [], ['Bar']],
+            Vec\map($sections, $this->partNames(...)),
+            'the Garden exit named with its name on Parts A and B, the Pillar on Part B, the unnamed Bar by its kind on Part D, nothing drawn as a name on the overview',
+        );
+        foreach ([1, 2] as $part) {
+            self::assertStringContainsString(\rawurlencode('<path d="M11 3.5v9h3"/>'), $sections[$part], 'the exit sign on Part ' . Str\chr(64 + $part));
+        }
+        self::assertStringContainsString('<div class="grey"><span class="marks"', $sections[1], 'Part A draws the Pillar past its match line, grey');
+        self::assertStringNotContainsString('<div class="grey"><span class="marks"', $sections[2], 'Part B draws it as its own');
+        self::assertSame(3, \substr_count($html, '<div class="chip'), 'the overview still names each feature, the Exit, the Bar and the Pillar, as text');
+
+        $tagged = $this->structText($bytes);
+        $seen = $this->pdftotext($bytes);
+        foreach (['Garden exit' => 3, 'Bar' => 2, 'Pillar' => 2] as $name => $drawn) {
+            self::assertCount(1, Regex\every_match($tagged, '~\\b' . $name . '\\b~') ?? [], $name . ' once in the PDF\'s tagged text, on the overview');
+            self::assertCount($drawn, Regex\every_match($seen, '~\\b' . $name . '\\b~') ?? [], $name . ' on the overview and drawn on each part page that names it');
+        }
+        $this->assertPdfUa($bytes, 'parts with names');
+
+        $started = \microtime(true);
+        $zip = $this->pdf('floor-plan', '?paper=a4&format=png');
+        self::assertLessThan(self::PRINT_TIME_LIMIT, \microtime(true) - $started, 'png');
+        $this->assertZipOfPages($zip, 5);
+
+        $this->assertTheSamePartsInEveryLanguage(4);
+    }
+
+    #[Test]
     public function twoHundredFourSeatFortyCentimetreTablesInFortyByTwentySixMetresPrintOnTwoParts(): void
     {
         $this->startPlan(4000, 2600);
@@ -1181,7 +1225,7 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
-    public function tenNamedExitsOnOneWallBesideFortyTablesPrintInPartsWithEveryExitsNameOnTheOverviewWithinTenSeconds(): void
+    public function tenNamedExitsOnOneWallBesideFortyTablesPrintInPartsOnA4WithEveryExitsNameOnTheOverviewAndAreRefusedOnLetterWhereNoPartPageCanNameThemWithinTenSeconds(): void
     {
         $this->startPlan(3000, 2000);
         foreach (Vec\range(0, 9) as $i) {
@@ -1192,7 +1236,15 @@ final class SeatingPrintTest extends ApiTestCase
         }
         self::service(ScriptedRenderMaker::class)->real();
 
-        foreach (['a4', 'letter'] as $paper) {
+        foreach (['', '&format=png'] as $format) {
+            $started = \microtime(true);
+            $body = $this->as($this->owner, 'POST', $this->path('floor-plan') . '?paper=letter' . $format);
+
+            self::assertLessThan(self::PRINT_TIME_LIMIT, \microtime(true) - $started, 'letter' . $format);
+            self::assertSame(409, $this->statusCode(), 'letter' . $format . ': sc-145401, the tables against the wall leave no part page room for the Exits\' three-line names');
+            self::assertSame('https://soirely.com/errors/seating_plan_too_dense', $body['type'] ?? null, 'letter' . $format);
+        }
+        foreach (['a4'] as $paper) {
             foreach (['', '&format=png'] as $format) {
                 $started = \microtime(true);
                 $this->as($this->owner, 'POST', $this->path('floor-plan') . '?paper=' . $paper . $format);
@@ -1203,6 +1255,10 @@ final class SeatingPrintTest extends ApiTestCase
                 $html = self::service(ScriptedRenderMaker::class)->html ?? '';
                 self::assertStringContainsString('<section class="sheet"', $html, $paper . $format);
                 self::assertSame(10, \substr_count($html, '<div class="chip exit"'), $paper . $format . ': every exit named once, on the overview');
+                $drawn = Vec\flat_map(Vec\drop(Vec\map(Regex\every_match($html, '~<section class="sheet"[^>]*>(.*?)</section>~s', Type\shape([1 => Type\string()], true)) ?? [], static fn (array $one): string => $one[1]), 1), $this->partNames(...));
+                foreach (Vec\range(1, 10) as $n) {
+                    self::assertContains('terrace ' . $n, $drawn, $paper . $format . ': sc-145401, exit ' . $n . ' named on its part page too');
+                }
             }
         }
         foreach (['table-lists', 'table-cards'] as $document) {
@@ -2727,6 +2783,18 @@ final class SeatingPrintTest extends ApiTestCase
         return $feature->getId()->toRfc4122();
     }
 
+    /**
+     * sc-145401: the names a part page draws, each chip's lines in order; drawn, so read from the page's layers rather than its text.
+     *
+     * @return list<string>
+     */
+    private function partNames(string $section): array
+    {
+        $drawn = Str\join(Vec\map(Regex\every_match($section, "~url\\('data:image/svg\\+xml,([^']*)'\\)~", Type\shape([1 => Type\string()], true)) ?? [], static fn (array $one): string => \rawurldecode($one[1])), '');
+
+        return Vec\map(Regex\every_match($drawn, '~<text [^>]*font-size="12" font-weight="600"[^>]*>([^<]*)</text>~', Type\shape([1 => Type\string()], true)) ?? [], static fn (array $one): string => \html_entity_decode($one[1], \ENT_QUOTES));
+    }
+
     /** Three rows of round tables wall to wall along a 44 m gallery, as the demo's widePlan. */
     private function longGallery(): void
     {
@@ -3263,6 +3331,18 @@ final class SeatingPrintTest extends ApiTestCase
 
         try {
             return Type\int()->coerce(Str\trim(Str\before(Str\after(Shell\execute('pdfinfo', [$file]), 'Pages:') ?? '', "\n") ?? ''));
+        } finally {
+            Filesystem\delete_file($file);
+        }
+    }
+
+    private function structText(string $pdf): string
+    {
+        $file = Filesystem\create_temporary_file(null, 'seating');
+        File\write($file, $pdf);
+
+        try {
+            return Shell\execute('pdfinfo', ['-struct-text', $file]);
         } finally {
             Filesystem\delete_file($file);
         }

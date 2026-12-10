@@ -383,12 +383,15 @@ final readonly class FloorPlanPaper
                 $undersAt = [];
                 $overviewTops = [];
                 $overviewUnders = [];
+                $scaleWides = [];
                 $namings = [$named];
                 foreach ([$locale, ...Vec\filter(Vec\keys($heads), static fn (string $other): bool => $other !== $locale)] as $language) {
                     $head = $heads[$language];
                     $itemsThere = $language === $locale ? $inOrder : $inOrderIn($language);
                     $wordRefs = $language === $locale ? $refs : ItemReferences::of($itemsThere, $language);
-                    $wordings[] = new Wording($itemsThere, $wordRefs, $language === $locale ? $keyAt : $keyIn($wordRefs, $language));
+                    $namedThere = $namedIn($language);
+                    $wordings[] = new Wording($itemsThere, $wordRefs, $language === $locale ? $keyAt : $keyIn($wordRefs, $language), $marksOf($namedThere)(1.0));
+                    $scaleWides[] = 6 + InstrumentSans::width($this->word('scale', $language), self::LEGEND_TYPE_PT) * PlanKey::BOLD;
                     $partHeads = Vec\map(Vec\range(0, 8), fn (int $at): string => $this->word('part_head', $language, ['document' => $head->title, 'part' => $this->word('part_name', $language, ['letter' => PartedSheet::letter($at)])]));
                     $topsAt[] = static fn (float $w): float => Math\maxva(0.0, ...Vec\map($partHeads, static fn (string $heading): float => self::headTop($heading, $head->line, $head->made, $acrossOf($w))));
                     $statesThere = $statesIn($language);
@@ -397,7 +400,6 @@ final readonly class FloorPlanPaper
                     $undersAt[] = static fn (float $w): float => self::under(self::legendLines($statesThere, $legendSections, $proposedThere, ($w - self::SIDE_PT - self::KEY_LEGEND_WIDE) * self::PT_MM), $footThere);
                     $overviewTops[] = self::headTop($this->word('overview_head', $language, ['document' => $head->title]), $head->line, $head->made, $across);
                     $overviewUnders[] = self::under(self::legendLines($statesThere, $legendSections, $proposedThere, $across), $footThere);
-                    $namedThere = $namedIn($language);
                     if (!Iter\contains($namings, $namedThere)) {
                         $namings[] = $namedThere;
                     }
@@ -410,6 +412,8 @@ final readonly class FloorPlanPaper
                     self::most(...$topsAt),
                     self::most(...$undersAt),
                     fn (string $letter): string => $this->word('part_name', $locale, ['letter' => $letter]),
+                    Dict\from_entries(Vec\map($tables, static fn (SeatingTable $table): array => [$table->getId()->toRfc4122(), self::spacesOf($table)])),
+                    static fn (float $s): float => self::SCALE_CM * $s + Math\maxva(0.0, ...$scaleWides),
                 );
                 [$short, $long] = $paper->millimetres();
                 $parts = $parted->layout($short * self::PT, $long * self::PT) ?? throw new ApiException(ErrorCode::SeatingPlanTooDense, 'seating.plan_too_dense');
@@ -554,8 +558,13 @@ final readonly class FloorPlanPaper
         $edge = $page->frame->grown(2.0);
         $size = self::size($roomW * $mm, $roomL * $mm);
         $grey = self::unread(Str\join(Vec\map($page->grey, static fn (PlanItem $item): string => $drawOf[$item->id]($mm, false)), ''));
-        $marks = null === $marksAt ? '' : self::featureMarks($marksAt($fit->s), $roomW * $fit->s, $roomL * $fit->s);
-        $walled = '<div class="room" style="left: ' . self::mm(($fit->ox - $edge->x0) / self::PT - self::WALL_PT * self::PT_MM) . 'mm; top: ' . self::mm(($fit->oy - $edge->y0) / self::PT - self::WALL_PT * self::PT_MM) . 'mm; ' . $size . '">' . $marks . '<div class="grey">' . $grey . '</div></div>';
+        $all = null === $marksAt ? [] : $marksAt($fit->s);
+        $greyed = Dict\from_keys($page->greyFeatures, static fn (int $at): bool => true);
+        $inked = Vec\values(Dict\filter_keys($all, static fn (int $at): bool => !isset($greyed[$at])));
+        $faded = Vec\values(Dict\filter_keys($all, static fn (int $at): bool => isset($greyed[$at])));
+        $marks = [] === $inked ? '' : self::featureMarks($inked, $roomW * $fit->s, $roomL * $fit->s);
+        $fadedMarks = [] === $faded ? '' : self::featureMarks($faded, $roomW * $fit->s, $roomL * $fit->s);
+        $walled = '<div class="room" style="left: ' . self::mm(($fit->ox - $edge->x0) / self::PT - self::WALL_PT * self::PT_MM) . 'mm; top: ' . self::mm(($fit->oy - $edge->y0) / self::PT - self::WALL_PT * self::PT_MM) . 'mm; ' . $size . '">' . $marks . '<div class="grey">' . $fadedMarks . $grey . '</div></div>';
         $clip = '<div class="clip" style="left: ' . self::pt($edge->x0 - self::SIDE_PT) . 'pt; top: ' . self::pt($edge->y0 - self::HEAD_PT) . 'pt; width: ' . self::pt($edge->x1 - $edge->x0) . 'pt; height: ' . self::pt($edge->y1 - $edge->y0) . 'pt;">' . $walled . '</div>';
         $own = Str\join(Vec\map($page->own, static fn (PlanItem $item): string => $drawOf[$item->id]($mm, false)), '');
         $bare = '<div class="room bare" style="left: ' . self::mm(($fit->ox - self::SIDE_PT) / self::PT) . 'mm; top: ' . self::mm(($fit->oy - self::HEAD_PT) / self::PT) . 'mm; ' . $size . '">' . $own . self::refLines($page->refs, $fit) . self::refs($page->refs, $fit) . '</div>';
@@ -579,7 +588,8 @@ final readonly class FloorPlanPaper
             $shapes .= '<rect x="' . self::pt($x) . '" y="' . self::pt($y) . '" width="' . self::pt($w) . '" height="' . self::pt($h) . '" fill="' . ($mine ? '#000' : '#fff') . '" stroke="#000" stroke-width="0.5"/>'
                 . '<text x="' . self::pt($x + $w / 2) . '" y="' . self::pt($y + $h / 2 + PartedSheet::MATCH_PT * 0.35) . '" font-family="Instrument Sans" font-size="' . self::pt(PartedSheet::MATCH_PT) . '" font-weight="700" text-anchor="middle" fill="' . ($mine ? '#fff' : '#000') . '">' . self::e($cell->letter) . '</text>';
         }
-        $shapes .= '<rect x="' . self::pt($plan->x0) . '" y="' . self::pt($plan->y0) . '" width="' . self::pt($plan->x1 - $plan->x0) . '" height="' . self::pt($plan->y1 - $plan->y0) . '" fill="none" stroke="#000" stroke-width="1"/>';
+        $shapes .= '<rect x="' . self::pt($plan->x0) . '" y="' . self::pt($plan->y0) . '" width="' . self::pt($plan->x1 - $plan->x0) . '" height="' . self::pt($plan->y1 - $plan->y0) . '" fill="none" stroke="#000" stroke-width="1"/>'
+            . self::drawnChips($page->chips);
         $bar = '<p class="scale" style="left: ' . self::mm(($page->frame->x0 - self::SIDE_PT) / self::PT) . 'mm; top: ' . self::mm(($page->frame->y1 - self::HEAD_PT) / self::PT + 14 * self::PT_MM) . 'mm;"><i style="width: ' . self::mm(self::SCALE_CM * $mm) . 'mm"></i>' . self::text($this->word('scale', $locale)) . '</p>';
 
         return $clip . $bare . self::pageLayer($page->w, $page->h - 20, $shapes) . $bar;
@@ -968,6 +978,39 @@ final readonly class FloorPlanPaper
         }
 
         return $html;
+    }
+
+    /**
+     * sc-145401: a part page's feature names as the overview's chips look, each with its line and dot, drawn, so never read: the overview carries each name in the PDF's text once.
+     *
+     * @param list<Chip> $chips on the paper
+     */
+    private static function drawnChips(array $chips): string
+    {
+        $shapes = '';
+        foreach ($chips as $chip) {
+            $dot = null === $chip->leader ? null : Iter\last($chip->leader);
+            if (null !== $chip->leader && null !== $dot) {
+                $shapes .= '<polyline points="' . Str\join(Vec\map($chip->leader, static fn (Point $p): string => self::pt($p->x) . ',' . self::pt($p->y)), ' ') . '" fill="none" stroke="#000" stroke-width="0.75"/>'
+                    . '<circle cx="' . self::pt($dot->x) . '" cy="' . self::pt($dot->y) . '" r="1.6" fill="#000"/>';
+            }
+        }
+        foreach ($chips as $chip) {
+            $box = $chip->box();
+            $exit = RoomFeatureKind::Exit === $chip->kind;
+            $inset = 0.75;
+            $shapes .= '<rect x="' . self::pt($box->x0 + $inset / 2) . '" y="' . self::pt($box->y0 + $inset / 2) . '" width="' . self::pt($chip->w - $inset) . '" height="' . self::pt($chip->h - $inset) . '" rx="3" fill="#fff" stroke="#000" stroke-width="0.75"/>';
+            foreach ($chip->lines as $n => $line) {
+                $baseline = $box->y0 + $inset + 1.5 + $n * FeatureChips::LINE + FeatureChips::LINE / 2 + 12 * 0.35;
+                $x = $exit ? $box->x0 + $inset + FeatureChips::PAD + (0 === $n ? FeatureChips::EXIT_MARK + 4 : 0.0) : ($box->x0 + $box->x1) / 2;
+                if ($exit && 0 === $n) {
+                    $shapes .= '<svg x="' . self::pt($box->x0 + $inset + FeatureChips::PAD) . '" y="' . self::pt($baseline + 2 - FeatureChips::EXIT_MARK) . '" width="' . self::pt(FeatureChips::EXIT_MARK) . '" height="' . self::pt(FeatureChips::EXIT_MARK) . '"' . Str\slice(self::EXIT_SIGN, 4);
+                }
+                $shapes .= '<text x="' . self::pt($x) . '" y="' . self::pt($baseline) . '" font-family="Instrument Sans" font-size="12" font-weight="600"' . ($exit ? '' : ' text-anchor="middle"') . ' fill="#000">' . self::e($line) . '</text>';
+            }
+        }
+
+        return $shapes;
     }
 
     /** @param list<Point> $outline convex; the part of the line through $from along $along inside it (Cyrus–Beck), or null when it misses */
