@@ -738,7 +738,6 @@ const styles = StyleSheet.create({
   move: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
     gap: tokens.spaceXs,
     paddingHorizontal: tokens.spaceLg,
     borderRadius: tokens.radiusPill,
