@@ -1,21 +1,26 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  ANSWERED,
   AW,
   GUESTS,
   ISSUED,
   MAX_MESSAGES,
   canAsk,
   durationWords,
+  endedAt,
   guestWords,
   isFull,
   lookedAt,
   messagesIn,
   panelStateOf,
+  partOf,
   retryLeft,
+  spokenAtEnd,
   spokenOf,
   startOf,
   untilWords,
+  wordsIn,
   workingLine,
 } from './assistantPanel.ts';
 
@@ -91,6 +96,41 @@ describe('the assistant panel’s rules (sc-3982)', () => {
     expect(retryLeft(20, 21)).toBe(0);
   });
 
+  it('writes an answer word by word, a guest or a link arriving whole, and Looked at only at the end (sc-3988)', () => {
+    expect(wordsIn(ANSWERED)).toBe(43);
+    expect(partOf(ANSWERED, 0).blocks).toEqual([]);
+    expect(partOf(ANSWERED, 2).blocks).toEqual([
+      { kind: 'para', parts: [{ kind: 'text', text: '28 guests' }] },
+    ]);
+    expect(partOf(ANSWERED, 22).blocks[1]).toEqual({
+      kind: 'list',
+      items: [
+        [{ kind: 'text', text: 'Table 4, 3 chairs free' }],
+        [{ kind: 'text', text: 'Table 7,' }],
+      ],
+    });
+    expect(partOf(ANSWERED, 42).blocks[2]).toMatchObject({
+      parts: [{ kind: 'text' }, { kind: 'area', text: 'Seating' }],
+    });
+    expect(partOf(ANSWERED, 43).blocks).toEqual(ANSWERED.blocks);
+    expect(partOf(ANSWERED, 43).lookedAt).toEqual([]);
+    expect(partOf(GUESTS, 10).blocks[1]).toEqual({
+      kind: 'list',
+      items: [[{ kind: 'guest', ref: 'g7' }]],
+    });
+  });
+
+  it('marks a stopped or cut-off turn and announces how it ended, not its fragments (sc-3988)', () => {
+    const stopped = endedAt(ANSWERED, 25, 'stopped');
+
+    expect(stopped.end).toBe('stopped');
+    expect(stopped.lookedAt).toEqual([]);
+    expect(spokenAtEnd(stopped, ISSUED)).toBe(AW.stopped);
+    expect(spokenAtEnd(endedAt(ANSWERED, 0, 'cutOff'), ISSUED)).toBe(AW.cutOff);
+    expect(spokenAtEnd(GUESTS, ISSUED)).toBe(spokenOf(GUESTS, ISSUED));
+    expect(endedAt(ANSWERED, 0, 'stopped').blocks).toEqual([]);
+  });
+
   it('opens each state as drawn, and an unknown one closed', () => {
     expect(panelStateOf('nonsense')).toBe('closed');
     expect(startOf('busy').typed).not.toBe('');
@@ -98,5 +138,9 @@ describe('the assistant panel’s rules (sc-3982)', () => {
     expect(startOf('full').messages).toBe(MAX_MESSAGES);
     expect(startOf('off').off).toBe(true);
     expect(startOf('unavailable')).toMatchObject({ open: false, unavailable: true });
+    expect(startOf('writing')).toMatchObject({ pending: expect.any(String), writing: 18 });
+    expect(startOf('stopped').turns[0]?.end).toBe('stopped');
+    expect(startOf('stoppedEarly').turns[0]?.blocks).toEqual([]);
+    expect(startOf('cutOff').turns[0]?.end).toBe('cutOff');
   });
 });
