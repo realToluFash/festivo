@@ -146,9 +146,17 @@ def read_pressure(directory="/proc/pressure"):
     return figures
 
 
-def load_figures(pressure):
-    return "" if not pressure else (
+def load_figures(pressure, load):
+    figures = "" if not pressure else (
         f"; cpu some avg60 {pressure['cpu']:.2f}, io some avg60 {pressure['io']:.2f}")
+    return figures if not load else f"{figures}; one-minute load {load[0]:.2f} on {load[1]} cores"
+
+
+def load_and_cores():
+    try:
+        return os.getloadavg()[0], os.cpu_count() or 1
+    except OSError:
+        return None
 
 
 class Desktop(typing.NamedTuple):
@@ -384,7 +392,8 @@ def build_running(run=subprocess.run):
 
 
 def probe_docker(db, now, say=print, system=None, app=None, answers=None, run=subprocess.run,
-                 restart=None, building=build_running, busy=machine_busy, pressure=None):
+                 restart=None, building=build_running, busy=machine_busy, pressure=None,
+                 cores=load_and_cores):
     """Starts a tiny container at most every five minutes, and restarts Desktop when two in a
     row have not finished in a minute while the socket still answers. `ps` and `info` answer
     through such a wedge, so only a start shows it."""
@@ -426,10 +435,11 @@ def probe_docker(db, now, say=print, system=None, app=None, answers=None, run=su
     # A first pull on a slow line is not a hung start, and a dead socket is wake_docker's.
     if image_missing(sock, run) or not answers():
         return
-    figures = (pressure or read_pressure)() if (system or sys.platform) == "linux" else None
+    linux = (system or sys.platform) == "linux"
+    figures = (pressure or read_pressure)() if linux else None
     loaded = bool(figures) and max(figures.values()) >= LOADED
     hung = (f"`docker run --rm {IMAGE} true` had not finished within {PROBE_SECONDS} seconds"
-            f"{load_figures(figures)}")
+            f"{load_figures(figures, cores() if linux else None)}")
     before, state["hung"] = state.get("hung"), now
     since = state["hung_since"] = state.get("hung_since", before) if before else now
     save(db, state)

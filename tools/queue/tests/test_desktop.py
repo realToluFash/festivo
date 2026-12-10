@@ -39,7 +39,7 @@ class Watched(unittest.TestCase):
         self.engine = Engine()
         self.building, self.busy, self.cache_exited = False, False, False
         self.vm = True
-        self.pressure = None
+        self.pressure, self.load = None, None
         self.started, self.restarted, self.mended, self.said = [], [], [], []
 
     def wake(self, now=DAY, system="linux", installed=True):
@@ -56,7 +56,7 @@ class Watched(unittest.TestCase):
                              answers=lambda: self.engine.answers, run=self.engine.run,
                              restart=lambda: self.restarted.append(now),
                              building=lambda: self.building, busy=lambda: self.busy,
-                             pressure=lambda: self.pressure)
+                             pressure=lambda: self.pressure, cores=lambda: self.load)
 
     def ticks(self, first, last):
         for now in range(first, last + 1, MINUTE):
@@ -414,11 +414,30 @@ class Load(Watched):
         self.probe(DAY + 20 * MINUTE)
         self.assertEqual(self.restarted, [DAY + 20 * MINUTE])
 
-    def test_just_under_the_threshold_restarts_as_before(self):
-        self.pressure = {"cpu": 24.99, "io": 24.99}
+    def test_just_under_the_threshold_with_the_load_at_the_cores_restarts_as_before(self):
+        self.pressure, self.load = {"cpu": 24.99, "io": 24.99}, (16.0, 16)
         self.hang(DAY, 5)
         self.assertEqual(self.restarted, [DAY + 5 * MINUTE])
-        self.assertIn("cpu some avg60 24.99, io some avg60 24.99", self.said[-1])
+        self.assertIn("cpu some avg60 24.99, io some avg60 24.99; one-minute load 16.00 on 16 "
+                      "cores", self.said[-1])
+
+    def test_just_under_the_threshold_with_the_load_over_the_cores_is_held_as_busy(self):
+        self.pressure, self.load, self.busy = {"cpu": 24.99, "io": 24.99}, (16.5, 16), True
+        self.hang(DAY, 5)
+        self.assertEqual(self.restarted, [])
+        self.assertIn("nothing restarted while the machine is busy", self.said[-1])
+        self.assertIn("one-minute load 16.50 on 16 cores", self.said[-1])
+
+    def test_loaded_and_busy_at_once_names_the_load(self):
+        self.pressure, self.load, self.busy = {"cpu": 1.0, "io": 25.0}, (16.5, 16), True
+        self.hang(DAY, 5)
+        self.assertEqual(self.restarted, [])
+        self.assertIn("nothing restarted while the host is loaded", self.said[-1])
+
+    def test_a_build_is_named_before_the_load(self):
+        self.pressure, self.building = {"cpu": 30.0, "io": 30.0}, True
+        self.hang(DAY, 5)
+        self.assertIn("nothing restarted while a build runs", self.said[-1])
 
     def test_the_first_timeout_gives_the_figures_too(self):
         self.pressure = {"cpu": 3.0, "io": 4.5}
@@ -427,10 +446,17 @@ class Load(Watched):
         self.assertIn("cpu some avg60 3.00, io some avg60 4.50", self.said[-1])
 
     def test_no_pressure_file_acts_as_today(self):
-        self.pressure = None
+        self.pressure, self.load = None, (2.0, 16)
         self.hang(DAY, 5)
         self.assertEqual(self.restarted, [DAY + 5 * MINUTE])
         self.assertNotIn("avg60", self.said[-1])
+        self.assertIn("one-minute load 2.00 on 16 cores", self.said[-1])
+
+    def test_no_pressure_file_still_holds_a_busy_machine(self):
+        self.pressure, self.load, self.busy = None, (20.0, 16), True
+        self.hang(DAY, 5)
+        self.assertEqual(self.restarted, [])
+        self.assertIn("nothing restarted while the machine is busy", self.said[-1])
 
     def test_pressure_is_read_from_the_some_line(self):
         with tempfile.TemporaryDirectory() as directory:
