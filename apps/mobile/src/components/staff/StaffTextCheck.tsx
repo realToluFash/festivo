@@ -177,13 +177,11 @@ export function StaffTextCheck({
             <View style={one ? styles.cost : styles.credits} testID={`${testID}.credits`}>
               {lines.filter(({ kind }) => kind !== 'quiet').map(line)}
               {ways}
-              {quiet != null &&
-                (perChannel ? (
-                  line(quiet)
-                ) : (
-                  <QuietLine line={quiet.words} testID={`${testID}.quiet`} />
-                ))}
+              {quiet != null && !perChannel && (
+                <QuietLine line={quiet.words} testID={`${testID}.quiet`} />
+              )}
             </View>
+            {quiet != null && perChannel && line(quiet)}
           </>
         )}
         {failed && (
