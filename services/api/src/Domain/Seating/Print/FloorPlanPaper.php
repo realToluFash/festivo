@@ -377,7 +377,7 @@ final readonly class FloorPlanPaper
 
             if (null === $one) {
                 $acrossOf = static fn (float $w): float => $w * self::PT_MM - 2 * self::SIDE_PT * self::PT_MM;
-                $heads = $widest() + [$locale => new Masthead($title, $line, $made, $file)];
+                $heads = $widest();
                 $wordings = [];
                 $topsAt = [];
                 $undersAt = [];
