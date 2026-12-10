@@ -220,6 +220,26 @@ describe('Data and control › Assistant (sc-3991)', () => {
     expect(within(said.closest('li') as HTMLElement).getByText('On')).toBeDefined();
   });
 
+  it('shows what was saved elsewhere when the page refreshes on reconnecting', async () => {
+    signedIn();
+    let saved = () => json({ on: true, ownerChanges: true });
+    answering({ 'GET /api/orgs/org_1/assistant': () => saved() });
+    open();
+
+    expect((await theSwitch()).getAttribute('aria-checked')).toBe('true');
+    act(() => {
+      window.dispatchEvent(new Event('offline'));
+    });
+    saved = () => json({ on: false, ownerChanges: false });
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+    });
+
+    await waitFor(() => expect(screen.queryByRole('switch', { name: 'Assistant' })).toBeNull());
+    const row = screen.getByText('Only an owner can change this.').closest('li');
+    expect(within(row as HTMLElement).getByText('Off')).toBeDefined();
+  });
+
   it('shows an admin its state in words, with no switch', async () => {
     signedIn(ADMIN);
     answering({ 'GET /api/orgs/org_1/assistant': () => json({ on: false, ownerChanges: false }) });

@@ -229,7 +229,11 @@ function Loaded({
               <Chevron />
             </Link>
           </li>
-          <AssistantRow organisationId={organisation.id} page={assistant} />
+          <AssistantRow
+            key={`${assistant.on}-${assistant.ownerChanges}`}
+            organisationId={organisation.id}
+            page={assistant}
+          />
         </ul>
       </section>
       <section className="desk-block">
