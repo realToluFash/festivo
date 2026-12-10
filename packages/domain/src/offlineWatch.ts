@@ -74,9 +74,9 @@ export function createOfflineWatch({
   let state: OfflineState = { at: null, stale: false, out: 0, unanswered: 0 };
   let screen: Screen = { loaded: false, reload: () => {}, pressAnswered: () => {} };
   let pressed = false;
-  let following = false;
+  let followed = false;
   let started = 0;
-  const outLoads = new Set<{ lost: boolean; answeredBeside: boolean; followUp: boolean }>();
+  const outLoads = new Set<{ lost: boolean; answeredBeside: boolean }>();
   const listeners = new Set<() => void>();
   const pressing = () => pressed && [...outLoads].some((load) => !load.lost);
   const self = { pressing };
@@ -94,17 +94,16 @@ export function createOfflineWatch({
     if (state.stale) freshen();
   };
 
-  // Soirely answered another load while this one was out, so the silence was this load's alone: one more, and none after it (sc-145433).
+  // Soirely answered another load while this one was out, so the silence was this load's alone: one more, and none after it until this screen is answered, pressed or the device is back (sc-145433). The mark is the watch's, not a load's: one reload may start several loads, now or after a render.
   const follow = () => {
-    if (started === 0 || !state.stale || state.out > 0) return;
-    following = true;
+    if (followed || started === 0 || !state.stale || state.out > 0) return;
+    followed = true;
     screen.reload();
   };
 
   return {
     watch<T>(load: Promise<T>): Promise<T> {
-      const heard = { lost: false, answeredBeside: false, followUp: following };
-      following = false;
+      const heard = { lost: false, answeredBeside: false };
       outLoads.add(heard);
       set({ out: state.out + 1 });
       const asked = screen.loaded
@@ -114,6 +113,7 @@ export function createOfflineWatch({
       return asked.then(
         (value) => {
           outLoads.delete(heard);
+          followed = false;
           set({ out: state.out - 1, at: now(), stale: false });
 
           if (pressed) {
@@ -128,6 +128,7 @@ export function createOfflineWatch({
           const reached = !(heard.lost || error instanceof NotReached);
           const pressAnsweredNot = pressed && !reached;
           pressed = false;
+          if (reached) followed = false;
           set({
             out: state.out - 1,
             ...(reached ? { stale: false } : {}),
@@ -135,7 +136,7 @@ export function createOfflineWatch({
           });
 
           // After the screen has heard this load's failure, so the follow-up's load is not overwritten by it.
-          if (!reached && heard.answeredBeside && !heard.followUp) setTimeout(follow, 0);
+          if (!reached && heard.answeredBeside) setTimeout(follow, 0);
 
           throw reached || error instanceof NotReached ? error : new NotReached(error);
         },
@@ -143,6 +144,7 @@ export function createOfflineWatch({
     },
     retry() {
       pressed = true;
+      followed = false;
       // A press while a load is out joins it: no second load, and its 20 s keep counting from the first.
       freshen();
     },
@@ -169,6 +171,7 @@ export function createOfflineWatch({
           if ([...others].some((other) => other !== self && other.pressing())) return;
           for (const load of outLoads) load.answeredBeside = true;
         }
+        if (change === 'deviceBack') followed = false;
         if (change !== 'lost') {
           askAgain();
           return;
