@@ -228,20 +228,28 @@ describe('Before you come (sc-4329)', () => {
   });
 
   it('shows the figure whether the switch is on or off: off, what turning it on would add', () => {
-    expect(rowOf(seed('bycEmailOnly'), 'before').paid?.credits).toBe('About 81 credits');
-    expect(rowOf(seed('bycPaidOn'), 'before').paid?.credits).toBe('About 81 credits');
-    expect(rowOf(seed('beforeNobody'), 'before').paid?.credits).toBe('About 18 credits');
-    expect(rowOf(seed('alreadyGone'), 'before').paid?.credits).toBeNull();
+    expect(rowOf(seed('bycEmailOnly'), 'before').paid?.credits).toBe('About 56 credits');
+    expect(rowOf(seed('bycPaidOn'), 'before').paid?.credits).toBe('About 56 credits');
+    expect(rowOf(seed('beforeNobody'), 'before').paid?.credits).toBe('About 12 credits');
+    expect(rowOf(seed('alreadyGone'), 'before').paid?.credits).toBe('About 34 credits');
+    expect(rowOf(seed('alreadyGonePaid'), 'before').paid?.credits).toBeNull();
+    expect(rowOf(seed('alreadyGonePaid'), 'before').gone).toBe(
+      'Sent on Friday, Dec 18, to 13 guests.',
+    );
+    const started = seed('alreadyGone');
+    expect(
+      rowOf({ ...started, plan: { ...started.plan, today: '2026-12-20' } }, 'before').paid?.credits,
+    ).toBeNull();
   });
 
   it('counts each SMS’s own parts at its country’s rate, and each WhatsApp message at its country’s', () => {
     const plan = seed('live').plan;
     expect(beforeSms(plan)).toBe(
-      'Adaeze and Tobi: Adaeze and Tobi’s wedding is on December 19, 2026, 16:00 at The Landmark. Your details and check-in code: https://soirely.com/g/k3Vq9TzX2mLp8RwY4nB7cA',
+      "Adaeze and Tobi: Adaeze and Tobi's wedding is on December 19, 2026, 16:00 at The Landmark. Your details and check-in code: https://soirely.com/g/k3Vq9TzX2mLp8RwY4nB7cA",
     );
-    expect(smsParts(beforeSms(plan))).toBe(3);
-    expect(smsParts(beforeSms(plan).replace('’', "'"))).toBe(2);
-    expect(paidCredits(plan)).toBe(3 * 9 + 4 + 3 * 14 + 2 + 3 * 2);
+    expect(smsParts(beforeSms(plan))).toBe(2);
+    expect(smsParts(beforeSms(plan).replace("'", '’'))).toBe(3);
+    expect(paidCredits(plan)).toBe(2 * 9 + 4 + 2 * 14 + 2 + 2 * 2);
   });
 
   it('never says tomorrow, and states the date', () => {

@@ -5,6 +5,7 @@ export const AUTO_STATES = [
   'bycEmailOnly',
   'bycPaidOn',
   'alreadyGone',
+  'alreadyGonePaid',
   'beforeNobody',
   'draft',
   'publishLate',
@@ -28,7 +29,10 @@ export const AUTO_STATE_WHAT: Record<AutoStateName, string> = {
   bycEmailOnly:
     'Before you come by email only: Also by SMS and WhatsApp off, with what it would add',
   bycPaidOn: 'Before you come also by SMS and WhatsApp: 12 guests, with its credits',
-  alreadyGone: 'The day’s Before you come has gone: Sent on, the switch still on',
+  alreadyGone:
+    'The day’s Before you come has gone: Sent on, and what texting the guests with no email would take',
+  alreadyGonePaid:
+    'The day’s send has gone by SMS and WhatsApp too: Sent on to 13, nothing left, no figure',
   beforeNobody: 'Nobody coming it can reach: next to nobody, and it turns off at once',
   draft: 'A draft: both off, one line says why, and publishing switches them on',
   publishLate: 'Published 4 days before replies close: the 7-day reminder is skipped',
@@ -314,13 +318,26 @@ export function beforeSms(plan: Plan): string {
   }).format(new Date(`${plan.eventDay}T00:00:00Z`));
 
   return fill(AW.sms, {
-    hosts: HOSTS,
-    event: EVENT,
+    hosts: plain(HOSTS),
+    event: plain(EVENT),
     date,
     time: STARTS,
-    venue: VENUE,
+    venue: plain(VENUE),
     link: PAGE_LINK,
   });
+}
+
+const PLAIN: readonly [RegExp, string][] = [
+  [/[\u2018\u2019\u201A\u201B\u2032\u2039\u203A]/gu, "'"],
+  [/[\u201C-\u201F\u2033\u00AB\u00BB]/gu, '"'],
+  [/[\u2010-\u2015\u2212]/gu, '-'],
+  [/\u2026/gu, '...'],
+  [/[\u00A0\u2009\u202F]/gu, ' '],
+];
+
+/** A filled-in value's typographic punctuation goes as plain text, as in every text Soirely sends (sc-3946, PlainPunctuation; pm, #145816). */
+export function plain(value: string): string {
+  return PLAIN.reduce((text, [from, to]) => text.replace(from, to), value);
 }
 
 const GSM_7 =
@@ -337,12 +354,13 @@ export function smsParts(text: string): number {
 }
 
 /** sc-5937's projected spend for Before you come's SMS and WhatsApp over its sends still to go: each SMS's own parts at its country's rate, each WhatsApp message at its country's. */
-export function paidCredits(plan: Plan): number {
-  if (nextOf(plan, 'before') == null) return 0;
+export function paidCredits(plan: Plan, paid = false): number {
+  const gone = nextOf(plan, 'before') == null;
+  if (gone && (paid || goneLine(plan, paid) == null)) return 0;
   const parts = smsParts(beforeSms(plan));
 
   return plan.guests
-    .filter((g) => g.answer === 'coming' && g.phone != null)
+    .filter((g) => g.answer === 'coming' && g.phone != null && (!gone || g.noEmail === true))
     .reduce((sum, g) => {
       const phone = g.phone;
       if (phone == null) return sum;
@@ -356,7 +374,6 @@ export function creditsWords(count: number): string {
   return count === 1 ? fill(AW.credits_one, { count }) : fill(AW.credits_other, { count });
 }
 
-/** The row's second switch, shown only while Before you come is on. Its figure shows on or off: off, what turning it on would add (sc-5937, Decided, 24 Oct, point 2); none with nothing left to send. */
 export type PaidView = { name: string; on: boolean; live: boolean; credits: string | null };
 
 export type RowView = {
@@ -399,7 +416,7 @@ export function rowOf(s: AutoState, key: AutoKey): RowView {
 }
 
 function paidOf(s: AutoState): PaidView {
-  const credits = paidCredits(s.plan);
+  const credits = paidCredits(s.plan, s.paid);
 
   return {
     name: AW.paid,
@@ -591,6 +608,8 @@ export function seed(name: AutoStateName): AutoState {
           ]),
         },
       };
+    case 'alreadyGonePaid':
+      return { ...seed('alreadyGone'), paid: true };
     case 'beforeNobody':
       return {
         ...base,
