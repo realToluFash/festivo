@@ -6483,6 +6483,8 @@
     "tableBlank": "Indiquez un nom pour la table.",
     "tables": "Tables",
     "tableSize": "{{width}} × {{tableLength}}",
+    "dragWhere": "{{across}} across · {{down}} down",
+    "dragWidth": "Width {{size}}",
     "tableSizeRange": "Indiquez une dimension comprise entre {{min}} et {{max}}.",
     "tryAgain": "Réessayer",
     "usHint": "Saisissez 12′ 4″, 12 pi 4 po, 12,5 pi ou 148 po.",
