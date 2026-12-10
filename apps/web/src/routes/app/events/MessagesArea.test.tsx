@@ -449,6 +449,51 @@ describe('Messages at a desk (sc-3942)', () => {
     });
   });
 
+  it('reads a long conversation two messages at a time, so a countdown’s start and its Cancel never queue behind it (sc-134137)', async () => {
+    const follows = ['m_2', 'm_3', 'm_4', 'm_5', 'm_6', 'm_7'].map((id, at) => ({
+      ...SENT,
+      id,
+      firstLine: `Note ${at + 2}`,
+      message: `Note ${at + 2}`,
+      sentAt: `2030-11-10T20:0${at + 1}:00+01:00`,
+      follows: 'm_1' as string | null,
+    }));
+    const row = ({ message: _body, deliveries, ...summary }: (typeof follows)[number]) => ({
+      ...summary,
+      deliveries: deliveries.length,
+    });
+    let out = 0;
+    let most = 0;
+    const held = (message: unknown) => async () => {
+      out += 1;
+      most = Math.max(most, out);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      out -= 1;
+
+      return json({ message });
+    };
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({
+          messages: [...follows.map(row), row({ ...follows[0]!, ...SENT, follows: null })],
+        }),
+      'GET /api/events/ev_1/messages/m_1': held({ ...SENT, follows: null }),
+      ...Object.fromEntries(
+        follows.map((one) => [`GET /api/events/ev_1/messages/${one.id}`, held(one)]),
+      ),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+    await waitFor(() =>
+      expect(
+        ['Note 2', 'Note 3', 'Note 4', 'Note 5', 'Note 6'].map(
+          (one) => screen.queryByText(one) != null,
+        ),
+      ).toEqual([true, true, true, true, true]),
+    );
+    expect(most).toBe(2);
+  });
+
   it('keeps a follow-up’s countdown and Cancel when the browser goes offline with its read on the way (sc-134137)', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const sendsAt = new Date(Date.now() + 20_000).toISOString();
