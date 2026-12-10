@@ -10890,7 +10890,7 @@
     "holdGoneLine": "{{event}} ya no está en la próxima ejecución, así que no se ha retenido nada.",
     "rowLocked": "Eliminar a tiempo los datos de los invitados tras cada evento",
     "rowOff": "Desactivado",
-    "rowOn_zero": "After {{period}} · next run {{when}}, no events",
+    "rowOn_zero": "Tras {{period}} · próxima ejecución {{when}}, ningún evento",
     "rowOn_one": "Tras {{period}} · próxima ejecución {{when}}, {{count, number}} evento",
     "rowOn_other": "Tras {{period}} · próxima ejecución {{when}}, {{count, number}} eventos",
     "rowOn_many": "Tras {{period}} · próxima ejecución {{when}}, {{count, number}} de eventos",
