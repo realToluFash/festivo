@@ -201,11 +201,13 @@ function GuestPage({ m, go }: { m: Seating; go: Go }) {
             line={`${sectionName(m, t8)} · ${shapeWord(t8)}`}
             lead={tile(m, t8)}
             trail={
-              <TextAction
-                label={W.change}
-                onPress={() => go({ type: 'fromGuest', pick: seatedId('t8', 5), seated: true })}
-                testID="seating.guest.change"
-              />
+              m.readOnly ? undefined : (
+                <TextAction
+                  label={W.change}
+                  onPress={() => go({ type: 'fromGuest', pick: seatedId('t8', 5), seated: true })}
+                  testID="seating.guest.change"
+                />
+              )
             }
           />
         ) : (
@@ -218,11 +220,13 @@ function GuestPage({ m, go }: { m: Seating; go: Go }) {
               </View>
             }
             trail={
-              <TextAction
-                label={W.seatBlock}
-                onPress={() => go({ type: 'fromGuest', pick: 'marta', seated: false })}
-                testID="seating.guest.seat"
-              />
+              m.readOnly ? undefined : (
+                <TextAction
+                  label={W.seatBlock}
+                  onPress={() => go({ type: 'fromGuest', pick: 'marta', seated: false })}
+                  testID="seating.guest.seat"
+                />
+              )
             }
           />
         )}

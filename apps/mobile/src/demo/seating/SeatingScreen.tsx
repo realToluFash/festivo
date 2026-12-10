@@ -5,6 +5,7 @@ import type { Shown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { type Action, reduce } from './SeatingActs.ts';
 import type { SeatingState } from './SeatingModel.ts';
+import { SeatingGuest } from './SeatingGuest.tsx';
 import { SeatingPhone } from './SeatingPhone.tsx';
 import { startOf } from './SeatingStart.ts';
 import { SeatingTablet } from './SeatingTablet.tsx';
@@ -53,5 +54,6 @@ export function SeatingScreen({
   useWait(m.held || !m.refreshing, REFRESH_MS, go, 'refreshed');
 
   const props = { m, go, event, now, more, onMore, onArea };
-  return layout === 'phone' ? <SeatingPhone {...props} /> : <SeatingTablet {...props} />;
+  if (layout === 'phone') return <SeatingPhone {...props} />;
+  return m.guest == null ? <SeatingTablet {...props} /> : <SeatingGuest {...props} />;
 }
