@@ -4166,6 +4166,8 @@
       "other": "Otras mesas",
       "noSection": "Aún no tiene mesas. {{lead}} le asignará una zona.",
       "seatRange": "Asientos {{first}} a {{last}}",
+      "seatSpan": "{{first}} a {{last}}",
+      "row": "Fila {{label}}",
       "noSectionNoLead": "Aún no tiene mesas. El responsable de sala le asignará una zona.",
       "moved": "Ahora atiende {{section}}.",
       "header": "{{covers}} · {{section}}",

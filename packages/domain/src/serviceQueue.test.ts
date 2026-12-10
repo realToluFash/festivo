@@ -15,6 +15,8 @@ import {
   queueMoveDrawn,
   queueTags,
   queueUpNext,
+  withNewerQueues,
+  withSectionQueue,
 } from './serviceQueue.ts';
 
 function place(key: string, extra: Partial<QueuePlaceRead> = {}): QueuePlaceRead {
@@ -94,6 +96,19 @@ describe('the queue’s tags', () => {
     });
     expect(onItLine(s, person)).toEqual({ kind: 'next', table: 'Table 2' });
     expect(onItLine(section([place('Table 2')]), person)).toEqual({ kind: 'none' });
+  });
+
+  it('names the oldest owed table first, then the queue’s order, while Up next keeps the queue’s order', () => {
+    const owedAt = (owedSince: string) => ({ toServe: 1, owed: 1, owedSince });
+    const s = section([
+      place('Table 4', { toServe: 2 }),
+      place('Table 10', owedAt('2026-12-09T22:20:00.000Z')),
+      place('Table 2', owedAt('2026-12-09T22:16:00.000Z')),
+    ]);
+    const person = { id: 'p', name: 'Kunle Ajayi', user: 'u', tray: null };
+
+    expect(onItLine(s, person)).toEqual({ kind: 'next', table: 'Table 2' });
+    expect(queueUpNext(s)).toBe('Table 4');
   });
 });
 
@@ -191,5 +206,43 @@ describe('the waiter is told when their next table changes', () => {
     expect(
       followQueue(first.follow, read(null), { tray: null, offer: offer('Table 5') }).told,
     ).toBeNull();
+  });
+});
+
+describe('a lead’s change reaches Next before the next whole read', () => {
+  const queue = (version: number, places: string[]): SectionQueueRead => ({
+    section: { id: 'B', name: 'Section B' },
+    places,
+    version,
+    changed: null,
+  });
+  const floor = (...queues: SectionQueueRead[]) => ({ queues }) as unknown as FloorRead;
+
+  it('puts the announced queue in place of an older one', () => {
+    const read = withSectionQueue(
+      floor(queue(1, ['Table 2', 'Table 5'])),
+      queue(2, ['Table 5', 'Table 2']),
+    );
+
+    expect(read.queues).toEqual([queue(2, ['Table 5', 'Table 2'])]);
+  });
+
+  it('keeps a queue already as new, and a read without queues, as they are', () => {
+    const read = floor(queue(3, ['Table 2', 'Table 5']));
+
+    expect(withSectionQueue(read, queue(2, ['Table 5', 'Table 2']))).toBe(read);
+    const none = {} as FloorRead;
+    expect(withSectionQueue(none, queue(2, []))).toBe(none);
+  });
+
+  it('keeps the announced queue when a read sent before it answers after it', () => {
+    const seen = floor(queue(2, ['Table 5', 'Table 2']));
+
+    expect(withNewerQueues(floor(queue(1, ['Table 2', 'Table 5'])), seen).queues).toEqual(
+      seen.queues,
+    );
+    expect(
+      withNewerQueues(floor(queue(3, ['Table 2', 'Table 5'])), seen).queues?.[0]?.version,
+    ).toBe(3);
   });
 });

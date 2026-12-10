@@ -890,7 +890,7 @@ describe('a block of single seats (sc-100403)', () => {
   it.each([
     [ten, 'Seats 1 to 10'],
     [['11'], 'Seat 11'],
-    [['By the door', 'Window'], 'Seats By the door to Window'],
+    [['By the door', 'Window'], 'By the door to Window'],
   ])('parses %j, and names its tray and arrival line', async (seats, name) => {
     const i18n = createInstance();
     await i18n.init({

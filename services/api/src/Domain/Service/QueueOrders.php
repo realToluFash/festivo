@@ -19,11 +19,11 @@ use Closure;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Dict;
-use Psl\Iter;
-use Psl\Str;
 use Psl\Vec;
 
 /**
+ * @phpstan-import-type PlaceWords from ServingPlaceNames
+ *
  * @phpstan-type QueueRead array{section: array{id: string, name: string}, places: list<string>, version: int, changed: array{by: array{id: string, name: string}, at: string}|null}
  */
 final readonly class QueueOrders implements SectionsFollowerInterface
@@ -50,15 +50,12 @@ final readonly class QueueOrders implements SectionsFollowerInterface
         return QueuePlaces::keys($this->orders($section->getPlan()->getEvent())[$section->getId()->toRfc4122()] ?? []);
     }
 
-    /** @return array<string, string> each place's name, by key, as the log records it: a block by its first and last seat */
-    public function names(SeatingSection $section): array
+    /** @return array<string, PlaceWords> each place's words, by key, as the log records them for AuditEntryView to name in the reader's language */
+    public function placeWords(SeatingSection $section): array
     {
         $places = $this->orders($section->getPlan()->getEvent())[$section->getId()->toRfc4122()] ?? [];
 
-        return Dict\from_entries(Vec\map($places, static fn (ServingTable $one): array => [
-            $one->key,
-            $one->name ?? Str\join(Vec\unique([$one->seats[0] ?? '', $one->seats[Iter\count($one->seats) - 1] ?? '']), '–'),
-        ]));
+        return Dict\from_entries(Vec\map($places, static fn (ServingTable $one): array => [$one->key, ServingPlaceNames::wordsFor($one)]));
     }
 
     /** @return list<QueueRead> every section with a table, in the plan's section order */

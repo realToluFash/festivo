@@ -42,6 +42,7 @@ import { restoreSession, retrySession, useSessionState } from '../../session.ts'
 import { NotSignedIn } from './DoorCheckIn.tsx';
 import { shiftAddress } from './doorCheckIn.ts';
 import { useFloor } from './useFloor.ts';
+import { servingTableName as tableName } from '../app/events/servingTableName.ts';
 import './floor.css';
 
 /** Tablet landscape keeps the list beside the open table; floor.css draws the same width. */
@@ -110,14 +111,6 @@ function itemsInSentence(t: TFunction, plate: ServicePlateRead): string {
   return listFormat(dateLocale(), { type: 'conjunction' }).format(
     plate.items.map((one) => one.name ?? t('service.floor.chefsChoiceInSentence')),
   );
-}
-
-function tableName(t: TFunction, { name, seats }: FloorTable): string {
-  if (name != null) return name;
-
-  return seats.length === 1
-    ? t('service.floor.seat', { seat: seats[0] })
-    : t('service.floor.seatRange', { first: seats[0], last: seats.at(-1) });
 }
 
 function listLine(t: TFunction, read: FloorRead): string {

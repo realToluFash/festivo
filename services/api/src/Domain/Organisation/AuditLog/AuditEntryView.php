@@ -10,6 +10,8 @@ use App\Domain\Guest\TheirData\GuestErasures;
 use App\Domain\Guest\TheirData\TheirDataExports;
 use App\Domain\Organisation\Plan\PlanChanger;
 use App\Domain\Organisation\Roles\SeededRoleLabels;
+use App\Domain\Service\ServiceQueues;
+use App\Domain\Service\ServingPlaceNames;
 use App\Domain\User\Mail\UserMailer;
 use App\Entity\AuditEntry;
 use App\Entity\User;
@@ -36,13 +38,15 @@ final readonly class AuditEntryView
     /** Ids, coordinates, file keys and internal stamps: recorded for the trail, never a change a reader is shown (sc-611, #74875). */
     public const array UNSHOWN_FIELDS = ['deletedAt', 'export', 'eventId', 'membershipId', 'userId', 'organisation', 'user', 'claimant', 'duplicatedFrom', 'newOwnerRoleId', 'owner', 'venueCoordinates', 'photo', 'handedTo', 'events', 'protocol', 'test'];
 
-    /** What an entry records beside any change, each a row of its own and in this order: an export's format, filters and count, a plan change's reason (sc-76228). */
+    /** What an entry records beside any change, each a row of its own and in this order: an export's format, filters and count, a plan change's reason (sc-76228), the section and table a queue change was made in (sc-36033). */
     private const array RECORDED = [
         AuditType::EXPORTED => ['format', 'filters', 'rows'],
         PlanChanger::CHANGED => ['reason'],
         TheirDataExports::EXPORTED => ['guestRecords', 'eventsCovered'],
         TheirDataExports::DOWNLOADED => ['guestRecords'],
         GuestErasures::ERASED => ['guestRecords', 'eventsCovered'],
+        ServiceQueues::MOVED => ['section', 'table'],
+        ServiceQueues::BUILT => ['section'],
     ];
 
     /** The filters in the order their menu buttons stand. */
@@ -78,6 +82,7 @@ final readonly class AuditEntryView
         private UserMailer $userMailer,
         private Connection $connection,
         private SeededRoleLabels $seededRoleLabels,
+        private ServingPlaceNames $servingPlaceNames,
     ) {
     }
 
@@ -292,6 +297,7 @@ final readonly class AuditEntryView
                 'format' => \is_string($value) ? $this->format($value, $locale) : null,
                 'filters' => $this->filters(\is_array($value) ? $value : [], $locale),
                 'rows', 'guestRecords', 'eventsCovered' => \is_int($value) ? $this->translator->trans('audit.entries', ['count' => $value], 'messages', $locale) : null,
+                'table' => $this->servingPlaceNames->named($value, $locale),
                 default => \is_string($value) && '' !== Str\trim($value) ? $value : null,
             };
 
@@ -371,6 +377,7 @@ final readonly class AuditEntryView
             true === $value => $this->translator->trans('audit.value.on', [], 'messages', $locale),
             false === $value => $this->translator->trans('audit.value.off', [], 'messages', $locale),
             \is_int($value), \is_float($value) => (string) $value,
+            ServiceQueues::BUILT === $action && 'order' === $field && \is_array($value) => Str\join(Vec\map($value, fn (mixed $place): string => $this->servingPlaceNames->named($place, $locale) ?? ''), ', '),
             \is_string($value) && Regex\matches($value, self::UUID) && $isRole => $this->role($roles[$value] ?? null, $locale),
             \is_string($value) && Regex\matches($value, self::UUID) => null,
             \is_string($value) && Regex\matches($value, self::INSTANT) => $this->instant(new DateTimeImmutable($value), $locale, $reader),
