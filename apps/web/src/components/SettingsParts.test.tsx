@@ -133,7 +133,7 @@ describe('a card step', () => {
 });
 
 describe('a dialog’s buttons (sc-136204)', () => {
-  it('wrap a long name inside the button, while a fitted pair keeps its verb to its own rules', () => {
+  it('wrap a long name inside the button, centred, and a fitted pair’s verb only once stacked', () => {
     const css = readFileSync(join(import.meta.dirname, 'SettingsParts.css'), 'utf8');
     const rule =
       /^\.desk-ask-pair:not\(\.is-fit\) > \.desk-text,\n\.desk-ask-pair > \.desk-text\.desk-ask-keep \{([^}]*)\}/mu.exec(
@@ -141,6 +141,16 @@ describe('a dialog’s buttons (sc-136204)', () => {
       )?.[1] ?? '';
 
     expect(rule).toContain('min-width: 0;');
+    expect(rule).toContain('text-align: center;');
+    expect(rule).toContain('white-space: normal;');
+    expect(rule).toContain('overflow-wrap: anywhere;');
+  });
+
+  it('centre a stacked fitted verb’s wrapped lines inside its button', () => {
+    const css = readFileSync(join(import.meta.dirname, 'SettingsParts.css'), 'utf8');
+    const rule =
+      /^\.desk-ask-pair\.is-fit\.is-stacked \.desk-text \{([^}]*)\}/mu.exec(css)?.[1] ?? '';
+
     expect(rule).toContain('text-align: center;');
     expect(rule).toContain('white-space: normal;');
     expect(rule).toContain('overflow-wrap: anywhere;');
