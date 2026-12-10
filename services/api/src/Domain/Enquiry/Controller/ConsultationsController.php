@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace App\Domain\Enquiry\Controller;
 
 use App\Domain\Enquiry\Consultation\ConsultationEditor;
+use App\Domain\Enquiry\Consultation\ConsultationTellings;
 use App\Domain\Enquiry\EnquiryViewers;
 use App\Domain\Enquiry\Http\EnquirySerialiser;
 use App\Domain\Enquiry\Model\EnquiryViewer;
 use App\Entity\Enquiry;
 use App\Entity\User;
 use App\Enum\ConsultationHow;
+use App\Enum\ConsultationTellWay;
+use App\Enum\ConsultationTold;
 use App\Enum\ErrorCode;
 use App\Enum\PlanFeature;
 use App\Http\Access\Policy\InOrganisation;
@@ -38,6 +41,7 @@ final readonly class ConsultationsController
         private ConsultationRepository $consultationRepository,
         private EnquiryViewers $enquiryViewers,
         private ConsultationEditor $consultationEditor,
+        private ConsultationTellings $consultationTellings,
         private EnquirySerialiser $enquirySerialiser,
     ) {
     }
@@ -73,6 +77,21 @@ final readonly class ConsultationsController
         $this->consultationEditor->cancel($enquiry, $consultation, $viewer);
 
         return new JsonResponse($this->enquirySerialiser->enquiryPage($enquiry, $viewer));
+    }
+
+    /** 204 whatever was pressed; nothing in the product reads it back, and it changes nothing the enquiry shows (sc-37133). 409 where Tell {client} is not offered. */
+    #[Route('/api/orgs/{organisationId}/enquiries/{enquiryId}/consultations/{consultationId}/tellings', name: 'orgs_enquiries_consultation_tell', requirements: ['enquiryId' => self::ID], methods: ['POST'])]
+    public function tell(Request $request, string $organisationId, string $enquiryId, string $consultationId): Response
+    {
+        [$enquiry] = $this->enquiry($organisationId, $enquiryId);
+        $consultation = $this->consultationRepository->findOneOn($enquiry, $consultationId) ?? throw ApiException::notFound('consultations.not_found');
+        $body = Input::body($request, Type\shape([
+            'way' => Type\backed_enum(ConsultationTellWay::class),
+            'told' => Type\backed_enum(ConsultationTold::class),
+        ]));
+        $this->consultationTellings->record($enquiry, $consultation, $body['way'], $body['told']);
+
+        return new Response(null, Response::HTTP_NO_CONTENT);
     }
 
     /** @return Type\TypeInterface<array{date?: ?string, time?: ?string, timeZone: string, minutes?: int, how?: ConsultationHow, where?: ?string, link?: ?string, ledBy?: ?string}> */

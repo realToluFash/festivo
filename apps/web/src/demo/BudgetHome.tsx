@@ -410,9 +410,6 @@ export function BudgetHomeContent({
                 onClick={() => setMarginFace((now) => !now)}
               />
             )}
-            <Link className="desk-text" to={budgetAt('payers')}>
-              Who is paying
-            </Link>
             <Link className="desk-text" to={budgetAt('links')}>
               <ShareGlyph />
               Share
@@ -1459,12 +1456,14 @@ function MarginBlocks({
       markups.event == null ? 'No markup set' : shown(markups.event),
       { scope: 'event', key: '' },
     ],
-    ...(Object.entries(markups.categories) as [Category, number][]).map(
-      ([category, percent]): [string, string, MarkupStart] => [
-        CATEGORY_WORDS[category],
-        shown(percent),
-        { scope: 'category', key: category },
-      ],
+    ...(Object.keys(CATEGORY_WORDS) as Category[]).flatMap(
+      (category): [string, string, MarkupStart][] => {
+        const percent = markups.categories[category];
+
+        return percent == null
+          ? []
+          : [[CATEGORY_WORDS[category], shown(percent), { scope: 'category', key: category }]];
+      },
     ),
     ...Object.entries(markups.costs).map(([id, percent]): [string, string, MarkupStart] => [
       lines.find((one) => one.id === id)?.name ?? id,

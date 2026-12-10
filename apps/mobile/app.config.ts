@@ -74,7 +74,7 @@ const config: ExpoConfig = {
     // Event day pushes are time-sensitive, so they break through Focus (sc-13214).
     entitlements: { 'com.apple.developer.usernotifications.time-sensitive': true },
     // Asked before Open Mail (sc-29071) and Add to my authenticator app (sc-40025) are shown, which iOS answers only for a scheme listed here.
-    infoPlist: { LSApplicationQueriesSchemes: ['message', 'otpauth'] },
+    infoPlist: { LSApplicationQueriesSchemes: ['message', 'otpauth', 'whatsapp', 'mailto'] },
     ...(webLink == null ? {} : { associatedDomains: [`applinks:${webLink.host}`] }),
   },
   android: {

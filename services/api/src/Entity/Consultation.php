@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Entity;
 
 use App\Enum\ConsultationHow;
+use App\Enum\ConsultationTold;
 use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
@@ -72,6 +73,25 @@ class Consultation
     #[ORM\Column(type: Types::INTEGER)]
     private int $sequence = 0;
 
+    /** What the client was first told (sc-37133): Tell {client} writes the changed message once any of these differs. */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
+    private DateTimeImmutable $bookedStartsAt;
+
+    #[ORM\Column(type: Types::STRING, length: 64)]
+    private string $bookedTimeZone;
+
+    #[ORM\Column(type: Types::INTEGER)]
+    private int $bookedMinutes;
+
+    #[ORM\Column(type: Types::STRING, length: 16, enumType: ConsultationHow::class)]
+    private ConsultationHow $bookedHow;
+
+    #[ORM\Column(name: 'booked_place', type: Types::STRING, length: 800, nullable: true)]
+    private ?string $bookedWhere = null;
+
+    #[ORM\Column(type: Types::STRING, length: 2048, nullable: true)]
+    private ?string $bookedLink = null;
+
     public function __construct(Enquiry $enquiry, DateTimeImmutable $startsAt, string $timeZone, int $minutes, ConsultationHow $how, ?Membership $ledBy, User $bookedBy, DateTimeImmutable $at)
     {
         $this->id = Uuid::v7();
@@ -85,6 +105,10 @@ class Consultation
         $this->bookedBy = $bookedBy;
         $this->createdAt = $at;
         $this->changedAt = $at;
+        $this->bookedStartsAt = $startsAt;
+        $this->bookedTimeZone = $timeZone;
+        $this->bookedMinutes = $minutes;
+        $this->bookedHow = $how;
     }
 
     public function getId(): Uuid
@@ -149,12 +173,37 @@ class Consultation
         return $this->link;
     }
 
-    /** Only the one for How is kept. */
+    /** Only the one for How is kept. A place or a link given where the booking had none, while How is still the booked one, joins what the client was told: adding it is no change (pm, 18 Nov). */
     public function setHow(ConsultationHow $how, ?string $where, ?string $link): void
     {
         $this->how = $how;
         $this->where = ConsultationHow::InPerson === $how ? $where : null;
         $this->link = ConsultationHow::VideoCall === $how ? $link : null;
+        if ($how === $this->bookedHow) {
+            $this->bookedWhere ??= $this->where;
+            $this->bookedLink ??= $this->link;
+        }
+    }
+
+    /** Which message Tell {client} writes, or null once it has started, held or cancelled. Led by is no part of it. */
+    public function toldAs(DateTimeImmutable $now): ?ConsultationTold
+    {
+        return match (true) {
+            $this->startsAt <= $now => null,
+            null !== $this->cancelledAt => ConsultationTold::Cancelled,
+            $this->differsFromBooked() => ConsultationTold::Changed,
+            default => ConsultationTold::Booked,
+        };
+    }
+
+    private function differsFromBooked(): bool
+    {
+        return $this->startsAt->getTimestamp() !== $this->bookedStartsAt->getTimestamp()
+            || $this->timeZone !== $this->bookedTimeZone
+            || $this->minutes !== $this->bookedMinutes
+            || $this->how !== $this->bookedHow
+            || $this->where !== $this->bookedWhere
+            || $this->link !== $this->bookedLink;
     }
 
     public function getLedBy(): ?Membership

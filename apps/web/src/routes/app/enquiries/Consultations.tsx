@@ -4,6 +4,7 @@ import {
   CONSULTATION_LENGTHS,
   type Consultation,
   type ConsultationHow,
+  type ConsultationTold,
   type Enquiry,
   type EnquiryPerson,
 } from '@soirely/api-client';
@@ -40,7 +41,10 @@ const HOW_GLYPH: Record<ConsultationHow, GlyphName> = {
 };
 
 export type ConsultationPanel =
-  { kind: 'book'; change: Consultation | null } | { kind: 'cancel'; consultation: Consultation };
+  | { kind: 'book'; change: Consultation | null }
+  | { kind: 'cancel'; consultation: Consultation }
+  | { kind: 'tell'; id: string }
+  | { kind: 'offer'; id: string; saved: ConsultationTold };
 
 function useReaderZone(): string {
   return readerZoneOf(useSession().timezone);
@@ -53,9 +57,12 @@ function deviceZone(): string {
 /** The card on an enquiry's page, after Assigned to (sc-31228). */
 export function ConsultationsCard({
   enquiry,
+  arrived,
   onOpen,
 }: {
   enquiry: Enquiry;
+  /** The consultation a move or cancel notification opened the page at (sc-37133). */
+  arrived: string | null;
   onOpen: (panel: ConsultationPanel) => void;
 }) {
   const { t } = useTranslation();
@@ -86,8 +93,11 @@ export function ConsultationsCard({
               key={one.id}
               consultation={one}
               manages={enquiry.may.chooseLeader}
+              client={enquiry.clientName ?? ''}
+              lit={arrived === one.id}
               onChange={() => onOpen({ kind: 'book', change: one })}
               onCancel={() => onOpen({ kind: 'cancel', consultation: one })}
+              onTell={() => onOpen({ kind: 'tell', id: one.id })}
             />
           ))}
         </ul>
@@ -111,21 +121,34 @@ export function ConsultationsCard({
 function ConsultationRow({
   consultation,
   manages,
+  client,
+  lit,
   onChange,
   onCancel,
+  onTell,
 }: {
   consultation: Consultation;
   manages: boolean;
+  client: string;
+  lit: boolean;
   onChange: () => void;
   onCancel: () => void;
+  onTell: () => void;
 }) {
   const { t } = useTranslation();
   const zone = useReaderZone();
   const locale = dateLocale();
+  const tell = useRef<HTMLButtonElement>(null);
   const { status, ledBy } = consultation;
 
+  useEffect(() => {
+    if (!lit) return;
+    tell.current?.scrollIntoView?.({ block: 'center' });
+    tell.current?.focus();
+  }, [lit]);
+
   return (
-    <li className={`con-row is-${status}`}>
+    <li className={lit ? `con-row is-${status} is-lit` : `con-row is-${status}`}>
       <div className="con-row-top">
         <p className="con-when">
           <span className="con-day">{dayWords(consultation, locale)}</span>
@@ -170,6 +193,13 @@ function ConsultationRow({
           </button>
           <button type="button" className="button con-outlined" onClick={onCancel}>
             {t('enquiries.consultations.cancelConsultation')}
+          </button>
+        </div>
+      )}
+      {consultation.told != null && (
+        <div className="con-row-acts">
+          <button ref={tell} type="button" className="button con-outlined" onClick={onTell}>
+            {t('enquiries.tell.tell', { client })}
           </button>
         </div>
       )}
