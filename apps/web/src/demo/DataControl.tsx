@@ -1,5 +1,5 @@
 import { formattingLocale } from '@soirely/domain';
-import { useMemo, useRef, useState } from 'react';
+import { type ReactNode, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
@@ -15,6 +15,7 @@ import {
   type Tell,
 } from '../components/SettingsParts.tsx';
 import { focusWhenFree } from '../layers.ts';
+import { AssistantSwitchRow } from './AssistantSwitchRow.tsx';
 import { AuditLog } from './AuditLog.tsx';
 import {
   type DataControlPage,
@@ -140,7 +141,9 @@ function Hub({ viewer, state, tell }: { viewer: Viewer; state: string; tell: Tel
           shown != null && <CardStep label={STEP_WORDS[shown]} onClick={() => onStep(shown)} />
         )}
       </Card>
-      <HubGroup title={W.control} rows={rows.control} viewer={viewer} />
+      <HubGroup title={W.control} rows={rows.control} viewer={viewer}>
+        <AssistantSwitchRow viewer={viewer} state={state} />
+      </HubGroup>
       <HubGroup title={W.data} rows={rows.data} viewer={viewer} />
     </SubPage>
   );
@@ -150,10 +153,12 @@ function HubGroup({
   title,
   rows,
   viewer,
+  children,
 }: {
   title: string;
   rows: readonly HubRow[];
   viewer: Viewer;
+  children?: ReactNode;
 }) {
   return (
     <section className="desk-block">
@@ -192,6 +197,7 @@ function HubGroup({
             </li>
           );
         })}
+        {children}
       </ul>
     </section>
   );

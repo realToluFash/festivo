@@ -124,7 +124,7 @@ describe('Data and control › Audit log (sc-611)', () => {
     expect(screen.getByRole('button', { name: 'Type: Sign-in and security' })).toBeDefined();
     expect(entries()).toEqual(['signIn', 'domainAdded', 'proved']);
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
-    expect(entries()).toHaveLength(22);
+    expect(entries()).toHaveLength(25);
   });
 
   it('lists the people with Marta as having left', async () => {
@@ -150,16 +150,16 @@ describe('Data and control › Audit log (sc-611)', () => {
 
     expect(screen.getByText('No entry matches these filters.')).toBeDefined();
     fireEvent.click(screen.getAllByRole('button', { name: 'Clear filters' })[1] as HTMLElement);
-    expect(entries()).toHaveLength(22);
+    expect(entries()).toHaveLength(25);
   });
 
   it('applies the dates as they change, and catches them the wrong way round', async () => {
     await log('?state=dates');
     const dialog = screen.getByRole('dialog', { name: 'Dates' });
 
-    expect(entries()).toHaveLength(22);
+    expect(entries()).toHaveLength(25);
     fireEvent.change(within(dialog).getByLabelText('To'), { target: { value: '2026-10-17' } });
-    expect(entries()).toHaveLength(9);
+    expect(entries()).toHaveLength(12);
     fireEvent.change(within(dialog).getByLabelText('From'), { target: { value: '2026-10-18' } });
 
     expect(
@@ -169,7 +169,7 @@ describe('Data and control › Audit log (sc-611)', () => {
       within(dialog).getByRole('button', { name: 'Apply' }).getAttribute('aria-disabled'),
     ).toBe('true');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    expect(entries()).toHaveLength(22);
+    expect(entries()).toHaveLength(25);
     expect(screen.getByRole('button', { name: 'Dates: Last 365 days' })).toBeDefined();
   });
 
@@ -178,7 +178,7 @@ describe('Data and control › Audit log (sc-611)', () => {
     fireEvent.click(screen.getByRole('button', { name: /^09:12 ?Made Ireti at 40 live/u }));
     const dialog = screen.getByRole('dialog', { name: 'Entry' });
 
-    expect(within(dialog).getByText('Saturday, Oct 17, 2026 at 09:12:44 WAT')).toBeDefined();
+    expect(within(dialog).getByText('Saturday, Oct 17, 2026 at 09:12:44 GMT+1')).toBeDefined();
     expect(within(dialog).getByText('Folake Adeyemi · folake@ire.events')).toBeDefined();
     expect(within(dialog).getByRole('link', { name: 'Ireti at 40' })).toBeDefined();
     expect(within(dialog).getByText('Events · event.made_live')).toBeDefined();
@@ -201,6 +201,94 @@ describe('Data and control › Audit log (sc-611)', () => {
     expect(within(dialog).queryByText(absent)).toBeNull();
     expect(within(dialog).queryByRole('link')).toBeNull();
   });
+
+  it('says on the row when the assistant proposed a change, and nothing more on any other (sc-142905)', async () => {
+    await log('?state=list_assisted');
+    const day = screen
+      .getByRole('heading', { level: 2, name: 'Friday, Oct 16' })
+      .closest('section');
+    const row = (id: string) => day?.querySelector<HTMLElement>(`[data-entry="${id}"]`);
+
+    expect(
+      [...(day?.querySelectorAll<HTMLElement>('[data-entry]') ?? [])].map(
+        (one) => one.dataset.entry,
+      ),
+    ).toEqual([
+      'invited',
+      'signIn',
+      'domainAdded',
+      'assistantOn',
+      'held',
+      'created',
+      'createdLeft',
+      'planChanged',
+    ]);
+    expect(
+      screen.getByRole('button', {
+        name: /^10:40 ?Created Tola & Seun’s wedding ?Priya Shah · Events ?Proposed by the assistant$/u,
+      }),
+    ).toBe(row('created'));
+    expect(row('createdLeft')?.textContent).toContain(
+      'Marta Silva · EventsProposed by the assistant',
+    );
+    expect(row('created')?.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    for (const id of ['held', 'planChanged', 'invited']) {
+      expect(row(id)?.textContent).not.toContain('assistant');
+      expect(row(id)?.querySelectorAll('.desk-row-line')).toHaveLength(1);
+    }
+    expect(row('planChanged')?.textContent).toContain('Soirely support · Organisation');
+  });
+
+  it.each([
+    ['es', 'Propuesto por el asistente', 'Eventos'],
+    ['fr', 'Proposé par l’assistant', 'Événements'],
+    ['pt', 'Proposto pelo assistente', 'Eventos'],
+  ])('says the line in %s', async (lang, line, type) => {
+    await log(`?state=list_assisted_${lang}`);
+    const row = document.querySelector<HTMLElement>('[data-entry="created"]');
+
+    expect(row?.textContent).toContain(`Priya Shah · ${type}${line}`);
+  });
+
+  it('says it under Who in Entry, with no interaction and no link to a conversation', async () => {
+    await log('?state=detail_assisted');
+    const dialog = screen.getByRole('dialog', { name: 'Entry' });
+    const who = within(dialog).getByText('Who').closest('div');
+
+    expect([...(who?.querySelectorAll('dd') ?? [])].map((one) => one.textContent)).toEqual([
+      'Priya Shah · priya@ire.events',
+      'Proposed by the assistant',
+    ]);
+    expect(within(dialog).queryByRole('link')).toBeNull();
+    expect(dialog.textContent).not.toMatch(/conversation|interaction/iu);
+  });
+
+  it.each([
+    ['detail_assisted_left', 'Marta Silva · marta.silva@ire.events', 'Proposed by the assistant'],
+    ['detail_assisted_es', 'Priya Shah · priya@ire.events', 'Propuesto por el asistente'],
+  ])('opens %s with the line under Who', async (state, person, line) => {
+    await log(`?state=${state}`);
+    const dialog = screen.getByRole('dialog', { name: 'Entry' });
+    const who = within(dialog).getByText('Who').closest('div');
+
+    expect([...(who?.querySelectorAll('dd') ?? [])].map((one) => one.textContent)).toEqual([
+      person,
+      line,
+    ]);
+  });
+
+  it.each(['detail', 'detail_plan', 'detail_system'])(
+    'keeps Who one line in %s, as before',
+    async (state) => {
+      await log(`?state=${state}`);
+      const dialog = screen.getByRole('dialog', { name: 'Entry' });
+
+      expect(within(dialog).getByText('Who').closest('div')?.querySelectorAll('dd')).toHaveLength(
+        1,
+      );
+      expect(dialog.textContent).not.toContain('assistant');
+    },
+  );
 
   it('exports these entries as CSV or JSON Lines, downloading up to 10,000', async () => {
     await log();
@@ -259,6 +347,6 @@ describe('Data and control › Audit log (sc-611)', () => {
     await log('?state=failed');
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
-    await waitFor(() => expect(entries()).toHaveLength(22), { timeout: 3000 });
+    await waitFor(() => expect(entries()).toHaveLength(25), { timeout: 3000 });
   });
 });

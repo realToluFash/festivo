@@ -18,14 +18,12 @@ import {
   litHalf,
 } from '../../kit/seatingRing.ts';
 import { CHAIRS_FROM_SCALE, chairPlaces, rotationOf, turn } from '../../kit/seatingRoom.ts';
-import type { ShapeLabel } from '../../kit/seatingRoomWords.ts';
+import { MIN_TAB, type ShapeLabel, TAB_WIDTH } from '../../kit/seatingRoomWords.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { SECTION_INK } from './SeatingMarks.tsx';
 
 const LIT_CORNER = 12;
-const TAB_WIDTH = 24;
 const TAB_CORNER = 6;
-const MIN_TAB = 20;
 const NEAR_FROM = 0.75;
 const GAP = 4;
 

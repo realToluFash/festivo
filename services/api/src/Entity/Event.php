@@ -122,6 +122,9 @@ class Event implements SoftDeletableInterface
     #[ORM\Column(type: Types::FLOAT, nullable: true)]
     private ?float $venueLongitude = null;
 
+    #[ORM\Column(type: Types::STRING, length: 255, nullable: true)]
+    private ?string $venuePlaceId = null;
+
     /** The host's, not the venue's: it stays when the venue has neither name nor address (sc-24385). */
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $arrivalNote = null;
@@ -297,6 +300,11 @@ class Event implements SoftDeletableInterface
         return $this->venueLongitude;
     }
 
+    public function getVenuePlaceId(): ?string
+    {
+        return $this->venuePlaceId;
+    }
+
     public function getVersion(): int
     {
         return $this->version;
@@ -456,6 +464,7 @@ class Event implements SoftDeletableInterface
         ?string $countryCode = null,
         ?float $latitude = null,
         ?float $longitude = null,
+        ?string $placeId = null,
     ): void {
         $this->venueName = $name;
         $this->venueAddress = $address;
@@ -467,6 +476,7 @@ class Event implements SoftDeletableInterface
         $this->venueCountryCode = $countryCode;
         $this->venueLatitude = $latitude;
         $this->venueLongitude = $longitude;
+        $this->venuePlaceId = $placeId;
     }
 
     /** Both in the start's zone. The UTC columns are derived here and in rederiveUtc(), and written nowhere else. */

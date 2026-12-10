@@ -58,6 +58,14 @@ describe('Team (sc-36034)', () => {
     expect(screen.getByRole('region', { name: 'Kitchen' })).toBeTruthy();
   });
 
+  it('counts one place and one person in the singular', async () => {
+    const one = team();
+    vi.spyOn(api, 'team').mockResolvedValue({ ...one, places: one.places.slice(0, 1) });
+    render(<TeamView eventId="e1" online opens={null} />);
+
+    expect(await screen.findByText('1 place · 1 person on them')).toBeTruthy();
+  });
+
   it('offers those in Here who can work the place, no station first, As well by default', async () => {
     vi.spyOn(api, 'team').mockResolvedValue(team());
     const moved = vi.spyOn(api, 'moveOnTeam').mockResolvedValue({ kind: 'moved', team: team() });

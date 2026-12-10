@@ -8,6 +8,7 @@
 import type {
   CalendarConsultation,
   ConsultationInput,
+  ConsultationTold,
   Enquiry,
   EnquiryEdit,
   EnquiryList,
@@ -16,6 +17,7 @@ import type {
   EnquirySearchResults,
   EnquiryStatus,
   NewEnquiryInput,
+  TellWay,
   SameClientMatch,
   SameClientQuery,
 } from './enquiries.ts';
@@ -1121,7 +1123,7 @@ export interface EventVenue {
   address: VenueAddress | null;
 }
 
-/** A typed address carries `formatted` alone; a picked one its parts and coordinates too, where the lookup knew them. */
+/** A typed address carries `formatted` alone; a picked one its parts and Google's place ID too (sc-141233). Coordinates are an event's saved before Google, or the lookup's answer at a pick. */
 export interface VenueAddress {
   formatted: string;
   line1: string | null;
@@ -1132,6 +1134,7 @@ export interface VenueAddress {
   countryCode: string | null;
   latitude: number | null;
   longitude: number | null;
+  placeId: string | null;
 }
 
 /** Both blank removes the venue. `addressId` is the suggestion the address was picked from; without it the address is saved as typed. */
@@ -2871,6 +2874,19 @@ export class ApiClient {
   ): Promise<Enquiry> {
     return this.post<Enquiry>(
       `${this.enquiriesPath(organisationId, enquiryId, 'consultations')}/${encodeURIComponent(consultationId)}/cancel`,
+    );
+  }
+
+  /** Counts a press of a Tell {client} way: no member, nothing of the client and no words (sc-37133). */
+  async tellConsultation(
+    organisationId: string,
+    enquiryId: string,
+    consultationId: string,
+    press: { way: TellWay; told: ConsultationTold },
+  ): Promise<void> {
+    await this.post(
+      `${this.enquiriesPath(organisationId, enquiryId, 'consultations')}/${encodeURIComponent(consultationId)}/tellings`,
+      press,
     );
   }
 
@@ -5210,7 +5226,7 @@ export class ApiClient {
     );
   }
 
-  /** 202 even when no email can announce it: the message is on their pages all the same. The same `key` again answers as the send it first made, so a retry after a lost answer sends nothing twice (sc-32077). */
+  /** 202 even when no email can announce it: the message is on their pages all the same. The same `key` again answers as the send it first made, so a retry after a lost answer sends nothing twice (sc-32077). A countdown says when it was pressed, so one no page shows goes twenty seconds after the press however slow the send (sc-134137). */
   sendGuestMessage(
     eventId: string,
     input: GuestMessageInput,
@@ -5218,7 +5234,7 @@ export class ApiClient {
   ): Promise<GuestMessageSent> {
     return this.post<GuestMessageSent>(
       this.messagesPath(eventId),
-      input,
+      input.goes === 'countdown' ? { ...input, pressedAt: this.pressedAt() } : input,
       key == null ? undefined : { headers: { 'Idempotency-Key': key } },
     );
   }
@@ -5262,10 +5278,17 @@ export class ApiClient {
   ): Promise<string> {
     const body = await this.post<{ sendsAt: string }>(
       `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/send-now`,
-      without.length > 0 ? { without } : undefined,
+      without.length > 0
+        ? { without, pressedAt: this.pressedAt() }
+        : { pressedAt: this.pressedAt() },
     );
 
     return body.sendsAt;
+  }
+
+  /** Now on Soirely's clock, as this page reads it. */
+  private pressedAt(): string {
+    return (this.options.clock ?? serverClock).now().toISOString();
   }
 
   async editGuestMessage(
@@ -9515,6 +9538,7 @@ function asGuestPage(raw: unknown): GuestPage | null {
           : {
               name: typeof venue.name === 'string' ? venue.name : null,
               address: typeof venue.address === 'string' ? venue.address : null,
+              placeId: typeof venue.placeId === 'string' ? venue.placeId : null,
             },
       arrivalNote: typeof what.arrivalNote === 'string' ? what.arrivalNote : null,
       replyBy: typeof what.replyBy === 'string' ? what.replyBy : null,
@@ -9660,10 +9684,12 @@ function asVenueAddress(raw: unknown, naming: 'camel' | 'snake'): VenueAddress |
     countryCode,
   ];
   const coordinates = [candidate.latitude, candidate.longitude];
+  const placeId = naming === 'camel' ? candidate.placeId : null;
 
   if (
     typeof candidate.formatted !== 'string' ||
     !texts.every(isStringOrNull) ||
+    !isStringOrNull(placeId) ||
     !coordinates.every((value) => value === null || typeof value === 'number')
   )
     return undefined;
@@ -9678,6 +9704,7 @@ function asVenueAddress(raw: unknown, naming: 'camel' | 'snake'): VenueAddress |
     countryCode: countryCode as string | null,
     latitude: candidate.latitude as number | null,
     longitude: candidate.longitude as number | null,
+    placeId: placeId as string | null,
   };
 }
 

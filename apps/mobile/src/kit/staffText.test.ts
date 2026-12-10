@@ -241,7 +241,7 @@ describe('the check before sending (sc-3931)', () => {
   it('gives the briefing its SMS line for the texts that go, the total and the balance after, even when credits fall short (sc-95657)', () => {
     const short = briefingCheckLines(
       t,
-      check({ people: 4, messages: 4, credits: { used: 126, after: 4 }, waitForCredits: 1 }),
+      check({ people: 4, messages: 3, credits: { used: 126, after: 4 }, waitForCredits: 1 }),
     );
     expect(short.map((line) => line.words)).toEqual([
       '3 SMS messages · 126 credits',
@@ -262,7 +262,7 @@ describe('the check before sending (sc-3931)', () => {
     expect(
       briefingCheckLines(
         t,
-        check({ messages: 1, credits: { used: 0, after: 0 }, waitForCredits: 1 }),
+        check({ messages: 0, credits: { used: 0, after: 0 }, waitForCredits: 1 }),
       ).map((line) => line.kind),
     ).toEqual(['total', 'after', 'waits']);
   });

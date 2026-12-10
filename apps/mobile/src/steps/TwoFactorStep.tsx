@@ -14,6 +14,7 @@ import { tokens } from '../theme/tokens.ts';
 import { CodeBoxes, type CodeBoxesHandle } from './CodeBoxes.tsx';
 import { NEXT_STEP_MS } from './CodeStep.tsx';
 import { tap } from './haptics.ts';
+import { signInOver } from './signInOver.ts';
 import { InsideField } from './InsideField.tsx';
 import { Confirmed, Heading, Plain, Says } from './Lines.tsx';
 import { useShake } from './shake.ts';
@@ -169,7 +170,10 @@ export function TwoFactorStep({
           <Footnote
             question={t('twoFactor.notYou')}
             action={t('twoFactor.resetPassword')}
-            onPress={() => router.push(`/forgot-password?from=${recovery ? 'recovery' : 'code'}`)}
+            onPress={() => {
+              signInOver(false);
+              router.push(`/forgot-password?from=${recovery ? 'recovery' : 'code'}`);
+            }}
             role="link"
             testID="twoFactor.reset"
           />

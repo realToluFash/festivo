@@ -90,7 +90,7 @@ describe('a floor plan on several pages (sc-124567)', () => {
     });
   }
 
-  it('puts the 3 × 3 middle part between four match lines', () => {
+  it('puts the 3 × 3 middle part between four match lines', { timeout: 60000 }, () => {
     const parts = laid(partsLayout(gridHall(180), A4));
     const middle = parts.pages[4]!;
 

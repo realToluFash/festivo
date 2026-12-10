@@ -229,8 +229,8 @@ export interface Guest {
   walkIn?: boolean;
   /** Recorded at the door (sc-1454); null until then, and absent reads as null. */
   arrival?: Arrival | null;
-  /** Erased on a guest's request (sc-30193): `fullName` is the API's Erased guest, with no contact; absent reads as false. */
-  erased?: boolean;
+  /** When they were erased on a guest's request (sc-30193): `fullName` is the API's Erased guest, with no contact; null until then, and absent reads as null. */
+  erasedAt?: string | null;
 }
 
 /** How a guest told the host who recorded their reply (sc-3787). */
@@ -440,8 +440,8 @@ export interface GuestPage {
     /** With the event's own offset. */
     startsAt: string;
     timeZone: string;
-    /** The address as the host entered it. */
-    venue: { name: string | null; address: string | null } | null;
+    /** The address as the host entered it, and Google's place for it when it was picked from the suggestions (sc-141292). */
+    venue: { name: string | null; address: string | null; placeId: string | null } | null;
     /** Shown as the host wrote it, with its line breaks, whether or not there is a venue (sc-24385). */
     arrivalNote: string | null;
     /** The day to answer by, in `timeZone` (sc-3780); null when answers stay open until the start. */
@@ -905,7 +905,7 @@ export function asGuest(value: unknown): Guest | null {
     fromEmailLink: reply !== 'noReply' && row.replySource === 'emailLink',
     walkIn: row.walkIn === true,
     arrival: asArrival(row.arrival),
-    erased: row.erased === true,
+    erasedAt: typeof row.erasedAt === 'string' ? row.erasedAt : null,
   };
 }
 

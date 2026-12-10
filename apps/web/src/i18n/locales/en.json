@@ -5846,6 +5846,8 @@
     "erasing": "Erasing…",
     "erasedGuest": "Erased guest",
     "erased": "Erased on {{when}}. Their reply, seat and place in the counts stay.",
+    "erasedWhen": "{{day}} at {{time}} {{zone}}",
+    "erasedWhen_hour1": "{{day}} at {{time}} {{zone}}",
     "loading": "Loading Their data…",
     "loadFailed": "We could not load Their data."
   },
@@ -7230,7 +7232,7 @@
     "failed": "{{document}} could not be made. Nothing on the plan changed.",
     "tooDense": "{{document}} could not be made: some tables, rows and seats are too close together to label each one clearly, even across several pages. Nothing on the plan changed.",
     "floor": "Floor plan",
-    "floorLine": "The room on one page",
+    "floorLine": "The room on one page, or in several parts",
     "who": "Who sits where",
     "whoLine": "For the door",
     "downloadImage": "Download {{document}} as an image",
@@ -7502,6 +7504,7 @@
     "notSentYet": "not sent yet",
     "sending": "Sending…",
     "reached": "Reached {{count, number}} of {{total, number}}",
+    "reachedSoFar": "Reached {{count, number}} of {{total, number}} so far",
     "queued_one": "Message queued. Sending to {{count, number}} person now.",
     "queued_other": "Message queued. Sending to {{count, number}} people now.",
     "to": "To",
@@ -7998,6 +8001,8 @@
       "other": "Other tables",
       "noSection": "No tables yet. {{lead}} will put you on a section.",
       "seatRange": "Seats {{first}} to {{last}}",
+      "seatSpan": "{{first}} to {{last}}",
+      "row": "Row {{label}}",
       "noSectionNoLead": "No tables yet. The floor lead will put you on a section.",
       "moved": "You’re on {{section}} now.",
       "header": "{{covers}} · {{section}}",
@@ -8368,8 +8373,11 @@
       "title": "Team",
       "loading": "Loading Team",
       "failed": "Team could not be loaded.",
-      "meta_one": "{{places, number}} places · {{count, number}} person on them",
-      "meta_other": "{{places, number}} places · {{count, number}} people on them",
+      "places_one": "{{count, number}} place",
+      "places_other": "{{count, number}} places",
+      "people_one": "{{count, number}} person on them",
+      "people_other": "{{count, number}} people on them",
+      "meta": "{{places}} · {{people}}",
       "section": "Sections",
       "kitchen": "Kitchen",
       "nobodyOn": "Nobody on {{station}}",
@@ -10033,6 +10041,65 @@
       "noMatch": "No enquiries match",
       "searched": "You searched for “{{search}}”.",
       "failed": "The search did not load. Try again in a moment."
+    },
+    "tell": {
+      "tell": "Tell {{client}}",
+      "title": "Tell {{client}}",
+      "close": "Close",
+      "language": "Language",
+      "message": "The message",
+      "ways": {
+        "whatsapp": "Send on WhatsApp",
+        "email": "Send by email",
+        "copy": "Copy message"
+      },
+      "waysTo": {
+        "whatsapp": "Send on WhatsApp to {{client}}",
+        "email": "Send by email to {{client}}",
+        "copy": "Copy message for {{client}}"
+      },
+      "subjectLine": "Subject: {{subject}}",
+      "copied": "Copied",
+      "notCopied": "Not copied. Select the message and copy it.",
+      "offerLine": {
+        "booked": "Let {{client}} know when and how.",
+        "changed": "Let {{client}} know what changed.",
+        "cancelled": "Let {{client}} know it is cancelled."
+      },
+      "done": "Done",
+      "fromNotification": "Opened from the notification: “{{words}}”",
+      "messages": {
+        "booked": {
+          "video_one": "Hello {{client}}, this is {{org}}, confirming our consultation: {{day}} at {{time}} {{city}} time, for {{minutes, number}} minutes, by video call. The link: {{link}}",
+          "video_other": "Hello {{client}}, this is {{org}}, confirming our consultation: {{day}} at {{time}} {{city}} time, for {{minutes, number}} minutes, by video call. The link: {{link}}",
+          "videoNoLink_one": "Hello {{client}}, this is {{org}}, confirming our consultation: {{day}} at {{time}} {{city}} time, for {{minutes, number}} minutes, by video call.",
+          "videoNoLink_other": "Hello {{client}}, this is {{org}}, confirming our consultation: {{day}} at {{time}} {{city}} time, for {{minutes, number}} minutes, by video call.",
+          "inPerson_one": "Hello {{client}}, this is {{org}}, confirming our consultation: {{day}} at {{time}} {{city}} time, for {{minutes, number}} minutes, in person at {{where}}.",
+          "inPerson_other": "Hello {{client}}, this is {{org}}, confirming our consultation: {{day}} at {{time}} {{city}} time, for {{minutes, number}} minutes, in person at {{where}}.",
+          "inPersonNoWhere_one": "Hello {{client}}, this is {{org}}, confirming our consultation: {{day}} at {{time}} {{city}} time, for {{minutes, number}} minutes, in person.",
+          "inPersonNoWhere_other": "Hello {{client}}, this is {{org}}, confirming our consultation: {{day}} at {{time}} {{city}} time, for {{minutes, number}} minutes, in person.",
+          "phone_one": "Hello {{client}}, this is {{org}}, confirming our consultation: {{day}} at {{time}} {{city}} time, for {{minutes, number}} minutes, by phone. We’ll call you.",
+          "phone_other": "Hello {{client}}, this is {{org}}, confirming our consultation: {{day}} at {{time}} {{city}} time, for {{minutes, number}} minutes, by phone. We’ll call you."
+        },
+        "changed": {
+          "video_one": "Hello {{client}}, this is {{org}}. Our consultation has changed. It is now {{day}} at {{time}} {{city}} time, for {{minutes, number}} minutes, by video call. The link: {{link}}",
+          "video_other": "Hello {{client}}, this is {{org}}. Our consultation has changed. It is now {{day}} at {{time}} {{city}} time, for {{minutes, number}} minutes, by video call. The link: {{link}}",
+          "videoNoLink_one": "Hello {{client}}, this is {{org}}. Our consultation has changed. It is now {{day}} at {{time}} {{city}} time, for {{minutes, number}} minutes, by video call.",
+          "videoNoLink_other": "Hello {{client}}, this is {{org}}. Our consultation has changed. It is now {{day}} at {{time}} {{city}} time, for {{minutes, number}} minutes, by video call.",
+          "inPerson_one": "Hello {{client}}, this is {{org}}. Our consultation has changed. It is now {{day}} at {{time}} {{city}} time, for {{minutes, number}} minutes, in person at {{where}}.",
+          "inPerson_other": "Hello {{client}}, this is {{org}}. Our consultation has changed. It is now {{day}} at {{time}} {{city}} time, for {{minutes, number}} minutes, in person at {{where}}.",
+          "inPersonNoWhere_one": "Hello {{client}}, this is {{org}}. Our consultation has changed. It is now {{day}} at {{time}} {{city}} time, for {{minutes, number}} minutes, in person.",
+          "inPersonNoWhere_other": "Hello {{client}}, this is {{org}}. Our consultation has changed. It is now {{day}} at {{time}} {{city}} time, for {{minutes, number}} minutes, in person.",
+          "phone_one": "Hello {{client}}, this is {{org}}. Our consultation has changed. It is now {{day}} at {{time}} {{city}} time, for {{minutes, number}} minutes, by phone. We’ll call you.",
+          "phone_other": "Hello {{client}}, this is {{org}}. Our consultation has changed. It is now {{day}} at {{time}} {{city}} time, for {{minutes, number}} minutes, by phone. We’ll call you."
+        },
+        "cancelled_one": "Hello {{client}}, this is {{org}}. Our consultation on {{day}} at {{time}} {{city}} time is cancelled.",
+        "cancelled_other": "Hello {{client}}, this is {{org}}. Our consultation on {{day}} at {{time}} {{city}} time is cancelled."
+      },
+      "subject": {
+        "booked": "Consultation with {{org}}, {{day}}",
+        "cancelled": "Consultation cancelled, {{day}}"
+      }
     }
   },
   "guestData": {
@@ -10052,7 +10119,7 @@
     "change": "Change",
     "samePeriod": "This is the period in force. Nothing changes.",
     "firstRun_zero": "No event will have ended at least {{period}} before the first run, on {{when}}, so it erases nothing yet.",
-    "firstRun_one": "1 event will have ended at least {{period}} before the first run, on {{when}}, so its guests are in it.",
+    "firstRun_one": "{{count, number}} event will have ended at least {{period}} before the first run, on {{when}}, so its guests are in it.",
     "firstRun_other": "{{count, number}} events will have ended at least {{period}} before the first run, on {{when}}, so their guests are in it.",
     "replaces": "It replaces the run on {{when}}.",
     "emailedNow": "Owners and admins are emailed now.",
@@ -10093,7 +10160,7 @@
     "offAdminLine": "Only an owner can turn this on.",
     "onSays": "Guests’ details are erased {{period}} after an event ends",
     "runCount_zero": "No event is in the next run.",
-    "runCount_one": "1 event is in the next run.",
+    "runCount_one": "{{count, number}} event is in the next run.",
     "runCount_other": "{{count, number}} events are in the next run.",
     "lockedSays": "Available on Enterprise",
     "lockedLine": "On Enterprise, an owner sets how long guests’ details are kept after an event, and Soirely erases them on time.",
@@ -10108,10 +10175,10 @@
     "holdGoneLine": "{{event}} is no longer in the next run, so nothing was held back.",
     "rowLocked": "Erase guests’ details on time after each event",
     "rowOff": "Off",
-    "rowOn_one": "After {{period}} · next run {{when}}, 1 event",
+    "rowOn_one": "After {{period}} · next run {{when}}, {{count, number}} event",
     "rowOn_other": "After {{period}} · next run {{when}}, {{count, number}} events",
     "rowOnNoRun": "After {{period}}",
-    "rowLeft_one": "{{period}} and 1 held event, kept as they were",
+    "rowLeft_one": "{{period}} and {{count, number}} held event, kept as they were",
     "rowLeft_other": "{{period}} and {{count, number}} held events, kept as they were",
     "rowLeftNoHolds": "{{period}}, kept as it was"
   }

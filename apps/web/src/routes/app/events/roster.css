@@ -731,3 +731,7 @@
   color: var(--colorAttentionText);
   font: 600 14px/1.45 var(--fontFamily);
 }
+
+.rs-check-cost .rs-check-short > .mg-waits-past {
+  display: contents;
+}

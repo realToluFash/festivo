@@ -19,6 +19,22 @@
     / minmax(0, 1fr) minmax(0, 1.15fr);
 }
 
+.hg-grid[data-first] {
+  grid-template:
+    'course course' auto
+    'sections kitchen' auto
+    'sections alerts' 1fr
+    / minmax(0, 1.15fr) minmax(0, 1fr);
+}
+
+.hg-grid[data-queue][data-first] {
+  grid-template:
+    'course course' auto
+    'sections queue' auto
+    'kitchen alerts' 1fr
+    / minmax(0, 1fr) minmax(0, 1.15fr);
+}
+
 .hg-queue {
   grid-area: queue;
   min-width: 0;
@@ -238,6 +254,26 @@
   color: var(--colorInk);
 }
 
+.hg-initials {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--sizeAvatar);
+  height: var(--sizeAvatar);
+  border-radius: var(--radiusPill);
+  background: var(--colorAccentTint);
+  color: var(--colorAccentText);
+  font: var(--typePill);
+}
+
+.hg-initials[data-nobody] {
+  border: 2px solid var(--colorInkTertiary);
+  background: var(--colorCard);
+  color: var(--colorInk);
+}
+
 .hg-section-body {
   display: flex;
   flex: 1;
@@ -248,6 +284,7 @@
 
 .hg-section-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   gap: var(--spaceMd);
 }
@@ -261,6 +298,15 @@
   flex-direction: column;
   gap: var(--spaceHair);
   min-width: 0;
+}
+
+.hg-section-head > .hg-section-words {
+  flex: 1 1 12rem;
+  min-width: auto;
+}
+
+.hg-section-head :is(strong, span, button) {
+  overflow-wrap: normal;
 }
 
 .hg-title {
@@ -319,15 +365,20 @@
 
 .hg-waiter {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--spaceMd);
+  gap: 0 var(--spaceMd);
   min-height: var(--sizeHit);
 }
 
+/* A name never breaks mid-word at 1024: Pause the tray drops under the line instead. */
 .hg-waiter-line {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 12rem;
   font: var(--typeSmall);
+}
+
+.hg-waiter :is(span, button) {
+  overflow-wrap: normal;
 }
 
 .hg-text-button {

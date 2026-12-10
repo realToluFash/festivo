@@ -218,6 +218,14 @@
   align-items: start;
 }
 
+.hig-grid-first {
+  grid-template:
+    'course course' auto
+    'sections kitchen' auto
+    'sections alerts' 1fr
+    / minmax(0, 1.15fr) minmax(0, 1fr);
+}
+
 .hig-course {
   grid-area: course;
 }

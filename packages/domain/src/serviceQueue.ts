@@ -94,6 +94,15 @@ export function queueUpNext(section: Pick<QueueBoardSection, 'places'>): string 
   return section.places.find((place) => place.toServe > 0)?.key ?? null;
 }
 
+/** What a tray from the section would take next: its oldest owed table first, then the queue's order. */
+export function sectionNext(section: Pick<QueueBoardSection, 'places'>): string | null {
+  const owed = section.places
+    .filter((place) => place.owed > 0)
+    .sort((a, b) => (a.owedSince ?? '').localeCompare(b.owedSince ?? ''));
+
+  return owed[0]?.key ?? queueUpNext(section);
+}
+
 export function queueTags(
   section: Pick<QueueBoardSection, 'places'>,
   place: QueuePlaceRead,
@@ -119,13 +128,30 @@ export function pickedAgain(picked: readonly string[], key: string): string[] {
 
 export function onItLine(section: QueueBoardSection, person: QueuePerson): OnItLine {
   if (person.tray != null) return { kind: 'serving', ...person.tray };
-  const next = queueUpNext(section);
+  const next = sectionNext(section);
 
   return next == null ? { kind: 'none' } : { kind: 'next', table: next };
 }
 
 export function sectionQueue(read: FloorRead, sectionId: string): SectionQueueRead | null {
   return read.queues?.find((one) => one.section.id === sectionId) ?? null;
+}
+
+/** Floor's read with a section's queue as a lead's change announced it, so Next follows the change before the next whole read; an older version changes nothing. */
+export function withSectionQueue(read: FloorRead, queue: SectionQueueRead): FloorRead {
+  const was = sectionQueue(read, queue.section.id);
+  if (read.queues == null || (was != null && was.version >= queue.version)) return read;
+
+  return {
+    ...read,
+    queues:
+      was == null ? [...read.queues, queue] : read.queues.map((one) => (one === was ? queue : one)),
+  };
+}
+
+/** A fresh read, keeping any section's queue that an announced change has already made newer than the read. */
+export function withNewerQueues(read: FloorRead, seen: FloorRead): FloorRead {
+  return (seen.queues ?? []).reduce(withSectionQueue, read);
 }
 
 export function inQueueOrder<T extends Pick<ServiceTableRead, 'key'>>(

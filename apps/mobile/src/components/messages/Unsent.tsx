@@ -82,7 +82,7 @@ export function CountdownLine({
     let ended = false;
     const timer = setInterval(() => {
       setSeconds(countdownReads(counting.current, { lowest: 1 }));
-      if (ended || countdownReads(counting.current) > 0) return;
+      if (ended || over.current == null || countdownReads(counting.current) > 0) return;
       ended = true;
       over.current?.();
     }, TICK_MS);

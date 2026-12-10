@@ -2049,19 +2049,30 @@ function withSoftwareKeyboard(udids) {
 
 // Xcode 27 replaced Simulator.app with DeviceHub, which reads neither preference above. Its
 // keyboard switch is CoreSimulator's own, per device, and reaches a headless simulator too.
-export const HARDWARE_KEYBOARD_SCRIPT = `function run([udid, connected, developer]) {
+// CoreSimulator ignores a connect while it already counts the keyboard connected, even after iOS
+// has shown the on-screen keys again, so keys off disconnects first and connects after.
+export const HARDWARE_KEYBOARD_SCRIPT = `function run([udid, states, developer]) {
   ObjC.import('Foundation');
   $.NSBundle.bundleWithPath('/Library/Developer/PrivateFrameworks/CoreSimulator.framework').load;
   const context = $.NSClassFromString('SimServiceContext').sharedServiceContextForDeveloperDirError(developer, null);
   const device = context.defaultDeviceSetWithError(null).devicesByUDID.objectForKey($.NSUUID.alloc.initWithUUIDString(udid));
   if (device.isNil()) throw new Error('no simulator ' + udid);
-  if (!device.setHardwareKeyboardEnabledKeyboardTypeError(connected === 'on', 0, null)) throw new Error('the keyboard did not switch on ' + udid);
+  for (const state of states.split(','))
+    if (!device.setHardwareKeyboardEnabledKeyboardTypeError(state === 'on', 0, null)) throw new Error('the keyboard did not switch on ' + udid);
   return 'ok';
 }`;
 
 export const hardwareKeyboardCommand = (udid, connected, developer) => [
   'osascript',
-  ['-l', 'JavaScript', '-e', HARDWARE_KEYBOARD_SCRIPT, udid, connected ? 'on' : 'off', developer],
+  [
+    '-l',
+    'JavaScript',
+    '-e',
+    HARDWARE_KEYBOARD_SCRIPT,
+    udid,
+    connected ? 'off,on' : 'off',
+    developer,
+  ],
 ];
 
 export const usesDeviceHub = (xcodeVersion) =>

@@ -144,3 +144,18 @@
 .dc-step {
   display: contents;
 }
+
+/* sc-142905: the assistant's mark sits before its words and is hidden from screen readers, which read the words with the row. */
+.dc-assisted {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXxs);
+}
+
+.dc-assisted svg {
+  flex: none;
+}
+
+.dc-assistant-said:not(:empty) {
+  padding: 0 0 var(--spaceMd) 40px;
+}

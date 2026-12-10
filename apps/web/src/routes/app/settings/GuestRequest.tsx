@@ -39,6 +39,7 @@ export function GuestRequest() {
 
 function RequestDesk({ organisation }: { organisation: Membership }) {
   const { t } = useTranslation();
+  const session = useSession();
   const navigate = useNavigate();
   const desk = useDeskTop();
   const { layers, covered, setHost } = useDeskLayers();
@@ -139,7 +140,9 @@ function RequestDesk({ organisation }: { organisation: Membership }) {
         {answer?.kind === 'finding' && <PageLoading words={t('guestRequest.loading')} />}
         {answer?.kind === 'erased' && (
           <p className="desk-line is-ink" role="status">
-            {t('theirData.erased', { when: erasedWhen(answer.at, dateLocale()) })}
+            {t('theirData.erased', {
+              when: erasedWhen(t, answer.at, dateLocale(), session.timezone),
+            })}
           </p>
         )}
         {answer?.kind === 'found' && (

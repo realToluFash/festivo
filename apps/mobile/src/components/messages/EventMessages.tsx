@@ -64,7 +64,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '../../api.ts';
-import { followReadingAgain } from '../../followTopic.ts';
+import { followReadingAgain, readAgainAfterFailing } from '../../followTopic.ts';
 import { currentLocale } from '../../i18n/index.ts';
 import {
   BLANK,
@@ -96,6 +96,7 @@ import {
 } from '../../kit/guestMessages.ts';
 import { afterRefusal, type Missed, overAfter, readAsStopped } from '../../kit/notCancelled.ts';
 import { fieldOfWire, fieldWire, inserted, outsideToken } from '../../kit/messageField.ts';
+import { readFewAtATime } from '../../kit/readFewAtATime.ts';
 import {
   type PreviewAnswer,
   type Previewing,
@@ -432,6 +433,11 @@ export function EventMessages({
   const previewedLast = useRef<Previewing | null>(null);
 
   const again = useCallback(() => setAsk((n) => n + 1), []);
+  const [failing] = useState(() =>
+    readAgainAfterFailing<'list' | 'open' | 'follows'>(again, READ_EVERY_MS),
+  );
+
+  useEffect(() => failing.stop, [failing]);
   const keysUp = useKeysUp();
   const [asks] = useState(latestAsks);
   const textsReach = useTextsReach(
@@ -441,23 +447,34 @@ export function EventMessages({
   );
 
   useEffect(() => {
-    if (!reads) return undefined;
+    if (!reads) {
+      failing.answered('list');
+      return undefined;
+    }
     let current = true;
 
     api.guestMessages(event.id).then(
-      (found) =>
-        current && setList({ kind: 'loaded', rows: found.messages, automatic: found.automatic }),
+      (found) => {
+        if (!current) return;
+        failing.answered('list');
+        setList({ kind: 'loaded', rows: found.messages, automatic: found.automatic });
+      },
       (error: unknown) => {
         if (!current) return;
-        if (error instanceof ApiError && error.status === 403) setList({ kind: 'forbidden' });
-        else setList((was) => (was.kind === 'loaded' ? was : { kind: 'failed' }));
+        if (error instanceof ApiError && error.status === 403) {
+          failing.answered('list');
+          setList({ kind: 'forbidden' });
+        } else {
+          failing.failed('list');
+          setList((was) => (was.kind === 'loaded' ? was : { kind: 'failed' }));
+        }
       },
     );
 
     return () => {
       current = false;
     };
-  }, [event.id, reads, ask]);
+  }, [event.id, reads, ask, failing]);
 
   const replyBy = event.replyBy ?? null;
 
@@ -540,40 +557,60 @@ export function EventMessages({
   }, [event.id, sentDay, ask]);
 
   useEffect(() => {
-    if (openId == null) return undefined;
+    if (openId == null) {
+      failing.answered('open');
+      return undefined;
+    }
     let current = true;
 
     api.guestMessage(event.id, openId).then(
       (found) => {
         if (!current) return;
+        failing.answered('open');
         setDetail(found);
         setFailedId(null);
       },
-      () => current && setFailedId(openId),
+      () => {
+        if (!current) return;
+        failing.failed('open');
+        setFailedId(openId);
+      },
     );
 
     return () => {
       current = false;
     };
-  }, [event.id, openId, ask]);
+  }, [event.id, openId, ask, failing]);
 
   useEffect(() => {
-    if (openId == null || followIds === '') return undefined;
+    if (openId == null || followIds === '') {
+      failing.answered('follows');
+      return undefined;
+    }
     let current = true;
 
-    Promise.all(followIds.split(' ').map((id) => api.guestMessage(event.id, id))).then(
+    readFewAtATime(
+      followIds.split(' '),
+      (id) => api.guestMessage(event.id, id),
+      () => !current,
+    ).then(
       (found) => {
         if (!current) return;
+        failing.answered('follows');
         setFollowed({ of: openId, messages: found });
         setFollowFailed(null);
       },
-      () => current && setFollowFailed(openId),
+      () => {
+        if (!current) return;
+        failing.failed('follows');
+        setFollowFailed(openId);
+      },
     );
 
     return () => {
       current = false;
     };
-  }, [event.id, openId, followIds, ask]);
+  }, [event.id, openId, followIds, ask, failing]);
 
   const followUps = followIds !== '' && followed?.of === openId ? followed.messages : [];
   const newestFollow =

@@ -37,9 +37,9 @@ describe("the phone's Staff area (sc-138190)", () => {
     expect(roster).toContain('api.sendBriefingTextAgain(eventId, scope.id)');
   });
 
-  it("keeps a changed row's Send again and Copy link side by side, wrapping when they do not fit", () => {
-    expect(roster).toContain('<View style={[styles.rowActs, phone && styles.rowActsBeside]}>');
-    expect(roster).toMatch(/rowActsBeside: \{ flexDirection: 'row', flexWrap: 'wrap'/);
+  it("keeps a changed row's Send again and Copy link side by side, wrapping when they do not fit, on a phone and a tablet alike", () => {
+    expect(roster).toContain('<View style={styles.rowButtons}>');
+    expect(roster).toMatch(/rowButtons: \{\s*flexDirection: 'row',\s*flexWrap: 'wrap'/);
   });
 
   it('opens each panel as a bottom sheet, never docked, its heading scrolling with it', () => {
@@ -54,8 +54,13 @@ describe("the phone's Staff area (sc-138190)", () => {
   });
 
   it('stacks Save changes over Cancel in Edit the rules, the box scrolling inside itself past ten lines', () => {
-    expect(panel).toContain('const Box = phone ? NoteBox : BoxField;');
+    expect(panel).toMatch(/const box = phone \? \(\s*<NoteBox/);
     expect(panel).toMatch(/<SheetActions>\s*\{confirm\}\s*\{cancel\}\s*<\/SheetActions>/);
+  });
+
+  it('keeps the rules box to half the sheet the keys leave, so the count and Save changes scroll up under it with the keys up', () => {
+    expect(panel).toContain('onLayout={(event) => setRoom(event.nativeEvent.layout.height)}');
+    expect(panel).toContain('tallest={noteBoxTallest(room)}');
   });
 
   it('stacks the check before sending, confirm on top, its whole content scrolling', () => {

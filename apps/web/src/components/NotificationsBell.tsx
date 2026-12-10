@@ -332,7 +332,9 @@ export function NotificationsBell({
 
     if (item.place != null) {
       closeBell();
-      await navigate(item.place, { state: stateFor(item.place, location) });
+      await navigate(item.place, {
+        state: { ...stateFor(item.place, location), notice: item.title },
+      });
     }
   }
 

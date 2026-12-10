@@ -14,10 +14,11 @@ import {
   enquiryNoteProblem,
   ENQUIRY_LOST_LINE_MOST,
   ENQUIRY_NOTE_MOST,
+  readerZoneOf,
 } from '@soirely/domain';
 import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router';
+import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { Broken, Crumb, EditText } from '../../../components/EventPageParts.tsx';
@@ -53,7 +54,21 @@ import {
   shownPhone,
   whatsAppLink,
 } from './enquiryWords.ts';
+import { TellOffer, TellPanel } from './TellClient.tsx';
 import './enquiries.css';
+
+/** ?tell= from a move or cancel notification (sc-37133): that row outlined with Tell {client} focused, and the bell's words when the bell opened it. */
+function arrivedOf(
+  id: string | null,
+  state: unknown,
+  enquiry: Enquiry,
+): { id: string; notice: string | null } | null {
+  if (id == null || !enquiry.consultations.some((one) => one.id === id && one.told != null))
+    return null;
+  const notice = (state as { notice?: unknown } | null)?.notice;
+
+  return { id, notice: typeof notice === 'string' ? notice : null };
+}
 
 type Said = 'saved' | 'closed' | 'reopened' | 'booked' | 'changed' | 'cancelled';
 
@@ -327,6 +342,7 @@ function PageOf({ organisation }: { organisation: Membership }) {
       ) : load.kind === 'loaded' ? (
         <Loaded
           organisationId={organisation.id}
+          organisationName={organisation.name}
           enquiry={load.enquiry}
           onChanged={(enquiry, now) => {
             put(enquiry);
@@ -398,11 +414,13 @@ function useNarrow(): boolean {
 
 function Loaded({
   organisationId,
+  organisationName,
   enquiry,
   onChanged,
   onReload,
 }: {
   organisationId: string;
+  organisationName: string;
   enquiry: Enquiry;
   onChanged: (enquiry: Enquiry, said: Said | null) => void;
   onReload: () => void;
@@ -414,6 +432,7 @@ function Loaded({
   return enquiry.erasedAt == null ? (
     <LiveLoaded
       organisationId={organisationId}
+      organisationName={organisationName}
       enquiry={enquiry}
       narrow={narrow}
       manages={manages}
@@ -429,6 +448,7 @@ type Deleting = ReturnType<typeof useDelete>;
 
 function LiveLoaded({
   organisationId,
+  organisationName,
   enquiry,
   narrow,
   manages,
@@ -436,6 +456,7 @@ function LiveLoaded({
   onChanged,
 }: {
   organisationId: string;
+  organisationName: string;
   enquiry: Enquiry;
   narrow: boolean;
   manages: boolean;
@@ -446,15 +467,26 @@ function LiveLoaded({
   const locale = dateLocale();
   const [closing, setClosing] = useState(false);
   const [panel, setPanel] = useState<ConsultationPanel | null>(null);
+  const [searchParams] = useSearchParams();
+  const location = useLocation();
   const [failed, setFailed] = useState(false);
   const [notOpen, setNotOpen] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
+  const [arrived] = useState(() => arrivedOf(searchParams.get('tell'), location.state, enquiry));
+  const zone = readerZoneOf(useSession().timezone);
   const lost = enquiry.lost;
   const edits = enquiry.may.edit;
   const booking = panel?.kind === 'book';
+  const telling = panel?.kind === 'tell' || panel?.kind === 'offer';
+  const told =
+    panel?.kind === 'tell' || panel?.kind === 'offer'
+      ? (enquiry.consultations.find((one) => one.id === panel.id) ?? null)
+      : null;
 
-  useEffect(() => title.current?.focus(), []);
+  useEffect(() => {
+    if (arrived == null) title.current?.focus();
+  }, [arrived]);
 
   async function change(
     send: () => Promise<Enquiry>,
@@ -533,8 +565,16 @@ function LiveLoaded({
           )}
         </div>
       )}
+      {arrived?.notice != null && (
+        <p className="tc-arrived" role="note">
+          <Glyph name="bell" size={17} weight={2.2} />
+          <span>{t('enquiries.tell.fromNotification', { words: arrived.notice })}</span>
+        </p>
+      )}
       {enquiry.readsAsLeader && <LeaderReadsNotice enquiry={enquiry} />}
-      <div className={(closing || booking) && !narrow ? 'enq-split is-docked' : 'enq-split'}>
+      <div
+        className={(closing || booking || telling) && !narrow ? 'enq-split is-docked' : 'enq-split'}
+      >
         <div className="enq-sections" inert={(closing || booking) && narrow}>
           <ReachThem enquiry={enquiry} />
           <AboutIt enquiry={enquiry} />
@@ -547,6 +587,7 @@ function LiveLoaded({
           />
           <ConsultationsCard
             enquiry={enquiry}
+            arrived={arrived?.id ?? null}
             onOpen={(opened) => {
               setNotOpen(false);
               setClosing(false);
@@ -595,8 +636,17 @@ function LiveLoaded({
             docked={!narrow}
             onClose={() => setPanel(null)}
             onDone={(next) => {
-              setPanel(null);
-              onChanged(next, panel.change == null ? 'booked' : 'changed');
+              const id =
+                panel.change?.id ??
+                next.consultations.find(
+                  (one) => !enquiry.consultations.some((was) => was.id === one.id),
+                )?.id;
+              setPanel(
+                id == null
+                  ? null
+                  : { kind: 'offer', id, saved: panel.change == null ? 'booked' : 'changed' },
+              );
+              onChanged(next, id == null ? (panel.change == null ? 'booked' : 'changed') : null);
             }}
             onNotOpen={() => {
               setPanel(null);
@@ -604,6 +654,28 @@ function LiveLoaded({
                 (now) => now != null && setNotOpen(true),
               );
             }}
+          />
+        )}
+        {panel?.kind === 'tell' && told != null && (
+          <TellPanel
+            key={told.id}
+            organisationId={organisationId}
+            enquiry={enquiry}
+            consultation={told}
+            organisationName={organisationName}
+            docked={!narrow}
+            onClose={() => setPanel(null)}
+          />
+        )}
+        {panel?.kind === 'offer' && told != null && (
+          <TellOffer
+            consultation={told}
+            saved={panel.saved}
+            client={enquiry.clientName ?? ''}
+            zone={zone}
+            docked={!narrow}
+            onTell={() => setPanel({ kind: 'tell', id: told.id })}
+            onDone={() => setPanel(null)}
           />
         )}
       </div>
@@ -614,8 +686,10 @@ function LiveLoaded({
           consultation={panel.consultation}
           onKeep={() => setPanel(null)}
           onDone={(next) => {
-            setPanel(null);
-            onChanged(next, 'cancelled');
+            const id = panel.consultation.id;
+            const offers = next.consultations.some((one) => one.id === id && one.told != null);
+            setPanel(offers ? { kind: 'offer', id, saved: 'cancelled' } : null);
+            onChanged(next, offers ? null : 'cancelled');
           }}
         />
       )}
@@ -738,7 +812,7 @@ function ErasedLoaded({
             </dl>
           </Card>
           {enquiry.consultations.length > 0 && (
-            <ConsultationsCard enquiry={enquiry} onOpen={() => undefined} />
+            <ConsultationsCard enquiry={enquiry} arrived={null} onOpen={() => undefined} />
           )}
           <DeleteFoot enquiry={enquiry} manages={manages} onOpen={deleting.open} />
         </div>

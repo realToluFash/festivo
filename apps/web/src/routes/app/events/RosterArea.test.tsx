@@ -53,6 +53,7 @@ const EVENT = {
       countryCode: null,
       latitude: null,
       longitude: null,
+      placeId: null,
     },
   },
   arrivalNote: null,
@@ -1201,7 +1202,7 @@ describe('The briefing on the Roster (sc-3917)', () => {
           people: 2,
           noMobile: 0,
           stopped: 0,
-          messages: 2,
+          messages: 1,
           credits: { used: 62, after: 0 },
           waitForCredits: 1,
           quiet: null,
@@ -1658,7 +1659,20 @@ describe('Shift notices by text on the Roster (sc-96965)', () => {
     expect(await screen.findByText('Held for quiet hours. Goes Monday at 09:00.')).toBeDefined();
     expect(screen.getByText(/^Told on .* at 11:15, by text\.$/)).toBeDefined();
     expect(screen.getByText('Not delivered: no credits left.')).toBeDefined();
-    expect(screen.getByText('Can’t be reached')).toBeDefined();
+    expect(
+      within(screen.getByRole('list', { name: 'Where the briefing is' }))
+        .getAllByRole('listitem')
+        .map((one) => one.textContent),
+    ).toEqual([
+      'Read0',
+      'Sent, not read1',
+      'Changed since sent2',
+      'Not sent0',
+      'Can’t be reached1',
+    ]);
+    expect(
+      within(screen.getByRole('table', { name: 'Roster' })).getByText('Can’t be reached'),
+    ).toBeDefined();
     expect(
       screen.getByText('Can’t be reached: no push notifications and no mobile number.'),
     ).toBeDefined();

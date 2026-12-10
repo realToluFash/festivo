@@ -84,13 +84,13 @@ final readonly class PhoneCodeDispatch
     {
         $live = $this->verificationChallengeRepository->findLiveFor($phone);
         $sent = null !== $live && $this->underLock($live, function (VerificationChallenge $challenge) use ($phone): bool {
-            if (!$challenge->mayBeTexted()) {
+            if (!$challenge->mayBeTexted() || !$this->text($phone, $challenge, $this->openCode($challenge), PhoneCodeRoute::SmsChosen)) {
                 return false;
             }
 
             $phone->chooseCodesByText();
 
-            return $this->text($phone, $challenge, $this->openCode($challenge), PhoneCodeRoute::SmsChosen);
+            return true;
         });
 
         if (!$sent) {
@@ -124,7 +124,11 @@ final readonly class PhoneCodeDispatch
         $texted = 0;
 
         foreach ($due as $challenge) {
-            $texted += $this->fallBack($challenge, failed: false) ? 1 : 0;
+            try {
+                $texted += $this->fallBack($challenge, failed: false) ? 1 : 0;
+            } catch (Throwable $e) {
+                $this->logger->error('A silent phone code could not be texted; the rest go on.', ['challenge' => $challenge->getId()->toRfc4122(), 'exception' => $e::class]);
+            }
         }
 
         $this->verificationChallengeRepository->forgetLapsedCodes();
@@ -172,7 +176,7 @@ final readonly class PhoneCodeDispatch
         }
     }
 
-    /** @return bool false when the gate held it back, and nothing went */
+    /** @return bool false when nothing went: the gate held it back, or the provider refused a WhatsApp code's text for good */
     private function text(TextableContact $phone, VerificationChallenge $challenge, #[SensitiveParameter] string $code, PhoneCodeRoute $route, bool $whatsAppFailed = false): bool
     {
         if (!$this->phoneCodeTextGate->mayText($phone, $whatsAppFailed)) {
@@ -182,15 +186,27 @@ final readonly class PhoneCodeDispatch
         try {
             $sid = $this->verificationCodeTexter->send($phone, $code, $this->phoneCodeTextGate->payer($phone), $this->phoneCodeTextGate->statusCallback($phone));
         } catch (TextMessageRefused $refused) {
-            if (!$refused->isFinal() || !$this->phoneCodeTextGate->textRefused($phone)) {
+            if (!$refused->isFinal()) {
                 throw $refused;
             }
 
-            $challenge->texted($route);
-            $this->record(self::countryOf($phone), $route);
+            if ($this->phoneCodeTextGate->textRefused($phone)) {
+                $challenge->texted($route);
+                $this->record(self::countryOf($phone), $route);
+                $this->entityManager->flush();
+
+                return true;
+            }
+
+            if (!$challenge->mayBeTexted()) {
+                throw $refused;
+            }
+
+            $this->logger->error('The SMS provider refused a phone code for good; it stays on WhatsApp and is not texted again.', ['challenge' => $challenge->getId()->toRfc4122(), 'status' => $refused->status, 'providerCode' => $refused->providerCode]);
+            $challenge->textRefused();
             $this->entityManager->flush();
 
-            return true;
+            return false;
         }
 
         $challenge->texted($route);

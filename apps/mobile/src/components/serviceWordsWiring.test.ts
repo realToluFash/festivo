@@ -15,6 +15,7 @@ const block = (name: string) =>
 const seat = block('Seat');
 const guestWords = block('GuestWords');
 const flagged = block('Flagged');
+const grownFlag = block('GrownFlag');
 
 const AX1 = 1.79;
 const AX5 = 3.12;
@@ -75,6 +76,18 @@ describe("a table's flagged guests at the accessibility sizes (sc-136118)", () =
   });
 });
 
+describe("a table's flag lines at the accessibility sizes (sc-142320)", () => {
+  it('draws each flag line through its own grown words, measured against the line less the mark and its gap', () => {
+    expect(guestWords).toMatch(
+      /\{flagWords\(t, guest\.flags, 'meal'\)\.map\(\(word, index\) => \(\s*<GrownFlag/u,
+    );
+    expect(guestWords).not.toMatch(/<FlagWords/u);
+    expect(grownFlag).toMatch(
+      /<GrownWords\s+size=\{14\}\s+weight="semibold"[^>]*room=\{Math\.max\(0, room - FLAG_MARK - FLAG_GAP\)\}/u,
+    );
+  });
+});
+
 describe("a table's Requests at the accessibility sizes (sc-137720)", () => {
   it("fits the heading, the count and Add request whole in the head's own room, on a row that wraps", () => {
     expect(requests).toMatch(
@@ -87,6 +100,14 @@ describe("a table's Requests at the accessibility sizes (sc-137720)", () => {
     expect(requests).toMatch(
       /label=\{t\('service\.floor\.requests\.add'\)\}\s*tall=\{phone\}\s*room=\{headRoom\}/u,
     );
+  });
+
+  it('starts Add request at the left once it wraps alone, the push before it costing no gap', () => {
+    expect(requests).toMatch(
+      /<OpenChip [^\n]*\/>\s*<View style=\{styles\.push\} \/>\s*\{onAdd != null/u,
+    );
+    expect(requests).toMatch(/head: \{[^}]*gap: tokens\.spaceSm/u);
+    expect(requests).toMatch(/push: \{ flex: 1, marginLeft: -tokens\.spaceSm \}/u);
   });
 
   it('lets the count chip grow with its words, with no one-line limit', () => {

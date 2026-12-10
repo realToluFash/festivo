@@ -7,14 +7,19 @@ namespace App\Tests\Double\Assistant;
 use App\AI\Interfaces\AssistantInterface;
 use App\AI\Model\Answer;
 use App\AI\Model\Ask;
+use Throwable;
 
-/** Keeps the turn as it would have gone to the provider, and answers with what the test gives it (sc-3984). */
+/** Keeps the turn as it would have gone to the provider, and answers with what the test gives it (sc-3984), or fails as it is told to (sc-3989). */
 final class RecordingAssistant implements AssistantInterface
 {
     public ?Ask $asked = null;
 
-    public function __construct(public string $answer = 'Noted.')
-    {
+    public function __construct(
+        public string $answer = 'Noted.',
+        public int $inputTokens = 0,
+        public int $outputTokens = 0,
+        public ?Throwable $failure = null,
+    ) {
     }
 
     public function isEnabled(): bool
@@ -36,6 +41,10 @@ final class RecordingAssistant implements AssistantInterface
     {
         $this->asked = $ask;
 
-        return Answer::text($this->answer);
+        if (null !== $this->failure) {
+            throw $this->failure;
+        }
+
+        return Answer::text($this->answer, $this->inputTokens, $this->outputTokens);
     }
 }

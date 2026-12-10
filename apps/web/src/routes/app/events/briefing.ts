@@ -1,10 +1,5 @@
 import { STAFF_RULES_MAXIMUM, type StaffEntry } from '@soirely/api-client';
-import {
-  briefingNote,
-  briefingTally,
-  fitRules as fitHouseRules,
-  rulesCount,
-} from '@soirely/domain';
+import { briefingNote, fitRules as fitHouseRules, rulesCount } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
 export function fitRules(before: string, typed: string): { text: string; cut: boolean } {
@@ -35,5 +30,3 @@ export function noteOf(
 
   return { words: t(`briefing.${note}`), glyph: null };
 }
-
-export const tallyOf = briefingTally;

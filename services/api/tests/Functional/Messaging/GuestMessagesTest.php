@@ -446,6 +446,33 @@ final class GuestMessagesTest extends ApiTestCase
         self::assertSame(32, $this->creditsFree());
     }
 
+    /** qa6's #142083: credits that arrive by any path but a pack still reach the earlier held text first. */
+    #[Test]
+    public function creditsWrittenStraightToTheBalanceGoToTheEarlierHeldTextWhicheverWasTriedLast(): void
+    {
+        [$first, $second] = $this->textedGuests(['Rita Sousa' => '+351912345678', 'Joao Silva' => '+351912345679']);
+        $euro = $this->textCost($first, 8);
+        self::assertSame($euro, $this->textCost($second, 8));
+        $this->setCredits(0);
+
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:20:30+00:00'));
+        $earlier = Type\string()->coerce($this->send(['audience' => 'chosen', 'guestIds' => [$first], 'message' => 'Dinner starts at seven.', 'channels' => ['sms']])['id']);
+        $this->work();
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:21:10+00:00'));
+        $later = Type\string()->coerce($this->send(['audience' => 'chosen', 'guestIds' => [$second], 'message' => 'Parking is at the back.', 'channels' => ['sms']])['id']);
+        $this->work();
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:21:40+00:00'));
+        $this->work();
+
+        $this->setCredits($euro);
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:22:15+00:00'));
+        $this->work();
+
+        self::assertSame(['+351912345678'], Vec\map(self::service(RecordingTextMessageSender::class)->sent, static fn (array $text): string => $text['to']));
+        self::assertSame([['Joao Silva', 'sms', $later]], $this->waiting());
+        self::assertSame([['Rita Sousa', 'sent', null]], $this->states($earlier));
+    }
+
     #[Test]
     public function aTextHeldForCreditsFor48HoursIsRecordedNotSentTooLate(): void
     {

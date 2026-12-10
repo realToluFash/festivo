@@ -24,7 +24,7 @@ use Psr\Clock\ClockInterface;
 use Symfony\Component\Uid\Uuid;
 
 /**
- * How a shift notice by text ends (sc-96965). A change notice Handed to Twilio, it is recorded with what it told the person; Twilio's `sent` makes that what they were last told, so Changed since sent clears and the row reads Told, by text. Its `undelivered` or `failed`, then or before, makes the row Not delivered and puts back what they had been told, so their next notice carries this change too. Nothing is sent again by itself. One refused before Twilio took it, or with no credits left, is Not delivered at once. A call-off or **End now** by text is followed the same way, though it tells nothing the row keeps: Told only once Twilio reports it sent, Not delivered on its `undelivered` or `failed`. The reminder tells nothing the row keeps either, so only its want of credits is recorded, for the row's Not delivered.
+ * How a shift notice by text ends (sc-96965). A change notice Handed to Twilio, it is recorded with what it told the person; Twilio's `sent` makes that what they were last told, so Changed since sent clears and the row reads Told, by text. Its `undelivered` or `failed`, then or before, makes the row Not delivered and puts back what they had been told, so their next notice carries this change too. Nothing is sent again by itself. One refused before Twilio took it, or with no credits left, is Not delivered at once. A call-off or **End now** by text is followed the same way: handed over it leaves the row as it was, Twilio's `sent` settles what the person was told and reads Told, and its `undelivered` or `failed` reads Not delivered. The reminder tells nothing the row keeps either, so only its want of credits is recorded, for the row's Not delivered.
  */
 final readonly class ShiftTextOutcomes implements NumberTextsInterface
 {
@@ -72,7 +72,6 @@ final readonly class ShiftTextOutcomes implements NumberTextsInterface
 
         $text = match (true) {
             !$followed => DeliveryNotSentReason::NoCredits->value === $notSent ? ShiftText::notSent($entry, Uuid::fromString($id), $now, self::NO_CREDITS, null) : null,
-            NotificationDeliveryStatus::Sent === $status && !$change => ShiftText::handedOver($entry, Uuid::fromString($id), $now, null, null, null, null),
             NotificationDeliveryStatus::Sent === $status => ShiftText::handedOver(
                 $entry,
                 Uuid::fromString($id),

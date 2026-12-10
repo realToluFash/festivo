@@ -252,7 +252,10 @@ export function TeamTab({
           </BodyTitle>
           {places.length > 0 && (
             <Text size={15} weight="medium" style={styles.secondary}>
-              {t('service.team.meta', { places: places.length, count: teamPeopleCount(team) })}
+              {t('service.team.meta', {
+                places: t('service.team.places', { count: places.length }),
+                people: t('service.team.people', { count: teamPeopleCount(team) }),
+              })}
             </Text>
           )}
           <Strip freshness={freshness} />

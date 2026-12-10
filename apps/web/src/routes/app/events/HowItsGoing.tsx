@@ -65,6 +65,11 @@ export function HowItsGoing({
   const [say, setSay] = useState('');
   const [give, setGive] = useState<Extract<RoomAlertRead, { kind: 'paused' }> | null>(null);
   const focusTo = useRef('');
+  const [givingFirst, setGivingFirst] = useState(giveFirst);
+  if (givingFirst !== giveFirst) {
+    setGivingFirst(giveFirst);
+    if (giveFirst != null) setRefused('');
+  }
 
   useEffect(() => {
     if (focusTo.current === '') return;
@@ -127,7 +132,11 @@ export function HowItsGoing({
           <span>{refused}</span>
         </div>
       )}
-      <div className="hg-grid" data-queue={queue != null || undefined}>
+      <div
+        className="hg-grid"
+        data-queue={queue != null || undefined}
+        data-first={going.earlier.length === 0 || undefined}
+      >
         <Course read={going} />
         <section className="hg-card hg-sections" aria-labelledby="hg-sections-heading">
           <h2 id="hg-sections-heading" className="hg-card-title">
@@ -178,23 +187,25 @@ export function HowItsGoing({
             </ul>
           )}
         </section>
-        <section className="hg-card hg-earlier" aria-labelledby="hg-earlier-heading">
-          <h2 id="hg-earlier-heading" className="hg-card-title">
-            {t('service.going.earlier')}
-          </h2>
-          <ul className="hg-rows">
-            {going.earlier.map((one) => (
-              <li key={one.course.id} className="hg-earlier-row">
-                {t('service.going.earlierLine', {
-                  course: one.course.name,
-                  served: one.served,
-                  due: one.due,
-                  count: one.minutes,
-                })}
-              </li>
-            ))}
-          </ul>
-        </section>
+        {going.earlier.length > 0 && (
+          <section className="hg-card hg-earlier" aria-labelledby="hg-earlier-heading">
+            <h2 id="hg-earlier-heading" className="hg-card-title">
+              {t('service.going.earlier')}
+            </h2>
+            <ul className="hg-rows">
+              {going.earlier.map((one) => (
+                <li key={one.course.id} className="hg-earlier-row">
+                  {t('service.going.earlierLine', {
+                    course: one.course.name,
+                    served: one.served,
+                    due: one.due,
+                    count: one.minutes,
+                  })}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </div>
       {giving != null && (
         <GiveDialog
@@ -203,6 +214,8 @@ export function HowItsGoing({
           paused={giving}
           nameOf={nameOf}
           online={online}
+          refused={refused}
+          onRefused={setRefused}
           onClose={() => {
             closeGive();
             focusTo.current = `[data-give="${giving.id}"]`;
@@ -537,6 +550,8 @@ function GiveDialog({
   paused,
   nameOf,
   online,
+  refused,
+  onRefused,
   onClose,
   onGiven,
 }: {
@@ -545,12 +560,14 @@ function GiveDialog({
   paused: Extract<RoomAlertRead, { kind: 'paused' }>;
   nameOf: (key: string) => string;
   online: boolean;
+  /** Shown in the dialog and under the page's header alike, as the demo has it. */
+  refused: string;
+  onRefused: (line: string) => void;
   onClose: () => void;
   onGiven: (said: string) => void;
 }) {
   const { t } = useTranslation();
   const box = useRef<HTMLDivElement>(null);
-  const [refused, setRefused] = useState('');
   const [busy, setBusy] = useState(false);
   const section = goingSectionOf(read, paused.table);
   const candidates = giveCandidates(read, { table: paused.table, waiter: paused.waiter.id });
@@ -561,15 +578,16 @@ function GiveDialog({
 
   async function giveTo(user: string, name: string): Promise<void> {
     if (!online) {
-      setRefused(t('service.going.offline'));
+      onRefused(t('service.going.offline'));
       return;
     }
+    onRefused('');
     setBusy(true);
     try {
       await api.giveServiceTray(eventId, paused.tray, user, paused.waiter.id);
       onGiven(t('service.going.saidGiven', { table, name }));
     } catch (error) {
-      setRefused(givenLine(t, error) ?? t('service.going.failed'));
+      onRefused(givenLine(t, error) ?? t('service.going.failed'));
     } finally {
       setBusy(false);
     }

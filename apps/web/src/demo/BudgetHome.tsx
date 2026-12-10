@@ -410,9 +410,6 @@ export function BudgetHomeContent({
                 onClick={() => setMarginFace((now) => !now)}
               />
             )}
-            <Link className="desk-text" to={budgetAt('payers')}>
-              Who is paying
-            </Link>
             <Link className="desk-text" to={budgetAt('links')}>
               <ShareGlyph />
               Share
@@ -886,7 +883,7 @@ function costEnd(line: CostLine, heads: Heads): ReactNode {
   if (lineState(line) === 'notPriced') return <MarkWord mark={<DashedMark />} word={W.notPriced} />;
   if (lineState(line) === 'nothingYet') return <MarkWord mark={<OpenMark />} word={W.notCounted} />;
 
-  return <Amount value={money(lineAmounts(line, heads).settled)} />;
+  return <Amount value={whole(lineAmounts(line, heads).settled)} />;
 }
 
 function rowLine(line: CostLine, heads: Heads): string {
@@ -1459,12 +1456,14 @@ function MarginBlocks({
       markups.event == null ? 'No markup set' : shown(markups.event),
       { scope: 'event', key: '' },
     ],
-    ...(Object.entries(markups.categories) as [Category, number][]).map(
-      ([category, percent]): [string, string, MarkupStart] => [
-        CATEGORY_WORDS[category],
-        shown(percent),
-        { scope: 'category', key: category },
-      ],
+    ...(Object.keys(CATEGORY_WORDS) as Category[]).flatMap(
+      (category): [string, string, MarkupStart][] => {
+        const percent = markups.categories[category];
+
+        return percent == null
+          ? []
+          : [[CATEGORY_WORDS[category], shown(percent), { scope: 'category', key: category }]];
+      },
     ),
     ...Object.entries(markups.costs).map(([id, percent]): [string, string, MarkupStart] => [
       lines.find((one) => one.id === id)?.name ?? id,
@@ -1627,7 +1626,7 @@ function AgainstPlan({
             <BudgetRow
               title={name}
               lines={[said]}
-              end={<Amount value={money(amount)} />}
+              end={<Amount value={whole(amount)} />}
               to={budgetAt('plan')}
             />
           </li>

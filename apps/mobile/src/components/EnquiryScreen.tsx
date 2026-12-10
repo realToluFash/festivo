@@ -5,6 +5,7 @@ import {
   type EnquiryLostReason,
   type EnquiryNote,
   type Consultation,
+  type ConsultationTold,
   type EnquiryPerson,
   type Membership,
 } from '@soirely/api-client';
@@ -18,6 +19,7 @@ import {
   enquiryNoteProblem,
   formatPhone,
   isEventType,
+  readerZoneOf,
 } from '@soirely/domain';
 import { type Href, Redirect, router } from 'expo-router';
 import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
@@ -61,6 +63,7 @@ import {
   ErasedConsultations,
   LeaderReadsNotice,
 } from './EnquiryConsultations.tsx';
+import { TellOffer, TellPanel } from './TellClient.tsx';
 import { DeleteFoot, DeleteSheet, ErasedStatus, WarningNote, WonNote } from './EnquiryErased.tsx';
 import { Fact, PagePart, StatusLine, StatusShape } from './EnquiryParts.tsx';
 import { EnquiryFormScreen } from './EnquiryFormScreen.tsx';
@@ -78,6 +81,9 @@ import { LoadingBlock, PageToast, TextAction } from './Summary.tsx';
 import { Text, type TextHandle } from './Text.tsx';
 import { phoneTabBarClearance } from './TodayCover.tsx';
 
+type Telling =
+  { kind: 'tell'; id: string } | { kind: 'offer'; id: string; saved: ConsultationTold };
+
 type Load =
   | { kind: 'loading' }
   | { kind: 'failed' }
@@ -89,7 +95,15 @@ type Load =
 const NOTE_COUNTER_FROM = 4500;
 
 /** An enquiry's page (sc-31226): how to reach them, the event, who has it, the notes, and Close as lost or Reopen. */
-export function EnquiryScreen({ id, saved }: { id: string; saved: boolean }) {
+export function EnquiryScreen({
+  id,
+  saved,
+  arrived,
+}: {
+  id: string;
+  saved: boolean;
+  arrived: { id: string; notice: string | null } | null;
+}) {
   const { t } = useTranslation();
   const { kind } = useListAndPageLayout(SPACING, 'nothing');
   const insets = useSafeAreaInsets();
@@ -200,6 +214,12 @@ export function EnquiryScreen({ id, saved }: { id: string; saved: boolean }) {
     <EnquiryLoaded
       organisation={organisation}
       enquiry={load.enquiry}
+      arrived={
+        arrived != null &&
+        load.enquiry.consultations.some((one) => one.id === arrived.id && one.told != null)
+          ? arrived
+          : null
+      }
       onEnquiry={(enquiry) => setLoad({ kind: 'loaded', enquiry })}
       onGone={() => setLoad({ kind: 'notFound' })}
       reload={reload}
@@ -216,6 +236,7 @@ export function EnquiryScreen({ id, saved }: { id: string; saved: boolean }) {
 function EnquiryLoaded({
   organisation,
   enquiry,
+  arrived,
   onEnquiry,
   onGone,
   reload,
@@ -228,6 +249,7 @@ function EnquiryLoaded({
 }: {
   organisation: Membership;
   enquiry: Enquiry;
+  arrived: { id: string; notice: string | null } | null;
   onEnquiry: (enquiry: Enquiry) => void;
   onGone: () => void;
   reload: () => void;
@@ -245,6 +267,8 @@ function EnquiryLoaded({
   const [closing, setClosing] = useState(false);
   const [booking, setBooking] = useState<{ change: Consultation | null } | null>(null);
   const [cancelling, setCancelling] = useState<Consultation | null>(null);
+  const [telling, setTelling] = useState<Telling | null>(null);
+  const zone = readerZoneOf(useSignedIn().account?.timezone);
   const [assigning, setAssigning] = useState(false);
   const [assignees, setAssignees] = useState<readonly EnquiryPerson[]>([]);
   const [editOpen, setEditOpen] = useState(false);
@@ -376,6 +400,16 @@ function EnquiryLoaded({
     ],
   ];
 
+  const told =
+    telling == null ? null : (enquiry.consultations.find((one) => one.id === telling.id) ?? null);
+  /** After a save, the offer to tell the client in place of the toast, while there is something to tell. */
+  const offer = (next: Enquiry, id: string | undefined, saved: ConsultationTold, said: string) => {
+    onEnquiry(next);
+    if (next.consultations.some((one) => one.id === id && one.told != null) && id != null)
+      setTelling({ kind: 'offer', id, saved });
+    else tell(said);
+  };
+
   const panel =
     booking != null ? (
       <ConsultationForm
@@ -385,8 +419,13 @@ function EnquiryLoaded({
         change={booking.change}
         onClose={() => setBooking(null)}
         onDone={(next) => {
-          onEnquiry(next);
-          tell(
+          offer(
+            next,
+            booking.change?.id ??
+              next.consultations.find(
+                (one) => !enquiry.consultations.some((was) => was.id === one.id),
+              )?.id,
+            booking.change == null ? 'booked' : 'changed',
             booking.change == null
               ? t('enquiries.consultations.booked')
               : t('enquiries.consultations.changed'),
@@ -401,6 +440,27 @@ function EnquiryLoaded({
           );
         }}
       />
+    ) : telling != null && told != null ? (
+      telling.kind === 'tell' ? (
+        <TellPanel
+          key={told.id}
+          organisationId={organisation.id}
+          enquiry={enquiry}
+          consultation={told}
+          organisationName={organisation.name}
+          phone={layout === 'phone'}
+          onClose={() => setTelling(null)}
+        />
+      ) : (
+        <TellOffer
+          consultation={told}
+          saved={telling.saved}
+          client={enquiry.clientName ?? ''}
+          zone={zone}
+          onTell={() => setTelling({ kind: 'tell', id: told.id })}
+          onDone={() => setTelling(null)}
+        />
+      )
     ) : (
       closing && (
         <CloseAsLost
@@ -420,6 +480,14 @@ function EnquiryLoaded({
 
   const page = (
     <>
+      {arrived?.notice != null && (
+        <View style={styles.arrived}>
+          <Glyph name="bell" size={18} ink={tokens.colorInk} weight={2.2} />
+          <Text size={15} weight="medium" style={styles.grow}>
+            {t('enquiries.tell.fromNotification', { words: arrived.notice })}
+          </Text>
+        </View>
+      )}
       {notOpen && (
         <Notice
           tone="broken"
@@ -545,17 +613,25 @@ function EnquiryLoaded({
       <ConsultationsPart
         wide={wide}
         enquiry={enquiry}
+        arrived={arrived?.id ?? null}
         onBook={() => {
           setClosing(false);
           setNotOpen(false);
+          setTelling(null);
           setBooking({ change: null });
         }}
         onChange={(change) => {
           setClosing(false);
           setNotOpen(false);
+          setTelling(null);
           setBooking({ change });
         }}
         onCancel={setCancelling}
+        onTell={(consultation) => {
+          setClosing(false);
+          setBooking(null);
+          setTelling({ kind: 'tell', id: consultation.id });
+        }}
       />
 
       {!enquiry.readsAsLeader && (
@@ -581,6 +657,7 @@ function EnquiryLoaded({
             height={tokens.sizeHitPhonePrimary}
             onPress={() => {
               setBooking(null);
+              setTelling(null);
               setClosing(true);
             }}
             testID="enquiry.closeAsLost"
@@ -626,7 +703,12 @@ function EnquiryLoaded({
       ) : (
         body
       )}
-      {closing && booking == null && !docked && (
+      {telling != null && told != null && booking == null && !docked && (
+        <SheetLayer onClose={() => setTelling(null)} label={t('enquiries.tell.close')}>
+          {panel}
+        </SheetLayer>
+      )}
+      {closing && booking == null && telling == null && !docked && (
         <SheetLayer onClose={() => setClosing(false)} label={t('enquiries.page.keepOpen')}>
           {panel}
         </SheetLayer>
@@ -643,9 +725,8 @@ function EnquiryLoaded({
           consultation={cancelling}
           onKeep={() => setCancelling(null)}
           onDone={(next) => {
-            onEnquiry(next);
             setCancelling(null);
-            tell(t('enquiries.consultations.cancelledSaid'));
+            offer(next, cancelling.id, 'cancelled', t('enquiries.consultations.cancelledSaid'));
           }}
         />
       )}
@@ -1130,6 +1211,13 @@ const styles = StyleSheet.create({
   lines: { lineHeight: 16 * 1.45 },
   stack: { gap: tokens.spaceMd },
   start: { flexDirection: 'row', alignItems: 'flex-start' },
+  arrived: {
+    flexDirection: 'row',
+    gap: tokens.spaceSm,
+    padding: tokens.spaceLg,
+    borderRadius: tokens.radiusRow,
+    backgroundColor: tokens.colorAccentTint,
+  },
   row: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceLg },
   banner: {
     gap: tokens.spaceSm,

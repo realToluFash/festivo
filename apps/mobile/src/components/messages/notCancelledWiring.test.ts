@@ -41,12 +41,16 @@ describe('a Cancel that did not stop it, in the app (sc-134174)', () => {
     expect(page).toMatch(/readAsStopped\(found\) && stopped\(message, id\)/);
   });
 
+  it('ends a countdown only once its It went can be said, so a late Cancel’s hold that runs past 0 still reaches it (qa8 #144007)', () => {
+    expect(countdown).toContain(
+      'if (ended || over.current == null || countdownReads(counting.current) > 0) return;',
+    );
+  });
+
   it('keeps the It went line with the sent message, above Who it reached', () => {
     expect(page.match(/notCancelled=\{wentLine\(/g)).toHaveLength(2);
     const sent = thread.slice(thread.indexOf('export function SentMessage'));
-    expect(sent.indexOf('notCancelled')).toBeLessThan(
-      sent.indexOf("t('eventMessages.whoItReached')"),
-    );
+    expect(sent.indexOf('notCancelled')).toBeLessThan(sent.indexOf('<WhoItReached'));
   });
 
   it('says the line once per change of words and per failed Cancel, not when it moves', () => {

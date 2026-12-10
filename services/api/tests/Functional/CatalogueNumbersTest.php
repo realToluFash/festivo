@@ -40,7 +40,7 @@ final class CatalogueNumbersTest extends FunctionalTestCase
         'Domain/Seating/FloorGeometry.php: return [($seats - 1) / 2 * $spacingCm + self::CHAIR_RADIUS_CM + self::ROW_TAB_CM, self::CHAIR_RADIUS_CM];',
         'Domain/User/Device/KnownDevices.php: public const int DAILY_CAP = 10;',
         'Domain/Messaging/Command/WorkNotificationsCommand.php: public const int PROVIDER_CALL_LIMIT = 3;',
-        'Integrations/Nominatim/NominatimProvider.php: \'limit\' => 8,',
+        'Integrations/Google/GooglePlacesProvider.php: public const int LIMIT = 8;',
         'Entity/MenuCourse.php: public const int PER_EVENT_MAXIMUM = 10;',
         'Entity/MenuCourse.php: public const int OWN_ITEMS_MAXIMUM = 3;',
         'Entity/Guest.php: public const int COMPANIONS_MAXIMUM = 10;',

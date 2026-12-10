@@ -529,3 +529,31 @@ button.enq-delete-open:hover {
   margin: 0;
   color: var(--colorInk);
 }
+
+/* Enquiries' strip has no tick, and each cell takes its content's width, so at 320 px the lit "Ouvertes 37" borrows room from "Gagnées 0" (sc-142013). Only the word may end in an ellipsis; the count stays whole. */
+.ev-enq-tabs > .ev-tab {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0 var(--spaceMd);
+}
+
+/* At 320 px beside a classic scrollbar the strip holds 275 px inside its padding, and the three French cells with their two 2 px gaps ask for 278 at 6 px each side: 4 px, as Events' phone tabs have, brings them to 266. */
+@media (width <= 40rem) {
+  .fits-phone .ev-enq-tabs > .ev-tab {
+    padding: 0 var(--spaceXxs);
+  }
+}
+
+.ev-enq-tabs > .ev-tab[aria-selected='true'] {
+  color: var(--colorAccentText);
+}
+
+.ev-enq-word {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.ev-enq-tabs .ev-tab-count {
+  flex-shrink: 0;
+}

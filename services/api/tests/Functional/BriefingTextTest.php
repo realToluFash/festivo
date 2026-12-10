@@ -130,7 +130,7 @@ final class BriefingTextTest extends ApiTestCase
         $used = Type\shape(['used' => Type\int()], true)->coerce($this->check('unsent')['credits'] ?? null)['used'];
         $this->setCredits(Math\div($used, 2));
 
-        self::assertSame(1, $this->check('unsent')['waitForCredits']);
+        self::assertSame([1, 1], [$this->check('unsent')['messages'], $this->check('unsent')['waitForCredits']], 'one text paid and one held, though the held first text runs to two parts');
         $result = $this->send('unsent');
         self::assertSame([1, 1], [$result['sending'], $result['held']]);
         self::assertSame([['id' => $bola, 'fullName' => 'Bola Ige']], $this->last()['heldPeople'] ?? null);
@@ -140,6 +140,23 @@ final class BriefingTextTest extends ApiTestCase
         self::assertSame(['sending' => 0, 'held' => 0, 'waits' => 0, 'until' => null, 'noMobile' => 0, 'stopped' => 0], $this->send('unsent'));
         $this->work();
         self::assertSame(['+2348031110009'], Vec\map($this->sent(), static fn (array $one): string => $one['to']));
+    }
+
+    #[Test]
+    public function theCheckCountsOnePaidOnePartTextAndOneHeldTwoPartFirstTextAsOneEach(): void
+    {
+        $this->send('unsent');
+        $this->work();
+        $this->secondEvent('2027-03-08T16:00', '2027-03-08T23:00');
+        $this->onShift('Ada Obi', '0803 111 0009');
+        $onePart = $this->creditsUsed();
+        $this->onShift('Bola Ige', '0803 111 0011');
+        self::assertSame(3 * $onePart, $this->creditsUsed(), 'Ada has had a text, so hers is one part; Bola\'s first ends on the stop line, two');
+        $this->setCredits($onePart);
+
+        $check = $this->check('unsent');
+        self::assertSame([2, 1, 1], [$check['people'], $check['messages'], $check['waitForCredits']], '1 SMS message paid, and 1 SMS message will wait for credits');
+        self::assertSame(['used' => $onePart, 'after' => 0], $check['credits'], 'the paid text is priced with its own credits only');
     }
 
     #[Test]
@@ -274,6 +291,24 @@ final class BriefingTextTest extends ApiTestCase
 
         self::assertSame(['sent', 'sent'], [$this->row($this->ada)['briefing'], $this->row($bola)['briefing']]);
         self::assertSame(0, $this->changeMessagesWaiting(), 'the briefing told them; the change message has nothing left to say');
+    }
+
+    #[Test]
+    public function aChangedBriefingTextThatGoesLeavesTheLinkSentByTheFirstText(): void
+    {
+        $this->send('unsent');
+        $this->work();
+        $this->report(0, 'sent');
+        $first = $this->row($this->ada);
+
+        $this->at('2027-03-01T10:30:00Z');
+        $this->as($this->owner, 'PUT', $this->path('shifts/' . $this->shift['id']), ['startsAt' => '2027-03-06T17:00', 'endsAt' => '2027-03-06T23:00', 'needed' => 2]);
+        self::assertSame(1, $this->send('changed')['sending']);
+        $this->work();
+        $this->report(1, 'sent');
+        $after = $this->row($this->ada);
+
+        self::assertSame(['sent', 'text', $first['linkAt']], [$after['briefing'], $after['linkVia'], $after['linkAt']], 'still Texted by, never Marked as sent by');
     }
 
     #[Test]

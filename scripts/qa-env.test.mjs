@@ -163,6 +163,7 @@ import {
   withAvdRam,
   parseTarget,
   hardwareKeyboardOff,
+  HARDWARE_KEYBOARD_SCRIPT,
   hardwareKeyboardCommand,
   keysRequest,
   KEYS_USAGE,
@@ -256,8 +257,8 @@ describe('the QA .env', () => {
     expect(values.COMPOSE_PROJECT_NAME).toBe(COMPOSE_PROJECT);
   });
 
-  it('asks the address stand-in, never the public Nominatim server (sc-80880)', () => {
-    expect(values.ADDRESS_ENDPOINT).toBe('http://smocker:8080/nominatim');
+  it('asks the address stand-in, never Google (sc-141233)', () => {
+    expect(values.ADDRESS_ENDPOINT).toBe('http://smocker:8080/google');
   });
 
   it('moves every port the example publishes', () => {
@@ -1530,9 +1531,15 @@ describe('a release build', () => {
   it('switches the keyboard of one simulator by its UDID, writing no Mac-wide setting', () => {
     const [command, args] = hardwareKeyboardCommand('A-1', true, '/Xcode/Developer');
     expect(command).toBe('osascript');
-    expect(args.slice(-3)).toEqual(['A-1', 'on', '/Xcode/Developer']);
+    expect(args.slice(-3)).toEqual(['A-1', 'off,on', '/Xcode/Developer']);
     expect(hardwareKeyboardCommand('A-1', false, '/d')[1].at(-2)).toBe('off');
     expect(args.join(' ')).not.toMatch(/defaults|com\.apple\.(dt\.Devices|iphonesimulator)/);
+  });
+
+  it('disconnects before connecting, so keys off holds after iOS brought the keys back', () => {
+    const [, args] = hardwareKeyboardCommand('A-1', true, '/d');
+    expect(args.at(-2).split(',')).toEqual(['off', 'on']);
+    expect(HARDWARE_KEYBOARD_SCRIPT).toMatch(/states\.split\(','\)/);
   });
 
   it.each([

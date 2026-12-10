@@ -13,6 +13,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { Glyph, type GlyphName } from '../Glyph.tsx';
 import { useReadOut } from '../ReadOut.tsx';
 import { ShapeMark } from '../Summary.tsx';
+import { TITLE_BESIDE_TAG } from '../SummaryRows.tsx';
 import { Text } from '../Text.tsx';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
@@ -470,7 +471,7 @@ const styles = StyleSheet.create({
     columnGap: 8,
     rowGap: 4,
   },
-  rowTitle: { flexShrink: 1 },
+  rowTitle: { ...TITLE_BESIDE_TAG },
   amount: { fontVariant: ['tabular-nums'], flexShrink: 0, textAlign: 'right' },
   endUnder: { alignSelf: 'flex-start', paddingTop: 2 },
   markWord: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs, flexShrink: 0 },

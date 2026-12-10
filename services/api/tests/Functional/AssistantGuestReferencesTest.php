@@ -363,6 +363,20 @@ final class AssistantGuestReferencesTest extends ApiTestCase
     }
 
     #[Test]
+    public function needCountsAreAnObjectWhenNobodyHasACode(): void
+    {
+        $this->guests($this->event, 501);
+
+        $this->chat(self::eventChat($this->event), 'Any allergies?', [$this->guestsUri()]);
+
+        self::assertResponseIsSuccessful();
+        $context = $this->lastInteraction()->getResourceContext() ?? self::fail('nothing was read');
+        self::assertStringContainsString('"allergies": {}', $context);
+        self::assertStringContainsString('"diet": {}', $context);
+        self::assertStringContainsString('"access": {}', $context);
+    }
+
+    #[Test]
     public function fiveHundredGuestsGoAsRowsAndFiveHundredAndOneAsCounts(): void
     {
         $this->guests($this->event, 500);
@@ -410,7 +424,7 @@ final class AssistantGuestReferencesTest extends ApiTestCase
         $this->client->setServerParameter('HTTP_ACCEPT_LANGUAGE', 'fr');
         $body = $this->chat(self::eventChat($this->event), 'Quoi ?', [$eventUri, $this->guestsUri()]);
         self::assertResponseIsSuccessful();
-        self::assertSame(['les détails de l’événement', "totaux seulement : 1\u{202f}200 invités"], $body['data']['lookedAt']);
+        self::assertSame(['les détails de l’événement', "totaux seulement\u{00A0}: 1\u{202f}200 invités"], $body['data']['lookedAt']);
 
         $body = $this->chat(self::eventChat($this->event), 'Quoi ?', null);
         self::assertSame([], $body['data']['lookedAt']);

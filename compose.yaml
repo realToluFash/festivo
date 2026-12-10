@@ -90,8 +90,8 @@ services:
       QUIET_HOURS_FILE: /quiet-hours.json
       GUEST_LANGUAGE_FILE: /guest-language.json
       GUEST_IMPORT_ROWS_FILE: /guest-import-rows.json
-      ADDRESS_ENDPOINT: ${ADDRESS_ENDPOINT:-http://smocker:8080/nominatim}
-      ADDRESS_USER_AGENT: ${ADDRESS_USER_AGENT}
+      ADDRESS_ENDPOINT: ${ADDRESS_ENDPOINT:-http://smocker:8080/google}
+      ADDRESS_API_KEY: ${ADDRESS_API_KEY:-stand-in}
       STORAGE_ENDPOINT: ${STORAGE_ENDPOINT}
       STORAGE_PUBLIC_ENDPOINT: ${STORAGE_PUBLIC_ENDPOINT}
       STORAGE_KEY: ${STORAGE_KEY}
@@ -268,12 +268,11 @@ services:
       mercure:
         condition: service_healthy
     healthcheck:
-      # Healthy once the worker has replaced the shell that waits for migrations.
+      # The worker touches its heartbeat on every loop, about once a second.
       test:
-        [
-          'CMD-SHELL',
-          "tr '\\0' ' ' < /proc/1/cmdline | grep -q '^php bin/console app:service:heartbeat'",
-        ]
+        - CMD-SHELL
+        - >-
+          test $$(( $$(date +%s) - $$(stat -c %Y /app/var/service-heartbeat.heartbeat) )) -lt 30
       interval: 60s
       timeout: 3s
       retries: 3

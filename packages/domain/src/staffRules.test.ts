@@ -4,7 +4,6 @@ import {
   type BriefingRow,
   briefingDue,
   briefingNote,
-  briefingTally,
   codePoints,
   fitRules,
   rulesCount,
@@ -55,16 +54,6 @@ describe('rulesCount', () => {
     expect(rulesCount('a'.repeat(1799), MAX)).toBeNull();
     expect(rulesCount('a'.repeat(1918), MAX)).toEqual({ n: 1918, limit: false });
     expect(rulesCount('a'.repeat(MAX), MAX)).toEqual({ n: MAX, limit: true });
-  });
-});
-
-describe('briefingTally', () => {
-  it('counts each of the four states', () => {
-    const people = (['read', 'sent', 'sent', 'changed', 'none'] as const).map((briefing) => ({
-      briefing,
-    }));
-
-    expect(briefingTally(people)).toEqual({ read: 1, sent: 2, changed: 1, none: 1 });
   });
 });
 

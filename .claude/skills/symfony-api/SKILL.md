@@ -66,9 +66,9 @@ coordinate was sent correctly) and an enum's backing value. A query string carri
 strings, so `Input::query` still coerces.
 
 **A provider's response is input too.** Coerce it at the adapter, never at the call site —
-see `NominatimProvider::result()`. Declare the fields the adapter actually reads, and make
+see `GooglePlacesProvider::place()`. Declare the fields the adapter actually reads, and make
 _required_ the ones whose absence means the integration is broken rather than the result
-being thin. `display_name` is required there for exactly that reason: optional, a renamed
+being thin. `formattedAddress` is required there for exactly that reason: optional, a renamed
 key read as a blank address line instead of as an error.
 
 **Which Psl replaces what** — listed where it removes a footgun, not to rename a function:

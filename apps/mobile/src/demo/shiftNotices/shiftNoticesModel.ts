@@ -1,4 +1,4 @@
-import type { BriefingStart, Person } from '../briefing/briefingModel.ts';
+import type { Brief, BriefingStart, Person } from '../briefing/briefingModel.ts';
 import { RULES, SMS_CREDITS, WHATSAPP_CREDITS } from '../briefing/briefingModel.ts';
 import type { LinkStatus } from '../staffLink/StaffLinkModel.ts';
 import type { Ask } from '../messages/CheckWaits.ts';
@@ -170,6 +170,21 @@ export function rowLines(one: Pick<Person, 'notice' | 'ended' | 'cant'>): RowLin
 /** A person who can't be reached carries that word in place of Not sent, and is never counted as briefed. */
 export function stateWordOf(one: Pick<Person, 'notice'>): string | null {
   return one.notice?.kind === 'unreachable' ? SW.cantWord : null;
+}
+
+/** The Briefing tally counts each person once, under the word their row shows: a row reading Can't be reached counts there, whatever its briefing word was. */
+export function reachTallyOf(people: readonly Pick<Person, 'brief' | 'notice'>[]): {
+  tally: Record<Brief, number>;
+  unreachable: number;
+} {
+  const tally: Record<Brief, number> = { read: 0, sent: 0, changed: 0, none: 0 };
+  let unreachable = 0;
+  for (const one of people) {
+    if (stateWordOf(one) != null) unreachable += 1;
+    else tally[one.brief] += 1;
+  }
+
+  return { tally, unreachable };
 }
 
 function onAShift(one: Person): boolean {

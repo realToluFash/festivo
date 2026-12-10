@@ -370,7 +370,7 @@ function MessagesLink({ id, state }: { id: string; state: AreaLinkState }) {
       area="messages"
       dates={false}
       messages
-      linked
+      linked={state !== 'same'}
     />
   );
 }

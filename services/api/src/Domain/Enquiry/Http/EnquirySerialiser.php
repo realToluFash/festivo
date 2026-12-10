@@ -6,17 +6,20 @@ namespace App\Domain\Enquiry\Http;
 
 use App\Domain\Enquiry\EnquiryRetention;
 use App\Domain\Enquiry\Model\EnquiryViewer;
+use App\Domain\User\TimeZone\TimeZoneList;
 use App\Entity\Consultation;
 use App\Entity\Enquiry;
 use App\Entity\EnquiryNote;
 use App\Entity\Membership;
 use App\Enum\EnquiryStatus;
 use App\Locale\Money;
+use App\Locale\SupportedLocales;
 use App\Repository\ConsultationRepository;
 use App\Repository\EnquiryNoteRepository;
 use DateTimeImmutable;
 use DateTimeInterface;
 use DateTimeZone;
+use Psl\Dict;
 use Psl\Iter;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
@@ -92,7 +95,7 @@ final readonly class EnquirySerialiser
         ];
     }
 
-    /** @return array<string, mixed> its status read at `$now`: Next, Booked, Held from its start, or Cancelled for good */
+    /** @return array<string, mixed> its status read at `$now`: Next, Booked, Held from its start, or Cancelled for good; `told` is the message Tell {client} writes, null where it is not offered (sc-37133) */
     public function consultation(Consultation $consultation, EnquiryViewer $viewer, bool $edits, bool $isNext, DateTimeImmutable $now): array
     {
         $status = match (true) {
@@ -113,6 +116,8 @@ final readonly class EnquirySerialiser
             'link' => $consultation->getLink(),
             'ledBy' => $this->assigneeOf($consultation->getLedBy(), $viewer),
             'status' => $status,
+            'told' => $consultation->hasEnquiry() && null === $consultation->getEnquiry()->getErasedAt() ? $consultation->toldAs($now)?->value : null,
+            'cities' => Dict\from_keys(SupportedLocales::ALL, static fn (string $locale): string => TimeZoneList::cityIn($consultation->getTimeZone(), $locale)),
             'may' => ['change' => $edits && $consultation->isAhead($now)],
         ];
     }
