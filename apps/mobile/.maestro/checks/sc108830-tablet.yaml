@@ -1,0 +1,21 @@
+# sc-108830: the Events cards on a tablet, portrait then landscape.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events
+- extendedWaitUntil: { visible: '{{t:eventsScreen.tabDrafts}}.*', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: portrait-upcoming
+- tapOn: '{{t:eventsScreen.tabDrafts}}.*'
+- waitForAnimationToEnd: { timeout: 4000 }
+- extendedWaitUntil: { visible: { id: 'events.card' }, timeout: 10000 }
+- takeScreenshot: portrait-drafts
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd: { timeout: 4000 }
+- extendedWaitUntil: { visible: { id: 'events.card' }, timeout: 10000 }
+- takeScreenshot: landscape-drafts
+- tapOn: '{{t:eventsScreen.tabUpcoming}}.*'
+- waitForAnimationToEnd: { timeout: 4000 }
+- extendedWaitUntil: { visible: { id: 'events.card' }, timeout: 10000 }
+- takeScreenshot: landscape-upcoming
+- setOrientation: PORTRAIT

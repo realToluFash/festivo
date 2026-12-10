@@ -1,0 +1,13 @@
+# sc-137753: one payer's detail on a phone (or card on a tablet): the state line and the Send action, for payer ${P2}. Needs ${METRO_URL}, ${EV}, ${P2}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=budget&budget=payers
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: { id: 'budget\.payer\..*' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'budget.payer.${P2}' }, direction: DOWN, timeout: 20000 }
+- tapOn: { id: 'budget.payer.${P2}' }
+- extendedWaitUntil: { visible: { id: 'budget.send.${P2}' }, timeout: 10000, optional: true }
+- takeScreenshot: payer-2-top
+- scrollUntilVisible: { element: { id: 'budget.send.${P2}' }, direction: DOWN, timeout: 15000 }
+- assertVisible: { id: 'budget.send.${P2}' }
+- takeScreenshot: payer-2-send
