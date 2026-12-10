@@ -518,10 +518,7 @@ final readonly class OrganisationArchive
             SQL,
     ];
 
-    /**
-     * A column named `…_at`, or one of these, holds a date and time, written in UTC as `2026-11-05T14:20:07Z`.
-     * A time of day or a date never leaves a query under an `…_at` name: `menu_courses.served_at` is selected as `served_time`.
-     */
+    /** A column named `…_at`, or one of these, is written in UTC as `2026-11-05T14:20:07Z`, so a time of day is never selected as `…_at` (`served_at AS served_time`). */
     private const array TIMES = ['sso_required_since'];
 
     /** In the archive only where the plan has Enquiries or the organisation still holds one, so a downgraded organisation can take them out (sc-31226). */
