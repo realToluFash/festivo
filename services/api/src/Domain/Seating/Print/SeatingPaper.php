@@ -426,18 +426,37 @@ final readonly class SeatingPaper
      */
     private function widest(Event $event, PrintDocument $document, string $extension): array
     {
-        $days = Vec\map(Vec\range(0, 7 * 365 + 1), static fn (int $n): DateTimeImmutable => new DateTimeImmutable('2028-01-01 00:00:00 UTC')->modify('+' . $n . ' days'));
-        $longest = static fn (array $texts): string => Iter\reduce($texts, static fn (string $wide, string $text): string => InstrumentSans::medium($text, 12) > InstrumentSans::medium($wide, 12) ? $text : $wide, '');
-        $times = Vec\map(Vec\range(0, 24 * 60 - 1), static fn (int $minute): string => Str\format('%02d:%02d', Math\div($minute, 60), $minute % 60));
-        $time = $longest($times);
-        $utc = new DateTimeZone('UTC');
-
         return Dict\from_keys(SupportedLocales::ALL, fn (string $language): Masthead => new Masthead(
             $this->word($document->value, $language),
             $this->headLine($event, $language),
-            $this->word('as_of', $language, ['at' => $longest(Vec\map($days, self::asOfDay($utc, $language))) . ', ' . $time]),
+            $this->word('as_of', $language, ['at' => self::longestAsOf($language)]),
             $this->fileName($event, $document, $language, $extension),
         ));
+    }
+
+    /** The widest date and time a language's as-of line can show: 28 years from 2028 give every date on every weekday, and neither depends on the event. */
+    private static function longestAsOf(string $language): string
+    {
+        static $longest = [];
+
+        return $longest[$language] ??= (static function () use ($language): string {
+            $days = Dict\from_entries(Vec\map(Vec\range(0, 28 * 365 + 6), static function (int $n): array {
+                $day = new DateTimeImmutable('2028-01-01 00:00:00 UTC')->modify('+' . $n . ' days');
+
+                return [$day->format('N-m-d'), $day];
+            }));
+            $times = Vec\map(Vec\range(0, 24 * 60 - 1), static fn (int $minute): string => Str\format('%02d:%02d', Math\div($minute, 60), $minute % 60));
+
+            return self::widestOf(Vec\map(Vec\values($days), self::asOfDay(new DateTimeZone('UTC'), $language))) . ', ' . self::widestOf($times);
+        })();
+    }
+
+    /** @param list<string> $texts */
+    private static function widestOf(array $texts): string
+    {
+        $widths = Dict\from_keys(Vec\unique($texts), static fn (string $text): float => InstrumentSans::medium($text, 12));
+
+        return Iter\reduce_with_keys($widths, static fn (string $wide, string $text, float $width): string => $width > $widths[$wide] ? $text : $wide, Iter\first_key($widths) ?? '');
     }
 
     private static function dayAndTime(DateTimeImmutable $at, DateTimeZone $zone, string $locale): string
