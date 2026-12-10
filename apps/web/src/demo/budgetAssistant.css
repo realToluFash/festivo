@@ -36,9 +36,9 @@
 .bx-lines,
 .bx-used,
 .bx-rows,
-.ap-answer .bx-lines,
-.ap-answer .bx-used,
-.ap-answer .bx-left-out {
+.bx-answer .bx-lines,
+.bx-answer .bx-used,
+.bx-answer .bx-left-out {
   display: flex;
   flex-direction: column;
   gap: var(--spaceSm);
@@ -162,7 +162,7 @@
   color: var(--colorInkSecondary);
 }
 
-.ap-answer .bx-left-out {
+.bx-answer .bx-left-out {
   color: var(--colorInkSecondary);
   font: var(--typeSmall);
 }

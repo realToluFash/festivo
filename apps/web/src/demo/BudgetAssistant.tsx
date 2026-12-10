@@ -883,7 +883,7 @@ function BudgetAssistantBody({
                       <span className="visually-hidden">{AW.you}: </span>
                       {turn.question}
                     </p>
-                    <div className="ap-answer">
+                    <div className="ap-answer bx-answer">
                       <span className="visually-hidden">{AW.answer}: </span>
                       {turn.answer.kind === 'words' &&
                         turn.answer.words.map((words) => <p key={words}>{words}</p>)}
