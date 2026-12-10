@@ -19,9 +19,9 @@ final readonly class TwilioTextMessageSender implements TextMessageSenderInterfa
         private HttpClientInterface $http,
         private string $apiBase,
         private string $accountSid,
-        private string $apiKeySid,
+        private string $keySid,
         #[SensitiveParameter]
-        private string $apiKeySecret,
+        private string $keySecret,
         private string $from,
     ) {
     }
@@ -32,7 +32,7 @@ final readonly class TwilioTextMessageSender implements TextMessageSenderInterfa
             'POST',
             Str\trim_right($this->apiBase, '/') . '/2010-04-01/Accounts/' . \rawurlencode($this->accountSid) . '/Messages.json',
             [
-                'auth_basic' => [$this->apiKeySid, $this->apiKeySecret],
+                'auth_basic' => [$this->keySid, $this->keySecret],
                 'body' => ['To' => $to, 'From' => $from ?? $this->from, 'Body' => $body] + (null === $statusCallback ? [] : ['StatusCallback' => $statusCallback]),
                 'timeout' => 10,
             ],
