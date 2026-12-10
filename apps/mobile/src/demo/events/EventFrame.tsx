@@ -57,6 +57,9 @@ import { useShell } from '../../components/settingsShell.ts';
 import { Back, NameOrBack } from '../../components/SettingsParts.tsx';
 import { PageToast, Row, RowList } from '../../components/Summary.tsx';
 import { ActionToast } from './ActionToast.tsx';
+import { AssistantButton, UnavailableLine } from '../assistant/AssistantParts.tsx';
+import { AssistantPanel, AssistantSheet } from '../assistant/AssistantFrame.tsx';
+import { useAssistant } from '../assistant/AssistantState.tsx';
 
 const PHONE_BAR: readonly (readonly [string, GlyphName])[] = [
   ...PHONE_TABS.map((area) => [AREA_WORDS[area], AREA_GLYPH[area]] as const),
@@ -177,6 +180,7 @@ export function EventFrame({
   const bellAt = ownBell ? bellRef : lent?.bellRef;
   const bellPlace = ownBell ? null : lent?.place;
   const phone = shell.layout === 'phone';
+  const assistant = useAssistant();
   const titleCap = useTitleCap(`${shell.layout}|${area}`, PAGE_TITLE);
   // As the product's frame: an area is capped only once its body's title says the size it drew at (sc-67338, sc-67659).
   const capped = (node: ReactNode) => (
@@ -227,23 +231,50 @@ export function EventFrame({
         }
       >
         <PaneBellAt.Provider
-          value={{ bell: <Bell tell={shell.tell} onPress={bellPress} ref={bellAt} /> }}
+          value={{
+            bell:
+              assistant == null ? (
+                <Bell tell={shell.tell} onPress={bellPress} ref={bellAt} />
+              ) : (
+                <View style={styles.ends}>
+                  <AssistantButton assistant={assistant} />
+                  <Bell tell={shell.tell} onPress={bellPress} ref={bellAt} />
+                </View>
+              ),
+          }}
         >
-          {capped(
-            fill ? (
-              <View style={styles.grow}>{children}</View>
-            ) : (
-              <ScrollView
-                ref={scrollRef}
-                style={styles.grow}
-                contentContainerStyle={styles.pane}
-                keyboardShouldPersistTaps="handled"
-                showsVerticalScrollIndicator={false}
-              >
-                {children}
-              </ScrollView>
-            ),
-          )}
+          <View style={styles.beside}>
+            <View style={styles.grow}>
+              {assistant != null && (
+                <View style={styles.unavailablePane}>
+                  <UnavailableLine assistant={assistant} />
+                </View>
+              )}
+              {capped(
+                fill ? (
+                  <View style={styles.grow}>{children}</View>
+                ) : (
+                  <ScrollView
+                    ref={scrollRef}
+                    style={styles.grow}
+                    contentContainerStyle={styles.pane}
+                    keyboardShouldPersistTaps="handled"
+                    showsVerticalScrollIndicator={false}
+                  >
+                    {children}
+                  </ScrollView>
+                ),
+              )}
+            </View>
+            {assistant != null && (
+              <AssistantPanel
+                assistant={assistant}
+                eventName={event.name}
+                area={area}
+                onArea={onArea}
+              />
+            )}
+          </View>
         </PaneBellAt.Provider>
       </Landscape>
     );
@@ -286,8 +317,20 @@ export function EventFrame({
             ))
           )}
         </BackSlot>
-        <Bell tell={shell.tell} onPress={bellPress} ref={bellAt} />
+        {assistant == null ? (
+          <Bell tell={shell.tell} onPress={bellPress} ref={bellAt} />
+        ) : (
+          <View style={styles.ends}>
+            <AssistantButton assistant={assistant} />
+            <Bell tell={shell.tell} onPress={bellPress} ref={bellAt} />
+          </View>
+        )}
       </View>
+      {assistant != null && (
+        <View style={phone ? styles.unavailablePhone : styles.unavailableUpright}>
+          <UnavailableLine assistant={assistant} />
+        </View>
+      )}
       {!phone && <AreaPills area={area} onArea={onArea} badge={badge} without={without} />}
       {capped(
         fill ? (
@@ -337,6 +380,15 @@ export function EventFrame({
       {overlay}
       {bellPlace}
       {told}
+      {assistant != null && (
+        <AssistantSheet
+          assistant={assistant}
+          layout={phone ? 'phone' : 'portrait'}
+          eventName={event.name}
+          area={area}
+          onArea={onArea}
+        />
+      )}
     </View>
   );
 }
@@ -869,6 +921,11 @@ export const areaTrack = StyleSheet.create({
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
+  beside: { flex: 1, flexDirection: 'row' },
+  ends: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
+  unavailablePhone: { paddingHorizontal: tokens.spaceXxl },
+  unavailableUpright: { paddingHorizontal: tokens.space5xl },
+  unavailablePane: { paddingHorizontal: 30 },
   figures: { fontVariant: ['tabular-nums'] },
   tabBar: {
     position: 'absolute',
