@@ -372,11 +372,11 @@ when@dev:
 
 when@test:
     services:
-        # Two assistant tools only the suite has: a read tool that writes and a write tool (sc-79).
+        # Assistant tools only the suite has: a read tool that writes (sc-79), and propose tools (sc-3985).
         App\Tests\Double\Assistant\WritingReadTool:
             autowire: true
             autoconfigure: true
-        App\Tests\Double\Assistant\RenamingWriteTool:
+        App\Tests\Double\Assistant\ProposingTool:
             autowire: true
             autoconfigure: true
         # A resource only the suite has, which no context accepts (sc-78).
@@ -556,6 +556,12 @@ when@test:
         # any real organisation or event route uses it.
         App\Tests\Fixtures\Access\:
             resource: '../tests/Fixtures/Access/'
+            autowire: true
+            autoconfigure: true
+
+        # A change a proposal is accepted into, only in the suite (sc-3985).
+        App\Tests\Fixtures\Assistant\:
+            resource: '../tests/Fixtures/Assistant/'
             autowire: true
             autoconfigure: true
 

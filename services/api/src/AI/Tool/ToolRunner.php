@@ -12,6 +12,7 @@ use App\Http\Exception\ApiException;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Dict;
 use Psl\Iter;
+use Psl\Type;
 use Psl\Vec;
 use Throwable;
 
@@ -22,6 +23,7 @@ final readonly class ToolRunner
         private MembershipDirectoryInterface $membershipDirectory,
         private EntityManagerInterface $entityManager,
         private ReadOnlyGuard $readOnlyGuard,
+        private ProposalChecker $proposalChecker,
     ) {
     }
 
@@ -34,26 +36,30 @@ final readonly class ToolRunner
     }
 
     /**
-     * A tool the person may not use is refused exactly as one that does not exist, so the refusal says nothing about what lies behind a permission.
+     * A tool the person may not use is refused exactly as one that does not exist, so the refusal says nothing about what lies behind a permission. No tool may save a change, and a propose tool's answer is checked before it leaves (sc-3985).
      *
      * @param array<string, mixed> $args
+     * @param string               $locale the reasons a part is left out are worded in
      *
      * @return array<string, mixed>
      */
-    public function run(ToolScope $scope, string $name, array $args): array
+    public function run(ToolScope $scope, string $name, array $args, string $locale): array
     {
         $tool = $this->available($scope)[$name] ?? throw new ApiException(ErrorCode::BadRequest, 'assistant.tool_unknown', parameters: ['{tool}' => $name]);
         $connection = $this->entityManager->getConnection();
         $connection->beginTransaction();
 
         try {
-            $call = function () use ($tool, $scope, $args): array {
-                $result = $tool->call($scope, $args);
+            $scope = $scope->running($tool->declaration->permission);
+            $result = $this->readOnlyGuard->reading(function () use ($tool, $scope, $args, $locale): array {
+                $answer = $tool->call($scope, $args);
                 $this->entityManager->flush();
 
-                return $result;
-            };
-            $result = ToolAccess::Read === $tool->declaration->access ? $this->readOnlyGuard->reading($call) : $call();
+                return match ($tool->declaration->access) {
+                    ToolAccess::Read => Type\dict(Type\string(), Type\mixed())->coerce($answer),
+                    ToolAccess::Propose => $this->proposalChecker->check($scope, $tool->declaration, Type\instance_of(Proposal::class)->coerce($answer), $locale),
+                };
+            });
             $connection->commit();
 
             return $result;
