@@ -426,23 +426,39 @@ def pr_checks(number):
 JOB_LINK = re.compile(r"/actions/runs/(\d+)/job/(\d+)")
 
 
-def failed_log(link=None, run=None, tail=60):
-    """The last lines of a failed job's log, from a check's link or a whole run's id."""
+def failed_log(link, tail=40):
+    """The last lines of a failed job's log, from a check's link."""
     match = JOB_LINK.search(link or "")
-    if match:
-        args = [match.group(1), "--job", match.group(2)]
-    elif run:
-        args = [str(run)]
-    else:
+    if not match:
         return ""
+    args = [match.group(1), "--job", match.group(2)]
     result = subprocess.run(["gh", "run", "view", *args, "-R", "/".join(repository()),
                              "--log-failed"], capture_output=True, text=True)
+    return log_tail(result.stdout, tail)
+
+
+def log_tail(log, tail):
     lines = []
-    for line in result.stdout.splitlines():
+    for line in log.splitlines():
         # Each line is "<job>\t<step>\t<timestamp> <text>"; the text is what matters.
         text = line.split("\t", 2)[-1]
         lines.append(text.split(" ", 1)[1] if text[:4].isdigit() and " " in text else text)
     return "\n".join(lines[-tail:])
+
+
+def run_jobs(run_id):
+    out = gh("run", "view", str(run_id), "-R", "/".join(repository()), "--json", "jobs")
+    return json.loads(out)["jobs"]
+
+
+def job_log(run_id, job_id, tail=40):
+    """A failed job's last lines; GitHubError with gh's first line when there is no log."""
+    result = subprocess.run(["gh", "run", "view", str(run_id), "--job", str(job_id),
+                             "-R", "/".join(repository()), "--log-failed"],
+                            capture_output=True, text=True)
+    if result.returncode:
+        raise GitHubError((result.stderr.strip().splitlines() or ["gh failed"])[0])
+    return log_tail(result.stdout, tail)
 
 
 def rerun_failed(run_id):
