@@ -107,14 +107,6 @@ final readonly class PartedSheet
         return Str\chr(65 + $at);
     }
 
-    /** @return list<string> every letter a part can take, in the largest grid */
-    public static function letters(): array
-    {
-        [$cols, $rows] = self::GRIDS[Iter\count(self::GRIDS) - 1];
-
-        return Vec\map(Vec\range(0, $cols * $rows - 1), self::letter(...));
-    }
-
     /**
      * @param list<PartCell>        $cells
      * @param array<string, string> $names  each part's name by its letter

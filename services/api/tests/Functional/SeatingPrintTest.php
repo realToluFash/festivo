@@ -972,6 +972,39 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
+    public function anExitOnAPartEdgeKeepsItsNameOverTheOverviewsDashedEdgeAndEveryHeadKeepsItsAsOfBesideTheEventInEveryLocale(): void
+    {
+        $this->startPlan(6000, 4000);
+        $this->feature(RoomFeatureKind::Exit, 'Garden exit', FeatureShape::Rectangle, 200, 30, 3000, 15);
+        $this->addFortyCentimetreTables(200);
+        self::service(ScriptedRenderMaker::class)->real();
+
+        foreach (['fr' => ['a4', 'jour', 'Partie'], 'es' => ['letter', 'Actualización:', 'Parte'], 'pt' => ['a4', 'Atualização:', 'Parte'], 'en' => ['letter', 'As', 'Part']] as $language => [$paper, $asOf, $part]) {
+            $this->as($this->owner, 'POST', $this->path('floor-plan') . '?paper=' . $paper, language: $language);
+            self::assertSame(200, $this->statusCode(), $language);
+            $html = self::service(ScriptedRenderMaker::class)->html ?? self::fail('no html');
+            $overview = Str\split($html, '</section>')[0];
+            self::assertLessThan(
+                Str\search($overview, '<div class="chip exit"') ?? self::fail('no exit chip'),
+                Str\search($overview, '<span class="marks" style="left: 0.00mm; top: 0.00mm;') ?? self::fail('no part edges'),
+                $language . ': the dashed part edges are drawn under the exit\'s name',
+            );
+
+            $pages = $this->pageWords((string) $this->client->getResponse()->getContent());
+            self::assertCount(5, $pages, $language);
+            foreach ($pages as $n => $words) {
+                $top = static fn (string $text): array => Iter\first(Vec\filter($words, static fn (array $word): bool => $text === $word['text'])) ?? self::fail($language . ' page ' . ($n + 1) . ': no ' . $text);
+                self::assertEqualsWithDelta($top('Owambe')['yMax'], $top($asOf)['yMax'], 1.0, $language . ' page ' . ($n + 1) . ': the as-of sits on the event\'s line');
+                $tags = Vec\filter($words, static fn (array $word): bool => $part === $word['text'] && $word['yMin'] > $top('Owambe')['yMin']);
+                self::assertNotSame([], $tags, $language . ' page ' . ($n + 1) . ': a part named in the room or on a match line');
+                foreach (Vec\filter($words, static fn (array $word): bool => $word['yMin'] > $top('Owambe')['yMin'] + 0.5) as $drawn) {
+                    self::assertGreaterThan($top($asOf)['yMax'] + 10, $drawn['yMin'], $language . ' page ' . ($n + 1) . ': the room\'s "' . $drawn['text'] . '" is under the head\'s rule');
+                }
+            }
+        }
+    }
+
+    #[Test]
     public function twoHundredFourSeatFortyCentimetreTablesInFortyByTwentySixMetresPrintOnTwoParts(): void
     {
         $this->startPlan(4000, 2600);

@@ -112,6 +112,7 @@ export interface HubView {
   plan: HubPlan;
   setup: HubSetup;
   exported: Exported;
+  runEvents: number;
 }
 
 export type HubStep = 'download' | 'seeRecord' | 'prove' | 'contact' | 'checkRun';
@@ -129,12 +130,18 @@ export const HUB_STATES = [
   'locked',
   'locked_ready',
   'downgraded',
+  'run_empty',
   'loading',
   'failed',
 ];
 
 export function hubStart(state: string): { load: 'loaded' | 'loading' | 'failed'; view: HubView } {
-  const live: HubView = { plan: 'enterprise', setup: 'live', exported: 'ready' };
+  const live: HubView = {
+    plan: 'enterprise',
+    setup: 'live',
+    exported: 'ready',
+    runEvents: RUN_COUNT,
+  };
 
   switch (state) {
     case 'quiet':
@@ -142,11 +149,13 @@ export function hubStart(state: string): { load: 'loaded' | 'loading' | 'failed'
     case 'new':
       return { load: 'loaded', view: { ...live, setup: 'new', exported: 'none' } };
     case 'locked':
-      return { load: 'loaded', view: { plan: 'free', setup: 'new', exported: 'none' } };
+      return { load: 'loaded', view: { ...live, plan: 'free', setup: 'new', exported: 'none' } };
     case 'locked_ready':
-      return { load: 'loaded', view: { plan: 'free', setup: 'new', exported: 'ready' } };
+      return { load: 'loaded', view: { ...live, plan: 'free', setup: 'new', exported: 'ready' } };
     case 'downgraded':
       return { load: 'loaded', view: { ...live, plan: 'left', exported: 'none' } };
+    case 'run_empty':
+      return { load: 'loaded', view: { ...live, runEvents: 0 } };
     case 'loading':
     case 'failed':
       return { load: state, view: live };
@@ -197,7 +206,8 @@ export function asksOf(view: HubView): Ask[] {
 
   return [
     ...(view.exported === 'ready' ? [download] : []),
-    ...(view.plan === 'enterprise' && view.setup === 'live' ? [record, run] : []),
+    ...(view.plan === 'enterprise' && view.setup === 'live' ? [record] : []),
+    ...(view.plan === 'enterprise' && view.setup === 'live' && view.runEvents > 0 ? [run] : []),
   ];
 }
 
@@ -327,11 +337,17 @@ export function hubRows(
       ? row('deleteGuestData', 'Erase guests’ details on time after each event', 'rt_locked')
       : quiet
         ? row('deleteGuestData', 'Off', 'rt_off')
-        : row(
-            'deleteGuestData',
-            `After 90 days · next run ${when(RUN_AT, locale, zoneFor(viewer))}, ${RUN_COUNT} events`,
-            'rt_held',
-          );
+        : view.runEvents === 0
+          ? row(
+              'deleteGuestData',
+              `After 90 days · next run ${when(RUN_AT, locale, zoneFor(viewer))}, no events`,
+              'rt_on_empty',
+            )
+          : row(
+              'deleteGuestData',
+              `After 90 days · next run ${when(RUN_AT, locale, zoneFor(viewer))}, ${view.runEvents} events`,
+              'rt_held',
+            );
 
   return {
     control: [

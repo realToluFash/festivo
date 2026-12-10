@@ -144,7 +144,8 @@ use `--again` only if you truly need its full text again.
   when it satisfies the AC, and so does one that differs from its story's demo (the
   Design section's **Demo:** line), as one that differs from its board does.
   An [fd] story's "as the board draws them" bullets are tested against the board it names
-  in Soirely — Redesign (`https://claude.ai/artifact/5cRzwbgmEK6wqbxp4j1zqx`), read with the
+  in the artifact its Design section links (`.claude/skills/screen-from-design` lists
+  them), read with the
   `Artifact` tool (`canvas.json`, then the board), never the Claude Docs tools or
   `DesignSync`. If the read is refused or finds no board, say so on the story tagged
   `[ops]`, with the refusal, and pass or fail nothing from memory or an older design.
