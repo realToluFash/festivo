@@ -575,6 +575,7 @@ export function EventScreen({
       : null;
   const titledInList = areaTitled || guests || menu || messages || seating || budget;
   const comingArea = event != null && !seating && COMING_AREAS.includes(area);
+  const underAreaTitle = comingArea || (event == null && top.inEvent && area !== 'overview');
   const frameBack = !backs
     ? undefined
     : messages && messagesBack != null
@@ -760,7 +761,7 @@ export function EventScreen({
                   ? styles.landscapeUntitled
                   : styles.tabletLandscape),
             ...(area === 'people' ? PEOPLE_UNDER_NAME[kind] : null),
-            ...(comingArea ? COMING_UNDER_TITLE[kind] : null),
+            ...(underAreaTitle ? AREA_UNDER_TITLE[kind] : null),
           }}
         >
           {kind === 'tabletLandscape' && cardNamed && refreshing}
@@ -1069,8 +1070,8 @@ const PEOPLE_UNDER_NAME = StyleSheet.create({
 
 const COMING_AREAS: readonly EventPlace[] = ['seating', 'schedule', 'reports'];
 
-/** An area still coming has its event 16 under the title on a phone, 34 upright and 18 under the title's row on its side, as its demo's AreaPage draws it; the frame's own foot counts towards it. */
-const COMING_UNDER_TITLE = StyleSheet.create({
+/** An area still coming, and any area but Overview while its event loads or has failed, starts 16 under the title on a phone, 34 upright and 18 under the title's row on its side, as its demo's AreaPage draws it; the frame's own foot counts towards it. */
+const AREA_UNDER_TITLE = StyleSheet.create({
   phone: { paddingTop: 0 },
   tabletPortrait: { gap: tokens.spaceXl + 18 },
   tabletLandscape: { paddingTop: 18 - tokens.spaceLg },
