@@ -127,11 +127,11 @@ final class GuestDataRetentionTest extends ApiTestCase
         self::assertNotNull($this->guestRow($guest)['erased_at']);
         self::assertSame('adaeze@example.com', $this->guestRow($sameOnLater)['email'], 'the same person on an event the notice did not name is untouched');
         self::assertSame([
-            'runAt' => [null, '2026-10-24T13:20:00+00:00'],
             'events' => [null, [$old]],
             'eventCount' => [null, 1],
             'guestCount' => [null, 2],
         ], $this->audited(GuestDataRetentions::RAN)->getChanges());
+        self::assertSame('2026-10-24T13:20:00+00:00', $this->audited(GuestDataRetentions::RAN)->getOccurredAt()->format(\DATE_ATOM), 'the run is logged at its own instant');
 
         $page = $this->as($this->owner, 'GET', $this->path());
         self::assertSame('2026-10-31T13:20:00+00:00', Type\shape(['at' => Type\string()], true)->coerce($page['nextRun'])['at'], 'runs come every 7 × 24 hours');
@@ -318,7 +318,6 @@ final class GuestDataRetentionTest extends ApiTestCase
         self::assertNull($this->guestRow($guest)['full_name']);
         self::assertSame(1, $connection->fetchOne("SELECT count(*) FROM audit_entries WHERE action = 'guest_data.ran'"));
         self::assertSame([
-            'runAt' => [null, '2026-10-24T13:20:00+00:00'],
             'events' => [null, [$old]],
             'eventCount' => [null, 1],
             'guestCount' => [null, 2],
