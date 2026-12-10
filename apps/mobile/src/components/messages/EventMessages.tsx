@@ -64,7 +64,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '../../api.ts';
-import { followReadingAgain } from '../../followTopic.ts';
+import { followReadingAgain, readAgainAfterFailing } from '../../followTopic.ts';
 import { currentLocale } from '../../i18n/index.ts';
 import {
   BLANK,
@@ -433,6 +433,9 @@ export function EventMessages({
   const previewedLast = useRef<Previewing | null>(null);
 
   const again = useCallback(() => setAsk((n) => n + 1), []);
+  const [failing] = useState(() => readAgainAfterFailing(again, READ_EVERY_MS));
+
+  useEffect(() => failing.stop, [failing]);
   const keysUp = useKeysUp();
   const [asks] = useState(latestAsks);
   const textsReach = useTextsReach(
@@ -446,19 +449,25 @@ export function EventMessages({
     let current = true;
 
     api.guestMessages(event.id).then(
-      (found) =>
-        current && setList({ kind: 'loaded', rows: found.messages, automatic: found.automatic }),
+      (found) => {
+        if (!current) return;
+        failing.answered();
+        setList({ kind: 'loaded', rows: found.messages, automatic: found.automatic });
+      },
       (error: unknown) => {
         if (!current) return;
         if (error instanceof ApiError && error.status === 403) setList({ kind: 'forbidden' });
-        else setList((was) => (was.kind === 'loaded' ? was : { kind: 'failed' }));
+        else {
+          failing.failed();
+          setList((was) => (was.kind === 'loaded' ? was : { kind: 'failed' }));
+        }
       },
     );
 
     return () => {
       current = false;
     };
-  }, [event.id, reads, ask]);
+  }, [event.id, reads, ask, failing]);
 
   const replyBy = event.replyBy ?? null;
 
@@ -550,13 +559,17 @@ export function EventMessages({
         setDetail(found);
         setFailedId(null);
       },
-      () => current && setFailedId(openId),
+      () => {
+        if (!current) return;
+        failing.failed();
+        setFailedId(openId);
+      },
     );
 
     return () => {
       current = false;
     };
-  }, [event.id, openId, ask]);
+  }, [event.id, openId, ask, failing]);
 
   useEffect(() => {
     if (openId == null || followIds === '') return undefined;
@@ -572,13 +585,17 @@ export function EventMessages({
         setFollowed({ of: openId, messages: found });
         setFollowFailed(null);
       },
-      () => current && setFollowFailed(openId),
+      () => {
+        if (!current) return;
+        failing.failed();
+        setFollowFailed(openId);
+      },
     );
 
     return () => {
       current = false;
     };
-  }, [event.id, openId, followIds, ask]);
+  }, [event.id, openId, followIds, ask, failing]);
 
   const followUps = followIds !== '' && followed?.of === openId ? followed.messages : [];
   const newestFollow =
