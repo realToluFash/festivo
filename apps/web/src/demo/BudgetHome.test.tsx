@@ -29,8 +29,6 @@ function section(name: string): HTMLElement {
   return found;
 }
 
-const pence = (text: string) => Math.round(Number(text.replace(/[£,]/g, '')) * 100);
-
 describe('the Budget page at a desk in A (sc-31779)', () => {
   beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
   afterEach(() => {
@@ -56,7 +54,7 @@ describe('the Budget page at a desk in A (sc-31779)', () => {
   );
 
   it(
-    'shows its cost rows in the minor unit, adding up to the card’s lower figure exactly',
+    'shows each cost’s settled amount in whole units, as sc-85’s Money and language says',
     SLOW,
     async () => {
       await open(at('populated'));
@@ -64,9 +62,8 @@ describe('the Budget page at a desk in A (sc-31779)', () => {
         (one) => one.textContent ?? '',
       );
 
-      expect(amounts).toContain('£6,528.00');
-      expect(amounts.every((one) => /\.\d{2}$/.test(one))).toBe(true);
-      expect(amounts.reduce((sum, one) => sum + pence(one), 0)).toBe(1973000);
+      expect(amounts).toContain('£6,528');
+      expect(amounts.every((one) => /^£[\d,]+$/.test(one))).toBe(true);
     },
   );
 
