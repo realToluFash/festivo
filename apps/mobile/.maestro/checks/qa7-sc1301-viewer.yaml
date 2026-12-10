@@ -1,0 +1,22 @@
+# sc-1301: an account that can only view event ${E} finds no Scan a code, on the event or at its scanner's own link. Needs ${E}.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${E}/check-in
+- extendedWaitUntil:
+    visible: '.+'
+    timeout: 30000
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: 'checkIn.scan'
+- takeScreenshot: checkin
+- openLink: ${METRO_URL}/--/events/${E}/scan
+- extendedWaitUntil:
+    visible: '.+'
+    timeout: 30000
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: 'scan.result.guest'
+- assertNotVisible:
+    id: 'scan.count'
+- takeScreenshot: scanlink
