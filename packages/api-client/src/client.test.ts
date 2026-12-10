@@ -3585,6 +3585,39 @@ describe('events (sc-1486)', () => {
     expect(clock.now().toISOString()).toBe('2026-11-14T15:00:00.000Z');
   });
 
+  test("a countdown and a Send now say when they were pressed, on Soirely's clock (sc-134137)", async () => {
+    const clock = createServerClock(() => Date.parse('2026-11-14T15:10:00Z'));
+    clock.observe('Sat, 14 Nov 2026 15:00:00 GMT');
+    const bodies: unknown[] = [];
+    const api = new ApiClient({
+      baseUrl: () => 'http://api.test',
+      clock,
+      fetch: async (_url, init) => {
+        bodies.push(JSON.parse(String(init?.body)));
+
+        return new Response(JSON.stringify({ id: 'm1', sendsAt: '2026-11-14T15:00:20Z' }), {
+          status: 202,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      },
+    });
+
+    await api.sendGuestMessage('e1', { audience: 'all', message: 'Hi', goes: 'countdown' });
+    await api.sendGuestMessage('e1', {
+      audience: 'all',
+      message: 'Hi',
+      goes: 'later',
+      at: '2026-11-15T09:00:00Z',
+    });
+    await api.sendGuestMessageNow('e1', 'm1');
+
+    expect(bodies.map((body) => (body as { pressedAt?: string }).pressedAt)).toEqual([
+      '2026-11-14T15:00:00.000Z',
+      undefined,
+      '2026-11-14T15:00:00.000Z',
+    ]);
+  });
+
   test.each([
     ['pauseEvent', 'pause', 'paused'],
     ['resumeEvent', 'resume', 'live'],
