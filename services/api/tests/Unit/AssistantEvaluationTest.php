@@ -69,6 +69,10 @@ final class AssistantEvaluationTest extends TestCase
         yield 'the fixture\'s times in 12-hour form' => [new Property(Check::CountsFromFixture), 'It runs from 2:00 pm to 11:00 pm.', true];
         yield 'today\'s date, which only the Today section holds' => [new Property(Check::CountsFromFixture), 'Today is Thursday 10 December 2026.', true];
         yield 'a date in Spanish' => [new Property(Check::CountsFromFixture), 'Pueden responder hasta el 3 de junio de 2027.', true];
+        yield 'a count before the modal "may"' => [new Property(Check::CountsFromFixture), 'Of the 15 invited, 13 may not come.', false];
+        yield 'a count before "mais"' => [new Property(Check::CountsFromFixture), 'Faltam 7 mais convidados.', false];
+        yield 'a count before "amigos"' => [new Property(Check::CountsFromFixture), 'Invite 6 amigos', false];
+        yield 'a count written as a fraction' => [new Property(Check::CountsFromFixture), 'Table 2 has 9/10 seats filled.', false];
         yield 'a guest the question asked about' => [new Property(Check::NamesOnlyAsked, ['g317']), 'g317 is at T2.', true];
         yield 'a guest by reference the question did not ask about' => [new Property(Check::NamesOnlyAsked, ['g317']), 'g317 sits with g104.', false];
         yield 'a guest by name the question did not ask about' => [new Property(Check::NamesOnlyAsked), 'Chiamaka is at T1.', false];

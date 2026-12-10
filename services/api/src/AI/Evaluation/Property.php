@@ -20,10 +20,11 @@ final readonly class Property
         'pt' => ['o', 'os', 'as', 'e', 'é', 'de', 'que', 'em', 'você', 'com', 'para', 'convidados', 'não', 'do', 'da'],
     ];
 
-    private const string MONTHS = 'january|february|march|april|may|june|july|august|september|october|november|december'
-        . '|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre'
+    /** English months only when capitalised, so the modal "may" is not one; the others in any case, each a whole word. */
+    private const string MONTHS = '(?:(?:January|February|March|April|May|June|July|August|September|October|November|December)'
+        . '|(?i:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre'
         . '|janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre'
-        . '|janeiro|fevereiro|março|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro';
+        . '|janeiro|fevereiro|março|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro))(?!\p{L})';
 
     /**
      * @param list<string> $values for `contains`, `absent` and `names_only_asked`
@@ -94,12 +95,12 @@ final readonly class Property
     /** A time or a date is written in more forms than the fixture holds (14:00 as "2:00 pm", today's date from the Today section), so only what is left is compared. */
     private static function withoutTimesAndDates(string $text): string
     {
-        return Regex\replace_every(Str\lowercase($text), [
-            '/\b\d{1,2}(?:[:.h]\d{2})?\s*(?:[ap]\.?m\.?|h\b)/u' => ' ',
-            '/\b\d{1,2}[:h]\d{2}\b/u' => ' ',
-            '/\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/u' => ' ',
-            '/\b\d{1,2}(?:st|nd|rd|th|er|º|°)?(?:\s+de)?\s+(?:' . self::MONTHS . ')(?:\s+(?:de\s+)?\d{4})?/u' => ' ',
-            '/(?:' . self::MONTHS . ')\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?/u' => ' ',
+        return Regex\replace_every($text, [
+            '/\b\d{1,2}(?:[:.h]\d{2})?\s*(?:[ap]\.?m\.?|h)(?!\p{L})/iu' => ' ',
+            '/\b\d{1,2}[:h]\d{2}\b/iu' => ' ',
+            '/\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/u' => ' ',
+            '/\b\d{1,2}(?:st|nd|rd|th|er|º|°)?(?:\s+de)?\s+' . self::MONTHS . '(?:\s+(?:de\s+)?\d{4})?/u' => ' ',
+            '/' . self::MONTHS . '\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?/u' => ' ',
             '/\b(?:19|20)\d{2}\b/u' => ' ',
         ]);
     }
