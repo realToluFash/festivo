@@ -1,4 +1,4 @@
-# sc-134174: a follow-up's Cancel whose request never reaches Soirely (the API paused, as 100% loss leaves it) shows the connection line within 5 s, the countdown carries on, Cancel works again, 0 reads It went, and once Soirely is back the message shows as sent with Who it reached and the line. Needs EV2 (a live event with guests), MSG (its first message), DOWN (paused, or offline for a refused connection) and ORIENT, and the batch helper's /api.
+# sc-134174: a follow-up's Cancel whose request never reaches Soirely (the API paused, as 100% loss leaves it) shows the connection line within 5 s, the countdown carries on, Cancel works again, 0 reads It went, and once Soirely is back the message shows as sent with Who it reached and the line. Needs EV2 (a live event with guests), MSG (its first message), AT (the countdown second Cancel is tapped at, a number like 2) and ORIENT, and the batch helper's /api.
 appId: host.exp.Exponent
 onFlowComplete:
   - runScript:
