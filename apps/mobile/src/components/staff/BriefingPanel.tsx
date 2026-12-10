@@ -6,6 +6,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { api } from '../../api.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import { headingOf, weekdayOf } from '../../kit/myNight.ts';
+import { noteBoxTallest } from '../../kit/noteBox.ts';
 import { shiftLine } from '../../kit/staffRoster.ts';
 import {
   BRIEFING_WORDS,
@@ -72,6 +73,7 @@ export function BriefingPanel({
   phone: boolean;
 }) {
   const { t, i18n } = useTranslation();
+  const [room, setRoom] = useState<number | null>(null);
   const title =
     side.kind === 'copy'
       ? t('briefing.copyTitle')
@@ -104,6 +106,7 @@ export function BriefingPanel({
           editing={side.editing}
           acts={acts}
           phone={phone}
+          room={room}
           onEdit={(editing) => onSide({ kind: 'rules', editing })}
           onRules={onRules}
         />
@@ -125,6 +128,7 @@ export function BriefingPanel({
         holdsHeading
         style={styles.shrink}
         contentContainerStyle={styles.phoneBody}
+        onLayout={(event) => setRoom(event.nativeEvent.layout.height)}
         testID="briefing.panel"
       >
         {top}
@@ -225,6 +229,7 @@ function Rules({
   editing,
   acts,
   phone,
+  room,
   onEdit,
   onRules,
 }: {
@@ -233,6 +238,8 @@ function Rules({
   editing: boolean;
   acts: boolean;
   phone: boolean;
+  /** How tall the phone's sheet shows, the keys' share taken off. */
+  room: number | null;
   onEdit: (editing: boolean) => void;
   onRules: (rules: string | null) => void;
 }) {
@@ -324,7 +331,27 @@ function Rules({
       </View>
     );
 
-  const Box = phone ? NoteBox : BoxField;
+  const box = phone ? (
+    <NoteBox
+      value={draft}
+      wrong={wrong != null}
+      onChangeText={typed}
+      submitting={saving}
+      tallest={noteBoxTallest(room)}
+      accessibilityLabel={t('briefing.rules')}
+      testID="briefing.rules.box"
+    />
+  ) : (
+    <BoxField
+      value={draft}
+      wrong={wrong != null}
+      onChangeText={typed}
+      submitting={saving}
+      multiline
+      accessibilityLabel={t('briefing.rules')}
+      testID="briefing.rules.box"
+    />
+  );
   const cancel = (
     <QuietButton
       label={t('briefing.cancel')}
@@ -344,15 +371,7 @@ function Rules({
   return (
     <View style={styles.list} testID="briefing.rules.editing">
       <Field label={t('briefing.rules')} error={wrong}>
-        <Box
-          value={draft}
-          wrong={wrong != null}
-          onChangeText={typed}
-          submitting={saving}
-          multiline
-          accessibilityLabel={t('briefing.rules')}
-          testID="briefing.rules.box"
-        />
+        {box}
       </Field>
       <Text size={15} style={styles.secondary}>
         {t('briefing.rulesWhere')}

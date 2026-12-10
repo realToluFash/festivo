@@ -46,7 +46,13 @@ export function SentToThread({ id }: { id: SentToId }) {
   return (
     <div className="mg-in">
       <SentToHead id={id} />
-      <ol className="mg-stream" role="log" ref={newestInView} aria-label={message.subject}>
+      <ol
+        className="mg-stream"
+        role="log"
+        aria-live="off"
+        ref={newestInView}
+        aria-label={message.subject}
+      >
         <DayRule>{message.day}</DayRule>
         <HostBubble
           subject={message.subject}

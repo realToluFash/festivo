@@ -92,4 +92,34 @@ describe('a stack of pills (sc-140932)', () => {
 
     expect(clearStack([inner, outer], 30, 22, [{ x: 0, y: 70, w: 50, h: 16 }])).toBe(1);
   });
+
+  it('grows down from a bottom place, a pill lower than the one inside it (#144101)', () => {
+    const at = (x: number, y: number) => [
+      { x, y: y - 40 },
+      { x: x + 40, y: y - 40 },
+      { x, y },
+      { x: x + 40, y },
+    ];
+
+    expect(stackPlaces([at(10, 100), at(6, 104), at(2, 108)], 2, 22)).toEqual([
+      { x: 10, y: 100 },
+      { x: 6, y: 124 },
+      { x: 2, y: 148 },
+    ]);
+  });
+
+  it('passes over a place that would cut a pill at the canvas’s edge, as it does one covering a word (#144101)', () => {
+    const at = (x: number, y: number) => [
+      { x, y: y - 40 },
+      { x: x + 40, y: y - 40 },
+      { x, y },
+      { x: x + 40, y },
+    ];
+    const stack = [at(10, 60), at(6, 64), at(2, 68)];
+    const canvas = { x: 0, y: 0, w: 800, h: 600 };
+
+    expect(clearStack(stack, 30, 22, [])).toBe(0);
+    expect(clearStack(stack, 30, 22, [], canvas)).toBe(2);
+    expect(clearStack(stack, 30, 22, [{ x: 0, y: 0, w: 800, h: 72 }], canvas)).toBe(2);
+  });
 });

@@ -5,8 +5,13 @@ import {
   NO_FIELDS,
   type Seating,
   type SeatingState,
+  type ViewName,
   itemOf,
+  partyOf,
   partySize,
+  seatOf,
+  seatedId,
+  sheetPaper,
 } from './SeatingModel.ts';
 import {
   ABOVE_FOUR,
@@ -15,8 +20,10 @@ import {
   FOLAKE,
   type Item,
   JULIEN,
+  KWAME,
   NEXT_FOUR,
   NGOZI,
+  ORG_COUNTRY,
   PRIYA,
   ROOM,
   SADE,
@@ -59,6 +66,9 @@ export function blank(layout: Layout): Seating {
     day,
     readOnly: false,
     offline: false,
+    comingBack: false,
+    incoming: null,
+    country: ORG_COUNTRY,
     units: 'metric',
     room: ROOM,
     items: sampleItems(day),
@@ -104,8 +114,9 @@ export function blank(layout: Layout): Seating {
     search: '',
     group: null,
     showNotYet: false,
-    paper: 'A4',
+    paper: sheetPaper(ORG_COUNTRY),
     preparing: null,
+    printAs: 'pdf',
     printFailed: null,
     refreshing: false,
     spoken: null,
@@ -241,9 +252,11 @@ function tablet(state: SeatingState, b: Seating): Seating {
     case 'readOnly':
       return { ...b, readOnly: true, people: [FOLAKE] };
     case 'offline':
+    case 'backOnline':
       return {
         ...b,
         offline: true,
+        comingBack: state === 'backOnline',
         people: [],
         bar: { kind: 'white', words: W.changesNeedConnection, glyph: 'offline' },
       };
@@ -624,6 +637,8 @@ function tablet(state: SeatingState, b: Seating): Seating {
       };
     case 'race':
       return { ...lucia, people: BOTH, bar: { kind: 'amber', words: say.race('Lucía Ortega') } };
+    case 'raceSeated':
+      return raceSeated({ ...lucia, people: BOTH }, 't8');
     case 'undoRefused':
       return {
         ...kwameSeated,
@@ -658,11 +673,20 @@ function tablet(state: SeatingState, b: Seating): Seating {
       return { ...lucia, view: 'List', listOpen: 't4' };
     case 'listChair':
       return { ...seat, view: 'List', listOpen: 't4', chair: 1 };
+    case 'guestSeat':
+    case 'guestCanView':
+    case 'changePlan':
+    case 'changePlanNear':
+    case 'changeTables':
+    case 'changeList':
+      return fromDetails(state, { ...settled(kwameSeated), tab: 'Arrange' });
     case 'listRefused':
       return run(
         { ...seat, view: 'List', listOpen: 't4', chair: 1 },
         { type: 'mark', id: 't4', chair: 1 },
       );
+    case 'listRaceSeated':
+      return raceSeated({ ...lucia, view: 'List', listOpen: 't8', people: BOTH }, 't8');
     case 'listReadOnly':
       return { ...seat, view: 'List', listOpen: 't4', readOnly: true, people: [FOLAKE] };
     case 'listShort':
@@ -671,9 +695,36 @@ function tablet(state: SeatingState, b: Seating): Seating {
         { type: 'pick', id: 'amaka' },
         { type: 'seatAt', id: 't4' },
       );
+    case 'liveListOpen':
+      return colleagueSeats({ ...seat, view: 'List', listOpen: 't4' }, 'kwame', 't8');
+    case 'liveListLeaves':
+      return colleagueSeats({ ...seat, view: 'List', listOpen: 't6' }, 'lucia', 't6');
     default:
       return common(state, b);
   }
+}
+
+const LONG_TABLE = 'Table by the long window onto the garden';
+
+/** A colleague seated the picked guest, then someone took the chair tapped: the pick stays on their own chair, Being moved, and the refusal says where they are (sc-145506). */
+function raceSeated(picked: Seating, at: string): Seating {
+  const party = partyOf(picked, picked.picked);
+  const seated = run(picked, { type: 'seatAt', id: at });
+  const it = itemOf(seated, at);
+  const chair = it?.chairs.findIndex((c) => c.who === party?.lead) ?? -1;
+  if (party == null || it == null || chair < 0) return picked;
+  return {
+    ...seated,
+    picked: `seat:${at}:${chair}`,
+    undo: null,
+    lit: [],
+    bar: { kind: 'amber', words: say.raceSeated(party.lead, it.name) },
+  };
+}
+
+/** A colleague seats a party while the plan is open, and it lands live a moment after the state opens (sc-5034). */
+function colleagueSeats(m: Seating, party: string, at: string): Seating {
+  return { ...m, people: [PRIYA], incoming: { party, at } };
 }
 
 function common(state: SeatingState, b: Seating): Seating {
@@ -681,6 +732,10 @@ function common(state: SeatingState, b: Seating): Seating {
   switch (state) {
     case 'print':
       return print;
+    case 'printLetter':
+      return { ...print, country: 'US', paper: sheetPaper('US') };
+    case 'printImage':
+      return { ...print, preparing: 'Floor plan', printAs: 'png' };
     case 'printPreparing':
       return { ...print, preparing: 'Table cards' };
     case 'printDone':
@@ -695,8 +750,38 @@ function common(state: SeatingState, b: Seating): Seating {
       return { ...b, guest: 'seat' };
     case 'guestNoSeat':
       return { ...b, guest: 'noSeat' };
+    case 'guestCanView':
+      return { ...b, guest: 'seat', readOnly: true, people: [FOLAKE] };
     default:
       return b;
+  }
+}
+
+/** sc-145124: on a tablet, Kwame Mensah seated at Table 8 opens his details, then Change picks him on the view the device kept, the Floor plan when none. */
+function fromDetails(state: SeatingState, seated: Seating): Seating {
+  const details = { ...seated, guest: 'seat' as const };
+  const change = (view: ViewName): Seating => {
+    const pick = seatOf(seated, KWAME);
+    return pick == null
+      ? details
+      : run(
+          { ...details, view },
+          { type: 'fromGuest', pick: seatedId(pick.item, pick.chair), seated: true },
+        );
+  };
+  switch (state) {
+    case 'guestCanView':
+      return { ...details, readOnly: true, people: [FOLAKE] };
+    case 'changePlan':
+      return change('Floor plan');
+    case 'changePlanNear':
+      return { ...change('Floor plan'), zoom: at(0.75, 1200, 1020) };
+    case 'changeTables':
+      return change('Tables');
+    case 'changeList':
+      return change('List');
+    default:
+      return details;
   }
 }
 
@@ -713,7 +798,8 @@ function phone(state: SeatingState, b: Seating): Seating {
     case 'readOnly':
       return { ...b, readOnly: true };
     case 'offline':
-      return { ...b, offline: true };
+    case 'backOnline':
+      return { ...b, offline: true, comingBack: state === 'backOnline' };
     case 'seat':
       return open;
     case 'picked':
@@ -734,6 +820,10 @@ function phone(state: SeatingState, b: Seating): Seating {
       };
     case 'race':
       return { ...picked, bar: { kind: 'amber', words: say.race('Joaquín Ruiz') } };
+    case 'raceSeated':
+      return raceSeated(picked, 't8');
+    case 'raceSeatedLong':
+      return raceSeated(moved(picked, 't8', { name: LONG_TABLE }), 't8');
     case 'tableGuests':
       return { ...t8, chair: 1 };
     case 'moveAll':

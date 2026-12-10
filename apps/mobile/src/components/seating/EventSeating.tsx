@@ -24,7 +24,7 @@ import {
   toggledUnusable,
   undoRefusal,
 } from '../../kit/seatingActs.ts';
-import { openAfterView, toggledRow } from '../../kit/seatingListOpen.ts';
+import { openAfterView, pickBar, toggledRow } from '../../kit/seatingListOpen.ts';
 import { type SeatingOpens, seatingOpening, tapOutcome } from '../../kit/seatingTap.ts';
 import {
   type ListRow,
@@ -105,6 +105,7 @@ const NO_FILTER: TrayFilter = { unsure: false, search: '', groups: [] };
 const NO_PLAN_SIZE = 17;
 const NO_PLAN_LINE_HEIGHT = NO_PLAN_SIZE * 1.4;
 const BAR_WORDS_WRAP_WIDTH = 160;
+const BAR_SPACE = tokens.space6xl * 2;
 const NO_RINGS: readonly ColleagueRing[] = [];
 const NO_ROOM_RINGS: Readonly<Record<string, readonly ColleagueRing[]>> = {};
 
@@ -138,6 +139,7 @@ export function EventSeating({
   const [tab, setTab] = useState<ListTab | null>(null);
   const [listOpen, setListOpen] = useState<string | null>(null);
   const [trayOpen, setTrayOpen] = useState(start.trayOpen);
+  const [barHeight, setBarHeight] = useState(0);
   const [filter, setFilter] = useState<TrayFilter>(NO_FILTER);
   const opener = useRef<ViewInstance>(null);
   const sending = useRef(false);
@@ -578,9 +580,10 @@ export function EventSeating({
     </>
   );
 
-  const tabletList = (rings: Readonly<Record<string, readonly ColleagueRing[]>>) =>
+  const tabletList = (rings: Readonly<Record<string, readonly ColleagueRing[]>>, top: number) =>
     plan == null ? null : (
       <SeatingTabletList
+        top={top}
         plan={plan}
         rows={rows}
         tab={shownTab}
@@ -681,7 +684,7 @@ export function EventSeating({
 
   const bar: Message | null =
     message ??
-    (party == null || open != null
+    (party == null || !pickBar(open).shown
       ? null
       : {
           tone: 'pick',
@@ -734,7 +737,10 @@ export function EventSeating({
         {message == null && party != null && (
           <TextAction
             label={t('seating.cancel')}
-            onPress={() => setPicked(null)}
+            onPress={() => {
+              if (pickBar(open).cancelCloses) close();
+              setPicked(null);
+            }}
             testID="seating.bar.cancel"
           />
         )}
@@ -881,10 +887,18 @@ export function EventSeating({
         </View>
         {switched}
         {body}
-        {bar != null && <View style={styles.barSpace} />}
+        {bar != null && (
+          <View
+            style={[styles.barSpace, { height: Math.max(BAR_SPACE, barHeight + tokens.spaceSm) }]}
+          />
+        )}
       </Screen>
       {bar != null && (
-        <View style={[styles.bar, ...barTone]} testID="seating.bar">
+        <View
+          style={[styles.bar, ...barTone]}
+          onLayout={(e) => setBarHeight(e.nativeEvent.layout.height)}
+          testID="seating.bar"
+        >
           {barInside}
         </View>
       )}
@@ -972,7 +986,7 @@ const styles = StyleSheet.create({
   buttonOff: { backgroundColor: tokens.colorNeutralFill },
   noPlan: { gap: tokens.spacePillEnd, paddingTop: tokens.spaceSm },
   noPlanText: { lineHeight: NO_PLAN_LINE_HEIGHT },
-  barSpace: { height: tokens.space6xl * 2 },
+  barSpace: { height: BAR_SPACE },
   tabletSummary: { paddingHorizontal: tokens.space3xl, gap: tokens.spaceXs },
   bar: {
     position: 'absolute',

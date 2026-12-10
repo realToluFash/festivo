@@ -20,7 +20,7 @@ final readonly class Deadline
     ) {
     }
 
-    /** The request's limit less the second its answer needs, counted from when PHP took the request. */
+    /** The request's limit less the seconds its answer needs, counted from when PHP took the request. */
     public static function of(Request $request): self
     {
         $now = \microtime(true);
