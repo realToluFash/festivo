@@ -2564,11 +2564,7 @@ async function serveBundler(root, npx, env, port, suffix) {
       `--working-directory=${join(root, 'apps/mobile')}`,
       ...Object.entries(env).map(([key, value]) => `--setenv=${key}=${value}`),
       npx,
-      'expo',
-      'start',
-      '--go',
-      '--port',
-      String(port),
+      ...bundlerArgs(port),
     ]);
   } else {
     if (existsSync(pidFile)) {
@@ -2579,11 +2575,7 @@ async function serveBundler(root, npx, env, port, suffix) {
       }
     }
     const log = bundlerLog(root, suffix);
-    const metro = spawn(
-      npx,
-      ['expo', 'start', '--go', '--port', String(port)],
-      serveSpawnOptions(root, env, process.env, log),
-    );
+    const metro = spawn(npx, bundlerArgs(port), serveSpawnOptions(root, env, process.env, log));
     writeFileSync(pidFile, String(metro.pid));
     metro.unref();
   }
