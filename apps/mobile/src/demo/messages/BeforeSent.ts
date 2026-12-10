@@ -55,15 +55,15 @@ export const BEFORE_SENT_BOARDS: Record<BeforeSentState, readonly [string, strin
   ],
   beforeSentPartial: [
     'Before you come sent, credits ran out',
-    'Reached 12 of 12: 50 credits went to the phone-only guests, two texts held',
+    'Reached 12 of 12: 34 credits went to the phone-only guests, two texts held',
   ],
 };
 
-/** Words sc-4329 adds to Who it reached; "With no email address" and its count are proposals for [en]. */
+/** Words sc-4329 adds to Who it reached; the no-email count is a proposal for [en]. */
 export const BW = {
   heldLine: 'No credits left. It goes once you add credits, if that is before the event starts.',
   tooLateLine: 'No credits left when the event started. It was not charged.',
-  noEmailGroup: 'With no email address',
+  noEmailGroup: 'No email address',
   noEmailCount: (count: number) =>
     count === 1 ? '1 with no email address' : `${count} with no email address`,
   notSentCount: (count: number) => `${count} not sent`,
@@ -90,8 +90,8 @@ export const BEFORE_COMING: readonly Coming[] = [
   { name: 'Mei Lin Chen', email: false, phone: { country: 'US', by: 'sms' } },
 ];
 
-/** The credits there were at 10:00 when some went: the three phone-only guests' 42 + 2 + 6. */
-export const PARTIAL_CREDITS = 50;
+/** The credits there were at 10:00 when some went: the three phone-only guests' 28 + 2 + 4. */
+export const PARTIAL_CREDITS = 34;
 
 const PARTS = smsParts(beforeSms(seed('bycPaidOn').plan));
 

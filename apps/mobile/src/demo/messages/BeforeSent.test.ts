@@ -34,7 +34,7 @@ describe('the Before you come row’s second switch (sc-4329)', () => {
       name: 'Also by SMS and WhatsApp',
       on: false,
       live: true,
-      credits: 'About 81 credits',
+      credits: 'About 56 credits',
     });
     expect(rowOf(live, 'before').next).toBe('Next on Friday, Dec 18, to 9 guests as things stand.');
 
@@ -42,7 +42,7 @@ describe('the Before you come row’s second switch (sc-4329)', () => {
     expect(on.confirm).toBeNull();
     expect(on.said).toBe('Also by SMS and WhatsApp is on.');
     expect(rowOf(on, 'before').paid?.on).toBe(true);
-    expect(rowOf(on, 'before').paid?.credits).toBe('About 81 credits');
+    expect(rowOf(on, 'before').paid?.credits).toBe('About 56 credits');
     expect(rowOf(on, 'before').next).toBe('Next on Friday, Dec 18, to 12 guests as things stand.');
 
     const off = pressPaid(on);
@@ -70,11 +70,18 @@ describe('the Before you come row’s second switch (sc-4329)', () => {
     expect(pressPaid(draft)).toBe(draft);
   });
 
-  it('reads Sent on in alreadyGone in the Next line’s place, the second switch off with no figure', () => {
+  it('reads Sent on in alreadyGone in the Next line’s place, the second switch off with what the no-email guests would add', () => {
     const row = rowOf(seed('alreadyGone'), 'before');
     expect(row.next).toBeNull();
     expect(row.gone).toBe('Sent on Friday, Dec 18, to 10 guests.');
-    expect(row.paid).toMatchObject({ on: false, credits: null });
+    expect(row.paid).toMatchObject({ on: false, credits: 'About 34 credits' });
+  });
+
+  it('reads Sent on to 13 in alreadyGonePaid, the second switch on with no figure', () => {
+    const row = rowOf(seed('alreadyGonePaid'), 'before');
+    expect(row.next).toBeNull();
+    expect(row.gone).toBe('Sent on Friday, Dec 18, to 13 guests.');
+    expect(row.paid).toMatchObject({ on: true, credits: null });
   });
 
   it('turns off at once in alreadyGone and beforeNobody, nothing left waiting', () => {
@@ -88,12 +95,18 @@ describe('the Before you come row’s second switch (sc-4329)', () => {
     expect(rowOf(seed('beforeNobody'), 'before').next).toBe(
       'Next on Friday, Dec 18, to nobody as things stand.',
     );
-    expect(rowOf(seed('beforeNobody'), 'before').paid?.credits).toBe('About 18 credits');
+    expect(rowOf(seed('beforeNobody'), 'before').paid?.credits).toBe('About 12 credits');
   });
 
   it('lists every card state in the demo, the four new ones among them', () => {
     const hrefs = AUTO_BOARDS.map((board) => board.href);
-    for (const name of ['bycEmailOnly', 'bycPaidOn', 'alreadyGone', 'beforeNobody'])
+    for (const name of [
+      'bycEmailOnly',
+      'bycPaidOn',
+      'alreadyGone',
+      'alreadyGonePaid',
+      'beforeNobody',
+    ])
       expect(hrefs).toContain(`/demo/automatic-messages?state=${name}`);
   });
 });
@@ -170,7 +183,7 @@ describe('Who it reached for Before you come (sc-4329)', () => {
   it('by email only, has no SMS or WhatsApp line, and the three with no email are not reached', () => {
     const sent = beforeSentOf('emailOnly');
     expect(sent.sum).toBe('Reached 9 of 12 · 3 with no email address');
-    expect(headings('emailOnly')).toEqual(['With no email address · 3', 'Reached · 9']);
+    expect(headings('emailOnly')).toEqual(['No email address · 3', 'Reached · 9']);
     const lines = linesOf('emailOnly');
     expect(lines['Kwame Mensah']).toEqual(['Email · Delivered']);
     expect(lines['Joaquín Ruiz']).toEqual(['Not reached']);
@@ -179,7 +192,7 @@ describe('Who it reached for Before you come (sc-4329)', () => {
     expect(sent.inset).toBeNull();
   });
 
-  it('spends the 50 credits on the phone-only guests first, then holds the rest', () => {
+  it('spends the 34 credits on the phone-only guests first, then holds the rest', () => {
     const phoneOnly = BEFORE_COMING.filter((one) => !one.email);
     expect(phoneOnly.reduce((sum, one) => sum + (one.phone ? costOf(one.phone) : 0), 0)).toBe(
       PARTIAL_CREDITS,
