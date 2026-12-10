@@ -235,7 +235,7 @@ describe('Data and control › A guest’s request (sc-30193)', () => {
     vi.useRealTimers();
 
     expect(
-      await screen.findByText(/^Erased on .*Oct 1[89]\b.*Their reply, seat and place/),
+      await screen.findByText(/^Erased on .*Oct 19 at 10:12 GMT\+1\. Their reply, seat and place/),
     ).toBeDefined();
     expect(screen.queryByRole('heading', { name: 'Their data' })).toBeNull();
   });

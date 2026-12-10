@@ -812,7 +812,7 @@ function GuestView({
   const cardLine =
     (erasedAt == null
       ? null
-      : t('theirData.erased', { when: erasedWhen(erasedAt, dateLocale()) })) ??
+      : t('theirData.erased', { when: erasedWhen(t, erasedAt, dateLocale(), session.timezone) })) ??
     closed ??
     (replied != null
       ? recordedBy != null

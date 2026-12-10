@@ -6159,6 +6159,8 @@
     "erasing": "A apagar…",
     "erasedGuest": "Convidado apagado",
     "erased": "Dados apagados: {{when}}. A resposta, o lugar e a presença nas contagens mantêm-se.",
+    "erasedWhen": "{{day}} às {{time}} {{zone}}",
+    "erasedWhen_hour1": "{{day}} à {{time}} {{zone}}",
     "loading": "A carregar os dados do convidado…",
     "loadFailed": "Não foi possível carregar os dados do convidado."
   },
