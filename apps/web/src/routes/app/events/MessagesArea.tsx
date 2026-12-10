@@ -3196,7 +3196,7 @@ function reachedOf(message: GuestMessageDetails): { reached: number; of: number 
   return { reached: message.reached, of: byGuest(message.deliveries).length };
 }
 
-/** Said once as its ten seconds end and Soirely starts sending it, and drawn under it while it sends (sc-144027). */
+/** Said once, when Soirely first reads it as gone after its ten seconds, and drawn under it while it sends (sc-144027). */
 function queuedWords(message: GuestMessageDetails, t: TFunction): string {
   const guests = byGuest(message.deliveries);
 
@@ -3309,11 +3309,11 @@ function MessagePane({
   }, [waiting]);
 
   const was = useRef(new Map<string, GuestMessageState>());
-  const states = loaded
+  const states = read
     .map((one) => (one == null || one === 'failed' ? '' : `${one.id}:${one.state}`))
     .join(' ');
   const sayQueued = useEffectEvent(() => {
-    for (const one of loaded) {
+    for (const one of read) {
       if (one == null || one === 'failed') continue;
       if (was.current.get(one.id) === 'countdown' && one.state === 'sent')
         desk.say(queuedWords(one, t));
