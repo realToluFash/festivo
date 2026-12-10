@@ -1,0 +1,35 @@
+# sc-22601: Confirm it's you from linking Apple under Ways to sign in, on a Google-only account: Google's own button, no header verb, the fade while Google opens, and Cancel on the prompt. Needs ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/security
+- extendedWaitUntil:
+    visible:
+      id: 'security.password'
+    timeout: 30000
+- takeScreenshot: security
+- tapOn:
+    id: 'security.apple'
+- scrollUntilVisible:
+    element:
+      id: 'security.apple.link'
+    direction: DOWN
+    timeout: 20000
+    centerElement: true
+- tapOn:
+    id: 'security.apple.link'
+- extendedWaitUntil:
+    visible:
+      id: 'security.confirm.provider'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: confirm
+- tapOn:
+    id: 'security.confirm.provider'
+- takeScreenshot: busy
+- extendedWaitUntil:
+    visible: '.*Wants to Use.*'
+    timeout: 15000
+- takeScreenshot: prompt
+- tapOn: 'Cancel'
+- waitForAnimationToEnd
+- takeScreenshot: cancelled

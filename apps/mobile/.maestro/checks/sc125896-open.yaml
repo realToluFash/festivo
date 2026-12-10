@@ -1,0 +1,43 @@
+# sc-125896: an opened message on its own screen. ${EV} event, ${MID} the message to open.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.${MID}'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: list
+- tapOn:
+    id: 'messages.row.${MID}'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.conversation.back'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: opened
+- tapOn:
+    id: 'messages.conversation.back'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.${MID}'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: back
+- tapOn:
+    id: 'messages.row.${MID}'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.conversation.back'
+    timeout: 15000
+- waitForAnimationToEnd
+- swipe:
+    start: 1%, 50%
+    end: 85%, 50%
+    duration: 600
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.${MID}'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: swiped
