@@ -2033,16 +2033,20 @@ describe('a flow on Android', () => {
     const dropped = clocked({ shownAfter: 7 });
     expect(await openUntilShown(dropped.options)).toBe(2);
     expect(dropped.sent).toEqual([0, 2500]);
+  });
 
+  it('fails, naming the link, when Expo Go never shows it', async () => {
     const never = clocked();
-    expect(await openUntilShown(never.options)).toBe(3);
+    await expect(openUntilShown({ ...never.options, link: 'exp://x/--/events/7' })).rejects.toThrow(
+      'Expo Go never showed exp://x/--/events/7, sent 3 times in 8 s',
+    );
     expect(never.sent).toEqual([0, 2500, 5000]);
     expect(never.at()).toBe(7500);
   });
 
   it('answers by its deadline when each adb call is slow', async () => {
     const slow = clocked({ sendCost: 300, checkCost: 700 });
-    await openUntilShown(slow.options);
+    await expect(openUntilShown(slow.options)).rejects.toThrow(/never showed/);
     expect([...slow.sent, ...slow.checked].every((at) => at < 8000)).toBe(true);
     expect(slow.at()).toBeLessThan(9000);
   });
