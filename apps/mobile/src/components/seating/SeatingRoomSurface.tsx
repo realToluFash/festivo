@@ -443,12 +443,17 @@ export function SeatingRoomSurface({
 
     return { x: one.x - w / 2, y: one.y - LABEL_HEIGHT / 2, w, h: LABEL_HEIGHT };
   });
-  const taken = [...wordBoxes];
+  const viewsEnd = caption?.viewsEnd ?? 0;
+  const taken = [
+    ...(viewsEnd > 0 ? [{ x: 0, y: 0, w: viewsEnd + tokens.spaceXs, h: VIEWS_BAND }] : []),
+    ...wordBoxes,
+  ];
+  const canvas = { x: 0, y: 0, w: width, h: height };
   const pillsAt = pills.flatMap((one) => {
     const places = one.stack.map((pill) => pill.places);
     const placed = stackPlaces(
       places,
-      clearStack(places, PILL_WIDTH, PILL_HEIGHT, taken),
+      clearStack(places, PILL_WIDTH, PILL_HEIGHT, taken, canvas),
       PILL_HEIGHT,
     );
 
