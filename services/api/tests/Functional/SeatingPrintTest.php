@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Domain\Organisation\OrganisationFounder;
+use App\Domain\Seating\FeatureGeometry;
 use App\Domain\Seating\FloorGeometry;
 use App\Domain\Seating\Print\InstrumentSans;
 use App\Domain\Seating\Print\MarginLine;
@@ -1255,10 +1256,21 @@ final class SeatingPrintTest extends ApiTestCase
                 $html = self::service(ScriptedRenderMaker::class)->html ?? '';
                 self::assertStringContainsString('<section class="sheet"', $html, $paper . $format);
                 self::assertSame(10, \substr_count($html, '<div class="chip exit"'), $paper . $format . ': every exit named once, on the overview');
-                $drawn = Vec\flat_map(Vec\drop(Vec\map(Regex\every_match($html, '~<section class="sheet"[^>]*>(.*?)</section>~s', Type\shape([1 => Type\string()], true)) ?? [], static fn (array $one): string => $one[1]), 1), $this->partNames(...));
-                foreach (Vec\range(1, 10) as $n) {
-                    self::assertContains('terrace ' . $n, $drawn, $paper . $format . ': sc-145401, exit ' . $n . ' named on its part page too');
+                $parts = Vec\drop(Vec\map(Regex\every_match($html, '~<section class="sheet"[^>]*>(.*?)</section>~s', Type\shape([1 => Type\string()], true)) ?? [], static fn (array $one): string => $one[1]), 1);
+                self::assertGreaterThan(1, Iter\count($parts), $paper . $format);
+                $named = [];
+                foreach ($parts as $part) {
+                    [$letter, $cell] = $this->partCell($part, 3000);
+                    $drawn = $this->partNames($part);
+                    foreach (Vec\range(1, 10) as $n) {
+                        $exit = Box::of(FeatureGeometry::box(FeatureShape::Rectangle, 200, 30, 90, 15, 300 + 160 * ($n - 1)));
+                        if (Math\minva($exit->x1, $cell->x1) - Math\maxva($exit->x0, $cell->x0) > 0.5 && Math\minva($exit->y1, $cell->y1) - Math\maxva($exit->y0, $cell->y0) > 0.5) {
+                            self::assertContains('terrace ' . $n, $drawn, $paper . $format . ': sc-145401, exit ' . $n . ' named on Part ' . $letter . ', which it lies in');
+                            $named[$n] = true;
+                        }
+                    }
                 }
+                self::assertCount(10, $named, $paper . $format . ': every exit lies in some part');
             }
         }
         foreach (['table-lists', 'table-cards'] as $document) {
@@ -2815,6 +2827,21 @@ final class SeatingPrintTest extends ApiTestCase
         $drawn = Str\join(Vec\map(Regex\every_match($section, "~url\\('data:image/svg\\+xml,([^']*)'\\)~", Type\shape([1 => Type\string()], true)) ?? [], static fn (array $one): string => \rawurldecode($one[1])), '');
 
         return Vec\map(Regex\every_match($drawn, '~<text [^>]*font-size="12" font-weight="600"[^>]*>([^<]*)</text>~', Type\shape([1 => Type\string()], true)) ?? [], static fn (array $one): string => \html_entity_decode($one[1], \ENT_QUOTES));
+    }
+
+    /** @return array{string, Box} the part a part page draws, by its letter and its cell in centimetres, read off its key plan */
+    private function partCell(string $section, int $roomWCm): array
+    {
+        $drawn = Str\join(Vec\map(Regex\every_match($section, "~url\\('data:image/svg\\+xml,([^']*)'\\)~", Type\shape([1 => Type\string()], true)) ?? [], static fn (array $one): string => \rawurldecode($one[1])), '');
+        $f = static fn (string $v): float => Type\float()->coerce($v);
+        $cells = Regex\every_match($drawn, '~<rect x="([-0-9.]+)" y="([-0-9.]+)" width="([0-9.]+)" height="([0-9.]+)" fill="(#000|#fff)" stroke="#000" stroke-width="0.5"/><text [^>]*>([A-Z]+)</text>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string(), 5 => Type\string(), 6 => Type\string()], true)) ?? self::fail('no key plan');
+        $x0 = Math\min(Vec\map($cells, static fn (array $one): float => $f($one[1])));
+        $y0 = Math\min(Vec\map($cells, static fn (array $one): float => $f($one[2])));
+        $x1 = Math\max(Vec\map($cells, static fn (array $one): float => $f($one[1]) + $f($one[3])));
+        $k = ($x1 - $x0) / $roomWCm;
+        $mine = Iter\first(Vec\filter($cells, static fn (array $one): bool => '#000' === $one[5])) ?? self::fail('no part marked on the key plan');
+
+        return [$mine[6], new Box(($f($mine[1]) - $x0) / $k, ($f($mine[2]) - $y0) / $k, ($f($mine[1]) + $f($mine[3]) - $x0) / $k, ($f($mine[2]) + $f($mine[4]) - $y0) / $k)];
     }
 
     /** Three rows of round tables wall to wall along a 44 m gallery, as the demo's widePlan. */
