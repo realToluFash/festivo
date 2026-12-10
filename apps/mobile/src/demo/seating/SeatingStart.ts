@@ -7,6 +7,7 @@ import {
   type SeatingState,
   type ViewName,
   itemOf,
+  partyOf,
   partySize,
   seatOf,
   seatedId,
@@ -636,6 +637,8 @@ function tablet(state: SeatingState, b: Seating): Seating {
       };
     case 'race':
       return { ...lucia, people: BOTH, bar: { kind: 'amber', words: say.race('Lucía Ortega') } };
+    case 'raceSeated':
+      return raceSeated({ ...lucia, people: BOTH }, 't8');
     case 'undoRefused':
       return {
         ...kwameSeated,
@@ -682,6 +685,8 @@ function tablet(state: SeatingState, b: Seating): Seating {
         { ...seat, view: 'List', listOpen: 't4', chair: 1 },
         { type: 'mark', id: 't4', chair: 1 },
       );
+    case 'listRaceSeated':
+      return raceSeated({ ...lucia, view: 'List', listOpen: 't8', people: BOTH }, 't8');
     case 'listReadOnly':
       return { ...seat, view: 'List', listOpen: 't4', readOnly: true, people: [FOLAKE] };
     case 'listShort':
@@ -697,6 +702,24 @@ function tablet(state: SeatingState, b: Seating): Seating {
     default:
       return common(state, b);
   }
+}
+
+const LONG_TABLE = 'Table by the long window onto the garden';
+
+/** A colleague seated the picked guest, then someone took the chair tapped: the pick stays on their own chair, Being moved, and the refusal says where they are (sc-145506). */
+function raceSeated(picked: Seating, at: string): Seating {
+  const party = partyOf(picked, picked.picked);
+  const seated = run(picked, { type: 'seatAt', id: at });
+  const it = itemOf(seated, at);
+  const chair = it?.chairs.findIndex((c) => c.who === party?.lead) ?? -1;
+  if (party == null || it == null || chair < 0) return picked;
+  return {
+    ...seated,
+    picked: `seat:${at}:${chair}`,
+    undo: null,
+    lit: [],
+    bar: { kind: 'amber', words: say.raceSeated(party.lead, it.name) },
+  };
 }
 
 /** A colleague seats a party while the plan is open, and it lands live a moment after the state opens (sc-5034). */
@@ -797,6 +820,10 @@ function phone(state: SeatingState, b: Seating): Seating {
       };
     case 'race':
       return { ...picked, bar: { kind: 'amber', words: say.race('Joaquín Ruiz') } };
+    case 'raceSeated':
+      return raceSeated(picked, 't8');
+    case 'raceSeatedLong':
+      return raceSeated(moved(picked, 't8', { name: LONG_TABLE }), 't8');
     case 'tableGuests':
       return { ...t8, chair: 1 };
     case 'moveAll':
