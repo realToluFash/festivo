@@ -8,8 +8,8 @@ export type Counting = { id: string; sendsAt: string | null };
 /** Each countdown this page has shown: when its ten seconds end, Soirely's time for it when it showed, and the clock's offset then, which it keeps so a later measure of the clock never moves it. */
 const shownHere = new Map<string, { until: number; from: number; offset: number }>();
 
-/** The second a Cancel on its way holds a countdown at, and Soirely's time for it then, by message. */
-const heldHere = new Map<string, { at: number; upTo: number }>();
+/** The second a Cancel on its way holds a countdown at, Soirely's time for it then, and the device time the hold gives up at, by message. */
+const heldHere = new Map<string, { at: number; upTo: number; until: number }>();
 
 /** Soirely's time for it lies between the two noted, or it belongs to another Send now on the same message. */
 function shownOf(message: Counting) {
@@ -44,15 +44,23 @@ export function countdownDeadline(message: Counting): string | null {
 export function countdownHeld(message: Counting): number | undefined {
   const held = heldHere.get(message.id);
 
-  return held == null || message.sendsAt == null || Date.parse(message.sendsAt) > held.upTo
+  return held == null ||
+    message.sendsAt == null ||
+    Date.parse(message.sendsAt) > held.upTo ||
+    serverClock.device() >= held.until
     ? undefined
     : held.at;
 }
 
-/** A Cancel is on its way: the countdown holds at `at` until Soirely answers; null lets it carry on. */
-export function holdCountdown(message: Counting, at: number | null): void {
+/** A Cancel is on its way: the countdown holds at `at` until Soirely answers, or for `ms` at most, so a hold never outlasts the Cancel's own wait (sc-138230); null lets it carry on. */
+export function holdCountdown(message: Counting, at: number | null, ms = Infinity): void {
   if (at == null || message.sendsAt == null) heldHere.delete(message.id);
-  else heldHere.set(message.id, { at, upTo: Date.parse(message.sendsAt) });
+  else
+    heldHere.set(message.id, {
+      at,
+      upTo: Date.parse(message.sendsAt),
+      until: serverClock.device() + ms,
+    });
 }
 
 export function countdownLeft(until: string, now: number, lowest = 0): number {
