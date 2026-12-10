@@ -15,6 +15,7 @@ use App\Tests\ApiTestCase;
 use App\Tests\Double\RecordingLogger;
 use App\Tests\Traits\OnboardsAccounts;
 use Lexik\Bundle\JWTAuthenticationBundle\Encoder\JWTEncoderInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Json;
 use Psl\Regex;
@@ -187,6 +188,34 @@ final class RevokedSessionTest extends ApiTestCase
             $logger->records,
             'both the write and the check are reported',
         );
+    }
+
+    /** @return iterable<string, array{string, string, ?array<string, string>, int}> */
+    public static function signedInRequests(): iterable
+    {
+        yield 'me' => ['GET', '/api/auth/me', null, 200];
+        yield 'sessions' => ['GET', '/api/auth/sessions', null, 200];
+        yield 'push targets' => ['PUT', '/api/auth/push-targets', ['kind' => 'expo', 'address' => 'ExponentPushToken[once]'], 204];
+    }
+
+    #[Test]
+    /** @param ?array<string, string> $body */
+    #[DataProvider('signedInRequests')]
+    public function aSignedInRequestChecksTheListOnce(string $method, string $path, ?array $body, int $status): void
+    {
+        $logger = new RecordingLogger();
+        self::getContainer()->set(RevokedSessions::class, new RevokedSessions(new Redis(), $logger, 900));
+        $user = $this->account('once@example.com');
+        $phone = self::service(TokenIssuer::class)->issueFor($user);
+        self::em()->flush();
+
+        $this->client->request($method, $path, server: [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_AUTHORIZATION' => 'Bearer ' . $phone->accessToken,
+        ], content: null === $body ? null : Json\encode($body));
+
+        self::assertSame($status, $this->client->getResponse()->getStatusCode());
+        self::assertSame([RevokedSessions::UNREACHABLE], \array_column($logger->records, 'message'));
     }
 
     private function account(string $address): User
