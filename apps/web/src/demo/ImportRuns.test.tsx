@@ -43,6 +43,7 @@ describe('Imports so far and reversing an import, in the web’s demo (sc-3783)'
     expect(within(runOf('first go')).getByText(/more than 30 days ago/u)).toBeDefined();
     expect(within(runOf('Plus-ones')).getByText(/Nothing from it is left/u)).toBeDefined();
     expect(within(runOf('Friends v2')).getByText(/Reversed .* 20 guests removed/u)).toBeDefined();
+    expect(within(runOf('Friends v2')).getByText(/by a former member: 20 guests/u)).toBeDefined();
   });
 
   it('opens the dialog on Keep, and Escape closes it with nothing changed', async () => {

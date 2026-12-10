@@ -1,3 +1,5 @@
+import { writtenTime } from './clock';
+
 export interface Reversal {
   at: string;
   by: string | null;
@@ -89,17 +91,14 @@ const plural = (count: number, one: string, many: string) =>
 export function when(at: Date, timeZone: string, now: Date): string {
   const year = (date: Date) =>
     new Intl.DateTimeFormat('en-GB', { year: 'numeric', timeZone }).format(date);
-  const words = new Intl.DateTimeFormat('en-GB', {
+  const day = new Intl.DateTimeFormat('en-GB', {
     day: 'numeric',
     month: 'short',
     ...(year(at) === year(now) ? {} : { year: 'numeric' }),
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
     timeZone,
   }).format(at);
 
-  return words.replace(' at ', ', ');
+  return `${day}, ${writtenTime(at, 'en-GB', timeZone)}`;
 }
 
 export const RW = {
@@ -216,7 +215,7 @@ export const RUNS: readonly Run[] = [
     by: OTHER,
     arrived: 0,
     removedByHand: 0,
-    reversed: { at: '2026-10-21T14:52:00Z', by: OTHER, removed: 20, kept: 0 },
+    reversed: { at: '2026-10-21T14:52:00Z', by: null, removed: 20, kept: 0 },
   },
   {
     id: 'run-2',
