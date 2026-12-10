@@ -1223,6 +1223,14 @@
 
 .st-whos {
   display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.st-row-whos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 4px;
 }
 

@@ -277,9 +277,13 @@ function ListLine({
               <Text size={12.5} weight="medium" accessible={false} style={styles.secondary}>
                 {shape}
               </Text>
-              {rings.map((ring) => (
-                <WhoPill key={ring.userId} ring={ring} />
-              ))}
+              {rings.length > 0 && (
+                <View style={styles.whos}>
+                  {rings.map((ring) => (
+                    <WhoPill key={ring.userId} ring={ring} />
+                  ))}
+                </View>
+              )}
             </View>
           </View>
         </View>
@@ -469,6 +473,7 @@ const styles = StyleSheet.create({
   figures: { fontVariant: ['tabular-nums'] },
   pressed: { opacity: tokens.opacityPressed },
   whosLine: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 },
+  whos: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   header: { minHeight: 32, flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   listRow: {
     minHeight: ROW_HEIGHT,

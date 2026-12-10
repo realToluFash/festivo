@@ -4626,11 +4626,11 @@ describe('Who else is on the plan (sc-4719)', () => {
       const row = await screen.findByRole('button', {
         name: /chosen by Kemi Adeyemi, Priya Shah and Julien Moreau/,
       });
-      expect([...row.querySelectorAll('.st-who')].map((one) => one.textContent)).toEqual([
-        'KA',
-        'PS',
-        'JM',
-      ]);
+      expect(
+        [...row.querySelectorAll('.st-row-line > .st-whos > .st-who')].map(
+          (one) => one.textContent,
+        ),
+      ).toEqual(['KA', 'PS', 'JM']);
     });
 
     it('rings four colleagues on a card and counts a fifth as +1 on the fourth, naming all five', async () => {
