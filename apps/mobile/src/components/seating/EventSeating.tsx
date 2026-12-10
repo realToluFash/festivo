@@ -105,6 +105,8 @@ const NO_FILTER: TrayFilter = { unsure: false, search: '', groups: [] };
 const NO_PLAN_SIZE = 17;
 const NO_PLAN_LINE_HEIGHT = NO_PLAN_SIZE * 1.4;
 const BAR_WORDS_WRAP_WIDTH = 160;
+const BAR_LIFT = tokens.spaceSm;
+const BAR_SPACE = tokens.space6xl * 2;
 const NO_RINGS: readonly ColleagueRing[] = [];
 const NO_ROOM_RINGS: Readonly<Record<string, readonly ColleagueRing[]>> = {};
 
@@ -138,6 +140,7 @@ export function EventSeating({
   const [tab, setTab] = useState<ListTab | null>(null);
   const [listOpen, setListOpen] = useState<string | null>(null);
   const [trayOpen, setTrayOpen] = useState(start.trayOpen);
+  const [barHeight, setBarHeight] = useState(0);
   const [filter, setFilter] = useState<TrayFilter>(NO_FILTER);
   const opener = useRef<ViewInstance>(null);
   const sending = useRef(false);
@@ -881,10 +884,16 @@ export function EventSeating({
         </View>
         {switched}
         {body}
-        {bar != null && <View style={styles.barSpace} />}
+        {bar != null && (
+          <View style={[styles.barSpace, { height: Math.max(BAR_SPACE, barHeight + BAR_LIFT) }]} />
+        )}
       </Screen>
       {bar != null && (
-        <View style={[styles.bar, ...barTone]} testID="seating.bar">
+        <View
+          style={[styles.bar, ...barTone]}
+          onLayout={(e) => setBarHeight(e.nativeEvent.layout.height)}
+          testID="seating.bar"
+        >
           {barInside}
         </View>
       )}
@@ -972,11 +981,11 @@ const styles = StyleSheet.create({
   buttonOff: { backgroundColor: tokens.colorNeutralFill },
   noPlan: { gap: tokens.spacePillEnd, paddingTop: tokens.spaceSm },
   noPlanText: { lineHeight: NO_PLAN_LINE_HEIGHT },
-  barSpace: { height: tokens.space6xl * 2 },
+  barSpace: { height: BAR_SPACE },
   tabletSummary: { paddingHorizontal: tokens.space3xl, gap: tokens.spaceXs },
   bar: {
     position: 'absolute',
-    bottom: tokens.spaceSm,
+    bottom: BAR_LIFT,
     left: tokens.spaceXl,
     right: tokens.spaceXl,
     minHeight: tokens.sizeHitPhonePrimary,
