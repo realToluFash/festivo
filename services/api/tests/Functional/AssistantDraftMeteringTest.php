@@ -47,6 +47,7 @@ use Psl\Json;
 use Psl\Type;
 use Psl\Vec;
 use Symfony\Component\Uid\Uuid;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 /** A delivered proposal is the one chargeable unit, metered as one `ai_request`; a question, a failure and a proposal with every part left out are free, and nothing is left held (sc-3989). */
 final class AssistantDraftMeteringTest extends ApiTestCase
@@ -282,8 +283,10 @@ final class AssistantDraftMeteringTest extends ApiTestCase
 
         $body = $this->callTool('test_propose_renames', ['renames' => '[]'], 'es');
 
+        $translator = self::service(TranslatorInterface::class);
         self::assertResponseStatusCodeSame(403);
-        self::assertSame('Los borradores están desactivados.', $body['title'] ?? null);
+        self::assertNotSame($translator->trans(ErrorCode::DraftingOff->value, [], ErrorCode::DOMAIN, 'en'), $body['title'] ?? null);
+        self::assertSame($translator->trans(ErrorCode::DraftingOff->value, [], ErrorCode::DOMAIN, 'es'), $body['title'] ?? null);
     }
 
     #[Test]
