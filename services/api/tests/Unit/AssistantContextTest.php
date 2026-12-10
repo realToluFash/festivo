@@ -72,7 +72,7 @@ final class AssistantContextTest extends TestCase
                 continue;
             }
 
-            $source = self::flattened(File\read(Type\non_empty_string()->assert($path)));
+            $source = Regex\replace(self::flattened(File\read(Type\non_empty_string()->assert($path))), '/[\'"] ?\. ?[\'"]/', '');
 
             foreach ($sentences as $sentence) {
                 self::assertStringNotContainsString($sentence, $source, "{$path} holds prompt text");
