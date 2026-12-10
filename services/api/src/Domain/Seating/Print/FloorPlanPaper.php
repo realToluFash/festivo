@@ -78,6 +78,10 @@ final readonly class FloorPlanPaper
 
     private const float HEAD_LINE_PT = 16.8;
 
+    private const float TITLE_LINE_PT = 24.0;
+
+    private const int TITLE_PT = 20;
+
     private const float LEGEND_LINE_PT = 15.6;
 
     /** The demo sets the legend, the scale and the foot at 12 pt, and the legend and foot at 1.3 lines. */
@@ -107,11 +111,10 @@ final readonly class FloorPlanPaper
         @page { size: %1$s; margin: 30pt 36pt 20pt; @bottom-right { content: none; } }
         html { font-size: 9pt; color: #000; background: #fff; }
         body { margin: 0; }
-        .head { display: flex; align-items: flex-end; gap: 12pt; padding-bottom: 10pt; margin-bottom: 8pt; border-bottom: 1.5pt solid #000; }
-        .head div { flex: 1; min-width: 0; }
+        .head { position: relative; padding-bottom: 10pt; margin-bottom: 8pt; border-bottom: 1.5pt solid #000; }
         h1 { font-size: 20pt; font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; margin: 0; }
         .head p { margin: 0; font-size: 12pt; font-weight: 500; line-height: 1.4; color: #333; overflow-wrap: anywhere; }
-        .head .as-of { white-space: nowrap; }
+        .head .as-of { position: absolute; right: 0; bottom: 10pt; white-space: nowrap; }
         .room { position: absolute; border: 3pt solid #000; box-sizing: content-box; }
         .item { position: absolute; box-sizing: border-box; }
         .outline { position: absolute; left: -0.35mm; top: -0.35mm; }
@@ -271,8 +274,7 @@ final readonly class FloorPlanPaper
         [$sheetW, $sheetH] = $landscape ? [$sheetH, $sheetW] : [$sheetW, $sheetH];
         $across = $sheetW - 2 * self::SIDE_PT * self::PT_MM;
         $proposed = $this->word('proposed_print', $locale);
-        $beside = $across - self::set($made) - 12 * self::PT_MM;
-        $top = self::ROOM_TOP_PT + self::HEAD_LINE_PT * (LineBreaks::count($line, $beside, self::set(...)) - 1);
+        $top = self::headTop($title, $line, $made, $across);
         $states = Vec\map([...['taken', 'held', 'empty', 'unusable'], ...($hasSpaces ? ['wheelchair_space'] : [])], fn (string $state): string => $this->word($state, $locale));
         $legendSections = Vec\map(Vec\values($sections), static fn (array $section): string => $section['name']);
         $page = $this->word('page', $locale, ['n' => 1, 'm' => 1]);
@@ -346,20 +348,23 @@ final readonly class FloorPlanPaper
 
             if (null === $one) {
                 $acrossOf = static fn (float $w): float => $w * self::PT_MM - 2 * self::SIDE_PT * self::PT_MM;
+                $partHeads = Vec\map(Vec\range(0, 8), fn (int $at): string => $this->word('part_head', $locale, ['document' => $title, 'part' => $this->word('part_name', $locale, ['letter' => PartedSheet::letter($at)])]));
                 $parted = new PartedSheet(
                     $inOrder,
                     $refs,
                     $solidOf,
                     $plan->getWidthCm(),
                     $plan->getLengthCm(),
-                    static fn (float $w): float => self::ROOM_TOP_PT + self::HEAD_LINE_PT * (LineBreaks::count($line, $acrossOf($w) - self::set($made) - 12 * self::PT_MM, self::set(...)) - 1),
+                    static fn (float $w): float => Math\maxva(0.0, ...Vec\map($partHeads, static fn (string $heading): float => self::headTop($heading, $line, $made, $acrossOf($w)))),
                     static fn (float $w): float => self::under(self::legendLines($states, $legendSections, $proposed, ($w - self::SIDE_PT - self::KEY_LEGEND_WIDE) * self::PT_MM), $footLines),
                     $keyAt,
                     fn (string $letter): string => $this->word('part_name', $locale, ['letter' => $letter]),
                 );
                 [$short, $long] = $paper->millimetres();
                 $parts = $parted->layout($short * self::PT, $long * self::PT) ?? throw new ApiException(ErrorCode::SeatingPlanTooDense, 'seating.plan_too_dense');
-                $scale = $unkeyedScale;
+                $overviewTop = self::headTop($this->word('overview_head', $locale, ['document' => $title]), $line, $made, $across);
+                $scale = Math\minva($unkeyedScale, ($sheetH - ($overviewTop + $under) * self::PT_MM) / Math\maxva(1, $plan->getLengthCm()));
+                $roomTop = ($overviewTop - self::HEAD_PT) * self::PT_MM;
                 $chips = [];
                 if ($marked) {
                     $placeAt = static fn (float $pt, Sheet $sheet): array => new FeatureChips(
@@ -393,6 +398,10 @@ final readonly class FloorPlanPaper
             $drawn .= self::refLines($placed, $fit) . self::refs($placed, $fit);
         }
 
+        if (null !== $parts) {
+            $drawn .= self::partEdges($parts[0], $parts[1], $plan->getWidthCm() * $pt, $plan->getLengthCm() * $pt);
+        }
+
         if ($marked) {
             $drawn = self::featureMarks($marksAt($pt), $plan->getWidthCm() * $pt, $plan->getLengthCm() * $pt)
                 . $drawn
@@ -400,7 +409,7 @@ final readonly class FloorPlanPaper
                 . $this->chips($chips, $locale);
         }
 
-        $headOf = static fn (string $heading): string => '<header class="head"><div><h1>' . self::text($heading) . '</h1><p>' . self::text($line) . '</p></div><p class="as-of">' . self::text($made) . '</p></header>';
+        $headOf = static fn (string $heading): string => '<header class="head"><div style="margin-right: ' . self::pt(InstrumentSans::medium($made, self::LEGEND_TYPE_PT) + 12) . 'pt;"><h1>' . self::text($heading) . '</h1><p>' . self::text($line) . '</p></div><p class="as-of">' . self::text($made) . '</p></header>';
         $key = fn (string $state): string => '<span class="key ' . $state . '">' . ('unusable' === $state ? $this->cross($locale) : '') . '</span>';
         $lines = Str\join(Vec\map(Vec\values($sections), static fn (array $section): string => '<li><svg class="dash" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 2"><title>' . self::e($section['name']) . '</title><line x1="0" y1="1" x2="8" y2="1" stroke="#000" stroke-width="0.35"' . ('' === $section['dash'] ? '' : ' stroke-dasharray="' . $section['dash'] . '"') . '/></svg>' . self::text($section['name']) . '</li>'), '');
         $legendOf = fn (?Key $planKey, bool $spaced, float $w, string $foot, int $n, int $m): string => '<footer class="legend" style="bottom: ' . self::pt($legendBottom) . 'pt;' . (null === $planKey ? '' : ' right: ' . self::pt($planKey->w + PlanKey::RIGHT + PlanKey::GAP <= self::KEY_LEGEND_NARROW ? self::KEY_LEGEND_NARROW - self::SIDE_PT : self::KEY_LEGEND_WIDE - self::SIDE_PT) . 'pt;') . '"><ul>'
@@ -417,8 +426,7 @@ final readonly class FloorPlanPaper
             $partName = fn (string $letter): string => $this->word('part_name', $locale, ['letter' => $letter]);
             $cells = PartedSheet::cells($plan->getWidthCm(), $plan->getLengthCm(), $cols, $rows);
             $tags = PartedSheet::nameTags(new Frame($pt, 0.0, 0.0, $paperW, $sheetH * self::PT), $cells, Dict\from_keys(Vec\map($cells, static fn (PartCell $cell): string => $cell->letter), $partName), Vec\map($chips, static fn (Chip $chip): Box => $chip->box()), Vec\map($solids, static fn (Solid $solid): Solid => $solid->scaled($pt)));
-            $drawn .= self::partEdges($cols, $rows, $plan->getWidthCm() * $pt, $plan->getLengthCm() * $pt)
-                . Str\join(Vec\map_with_key($tags, static fn (string $letter, Box $tag): string => '<span class="tag" style="left: ' . self::pt($tag->x0) . 'pt; top: ' . self::pt($tag->y0) . 'pt; width: ' . self::pt($tag->x1 - $tag->x0) . 'pt; height: ' . self::pt($tag->y1 - $tag->y0) . 'pt;">' . self::text($partName($letter)) . '</span>'), '');
+            $drawn .= Str\join(Vec\map_with_key($tags, static fn (string $letter, Box $tag): string => '<span class="tag" style="left: ' . self::pt($tag->x0) . 'pt; top: ' . self::pt($tag->y0) . 'pt; width: ' . self::pt($tag->x1 - $tag->x0) . 'pt; height: ' . self::pt($tag->y1 - $tag->y0) . 'pt;">' . self::text($partName($letter)) . '</span>'), '');
             $sheets = self::sheetOf($landscape, $sheetH * self::PT, $headOf($this->word('overview_head', $locale, ['document' => $title])) . '<div class="' . ($marked ? 'room marked' : 'room') . '" style="' . $room . '">' . $drawn . '</div>' . $bar . $legendOf(null, $hasSpaces, $paperW, $footOf(1), 1, $m));
             foreach ($pages as $at => $page) {
                 $sheets .= self::sheetOf($page->landscape(), $page->h, $headOf($this->word('part_head', $locale, ['document' => $title, 'part' => $partName($page->cell->letter)])) . $this->partPage($page, $cols, $rows, $plan->getWidthCm(), $plan->getLengthCm(), $drawOf, $marked ? $marksAt : null, $partName, $locale) . $legendOf($page->key, Iter\any([...$page->own, ...$page->grey], static fn (PlanItem $item): bool => isset($spacedIds[$item->id])), $page->w, $footOf($at + 2), $at + 2, $m));
@@ -445,6 +453,15 @@ final readonly class FloorPlanPaper
             $bar,
             $legendOf($keyed[2] ?? null, $hasSpaces, $paperW, $file, 1, 1),
         );
+    }
+
+    /** Where the room starts under a head whose heading and event line wrap beside the as-of, in points from the paper's top. */
+    private static function headTop(string $heading, string $line, string $made, float $acrossMm): float
+    {
+        $beside = $acrossMm - self::set($made) - 12 * self::PT_MM;
+        $titleSet = static fn (string $text): float => InstrumentSans::width($text, self::TITLE_PT) * PlanKey::BOLD * self::PT_MM;
+
+        return self::ROOM_TOP_PT + self::HEAD_LINE_PT * (LineBreaks::count($line, $beside, self::set(...)) - 1) + self::TITLE_LINE_PT * (LineBreaks::count($heading, $beside, $titleSet) - 1);
     }
 
     /** sc-124567: one page of a plan in parts, its own paper size on its side or upright, everything in it placed from the page's top-left inside the margins. */
