@@ -1,0 +1,25 @@
+# sc-121298: with no on-screen keys (qa-env keys off), a refused Mobile number on the door code's event step, filled in, not yet sent (run qa-env keys off again after it, as Maestro's typing can bring the keys back). Pass CODE (a working door code), ORIENT, BAD (a number the API refuses, with the default country). Screenshots: before, filled.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/d/${CODE}
+- extendedWaitUntil:
+    visible:
+      id: 'redeem.name.field'
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 4000
+- assertVisible:
+    id: 'redeem.event.send'
+- takeScreenshot: before
+- tapOn:
+    id: 'redeem.name.field'
+- inputText: 'Adaeze Okonkwo'
+- tapOn:
+    id: 'redeem.event.number'
+- inputText: ${BAD}
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible:
+    id: 'redeem.event.send'
+- takeScreenshot: filled
