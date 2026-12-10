@@ -1,4 +1,5 @@
 import { AS_ADMIN, instantWords, type ReaderZone, runAfter, zoneFor } from './dataSettings.ts';
+import { type WriteSwitch, writePressed, writeSettled } from './guestsWrite.ts';
 import { SAMPLE } from './rules.ts';
 import { type DemoLink, VIEWERS, type Viewer } from './settings.ts';
 
@@ -111,6 +112,8 @@ export const ASSISTANT_WORDS = {
   ownerOnly: 'Only an owner can change this.',
   on: 'On',
   off: 'Off',
+  failedOn: 'Not saved, so the assistant is still on. Check your connection and try again.',
+  failedOff: 'Not saved, so the assistant is still off. Check your connection and try again.',
 } as const;
 
 export type HubPlan = 'enterprise' | 'free' | 'left';
@@ -148,37 +151,52 @@ export const HUB_STATES = [
   'assistant_admin_off',
   'assistant_free',
   'assistant_save_failed',
+  'assistant_save_refused',
 ];
 
 const ASSISTANT_OFF: ReadonlySet<string> = new Set(['assistant_off', 'assistant_admin_off']);
 export const ASSISTANT_AS_ADMIN: readonly string[] = ['assistant_admin_on', 'assistant_admin_off'];
 
-/** The switch as shown, and as last saved: a failed save puts it back where it was (pm, #144350). */
-export interface AssistantSave {
-  shown: boolean;
-  saved: boolean;
-  failed: boolean;
-}
-
 export const ASSISTANT_SAVE_MS = 600;
 
-export function assistantStart(state: string): AssistantSave {
+/** sc-3978's switch, with `canChange` for an owner: a failed save puts it back where it was (pm, #144350). */
+export function assistantStart(state: string, owns: boolean): WriteSwitch {
   const on = !ASSISTANT_OFF.has(state);
 
-  return { shown: on, saved: on, failed: state === 'assistant_save_failed' };
+  return {
+    shown: on,
+    saved: on,
+    busy: false,
+    failed: state === 'assistant_save_failed',
+    canChange: owns,
+  };
 }
 
-/** In the sample, only `assistant_save_failed` cannot reach the server. */
-export function assistantSaves(state: string): boolean {
-  return state !== 'assistant_save_failed';
+export type AssistantAnswer = 'saved' | 'failed' | 'refused';
+
+/** In the sample, `assistant_save_failed` cannot reach the server and `assistant_save_refused` is answered 403 `owner_required`. */
+export function assistantAnswer(state: string): AssistantAnswer {
+  if (state === 'assistant_save_failed') return 'failed';
+  if (state === 'assistant_save_refused') return 'refused';
+
+  return 'saved';
 }
 
-export function assistantPressed(now: AssistantSave, next: boolean): AssistantSave {
-  return { ...now, shown: next, failed: false };
+/** Unlike sc-3978, the switch stays usable while it saves, and the last flip is the one saved. */
+export function assistantPressed(now: WriteSwitch, next: boolean): WriteSwitch {
+  return writePressed(now, next, { lock: false });
 }
 
-export function assistantSettled(now: AssistantSave, saved: boolean): AssistantSave {
-  return saved ? { ...now, saved: now.shown } : { ...now, shown: now.saved, failed: true };
+/** Refused, the switch goes back with no connection line and the row becomes an admin's. */
+export function assistantSettled(now: WriteSwitch, answer: AssistantAnswer): WriteSwitch {
+  if (answer === 'refused') return { ...writeSettled(now, false), failed: false, canChange: false };
+
+  return writeSettled(now, answer === 'saved');
+}
+
+/** Names the outcome first, as a screen reader hears the line and not the switch going back. */
+export function assistantFailedLine(saved: boolean): string {
+  return saved ? ASSISTANT_WORDS.failedOn : ASSISTANT_WORDS.failedOff;
 }
 
 export interface AssistantRow {
@@ -189,12 +207,12 @@ export interface AssistantRow {
 }
 
 /** No Enterprise tag on any plan (owner, 19 Oct); an admin reads it with no switch. */
-export function assistantRow(viewer: Pick<Viewer, 'owns'>): AssistantRow {
+export function assistantRow(canChange: boolean): AssistantRow {
   return {
     title: ASSISTANT_WORDS.title,
     line: ASSISTANT_WORDS.line,
-    canChange: viewer.owns,
-    note: viewer.owns ? null : ASSISTANT_WORDS.ownerOnly,
+    canChange,
+    note: canChange ? null : ASSISTANT_WORDS.ownerOnly,
   };
 }
 

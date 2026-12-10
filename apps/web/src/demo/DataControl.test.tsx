@@ -198,7 +198,7 @@ describe('Data and control › Control › Assistant (sc-3991)', () => {
     fireEvent.click(assistant());
     fireEvent.click(assistant());
     await waitFor(() => expect(assistant().textContent).toBe('On'), { timeout: 2000 });
-    expect(control().queryByText('Check your connection and try again.')).toBeNull();
+    expect(control().queryByText(/Check your connection/u)).toBeNull();
   });
 
   it.each([
@@ -224,9 +224,9 @@ describe('Data and control › Control › Assistant (sc-3991)', () => {
     ).toBeDefined();
   });
 
-  it('puts the switch back where it was when the save fails, and says so politely', async () => {
+  it('puts the switch back where it was when the save fails, and says which way it still is', async () => {
     await hub(`${HUB}?state=assistant_save_failed`);
-    const said = 'Check your connection and try again.';
+    const said = 'Not saved, so the assistant is still on. Check your connection and try again.';
 
     expect(control().getByText(said).closest('[aria-live="polite"]')).not.toBeNull();
     fireEvent.click(assistant());
@@ -236,8 +236,22 @@ describe('Data and control › Control › Assistant (sc-3991)', () => {
       timeout: 2000,
     });
     expect(control().getByText(said)).toBeDefined();
+    expect(control().queryByText('Check your connection and try again.')).toBeNull();
     expect(assistant().getAttribute('aria-describedby')).toContain(
       control().getByText(said).closest('p')?.id,
     );
+  });
+
+  it('turns the row into an admin’s when the save is refused, with no connection line', async () => {
+    await hub(`${HUB}?state=assistant_save_refused`);
+
+    fireEvent.click(assistant());
+    expect(assistant().getAttribute('aria-checked')).toBe('false');
+    await waitFor(() => expect(control().queryByRole('switch')).toBeNull(), { timeout: 2000 });
+    expect(control().getByText('On')).toBeDefined();
+    const told = control().getAllByText('Only an owner can change this.');
+    expect(told).toHaveLength(2);
+    expect(told.some((line) => line.closest('[aria-live="polite"]') != null)).toBe(true);
+    expect(control().queryByText(/Check your connection/u)).toBeNull();
   });
 });

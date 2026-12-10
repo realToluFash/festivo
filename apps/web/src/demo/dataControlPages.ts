@@ -69,6 +69,10 @@ export const DATA_CONTROL_PAGES: PageLinks = [
       hub('assistant_admin_off', 'An admin, off: Only an owner can change this', VIEWERS.julien),
       hub('assistant_free', 'Never on Enterprise: the assistant still a switch'),
       hub('assistant_save_failed', 'The save failed: back where it was, try again'),
+      hub(
+        'assistant_save_refused',
+        'Made an admin meanwhile: the save refused, the row an admin’s',
+      ),
     ],
   },
   {

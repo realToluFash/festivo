@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import {
   RUN_AT,
+  assistantAnswer,
+  assistantFailedLine,
   assistantPressed,
   assistantRow,
-  assistantSaves,
   assistantSettled,
   assistantStart,
   asksOf,
@@ -200,34 +201,67 @@ describe('Data and control, the hub (sc-560, enterprise-b-spec §4)', () => {
 });
 
 describe('Control › Assistant (sc-3991)', () => {
+  const owner = { shown: true, saved: true, busy: false, failed: false, canChange: true };
+
   it('is on until an owner turns it off, an organisation that never chose included', () => {
-    expect(assistantStart('hub').shown).toBe(true);
-    expect(assistantStart('assistant_on')).toEqual({ shown: true, saved: true, failed: false });
-    expect(assistantStart('assistant_off')).toEqual({ shown: false, saved: false, failed: false });
-    expect(assistantStart('assistant_admin_off').shown).toBe(false);
+    expect(assistantStart('hub', true).shown).toBe(true);
+    expect(assistantStart('assistant_on', true)).toEqual(owner);
+    expect(assistantStart('assistant_off', true)).toMatchObject({ shown: false, saved: false });
+    expect(assistantStart('assistant_admin_off', false)).toMatchObject({
+      shown: false,
+      canChange: false,
+    });
   });
 
   it('gives an owner the switch, and an admin the words with no switch', () => {
-    expect(assistantRow(VIEWERS.folake)).toMatchObject({
-      title: 'Assistant',
-      canChange: true,
-      note: null,
-    });
-    expect(assistantRow(VIEWERS.julien)).toMatchObject({
+    expect(assistantRow(true)).toMatchObject({ title: 'Assistant', canChange: true, note: null });
+    expect(assistantRow(false)).toMatchObject({
       canChange: false,
       note: 'Only an owner can change this.',
     });
   });
 
   it('keeps the latest flip once saved, and puts it back where it was when the save fails', () => {
-    const off = assistantPressed(assistantStart('assistant_on'), false);
+    const off = assistantPressed(assistantStart('assistant_on', true), false);
 
-    expect(off).toEqual({ shown: false, saved: true, failed: false });
-    expect(assistantSettled(off, true)).toEqual({ shown: false, saved: false, failed: false });
-    expect(assistantSettled(off, false)).toEqual({ shown: true, saved: true, failed: true });
-    expect(assistantPressed(assistantSettled(off, false), false).failed).toBe(false);
-    expect(assistantSaves('assistant_save_failed')).toBe(false);
-    expect(assistantSaves('assistant_on')).toBe(true);
+    expect(off).toMatchObject({ shown: false, saved: true, busy: true, failed: false });
+    expect(assistantPressed(off, true)).toMatchObject({ shown: true, busy: true });
+    expect(assistantSettled(off, 'saved')).toMatchObject({
+      shown: false,
+      saved: false,
+      failed: false,
+    });
+    expect(assistantSettled(off, 'failed')).toMatchObject({
+      shown: true,
+      saved: true,
+      failed: true,
+    });
+    expect(assistantPressed(assistantSettled(off, 'failed'), false).failed).toBe(false);
+    expect(assistantAnswer('assistant_save_failed')).toBe('failed');
+    expect(assistantAnswer('assistant_save_refused')).toBe('refused');
+    expect(assistantAnswer('assistant_on')).toBe('saved');
+  });
+
+  it('says which way it still is when the save fails, from on and from off', () => {
+    const fromOff = assistantSettled(
+      assistantPressed(assistantStart('assistant_off', true), true),
+      'failed',
+    );
+
+    expect(fromOff).toMatchObject({ shown: false, saved: false, failed: true });
+    expect(assistantFailedLine(fromOff.saved)).toBe(
+      'Not saved, so the assistant is still off. Check your connection and try again.',
+    );
+    expect(assistantFailedLine(true)).toBe(
+      'Not saved, so the assistant is still on. Check your connection and try again.',
+    );
+  });
+
+  it('turns the row into an admin’s when the save is refused 403 owner_required, with no connection line', () => {
+    const refused = assistantSettled(assistantPressed(owner, false), 'refused');
+
+    expect(refused).toMatchObject({ shown: true, saved: true, failed: false, canChange: false });
+    expect(assistantPressed(refused, false)).toBe(refused);
   });
 
   it('keeps it a switch on the free plan, and says so on the locked card', () => {

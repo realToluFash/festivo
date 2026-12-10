@@ -7,10 +7,10 @@ import { Sparkle } from './AssistantPanel.tsx';
 import {
   ASSISTANT_SAVE_MS,
   ASSISTANT_WORDS as A,
-  SHARED_WORDS as S,
+  assistantAnswer,
+  assistantFailedLine,
   assistantPressed,
   assistantRow,
-  assistantSaves,
   assistantSettled,
   assistantStart,
 } from './dataControl.ts';
@@ -19,9 +19,10 @@ import type { Viewer } from './settings.ts';
 /** Control › Assistant (sc-3991): the switch is the whole control, the row opens nothing, and the latest flip is the one saved. */
 export function AssistantSwitchRow({ viewer, state }: { viewer: Viewer; state: string }) {
   const id = useId();
-  const [save, setSave] = useState(() => assistantStart(state));
+  const [save, setSave] = useState(() => assistantStart(state, viewer.owns));
   const timer = useRef<number | null>(null);
-  const row = assistantRow(viewer);
+  const row = assistantRow(save.canChange);
+  const refused = viewer.owns && !save.canChange;
   const words = { on: A.on, off: A.off };
   const told = [`${id}-line`, save.failed ? `${id}-failed` : null].filter(Boolean).join(' ');
 
@@ -36,7 +37,7 @@ export function AssistantSwitchRow({ viewer, state }: { viewer: Viewer; state: s
     setSave((now) => assistantPressed(now, next));
     if (timer.current != null) window.clearTimeout(timer.current);
     timer.current = window.setTimeout(
-      () => setSave((now) => assistantSettled(now, assistantSaves(state))),
+      () => setSave((now) => assistantSettled(now, assistantAnswer(state))),
       ASSISTANT_SAVE_MS,
     );
   }
@@ -66,9 +67,10 @@ export function AssistantSwitchRow({ viewer, state }: { viewer: Viewer; state: s
         {save.failed && (
           <p id={`${id}-failed`} className="dc-status is-refused">
             <Glyph name="alert" size={16} weight={2.2} />
-            <span>{S.failedLine}</span>
+            <span>{assistantFailedLine(save.saved)}</span>
           </p>
         )}
+        {refused && <p className="visually-hidden">{A.ownerOnly}</p>}
       </div>
     </li>
   );
