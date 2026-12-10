@@ -248,6 +248,25 @@ describe('Tell {client} (sc-37133)', () => {
     ).toBeTruthy();
   });
 
+  it('arrives again when the notification is pressed while its enquiry is already open', async () => {
+    signedIn();
+    answering(ANA);
+    const router = createMemoryRouter(routes, { initialEntries: ['/app/enquiries/e1'] });
+    render(<RouterProvider router={router} />);
+    const tell = await screen.findByRole('button', { name: 'Tell Ana Ferreira' });
+    expect(tell.closest('li')?.classList.contains('is-lit')).toBe(false);
+
+    await router.navigate('/app/enquiries/e1?tell=c1', {
+      state: { notice: 'Kemi Ojo moved a consultation' },
+    });
+
+    await waitFor(() => expect(document.activeElement).toBe(tell));
+    expect(tell.closest('li')?.classList.contains('is-lit')).toBe(true);
+    expect(
+      screen.getByText('Opened from the notification: “Kemi Ojo moved a consultation”'),
+    ).toBeTruthy();
+  });
+
   it('has each of the eleven messages and both subjects as whole sentences in all four languages', () => {
     const forms = [
       { ...VIDEO },

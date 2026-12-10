@@ -57,17 +57,19 @@ import {
 import { TellOffer, TellPanel } from './TellClient.tsx';
 import './enquiries.css';
 
-/** ?tell= from a move or cancel notification (sc-37133): that row outlined with Tell {client} focused, and the bell's words when the bell opened it. */
+type Arrived = { id: string; notice: string | null; key: string };
+
+/** ?tell= from a move or cancel notification (sc-37133): that row outlined with Tell {client} focused, and the bell's words when the bell opened it. The bell pressed again on this page arrives again; the page's own navigations, which carry no notice, do not. */
 function arrivedOf(
   id: string | null,
-  state: unknown,
+  location: { state: unknown; key: string },
   enquiry: Enquiry,
-): { id: string; notice: string | null } | null {
+): Arrived | null {
   if (id == null || !enquiry.consultations.some((one) => one.id === id && one.told != null))
     return null;
-  const notice = (state as { notice?: unknown } | null)?.notice;
+  const notice = (location.state as { notice?: unknown } | null)?.notice;
 
-  return { id, notice: typeof notice === 'string' ? notice : null };
+  return { id, notice: typeof notice === 'string' ? notice : null, key: location.key };
 }
 
 type Said = 'saved' | 'closed' | 'reopened' | 'booked' | 'changed' | 'cancelled';
@@ -473,7 +475,15 @@ function LiveLoaded({
   const [notOpen, setNotOpen] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
-  const [arrived] = useState(() => arrivedOf(searchParams.get('tell'), location.state, enquiry));
+  const [arrived, setArrived] = useState(() =>
+    arrivedOf(searchParams.get('tell'), location, enquiry),
+  );
+  const [arrivedAt, setArrivedAt] = useState(location.key);
+  if (arrivedAt !== location.key) {
+    const again = arrivedOf(searchParams.get('tell'), location, enquiry);
+    setArrivedAt(location.key);
+    if (again?.notice != null) setArrived(again);
+  }
   const zone = readerZoneOf(useSession().timezone);
   const lost = enquiry.lost;
   const edits = enquiry.may.edit;
@@ -587,7 +597,7 @@ function LiveLoaded({
           />
           <ConsultationsCard
             enquiry={enquiry}
-            arrived={arrived?.id ?? null}
+            arrived={arrived}
             onOpen={(opened) => {
               setNotOpen(false);
               setClosing(false);
