@@ -72,6 +72,8 @@ export const SECTIONS: readonly Section[] = [
 const PRESENCE = PROPOSED.presence;
 
 export const READER = 'Folake Adeyemi';
+/** The guest whose details open Seating with Change (sc-4027, sc-145124). */
+export const KWAME = 'Kwame Mensah';
 export const PRIYA: Person = { name: 'Priya Shah', colour: PRESENCE[0], viewer: false };
 export const SADE: Person = { name: 'Sade Bello', colour: PRESENCE[1], viewer: true };
 export const FOLAKE: Person = { name: READER, colour: PRESENCE[2], viewer: false };

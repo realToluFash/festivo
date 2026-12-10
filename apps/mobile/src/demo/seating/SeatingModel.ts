@@ -160,6 +160,11 @@ export const SEATING_STATES = [
   'refresh',
   'guestSeat',
   'guestNoSeat',
+  'guestCanView',
+  'changePlan',
+  'changePlanNear',
+  'changeTables',
+  'changeList',
 ] as const;
 
 export type SeatingState = (typeof SEATING_STATES)[number];
@@ -418,6 +423,15 @@ export function itemOf(m: Seating, id: string | null): Item | null {
 }
 
 export const seatedId = (item: string, chair: number): string => `seat:${item}:${chair}`;
+
+/** Where a guest sits, by name: the item and the chair's index, or none (sc-4027, sc-145124). */
+export function seatOf(m: Seating, who: string): { item: string; chair: number } | null {
+  for (const it of m.items) {
+    const chair = it.chairs.findIndex((c) => c.state === 'taken' && c.who === who);
+    if (chair >= 0) return { item: it.id, chair };
+  }
+  return null;
+}
 
 export function seatOfPick(id: string | null): { item: string; chair: number } | null {
   const [kind, item, chair] = (id ?? '').split(':');

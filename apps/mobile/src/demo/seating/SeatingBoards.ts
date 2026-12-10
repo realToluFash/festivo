@@ -153,6 +153,11 @@ const BOARDS: Record<SeatingState, readonly [string, string]> = {
   refresh: ['pulled to refresh', 'On the iPhone'],
   guestSeat: ['a guest’s seat', 'Table 8, seat 6, with Change'],
   guestNoSeat: ['no seat yet', 'No seat, with Seat'],
+  guestCanView: ['a guest’s seat, Can view', 'Their seat, no Change'],
+  changePlan: ['Change, Floor plan', 'Kwame Mensah picked from his details'],
+  changePlanNear: ['Change, Floor plan zoomed in', 'His own chair still shows him'],
+  changeTables: ['Change, Tables', 'Kwame Mensah picked on the cards'],
+  changeList: ['Change, List', 'Kwame Mensah picked on the List'],
 };
 
 export const SEATING_BOARDS = SEATING_STATES.map((state) => ({
