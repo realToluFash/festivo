@@ -308,6 +308,8 @@ enum AuditType: string
         'guest_data.held' => self::Organisation,
         'guest_data.released' => self::Organisation,
         'guest_data.ran' => self::Organisation,
+        'assistant.turned_on' => self::Organisation,
+        'assistant.turned_off' => self::Organisation,
         self::VIEWED => self::AuditLog,
         self::EXPORTED => self::AuditLog,
     ];

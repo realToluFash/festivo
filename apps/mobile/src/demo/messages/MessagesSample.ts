@@ -234,6 +234,8 @@ export interface ReachPart {
   mark: MarkKey;
   word: string;
   count: number;
+  /** Held for credits: the amber bars, not the half ring of a message still going (sc-4329). */
+  held?: boolean;
 }
 
 /** The 58 guests one day's Reminders to answer reached (sc-3974), the same as the web's; the three it could not reach are listed in AUTO_SENT. */
@@ -410,6 +412,9 @@ export interface ReachLine {
   mark: MarkKey;
   word: string;
   reason?: string;
+  held?: boolean;
+  /** A sentence under the line, as Before you come's Held and Not sent: too late have (sc-4329). */
+  under?: string;
 }
 
 /** A mobile number on record: what a part costs to its country (sc-3928), and the time it is there now. */

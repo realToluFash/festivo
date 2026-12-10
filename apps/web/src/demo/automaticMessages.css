@@ -64,3 +64,92 @@
   width: 55%;
   height: 14px;
 }
+
+.am-paid {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--spaceXs) var(--spaceLg);
+  min-height: var(--sizeHit);
+  padding-block: var(--spaceXxs);
+}
+
+.am-paid .am-paid-switch {
+  flex: 0 1 auto;
+  justify-content: space-between;
+  gap: var(--spaceMd);
+  min-width: 0;
+  color: var(--colorInk);
+  font: var(--typeSmallStrong);
+  text-align: start;
+}
+
+.am-paid-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.am-paid-control {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--spaceSm);
+}
+
+.am-paid-credits {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--spaceXs);
+  max-width: 100%;
+  color: var(--colorInk);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.am-paid-credits svg {
+  flex: none;
+  color: var(--colorInkSecondary);
+}
+
+.am-sent-held {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--spaceSm) var(--spaceLg);
+  font: var(--typeSmall);
+}
+
+.am-sent-held-words {
+  display: flex;
+  flex: 1 1 280px;
+  align-items: flex-start;
+  gap: var(--spaceSm);
+  min-width: 0;
+  margin: 0;
+}
+
+.am-sent-held-words > :first-child {
+  margin-top: 3px;
+}
+
+.am-sent-held-words strong {
+  display: block;
+  color: var(--colorInk);
+  font-weight: 600;
+}
+
+.am-sent-held-line {
+  display: block;
+  color: var(--colorInkSecondary);
+}
+
+.am-sent-add {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--sizeHit);
+  text-decoration: none;
+}
+
+.am-sent-under {
+  display: block;
+  color: var(--colorInkSecondary);
+}

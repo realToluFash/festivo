@@ -41,6 +41,8 @@ const FAILED: Load = { kind: 'failed' };
 export interface Beside {
   reloads: number;
   underBand: boolean;
+  /** Hands the read to the event's watch, so the dates answering after a press reload no other screen under the band (sc-146314). */
+  read: <T>(read: Promise<T>) => Promise<T>;
 }
 
 const OWNER_WORD: Record<MilestoneOwner, string> = {
@@ -90,7 +92,7 @@ export function useTimeline(
   { id: eventId, status }: OrganisationEvent,
   heading: RefObject<HTMLHeadingElement | null>,
   now: Date,
-  { reloads, underBand }: Beside,
+  { reloads, underBand, read: beside }: Beside,
 ): TimelineRead {
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [unreached, setUnreached] = useState<Read | null>(null);
@@ -101,7 +103,7 @@ export function useTimeline(
     let current = true;
     const read: Read = { eventId, status, attempt, reloads };
 
-    api.eventTimeline(eventId).then(
+    beside(api.eventTimeline(eventId)).then(
       (timeline) => {
         if (!current) return;
         setLoad({ kind: 'loaded', timeline, at: serverClock.now() });
@@ -116,7 +118,7 @@ export function useTimeline(
     return () => {
       current = false;
     };
-  }, [eventId, status, attempt, reloads]);
+  }, [beside, eventId, status, attempt, reloads]);
 
   const kept = unreached != null && sameRead(unreached, { eventId, status, attempt, reloads });
   const shown = shownBeside(load, kept, underBand, FAILED);

@@ -341,6 +341,7 @@ services:
     App\AI\Interfaces\ReachedEventLoaderInterface: '@App\Domain\Event\Assistant\ReachedEventLoader'
     App\AI\Interfaces\GuestNamesInterface: '@App\Domain\Guest\Assistant\GuestNames'
     App\AI\Interfaces\DraftMeterInterface: '@App\Domain\Billing\Meter\AssistantDraftMeter'
+    App\AI\Interfaces\AssistantSwitchInterface: '@App\Domain\Organisation\Assistant\AssistantSwitch'
     App\Http\Access\Interfaces\PlanFeaturesInterface: '@App\Domain\Billing\PlanFeatures'
 
     App\Domain\Billing\Interfaces\HardLimitsInterface: '@App\Domain\Billing\HardLimits'

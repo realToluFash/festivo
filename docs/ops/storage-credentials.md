@@ -6,15 +6,15 @@ owner's choice of 5 Dec 2026, in one AWS account that also holds the backup buck
 as the Postmark account is. The values in `compose.yaml` and `.env.example` are
 `localstack`'s, public in this repository, and never run on a deployed environment.
 
-| Variable                  | Who makes it | Value, or where it lives                                                         |
-| ------------------------- | ------------ | -------------------------------------------------------------------------------- |
-| `STORAGE_ENDPOINT`        | ops          | `https://s3.eu-west-1.amazonaws.com`                                             |
-| `STORAGE_PUBLIC_ENDPOINT` | ops          | `https://s3.eu-west-1.amazonaws.com`, the address browsers reach both buckets on |
-| `STORAGE_REGION`          | ops          | `eu-west-1`                                                                      |
-| `STORAGE_BUCKET_PRIVATE`  | ops          | the private bucket's name, made by `deploy/storage/buckets.sh`                   |
-| `STORAGE_BUCKET_PUBLIC`   | ops          | the public bucket's name, made by the same script                                |
-| `STORAGE_KEY`             | ops          | the access key id of the IAM user `soirely-api-storage`, in the secret store     |
-| `STORAGE_SECRET`          | ops          | its secret access key, in the production secret store only                       |
+| Variable                  | Who makes it | Value, or where it lives                                                                                                   |
+| ------------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| `STORAGE_ENDPOINT`        | ops          | `https://s3.eu-west-1.amazonaws.com`                                                                                       |
+| `STORAGE_PUBLIC_ENDPOINT` | ops          | `https://s3.eu-west-1.amazonaws.com`, the address browsers reach both buckets on                                           |
+| `STORAGE_REGION`          | ops          | `eu-west-1`                                                                                                                |
+| `STORAGE_BUCKET_PRIVATE`  | ops          | the private bucket's name, made by `deploy/storage/buckets.sh`                                                             |
+| `STORAGE_BUCKET_PUBLIC`   | ops          | the public bucket's name, made by the same script                                                                          |
+| `STORAGE_KEY`             | ops          | the access key id of the IAM user `soirely-api-storage`, in the secret store and in `deploy/.env` on the server (mode 600) |
+| `STORAGE_SECRET`          | ops          | its secret access key, in the secret store and in `deploy/.env` on the server (mode 600)                                   |
 
 The API reads all seven from `deploy/.env` (`deploy/env.example`, Storage), and the web
 container takes `STORAGE_PUBLIC_ENDPOINT` for its content security policy

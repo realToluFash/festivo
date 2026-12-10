@@ -1564,16 +1564,33 @@ describe('who else is here (sc-4719)', () => {
     async () => {
       await seating('presenceSix');
       const rings = (id: string) =>
-        [...room().querySelectorAll(`[data-item="${id}"] .st-ring`)].map(
-          (ring) => ring.textContent,
+        [...room().querySelectorAll(`[data-item="${id}"] .st-pill`)].map(
+          (pill) => pill.textContent,
         );
 
       expect(rings('t7')).toEqual(['PS', 'AS']);
+      expect(room().querySelectorAll('[data-item="t7"] .st-ring')).toHaveLength(2);
       expect(item(/chosen by Priya Shah and Ana Souza$/u)).toBeDefined();
       expect(rings('t9')).toEqual(['JM']);
       expect(item(/, seat 2 chosen by Julien Moreau$/u)).toBeDefined();
       expect(room().querySelector('[data-item="t9"] rect.st-ring-line')).toBeNull();
       expect(room().querySelector('[data-item="t9"] circle.st-ring-line')).not.toBeNull();
+    },
+  );
+
+  it(
+    'keeps five colleagues’ pills on Table 2, by the top wall, on the canvas (sc-146691)',
+    SLOW,
+    async () => {
+      await seating('presenceStackWall');
+      const pills = [...room().querySelectorAll('[data-item="t2"] .st-pill')];
+      const tops = pills.map((pill) => Number(pill.querySelector('rect')?.getAttribute('y')));
+
+      expect(pills.map((pill) => pill.textContent)).toEqual(['PS', 'AS', 'JM', 'TB', 'NE']);
+      expect(Math.min(...tops)).toBeGreaterThanOrEqual(0);
+      const steps = tops.slice(1).map((top, k) => top - tops[k]!);
+
+      expect(steps.every((step) => step >= 24) || steps.every((step) => step <= -24)).toBe(true);
     },
   );
 

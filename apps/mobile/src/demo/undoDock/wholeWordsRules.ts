@@ -1,6 +1,6 @@
 import en from '../../i18n/locales/en.json';
 import fr from '../../i18n/locales/fr.json';
-import { capInDisc, fitWidest, titleSize } from '../../layout/textSize.ts';
+import { capInDisc, fitWidest, titleSize, wholePixelRoom } from '../../layout/textSize.ts';
 import type { TabLanguage } from './undoDockRules.ts';
 
 export const TITLE_SIZE = 30;
@@ -78,6 +78,7 @@ export const FLAG_MARK = 13;
 export const FLAG_GAP = 4;
 export const FLAG_SIZE = 14;
 
-export function flagRoom(line: number): number {
-  return Math.max(0, line - FLAG_MARK - FLAG_GAP);
+/** Cut to whole pixels less one: a word fitted to within a fraction of a point is measured on a line of its own though drawn whole, and its box keeps the empty line (sc-146172). */
+export function flagRoom(line: number, pixelRatio: number): number {
+  return wholePixelRoom(Math.max(0, line - FLAG_MARK - FLAG_GAP), pixelRatio);
 }

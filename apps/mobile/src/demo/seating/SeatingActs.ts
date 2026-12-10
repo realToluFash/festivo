@@ -199,8 +199,9 @@ function serial(m: Seating, prefix: string): [string, Seating] {
   return [`${prefix}-${m.serial}`, { ...m, serial: m.serial + 1 }];
 }
 
+/** A change that saves leaves no earlier refusal on screen: that refusal changed nothing (ux, 10 Dec 2026). */
 function saving(m: Seating): Seating {
-  return { ...m, save: 'saving' };
+  return { ...m, save: 'saving', bar: m.bar?.kind === 'amber' ? null : m.bar };
 }
 
 function snapshot(m: Seating): Seating['undo'] {
