@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { api } from '../../api.ts';
-import { SecondaryButton } from '../Buttons.tsx';
+import { QuietButton, SecondaryButton } from '../Buttons.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Glyph } from '../Glyph.tsx';
 import { ReadOut } from '../ReadOut.tsx';
@@ -75,12 +75,15 @@ export function AskOwner({
   event,
   lead,
   pill = false,
+  quiet = false,
   testID,
 }: {
   event: { id: string; organisationId: string };
   lead?: ReactNode;
   /** The reminder card draws it as a secondary button (sc-96965). */
   pill?: boolean;
+  /** The staff link's check stretches it across the credits inset, its label centred (sc-77904). */
+  quiet?: boolean;
   testID: string;
 }) {
   const { t } = useTranslation();
@@ -94,9 +97,19 @@ export function AskOwner({
 
   const sent = ask.now === 'sent' ? t('eventMessages.ownersSent', { count: ask.owners }) : null;
 
+  const onPress = () => press(() => api.askOwnersForCredits(event.organisationId, event.id));
+
   return (
     <>
-      {(Boolean(lead) || sent == null) && (
+      {quiet && sent == null && (
+        <QuietButton
+          label={t('eventMessages.askOwner')}
+          off={ask.now === 'sending'}
+          onPress={onPress}
+          testID={`${testID}.askOwner`}
+        />
+      )}
+      {!quiet && (Boolean(lead) || sent == null) && (
         <View style={styles.ways}>
           {lead}
           {sent == null &&
@@ -104,14 +117,14 @@ export function AskOwner({
               <SecondaryButton
                 label={t('eventMessages.askOwner')}
                 off={ask.now === 'sending'}
-                onPress={() => press(() => api.askOwnersForCredits(event.organisationId, event.id))}
+                onPress={onPress}
                 testID={`${testID}.askOwner`}
               />
             ) : (
               <TextAction
                 label={t('eventMessages.askOwner')}
                 off={ask.now === 'sending'}
-                onPress={() => press(() => api.askOwnersForCredits(event.organisationId, event.id))}
+                onPress={onPress}
                 testID={`${testID}.askOwner`}
               />
             ))}

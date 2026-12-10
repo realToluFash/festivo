@@ -93,7 +93,7 @@ export function StaffTextCheck({
       {t('eventMessages.creditsNotInApp')}
     </Text>
   ) : (
-    <AskOwner event={event} testID={testID} />
+    <AskOwner event={event} quiet={!perChannel} testID={testID} />
   );
 
   const go = (
