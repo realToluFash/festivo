@@ -442,7 +442,7 @@
     "assistant.tool_unknown": "There is no tool called \"{tool}\" here.",
     "assistant.call_unknown": "No answer in this conversation asked for the call \"{callId}\".",
     "assistant.left_out.incomplete": "it was incomplete",
-    "assistant.left_out.out_of_reach": "it names something you can’t see here",
+    "assistant.left_out.out_of_reach": "it names something you cannot see here",
     "validation.cover_type": "That file is not a photo we can use. Choose a JPEG, PNG, WebP or HEIC.",
     "validation.cover_size": "That photo is over 15 MB. Choose a smaller one.",
     "validation.cover_dimensions": "That photo is smaller than 1200 × 675 pixels, so it would look blurred. Choose a larger one.",
