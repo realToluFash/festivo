@@ -546,7 +546,8 @@ final class OrganisationExportTest extends ApiTestCase
         $mine = $this->organisation->getId()->toRfc4122();
         $owner = $this->owner->getId()->toRfc4122();
         $open = $this->row('enquiries', ['organisation_id' => $mine, 'client_name' => 'Bísí Adéwálé', 'phone' => '+2348031234567', 'phone_country_code' => 'NG', 'email' => 'bisi@example.com', 'best_way' => 'whatsapp', 'event_type' => 'wedding', 'date' => '2026-12-20', 'guests' => '250', 'place' => 'Eko Hotel', 'budget_minor' => '1500000000', 'budget_currency' => 'NGN', 'found_via' => 'instagram', 'assigned_to_id' => $assignee->getId()->toRfc4122(), 'status' => 'open', 'created_by_id' => $owner, 'created_at' => '2026-10-16 09:00:00', 'changed_at' => '2026-10-17 10:30:00']);
-        $lost = $this->row('enquiries', ['organisation_id' => $mine, 'client_name' => 'Tunde Bello', 'phone' => '+2348039876543', 'status' => 'lost', 'lost_reason' => 'budget', 'lost_line' => 'Went with a cheaper planner', 'created_by_id' => $owner, 'created_at' => '2026-10-18 09:00:00', 'changed_at' => '2026-10-19 09:00:00']);
+        $lost = $this->row('enquiries', ['organisation_id' => $mine, 'client_name' => 'Tunde Bello', 'phone' => '+2348039876543', 'status' => 'lost', 'lost_reason' => 'budget', 'lost_line' => 'Went with a cheaper planner', 'created_by_id' => $owner, 'created_at' => '2026-10-18 09:00:00', 'changed_at' => '2026-10-19 09:00:00', 'closed_at' => '2026-10-19 09:00:00', 'erased_at' => '2026-10-20 04:31:41']);
+        $consultation = $this->row('consultations', ['organisation_id' => $mine, 'enquiry_id' => $open, 'starts_at' => '2026-10-20 14:00:00', 'time_zone' => 'Africa/Lagos', 'minutes' => '30', 'how' => 'phone_call', 'booked_starts_at' => '2026-10-20 14:00:00', 'booked_time_zone' => 'Africa/Lagos', 'booked_minutes' => '30', 'booked_how' => 'phone_call', 'booked_by_id' => $owner, 'created_at' => '2026-10-16 09:00:00', 'changed_at' => '2026-10-17 09:00:00', 'cancelled_at' => '2026-10-17 09:00:00', 'sequence' => '0']);
         $note = $this->row('enquiry_notes', ['enquiry_id' => $open, 'author_id' => $owner, 'text' => 'Wants a live band, "no DJ"', 'written_at' => '2026-10-16 09:00:00', 'edited_at' => '2026-10-16 11:15:00']);
         $other = self::service(OrganisationFounder::class)->found($this->freshUser($this->owner), 'Ìrè Two', 'NG', 'Africa/Lagos');
         self::em()->flush();
@@ -556,15 +557,17 @@ final class OrganisationExportTest extends ApiTestCase
         $json = Type\dict(Type\string(), Type\mixed())->coerce(Json\decode($files['archive.json']));
         $enquiries = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($json['enquiries']);
         $notes = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($json['enquiry_notes']);
+        $consultations = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($json['consultations']);
 
         self::assertSame(
             [
                 [$open, 'Bísí Adéwálé', '+2348031234567', 'bisi@example.com', 'whatsapp', 'wedding', '2026-12-20', 250, 'Eko Hotel', 1500000000, 'NGN', 'instagram', $assignee->getId()->toRfc4122(), 'Julien Moreau', 'open', null, null, 'Folake Adeyemi', '2026-10-16T09:00:00Z', '2026-10-17T10:30:00Z', null, null],
-                [$lost, 'Tunde Bello', '+2348039876543', null, null, null, null, null, null, null, null, null, null, null, 'lost', 'budget', 'Went with a cheaper planner', 'Folake Adeyemi', '2026-10-18T09:00:00Z', '2026-10-19T09:00:00Z', null, null],
+                [$lost, 'Tunde Bello', '+2348039876543', null, null, null, null, null, null, null, null, null, null, null, 'lost', 'budget', 'Went with a cheaper planner', 'Folake Adeyemi', '2026-10-18T09:00:00Z', '2026-10-19T09:00:00Z', '2026-10-19T09:00:00Z', '2026-10-20T04:31:41Z'],
             ],
             Vec\map($enquiries, static fn (array $row): array => Vec\values($row)),
         );
         self::assertSame([[$note, $open, 'Folake Adeyemi', 'Wants a live band, "no DJ"', '2026-10-16T09:00:00Z', '2026-10-16T11:15:00Z']], Vec\map($notes, static fn (array $row): array => Vec\values($row)));
+        self::assertSame([[$consultation, '2026-10-20T14:00:00Z', '2026-10-16T09:00:00Z', '2026-10-17T09:00:00Z', '2026-10-17T09:00:00Z']], Vec\map($consultations, static fn (array $row): array => [$row['id'], $row['starts_at'], $row['created_at'], $row['changed_at'], $row['cancelled_at']]));
 
         foreach (self::ENQUIRY_TABLES as $table => $columns) {
             $lines = Str\split(Str\trim(Str\strip_prefix($files[$table . '.csv'], "\u{FEFF}")), "\r\n");
