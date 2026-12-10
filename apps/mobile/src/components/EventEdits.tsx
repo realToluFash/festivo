@@ -34,6 +34,7 @@ import {
 import { useTranslation } from 'react-i18next';
 
 import { type EditPart } from '../kit/eventNav.ts';
+import { NOTE_LINE, NOTE_SHORTEST, NOTE_TALLEST } from '../kit/noteBox.ts';
 import { meshFor } from '../kit/today.ts';
 import { weight } from '../theme/fonts.ts';
 import { tokens } from '../theme/tokens.ts';
@@ -1309,8 +1310,13 @@ function PositionSlider({
 export function NoteBox({
   wrong = false,
   accessibilityLabel,
+  tallest,
   ...rest
-}: TextFieldProps & { accessibilityLabel: string }) {
+}: TextFieldProps & {
+  accessibilityLabel: string;
+  /** Shorter than its ten lines where what sits under it must share the space above the keys: `noteBoxTallest`. */
+  tallest?: number | null;
+}) {
   const [focused, setFocused] = useState(false);
 
   return (
@@ -1322,12 +1328,14 @@ export function NoteBox({
       wrong={wrong}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
-      style={[styles.noteBox, (focused || wrong) && styles.noteBoxLit]}
+      style={[
+        styles.noteBox,
+        (focused || wrong) && styles.noteBoxLit,
+        tallest != null && { maxHeight: tallest },
+      ]}
     />
   );
 }
-
-const NOTE_LINE = 24;
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
@@ -1337,8 +1345,8 @@ const styles = StyleSheet.create({
   pressed: { opacity: tokens.opacityPressed },
   figures: { fontVariant: ['tabular-nums'] },
   noteBox: {
-    minHeight: NOTE_LINE * 4 + tokens.spaceSm * 2,
-    maxHeight: NOTE_LINE * 10 + tokens.spaceSm * 2,
+    minHeight: NOTE_SHORTEST,
+    maxHeight: NOTE_TALLEST,
     paddingLeft: 14.5,
     paddingRight: 10.5,
     borderWidth: 1.5,
