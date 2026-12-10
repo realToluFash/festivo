@@ -127,7 +127,7 @@ const item = (m: Seating, id: string) => {
 
 describe('the states', () => {
   it('are seating-a-spec §6’s, by the names both demos use', () => {
-    expect(SEATING_STATES).toHaveLength(128);
+    expect(SEATING_STATES).toHaveLength(129);
     expect(new Set(SEATING_STATES).size).toBe(SEATING_STATES.length);
     expect(SEATING_STATES.slice(0, 5)).toEqual([
       'plan',
@@ -2079,7 +2079,7 @@ describe('the tablet Floor plan’s stacked rings (sc-140932)', () => {
     expect(ringAt(t10, 0, 0, square, rest.length).hx).toBeCloseTo(ringOut(square, 3).hx);
   });
 
-  it('stack the pills, each at least a pill and a 2 px gap above the one inside it, at every place the stack may take', () => {
+  it('stack the pills, each at least a pill and a 2 px gap further out than the one inside it, at every place the stack may take', () => {
     const t7 = item(stack, 't7');
     const t9 = item(stack, 't9');
     const round = ringAbout(t7, 0.375, 'fit', false);
@@ -2096,8 +2096,10 @@ describe('the tablet Floor plan’s stacked rings (sc-140932)', () => {
         for (let i = 0; i < 6; i += 1) {
           const placed = stackPlaces(corners, i, 22);
           expect(placed).toHaveLength(deep);
+          const down = i === 2 || i === 3;
           placed.slice(1).forEach((p, k) => {
-            expect((placed[k]?.y ?? 0) - p.y).toBeGreaterThanOrEqual(24);
+            const inner = placed[k]?.y ?? 0;
+            expect(down ? p.y - inner : inner - p.y).toBeGreaterThanOrEqual(24);
           });
         }
       }
@@ -2109,7 +2111,7 @@ describe('the tablet Floor plan’s stacked rings (sc-140932)', () => {
       const i = clearStack(corners, 30, 22, tops);
       expect(i).toBeGreaterThanOrEqual(2);
       const [inner, outer] = stackPlaces(corners, i, 22);
-      expect((inner?.y ?? 0) - (outer?.y ?? 0)).toBeGreaterThanOrEqual(24);
+      expect(Math.abs((inner?.y ?? 0) - (outer?.y ?? 0))).toBeGreaterThanOrEqual(24);
       for (const p of [inner, outer])
         for (const word of tops)
           expect(
@@ -2152,6 +2154,27 @@ describe('the tablet Floor plan’s stacked rings (sc-140932)', () => {
     const panel = readFileSync(join(__dirname, 'SeatingPanel.tsx'), 'utf8');
     expect(panel).toContain('const names = namedOn(choicesOn(m, it.id));');
     expect(panel).toContain('names.map((name) => <Notice key={name} words={say.bothChose(name)}');
+  });
+
+  it('keep a stack on the canvas: a place that would cut a pill is passed over, and a bottom place grows down (#144101)', () => {
+    const t7 = item(stack, 't7');
+    const ring = ringAbout(t7, 0.41, 'near', false);
+    const corners = Array.from({ length: 5 }, (_, k) => ringPills(t7, 300, 60, ring, k, 30, 22));
+    const canvas = { x: 0, y: 0, w: 800, h: 600 };
+    const i = clearStack(corners, 30, 22, [], canvas);
+    expect(i).toBe(2);
+    const placed = stackPlaces(corners, i, 22);
+    placed.forEach((p) => expect(p.y).toBeGreaterThanOrEqual(0));
+    placed.slice(1).forEach((p, k) => expect(p.y - (placed[k]?.y ?? 0)).toBe(24));
+    expect(clearStack(corners, 30, 22, [])).toBe(0);
+    const tools = [{ x: 0, y: 0, w: 800, h: 72 }];
+    const low = Array.from({ length: 5 }, (_, k) => ringPills(t7, 300, 200, ring, k, 30, 22));
+    expect(clearStack(low, 30, 22, tools, canvas)).toBe(2);
+    for (const layout of ['landscape', 'portrait'] as const) {
+      const wall = startOf('presenceStackWall', layout);
+      expect(item(wall, 't2').y).toBe(130);
+      expect(choicesOn(wall, 't2')).toHaveLength(5);
+    }
   });
 
   it('open in the iPad’s two layouts', () => {

@@ -23,6 +23,7 @@ use App\Tests\Double\Messaging\RecordingPushSender;
 use DateTimeImmutable;
 use DateTimeZone;
 use LogicException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Json;
 use Psl\Str;
@@ -488,6 +489,103 @@ final class EventChangesTest extends MessagingTestCase
 
         self::assertSame(['The venue is now 12 Admiralty Way, Lekki (was 3 Bourdillon Road, Ikoyi).'], $this->items($this->bola)[0]['lines']);
         self::assertStringContainsString("12 Admiralty Way, Lekki\nOpen in maps: https://www.google.com/maps/search/?api=1&query=12%20Admiralty%20Way%2C%20Lekki", $this->email($this->bola)->body);
+    }
+
+    #[Test]
+    public function anAddressRemovedFromANamedVenueIsToldWithTheOldAddressAndNoMapsLink(): void
+    {
+        $event = $this->liveEvent(venue: ['name' => 'Hall A', 'address' => '3 Bourdillon Road, Ikoyi']);
+
+        $this->edit($event, $this->ada, ['venue' => ['name' => 'Hall A', 'address' => null]]);
+        self::runUntilIdle();
+        self::assertSame(['The venue no longer has an address (was 3 Bourdillon Road, Ikoyi).'], $this->items($this->bola)[0]['lines']);
+
+        self::at('2026-11-02 10:15');
+        self::runUntilIdle();
+
+        self::assertSame("Ada Obi changed the event\nThe venue no longer has an address (was 3 Bourdillon Road, Ikoyi).", $this->pushes($this->bola)[0]->body);
+        self::assertStringNotContainsString('Open in maps', $this->email($this->bola)->body);
+        self::assertStringNotContainsString("\n3 Bourdillon Road, Ikoyi\n", $this->email($this->bola)->body);
+    }
+
+    #[Test]
+    public function anAddressAddedToANamedVenueIsToldWithTheNewAddressAndItsMapsLink(): void
+    {
+        $event = $this->liveEvent(venue: ['name' => 'Hall A', 'address' => null]);
+
+        $this->edit($event, $this->ada, ['venue' => ['name' => 'Hall A', 'address' => '12 Admiralty Way, Lekki']]);
+        self::runUntilIdle();
+        self::assertSame(['The venue’s address is now 12 Admiralty Way, Lekki.'], $this->items($this->bola)[0]['lines']);
+
+        self::at('2026-11-02 10:15');
+        self::runUntilIdle();
+
+        self::assertSame("Ada Obi changed the event\nThe venue’s address is now 12 Admiralty Way, Lekki.", $this->pushes($this->bola)[0]->body);
+        self::assertStringContainsString("12 Admiralty Way, Lekki\nOpen in maps: https://www.google.com/maps/search/?api=1&query=12%20Admiralty%20Way%2C%20Lekki\n", $this->email($this->bola)->body);
+    }
+
+    #[Test]
+    public function aNamedVenuesAddressPutBackWithinTheWindowSendsNothing(): void
+    {
+        foreach ([[null, '3 Bourdillon Road, Ikoyi'], ['3 Bourdillon Road, Ikoyi', null]] as [$from, $to]) {
+            $event = $this->liveEvent(venue: ['name' => 'Hall A', 'address' => $from]);
+
+            $this->edit($event, $this->ada, ['venue' => ['name' => 'Hall A', 'address' => $to]]);
+            self::runUntilIdle();
+            self::assertCount(1, $this->items($this->bola));
+
+            $this->edit($event, $this->ada, ['venue' => ['name' => 'Hall A', 'address' => $from]]);
+            self::runUntilIdle();
+        }
+
+        self::at('2026-11-02 10:30');
+        self::runUntilIdle();
+
+        self::assertSame([], $this->items($this->bola));
+        self::assertSame([], self::pushedTo());
+        self::assertSame([], self::sentTo());
+    }
+
+    /** @return iterable<string, array{?string, ?string, string}> */
+    public static function addressesAddedAndRemoved(): iterable
+    {
+        yield 'added' => [null, '12 Admiralty Way, Lekki', 'The venue’s address is now 12 Admiralty Way, Lekki.'];
+        yield 'removed' => ['3 Bourdillon Road, Ikoyi', null, 'The venue no longer has an address (was 3 Bourdillon Road, Ikoyi).'];
+    }
+
+    #[Test]
+    #[DataProvider('addressesAddedAndRemoved')]
+    public function aNamedVenuesAddressJoinsAnUnreadItemAndLeavesItWhenPutBack(?string $from, ?string $to, string $line): void
+    {
+        $event = $this->liveEvent(venue: ['name' => 'Hall A', 'address' => $from]);
+        $this->edit($event, $this->ada, ['startsAt' => '2026-11-13T18:00:00', 'endsAt' => '2026-11-13T23:00:00']);
+        self::runUntilIdle();
+
+        $this->edit($event, $this->ada, ['venue' => ['name' => 'Hall A', 'address' => $to]]);
+        self::runUntilIdle();
+        self::assertSame(['The date is now Friday, 13 November 2026 (was Thursday, 12 November 2026).', $line], $this->items($this->bola)[0]['lines']);
+
+        $this->edit($event, $this->ada, ['venue' => ['name' => 'Hall A', 'address' => $from]]);
+        self::runUntilIdle();
+        self::assertSame(['The date is now Friday, 13 November 2026 (was Thursday, 12 November 2026).'], $this->items($this->bola)[0]['lines']);
+    }
+
+    #[Test]
+    public function aNamedVenuesAddressLinesReadInTheMembersLanguage(): void
+    {
+        $this->bola->setLocale('fr');
+        self::em()->flush();
+        $event = $this->liveEvent(venue: ['name' => 'Hall A', 'address' => '3 Bourdillon Road, Ikoyi']);
+
+        $this->edit($event, $this->ada, ['venue' => ['name' => 'Hall A', 'address' => null]]);
+        $this->settleAndRead();
+        $this->edit($event, $this->ada, ['venue' => ['name' => 'Hall A', 'address' => '12 Admiralty Way, Lekki']]);
+        $this->settleAndRead();
+
+        self::assertSame([
+            ["Nouvelle adresse du lieu\u{a0}: 12 Admiralty Way, Lekki."],
+            ["Lieu sans adresse (avant\u{a0}: 3 Bourdillon Road, Ikoyi)."],
+        ], Vec\map($this->items($this->bola), static fn (array $item): array => $item['lines']));
     }
 
     #[Test]

@@ -62,6 +62,8 @@
     "eventChanges.line.timeZone": "Novo fuso horário: {new} (antes: {old}).",
     "eventChanges.line.venue": "Novo local: {new} (antes: {old}).",
     "eventChanges.line.venueAdded": "Local confirmado: {new}.",
+    "eventChanges.line.venueAddressAdded": "Nova morada do local: {new}.",
+    "eventChanges.line.venueAddressRemoved": "Local sem morada (antes: {old}).",
     "eventChanges.line.venueRemoved": "Local a confirmar (antes: {old}).",
     "eventChanges.line.restorableUntil": "O apoio ao cliente da Soirely pode restaurá-lo até {deadline}.",
     "eventChanges.otherDay": "{weekday}, {time}",

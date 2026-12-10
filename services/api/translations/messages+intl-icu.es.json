@@ -62,6 +62,8 @@
     "eventChanges.line.timeZone": "Nueva zona horaria: {new} (antes: {old}).",
     "eventChanges.line.venue": "Nuevo lugar: {new} (antes: {old}).",
     "eventChanges.line.venueAdded": "Lugar confirmado: {new}.",
+    "eventChanges.line.venueAddressAdded": "Nueva dirección del lugar: {new}.",
+    "eventChanges.line.venueAddressRemoved": "Lugar sin dirección (antes: {old}).",
     "eventChanges.line.venueRemoved": "Lugar por confirmar (antes: {old}).",
     "eventChanges.line.restorableUntil": "El servicio de asistencia de Soirely puede restaurarlo hasta el {deadline}.",
     "eventChanges.otherDay": "{weekday}, {time}",

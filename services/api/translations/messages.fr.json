@@ -443,7 +443,7 @@
     "assistant.call_unknown": "Aucune réponse de cette conversation n’a demandé l’appel \"{callId}\".",
     "assistant.off": "Your organisation has turned the assistant off.",
     "assistant.owner_required": "Only an owner can turn the assistant on or off.",
-    "assistant.drafting_off": "Drafting is off until {date}, or sooner if credits are added.",
+    "assistant.drafting_off": "Les brouillons de l’assistant sont désactivés jusqu’au {date}, ou plus tôt si des crédits sont ajoutés.",
     "assistant.left_out.incomplete": "informations incomplètes",
     "assistant.left_out.out_of_reach": "concerne un élément que vous ne voyez pas ici",
     "validation.cover_type": "Ce fichier n’est pas une photo utilisable. Choisissez un fichier JPEG, PNG, WebP ou HEIC.",
