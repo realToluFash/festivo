@@ -1,4 +1,5 @@
 # sc-34107: the lead's phone opens How it's going on the Service tab; each block in turn. Needs ${METRO_URL}, ${EVENT}.
+# ${EVENT} must have a finished course: Earlier courses shows only once one has finished (PR #5922), and this check asserts it.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${EVENT}/floor
