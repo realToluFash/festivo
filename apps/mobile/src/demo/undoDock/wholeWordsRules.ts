@@ -51,15 +51,33 @@ export function flaggedTitleIn(language: TabLanguage): string {
 }
 
 type AllergyKey = keyof typeof en.guestNeeds.allergyName;
+type DietKey = keyof typeof en.guestNeeds.dietMeal;
 
-// A flag’s French is guestNeeds.allergyName’s, keyed as its English is, so ?lang=fr shows every flagged guest as French does (sc-136118).
-const FLAGS_FR: ReadonlyMap<string, string> = new Map(
-  (Object.keys(en.guestNeeds.allergyName) as AllergyKey[]).map((k) => [
-    en.guestNeeds.allergyName[k],
-    fr.guestNeeds.allergyName[k],
-  ]),
-);
+// A flag’s French is guestNeeds’ own, keyed as its English is, so ?lang=fr shows every flagged guest as French does (sc-136118, sc-142320).
+const FLAGS_FR: ReadonlyMap<string, string> = new Map([
+  ...(Object.keys(en.guestNeeds.allergyName) as AllergyKey[]).map(
+    (k) => [en.guestNeeds.allergyName[k], fr.guestNeeds.allergyName[k]] as const,
+  ),
+  ...(Object.keys(en.guestNeeds.dietMeal) as DietKey[]).map(
+    (k) => [en.guestNeeds.dietMeal[k], fr.guestNeeds.dietMeal[k]] as const,
+  ),
+]);
+
+const OTHER_EN = en.guestNeeds.otherAllergyOf.replace('{{what}}', '');
+const OTHER_FR = fr.guestNeeds.otherAllergyOf.replace('{{what}}', '');
 
 export function flagIn(flag: string, language: TabLanguage): string {
-  return language === 'fr' ? (FLAGS_FR.get(flag) ?? flag) : flag;
+  if (language === 'en') return flag;
+  if (flag.startsWith(OTHER_EN)) return OTHER_FR + flag.slice(OTHER_EN.length);
+
+  return FLAGS_FR.get(flag) ?? flag;
+}
+
+/** A flag line's mark and its gap keep main's 13 and 6 at every size; the flag's words have the line less both (sc-142320). */
+export const FLAG_MARK = 13;
+export const FLAG_GAP = 6;
+export const FLAG_SIZE = 14;
+
+export function flagRoom(line: number): number {
+  return Math.max(0, line - FLAG_MARK - FLAG_GAP);
 }
