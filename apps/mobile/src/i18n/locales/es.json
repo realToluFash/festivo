@@ -5889,7 +5889,7 @@
       "due": "Vence el {{date}}",
       "amountPaid": "Importe pagado",
       "datePaid": "Fecha de pago",
-      "reference": "Referencia",
+      "reference": "Referencia · Opcional",
       "done": "Listo",
       "close": "Cerrar",
       "cancel": "Cancelar",
