@@ -255,7 +255,7 @@ final readonly class GuestMessagesController
         $ticked = $this->guestMessageChannels->read($body['channels'] ?? null);
         $dropped = $this->guestMessageChannels->dropped($body['without'] ?? [], $ticked);
         $channels = Vec\values(Vec\filter($ticked, static fn (GuestChannel $channel): bool => !Iter\contains($dropped, $channel)));
-        $sent = $this->guestMessageSender->send($event, $this->user(), $body['audience'], $body['guestIds'] ?? [], $body['subject'] ?? null, $words, $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $channels, $key, $body['goes'] ?? GuestMessage::NOW, $this->moment($body['at'] ?? null), $dropped, $kind, $body['again'] ?? false, self::pressedAt($body['pressedAt'] ?? null));
+        $sent = $this->guestMessageSender->send($event, $this->user(), $body['audience'], $body['guestIds'] ?? [], $body['subject'] ?? null, $words, $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $channels, $key, $body['goes'] ?? GuestMessage::NOW, $this->moment($body['at'] ?? null), $dropped, $kind, $body['again'] ?? false, self::instant($body['pressedAt'] ?? null));
         $this->guestMessagesChanged->onEvent($eventId);
 
         return new JsonResponse([
@@ -314,7 +314,7 @@ final readonly class GuestMessagesController
             'pressedAt' => Type\optional(Type\nullable(Type\string())),
         ]));
         $ticked = Vec\filter_nulls(Vec\map($message->getChannels(), GuestChannel::tryFrom(...)));
-        $at = $this->scheduledGuestMessages->sendNow($event, $message, $this->guestMessageChannels->dropped($body['without'] ?? [], $ticked), self::pressedAt($body['pressedAt'] ?? null));
+        $at = $this->scheduledGuestMessages->sendNow($event, $message, $this->guestMessageChannels->dropped($body['without'] ?? [], $ticked), self::instant($body['pressedAt'] ?? null));
         $this->guestMessagesChanged->onEvent($eventId);
 
         return new JsonResponse(['sendsAt' => $at->format(\DATE_ATOM)]);
@@ -382,8 +382,8 @@ final readonly class GuestMessagesController
         return [$event, $this->guestMessageRepository->findOneOn($event, $messageId) ?? throw ApiException::notFound('access.not_found')];
     }
 
-    /** The press as the host's page read Soirely's clock; one that does not read as a time is left out, and the twenty seconds run from now. */
-    private static function pressedAt(?string $at): ?DateTimeImmutable
+    /** A time as the pages write it, turned to UTC; null when it does not read as one, so a press left out runs its twenty seconds from now. */
+    private static function instant(?string $at): ?DateTimeImmutable
     {
         if (null === $at) {
             return null;
@@ -400,13 +400,7 @@ final readonly class GuestMessagesController
             return null;
         }
 
-        $parsed = DateTimeImmutable::createFromFormat(\DATE_ATOM, $at) ?: DateTimeImmutable::createFromFormat('Y-m-d\\TH:i:s.vP', $at);
-
-        if (false === $parsed) {
-            throw ApiException::validation([$this->guestMessageSender->violation('at', 'validation.guest_message_later_required', code: 'later_required')]);
-        }
-
-        return $parsed->setTimezone(new DateTimeZone('UTC'));
+        return self::instant($at) ?? throw ApiException::validation([$this->guestMessageSender->violation('at', 'validation.guest_message_later_required', code: 'later_required')]);
     }
 
     /** @return Type\TypeInterface<string> */

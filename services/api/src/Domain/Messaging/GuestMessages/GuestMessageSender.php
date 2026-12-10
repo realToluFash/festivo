@@ -66,19 +66,6 @@ final readonly class GuestMessageSender
 
     public const int LATER_AHEAD_MINUTES = 5;
 
-    /** Until a page shows its countdown, it goes twenty seconds after the press, which the host's page says on Soirely's clock. A press said to be later than now is now, and one more than ten seconds back is ten seconds back, so a wrong clock never takes the host's own ten seconds (sc-134137). */
-    public static function unshownUntil(DateTimeImmutable $now, ?DateTimeImmutable $pressedAt): DateTimeImmutable
-    {
-        $earliest = $now->sub(new DateInterval(self::COUNTDOWN));
-        $pressed = match (true) {
-            null === $pressedAt, $pressedAt > $now => $now,
-            $pressedAt < $earliest => $earliest,
-            default => $pressedAt,
-        };
-
-        return $pressed->add(new DateInterval(self::COUNTDOWN_UNSHOWN));
-    }
-
     public const string LATER_AHEAD = 'PT' . self::LATER_AHEAD_MINUTES . 'M';
 
     public function __construct(
@@ -201,6 +188,19 @@ final readonly class GuestMessageSender
             ['outcome' => $outcome, 'now' => $now, 'id' => $messageId],
             ['now' => Types::DATETIME_IMMUTABLE],
         );
+    }
+
+    /** Until a page shows its countdown, it goes twenty seconds after the press, which the host's page says on Soirely's clock. A press said to be later than now is now, and one more than ten seconds back is ten seconds back, so a wrong clock never takes the host's own ten seconds (sc-134137). */
+    public static function unshownUntil(DateTimeImmutable $now, ?DateTimeImmutable $pressedAt): DateTimeImmutable
+    {
+        $earliest = $now->sub(new DateInterval(self::COUNTDOWN));
+        $pressed = match (true) {
+            null === $pressedAt, $pressedAt > $now => $now,
+            $pressedAt < $earliest => $earliest,
+            default => $pressedAt,
+        };
+
+        return $pressed->add(new DateInterval(self::COUNTDOWN_UNSHOWN));
     }
 
     /** @return array<string, mixed> the check's figures, as the check answers them */
