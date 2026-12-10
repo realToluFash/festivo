@@ -49,6 +49,7 @@ vi.mock('react-native', () => ({
 const {
   inertUnderAsk,
   letGoInert,
+  useBarOver,
   useKeyboardTopAhead,
   useKeysCover,
   useOnScreenKeysUp,
@@ -343,5 +344,35 @@ describe('useOnScreenKeysUp (sc-121298)', () => {
     send('keyboardWillHide');
 
     expect(react.values[0]).toBe(false);
+  });
+});
+
+describe('useBarOver (sc-121298)', () => {
+  const frame = (name: string, screenY: number, height: number) =>
+    native.listeners
+      .get(name)
+      ?.forEach((listener) => listener({ endCoordinates: { screenY, height } }));
+
+  beforeEach(() => {
+    native.listeners.clear();
+    react.values.length = 0;
+    react.effects.length = 0;
+    useBarOver();
+    react.effects.forEach((effect) => effect());
+  });
+
+  it('keeps the bar a hide leaves on screen as the keys go down to it', () => {
+    frame('keyboardWillShow', SCREEN - 260, 260);
+    expect(react.values[0]).toBe(0);
+
+    frame('keyboardWillHide', SCREEN - 48, 48);
+    expect(react.values[0]).toBe(48);
+  });
+
+  it('lets the bar go with the keys hidden off the screen', () => {
+    frame('keyboardWillChangeFrame', SCREEN - 48, 48);
+    frame('keyboardWillHide', SCREEN, 48);
+
+    expect(react.values[0]).toBe(0);
   });
 });

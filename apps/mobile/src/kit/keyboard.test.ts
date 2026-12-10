@@ -4,6 +4,7 @@ import {
   ANDROID_RAISE_LOOK_MS,
   ANDROID_RAISE_LOOKS,
   SETTLED_MS,
+  barOver,
   bottomOverKeys,
   endRaiseWatch,
   holdKeysForAsk,
@@ -350,6 +351,17 @@ describe('keysOnScreen (sc-121298)', () => {
 
   it('does not count keys sliding off the screen', () => {
     expect(keysOnScreen({ screenY: 667, height: 260 }, 667)).toBe(false);
+  });
+});
+
+describe('barOver (sc-121298)', () => {
+  it('reads the bar iOS floats with Go over a hardware keyboard, on the hide that brings it', () => {
+    expect(barOver({ screenY: 619, height: 48 }, 667)).toBe(48);
+  });
+
+  it('reads no bar under on-screen keys, or with nothing on screen', () => {
+    expect(barOver({ screenY: 667 - 260, height: 260 }, 667)).toBe(0);
+    expect(barOver({ screenY: 667, height: 48 }, 667)).toBe(0);
   });
 });
 

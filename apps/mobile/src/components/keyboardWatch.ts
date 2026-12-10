@@ -14,6 +14,7 @@ import {
 import {
   ANDROID_RAISE_LOOK_MS,
   ANDROID_RAISE_LOOKS,
+  barOver,
   endRaiseWatch,
   holdKeysForAsk,
   keyboardInWindow,
@@ -187,6 +188,24 @@ export function useOnScreenKeysUp(): boolean {
   }, []);
 
   return up;
+}
+
+/** How far up from the screen's foot iOS's bar over a hardware keyboard reaches, 0 with no bar: read from every Will event's end frame, as the bar comes in a hide (sc-121298). */
+export function useBarOver(): number {
+  const [over, setOver] = useState(0);
+
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return undefined;
+    const barAt = (event: KeyboardEvent) =>
+      setOver(barOver(event.endCoordinates, Dimensions.get('screen').height));
+    const listeners = (
+      ['keyboardWillShow', 'keyboardWillChangeFrame', 'keyboardWillHide'] as const
+    ).map((name) => Keyboard.addListener(name, barAt));
+
+    return () => listeners.forEach((listener) => listener.remove());
+  }, []);
+
+  return over;
 }
 
 export interface SettledLift {

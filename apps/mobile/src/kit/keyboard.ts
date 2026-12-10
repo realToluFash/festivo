@@ -46,6 +46,13 @@ export function keysOnScreen(
   return Math.min(frame.height, screenHeight - frame.screenY) >= ON_SCREEN_KEYS_MIN;
 }
 
+/** How far up from the screen's foot a bar over a hardware keyboard reaches, from the keys' end frame on any event, a hide too: iOS says the keys hide as they go down to the bar it floats with Go, and only the frame says the bar stays (sc-121298). 0 for on-screen keys, or nothing on screen. */
+export function barOver(frame: { screenY: number; height: number }, screenHeight: number): number {
+  const over = Math.min(frame.height, screenHeight - frame.screenY);
+
+  return over > 0 && over < ON_SCREEN_KEYS_MIN ? over : 0;
+}
+
 export interface DockRoom {
   /** The height between the scroll view's top and the keyboard. */
   room: number;
