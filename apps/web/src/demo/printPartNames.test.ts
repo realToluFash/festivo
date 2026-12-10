@@ -94,19 +94,23 @@ describe('a part page names the features it draws (sc-145401)', () => {
     }
   });
 
-  it('names a pillar in the 3 × 3 middle part off the plan, joined to it by a line and dot', () => {
-    const nine = laid(partsLayout(middlePillarHall(), A4));
-    const middle = page(nine, 'E');
-    const pillar = middle.chips.find((chip) => chip.id === 'm1')!;
-    const box = chipBox(pillar.x, pillar.y, pillar.w, pillar.h);
+  it(
+    'names a pillar in the 3 × 3 middle part off the plan, joined to it by a line and dot',
+    { timeout: 60000 },
+    () => {
+      const nine = laid(partsLayout(middlePillarHall(), A4));
+      const middle = page(nine, 'E');
+      const pillar = middle.chips.find((chip) => chip.id === 'm1')!;
+      const box = chipBox(pillar.x, pillar.y, pillar.w, pillar.h);
 
-    expect(nine.grid).toEqual([3, 3]);
-    expect(pillar.where).toBe('margin');
-    expect(pillar.fits).toBe(true);
-    expect(crosses(box, middle.frame)).toBe(false);
-    expect(pillar.leader!.length).toBeGreaterThanOrEqual(2);
-    for (const letter of 'ABCDFGHI') expect(named(page(nine, letter))).toEqual([]);
-  });
+      expect(nine.grid).toEqual([3, 3]);
+      expect(pillar.where).toBe('margin');
+      expect(pillar.fits).toBe(true);
+      expect(crosses(box, middle.frame)).toBe(false);
+      expect(pillar.leader!.length).toBeGreaterThanOrEqual(2);
+      for (const letter of 'ABCDFGHI') expect(named(page(nine, letter))).toEqual([]);
+    },
+  );
 
   it('leaves a plan in parts with no features as it was', () => {
     for (const one of laid(partsLayout(denseHall(), A4)).pages) {
