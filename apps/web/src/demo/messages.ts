@@ -14,7 +14,7 @@ import { writtenTime } from './clock.ts';
 import type { SampleEvent } from './events.ts';
 import { demoWords } from './demoWords.ts';
 import { MESSAGES_WORD, MW } from './messagesWords.ts';
-import { AW } from './automaticMessages.ts';
+import { AUTO_STATE_WHAT, type AutoStateName, AW, SENT_WORDS } from './automaticMessages.ts';
 import {
   type Audience,
   type Group,
@@ -122,6 +122,22 @@ export const AUTO_SENT_STATES = [
   { key: 'automaticSentLoading', name: 'An automatic send, opened while its deliveries load' },
   { key: 'automaticSentBoth', name: 'An automatic send by email and SMS, opened: who it reached' },
 ] as const;
+
+/** sc-4329: the day's Before you come, opened from Done, at each way its SMS and WhatsApp can end. */
+export const BEFORE_SENT_STATES = [
+  { key: 'beforeSentHeld', name: 'Before you come, no credits at 10:00: 3 held, Add credits' },
+  { key: 'beforeSentTooLate', name: 'Before you come, the event started with none: 3 not sent' },
+  { key: 'beforeSentEmailOnly', name: 'Before you come by email only: 3 with no email address' },
+  {
+    key: 'beforeSentPartial',
+    name: 'Before you come, 34 credits at 10:00: all 12 reached, 2 held',
+  },
+] as const;
+
+export type BeforeSentKey = (typeof BEFORE_SENT_STATES)[number]['key'];
+
+const isBeforeSent = (state: string | null): state is BeforeSentKey =>
+  BEFORE_SENT_STATES.some((one) => one.key === state);
 
 /** sc-134137: the check while Soirely answers or when it refuses, and the countdown held while a Cancel is on its way. */
 export const SLOW_ANSWER_STATES = [
@@ -273,6 +289,7 @@ export const MESSAGE_STATES = [
   ...HELD_STATES,
   ...SLOW_ANSWER_STATES,
   ...NOT_CANCELLED_STATES,
+  ...BEFORE_SENT_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGE_STATES)[number]['key'];
@@ -297,6 +314,14 @@ export function messagesStateOf(raw: string | null): MessagesState | null {
 export const SAMPLE_EVENT = 'evt-wed-4';
 export const MESSAGES_AT = `/demo/events/${SAMPLE_EVENT}/messages`;
 
+const BYC_CARD_STATES: readonly AutoStateName[] = [
+  'bycEmailOnly',
+  'bycPaidOn',
+  'alreadyGone',
+  'alreadyGonePaid',
+  'beforeNobody',
+];
+
 export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[] }[] = [
   {
     name: 'Messages',
@@ -311,6 +336,7 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !isChooseState(one.key) &&
         one.key !== 'notLoaded' &&
         !AUTO_SENT_STATES.some((auto) => auto.key === one.key) &&
+        !isBeforeSent(one.key) &&
         !isBellState(one.key) &&
         !isHeldState(one.key) &&
         !SLOW_ANSWER_STATES.some((slow) => slow.key === one.key) &&
@@ -367,6 +393,10 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         to: `${MESSAGES_AT}/automatic?state=viewOnly`,
         name: 'The card without messages.manage: On or Off, not pressable',
       },
+      ...BYC_CARD_STATES.map((state) => ({
+        to: `${MESSAGES_AT}/automatic?state=${state}`,
+        name: AUTO_STATE_WHAT[state],
+      })),
       ...AUTO_SENT_STATES.map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
     ],
   },
@@ -391,6 +421,13 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
   {
     name: NOT_CANCELLED_GROUP,
     states: NOT_CANCELLED_STATES.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
+  },
+  {
+    name: 'Before you come, sent: who it reached (sc-4329)',
+    states: BEFORE_SENT_STATES.map((one) => ({
       to: `${MESSAGES_AT}?state=${one.key}`,
       name: one.name,
     })),
@@ -1093,7 +1130,8 @@ export type Kind =
   | 'optedOut'
   | 'skipped'
   | 'none'
-  | 'cant';
+  | 'cant'
+  | 'noEmail';
 export type AddressFix = 'fixEmail' | 'addEmail' | 'addPhone';
 export type Fix = AddressFix | 'toldInPerson' | 'copyLink' | 'trySms' | 'tellWhatsApp';
 
@@ -1101,6 +1139,7 @@ export interface Line {
   mark: Delivery;
   word: string;
   why?: string;
+  under?: string;
 }
 
 export interface Unreached {
@@ -1647,6 +1686,159 @@ export function autoSentChannels(both: boolean): string {
   return both ? listed([MW.email, MW.sms]) : MW.email;
 }
 
+type PaidBy = 'sms' | 'whatsApp';
+
+/** sc-4329: the 12 coming, in the order they said Coming; the first 9 have an email on file. */
+const BEFORE_COMING: readonly (readonly [string, PaidBy | null])[] = [
+  ['Abena Mensah', null],
+  ['Bruno Alves', null],
+  ['Camille Dubois', null],
+  ['Diego Torres', null],
+  ['Hana Sato', null],
+  ['Inês Duarte', null],
+  ['Jana Weber', null],
+  ['Kwame Mensah', 'sms'],
+  ['Lucía Ortega', 'whatsApp'],
+  ['Joaquín Ruiz', 'sms'],
+  ['Chidi Okeke', 'whatsApp'],
+  ['Mei Lin Chen', 'sms'],
+];
+const BEFORE_EMAILS = 9;
+
+const paidWord = (by: PaidBy): string => (by === 'sms' ? MW.sms : MW.whatsApp);
+const paidDelivered = (by: PaidBy): Line => ({
+  mark: 'delivered',
+  word: `${paidWord(by)} · ${MW.delivered}`,
+  why: '10:01',
+});
+const paidHeld = (by: PaidBy): Line => ({
+  mark: 'held',
+  word: `${paidWord(by)} · ${MW.held}`,
+  under: MW.heldNoCredits,
+});
+const paidTooLate = (by: PaidBy): Line => ({
+  mark: 'notsent',
+  word: `${paidWord(by)} · ${MW.notSentTooLate}`,
+  under: MW.tooLateNoCredits,
+});
+const NOT_REACHED_NO_EMAIL: Line = { mark: 'none', word: MW.notReachedWord, why: MW.noEmail };
+
+function beforeLines(key: BeforeSentKey, index: number, by: PaidBy | null): readonly Line[] {
+  const email = index < BEFORE_EMAILS ? [emailAt(`10:0${index % 2}`)] : [];
+
+  if (by == null) return email;
+  switch (key) {
+    case 'beforeSentEmailOnly':
+      return email.length > 0 ? email : [NOT_REACHED_NO_EMAIL];
+    case 'beforeSentHeld':
+      return [...email, paidHeld(by)];
+    case 'beforeSentTooLate':
+      return [...email, paidTooLate(by)];
+    case 'beforeSentPartial':
+      return [...email, email.length > 0 ? paidHeld(by) : paidDelivered(by)];
+  }
+}
+
+const BEFORE_MISSED: Record<BeforeSentKey, Kind> = {
+  beforeSentHeld: 'held',
+  beforeSentTooLate: 'notSent',
+  beforeSentEmailOnly: 'noEmail',
+  beforeSentPartial: 'held',
+};
+
+function beforeSent(key: BeforeSentKey): { unreached: Unreached[]; reached: Unreached[] } {
+  const people = BEFORE_COMING.map(([name, by], index) => {
+    const lines = beforeLines(key, index, by);
+    const reached = lines.some((line) => line.mark === 'delivered');
+
+    return person(
+      `before${index}`,
+      name,
+      reached ? 'none' : BEFORE_MISSED[key],
+      lines.slice(0, -1),
+      [],
+      lines.at(-1),
+    );
+  }).sort((a, b) => byGuestName(a.name, b.name));
+
+  return {
+    unreached: people.filter((one) => one.kind !== 'none'),
+    reached: people.filter((one) => one.kind === 'none'),
+  };
+}
+
+/** sc-4329's Who it reached for the day's Before you come, as the spec's table names each state. */
+export const BEFORE_SENT: Readonly<
+  Record<BeforeSentKey, { unreached: Unreached[]; reached: Unreached[] }>
+> = {
+  beforeSentHeld: beforeSent('beforeSentHeld'),
+  beforeSentTooLate: beforeSent('beforeSentTooLate'),
+  beforeSentEmailOnly: beforeSent('beforeSentEmailOnly'),
+  beforeSentPartial: beforeSent('beforeSentPartial'),
+};
+
+type AutoSendOf = { autoBoth?: boolean | undefined; autoBefore?: BeforeSentKey | undefined };
+
+export interface AutoSendView {
+  title: string;
+  channels: string;
+  day: string;
+  at: string;
+  row: string;
+  what: string;
+  reach: Reach;
+  sum: string;
+  unreached: readonly Unreached[];
+  reached: readonly Unreached[];
+  inset: 'held' | 'tooLate' | null;
+}
+
+/** The automatic send the Messages state opens: a day's Reminders to answer, or a day's Before you come (sc-4329). */
+export function autoSendOf({ autoBoth, autoBefore }: AutoSendOf): AutoSendView {
+  if (autoBefore == null) {
+    const both = autoBoth === true;
+    const sent = autoSentOf(both);
+    const reach = autoSentReach(both);
+
+    return {
+      title: autoSentTitle(),
+      channels: autoSentChannels(both),
+      day: sent.day,
+      at: sent.at,
+      row: sent.row,
+      what: SENT_WORDS.what,
+      reach,
+      sum: filled(MW.reached, { count: reach.reached, total: reach.of }),
+      unreached: sent.unreached,
+      reached: sent.reached,
+      inset: null,
+    };
+  }
+
+  const sent = BEFORE_SENT[autoBefore];
+  const reach = reachFrom(BEFORE_COMING.length, 0, sent.unreached);
+
+  return {
+    title: filled(MW.automaticRow, { name: AW.before }),
+    channels:
+      autoBefore === 'beforeSentEmailOnly' ? MW.email : listed([MW.email, MW.sms, MW.whatsApp]),
+    day: 'Fri, Dec 18',
+    at: '10:00',
+    row: 'Dec 18',
+    what: AW.beforeWhen,
+    reach,
+    sum: reachLine(reach, filled(MW.reached, { count: reach.reached, total: reach.of })),
+    unreached: sent.unreached,
+    reached: sent.reached,
+    inset:
+      autoBefore === 'beforeSentTooLate'
+        ? 'tooLate'
+        : autoBefore === 'beforeSentEmailOnly'
+          ? null
+          : 'held',
+  };
+}
+
 export const INVITE_UNREACHED: readonly Unreached[] = [
   person(
     'joaquin',
@@ -1812,6 +2004,7 @@ export const KIND_ORDER: readonly Kind[] = [
   'notConfirmed',
   'optedOut',
   'skipped',
+  'noEmail',
   'none',
   'cant',
 ];
@@ -1852,6 +2045,8 @@ export function legendWord(kind: 'reached' | Kind): string {
       return MW.legendNotSent;
     case 'cant':
       return MW.legendCantBeTold;
+    case 'noEmail':
+      return MW.legendNoEmail;
     default:
       return MW.legendNoEmailOrPhone;
   }
@@ -1883,6 +2078,8 @@ export function reachLine(
         return [many('noEmailOrPhoneCount', part.count)];
       case 'cant':
         return [many('cantBeToldCount', part.count)];
+      case 'noEmail':
+        return [many('noEmailCount', part.count)];
       default:
         return [];
     }
@@ -2640,6 +2837,7 @@ export interface Inbox {
   quietText?: boolean;
   /** sc-112821: the day's Reminders to answer went by email and by SMS, each guest on their invitation's channels. */
   autoBoth?: boolean;
+  autoBefore?: BeforeSentKey;
 }
 
 export const TICKS: Ticks = { email: true, sms: true, whatsApp: false };
@@ -3059,6 +3257,11 @@ export function seedOf(state: MessagesState | null): Inbox {
       return { ...base, present: [...ALL, 'auto'], pane: open('auto') };
     case 'automaticSentBoth':
       return { ...base, present: [...ALL, 'auto'], pane: open('auto'), autoBoth: true };
+    case 'beforeSentHeld':
+    case 'beforeSentTooLate':
+    case 'beforeSentEmailOnly':
+    case 'beforeSentPartial':
+      return { ...base, present: [...ALL, 'auto'], pane: open('auto'), autoBefore: state };
     case 'first':
     case 'closedDraft':
       return { ...base, present: [] };
@@ -3625,14 +3828,14 @@ export function cancelledWords(sched: Sched): string {
 }
 
 /** A day's Reminders to answer (sc-3974, #108088): a sent message with no host-written subject, so its title is [en]'s `Automatic · {name}`; never tagged, so never in Needs you. */
-export function autoSentRow(both = false): Row {
-  const reach = autoSentReach(both);
+export function autoSentRow(inbox: AutoSendOf = {}): Row {
+  const send = autoSendOf(inbox);
 
   return {
     id: 'auto',
-    title: autoSentTitle(),
-    line: `${autoSentChannels(both)} · ${filled(MW.reached, { count: reach.reached, total: reach.of })}`,
-    when: AUTO_SENT.row,
+    title: send.title,
+    line: `${send.channels} · ${filled(MW.reached, { count: send.reach.reached, total: send.reach.of })}`,
+    when: send.row,
     lead: { kind: 'auto' },
     tag: null,
     fresh: false,
@@ -3682,7 +3885,7 @@ export function rowOf(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row 
   if (isGuest(id)) return guestRow(inbox, id);
   if (id === 'unknown') return unknownRow(inbox);
   if (isSentTo(id)) return sentToRow(id, groups);
-  if (id === 'auto') return autoSentRow(inbox.autoBoth === true);
+  if (id === 'auto') return autoSentRow(inbox);
 
   const outs = outsIn(inbox, id);
   const last = outs.at(-1);
@@ -3855,7 +4058,7 @@ export function sectionsOf(inbox: Inbox, groups: readonly Group[]): Sections {
     ),
   );
   if (here('parking') && inbox.unreached.length === 0) done.push(rowOf(inbox, 'parking', groups));
-  if (here('auto')) done.push(autoSentRow(inbox.autoBoth === true));
+  if (here('auto')) done.push(autoSentRow(inbox));
   if (here('invite')) done.push(rowOf(inbox, 'invite', groups));
 
   return {
