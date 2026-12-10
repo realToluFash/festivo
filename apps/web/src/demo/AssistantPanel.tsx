@@ -18,10 +18,14 @@ import type { Tell } from '../components/SettingsParts.tsx';
 import { DemoOnly } from './SingleSignOnParts.tsx';
 import { areaPath } from './handoff.ts';
 import {
+  ANSWERED,
   ANSWER_AFTER_S,
   AW,
   type Block,
+  CUT_WORDS,
   DRAFTS_BACK,
+  FRAGMENT_MS,
+  FRAGMENT_WORDS,
   ISSUED,
   OUTCOMES,
   OUTCOME_NAMES,
@@ -33,12 +37,15 @@ import {
   TURN_OF,
   type Turn,
   canAsk,
+  endedAt,
   guestWords,
   isFull,
   lookedAt,
+  partOf,
   retryLeft,
-  spokenOf,
+  spokenAtEnd,
   untilWords,
+  wordsIn,
   workingLine,
 } from './assistantPanel.ts';
 import './assistantPanel.css';
@@ -104,6 +111,24 @@ export function Sparkle({ size = 18 }: { size?: number }) {
     >
       <path d="M12 3.5 13.9 9.1 19.5 11 13.9 12.9 12 18.5 10.1 12.9 4.5 11 10.1 9.1Z" />
       <path d="M19 3v3.5M17.25 4.75h3.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** sc-3988: Stop's square, filled on the button and an outline on a Stopped turn, so the mark never reads as a control. */
+function StopSquare({ filled }: { filled: boolean }) {
+  return (
+    <svg width={16} height={16} viewBox="0 0 16 16" aria-hidden="true">
+      <rect
+        x={filled ? 3 : 3.75}
+        y={filled ? 3 : 3.75}
+        width={filled ? 10 : 8.5}
+        height={filled ? 10 : 8.5}
+        rx={2}
+        fill={filled ? 'currentColor' : 'none'}
+        stroke={filled ? 'none' : 'currentColor'}
+        strokeWidth={1.5}
+      />
     </svg>
   );
 }
@@ -182,7 +207,15 @@ function BlockView({ block, eventId }: { block: Block; eventId: string }) {
   );
 }
 
-function TurnView({ turn, eventId }: { turn: Turn; eventId: string }) {
+function TurnView({
+  turn,
+  eventId,
+  again,
+}: {
+  turn: Turn;
+  eventId: string;
+  again: { ask: () => void; heldBy: string | null } | null;
+}) {
   return (
     <li className="ap-turn">
       <p className="ap-question">
@@ -190,20 +223,45 @@ function TurnView({ turn, eventId }: { turn: Turn; eventId: string }) {
         {turn.question}
       </p>
       <div className="ap-answer">
-        <span className="visually-hidden">{AW.answer}: </span>
+        {turn.blocks.length > 0 && <span className="visually-hidden">{AW.answer}: </span>}
         {turn.blocks.map((block, at) => (
           <BlockView key={at} block={block} eventId={eventId} />
         ))}
-        <p className="ap-looked">
-          <span className="ap-looked-label">{AW.lookedAt}</span>{' '}
-          {lookedAt(turn.lookedAt).map((label, at) => (
-            <span key={label}>
-              {at > 0 && <span aria-hidden="true">{'\u00a0· '}</span>}
-              {at > 0 && <span className="visually-hidden">, </span>}
-              {label}
-            </span>
-          ))}
-        </p>
+        {turn.end === 'stopped' && (
+          <p className="ap-ended">
+            <StopSquare filled={false} />
+            {AW.stopped}
+          </p>
+        )}
+        {turn.end === 'cutOff' && (
+          <div className="ap-cut">
+            <Glyph name="alert" size={18} weight={2.2} />
+            <p>{AW.cutOff}</p>
+            {again != null && (
+              <button
+                type="button"
+                className="ap-pill is-secondary"
+                disabled={again.heldBy != null}
+                aria-describedby={again.heldBy ?? undefined}
+                onClick={again.ask}
+              >
+                {AW.tryAgain}
+              </button>
+            )}
+          </div>
+        )}
+        {turn.end == null && (
+          <p className="ap-looked">
+            <span className="ap-looked-label">{AW.lookedAt}</span>{' '}
+            {lookedAt(turn.lookedAt).map((label, at) => (
+              <span key={label}>
+                {at > 0 && <span aria-hidden="true">{'\u00a0· '}</span>}
+                {at > 0 && <span className="visually-hidden">, </span>}
+                {label}
+              </span>
+            ))}
+          </p>
+        )}
       </div>
     </li>
   );
@@ -223,6 +281,13 @@ export function AssistantAside({
   const [typed, setTyped] = useState(start.typed);
   const [pending, setPending] = useState(start.pending);
   const [elapsed, setElapsed] = useState(start.working ?? 0);
+  const [writing, setWriting] = useState(start.writing);
+  const [source, setSource] = useState<Turn | null>(
+    start.writing == null || start.pending == null
+      ? null
+      : { ...ANSWERED, question: start.pending },
+  );
+  const [cutAt, setCutAt] = useState<number | null>(null);
   const [notice, setNotice] = useState(start.notice);
   const [retryFor, setRetryFor] = useState(start.notice === 'busy429' ? RETRY_AFTER_S : 0);
   const [offline, setOffline] = useState(start.offline);
@@ -233,6 +298,7 @@ export function AssistantAside({
   const input = useRef<HTMLTextAreaElement>(null);
   const startAgain = useRef<HTMLButtonElement>(null);
   const talk = useRef<HTMLOListElement>(null);
+  const stopButton = useRef<HTMLButtonElement>(null);
   const aside = useRef<HTMLElement>(null);
   const titleId = useId();
   const noticeId = useId();
@@ -255,35 +321,51 @@ export function AssistantAside({
 
   useEffect(() => {
     talk.current?.lastElementChild?.scrollIntoView?.({ block: 'end' });
-  }, [turns, pending, notice]);
+  }, [turns, pending, notice, writing]);
+
+  /** The turn is over and Stop goes: if it held focus, the input takes it rather than the page. */
+  const settle = () => {
+    if (document.activeElement === stopButton.current) input.current?.focus();
+    setPending(null);
+    setWriting(null);
+    setSource(null);
+    setCutAt(null);
+    setElapsed(0);
+  };
+
+  const finish = (turn: Turn) => {
+    setTurns((now) => [...now, turn]);
+    if (turn.blocks.length > 0) setMessages((now) => now + 1);
+    setSpoken(spokenAtEnd(turn, ISSUED));
+    settle();
+  };
 
   const resolve = useEffectEvent((question: string) => {
     const turn = TURN_OF[outcome];
 
     if (turn != null) {
-      const answered = { ...turn, question };
-      setTurns((now) => [...now, answered]);
-      setMessages((now) => now + 1);
-      setSpoken(spokenOf(answered, ISSUED));
+      setSource({ ...turn, question });
+      setWriting(FRAGMENT_WORDS);
+      setCutAt(outcome === 'cutOff' ? CUT_WORDS : null);
+      return;
+    }
+    setTyped(question);
+    setMessages((now) => now - 1);
+    if (outcome === 'unavailable') {
+      setNotice('unavailable');
+      shared?.setUnavailable(true);
+    } else if (outcome === 'refused' || outcome === 'failed') {
+      setNotice(outcome);
     } else {
-      setTyped(question);
-      setMessages((now) => now - 1);
-      if (outcome === 'unavailable') {
-        setNotice('unavailable');
-        shared?.setUnavailable(true);
-      } else if (outcome === 'refused' || outcome === 'failed') {
-        setNotice(outcome);
-      } else {
-        setNotice(outcome === 'busy429' ? 'busy429' : 'busy');
-        setRetryFor(outcome === 'busy429' ? RETRY_AFTER_S : 0);
-      }
+      setNotice(outcome === 'busy429' ? 'busy429' : 'busy');
+      setRetryFor(outcome === 'busy429' ? RETRY_AFTER_S : 0);
     }
     setPending(null);
     setElapsed(0);
   });
 
   useEffect(() => {
-    if (pending == null || frozen) return;
+    if (pending == null || frozen || writing != null) return;
     const tick = setInterval(() => setElapsed((now) => now + 1), 1000);
     const done = setTimeout(() => resolve(pending), ANSWER_AFTER_S * 1000);
 
@@ -291,7 +373,24 @@ export function AssistantAside({
       clearInterval(tick);
       clearTimeout(done);
     };
-  }, [pending, frozen]);
+  }, [pending, frozen, writing]);
+
+  const ended = useEffectEvent((turn: Turn) => finish(turn));
+
+  /** A turn's fragments, counted here rather than from render, so a tick never lands on a stale count. A new turn always starts at its first fragment. */
+  useEffect(() => {
+    if (source == null || frozen) return;
+    let count = FRAGMENT_WORDS;
+    const tick = setInterval(() => {
+      count += FRAGMENT_WORDS;
+      const cut = cutAt != null && count >= cutAt ? cutAt : null;
+      if (cut == null && count < wordsIn(source)) return setWriting(count);
+      clearInterval(tick);
+      ended(cut == null ? source : endedAt(source, cut, 'cutOff'));
+    }, FRAGMENT_MS);
+
+    return () => clearInterval(tick);
+  }, [source, frozen, cutAt]);
 
   const escape = useEffectEvent((event: globalThis.KeyboardEvent) => {
     if (event.key !== 'Escape' || !(event.target instanceof Node)) return;
@@ -339,8 +438,27 @@ export function AssistantAside({
     setElapsed(0);
     setMessages((now) => now + 1);
   };
+  const stop = () => {
+    if (pending == null) return;
+    const asked = source ?? { question: pending, blocks: [], lookedAt: [] };
+    input.current?.focus();
+    finish(endedAt(asked, writing ?? 0, 'stopped'));
+  };
+  const askAgain = (question: string) => {
+    if (offline || full || pending != null) return;
+    setFrozen(false);
+    setNotice(null);
+    setPending(question);
+    setElapsed(0);
+    setMessages((now) => now + 1);
+    setSpoken('');
+    input.current?.focus();
+  };
   const restart = () => {
     setFrozen(false);
+    setWriting(null);
+    setSource(null);
+    setCutAt(null);
     setTurns([]);
     setMessages(0);
     setPending(null);
@@ -349,7 +467,8 @@ export function AssistantAside({
     setSpoken('');
     requestAnimationFrame(() => input.current?.focus());
   };
-  const working = pending == null ? null : workingLine(elapsed, LOCALE);
+  const working = pending == null || writing != null ? null : workingLine(elapsed, LOCALE);
+  const last = turns.length - 1;
   const empty = turns.length === 0 && pending == null;
   const statusLine =
     notice === 'unavailable'
@@ -417,7 +536,16 @@ export function AssistantAside({
         )}
         <ol ref={talk} className="ap-talk" aria-label={AW.assistant}>
           {turns.map((turn, at) => (
-            <TurnView key={at} turn={turn} eventId={eventId} />
+            <TurnView
+              key={at}
+              turn={turn}
+              eventId={eventId}
+              again={
+                at === last && turn.end === 'cutOff' && pending == null && !full
+                  ? { ask: () => askAgain(turn.question), heldBy: offline ? noticeId : null }
+                  : null
+              }
+            />
           ))}
           {pending != null && (
             <li className="ap-turn">
@@ -434,6 +562,13 @@ export function AssistantAside({
                   </span>
                   {working}
                 </p>
+              )}
+              {source != null && writing != null && writing > 0 && (
+                <div className="ap-answer" aria-busy="true">
+                  {partOf(source, writing).blocks.map((block, at) => (
+                    <BlockView key={at} block={block} eventId={eventId} />
+                  ))}
+                </div>
               )}
             </li>
           )}
@@ -500,9 +635,21 @@ export function AssistantAside({
                   }
                 }}
               />
-              <button type="submit" className="ap-pill is-primary" disabled={!askable}>
-                {AW.ask}
-              </button>
+              {pending == null ? (
+                <button type="submit" className="ap-pill is-primary" disabled={!askable}>
+                  {AW.ask}
+                </button>
+              ) : (
+                <button
+                  ref={stopButton}
+                  type="button"
+                  className="ap-pill is-secondary ap-stop"
+                  onClick={stop}
+                >
+                  <StopSquare filled />
+                  {AW.stop}
+                </button>
+              )}
             </form>
           </>
         )}
