@@ -7591,7 +7591,7 @@
     "failed": "{{document}}: não foi possível criar o ficheiro. Nada mudou no plano.",
     "tooDense": "{{document}}: não foi possível criar o ficheiro. Há mesas, filas e lugares demasiado próximos para identificar claramente cada um, mesmo em várias páginas. Nada mudou no plano.",
     "floor": "Planta da sala",
-    "floorLine": "A sala numa página",
+    "floorLine": "A sala numa página, ou em várias partes",
     "who": "Quem fica onde",
     "whoLine": "Para a porta",
     "downloadImage": "Transferir {{document}} como imagem",
