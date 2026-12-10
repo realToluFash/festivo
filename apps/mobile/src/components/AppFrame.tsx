@@ -71,7 +71,7 @@ import {
 import { leaveThen } from '../leaveHeld.ts';
 import { frameTitleSize } from '../layout/textSize.ts';
 import { backScale } from '../layout/focusedHeader.ts';
-import { statusFits } from '../layout/titleFit.ts';
+import { statusFits, statusMeasured } from '../layout/titleFit.ts';
 import {
   type LayoutKind,
   useAccessibilitySizes,
@@ -1632,7 +1632,8 @@ export function BackButton({
 /** A status beside Back that gives way to the pill: drawn there only where the pill stays whole beside it, and told where it went, so its screen draws it elsewhere when it does not fit (sc-71821). */
 export interface GivesWay {
   status: ReactNode;
-  onPlaced: (beside: boolean) => void;
+  /** Null until Back's row has measured it, so the screen draws it nowhere else in the frames before (sc-57731). */
+  onPlaced: (beside: boolean | null) => void;
 }
 
 type BesideBackNode = ReactNode | GivesWay;
@@ -1663,10 +1664,15 @@ function GivingWay({ beside, children }: { beside: GivesWay; children: ReactNode
   const [slot, setSlot] = useState(0);
   const [back, setBack] = useState(0);
   const [status, setStatus] = useState(0);
-  const fits = statusFits({ room: slot, lead: back, ends: [], status, gap: tokens.spaceMd });
+  const row = { room: slot, lead: back, ends: [], status, gap: tokens.spaceMd };
+  const fits = statusFits(row);
+  const measured = statusMeasured(row);
   const { onPlaced } = beside;
 
-  useEffect(() => onPlaced(fits), [fits, onPlaced]);
+  useEffect(() => {
+    if (measured) onPlaced(fits);
+  }, [measured, fits, onPlaced]);
+  useEffect(() => () => onPlaced(null), [onPlaced]);
 
   const widthOf = (set: (width: number) => void) => (event: LayoutChangeEvent) =>
     set(Math.ceil(event.nativeEvent.layout.width));

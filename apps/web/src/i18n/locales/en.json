@@ -2889,7 +2889,7 @@
     "copiedAnnounce": "Link copied.",
     "copyRefused": "Could not copy here. The link is selected: press Ctrl+C or Command+C.",
     "openInApp": "Open in calendar app",
-    "private": "Keep this link to yourself. Anyone who has it can see these events’ and consultations’ names, times and places.",
+    "private": "Keep this link to yourself. Anyone who has it can see these events’ names, times and places, and each consultation’s time and its place or video link.",
     "inTitle": "What’s in it",
     "inName": "Each event’s name and status word",
     "inTimes": "Its start and end, in its own time zone",

@@ -13,9 +13,10 @@ import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
+import { ActionPair } from '../../../components/ActionPair.tsx';
 import { Broken } from '../../../components/EventPageParts.tsx';
 import { Glyph, type GlyphName } from '../../../components/Glyph.tsx';
-import { Ask, Head, TextAction } from '../../../components/SettingsParts.tsx';
+import { Ask, Head } from '../../../components/SettingsParts.tsx';
 import { ZoneField } from '../../../components/ZonePicker.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
 import { useServerNow } from '../../../serverNow.ts';
@@ -430,31 +431,33 @@ export function BookConsultation({
           <span>{skip}</span>
         </p>
       )}
-      <div className="desk-field">
-        <label htmlFor={`${id}-length`} className="desk-label">
-          {t('enquiries.consultations.length')}
-        </label>
-        <div className="desk-box ev-select">
-          <select
-            id={`${id}-length`}
-            value={draft.minutes}
-            onChange={(event) => set({ minutes: Number(event.target.value) })}
-          >
-            {CONSULTATION_LENGTHS.map((one) => (
-              <option key={one} value={one}>
-                {t(`enquiries.consultations.lengths.${one}`)}
-              </option>
-            ))}
-          </select>
+      <div className="con-pair">
+        <div className="desk-field">
+          <label htmlFor={`${id}-length`} className="desk-label">
+            {t('enquiries.consultations.length')}
+          </label>
+          <div className="desk-box ev-select">
+            <select
+              id={`${id}-length`}
+              value={draft.minutes}
+              onChange={(event) => set({ minutes: Number(event.target.value) })}
+            >
+              {CONSULTATION_LENGTHS.map((one) => (
+                <option key={one} value={one}>
+                  {t(`enquiries.consultations.lengths.${one}`)}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
+        <ZoneField
+          id={`${id}-zone`}
+          label={t('enquiries.consultations.timeZone')}
+          held={draft.timeZone}
+          value={draft.timeZone}
+          onChange={(timeZone) => set({ timeZone }, true)}
+        />
       </div>
-      <ZoneField
-        id={`${id}-zone`}
-        label={t('enquiries.consultations.timeZone')}
-        held={draft.timeZone}
-        value={draft.timeZone}
-        onChange={(timeZone) => set({ timeZone }, true)}
-      />
       <fieldset className="con-how-pick">
         <legend className="desk-label">{t('enquiries.consultations.howLabel')}</legend>
         <div className="con-how-choices">
@@ -478,10 +481,12 @@ export function BookConsultation({
       </fieldset>
       {draft.how === 'in_person' && (
         <div className="desk-field">
-          <label htmlFor={`${id}-where`} className="desk-label">
-            {t('enquiries.consultations.where')}
-            <span className="ev-optional">{t('enquiries.consultations.optional')}</span>
-          </label>
+          <div className="con-field-heading">
+            <label htmlFor={`${id}-where`} className="desk-label">
+              {t('enquiries.consultations.where')}
+            </label>
+            <span className="con-optional">{t('enquiries.consultations.optional')}</span>
+          </div>
           <p id={`${id}-where-help`} className="desk-help">
             {t('enquiries.consultations.whereHint')}
           </p>
@@ -509,10 +514,12 @@ export function BookConsultation({
       )}
       {draft.how === 'video_call' && (
         <div className="desk-field">
-          <label htmlFor={`${id}-link`} className="desk-label">
-            {t('enquiries.consultations.link')}
-            <span className="ev-optional">{t('enquiries.consultations.optional')}</span>
-          </label>
+          <div className="con-field-heading">
+            <label htmlFor={`${id}-link`} className="desk-label">
+              {t('enquiries.consultations.link')}
+            </label>
+            <span className="con-optional">{t('enquiries.consultations.optional')}</span>
+          </div>
           <p className="desk-help">{t('enquiries.consultations.linkHint')}</p>
           <div className={box('link')}>
             <input
@@ -607,9 +614,9 @@ export function BookConsultation({
     );
 
   return (
-    <aside className="enq-panel con-panel" aria-labelledby={`${id}-title`}>
+    <aside className="con-panel" aria-labelledby={`${id}-title`}>
       <div className="con-panel-top">
-        <h2 id={`${id}-title`} ref={heading} className="enq-panel-title" tabIndex={-1}>
+        <h2 id={`${id}-title`} ref={heading} tabIndex={-1}>
           {title}
         </h2>
         <button
@@ -626,11 +633,24 @@ export function BookConsultation({
         {enquiry.eventType != null && ` · ${t(`eventTypes.${enquiry.eventType}`)}`}
       </p>
       {fields}
-      <div className="enq-panel-actions">
-        <TextAction label={t('enquiries.consultations.cancel')} onClick={onClose} />
-        <button type="button" className="button button-primary" aria-busy={saving} onClick={press}>
-          {go}
-        </button>
+      <div className="con-panel-foot">
+        <ActionPair
+          dismiss={
+            <button type="button" className="link-button" onClick={onClose}>
+              {t('enquiries.consultations.cancel')}
+            </button>
+          }
+          confirm={
+            <button
+              type="button"
+              className="button button-primary"
+              aria-busy={saving}
+              onClick={press}
+            >
+              {go}
+            </button>
+          }
+        />
       </div>
     </aside>
   );

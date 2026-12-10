@@ -4463,6 +4463,7 @@
       "alerts": {
         "title": "Alertas",
         "none": "Nada requiere su atención.",
+        "newestFirst": "Primero, las más recientes. Cada una desaparece sola al resolverse su causa.",
         "behind": "{{section}} va con retraso",
         "behindLine_one": "{{table}} es la que más espera · {{count, number}} min",
         "behindLine_other": "{{table}} es la que más espera · {{count, number}} min",
