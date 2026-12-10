@@ -1,0 +1,23 @@
+# sc-34107 (qa6): opens ${ROUTE} and screenshots it as ${NAME}-s0 to -s3, scrolling between. Run from sc34107-qa6-demos.yaml.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/${ROUTE}
+- waitForAnimationToEnd:
+    timeout: 8000
+- extendedWaitUntil:
+    notVisible:
+      text: 'Loading.*'
+    timeout: 15000
+- takeScreenshot: ${NAME}-s0
+- scroll
+- waitForAnimationToEnd
+- assertNotVisible: 'Loading.*'
+- takeScreenshot: ${NAME}-s1
+- scroll
+- waitForAnimationToEnd
+- assertNotVisible: 'Loading.*'
+- takeScreenshot: ${NAME}-s2
+- scroll
+- waitForAnimationToEnd
+- assertNotVisible: 'Loading.*'
+- takeScreenshot: ${NAME}-s3
