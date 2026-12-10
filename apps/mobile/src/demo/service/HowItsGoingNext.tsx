@@ -9,7 +9,7 @@ import { Text } from '../../components/Text.tsx';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
-import { Glyph } from '../queue/QueueParts.tsx';
+import { PausedSince } from '../nextTray/TrayInHand.tsx';
 import {
   type NextRow,
   type NextState,
@@ -101,12 +101,7 @@ function WaiterNext({ start }: { start: ReturnType<typeof nextStateOf> }) {
                   </Text>
                   {paused ? (
                     <>
-                      <View style={styles.paused}>
-                        <Glyph paths={PATHS.pause} ink={tokens.colorPausedText} side={16} />
-                        <Text size={15} weight="semibold" style={styles.pausedText}>
-                          {s.pausedLine}
-                        </Text>
-                      </View>
+                      <PausedSince line={s.pausedLine} />
                       <Text size={14} style={shared.secondary}>
                         {r.line}
                       </Text>
@@ -173,14 +168,4 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorInset,
     gap: 4,
   },
-  paused: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: tokens.spaceSm,
-    padding: tokens.spaceMd,
-    borderRadius: tokens.radiusInset,
-    backgroundColor: tokens.colorPausedTint,
-  },
-  pausedText: { color: tokens.colorPausedText, flexShrink: 1 },
 });

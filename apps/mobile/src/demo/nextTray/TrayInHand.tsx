@@ -108,6 +108,18 @@ export function Waiting({ on, z }: { on: boolean; z?: Z }) {
   );
 }
 
+export function PausedSince({ line, waiting = false }: { line: string; waiting?: boolean }) {
+  return (
+    <View style={styles.paused}>
+      <Glyph paths={PATHS.pause} ink={tokens.colorPausedText} side={16} />
+      <Text size={15} weight="semibold" style={styles.pausedText}>
+        {line}
+      </Text>
+      <Waiting on={waiting} />
+    </View>
+  );
+}
+
 export function Who({ plate, children, z }: { plate: Plate; children?: ReactNode; z?: Z }) {
   const g = guestOf(plate.guest);
   const owed = owedLine(plate);
@@ -161,13 +173,10 @@ export function TrayInHand({ s, setS, z }: { s: NextState; setS: SetS; z: Z }) {
         {trayTitle(s)}
       </Text>
       {t.paused != null && (
-        <View style={styles.paused}>
-          <Glyph paths={PATHS.pause} ink={tokens.colorPausedText} side={16} />
-          <Text size={15} weight="semibold" style={styles.pausedText}>
-            {`Paused since ${t.paused.at} · ${t.paused.by}`}
-          </Text>
-          <Waiting on={s.waiting.includes('pause')} />
-        </View>
+        <PausedSince
+          line={`Paused since ${t.paused.at} · ${t.paused.by}`}
+          waiting={s.waiting.includes('pause')}
+        />
       )}
       {away ? <AtTable s={s} setS={setS} z={z} /> : <Route s={s} setS={setS} z={z} />}
       {paused ? (
