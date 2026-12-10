@@ -105,7 +105,7 @@ import {
   seatOf,
   swapLine,
   namedOn,
-  usualPaper,
+  sheetPaper,
 } from './SeatingModel.ts';
 import { ANA, COMING, PRIYA, ROOM, SADE } from './SeatingSample.ts';
 import { blank, startOf } from './SeatingStart.ts';
@@ -1303,7 +1303,7 @@ describe('print', () => {
       'A4',
     ]);
     expect(startOf('printLetter', 'portrait').paper).toBe('Letter');
-    expect(['US', 'ca', 'PH', 'GB', 'NG', 'FR', 'BR', 'XX'].map(usualPaper)).toEqual([
+    expect(['US', 'ca', 'PH', 'GB', 'NG', 'FR', 'BR', 'XX'].map(sheetPaper)).toEqual([
       'Letter',
       'Letter',
       'Letter',
@@ -1378,11 +1378,30 @@ describe('a colleague’s change lands live (sc-5034, pm 8 Dec)', () => {
     },
   );
 
-  it('keeps your own Undo through it, and lands nothing while offline', () => {
+  it('lands nothing while offline', () => {
     const m = startOf('liveListOpen', 'landscape');
-    const mine = { ...m, undo: { items: m.items, tray: m.tray } };
-    expect(run(mine, { type: 'arrive' }).undo).toBe(mine.undo);
     expect(run({ ...m, offline: true }, { type: 'arrive' }).items).toBe(m.items);
+  });
+
+  it('lands on top of a seat you made before it, and on the plan your Undo returns to', () => {
+    const m = startOf('liveListOpen', 'landscape');
+    const mine = run(m, { type: 'pick', id: 'tomas' }, { type: 'seatAt', id: 't4' });
+    expect(mine.tray.some((p) => p.id === 'tomas')).toBe(false);
+    const out = run(mine, { type: 'arrive' });
+    expect(out.tray.some((p) => p.id === 'tomas')).toBe(false);
+    expect(out.tray.some((p) => p.id === 'kwame')).toBe(false);
+    expect(out.undo?.tray.some((p) => p.id === 'kwame')).toBe(false);
+    expect(out.undo?.tray.some((p) => p.id === 'tomas')).toBe(true);
+    const undone = run(out, { type: 'undo' });
+    expect(undone.tray.some((p) => p.id === 'tomas')).toBe(true);
+    expect(undone.tray.some((p) => p.id === 'kwame')).toBe(false);
+  });
+
+  it('keeps your pick of someone else, and drops a pick of the party they seated', () => {
+    const m = startOf('liveListOpen', 'landscape');
+    expect(run(m, { type: 'pick', id: 'amaka' }, { type: 'arrive' }).picked).toBe('amaka');
+    const theirs = run(m, { type: 'pick', id: 'kwame' }, { type: 'arrive' });
+    expect([theirs.picked, theirs.bar]).toEqual([null, null]);
   });
 });
 

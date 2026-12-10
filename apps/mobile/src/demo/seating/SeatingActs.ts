@@ -27,8 +27,10 @@ import {
   type ListTab,
   NO_FIELDS,
   type Pop,
+  type Seat,
   type Seating,
   type Sheet,
+  type Snapshot,
   type Tab,
   type ViewName,
   SHAPE_CHOICES,
@@ -345,6 +347,24 @@ function seatAt(m: Seating, id: string, at?: number): Seating {
     pop: null,
     sheet: m.sheet?.kind === 'short' ? null : m.sheet,
     bar: seatedBar(party, it.name, size, apart),
+  };
+}
+
+/** A colleague's seat lands on the plan as it is now and on the plan Undo returns to, so your own changes, Undo and pick survive it (sc-5034). */
+function landed(m: Seating, theirs: Seat): Seating {
+  const on = (plan: Snapshot): Snapshot => {
+    if (!plan.tray.some((p) => p.id === theirs.party)) return plan;
+    const done = seatAt({ ...m, ...plan, picked: theirs.party }, theirs.at);
+    return { items: done.items, tray: done.tray };
+  };
+  const now = on(m);
+  const pickGone = m.picked === theirs.party && now.tray !== m.tray;
+  return {
+    ...m,
+    ...now,
+    undo: m.undo == null ? null : on(m.undo),
+    incoming: null,
+    ...(pickGone ? { picked: null, lit: [], bar: null } : {}),
   };
 }
 
@@ -1154,9 +1174,7 @@ function act(m: Seating, a: Action): Seating {
           }
         : m;
     case 'arrive':
-      return m.incoming == null || m.offline
-        ? m
-        : { ...m, items: m.incoming.items, tray: m.incoming.tray, incoming: null };
+      return m.incoming == null || m.offline ? m : landed(m, m.incoming);
     case 'tryAgain':
       return { ...m, save: 'saving', presence: 'chips' };
     case 'dismissBar':

@@ -1,3 +1,5 @@
+import { usualPaper } from '@soirely/domain';
+
 import {
   CARD_RINGS,
   CHAIR_MARKS,
@@ -191,27 +193,11 @@ export const FILES: Record<Doc, readonly FileKind[]> = {
   'Who sits where': ['pdf'],
 };
 
-/** CLDR paperSize's US-Letter territories; every other country, and a code CLDR does not know, is A4 (sc-127585). */
-const LETTER_REGIONS = new Set([
-  'BZ',
-  'CA',
-  'CL',
-  'CO',
-  'CR',
-  'GT',
-  'MX',
-  'NI',
-  'PA',
-  'PH',
-  'PR',
-  'SV',
-  'US',
-  'VE',
-]);
+const SHEET_PAPER = { a4: 'A4', letter: 'Letter' } as const;
 
 /** The paper Print opens on: the organisation's country's usual size, never the phone's language (sc-127585). */
-export function usualPaper(country: string): 'A4' | 'Letter' {
-  return LETTER_REGIONS.has(country.toUpperCase()) ? 'Letter' : 'A4';
+export function sheetPaper(country: string): 'A4' | 'Letter' {
+  return SHEET_PAPER[usualPaper(country)];
 }
 
 export interface Bar {
@@ -326,6 +312,12 @@ export interface Snapshot {
   tray: Party[];
 }
 
+/** A colleague seats a party at a table. */
+export interface Seat {
+  party: string;
+  at: string;
+}
+
 export interface Seating {
   layout: Layout;
   load: Load;
@@ -334,8 +326,8 @@ export interface Seating {
   offline: boolean;
   /** Offline, and the connection comes back on its own a moment after the state opens (sc-5034). */
   comingBack: boolean;
-  /** A colleague's change on its way, which lands live a moment after the state opens (sc-5034). */
-  incoming: Snapshot | null;
+  /** A colleague's seat on its way, which lands live a moment after the state opens (sc-5034). */
+  incoming: Seat | null;
   /** The organisation's country code, as its settings hold it: Print's paper and its line follow it (sc-127585). */
   country: string;
   units: 'metric' | 'us';

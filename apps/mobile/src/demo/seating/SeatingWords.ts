@@ -131,7 +131,6 @@ export const W = {
   letter: 'US Letter',
   pdf: 'PDF',
   png: 'Image (PNG)',
-  open: 'Open',
   printOffline: 'Printing needs a connection.',
   changesNeedConnection: 'Seating changes need a connection.',
   noPlanPhone: 'There’s no seating plan yet. Build it on an iPad or a computer.',

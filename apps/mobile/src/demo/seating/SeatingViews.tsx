@@ -17,6 +17,7 @@ import {
   type ViewInstance,
   type ViewStyle,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import Svg, { Circle } from 'react-native-svg';
 
 import { Initials } from '../../components/Initials.tsx';
@@ -27,6 +28,7 @@ import { Sheet } from '../../components/Sheet.tsx';
 import { TextAction, TurningMark } from '../../components/SummaryRows.tsx';
 import { RadioMark } from '../../components/RadioMark.tsx';
 import { Text } from '../../components/Text.tsx';
+import { countryName } from '../../kit/createWalk.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { type Action, LIST_EMPTY } from './SeatingActs.ts';
@@ -79,7 +81,7 @@ import {
   sectionName,
   sectionOf,
   shapeWord,
-  usualPaper,
+  sheetPaper,
 } from './SeatingModel.ts';
 import {
   Notice,
@@ -95,15 +97,6 @@ import { type Item, ORG } from './SeatingSample.ts';
 import { W, say } from './SeatingWords.ts';
 
 type Go = (action: Action) => void;
-
-/** The organisation's country by name in the reader's language (CLDR), a code CLDR does not know as its settings hold it (sc-127585). */
-function regionName(code: string): string {
-  try {
-    return new Intl.DisplayNames(['en'], { type: 'region', fallback: 'code' }).of(code) ?? code;
-  } catch {
-    return code;
-  }
-}
 
 function sectionOrder(m: Seating, it: Item): number {
   const i = m.sections.findIndex((s) => s.key === it.sec);
@@ -804,6 +797,7 @@ const COLUMN = [1.4, 1, 0.7, 2] as const;
 
 /** Print (sc-4024, sc-5032, sc-5034): Paper size on the organisation's country's usual size, then each document, each file made on the server and opened in the share sheet. */
 export function PrintSheet({ m, go }: { m: Seating; go: Go }) {
+  const { i18n } = useTranslation();
   const opener = useRef<ViewInstance>(null);
   const close = () => go({ type: 'sheet', sheet: null });
   const lines: Record<Doc, string> = {
@@ -852,7 +846,11 @@ export function PrintSheet({ m, go }: { m: Seating; go: Go }) {
           ))}
         </View>
         <Text size={14} weight="medium" style={styles.secondary} testID="seating.paper.usual">
-          {say.usualPaper(sizeWord(usualPaper(m.country)), ORG, regionName(m.country))}
+          {say.usualPaper(
+            sizeWord(sheetPaper(m.country)),
+            ORG,
+            countryName(m.country, i18n.language) ?? m.country,
+          )}
         </Text>
         {DOCS.map((doc) => (
           <View key={doc} style={styles.doc}>

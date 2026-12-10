@@ -10,7 +10,7 @@ import {
   partySize,
   seatOf,
   seatedId,
-  usualPaper,
+  sheetPaper,
 } from './SeatingModel.ts';
 import {
   ABOVE_FOUR,
@@ -113,7 +113,7 @@ export function blank(layout: Layout): Seating {
     search: '',
     group: null,
     showNotYet: false,
-    paper: usualPaper(ORG_COUNTRY),
+    paper: sheetPaper(ORG_COUNTRY),
     preparing: null,
     printAs: 'pdf',
     printFailed: null,
@@ -699,10 +699,9 @@ function tablet(state: SeatingState, b: Seating): Seating {
   }
 }
 
-/** A colleague seats a party while the plan is open: their change is made on a copy and lands live a moment after the state opens (sc-5034). */
+/** A colleague seats a party while the plan is open, and it lands live a moment after the state opens (sc-5034). */
 function colleagueSeats(m: Seating, party: string, at: string): Seating {
-  const theirs = run(m, { type: 'pick', id: party }, { type: 'seatAt', id: at });
-  return { ...m, people: [PRIYA], incoming: { items: theirs.items, tray: theirs.tray } };
+  return { ...m, people: [PRIYA], incoming: { party, at } };
 }
 
 function common(state: SeatingState, b: Seating): Seating {
@@ -711,7 +710,7 @@ function common(state: SeatingState, b: Seating): Seating {
     case 'print':
       return print;
     case 'printLetter':
-      return { ...print, country: 'US', paper: usualPaper('US') };
+      return { ...print, country: 'US', paper: sheetPaper('US') };
     case 'printImage':
       return { ...print, preparing: 'Floor plan', printAs: 'png' };
     case 'printPreparing':
