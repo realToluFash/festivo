@@ -2,4 +2,8 @@
 appId: com.soirely.app
 ---
 - runFlow: ../release-sign-in.yaml
+- extendedWaitUntil:
+    visible:
+      id: 'home.openSettings'
+    timeout: 60000
 - takeScreenshot: signed-in
