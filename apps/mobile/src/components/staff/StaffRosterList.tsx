@@ -432,7 +432,7 @@ export function StaffRosterList({
                     testID={`staff.row.${entry.id}`}
                   />
                   {changed && offersCopy(entry, acts, copying) && (
-                    <View style={[styles.rowActs, phone && styles.rowActsBeside]}>
+                    <View style={styles.rowButtons}>
                       {sendsAgain(entry) && (
                         <SecondaryButton
                           ref={(view: ViewInstance | null) => {
@@ -782,7 +782,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.spaceLg,
     paddingBottom: tokens.spaceMd,
   },
-  rowActsBeside: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceMd },
+  rowButtons: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: tokens.spaceMd,
+    paddingHorizontal: tokens.spaceLg,
+    paddingBottom: tokens.spaceMd,
+  },
   status: {
     flexDirection: 'row',
     alignItems: 'center',

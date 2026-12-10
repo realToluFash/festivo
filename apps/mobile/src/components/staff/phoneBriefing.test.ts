@@ -37,9 +37,9 @@ describe("the phone's Staff area (sc-138190)", () => {
     expect(roster).toContain('api.sendBriefingTextAgain(eventId, scope.id)');
   });
 
-  it("keeps a changed row's Send again and Copy link side by side, wrapping when they do not fit", () => {
-    expect(roster).toContain('<View style={[styles.rowActs, phone && styles.rowActsBeside]}>');
-    expect(roster).toMatch(/rowActsBeside: \{ flexDirection: 'row', flexWrap: 'wrap'/);
+  it("keeps a changed row's Send again and Copy link side by side, wrapping when they do not fit, on a phone and a tablet alike", () => {
+    expect(roster).toContain('<View style={styles.rowButtons}>');
+    expect(roster).toMatch(/rowButtons: \{\s*flexDirection: 'row',\s*flexWrap: 'wrap'/);
   });
 
   it('opens each panel as a bottom sheet, never docked, its heading scrolling with it', () => {
