@@ -146,6 +146,10 @@ final class AssistantProposalsTest extends ApiTestCase
             [$translator->trans(ProposalChecker::INCOMPLETE, [], null, 'es'), $translator->trans(ProposalChecker::OUT_OF_REACH, [], null, 'es')],
             Vec\map($body['data']['result']['leftOut'], static fn (array $out): string => $out['reason']),
         );
+
+        if ($translator->trans(ProposalChecker::INCOMPLETE, [], null, 'es') === $translator->trans(ProposalChecker::INCOMPLETE, [], null, 'en')) {
+            self::markTestIncomplete('The es catalogue still holds the English reasons, so a runner that ignored the locale would pass; this proves the es bullet once [l10n] translates them.');
+        }
     }
 
     #[Test]

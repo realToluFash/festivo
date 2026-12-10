@@ -45,13 +45,13 @@ final readonly class Tool
     }
 
     /**
+     * @param ToolScope            $scope running this tool's permission
      * @param array<string, mixed> $args
      *
      * @return mixed what the method returned: a read tool's answer, a propose tool's `Proposal`
      */
     public function call(ToolScope $scope, array $args): mixed
     {
-        $scope = $scope->running($this->declaration->permission);
         $values = Vec\map($this->method->getParameters(), fn (ReflectionParameter $parameter): mixed => ToolScope::class === self::typeOf($parameter)
             ? $scope
             : $this->argument($parameter, $args));
