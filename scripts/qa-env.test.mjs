@@ -163,6 +163,7 @@ import {
   withAvdRam,
   parseTarget,
   hardwareKeyboardOff,
+  HARDWARE_KEYBOARD_SCRIPT,
   hardwareKeyboardCommand,
   keysRequest,
   KEYS_USAGE,
@@ -1530,9 +1531,15 @@ describe('a release build', () => {
   it('switches the keyboard of one simulator by its UDID, writing no Mac-wide setting', () => {
     const [command, args] = hardwareKeyboardCommand('A-1', true, '/Xcode/Developer');
     expect(command).toBe('osascript');
-    expect(args.slice(-3)).toEqual(['A-1', 'on', '/Xcode/Developer']);
+    expect(args.slice(-3)).toEqual(['A-1', 'off,on', '/Xcode/Developer']);
     expect(hardwareKeyboardCommand('A-1', false, '/d')[1].at(-2)).toBe('off');
     expect(args.join(' ')).not.toMatch(/defaults|com\.apple\.(dt\.Devices|iphonesimulator)/);
+  });
+
+  it('disconnects before connecting, so keys off holds after iOS brought the keys back', () => {
+    const [, args] = hardwareKeyboardCommand('A-1', true, '/d');
+    expect(args.at(-2).split(',')).toEqual(['off', 'on']);
+    expect(HARDWARE_KEYBOARD_SCRIPT).toMatch(/states\.split\(','\)/);
   });
 
   it.each([
