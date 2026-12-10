@@ -80,8 +80,8 @@ final class AgentGatewayContractTest extends TestCase
         self::assertSame($fromAnthropic->toolCall?->name, $fromGateway->toolCall?->name);
         self::assertSame($fromAnthropic->toolCall?->args, $fromGateway->toolCall?->args);
         self::assertSame(null === $fromAnthropic->text, null === $fromGateway->text);
-        self::assertGreaterThan(0, $fromGateway->inputTokens);
-        self::assertGreaterThan(0, $fromGateway->outputTokens);
+        self::assertGreaterThan(0, $fromGateway->tokens->input);
+        self::assertGreaterThan(0, $fromGateway->tokens->output);
     }
 
     #[Test]
