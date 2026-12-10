@@ -180,11 +180,18 @@ log is the only copy of the lines below `critical`. Turned on, the `log-shipper`
 (Vector, `deploy/log-shipper/vector.yaml`) sends every line that `api`,
 `notification-worker`, `service-heartbeat`, `scheduler` and `backup` write, at every level,
 to `AXIOM_URL` with `AXIOM_TOKEN`. It reads Docker's own log files, mounted read-only
-from `/var/lib/docker/containers`, which hold every container's lines: it runs only while
-Axiom is on, and keeps no access to Docker itself.
+from `/var/lib/docker/containers`: it runs only while Axiom is on, and keeps no access to
+Docker itself. That folder also holds each container's `config.v2.json` and `hostconfig.json`,
+its environment and so its secrets included. Vector reads only the `*-json.log` files in it,
+but the mount lets it see the rest.
 
 To turn it on, once the owner approves the spend and a professional has signed off
-Axiom's processor terms:
+Axiom's processor terms. **The first start sends what is already logged**: the shipper
+reads each log file from its beginning, so it sends every line already in each of the five
+containers' current log file, written before the approval, up to 50 MB a container
+(x-logging's `max-size`) and 250 MB in all, on top of the month's own lines. Its checkpoints
+stay in the `log-shipper-data` volume, so turning it off and on again sends every line
+written while it was off, from the same files.
 
 1. Create the Axiom organisation with **EU Central 1** as its default edge, then a dataset
    named `soirely` and an API token that may ingest into it.
