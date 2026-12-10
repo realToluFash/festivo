@@ -49,9 +49,9 @@ export function seatingOpening(
   return { picked: opens.guestId, sheet: null, trayOpen: !opens.seated };
 }
 
-/** The tablet panel's tab: Seat while a guest is picked, as from a Seat card's Change or Seat (sc-145124), else the one chosen. */
 export type PanelTab = 'arrange' | 'seat';
 
+/** The tablet panel's tab: Seat while a guest is picked, as from a Seat card's Change or Seat (sc-145124), else the one chosen. */
 export function panelTab(chosen: PanelTab, picking: boolean): PanelTab {
   return picking ? 'seat' : chosen;
 }

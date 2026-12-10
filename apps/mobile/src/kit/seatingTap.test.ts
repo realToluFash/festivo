@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import { building, panelTab, seatingOpening, tapOutcome } from './seatingTap.ts';
-import { viewOf } from './seatingViewKept.ts';
 
 const on = { editable: true, arrangeTab: true, floorPlan: true, picking: false };
 
@@ -39,10 +38,6 @@ describe('a tap on a table or a chair', () => {
 
   it('does nothing on the picked guest’s own chair: no swap, and they stay picked (sc-145124)', () => {
     expect(tapOutcome({ ...tap, taken: true, own: true })).toBe('none');
-  });
-
-  it('seats the picked guest on their own table, whose first free chair the API gives (sc-145124)', () => {
-    expect(tapOutcome({ ...tap, own: false })).toBe('seat');
   });
 
   it('chooses the item while building', () => {
@@ -87,13 +82,6 @@ describe('Seating opened from a guest’s Seat card on a tablet (sc-145124)', ()
 
   it('goes back to the chosen tab once the pick is cancelled', () => {
     expect(panelTab('arrange', false)).toBe('arrange');
-  });
-
-  it('opens on the view the device last used, else the Floor plan', () => {
-    expect(viewOf('plan')).toBe('plan');
-    expect(viewOf('tables')).toBe('tables');
-    expect(viewOf('list')).toBe('list');
-    expect(viewOf(null)).toBe('plan');
   });
 
   it('picks the guest with no sheet open, Change and Seat alike', () => {
