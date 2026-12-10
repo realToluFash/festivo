@@ -1,0 +1,26 @@
+# sc-5033: on ${EV}'s Floor plan in ${ORIENT}, Arrange: ${ITEM} chosen, Across ${ACROSS} typed and applied while the stack refuses seating writes; Retrying, then Not saved with Try again. Vars: METRO_URL, EV, ORIENT, ITEM, ACROSS.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.roomSurface' }, timeout: 40000 }
+- tapOn: { id: 'seating\.tab\.arrange' }
+- tapOn: { id: 'seating\.item\.${ITEM}' }
+- extendedWaitUntil: { visible: { id: 'seating\.field\.across' }, timeout: 10000 }
+- tapOn: { id: 'seating\.field\.across' }
+- eraseText: 20
+- inputText: '${ACROSS}'
+- pressKey: Enter
+- assertVisible: { id: 'seating\.field\.across' }
+- takeScreenshot: retrying
+- waitForAnimationToEnd:
+    timeout: 15000
+- assertVisible: { id: 'seating\.field\.across' }
+- takeScreenshot: not-saved-early
+- extendedWaitUntil:
+    {
+      visible: '(Try again|Tentar novamente|Intentar de nuevo|Volver a intentar|Réessayer)',
+      timeout: 60000,
+    }
+- waitForAnimationToEnd
+- takeScreenshot: not-saved

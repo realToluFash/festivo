@@ -1,0 +1,27 @@
+# sc-5033: on ${EV}'s Floor plan in ${ORIENT}, Arrange: ${ITEM} chosen; its fields with their units, then scrolled to Rotation and its down mark. Vars: METRO_URL, EV, ORIENT, ITEM.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow:
+    when:
+      true: ${ORIENT != 'PORTRAIT'}
+    commands:
+      - runScript:
+          file: ../batch/helper.js
+          env:
+            ASK: /landscape
+      - waitForAnimationToEnd:
+          timeout: 3000
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.roomSurface' }, timeout: 40000 }
+- tapOn: { id: 'seating\.tab\.arrange' }
+- tapOn: { id: 'seating\.item\.${ITEM}' }
+- waitForAnimationToEnd
+- swipe: { start: '50%,92%', end: '50%,62%', duration: 600 }
+- extendedWaitUntil: { visible: { id: 'seating\.field\.across' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: fields
+- swipe: { start: '50%,92%', end: '50%,62%', duration: 600 }
+- waitForAnimationToEnd
+- assertVisible: '(Rotation|Rotación|Rotação)'
+- takeScreenshot: rotation
