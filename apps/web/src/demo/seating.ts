@@ -2238,6 +2238,16 @@ export const SEATING_STATES = [
   },
   { key: 'partsImage', name: 'The 200 tables as the Image (PNG): the .zip', group: PRINT_PARTS },
   {
+    key: 'partsFeatures',
+    name: 'The 200 tables around the Garden exit on the A|B edge: each part page names its features (sc-145401)',
+    group: PRINT_PARTS,
+  },
+  {
+    key: 'partsMiddleFeature',
+    name: 'Tables 1.8 m apart with a pillar in the middle part: its name off the plan (sc-145401)',
+    group: PRINT_PARTS,
+  },
+  {
     key: 'partsRefused',
     name: 'Tables 1.6 m apart: refused even on 9 parts',
     group: PRINT_PARTS,

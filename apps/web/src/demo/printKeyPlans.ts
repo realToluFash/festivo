@@ -250,6 +250,32 @@ export function denseHall(): Plan {
   };
 }
 
+/** sc-145401: the "Garden exit" centred on the top wall where Part A and Part B meet (#5903), an unnamed Bar inside Part D, and a pillar just inside Part B that Part A shows past its match line. */
+export const PARTED_FEATURES: readonly Feature[] = [
+  feature('g1', 'exit', 3000, 15, 200, 30, 0, 'Garden exit'),
+  feature('g2', 'bar', 4500, 3600, 600, 100),
+  feature('g3', 'pillar', 3050, 2500, 60, 60),
+];
+
+const PARTED: { items: Item[] | null } = { items: null };
+
+/** dev2's 200 tables of 40 cm and 4 seats, added by Add table around sc-145401's three features. */
+export function partedHall(): Plan {
+  PARTED.items ??= addAll(
+    HALL,
+    PARTED_FEATURES,
+    Array.from({ length: 200 }, (_, index) =>
+      round10(index + 1, `Table ${index + 1}`, 0, 0, SMALL_TOP, 4),
+    ),
+  );
+  return {
+    room: { ...HALL },
+    items: PARTED.items.map((item) => ({ ...item })),
+    sections: [],
+    features: PARTED_FEATURES.map((one) => ({ ...one })),
+  };
+}
+
 const ADDED = new Map<string, Item[]>();
 
 /** Tables of 40 cm and 4 seats, Table 1 to Table {count}, added one after another by Add table; each room and count is placed once. */
@@ -365,6 +391,11 @@ export function gridHall(pitch: number, room: Room = HALL): Plan {
   );
 
   return { room: { ...room }, items, sections: [], features: [] };
+}
+
+/** sc-145401: tables 1.8 m apart over the whole hall, with a pillar among them in the 3 × 3 middle part, which has no outer wall. */
+export function middlePillarHall(): Plan {
+  return { ...gridHall(180), features: [feature('m1', 'pillar', 3090, 2180, 60, 60)] };
 }
 
 /** QA's 120-table plan: Table 1 to Table 120, round, 10 seats each. */

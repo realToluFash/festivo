@@ -2520,6 +2520,28 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
     }
   });
 
+  it(
+    'names on each part page the features it draws, the strip’s grey and unnamed',
+    SLOW,
+    async () => {
+      open(`${AT}?state=partsFeatures`);
+      await screen.findByRole('heading', { level: 1, name: 'Floor plan · Part A' }, WAIT);
+      const names = (letter: string) =>
+        document.querySelector(`[data-part-page="${letter}"] [data-part-names]`)?.textContent ?? '';
+
+      expect(names('A')).toBe('Exit');
+      expect(names('B')).toBe('Exit');
+      expect(names('C')).toBe('');
+      expect(names('D')).toContain('Bar');
+      for (const group of document.querySelectorAll('[data-part-names]')) {
+        expect(group.closest('[aria-hidden="true"]')).not.toBeNull();
+      }
+      expect(
+        document.querySelectorAll('[data-part-page="C"] .sp-grey .sp-feature.is-pillar'),
+      ).toHaveLength(1);
+    },
+  );
+
   it('explains a wheelchair space on each page that draws one', SLOW, async () => {
     open(`${AT}?state=partsSpace`);
     const overview = await screen.findByRole(
