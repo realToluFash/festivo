@@ -92,6 +92,7 @@
     "assistant_unavailable": "O assistente não está disponível.",
     "assistant_busy": "O assistente está ocupado. Tente novamente dentro de momentos.",
     "assistant_refused": "O assistente não quis responder a isso.",
+    "assistant_off": "A sua organização desativou o assistente.",
     "two_factor_challenge_invalid": "Inicie sessão novamente.",
     "two_factor_code_invalid": "Esse código não funcionou.",
     "recovery_code_used": "Esse código de recuperação já foi usado.",
