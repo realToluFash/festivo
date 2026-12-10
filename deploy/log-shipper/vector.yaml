@@ -4,28 +4,52 @@
 data_dir: /var/lib/vector
 
 sources:
+  # Docker's json-file logs, read as files, not through the Docker API: the API's log
+  # stream can hand out a stdout line a few ns older than the stderr line before it, and
+  # Vector's docker_logs source drops every line older than the last it saw (sc-86645,
+  # qa5's #147164). Each line names its project and service, from x-logging's labels.
   containers:
-    type: docker_logs
-    include_labels:
-      - com.docker.compose.project=soirely
+    type: file
+    include: [/var/lib/docker/containers/*/*-json.log]
+    read_from: beginning
 
 transforms:
-  shipped:
+  ours:
     type: remap
     inputs: [containers]
     drop_on_abort: true
     source: |
-      container = string(.label."com.docker.compose.service") ?? ""
-      if !includes(["api", "notification-worker", "service-heartbeat", "scheduler", "backup"], container) {
+      entry = object(parse_json(.message) ?? {}) ?? {}
+      project = string(entry.attrs."com.docker.compose.project") ?? ""
+      container = string(entry.attrs."com.docker.compose.service") ?? ""
+      if project != "soirely" || !includes(["api", "notification-worker", "service-heartbeat", "scheduler", "backup"], container) {
         abort
       }
       . = {
-        "_time": .timestamp,
+        "file": .file,
+        "_time": parse_timestamp(string(entry.time) ?? "", "%+") ?? .timestamp,
         "environment": "${SHIPPER_ENVIRONMENT}",
         "container": container,
-        "stream": .stream,
-        "message": .message,
+        "stream": entry.stream,
+        "message": string(entry.log) ?? "",
       }
+
+  # Docker splits a line longer than 16 KiB into pieces, and only the last ends in a newline.
+  lines:
+    type: reduce
+    inputs: [ours]
+    group_by: [file, stream]
+    ends_when: ends_with(string(.message) ?? "\n", "\n")
+    merge_strategies:
+      message: concat_raw
+      _time: discard
+
+  shipped:
+    type: remap
+    inputs: [lines]
+    source: |
+      del(.file)
+      .message = replace(string(.message) ?? "", r'\r?\n$', "")
 
 sinks:
   axiom:

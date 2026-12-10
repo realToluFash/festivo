@@ -147,7 +147,8 @@ down or its month is used up, Docker's log has every line.
   from one container, written nonstop for a month, sends 4,320 events; the Developer
   plan's 5,000 are shared by every kind, container and environment, so **ops reads
   Sentry's usage page each month**.
-- **Sentry not answering** delays the request that writes the line by at most 0.4 s.
+- **Sentry not answering** delays the request that writes the line by under a
+  second: the handler gives up connecting after 0.4 s, and sending after another 0.4 s.
 - **The plan.** The organisation is on the free Developer plan, within USD 30 a month.
   On a paid plan its pay-as-you-go budget is USD 0. Seer and every other paid add-on stay
   off. Its one user is the owner's alert address (sc-86645).
@@ -178,8 +179,9 @@ for every other issue, at one hour. Both fire on any event of the issue.
 log is the only copy of the lines below `critical`. Turned on, the `log-shipper` container
 (Vector, `deploy/log-shipper/vector.yaml`) sends every line that `api`,
 `notification-worker`, `service-heartbeat`, `scheduler` and `backup` write, at every level,
-to `AXIOM_URL` with `AXIOM_TOKEN`. It reads them through the Docker socket, mounted
-read-only, which still lets it ask Docker anything: it runs only while Axiom is on.
+to `AXIOM_URL` with `AXIOM_TOKEN`. It reads Docker's own log files, mounted read-only
+from `/var/lib/docker/containers`, which hold every container's lines: it runs only while
+Axiom is on, and keeps no access to Docker itself.
 
 To turn it on, once the owner approves the spend and a professional has signed off
 Axiom's processor terms:
