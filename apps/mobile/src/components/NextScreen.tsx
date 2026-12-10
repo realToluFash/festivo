@@ -31,6 +31,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
 import { blockName } from '../kit/blockName.ts';
+import { heldRunOutLine, landedLine } from '../kit/runOutWords.ts';
 import { type RequestLine, cardActions, refusalWords } from '../kit/floorRequestWords.ts';
 import { type UndoKept, keptSubjects, undoLasts } from '../kit/nextUndo.ts';
 import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
@@ -166,6 +167,16 @@ export function NextScreen({
     const table = read.courses[0]?.tables.find((one) => one.key === was.table);
     if (table != null && heldGuests(read, [table]).length > 0) setAfterTray(was.table);
   }, [read, inHand]);
+
+  const landedSaid = useRef(new Set<string>());
+  const landedNow = view?.landed.map((one) => landedLine(t, one)) ?? [];
+  const landedKey = landedNow.join('\n');
+  useEffect(() => {
+    const fresh = landedKey === '' ? [] : landedKey.split('\n');
+    const unsaid = fresh.filter((line) => !landedSaid.current.has(line));
+    landedSaid.current = new Set(fresh);
+    if (unsaid.length > 0) setHeard(unsaid.join(' '));
+  }, [landedKey]);
 
   useEffect(() => {
     if (undo == null) return;
@@ -602,6 +613,22 @@ function List({
             : t('service.floor.noSection', { lead: read.floorLead })}
         </Text>
       )}
+      {view.landed.map((one) => {
+        const line = landedLine(t, one);
+
+        return (
+          <View
+            key={line}
+            style={[styles.card, styles.landed]}
+            testID={`next.landed.${one.plateId}`}
+          >
+            <Glyph name="tick" size={18} ink={tokens.colorAccentText} />
+            <Text size={16} weight="semibold" style={styles.grow}>
+              {line}
+            </Text>
+          </View>
+        );
+      })}
       {withTray && trayPart}
       {view.given != null && <GivenTray tray={view.given} />}
       {view.requests.map((request) => (
@@ -680,8 +707,14 @@ function HeldLines({ held }: { held: NextHeld }) {
 
   return (
     <>
-      <Text size={15}>{t('service.next.waitingFor', { items: itemNames(t, held.items) })}</Text>
-      {held.readyIn != null && (
+      {held.runOut.length > 0 ? (
+        <Text size={15} weight="semibold" style={styles.attention}>
+          {heldRunOutLine(t, held.runOut)}
+        </Text>
+      ) : (
+        <Text size={15}>{t('service.next.waitingFor', { items: itemNames(t, held.items) })}</Text>
+      )}
+      {held.readyIn != null && held.runOut.length === 0 && (
         <Text size={14} style={styles.secondary}>
           {t('service.readyIn', { minutes: held.readyIn })}
         </Text>
@@ -1085,6 +1118,8 @@ const styles = StyleSheet.create({
     gap: tokens.spaceSm,
   },
   offer: { gap: tokens.spaceSm },
+  landed: { flexDirection: 'row', alignItems: 'center', backgroundColor: tokens.colorAccentTint },
+  attention: { color: tokens.colorAttentionText },
   offerPlate: {
     gap: tokens.spaceSm,
     paddingTop: tokens.spaceSm,

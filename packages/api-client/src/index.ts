@@ -43,6 +43,7 @@ export * from './whosHere.ts';
 export * from './team.ts';
 export * from './emailDomains.ts';
 export * from './guestDataRetention.ts';
+export * from './assistantSwitch.ts';
 export * from './organisationExport.ts';
 export * from './theirData.ts';
 export * from './auditLog.ts';

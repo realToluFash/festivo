@@ -308,4 +308,23 @@ describe('Consultations on the Calendar (sc-31228)', () => {
       expect(kinds).not.toContain('consultation');
     }
   });
+
+  it("sorts erased enquiries' consultations beside an event without throwing", () => {
+    const erased = [
+      { ...consultation, id: 'con_2', clientName: null },
+      { ...consultation, id: 'con_3', clientName: null },
+    ];
+    const days = calendarDays([dinner], 'all', new Date('2026-11-01T00:00:00Z'), [
+      ...erased,
+      consultation,
+    ]);
+
+    expect(days.get('2026-11-20')?.map((item) => item.kind)).toEqual([
+      'event',
+      'consultation',
+      'consultation',
+      'consultation',
+      'milestone',
+    ]);
+  });
 });

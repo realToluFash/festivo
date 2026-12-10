@@ -17,6 +17,7 @@ use App\Entity\SeatingPlan;
 use App\Entity\SeatingSection;
 use App\Entity\ShiftAttendance;
 use App\Entity\StaffJob;
+use App\Entity\StaffMember;
 use App\Entity\StaffShift;
 use App\Entity\StaffStation;
 use App\Entity\User;
@@ -143,6 +144,17 @@ final class TeamTest extends ServiceTestCase
     }
 
     #[Test]
+    public function someoneWhoJoinedWithADoorCodeWorksWhatTheirAccessOpensAndIsMoved(): void
+    {
+        $this->person('Yemi Ojo', 'yemi@lagoslights.example', 'can_work_floor', null, byDoorCode: true);
+
+        self::assertSame(['section'], $this->worksOf('Yemi Ojo'), 'their entry has no contact, only the account the code signed in');
+        $this->move('Yemi Ojo', 'Section B', null, []);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame(['Section B'], $this->stationsOf('Yemi Ojo'));
+    }
+
+    #[Test]
     public function asWellKeepsAWaitersOwnSectionAndAddsTheOtherInsteadLeavesEveryStation(): void
     {
         $this->move('Bisi Ade', 'Section B', false, ['Section A']);
@@ -164,6 +176,24 @@ final class TeamTest extends ServiceTestCase
         $this->move('Funmi Eze', 'Grill', null, []);
         $this->move('Tunde Ola', 'Grill', true, ['Grill', $this->passId()]);
         self::assertSame(['Grill'], $this->stationsOf('Tunde Ola'), 'Instead back to one station undoes As well');
+    }
+
+    #[Test]
+    public function insteadOntoTheirOwnOfTwoKeepsTheLeadThereAndEndsItOnTheOther(): void
+    {
+        $this->move('Tunde Ola', $this->passId(), false, ['Grill']);
+        $tunde = self::em()->find(StaffMember::class, $this->people['Tunde Ola']) ?? self::fail('no Tunde');
+        $grill = self::em()->find(StaffStation::class, $this->stations['Grill']) ?? self::fail('no Grill');
+        $pass = self::em()->find(StaffStation::class, $this->passId()) ?? self::fail('no Pass');
+        $grill->setLead($tunde);
+        $pass->setLead($tunde);
+        self::em()->flush();
+
+        $this->move('Tunde Ola', 'Grill', true, ['Grill', $this->passId()]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::em()->clear();
+        self::assertSame($this->people['Tunde Ola'], self::em()->find(StaffStation::class, $this->stations['Grill'])?->getLead()?->getId()->toRfc4122(), 'he never left the Grill');
+        self::assertNull(self::em()->find(StaffStation::class, $this->passId())?->getLead(), 'he left the Pass');
     }
 
     #[Test]
@@ -340,7 +370,7 @@ final class TeamTest extends ServiceTestCase
         self::assertSame(404, $this->statusCode());
     }
 
-    private function person(string $name, string $address, string|EventRole|SeededRole $role, ?string $station, bool $here = true): void
+    private function person(string $name, string $address, string|EventRole|SeededRole $role, ?string $station, bool $here = true, bool $byDoorCode = false): void
     {
         $user = $this->account($address, $name);
 
@@ -351,7 +381,11 @@ final class TeamTest extends ServiceTestCase
         $event = $this->theEvent();
         $owner = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner');
         $shift = self::em()->find(StaffShift::class, $this->shift->getId()) ?? self::fail('no shift');
-        $entry = self::service(StaffRoster::class)->add($event, new StaffDetails($name, null, $address), $shift->getJob(), $shift, $owner, allowShared: true);
+        $entry = self::service(StaffRoster::class)->add($event, new StaffDetails($name, null, $byDoorCode ? null : $address), $shift->getJob(), $shift, $owner, allowShared: true);
+
+        if ($byDoorCode) {
+            $entry->linkAccount($user);
+        }
         self::em()->flush();
 
         if (null !== $station) {

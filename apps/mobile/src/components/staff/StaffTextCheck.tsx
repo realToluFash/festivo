@@ -70,7 +70,11 @@ export function StaffTextCheck({
 
   const line = ({ kind, words }: CheckLine) =>
     kind === 'waits' ? (
-      <View key={kind} style={styles.note} testID={`${testID}.waits`}>
+      <View
+        key={kind}
+        style={[styles.note, !one && !perChannel && styles.listWaits]}
+        testID={`${testID}.waits`}
+      >
         <Glyph name="clock" size={one ? 18 : 16} ink={tokens.colorAttentionText} />
         <Text size={15} weight="semibold" style={[styles.attention, styles.shrink]}>
           {words}
@@ -177,13 +181,11 @@ export function StaffTextCheck({
             <View style={one ? styles.cost : styles.credits} testID={`${testID}.credits`}>
               {lines.filter(({ kind }) => kind !== 'quiet').map(line)}
               {ways}
-              {quiet != null &&
-                (perChannel ? (
-                  line(quiet)
-                ) : (
-                  <QuietLine line={quiet.words} testID={`${testID}.quiet`} />
-                ))}
+              {quiet != null && !perChannel && (
+                <QuietLine line={quiet.words} testID={`${testID}.quiet`} />
+              )}
             </View>
+            {quiet != null && perChannel && line(quiet)}
           </>
         )}
         {failed && (
@@ -241,6 +243,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorInset,
   },
   note: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
+  listWaits: { paddingTop: tokens.spaceXs },
   secondary: { color: tokens.colorInkSecondary },
   attention: { color: tokens.colorAttentionText },
   broken: { color: tokens.colorBrokenText },

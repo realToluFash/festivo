@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import {
   type LayoutChangeEvent,
+  PixelRatio,
   Platform,
   Pressable,
   ScrollView,
@@ -129,7 +130,7 @@ export function WholeFlag({
 }) {
   const [widest, setWidest] = useState(0);
   const [first, setFirst] = useState<number | null>(null);
-  const drawn = wholeSize(FLAG_SIZE, scale, widest, flagRoom(line));
+  const drawn = wholeSize(FLAG_SIZE, scale, widest, flagRoom(line, PixelRatio.get()));
   const height = first ?? Math.ceil(drawn * LABEL_LINE);
 
   return (

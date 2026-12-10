@@ -30,7 +30,7 @@ import {
 
 import { api } from '../../api.ts';
 import { dateLocale } from '../../i18n/index.ts';
-import { fieldText, readField, tableSizeText } from '../../kit/seatingArrange.ts';
+import { fieldText, metricUnit, readField, tableSizeText } from '../../kit/seatingArrange.ts';
 import type { ListRow } from '../../kit/seatingList.ts';
 import {
   type RoomView,
@@ -47,7 +47,7 @@ import type { LayoutKind } from '../../layout/useLayout.ts';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { PaneBell } from '../BellButton.tsx';
-import { Field, TextField } from '../Field.tsx';
+import { Field, TextField, UnitField } from '../Field.tsx';
 import { Glyph } from '../Glyph.tsx';
 import { useKeyboardTop } from '../keyboardWatch.ts';
 import { ReadOut } from '../ReadOut.tsx';
@@ -133,7 +133,8 @@ export function SeatingTablet({
   adopt: (seating: Seating) => void;
   reload: () => void;
   tell: (said: Said | null) => void;
-  list: (rings: Readonly<Record<string, readonly ColleagueRing[]>>) => ReactNode;
+  /** The List owns its scroll, so it can show what a tap opens under a row (sc-138425); `top` is the room the bar and the view switcher take over it. */
+  list: (rings: Readonly<Record<string, readonly ColleagueRing[]>>, top: number) => ReactNode;
   sheets: (rings: Readonly<Record<string, readonly ColleagueRing[]>>) => ReactNode;
   bar: ReactNode;
   summary: ReactNode;
@@ -257,9 +258,7 @@ export function SeatingTablet({
         onTap={onTapPlace}
       />
     ) : (
-      <ScrollView contentContainerStyle={[styles.listView, { paddingTop: viewsTop }]}>
-        {list(presence.rings)}
-      </ScrollView>
+      list(presence.rings, viewsTop)
     );
 
   const roomArea = (style: object) => (
@@ -899,6 +898,7 @@ function StartForm({
   const [length, setLength] = useState('');
   const [refused, setRefused] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const mUnit = system === 'us' ? undefined : metricUnit(locale, 'meter');
   const said = (key: 'width' | 'length', typed: string): number | null => {
     const reading = readField('room', typed, system, locale);
     if (reading.kind === 'cm') return reading.cm;
@@ -946,8 +946,9 @@ function StartForm({
       <View style={styles.two}>
         <View style={styles.half}>
           <Field label={t('seating.width')} error={refused.width}>
-            <TextField
+            <UnitField
               value={width}
+              unit={mUnit}
               wrong={refused.width != null}
               keyboardType="numbers-and-punctuation"
               placeholder={fieldText(t, locale, 'room', 2400, system)}
@@ -959,8 +960,9 @@ function StartForm({
         </View>
         <View style={styles.half}>
           <Field label={t('seating.length')} error={refused.length}>
-            <TextField
+            <UnitField
               value={length}
+              unit={mUnit}
               wrong={refused.length != null}
               keyboardType="numbers-and-punctuation"
               placeholder={fieldText(t, locale, 'room', 1800, system)}
@@ -1062,7 +1064,6 @@ const styles = StyleSheet.create({
     borderRadius: tokens.spaceXxl,
   },
   uprightPanel: { paddingHorizontal: tokens.space3xl, paddingBottom: UPRIGHT_PANEL_END },
-  listView: { padding: tokens.spaceXl, gap: tokens.spaceLg, backgroundColor: tokens.colorCard },
   topLeft: { position: 'absolute', left: tokens.spaceXl, top: tokens.spaceXl },
   bars: { position: 'absolute', left: tokens.spaceXl, right: tokens.spaceXl, maxWidth: 520 },
   bottomLeft: {

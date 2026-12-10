@@ -98,6 +98,8 @@ final readonly class HowItsGoing
                 'readyIn' => $item['readyIn'],
                 'waiting' => $item['waiting'],
                 'heldUp' => $item['heldUpMinutes'],
+                'course' => $item['course'],
+                'runOut' => $item['runOut'],
             ]),
             'alerts' => $room['alerts'] ?? [],
             'earlier' => $this->earlier($event, $figures['course'], $plates, $now),

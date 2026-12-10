@@ -92,6 +92,7 @@ import { BELL_GROUP, isBellState } from '../../src/demo/messages/BellStates.ts';
 import { isToState } from '../../src/demo/messages/ToAudience.ts';
 import { MESSAGES_BOARDS } from '../../src/demo/messages/MessagesBoards.ts';
 import { AUTO_BOARDS } from '../../src/demo/messages/AutomaticBoards.ts';
+import { isBeforeSentState } from '../../src/demo/messages/BeforeSent.ts';
 import { isSmsState } from '../../src/demo/messages/Sms.ts';
 import { isStopState } from '../../src/demo/messages/StopWriting.ts';
 import { isReasonState } from '../../src/demo/messages/TrySms.ts';
@@ -2947,7 +2948,8 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         !isReasonState(state) &&
         !isSmsState(state) &&
         !isBellState(state) &&
-        !isToState(state),
+        !isToState(state) &&
+        !isBeforeSentState(state),
     ).map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
@@ -2977,6 +2979,12 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Automatic messages: Reminders to answer and Before you come (sc-3974) · phone, tablet portrait and landscape',
     boards: AUTO_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: 'Before you come: who it reached (sc-4329) · phone, tablet portrait and landscape',
+    boards: MESSAGES_BOARDS.filter(({ state }) => isBeforeSentState(state)).map(
+      ({ title, what, href }) => ({ title, what, href: href as Href }),
+    ),
   },
   {
     page: 'Stop writing from their page (sc-3978)',

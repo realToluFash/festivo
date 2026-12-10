@@ -276,7 +276,11 @@ function Thread({
   if (isSentTo(id)) return <SentToThread id={id} />;
   if (id === 'auto')
     return (
-      <AutomaticSent loading={state === 'automaticSentLoading'} both={inbox.autoBoth === true} />
+      <AutomaticSent
+        loading={state === 'automaticSentLoading'}
+        both={inbox.autoBoth === true}
+        before={inbox.autoBefore}
+      />
     );
   if (isSched(id) && outsIn(inbox, id).length === 0) {
     const sched = inbox.scheds.find((one) => one.id === id);

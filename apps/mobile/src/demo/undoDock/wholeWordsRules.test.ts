@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
+import { fitWidest } from '../../layout/textSize.ts';
+
 import {
+  FLAG_SIZE,
   flagIn,
   flagRoom,
   flaggedTitleIn,
@@ -62,10 +65,19 @@ describe('a flagged guest (sc-136118)', () => {
   });
 });
 
-describe('a flag line’s room (sc-142320)', () => {
-  it('is the line less main’s 13 pt mark and its 4 pt gap', () => {
-    expect(flagRoom(222)).toBe(205);
-    expect(flagRoom(892)).toBe(875);
-    expect(flagRoom(10)).toBe(0);
+describe('a flag line’s room (sc-142320, sc-146172)', () => {
+  it('is the line less main’s 13 pt mark and its 4 pt gap, in whole pixels less one', () => {
+    expect(flagRoom(222, 2)).toBe(204.5);
+    expect(flagRoom(892, 3)).toBeCloseTo(874.6667, 4);
+    expect(flagRoom(10, 2)).toBe(0);
+  });
+
+  it('steps Allergie aux mollusques down past 41 on the iPad Pro 13 upright at AX5, where mollusques measured 223.8 in 224', () => {
+    expect(fitWidest(FLAG_SIZE, 49.994, 273, 224)).toBe(41);
+    expect(fitWidest(FLAG_SIZE, 49.994, 273, flagRoom(241, 2))).toBe(40);
+  });
+
+  it('leaves a flag whose widest word has a pixel to spare at the size it draws', () => {
+    expect(fitWidest(FLAG_SIZE, 49.994, 223, flagRoom(241, 2))).toBe(49.994);
   });
 });
