@@ -10,10 +10,10 @@ const tested = config();
 beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
 afterEach(() => __setConfig(tested));
 
-async function open(state: string, title = 'Team'): Promise<void> {
+async function open(state: string): Promise<void> {
   const router = createMemoryRouter(routes, { initialEntries: [`/demo/team?state=${state}`] });
   render(<RouterProvider router={router} />);
-  await screen.findByRole('heading', { level: 1, name: title }, { timeout: 8000 });
+  await screen.findByRole('heading', { level: 1, name: 'Service' }, { timeout: 8000 });
 }
 
 const button = (name: string) => screen.queryByRole('button', { name });
@@ -90,10 +90,11 @@ describe('/demo/team (sc-36034)', () => {
     expect(document.activeElement).toBe(button('Move someone to Section A'));
   });
 
-  it('draws one line with no places, and no Team without service.manage', async () => {
-    await open('empty');
-    expect(screen.getByText('No sections or kitchen stations at this event.')).toBeTruthy();
-    expect(screen.queryByRole('region', { name: 'Sections' })).toBeNull();
+  it('keeps the Service page’s top, with the count under the view row', async () => {
+    await open('populated');
+    expect(screen.getByText('Adaeze & Tunde’s wedding', { selector: 'p' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Fire Mains' })).toBeTruthy();
+    expect(screen.getByText('9 places · 8 people on them')).toBeTruthy();
   });
 
   it('shows Team as the fourth view beside How it’s going, Plan and List', async () => {
@@ -103,7 +104,7 @@ describe('/demo/team (sc-36034)', () => {
   });
 
   it('reads Plan · List without service.manage, as the page does', async () => {
-    await open('noManage', 'Service');
+    await open('noManage');
     expect(views()).toEqual(['Plan', 'List']);
     expect(button('Plan')?.getAttribute('aria-pressed')).toBe('true');
   });

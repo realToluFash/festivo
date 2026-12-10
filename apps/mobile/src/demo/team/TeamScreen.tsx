@@ -19,7 +19,6 @@ import { goBack } from '../DemoScreen.tsx';
 import { Glyph } from '../queue/QueueParts.tsx';
 import {
   CHOOSE_LINE,
-  EMPTY_LINE,
   NEED_LINE,
   NOW,
   PLACES,
@@ -124,10 +123,6 @@ function Team({ start }: { start: ReturnType<typeof teamStateOf> }) {
           <Text size={15} style={styles.secondary}>
             Without service.manage there is no Team tab: Next, Floor and Service only.
           </Text>
-        ) : s.empty ? (
-          <Text size={16} weight="medium" testID="team.empty">
-            {EMPTY_LINE}
-          </Text>
         ) : (
           <View style={docked ? styles.side : undefined}>
             <View style={docked ? styles.sideList : styles.list}>
@@ -200,11 +195,6 @@ function Team({ start }: { start: ReturnType<typeof teamStateOf> }) {
             onPress={() => setS({ ...s, manage: !s.manage, sheet: null })}
             testID="team.demo.manage"
           />
-          <SecondaryButton
-            label={s.empty ? 'Give the event its places' : 'An event with no places'}
-            onPress={() => setS({ ...s, empty: !s.empty, sheet: null })}
-            testID="team.demo.empty"
-          />
         </DemoOnly>
       </ScrollView>
       {phone && (
@@ -254,9 +244,7 @@ function Header({ s }: { s: TeamState }) {
         {s.manage ? 'Team' : 'Service'}
       </Text>
       <Text size={15} weight="medium" style={styles.secondary}>
-        {s.manage && !s.empty
-          ? `Mains · ${PLACES.length} places · ${peopleCount(s)} people on them`
-          : 'Mains'}
+        {s.manage ? `Mains · ${PLACES.length} places · ${peopleCount(s)} people on them` : 'Mains'}
       </Text>
       <View style={styles.status}>
         {offline ? (
