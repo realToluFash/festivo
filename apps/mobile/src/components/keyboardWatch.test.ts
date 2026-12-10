@@ -8,6 +8,7 @@ const native = vi.hoisted(() => {
   return {
     listeners,
     commands: { blur: vi.fn(), focus: vi.fn() },
+    focused: vi.fn<() => object | null>(() => null),
     keyboard: {
       isVisible: vi.fn(() => false),
       metrics: vi.fn(() => undefined),
@@ -42,6 +43,7 @@ vi.mock('react', () => ({
 vi.mock('react-native', () => ({
   Platform: { OS: 'ios' },
   Keyboard: native.keyboard,
+  TextInput: { State: { currentlyFocusedInput: native.focused } },
   Dimensions: { get: () => ({ height: SCREEN }) },
   codegenNativeCommands: () => native.commands,
 }));
@@ -362,9 +364,14 @@ describe('useBarOver (sc-121298)', () => {
 
   beforeEach(async () => {
     native.listeners.clear();
+    native.focused.mockReturnValue(null);
     vi.resetModules();
     fresh = await import('./keyboardWatch.ts');
     mount();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('keeps the bar a hide leaves on screen as the keys go down to it', () => {
@@ -375,9 +382,30 @@ describe('useBarOver (sc-121298)', () => {
     expect(react.values[0]).toBe(48);
   });
 
-  it('lets the bar go with the keys hidden off the screen', () => {
+  it('lets the bar go with the keys hidden off the screen and no field focused', () => {
+    vi.useFakeTimers();
     frame('keyboardWillChangeFrame', SCREEN - 48, 48);
     frame('keyboardWillHide', SCREEN, 48);
+    vi.advanceTimersByTime(fresh.BAR_GONE_MS);
+
+    expect(react.values[0]).toBe(0);
+  });
+
+  // qa7's #147922: a refusal blurs Mobile number and focuses it again, and iOS reports only the blur's hide.
+  it('keeps the bar over a field focused again as the keys are heard going off the screen', () => {
+    vi.useFakeTimers();
+    frame('keyboardWillHide', SCREEN - 48, 48);
+    native.focused.mockReturnValue({});
+    frame('keyboardWillHide', SCREEN, 48);
+    vi.advanceTimersByTime(fresh.BAR_GONE_MS);
+
+    expect(react.values[0]).toBe(48);
+  });
+
+  it('drops the bar at once for on-screen keys', () => {
+    native.focused.mockReturnValue({});
+    frame('keyboardWillHide', SCREEN - 48, 48);
+    frame('keyboardWillShow', SCREEN - 260, 260);
 
     expect(react.values[0]).toBe(0);
   });

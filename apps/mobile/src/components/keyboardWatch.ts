@@ -192,15 +192,34 @@ export function useOnScreenKeysUp(): boolean {
 
 let barNow = 0;
 let barHeard = false;
+let barGoing: ReturnType<typeof setTimeout> | undefined;
 const barHearers = new Set<(over: number) => void>();
+
+/** How long a bar heard going off the screen waits for a field to take focus again before it counts as gone. */
+export const BAR_GONE_MS = 250;
+
+function barIs(over: number): void {
+  clearTimeout(barGoing);
+  barNow = over;
+  barHearers.forEach((hear) => hear(barNow));
+}
 
 // Heard for the app's life, so a step that opens with the bar already up starts above it.
 function hearBar(): void {
   if (barHeard || Platform.OS !== 'ios') return;
   barHeard = true;
   const barAt = (event: KeyboardEvent) => {
-    barNow = barOver(event.endCoordinates, Dimensions.get('screen').height);
-    barHearers.forEach((hear) => hear(barNow));
+    const screen = Dimensions.get('screen').height;
+    const over = barOver(event.endCoordinates, screen);
+    // A refused field is blurred and focused again at once, and iOS reports the blur's hide but no frame for the bar that stays.
+    if (over === 0 && barNow > 0 && !keysOnScreen(event.endCoordinates, screen)) {
+      clearTimeout(barGoing);
+      barGoing = setTimeout(() => {
+        if (TextInput.State.currentlyFocusedInput() == null) barIs(0);
+      }, BAR_GONE_MS);
+      return;
+    }
+    barIs(over);
   };
   (['keyboardWillShow', 'keyboardWillChangeFrame', 'keyboardWillHide'] as const).forEach((name) =>
     Keyboard.addListener(name, barAt),
