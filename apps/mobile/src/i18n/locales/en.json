@@ -2077,7 +2077,7 @@
     "copyRefused": "Could not copy here. Press and hold the link to copy it.",
     "openInApp": "Open in calendar app",
     "noApp": "No calendar app opened the link. Copy it and add it in your calendar app instead.",
-    "private": "Keep this link to yourself. Anyone who has it can see these events’ and consultations’ names, times and places.",
+    "private": "Keep this link to yourself. Anyone who has it can see these events’ names, times and places, and each consultation’s time and its place or video link.",
     "inTitle": "What’s in it",
     "inName": "Each event’s name and status word",
     "inTimes": "Its start and end, in its own time zone",
