@@ -88,7 +88,7 @@ final class GuestDataRetentionTest extends ApiTestCase
         $notices = $this->notices();
         self::assertCount(1, $notices);
         self::assertSame('folake@ire.events', $notices[0]['address']);
-        self::assertStringContainsString("Adunni & Femi's wedding", $notices[0]['body']);
+        self::assertMatchesRegularExpression("/· Adunni & Femi's wedding, ended [^\\n]*\\b2026\\b/u", $notices[0]['body'], 'an event’s end carries its year');
         self::assertStringContainsString('Lumen Studio launch', $notices[0]['body']);
         self::assertStringNotContainsString('Harvest supper', $notices[0]['body']);
         self::assertSame(['periodDays' => [null, 90]], $this->audited(GuestDataRetentions::PERIOD_CHANGED)->getChanges());
