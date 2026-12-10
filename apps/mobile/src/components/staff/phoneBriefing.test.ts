@@ -59,8 +59,14 @@ describe("the phone's Staff area (sc-138190)", () => {
   });
 
   it('keeps the rules box to half the sheet the keys leave, so the count and Save changes scroll up under it with the keys up', () => {
-    expect(panel).toContain('onLayout={(event) => setRoom(event.nativeEvent.layout.height)}');
+    expect(panel).toContain('const room = sheetRoomAboveKeys(useKeyboardTopAhead(), insets.top);');
     expect(panel).toContain('tallest={noteBoxTallest(room)}');
+  });
+
+  it('pads the sheet by what the keys still cover of it, so Save changes scrolls above them even where the avoiding view stops short', () => {
+    expect(panel).toContain('useKeysCover(sheet, 0, { on: phone })');
+    expect(panel).toMatch(/<View ref=\{sheet\} onLayout=\{measure\}[^>]*>\s*<SheetScrollView/);
+    expect(panel).toContain('paddingBottom: tokens.space3xl + cover');
   });
 
   it('stacks the check before sending, confirm on top, its whole content scrolling', () => {

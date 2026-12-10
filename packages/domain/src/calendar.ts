@@ -31,7 +31,8 @@ export interface CalendarEvent {
 export interface CalendarConsultation {
   id: string;
   enquiryId: string;
-  clientName: string;
+  /** Null once its enquiry is erased (sc-31235). */
+  clientName: string | null;
   startsAt: string;
   endsAt: string;
   timeZone: string;
@@ -171,7 +172,7 @@ export function calendarDays<E extends CalendarEvent, C extends CalendarConsulta
       add(day, {
         rank: 2,
         time: new Date(consultation.startsAt).getTime(),
-        name: consultation.clientName,
+        name: consultation.clientName ?? '',
         item: { kind: 'consultation', consultation, day } as CalendarItem<E, C>,
       });
     }

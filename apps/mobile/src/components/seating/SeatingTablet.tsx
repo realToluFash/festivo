@@ -30,7 +30,7 @@ import {
 
 import { api } from '../../api.ts';
 import { dateLocale } from '../../i18n/index.ts';
-import { fieldText, readField, tableSizeText } from '../../kit/seatingArrange.ts';
+import { fieldText, metricUnit, readField, tableSizeText } from '../../kit/seatingArrange.ts';
 import type { ListRow } from '../../kit/seatingList.ts';
 import {
   type RoomView,
@@ -47,7 +47,7 @@ import type { LayoutKind } from '../../layout/useLayout.ts';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { PaneBell } from '../BellButton.tsx';
-import { Field, TextField } from '../Field.tsx';
+import { Field, TextField, UnitField } from '../Field.tsx';
 import { Glyph } from '../Glyph.tsx';
 import { useKeyboardTop } from '../keyboardWatch.ts';
 import { ReadOut } from '../ReadOut.tsx';
@@ -898,6 +898,7 @@ function StartForm({
   const [length, setLength] = useState('');
   const [refused, setRefused] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const mUnit = system === 'us' ? undefined : metricUnit(locale, 'meter');
   const said = (key: 'width' | 'length', typed: string): number | null => {
     const reading = readField('room', typed, system, locale);
     if (reading.kind === 'cm') return reading.cm;
@@ -945,8 +946,9 @@ function StartForm({
       <View style={styles.two}>
         <View style={styles.half}>
           <Field label={t('seating.width')} error={refused.width}>
-            <TextField
+            <UnitField
               value={width}
+              unit={mUnit}
               wrong={refused.width != null}
               keyboardType="numbers-and-punctuation"
               placeholder={fieldText(t, locale, 'room', 2400, system)}
@@ -958,8 +960,9 @@ function StartForm({
         </View>
         <View style={styles.half}>
           <Field label={t('seating.length')} error={refused.length}>
-            <TextField
+            <UnitField
               value={length}
+              unit={mUnit}
               wrong={refused.length != null}
               keyboardType="numbers-and-punctuation"
               placeholder={fieldText(t, locale, 'room', 1800, system)}

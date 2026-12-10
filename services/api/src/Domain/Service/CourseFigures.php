@@ -39,8 +39,8 @@ use Symfony\Component\Uid\Uuid;
 
 /**
  * @phpstan-type SectionFigures array{section: SeatingSection, people: list<StaffMember>, due: int, served: int, toServe: int, onTray: int}
- * @phpstan-type KitchenItem array{key: string, name: ?string, stop: ?array{id: string, name: string}, people: list<string>, state: ItemState, readyIn: ?int, waiting: int, heldUpMinutes: ?int}
- * @phpstan-type Figures array{course: MenuCourse, counts: array{due: int, served: int, onTray: int, kitchen: int, toServe: int, notHere: int}, sections: list<SectionFigures>, kitchen: list<KitchenItem>, trays: list<ServiceTray>, plates: list<ServicePlate>, alerts: list<array<string, mixed>>, accountOf: Closure(StaffMember): ?User, nameOf: Closure(User): string}
+ * @phpstan-type KitchenItem array{key: string, name: ?string, stop: ?array{id: string, name: string}, people: list<string>, state: ItemState, readyIn: ?int, waiting: int, heldUpMinutes: ?int, course: ?array{id: string, name: string}, runOut: ?array{at: string, by: ?array{id: string, name: string}}}
+ * @phpstan-type Figures array{course: MenuCourse, counts: array{due: int, served: int, onTray: int, kitchen: int, choice: int, toServe: int, notHere: int}, sections: list<SectionFigures>, kitchen: list<KitchenItem>, trays: list<ServiceTray>, plates: list<ServicePlate>, alerts: list<array<string, mixed>>, accountOf: Closure(StaffMember): ?User, nameOf: Closure(User): string}
  */
 final readonly class CourseFigures
 {
@@ -87,6 +87,12 @@ final readonly class CourseFigures
         );
         $fired = Vec\map($this->serviceFiringRepository->findOfCourse($course), static fn (ServiceFiring $one): string => $one->getTableKey());
 
+        $runOutItems = $this->serviceItemRepository->findRunOutOn($event);
+        $waitingOn = Dict\from_entries(Vec\map($runOutItems, static fn (ServiceItem $item): array => [$item->getId()->toRfc4122(), RunOuts::waitingOn($item, $plates)]));
+        $choosing = Dict\flip(Vec\unique(Vec\flat_map(
+            Vec\filter($runOutItems, static fn (ServiceItem $item): bool => $item->getCourse()->getId()->toRfc4122() === $courseId),
+            static fn (ServiceItem $item): array => Vec\map(Vec\keys($waitingOn[$item->getId()->toRfc4122()]), static fn (int|string $id): string => (string) $id),
+        )));
         $statuses = [];
         $holding = [];
         $notHere = 0;
@@ -100,7 +106,11 @@ final readonly class CourseFigures
                     $notHere += Iter\contains($fired, $table->key) ? 1 : 0;
                 } elseif (Iter\any($theirs, static fn (ServicePlate $plate): bool => $plate->isOrder())) {
                     $held = self::holdingOn($theirs, $states);
-                    $statuses[$id] = [] !== $held ? 'kitchen' : self::statusOf($theirs);
+                    $statuses[$id] = match (true) {
+                        isset($choosing[$id]) => 'choice',
+                        [] !== $held => 'kitchen',
+                        default => self::statusOf($theirs),
+                    };
 
                     foreach ($held as $key) {
                         $holding[$key][$id] = true;
@@ -109,7 +119,7 @@ final readonly class CourseFigures
             }
         }
 
-        $counts = ['due' => Iter\count($statuses), 'served' => 0, 'onTray' => 0, 'kitchen' => 0, 'toServe' => 0, 'notHere' => $notHere];
+        $counts = ['due' => Iter\count($statuses), 'served' => 0, 'onTray' => 0, 'kitchen' => 0, 'choice' => 0, 'toServe' => 0, 'notHere' => $notHere];
 
         foreach ($statuses as $status) {
             ++$counts[$status];
@@ -155,17 +165,27 @@ final readonly class CourseFigures
         $entry = Iter\search($stations['courses'], static fn (array $one): bool => $one['course']->getId()->equals($course->getId()));
         $walk = Dict\flip(Vec\map($stations['stops'], static fn (array $stop): string => $stop['id']));
         $stops = Dict\from_entries(Vec\map($stations['stops'], static fn (array $stop): array => [$stop['id'], $stop]));
-        $inMenuOrder = Vec\map_with_key($entry['items'] ?? [], static fn (int $i, array $item): array => ['key' => $item['key'], 'name' => $item['name'], 'stop' => $item['stop'], 'menu' => $i]);
+        $inMenuOrder = Vec\map_with_key($entry['items'] ?? [], static fn (int $i, array $item): array => ['key' => $item['key'], 'name' => $item['name'], 'stop' => $item['stop'], 'menu' => $i, 'row' => $rows[$item['key']] ?? null, 'course' => null]);
+        $earlierItems = Vec\filter_nulls(Vec\map(
+            Vec\filter($runOutItems, static fn (ServiceItem $item): bool => $item->getCourse()->getPosition() < $course->getPosition() && [] !== $waitingOn[$item->getId()->toRfc4122()]),
+            static function (ServiceItem $item) use ($stations): ?array {
+                $entry = Iter\search($stations['courses'], static fn (array $one): bool => $one['course']->getId()->equals($item->getCourse()->getId()));
+                $found = Iter\search($entry['items'] ?? [], static fn (array $one): bool => $one['key'] === $item->getItemKey());
+
+                return null === $found ? null : ['key' => $found['key'], 'name' => $found['name'], 'stop' => $found['stop'], 'menu' => $item->getCourse()->getPosition(), 'row' => $item, 'course' => ['id' => $item->getCourse()->getId()->toRfc4122(), 'name' => $item->getCourse()->getName()]];
+            },
+        ));
         $kitchen = [];
 
-        foreach (Vec\sort_by($inMenuOrder, static fn (array $item): array => [$item['stop'] === $passId, $walk[$item['stop']] ?? 0, $item['menu']]) as $item) {
-            $row = $rows[$item['key']] ?? null;
+        foreach (Vec\sort_by([...$inMenuOrder, ...$earlierItems], static fn (array $item): array => [$item['stop'] === $passId, $walk[$item['stop']] ?? 0, null === $item['course'] ? 0 : 1, $item['menu']]) as $item) {
+            $row = $item['row'];
             $preparing = ItemState::Preparing === $row?->getState();
             $since = $preparing ? $row?->getPreparingSince() ?? $row?->getChangedAt() : null;
             $readyIn = $preparing ? $row?->getReadyIn() : null;
             $readyBy = null === $readyIn ? null : $row?->getChangedAt()?->modify('+' . $readyIn . ' minutes');
             $heldUpAt = null === $since ? null : $readyBy ?? $since->modify('+' . self::HELD_UP_MINUTES . ' minutes');
-            $waiting = Iter\count($holding[$item['key']] ?? []);
+            $runOut = $row?->runOut();
+            $waiting = null === $runOut ? Iter\count($holding[$item['key']] ?? []) : Iter\count($waitingOn[$row->getId()->toRfc4122()] ?? []);
             $stop = $item['stop'] === $passId ? null : $stops[$item['stop']] ?? null;
             $station = null === $stop ? null : ['id' => $stop['id'], 'name' => $stop['name']];
             $heldUp = $waiting > 0 && null !== $since && null !== $heldUpAt && $heldUpAt <= $now;
@@ -178,10 +198,32 @@ final readonly class CourseFigures
                 'readyIn' => null !== $readyBy && $readyBy > $now ? (int) Math\ceil(($readyBy->getTimestamp() - $now->getTimestamp()) / 60) : null,
                 'waiting' => $waiting,
                 'heldUpMinutes' => $heldUp ? (int) Math\floor(($now->getTimestamp() - $since->getTimestamp()) / 60) : null,
+                'course' => $item['course'],
+                'runOut' => null === $runOut ? null : ['at' => $runOut['at'], 'by' => $this->named($runOut['by'], $nameOf)],
             ];
 
             if ($heldUp) {
                 $alerts[] = ['kind' => 'heldUp', 'id' => 'heldUp:' . $courseId . ':' . $item['key'], 'item' => ['key' => $item['key'], 'name' => $item['name']], 'station' => $station, 'minutes' => $kitchen[Iter\count($kitchen) - 1]['heldUpMinutes'], 'since' => $heldUpAt];
+            }
+        }
+
+        foreach ($runOutItems as $item) {
+            $waiting = Iter\count($waitingOn[$item->getId()->toRfc4122()]);
+            $raisedAt = $item->getRaisedAt();
+
+            if ($waiting > 0 && null !== $raisedAt) {
+                $entry = Iter\search($stations['courses'], static fn (array $one): bool => $one['course']->getId()->equals($item->getCourse()->getId()));
+                $found = Iter\search($entry['items'] ?? [], static fn (array $one): bool => $one['key'] === $item->getItemKey());
+                $stop = null === $found ? null : $stops[$found['stop']] ?? null;
+                $alerts[] = [
+                    'kind' => 'runOut',
+                    'id' => 'runOut:' . $item->getId()->toRfc4122() . ':' . $raisedAt->format('Uv'),
+                    'item' => ['key' => $item->getItemKey(), 'name' => $found['name'] ?? null],
+                    'course' => ['id' => $item->getCourse()->getId()->toRfc4122(), 'name' => $item->getCourse()->getName()],
+                    'station' => null === $stop ? null : ['id' => $stop['id'], 'name' => $stop['name']],
+                    'waiting' => $waiting,
+                    'since' => $raisedAt,
+                ];
             }
         }
 
@@ -196,7 +238,7 @@ final readonly class CourseFigures
                 $flags = $needs[$id] ?? GuestNeeds::none();
                 $others = Vec\filter($here, static fn (Guest $other): bool => !$other->getId()->equals($guest->getId()));
                 $leftBehind = ServiceRules::isFlagged($flags)
-                    && !Iter\contains(['served', 'kitchen'], $statuses[$id] ?? null)
+                    && !Iter\contains(['served', 'kitchen', 'choice'], $statuses[$id] ?? null)
                     && [] !== $others
                     && Iter\all($others, static fn (Guest $other): bool => 'served' === ($statuses[$other->getId()->toRfc4122()] ?? null));
 
@@ -265,10 +307,22 @@ final readonly class CourseFigures
     }
 
     /**
+     * @param Closure(User): string $nameOf
+     *
+     * @return ?array{id: string, name: string}
+     */
+    private function named(string $userId, Closure $nameOf): ?array
+    {
+        $user = $this->userRepository->find(Uuid::fromString($userId));
+
+        return null === $user ? null : ['id' => $userId, 'name' => $nameOf($user)];
+    }
+
+    /**
      * @param list<ServicePlate>       $theirs a guest's plates of the course
      * @param array<string, ItemState> $states
      *
-     * @return list<string> the items they are held on: their order's, held as sc-4005 has it, and a To follow plate's still Preparing
+     * @return list<string> the items they are held on in the kitchen: their order's, held as sc-4005 has it, and a To follow plate's still Preparing
      */
     public static function holdingOn(array $theirs, array $states): array
     {
