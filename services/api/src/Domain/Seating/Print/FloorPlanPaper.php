@@ -33,6 +33,7 @@ use App\Enum\Paper;
 use App\Enum\RoomFeatureKind;
 use App\Enum\TableShape;
 use App\Http\Exception\ApiException;
+use App\Pdf\Deadline;
 use App\Repository\SeatAssignmentRepository;
 use App\Repository\SeatingFeatureRepository;
 use App\Repository\SeatingPlanRepository;
@@ -204,8 +205,11 @@ final readonly class FloorPlanPaper
     ) {
     }
 
-    /** @param ?Closure(int, int): string $pageFile on a plan in parts as images, each page's own file's name by its number and the count (sc-124567) */
-    public function html(Event $event, Paper $paper, string $locale, string $title, string $line, string $made, string $file, ?Closure $pageFile = null): string
+    /**
+     * @param ?Closure(int, int): string $pageFile on a plan in parts as images, each page's own file's name by its number and the count (sc-124567)
+     * @param ?Deadline                  $deadline checked at every step of the searches for a scale, a key and parts, which a crowded plan can keep at for longer than the request has (sc-144347)
+     */
+    public function html(Event $event, Paper $paper, string $locale, string $title, string $line, string $made, string $file, ?Closure $pageFile = null, ?Deadline $deadline = null): string
     {
         $plan = $this->planRepository->findOneForEvent($event);
 
@@ -287,7 +291,8 @@ final readonly class FloorPlanPaper
         $named = Vec\map($features, fn (SeatingFeature $feature): array => $this->named($feature, $locale));
         $marksAt = static fn (float $pt): array => Vec\map_with_key($features, static fn (int $i, SeatingFeature $feature): FeatureMark => FeatureMark::fromCm($feature->getKind(), $named[$i], $feature->getShape(), $feature->getXCm(), $feature->getYCm(), $feature->getWidthCm(), $feature->getLengthCm(), $feature->getRotation(), $pt));
 
-        $crowdedAt = static function (float $scale, float $paperW) use ($labels, $solids, $across, $plan, $top): bool {
+        $crowdedAt = static function (float $scale, float $paperW) use ($labels, $solids, $across, $plan, $top, $deadline): bool {
+            $deadline?->check();
             $pt = $scale * self::PT;
             $ox = self::SIDE_PT + ($across - $plan->getWidthCm() * $scale) / 2 * self::PT;
 
@@ -300,13 +305,17 @@ final readonly class FloorPlanPaper
         $overlapping = $crowdedAt($scale, \INF);
 
         if ($marked && !$overlapping) {
-            $placeAt = static fn (float $pt, Sheet $sheet): array => new FeatureChips(
-                $marksAt($pt),
-                Vec\map($labels, static fn (Label $label): Box => $label->words($pt)),
-                Vec\map($solids, static fn (Solid $solid): Solid => $solid->scaled($pt)),
-                $sheet,
-                spaces: Vec\map($spaces, static fn (Box $space): Box => $space->scaled($pt)),
-            )->place();
+            $placeAt = static function (float $pt, Sheet $sheet) use ($marksAt, $labels, $solids, $spaces, $deadline): array {
+                $deadline?->check();
+
+                return new FeatureChips(
+                    $marksAt($pt),
+                    Vec\map($labels, static fn (Label $label): Box => $label->words($pt)),
+                    Vec\map($solids, static fn (Solid $solid): Solid => $solid->scaled($pt)),
+                    $sheet,
+                    spaces: Vec\map($spaces, static fn (Box $space): Box => $space->scaled($pt)),
+                )->place();
+            };
             [$scale, $chips] = self::laidOut($placeAt, $plan->getWidthCm(), $plan->getLengthCm(), $scale, $sheetW, $across);
         }
 
@@ -322,7 +331,8 @@ final readonly class FloorPlanPaper
             $paperH = $sheetH * self::PT;
             $scaleWide = 6 + InstrumentSans::width($this->word('scale', $locale), self::LEGEND_TYPE_PT) * PlanKey::BOLD;
             $memo = new ChipMemo();
-            $chipsAt = static function (Frame $fit, array $marks, ?bool $nearOnly, float $higher = 0.0) use ($memo, $features, $marksAt, $solids, $spaces, $plan, $paperW, $paperH, $top, $keyedUnder, $scaleWide): array {
+            $chipsAt = static function (Frame $fit, array $marks, ?bool $nearOnly, float $higher = 0.0) use ($memo, $features, $marksAt, $solids, $spaces, $plan, $paperW, $paperH, $top, $keyedUnder, $scaleWide, $deadline): array {
+                $deadline?->check();
                 if ([] === $features) {
                     return [];
                 }
@@ -343,7 +353,11 @@ final readonly class FloorPlanPaper
             };
             $layout = new KeyedSheet($inOrder, $refs, $solids, $plan->getWidthCm(), $plan->getLengthCm(), $top, $keyedUnder, $chipsAt);
             $sectionNames = Dict\map($sections, static fn (array $section): string => $section['name']);
-            $keyAt = /** @param list<PlanItem> $of */ fn (array $of, float $px, float $w, float $h, float $from): Key => PlanKey::of($of, $refs, $px, $w, $h, $from, $sectionNames, $this->word('no_section', $locale), $this->word('key_heading', $locale), $locale);
+            $keyAt = /** @param list<PlanItem> $of */ function (array $of, float $px, float $w, float $h, float $from) use ($refs, $sectionNames, $locale, $deadline): Key {
+                $deadline?->check();
+
+                return PlanKey::of($of, $refs, $px, $w, $h, $from, $sectionNames, $this->word('no_section', $locale), $this->word('key_heading', $locale), $locale);
+            };
             $one = $layout->tryLayout(static fn (float $px): Key => $keyAt($inOrder, $px, $paperW, $paperH, $top), $paperW, $paperH);
 
             if (null === $one) {
@@ -367,13 +381,17 @@ final readonly class FloorPlanPaper
                 $roomTop = ($overviewTop - self::HEAD_PT) * self::PT_MM;
                 $chips = [];
                 if ($marked) {
-                    $placeAt = static fn (float $pt, Sheet $sheet): array => new FeatureChips(
-                        $marksAt($pt),
-                        [],
-                        Vec\map($solids, static fn (Solid $solid): Solid => $solid->scaled($pt)),
-                        $sheet,
-                        spaces: Vec\map($spaces, static fn (Box $space): Box => $space->scaled($pt)),
-                    )->place();
+                    $placeAt = static function (float $pt, Sheet $sheet) use ($marksAt, $solids, $spaces, $deadline): array {
+                        $deadline?->check();
+
+                        return new FeatureChips(
+                            $marksAt($pt),
+                            [],
+                            Vec\map($solids, static fn (Solid $solid): Solid => $solid->scaled($pt)),
+                            $sheet,
+                            spaces: Vec\map($spaces, static fn (Box $space): Box => $space->scaled($pt)),
+                        )->place();
+                    };
                     [$scale, $chips, $settled] = self::laidOut($placeAt, $plan->getWidthCm(), $plan->getLengthCm(), $scale, $sheetW, $across);
                     if (!$settled) {
                         throw new ApiException(ErrorCode::SeatingPlanTooDense, 'seating.plan_too_dense');
@@ -429,6 +447,7 @@ final readonly class FloorPlanPaper
             $drawn .= Str\join(Vec\map_with_key($tags, static fn (string $letter, Box $tag): string => '<span class="tag" style="left: ' . self::pt($tag->x0) . 'pt; top: ' . self::pt($tag->y0) . 'pt; width: ' . self::pt($tag->x1 - $tag->x0) . 'pt; height: ' . self::pt($tag->y1 - $tag->y0) . 'pt;">' . self::text($partName($letter)) . '</span>'), '');
             $sheets = self::sheetOf($landscape, $sheetH * self::PT, $headOf($this->word('overview_head', $locale, ['document' => $title])) . '<div class="' . ($marked ? 'room marked' : 'room') . '" style="' . $room . '">' . $drawn . '</div>' . $bar . $legendOf(null, $hasSpaces, $paperW, $footOf(1), 1, $m));
             foreach ($pages as $at => $page) {
+                $deadline?->check();
                 $sheets .= self::sheetOf($page->landscape(), $page->h, $headOf($this->word('part_head', $locale, ['document' => $title, 'part' => $partName($page->cell->letter)])) . $this->partPage($page, $cols, $rows, $plan->getWidthCm(), $plan->getLengthCm(), $drawOf, $marked ? $marksAt : null, $partName, $locale) . $legendOf($page->key, Iter\any([...$page->own, ...$page->grey], static fn (PlanItem $item): bool => isset($spacedIds[$item->id])), $page->w, $footOf($at + 2), $at + 2, $m));
             }
 

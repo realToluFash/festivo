@@ -6,6 +6,7 @@ namespace App\Pdf;
 
 use App\Pdf\Exception\PdfNotMade;
 use App\Pdf\Interfaces\PdfMakerInterface;
+use Psl\Math;
 use Psl\Regex;
 use Psl\Str;
 use Psl\Type;
@@ -22,13 +23,16 @@ final readonly class RenderService implements PdfMakerInterface
     ) {
     }
 
-    public function make(string $html): string
+    public function make(string $html, ?Deadline $deadline = null): string
     {
+        $deadline?->check();
+        $patience = Math\minva($this->patience, $deadline?->left() ?? $this->patience);
+
         try {
             $response = $this->httpClient->request('POST', Str\trim_right($this->renderUrl, '/') . '/pdf', [
                 'json' => ['html' => $html, 'title' => $this->title($html), 'lang' => $this->language($html)],
-                'timeout' => $this->patience,
-                'max_duration' => $this->patience,
+                'timeout' => $patience,
+                'max_duration' => $patience,
             ]);
 
             return $response->getContent();
