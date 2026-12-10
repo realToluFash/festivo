@@ -1,4 +1,5 @@
 # sc-129079: over Today, a page pushed inside event A (night, Run view, All dates): Back to event lands on the event's area; upright, the event's ‹ reads Today and lands on Today; then the edge swipe from the page.
+# Assumes an English-named seed: event A is 'Ada and Tunde wedding', B is 'Kemi birthday dinner', and notification N's place is /app/events/B.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
@@ -11,12 +12,15 @@ appId: host.exp.Exponent
 - runFlow: sc129079-open.yaml
 - assertVisible:
     id: ${BACK}
+    text: '.*{{t:runView.back}}.*'
 - takeScreenshot: page-over-today
 - tapOn:
     id: ${BACK}
+    text: '.*{{t:runView.back}}.*'
 - extendedWaitUntil:
     notVisible:
       id: ${BACK}
+      text: '.*{{t:runView.back}}.*'
     timeout: 20000
 - waitForAnimationToEnd
 - assertVisible:
@@ -38,6 +42,7 @@ appId: host.exp.Exponent
       - extendedWaitUntil:
           notVisible:
             id: ${BACK}
+            text: '.*{{t:runView.back}}.*'
           timeout: 20000
       - waitForAnimationToEnd
       - assertNotVisible:

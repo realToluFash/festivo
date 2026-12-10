@@ -1,4 +1,5 @@
 # sc-129079, iPad upright: A opened from Search; on its ${OPEN} page the event's ‹ reads Search and lands on Search with the term; Back from Search does not return to the event.
+# Assumes an English-named seed: event A is 'Ada and Tunde wedding', B is 'Kemi birthday dinner', and notification N's place is /app/events/B.
 appId: host.exp.Exponent
 ---
 - setOrientation: PORTRAIT

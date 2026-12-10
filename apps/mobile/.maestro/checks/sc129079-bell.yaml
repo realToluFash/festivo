@@ -1,4 +1,5 @@
 # sc-129079 / sc-84453, iPad upright: on A's night, the bell opens B over it; B reads ‹ Event; B's night keeps ‹ Event; ‹ returns to A's night as left; then the same by the edge swipe.
+# Assumes an English-named seed: event A is 'Ada and Tunde wedding', B is 'Kemi birthday dinner', and notification N's place is /app/events/B.
 appId: host.exp.Exponent
 ---
 - setOrientation: PORTRAIT

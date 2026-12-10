@@ -17,5 +17,6 @@ appId: host.exp.Exponent
 - extendedWaitUntil:
     visible:
       id: ${BACK}
+      text: '.*{{t:runView.back}}.*'
     timeout: 20000
 - waitForAnimationToEnd
