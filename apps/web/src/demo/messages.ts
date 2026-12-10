@@ -14,7 +14,15 @@ import { writtenTime } from './clock.ts';
 import type { SampleEvent } from './events.ts';
 import { demoWords } from './demoWords.ts';
 import { MESSAGES_WORD, MW } from './messagesWords.ts';
-import { AUTO_STATE_WHAT, type AutoStateName, AW, SENT_WORDS } from './automaticMessages.ts';
+import {
+  AUTO_STATE_WHAT,
+  type AutoStateName,
+  AW,
+  type Phone as BeforePhone,
+  SENT_WORDS,
+  beforeCredits,
+  seed as autoSeed,
+} from './automaticMessages.ts';
 import {
   type Audience,
   type Group,
@@ -1686,10 +1694,8 @@ export function autoSentChannels(both: boolean): string {
   return both ? listed([MW.email, MW.sms]) : MW.email;
 }
 
-type PaidBy = 'sms' | 'whatsApp';
-
-/** sc-4329: the 12 coming, in the order they said Coming; the first 9 have an email on file. */
-const BEFORE_COMING: readonly (readonly [string, PaidBy | null])[] = [
+/** sc-4329: the 12 coming, in the order they said Coming, as the model's COMING has them; the first 9 have an email on file. */
+const BEFORE_COMING: readonly (readonly [string, BeforePhone | null])[] = [
   ['Abena Mensah', null],
   ['Bruno Alves', null],
   ['Camille Dubois', null],
@@ -1697,45 +1703,82 @@ const BEFORE_COMING: readonly (readonly [string, PaidBy | null])[] = [
   ['Hana Sato', null],
   ['Inês Duarte', null],
   ['Jana Weber', null],
-  ['Kwame Mensah', 'sms'],
-  ['Lucía Ortega', 'whatsApp'],
-  ['Joaquín Ruiz', 'sms'],
-  ['Chidi Okeke', 'whatsApp'],
-  ['Mei Lin Chen', 'sms'],
+  ['Kwame Mensah', { country: 'GB', by: 'sms' }],
+  ['Lucía Ortega', { country: 'ES', by: 'whatsApp' }],
+  ['Joaquín Ruiz', { country: 'ES', by: 'sms' }],
+  ['Chidi Okeke', { country: 'NG', by: 'whatsApp' }],
+  ['Mei Lin Chen', { country: 'US', by: 'sms' }],
 ];
 const BEFORE_EMAILS = 9;
 
-const paidWord = (by: PaidBy): string => (by === 'sms' ? MW.sms : MW.whatsApp);
-const paidDelivered = (by: PaidBy): Line => ({
+/** The credits there were at 10:00 when some went: the three phone-only guests' 28 + 2 + 4, as the app's. */
+export const PARTIAL_CREDITS = 34;
+
+const BEFORE_PLAN = autoSeed('bycPaidOn').plan;
+
+const paidWord = (phone: BeforePhone): string => (phone.by === 'sms' ? MW.sms : MW.whatsApp);
+const paidDelivered = (phone: BeforePhone): Line => ({
   mark: 'delivered',
-  word: `${paidWord(by)} · ${MW.delivered}`,
+  word: `${paidWord(phone)} · ${MW.delivered}`,
   why: '10:01',
 });
-const paidHeld = (by: PaidBy): Line => ({
+const paidHeld = (phone: BeforePhone): Line => ({
   mark: 'held',
-  word: `${paidWord(by)} · ${MW.held}`,
+  word: `${paidWord(phone)} · ${MW.held}`,
   under: MW.heldNoCredits,
 });
-const paidTooLate = (by: PaidBy): Line => ({
+const paidTooLate = (phone: BeforePhone): Line => ({
   mark: 'notsent',
-  word: `${paidWord(by)} · ${MW.notSentTooLate}`,
+  word: `${paidWord(phone)} · ${MW.notSentTooLate}`,
   under: MW.tooLateNoCredits,
 });
 const NOT_REACHED_NO_EMAIL: Line = { mark: 'none', word: MW.notReachedWord, why: MW.noEmail };
 
-function beforeLines(key: BeforeSentKey, index: number, by: PaidBy | null): readonly Line[] {
-  const email = index < BEFORE_EMAILS ? [emailAt(`10:0${index % 2}`)] : [];
+/** The partial send's texts: the budget spent on guests with no email first, then in the order they said Coming, each at its own country's rate (the AC). */
+function partialTexts(): ReadonlyMap<string, Line> {
+  const left = { credits: PARTIAL_CREDITS };
+  const indexed = BEFORE_COMING.map((one, index) => ({ one, index }));
+  const order = [
+    ...indexed.filter(({ index }) => index >= BEFORE_EMAILS),
+    ...indexed.filter(({ index }) => index < BEFORE_EMAILS),
+  ];
+  const texts = new Map<string, Line>();
+  for (const {
+    one: [name, phone],
+  } of order) {
+    if (phone == null) continue;
+    const cost = beforeCredits(BEFORE_PLAN, phone);
+    if (cost <= left.credits) {
+      left.credits -= cost;
+      texts.set(name, paidDelivered(phone));
+    } else texts.set(name, paidHeld(phone));
+  }
 
-  if (by == null) return email;
+  return texts;
+}
+
+const PARTIAL_TEXTS = partialTexts();
+
+function beforeLines(
+  key: BeforeSentKey,
+  index: number,
+  [name, phone]: readonly [string, BeforePhone | null],
+): readonly Line[] {
+  const email = index < BEFORE_EMAILS ? [emailAt(index < 5 ? '10:00' : '10:01')] : [];
+
+  if (phone == null) return email;
   switch (key) {
     case 'beforeSentEmailOnly':
       return email.length > 0 ? email : [NOT_REACHED_NO_EMAIL];
     case 'beforeSentHeld':
-      return [...email, paidHeld(by)];
+      return [...email, paidHeld(phone)];
     case 'beforeSentTooLate':
-      return [...email, paidTooLate(by)];
-    case 'beforeSentPartial':
-      return [...email, email.length > 0 ? paidHeld(by) : paidDelivered(by)];
+      return [...email, paidTooLate(phone)];
+    case 'beforeSentPartial': {
+      const text = PARTIAL_TEXTS.get(name);
+
+      return text == null ? email : [...email, text];
+    }
   }
 }
 
@@ -1747,8 +1790,9 @@ const BEFORE_MISSED: Record<BeforeSentKey, Kind> = {
 };
 
 function beforeSent(key: BeforeSentKey): { unreached: Unreached[]; reached: Unreached[] } {
-  const people = BEFORE_COMING.map(([name, by], index) => {
-    const lines = beforeLines(key, index, by);
+  const people = BEFORE_COMING.map((one, index) => {
+    const [name] = one;
+    const lines = beforeLines(key, index, one);
     const reached = lines.some((line) => line.mark === 'delivered');
 
     return person(

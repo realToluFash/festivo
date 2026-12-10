@@ -478,7 +478,7 @@ describe('A day’s Before you come, sent (sc-4329)', () => {
     expect(screen.getByRole('region', { name: 'Reached · 9' })).toBeTruthy();
     expect(linesOf('Kwame Mensah')).toEqual(['Email · Delivered · 10:01', `SMS · Held${HELD}`]);
     expect(linesOf('Lucía Ortega')).toEqual([
-      'Email · Delivered · 10:00',
+      'Email · Delivered · 10:01',
       `WhatsApp · Held${HELD}`,
     ]);
     expect(linesOf('Joaquín Ruiz')).toEqual([`SMS · Held${HELD}`]);
@@ -532,7 +532,7 @@ describe('A day’s Before you come, sent (sc-4329)', () => {
     expect(linesOf('Mei Lin Chen')).toEqual(['SMS · Delivered · 10:01']);
     expect(linesOf('Kwame Mensah')).toEqual(['Email · Delivered · 10:01', `SMS · Held${HELD}`]);
     expect(linesOf('Lucía Ortega')).toEqual([
-      'Email · Delivered · 10:00',
+      'Email · Delivered · 10:01',
       `WhatsApp · Held${HELD}`,
     ]);
     expect(

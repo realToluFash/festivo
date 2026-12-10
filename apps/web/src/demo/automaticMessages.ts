@@ -334,17 +334,17 @@ export function beforeSms(plan: Plan): string {
 export function paidCredits(plan: Plan, paid = false): number {
   const gone = nextOf(plan, 'before') == null;
   if (gone && (paid || goneLine(plan, paid) == null)) return 0;
-  const parts = smsParts(beforeSms(plan));
 
   return plan.guests
     .filter((g) => g.answer === 'coming' && g.phone != null && (!gone || g.noEmail === true))
-    .reduce((sum, g) => {
-      const phone = g.phone;
-      if (phone == null) return sum;
-      if (phone.by === 'whatsApp') return sum + WHATSAPP_CREDITS[phone.country];
+    .reduce((sum, g) => (g.phone == null ? sum : sum + beforeCredits(plan, g.phone)), 0);
+}
 
-      return sum + textCredits({ parts, country: phone.country });
-    }, 0);
+/** One guest's Before you come SMS or WhatsApp at their number's country's rate. */
+export function beforeCredits(plan: Plan, phone: Phone): number {
+  if (phone.by === 'whatsApp') return WHATSAPP_CREDITS[phone.country];
+
+  return textCredits({ parts: smsParts(beforeSms(plan)), country: phone.country });
 }
 
 export function creditsWords(count: number): string {

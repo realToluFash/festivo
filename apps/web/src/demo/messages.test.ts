@@ -8,6 +8,7 @@ import {
   type Audience,
   BEFORE_SENT,
   BEFORE_SENT_STATES,
+  autoSendOf,
   COMING,
   EMPTY_LINE,
   MESSAGE_STATES,
@@ -969,5 +970,19 @@ describe('A day’s Before you come, sent (sc-4329)', () => {
 
       expect(new Set(names).size, key).toBe(12);
     }
+  });
+
+  it('spends the 34 credits on the guests with no email first, at each one’s own rate, as the app does', () => {
+    const sent = BEFORE_SENT.beforeSentPartial;
+    const last = (name: string) =>
+      [...sent.unreached, ...sent.reached].find((one) => one.name === name)?.lines.at(-1)?.word;
+
+    expect(autoSendOf({ autoBefore: 'beforeSentPartial' }).sum).toBe('Reached 12 of 12');
+    expect(['Joaquín Ruiz', 'Chidi Okeke', 'Mei Lin Chen'].map(last)).toEqual([
+      'SMS · Delivered',
+      'WhatsApp · Delivered',
+      'SMS · Delivered',
+    ]);
+    expect(['Kwame Mensah', 'Lucía Ortega'].map(last)).toEqual(['SMS · Held', 'WhatsApp · Held']);
   });
 });
