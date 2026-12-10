@@ -997,9 +997,12 @@ function Rows({
         audienceWords(first, t),
         message.sentBy,
         ...channelsWords(message.channels, t),
-        message.sending || message.state === 'countdown'
+        message.state === 'countdown' || (message.sending && message.deliveries === 0)
           ? t('eventMessages.sending')
-          : t('eventMessages.reached', { count: message.reached, total: message.deliveries }),
+          : t(message.sending ? 'eventMessages.reachedSoFar' : 'eventMessages.reached', {
+              count: message.reached,
+              total: message.deliveries,
+            }),
       ].join(' · ');
     const when = ended?.when ?? whenWords(message.sentAt, timeZone);
     const tag = ended?.tag ?? null;
@@ -3193,6 +3196,21 @@ function reachedOf(message: GuestMessageDetails): { reached: number; of: number 
   return { reached: message.reached, of: byGuest(message.deliveries).length };
 }
 
+/** Said once as its ten seconds end and Soirely starts sending it, and drawn under it while it sends (sc-144027). */
+function queuedWords(message: GuestMessageDetails, t: TFunction): string {
+  const guests = byGuest(message.deliveries);
+
+  if (message.kind === 'invitation')
+    return t('eventMessages.invite.queued', {
+      count:
+        guests.length === 0
+          ? (message.people ?? 0)
+          : guests.filter((guest) => guest.some((one) => one.state !== 'not_sent')).length,
+    });
+
+  return t('eventMessages.queued', { count: message.people ?? guests.length });
+}
+
 function MessagePane({
   desk,
   ids,
@@ -3290,23 +3308,20 @@ function MessagePane({
     return () => window.clearTimeout(id);
   }, [waiting]);
 
-  const newest = read.at(-1) ?? null;
-  const arrived = newest != null && newest !== 'failed' ? newest : null;
-  const was = useRef(arrived?.state);
-  useEffect(() => {
-    if (arrived == null) return;
-    if (was.current === 'countdown' && arrived.state === 'sent')
-      desk.say(
-        arrived.kind === 'invitation'
-          ? t('eventMessages.invite.queued', {
-              count: byGuest(arrived.deliveries).filter((guest) =>
-                guest.some((one) => one.state !== 'not_sent'),
-              ).length,
-            })
-          : t('eventMessages.queued', { count: byGuest(arrived.deliveries).length }),
-      );
-    was.current = arrived.state;
-  }, [arrived, desk, t]);
+  const was = useRef(new Map<string, GuestMessageState>());
+  const states = loaded
+    .map((one) => (one == null || one === 'failed' ? '' : `${one.id}:${one.state}`))
+    .join(' ');
+  const sayQueued = useEffectEvent(() => {
+    for (const one of loaded) {
+      if (one == null || one === 'failed') continue;
+      if (was.current.get(one.id) === 'countdown' && one.state === 'sent')
+        desk.say(queuedWords(one, t));
+      was.current.set(one.id, one.state);
+    }
+  });
+
+  useEffect(() => sayQueued(), [states]);
 
   const countdown =
     last?.state === 'countdown' && last.sendsAt != null ? (
@@ -3684,7 +3699,8 @@ function SendingReceipt({ message, onWho }: { message: GuestMessageDetails; onWh
     <div className="mg-receipt">
       <p className="mg-sending">
         <span className="mg-spin" aria-hidden="true" />
-        {t('eventMessages.sending')} · {t('eventMessages.reached', { count: reached, total: of })}
+        {t('eventMessages.sending')} ·{' '}
+        {t('eventMessages.reachedSoFar', { count: reached, total: of })}
       </p>
       <button type="button" className="desk-text mg-who" onClick={onWho}>
         {t('eventMessages.whoItReached')}
@@ -3771,6 +3787,12 @@ function Said({
           </div>
         )}
       </li>
+      {message.sending && (
+        <li className="mg-status">
+          <Glyph name="info" size={15} weight={2.2} />
+          <p>{queuedWords(message, t)}</p>
+        </li>
+      )}
       {heldSentLines(heldCountsOf(message.deliveries), t).map((line) => (
         <li key={line} className="mg-system">
           <Glyph name="clock" size={15} weight={2.1} />
