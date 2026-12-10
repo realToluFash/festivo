@@ -132,6 +132,8 @@ import { ROOM_STATES, ROOM_STATE_WHAT } from './serviceRoom.ts';
 import { ServiceFirePage } from './ServiceFire.tsx';
 import { AutomaticMessagesPage } from './AutomaticMessages.tsx';
 import { AUTO_STATES, AUTO_STATE_WHAT } from './automaticMessages.ts';
+import { BeforeYouCome } from './BeforeYouCome.tsx';
+import { BYC_AT, BYC_PREVIEWS, BYC_PREVIEW_WHAT } from './beforeYouCome.ts';
 import { FIRE_STATES, FIRE_STATE_WHAT } from './serviceFire.ts';
 import { HowServiceWentPage } from './HowServiceWent.tsx';
 import { HSW_STATES, HSW_STATE_WHAT } from './howServiceWent.ts';
@@ -458,6 +460,7 @@ export default function Demo() {
       <Route path="service-fire" element={<ServiceFirePage />} />
       <Route path="how-service-went" element={<HowServiceWentPage />} />
       <Route path="automatic-messages" element={<AutomaticMessagesPage />} />
+      <Route path="before-you-come" element={<BeforeYouCome />} />
       <Route path="service-room" element={<ServiceRoomPage />} />
       <Route path="later" element={<Later />} />
       <Route path="*" element={<NotFound />} />
@@ -1037,6 +1040,13 @@ const AUTO_PAGES = [
     states: AUTO_STATES.map((state) => ({
       to: `/demo/automatic-messages?state=${state}`,
       name: AUTO_STATE_WHAT[state],
+    })),
+  },
+  {
+    name: 'What the guest gets from Before you come (sc-4329)',
+    states: BYC_PREVIEWS.map((state) => ({
+      to: `${BYC_AT}?state=${state}`,
+      name: BYC_PREVIEW_WHAT[state],
     })),
   },
 ];
