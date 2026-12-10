@@ -17,6 +17,7 @@ use App\Entity\SeatingPlan;
 use App\Entity\SeatingSection;
 use App\Entity\ShiftAttendance;
 use App\Entity\StaffJob;
+use App\Entity\StaffMember;
 use App\Entity\StaffShift;
 use App\Entity\StaffStation;
 use App\Entity\User;
@@ -175,6 +176,24 @@ final class TeamTest extends ServiceTestCase
         $this->move('Funmi Eze', 'Grill', null, []);
         $this->move('Tunde Ola', 'Grill', true, ['Grill', $this->passId()]);
         self::assertSame(['Grill'], $this->stationsOf('Tunde Ola'), 'Instead back to one station undoes As well');
+    }
+
+    #[Test]
+    public function insteadOntoTheirOwnOfTwoKeepsTheLeadThereAndEndsItOnTheOther(): void
+    {
+        $this->move('Tunde Ola', $this->passId(), false, ['Grill']);
+        $tunde = self::em()->find(StaffMember::class, $this->people['Tunde Ola']) ?? self::fail('no Tunde');
+        $grill = self::em()->find(StaffStation::class, $this->stations['Grill']) ?? self::fail('no Grill');
+        $pass = self::em()->find(StaffStation::class, $this->passId()) ?? self::fail('no Pass');
+        $grill->setLead($tunde);
+        $pass->setLead($tunde);
+        self::em()->flush();
+
+        $this->move('Tunde Ola', 'Grill', true, ['Grill', $this->passId()]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::em()->clear();
+        self::assertSame($this->people['Tunde Ola'], self::em()->find(StaffStation::class, $this->stations['Grill'])?->getLead()?->getId()->toRfc4122(), 'he never left the Grill');
+        self::assertNull(self::em()->find(StaffStation::class, $this->passId())?->getLead(), 'he left the Pass');
     }
 
     #[Test]
