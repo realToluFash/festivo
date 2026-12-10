@@ -57,7 +57,7 @@ const STATUS_KEY: Record<Status, string> = {
   ready: 'service.item.ready',
   preparing: 'service.item.preparing',
   heldUp: 'station.heldUp',
-  runOut: 'station.runOut',
+  runOut: 'station.runOut.word',
   paused: 'station.paused',
   kept: 'service.waitingToSend',
 };

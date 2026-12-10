@@ -7,6 +7,8 @@ import {
   type RoomSection,
   type RoomSort,
   type RoomSortKey,
+  type RoomWord,
+  type ServiceGuestRead,
   type ServicePhase,
   type ServicePlateRead,
   alertButton,
@@ -19,6 +21,7 @@ import {
   pressSort,
   roomAlerts,
   roomSections,
+  roomWord,
   sortedRows,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
@@ -44,7 +47,7 @@ import {
   peopleOf,
   sectionName,
 } from '../kit/floorRequestWords.ts';
-import { KEY_FLAGGED, KEY_REQUEST, KEY_WORDS, keyLine } from '../kit/roomKey.ts';
+import { KEY_FLAGGED, KEY_REQUEST, keyLine, keyWords } from '../kit/roomKey.ts';
 import { SETTLED_MS } from '../kit/keyboard.ts';
 import {
   type RoomBlock,
@@ -79,8 +82,9 @@ import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { Text } from './Text.tsx';
 import { blockName } from '../kit/blockName.ts';
 import { flagWords } from '../kit/flagWords.ts';
-import { alertWords } from '../kit/goingWords.ts';
-import { ServiceGoing } from './ServiceGoing.tsx';
+import { alertWords, itemName } from '../kit/goingWords.ts';
+import { Refusal, RunOutPanel, useRunOutChoice } from './RunOutPanel.tsx';
+import { type RunOutAlert, ServiceGoing } from './ServiceGoing.tsx';
 import { ServiceQueue } from './ServiceQueue.tsx';
 
 const VIEW_KEY = 'soirely.serviceRoom.view';
@@ -96,6 +100,7 @@ const ALERT_GLYPH: Record<RoomAlertRead['kind'], GlyphName> = {
   leftBehind: 'flag',
   stationNobody: 'userX',
   paused: 'pause',
+  runOut: 'slash',
 };
 
 const hidden = {
@@ -105,12 +110,13 @@ const hidden = {
 
 /** The whole sentence a screen reader reads for a tile or a row, each part its own catalogue entry. */
 function tableSaid(t: TFunction, table: FloorTable, request: boolean): string {
+  const word = roomWord(table);
   const parts = [
     blockName(t, table),
     ...(table.earlierCourse == null ? [] : [table.earlierCourse]),
-    ...(table.word === 'behind'
+    ...(word === 'behind'
       ? [t('service.room.behind'), t('service.room.said.minutes', { count: table.wait ?? 0 })]
-      : [t(`service.floor.word.${table.word}`)]),
+      : [roomWordSaid(t, word)]),
     ...(request ? [t('service.room.said.request')] : []),
     t('service.floor.covers', { count: table.covers }),
     ...(table.flagged.length > 0
@@ -119,6 +125,23 @@ function tableSaid(t: TFunction, table: FloorTable, request: boolean): string {
   ];
 
   return listFormat(dateLocale(), { type: 'unit', style: 'short' }).format(parts);
+}
+
+function roomWordSaid(t: TFunction, word: Exclude<RoomWord, 'behind'>): string {
+  return word === 'waitingForChoice'
+    ? t('service.room.waitingForChoice')
+    : t(`service.floor.word.${word}`);
+}
+
+function waitsForChoice(guest: ServiceGuestRead): boolean {
+  return (guest.order?.waitingForChoice?.length ?? 0) > 0;
+}
+
+/** A seat waiting for a choice still reads To serve (sc-59384); only its table says Waiting for a choice. */
+function seatSaid(t: TFunction, guest: ServiceGuestRead): { shape: Shape; said: string } {
+  return waitsForChoice(guest)
+    ? { shape: 'ring', said: t('service.stage.toServe') }
+    : stageSaid(t, guest);
 }
 
 const NIGHT_MS = 16 * 60 * 60 * 1000;
@@ -340,6 +363,17 @@ function Room({
   const openTable = tables.find((one) => one.key === open?.key) ?? null;
   const online = floor.freshness.state !== 'noConnection';
   const [queueChosen, setQueueChosen] = useState<string | null>(null);
+  const [runOutRefused, setRunOutRefused] = useState('');
+  const choice = useRunOutChoice({
+    eventId,
+    freshness: floor.freshness,
+    onRefused: (line) => {
+      setRunOutRefused(line);
+      announce(line);
+    },
+    onSaid: announce,
+    onChanged: floor.retry,
+  });
   const queues = read.queues ?? [];
   const queueSection =
     queues.find((one) => one.section.id === queueChosen)?.section.id ??
@@ -434,13 +468,18 @@ function Room({
     offline && !online,
     column && openTable != null && refusedInCard,
   );
-  const views = <Views view={view} manage={read.manage} shape={shape} onChoose={choose} />;
+  const views = (
+    <>
+      {view !== 'going' && <Refusal words={runOutRefused} offline={!online} />}
+      <Views view={view} manage={read.manage} shape={shape} onChoose={choose} />
+    </>
+  );
   const layout = column ? 'portrait' : 'landscape';
   const going = (
     <>
       <ServiceGoing
         eventId={eventId}
-        online={online}
+        freshness={floor.freshness}
         wide={!column}
         giveFirst={giveFirst}
         onGiveOpened={() => setGiveFirst(null)}
@@ -530,6 +569,14 @@ function Room({
         choose('going');
       }}
       onTeam={onTeam}
+      onChoose={(alert, from) => {
+        setRunOutRefused('');
+        void choice.open(
+          alert.course.id,
+          { key: alert.item.key, name: itemName(t, alert.item.name) },
+          from,
+        );
+      }}
     />
   );
   const blocks: Record<RoomBlock, ReactNode> = {
@@ -617,6 +664,7 @@ function Room({
   return (
     <>
       <Page {...page} body={body} docked={docked} />
+      <RunOutPanel {...choice.panel} stamp={read} />
       {column && (
         <Sheet
           open={openTable != null}
@@ -706,8 +754,30 @@ function StateLine({ table, size = 13 }: { table: FloorTable; size?: number }) {
   const { t } = useTranslation();
   if (table.word === 'behind' && table.earlierCourse == null)
     return <BehindChip words={wordSaid(t, table)} />;
+  if (roomWord(table) === 'waitingForChoice') {
+    const word = t('service.room.waitingForChoice');
+
+    return (
+      <View style={styles.wrap}>
+        <ChoiceMark />
+        <Text size={size} weight="semibold" style={styles.grow}>
+          {table.earlierCourse == null
+            ? word
+            : t('service.floor.earlier', { course: table.earlierCourse, word })}
+        </Text>
+      </View>
+    );
+  }
 
   return <WordLine shape={SHAPE_OF_WORD[table.word]} said={wordSaid(t, table)} size={size} />;
+}
+
+function ChoiceMark() {
+  return (
+    <View {...hidden}>
+      <Glyph name="slash" ink={tokens.colorInk} size={14} />
+    </View>
+  );
 }
 
 function Extras({ table, request }: { table: FloorTable; request: boolean }) {
@@ -796,9 +866,13 @@ function Plan({
           {t('service.room.key.title').toLocaleUpperCase(dateLocale())}
         </Text>
         <View style={styles.keyList}>
-          {KEY_WORDS.map((word) => (
+          {keyWords(sections.flatMap((section) => section.tables)).map((word) => (
             <View key={word} style={styles.wrap}>
-              <ShapeMark shape={SHAPE_OF_WORD[word]} />
+              {word === 'waitingForChoice' ? (
+                <ChoiceMark />
+              ) : (
+                <ShapeMark shape={SHAPE_OF_WORD[word]} />
+              )}
               <Text size={13} accessible={false}>
                 {keyLine(t, word, read.room?.behindAfter)}
               </Text>
@@ -928,6 +1002,7 @@ function Alerts({
   onGo,
   onGive,
   onTeam,
+  onChoose,
 }: {
   alerts: readonly RoomAlertRead[];
   tables: readonly FloorTable[];
@@ -936,6 +1011,7 @@ function Alerts({
   onGo: (alert: RoomAlertRead & { table: string }) => void;
   onGive: (alert: RoomAlertRead) => void;
   onTeam?: ((place: string) => void) | undefined;
+  onChoose: (alert: RunOutAlert, from: ViewInstance | null) => void;
 }) {
   const { t } = useTranslation();
   const nameOf = (key: string) => {
@@ -1006,6 +1082,10 @@ function Alerts({
                       onPress={() => onGive(alert)}
                       testID={`room.give.${alert.id}`}
                     />
+                  </View>
+                ) : alert.kind === 'runOut' ? (
+                  <View style={styles.start}>
+                    <ChooseButton alert={alert} onChoose={onChoose} />
                   </View>
                 ) : alertButton(alert, onTeam != null) === 'team' &&
                   onTeam != null &&
@@ -1114,7 +1194,7 @@ function Panel({
               <FlagWords guest={guest} />
               {guest.order != null && (
                 <Text size={14} style={styles.secondary}>
-                  {`${itemsOf(guest.order, t)} · ${stageSaid(t, guest).said}`}
+                  {`${itemsOf(guest.order, t)} · ${seatSaid(t, guest).said}`}
                 </Text>
               )}
               {guest.owed.map((plate) => (
@@ -1166,7 +1246,7 @@ function Panel({
       <Part title={t('service.floor.seats')}>
         <SeatRing guests={table.guests} />
         {table.guests.map((guest, at) => {
-          const stage = stageSaid(t, guest);
+          const stage = seatSaid(t, guest);
           const held = guest.order?.held === true ? guest.order : null;
           const readyIn = held?.holding
             .map((key) => course?.items.find((one) => one.key === key)?.readyIn)
@@ -1276,7 +1356,7 @@ function SeatRing({ guests }: { guests: FloorTable['guests'] }) {
         </Defs>
         <Circle cx={c} cy={c} r={52} fill={tokens.colorInset} stroke={tokens.colorBorder} />
         {guests.map((guest, i) => {
-          const shape = stageSaid(t, guest).shape;
+          const shape = seatSaid(t, guest).shape;
           const { x, y } = at(i);
           const fill = RING_FILL[shape] ?? tokens.colorCard;
 
@@ -1304,7 +1384,7 @@ function SeatRing({ guests }: { guests: FloorTable['guests'] }) {
               fontSize={13}
               fontWeight="700"
               textAnchor="middle"
-              fill={stageSaid(t, guest).shape === 'filled' ? tokens.colorCard : tokens.colorInk}
+              fill={seatSaid(t, guest).shape === 'filled' ? tokens.colorCard : tokens.colorInk}
             >
               {String(guest.seat)}
             </SvgText>
@@ -1471,3 +1551,26 @@ const styles = StyleSheet.create({
   },
   onIt: { paddingTop: tokens.spaceMd },
 });
+
+function ChooseButton({
+  alert,
+  onChoose,
+}: {
+  alert: RunOutAlert;
+  onChoose: (alert: RunOutAlert, from: ViewInstance | null) => void;
+}) {
+  const { t } = useTranslation();
+  const ref = useRef<ViewInstance | null>(null);
+
+  return (
+    <PrimaryButton
+      ref={ref}
+      label={t('service.going.runOut.choose')}
+      accessibilityLabel={t('service.going.runOut.chooseLabel', {
+        item: itemName(t, alert.item.name),
+      })}
+      onPress={() => onChoose(alert, ref.current)}
+      testID={`room.choose.${alert.id}`}
+    />
+  );
+}
