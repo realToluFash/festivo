@@ -393,7 +393,8 @@ export function SeatingRoomSurface({
     [gestures, view, rows, chosen, arranging, snap, touch],
   );
 
-  const measure = () => box.current?.measureInWindow((x, y) => gestures.place([x, y]));
+  const measure = () =>
+    box.current?.measure((_x, _y, _w, _h, pageX, pageY) => gestures.place([pageX, pageY]));
   const v = live?.view ?? view;
   const detail = detailOf(v.s);
   const shownRows = rows.map((row) =>
