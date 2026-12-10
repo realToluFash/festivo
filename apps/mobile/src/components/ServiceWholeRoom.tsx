@@ -79,7 +79,7 @@ import { Glyph, type GlyphName } from './Glyph.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { Sheet, SheetScrollView } from './Sheet.tsx';
 import { StatusChip } from './StatusChip.tsx';
-import { moveScreenReaderFocus } from './screenReaderFocus.ts';
+import { moveFocusBack, moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { Text } from './Text.tsx';
 import { blockName } from '../kit/blockName.ts';
 import { flagWords } from '../kit/flagWords.ts';
@@ -359,7 +359,8 @@ function Room({
     const to = focusTo.current;
     if (to == null) return;
     focusTo.current = null;
-    moveScreenReaderFocus(to === 'panel' ? heading.current : (tiles.current.get(to) ?? null));
+    if (to === 'panel') moveScreenReaderFocus(heading.current);
+    else moveFocusBack(tiles.current.get(to) ?? null);
   });
 
   const openKey = open?.key ?? null;

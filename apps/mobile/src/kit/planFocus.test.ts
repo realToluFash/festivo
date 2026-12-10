@@ -46,7 +46,7 @@ const READ: FloorRead = {
 
 const ORDER = planOrder(roomSections(READ, 'en'));
 
-/** Android's FocusFinder: a stop's own next first, else screen order with a chain drawn where its head sits. */
+/** A model of Android's FocusFinder, not the platform itself: a stop's own next first, else screen order with a chain drawn where its head sits. A device's Tab is QA's proof. */
 function press(
   screen: readonly string[],
   next: ReadonlyMap<string, string>,
