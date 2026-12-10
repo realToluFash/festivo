@@ -125,6 +125,12 @@ const TOPIC = realtimeTopic('EventSeating', 'e1');
 const TABLE: OwnChoice = { kind: 'table', id: 't1', chair: null };
 
 let editor = true;
+const planHeard: unknown[] = [];
+let gaps = 0;
+const live = {
+  heard: (heard: unknown) => planHeard.push(heard),
+  gap: () => (gaps += 1),
+};
 let shown: ReturnType<typeof planPresence>;
 
 /** Runs the hook as React would: again after every state change, with each effect whose dependencies changed. */
@@ -132,7 +138,7 @@ function render(): void {
   for (let pass = 0; pass < 20; pass += 1) {
     held.at = 0;
     held.dirty = false;
-    shown = planPresence('e1', editor);
+    shown = planPresence('e1', editor, live);
     const queued = held.queued.splice(0);
     queued.forEach((run) => run());
     if (!held.dirty && held.queued.length === 0) return;
@@ -183,6 +189,8 @@ describe('a tablet planner on the seating plan (sc-60716)', () => {
     held.sent = [];
     held.heard = [];
     held.listing = [];
+    planHeard.length = 0;
+    gaps = 0;
     vi.stubGlobal(
       'fetch',
       vi.fn(() =>
@@ -338,5 +346,21 @@ describe('a tablet planner on the seating plan (sc-60716)', () => {
     const everything = JSON.stringify([held.sent, shown.people, shown.rings, held.heard]);
     expect(everything).not.toContain('@');
     expect(everything).toContain('Kemi Adeyemi');
+  });
+
+  it('hands a colleague’s change to the plan, and keeps presence to itself (sc-5034)', async () => {
+    await open([subscription('u_kemi', 'Kemi Adeyemi')]);
+    hear(subscription('u_priya', 'Priya Shah'));
+    hear({ measurementSystem: 'metric', plan: null });
+
+    expect(planHeard).toEqual([
+      { kind: 'seating', seating: { measurementSystem: 'metric', plan: null } },
+    ]);
+  });
+
+  it('asks the plan to be read again at every line that opens, when a change may have been missed (sc-5034)', async () => {
+    await open();
+
+    expect(gaps).toBe(1);
   });
 });

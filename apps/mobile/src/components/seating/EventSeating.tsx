@@ -41,7 +41,10 @@ import {
   sideWords,
 } from '../../kit/seatingWords.ts';
 import { useAccessibilitySizes, useLayout } from '../../layout/useLayout.ts';
+import { offlineAsOf } from '../../kit/offlineAsOf.ts';
+import type { PlanHeard } from '../../kit/seatingLive.ts';
 import { useOffline, usePullToRefresh } from '../../offline.ts';
+import { useSignedIn } from '../../signedIn.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { bodyEdges } from '../bodyEdges.ts';
 import { EventsFailed } from '../Events.tsx';
@@ -56,12 +59,14 @@ import { Text, type TextHandle } from '../Text.tsx';
 import { BodyTitle } from '../Title.tsx';
 import { PAGE_TITLE, pageTitle } from '../topTitle.ts';
 import { ChoiceSheet, MoveSheet, PlaceSheet, type ChairAct } from './SeatingSheets.tsx';
-import { GlyphTile, ShapeTile, TILE_SIDE } from './SeatingMarks.tsx';
+import { GlyphTile, SeatIcon, ShapeTile, TILE_SIDE } from './SeatingMarks.tsx';
+import { PrintButton, SeatingPrintSheet } from './SeatingPrintSheet.tsx';
 import { SeatingRoomCard } from './SeatingRoomCard.tsx';
 import { SeatingSegments } from './SeatingSegments.tsx';
 import { SeatingTablet } from './SeatingTablet.tsx';
 import { SeatingTabletList } from './SeatingTabletList.tsx';
 import { SeatingTray } from './SeatingTray.tsx';
+import { usePlanLive } from './usePlanPresence.ts';
 
 type Load =
   | { kind: 'loading' }
@@ -86,6 +91,8 @@ interface Message {
   words: string;
   undo?: SeatingMove[] | undefined;
   lit?: string | undefined;
+  /** A tick for a document that opened in the share sheet, the cloud-off mark for the tablet's offline line (sc-5034). */
+  mark?: 'tick' | 'offline';
 }
 
 const BAR_MARK = 18;
@@ -142,6 +149,9 @@ export function EventSeating({
   const [barHeight, setBarHeight] = useState(0);
   const [filter, setFilter] = useState<TrayFilter>(NO_FILTER);
   const opener = useRef<ViewInstance>(null);
+  const printOpener = useRef<ViewInstance>(null);
+  const [printing, setPrinting] = useState(false);
+  const organisation = useSignedIn().organisation;
   const sending = useRef(false);
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
@@ -153,6 +163,22 @@ export function EventSeating({
   const pull = usePullToRefresh(refreshing, stale?.retry ?? freshen);
   const offline = stale != null;
   const editable = manages && !offline;
+  const asOf = stale == null ? null : offlineAsOf(t, stale.at, new Date(), dateLocale());
+
+  /** A colleague's change lands on the plan as it is now, keeping the pick, the open row and the scroll, which are this screen's own (sc-5034). */
+  const live = {
+    heard: (heard: PlanHeard) => {
+      if (heard.kind === 'reread') return reload();
+      setLoad((was) => {
+        if (was.kind !== 'loaded') return was;
+        return heard.kind === 'seating'
+          ? { ...was, seating: heard.seating }
+          : { ...was, numbers: heard.numbers };
+      });
+    },
+    gap: reload,
+  };
+  usePlanLive(event.id, kind === 'phone', live);
 
   useEffect(() => {
     if (opens != null) onOpened();
@@ -530,20 +556,41 @@ export function EventSeating({
   };
 
   const numbers = load.kind === 'loaded' ? load.numbers : null;
+  const openPrint = () => {
+    setMessage(null);
+    setPrinting(true);
+  };
+
   const summary = (
     <>
-      {numbers != null && (
-        <Text size={15} weight="semibold" testID="seating.summary">
-          {t('seating.summaryLine', {
-            tables: t('seating.summaryTables', { count: numbers.plan.tables }),
-            seated: t('seating.summarySeated', {
-              count: numbers.people.coming,
-              seated: numbers.people.comingAndSeated,
-            }),
-            free: t('seating.summaryFree', { count: numbers.plan.free }),
-          })}
-        </Text>
+      {asOf != null && (
+        <View style={styles.band} testID="seating.offline">
+          <View style={styles.bandHead}>
+            <SeatIcon name="cloudoff" size={18} ink={tokens.colorInkSecondary} />
+            <Text size={15} weight="semibold" style={styles.grow}>
+              {asOf}
+            </Text>
+          </View>
+          <Text size={14} weight="medium" style={[styles.secondary, styles.bandLine]}>
+            {t('seating.changesNeedConnection')}
+          </Text>
+        </View>
       )}
+      <View style={styles.summaryRow}>
+        {numbers != null && (
+          <Text size={15} weight="semibold" style={styles.grow} testID="seating.summary">
+            {t('seating.summaryLine', {
+              tables: t('seating.summaryTables', { count: numbers.plan.tables }),
+              seated: t('seating.summarySeated', {
+                count: numbers.people.coming,
+                seated: numbers.people.comingAndSeated,
+              }),
+              free: t('seating.summaryFree', { count: numbers.plan.free }),
+            })}
+          </Text>
+        )}
+        <PrintButton raised={false} onPress={openPrint} opener={printOpener} />
+      </View>
       {!manages && (
         <Text size={14} weight="medium" style={styles.secondary}>
           {t('seating.readOnly')}
@@ -682,8 +729,13 @@ export function EventSeating({
     );
   })();
 
+  const offlineLine: Message | null =
+    offline && kind !== 'phone'
+      ? { tone: 'done', words: t('seating.changesNeedConnection'), mark: 'offline' }
+      : null;
   const bar: Message | null =
     message ??
+    offlineLine ??
     (party == null || !pickBar(open).shown
       ? null
       : {
@@ -711,7 +763,9 @@ export function EventSeating({
     bar == null ? null : (
       <>
         <View style={styles.barMark}>
-          {bar.undo != null ? (
+          {bar.mark === 'offline' ? (
+            <SeatIcon name="cloudoff" size={17} ink={tokens.colorInkSecondary} />
+          ) : bar.undo != null || bar.mark === 'tick' ? (
             <ShapeMark kind="yes" side={16} ink={tokens.colorInkSecondary} />
           ) : (
             <Glyph
@@ -730,7 +784,10 @@ export function EventSeating({
         {bar.undo != null && (
           <TextAction
             label={t('seating.undo')}
-            onPress={() => undo(bar.undo!)}
+            off={offline}
+            onPress={() => {
+              if (!offline) undo(bar.undo!);
+            }}
             testID="seating.bar.undo"
           />
         )}
@@ -816,6 +873,24 @@ export function EventSeating({
     </Sheet>
   );
 
+  const printSheet = (
+    <SeatingPrintSheet
+      open={printing && plan != null}
+      onClose={() => setPrinting(false)}
+      opener={printOpener}
+      eventId={event.id}
+      eventName={event.name}
+      organisation={{
+        name: organisation?.name ?? '',
+        countryCode: organisation?.countryCode ?? null,
+      }}
+      offline={offline}
+      readOnly={!manages}
+      onReady={(document) =>
+        setMessage({ tone: 'done', words: t('seatingPrint.ready', { document }), mark: 'tick' })
+      }
+    />
+  );
   if (kind !== 'phone' && load.kind === 'loaded')
     return (
       <View style={styles.grow}>
@@ -866,7 +941,12 @@ export function EventSeating({
           onView={(was, now) => {
             if (openAfterView(listOpen, was, now) !== listOpen) listClosed();
           }}
+          live={live}
+          offlineAt={asOf}
+          onPrint={openPrint}
+          printOpener={printOpener}
         />
+        {printSheet}
       </View>
     );
 
@@ -903,6 +983,7 @@ export function EventSeating({
         </View>
       )}
       {sheetsWith(NO_ROOM_RINGS)}
+      {printSheet}
     </View>
   );
 }
@@ -985,6 +1066,16 @@ const styles = StyleSheet.create({
   buttonQuiet: { backgroundColor: tokens.colorInset },
   buttonOff: { backgroundColor: tokens.colorNeutralFill },
   noPlan: { gap: tokens.spacePillEnd, paddingTop: tokens.spaceSm },
+  summaryRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
+  band: {
+    gap: 2,
+    paddingVertical: tokens.spaceLg,
+    paddingHorizontal: 14,
+    borderRadius: tokens.spaceXl,
+    backgroundColor: tokens.colorNeutralFill,
+  },
+  bandHead: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
+  bandLine: { paddingLeft: 26, lineHeight: 14 * 1.4 },
   noPlanText: { lineHeight: NO_PLAN_LINE_HEIGHT },
   barSpace: { height: BAR_SPACE },
   tabletSummary: { paddingHorizontal: tokens.space3xl, gap: tokens.spaceXs },

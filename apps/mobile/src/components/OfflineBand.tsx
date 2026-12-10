@@ -1,4 +1,4 @@
-import { fallsOnEarlierDay, formatDay, formatTimeOfDay, nextMidnight } from '@soirely/domain';
+import { nextMidnight } from '@soirely/domain';
 import { useEffect, useRef, useState } from 'react';
 import {
   PixelRatio,
@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 import Svg, { Path } from 'react-native-svg';
 
 import { dateLocale } from '../i18n/index.ts';
+import { offlineAsOf } from '../kit/offlineAsOf.ts';
 import {
   BAND_GAP,
   BAND_MARK,
@@ -57,15 +58,7 @@ export function OfflineBand({ stale, inFront }: { stale: Stale | null; inFront: 
     return () => clearTimeout(timer);
   }, [at]);
 
-  const words =
-    at == null
-      ? ''
-      : fallsOnEarlierDay(at, now)
-        ? t('offline.asOfDay', {
-            day: formatDay(at, dateLocale()),
-            time: formatTimeOfDay(at, dateLocale()),
-          })
-        : t('offline.asOf', { time: formatTimeOfDay(at, dateLocale()) });
+  const words = at == null ? '' : offlineAsOf(t, at, now, dateLocale());
   const wordsNow = useRef(words);
 
   useEffect(() => {

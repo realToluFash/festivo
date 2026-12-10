@@ -1,0 +1,61 @@
+import { ApiError } from '@soirely/api-client';
+import { type PrintPaper, usualPaper } from '@soirely/domain';
+
+/** The documents Print offers on the app, in the demo's order (sc-4024, sc-5031, sc-5032, sc-5034). */
+export const PRINT_DOCUMENTS = [
+  'table-lists',
+  'table-cards',
+  'floor-plan',
+  'who-sits-where',
+] as const;
+export type PrintDocument = (typeof PRINT_DOCUMENTS)[number];
+export type PrintFormat = 'pdf' | 'png';
+
+export const PRINT_FORMATS: Readonly<Record<PrintDocument, readonly PrintFormat[]>> = {
+  'table-lists': ['pdf'],
+  'table-cards': ['pdf'],
+  'floor-plan': ['pdf', 'png'],
+  'who-sits-where': ['pdf'],
+};
+
+export const PRINT_WORDS = {
+  'table-lists': { name: 'seatingPrint.lists', line: 'seatingPrint.listsLine' },
+  'table-cards': { name: 'seatingPrint.cards', line: 'seatingPrint.cardsLine' },
+  'floor-plan': { name: 'seatingPrint.floor', line: 'seatingPrint.floorLine' },
+  'who-sits-where': { name: 'seatingPrint.who', line: 'seatingPrint.whoLine' },
+} as const;
+
+/** Paper size opens on the usual size where the organisation is based, never by the phone's language (sc-127585). */
+export function openingPaper(countryCode: string | null): PrintPaper {
+  return usualPaper(countryCode ?? '');
+}
+
+const SHARE_TYPES = {
+  pdf: { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', extension: 'pdf' },
+  png: { mimeType: 'image/png', UTI: 'public.png', extension: 'png' },
+  zip: { mimeType: 'application/zip', UTI: 'public.zip-archive', extension: 'zip' },
+} as const;
+
+/** What the share sheet is handed: the file as the API named and typed it, or, unnamed, "{event} – {document}" as SeatingPrintController names it; a Floor plan image on several pages arrives as a .zip (sc-124567). */
+export function printedFile(
+  answer: { name: string | null; type: string | null },
+  asked: PrintFormat,
+  fallback: { event: string; document: string },
+): { name: string; mimeType: string; UTI: string } {
+  const kind =
+    answer.type === 'application/zip' ? 'zip' : answer.type === 'image/png' ? 'png' : asked;
+  const { mimeType, UTI, extension } = SHARE_TYPES[kind];
+
+  return {
+    name: answer.name ?? `${fallback.event} – ${fallback.document}.${extension}`,
+    mimeType,
+    UTI,
+  };
+}
+
+/** Why a document was not made, under its row: a Floor plan too dense to label, or anything else. */
+export function printRefusal(error: unknown): 'seatingPrint.tooDense' | 'seatingPrint.failed' {
+  return error instanceof ApiError && error.is('seating_plan_too_dense')
+    ? 'seatingPrint.tooDense'
+    : 'seatingPrint.failed';
+}

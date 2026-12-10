@@ -20,6 +20,7 @@ import { AppState } from 'react-native';
 import { api } from '../../api.ts';
 import { config } from '../../config.ts';
 import { followTopic } from '../../followTopic.ts';
+import { type PlanHeard, planHeard } from '../../kit/seatingLive.ts';
 import { useSignedIn } from '../../signedIn.ts';
 import { readOut } from '../ReadOut.tsx';
 
@@ -28,6 +29,23 @@ export interface PlanPresence {
   rings: Readonly<Record<string, readonly ColleagueRing[]>>;
   lost: boolean;
   tell: (chosen: OwnChoice | null) => void;
+}
+
+/** What the plan does with what its line hears: a colleague's change, and a gap in which one may have been missed (sc-5034). */
+export interface PlanLive {
+  heard: (heard: PlanHeard) => void;
+  gap: () => void;
+}
+
+/** The latest of a render's callbacks, for a line that outlives the render. */
+function useLatest<T>(value: T): { current: T } {
+  const latest = useRef(value);
+
+  useEffect(() => {
+    latest.current = value;
+  });
+
+  return latest;
 }
 
 function readJson(data: string | null): unknown {
@@ -51,13 +69,14 @@ function useInFront(): boolean {
   return inFront;
 }
 
-/** Who else has the plan open on a tablet, as sc-4719's desk sees them, and telling them what you have chosen: on the same token, choice endpoint and topics (sc-60716). Nobody while the app is in the background, which is leaving. */
-export function usePlanPresence(eventId: string, editor: boolean): PlanPresence {
+/** Who else has the plan open on a tablet, as sc-4719's desk sees them, and telling them what you have chosen: on the same token, choice endpoint and topics (sc-60716). Nobody while the app is in the background, which is leaving. The same line carries colleagues' changes to the plan (sc-5034). */
+export function usePlanPresence(eventId: string, editor: boolean, live: PlanLive): PlanPresence {
   const { t } = useTranslation();
   const me = useSignedIn().account?.id ?? '';
   const inFront = useInFront();
   const [presence, setPresence] = useState<PresenceState>(NOBODY_ELSE);
   const words = useRef(t);
+  const onPlan = useLatest(live);
   const controller = useRef<PresenceController | null>(null);
   const kept = useRef<{
     eventId: string;
@@ -112,13 +131,17 @@ export function usePlanPresence(eventId: string, editor: boolean): PlanPresence 
             throw refused;
           }
         },
-        onGap: () =>
+        onGap: () => {
           presenceOf.opened({
             list: () => subscribersOn(hub, topic, token),
             reconnect: () => line.reconnect(),
-          }),
+          });
+          onPlan.current.gap();
+        },
         onDrop: () => presenceOf.lost(),
-        onData: (data) => presenceOf.heard(readJson(data)),
+        onData: (data) => {
+          if (!presenceOf.heard(readJson(data))) onPlan.current.heard(planHeard(data));
+        },
       },
     );
 
@@ -126,7 +149,7 @@ export function usePlanPresence(eventId: string, editor: boolean): PlanPresence 
       line.stop();
       stop();
     };
-  }, [eventId, editor, inFront, me]);
+  }, [eventId, editor, inFront, me, onPlan]);
 
   useEffect(() => {
     if (presence.spoken !== '') return readOut(presence.spoken);
@@ -138,4 +161,22 @@ export function usePlanPresence(eventId: string, editor: boolean): PlanPresence 
     lost: presence.connection === 'lost',
     tell,
   };
+}
+
+/** Colleagues' changes to the plan on a phone, which shows nobody's presence and tells nobody it is there: the seating topic alone, while the app is in front (sc-5034). */
+export function usePlanLive(eventId: string, following: boolean, live: PlanLive): void {
+  const inFront = useInFront();
+  const onPlan = useLatest(live);
+
+  useEffect(() => {
+    if (!following || !inFront) return;
+
+    const line = followTopic(realtimeTopic('EventSeating', eventId), {
+      subscribe: () => api.seatingSubscription(eventId),
+      onGap: () => onPlan.current.gap(),
+      onData: (data) => onPlan.current.heard(planHeard(data)),
+    });
+
+    return () => line.stop();
+  }, [eventId, following, inFront, onPlan]);
 }
