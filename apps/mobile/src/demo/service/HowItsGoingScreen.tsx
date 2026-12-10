@@ -385,7 +385,7 @@ function Blocks({
         Sections
       </Text>
       <Text size={14} style={shared.secondary}>
-        Nobody on it first, then the most left each.
+        Sections with nobody first, then the most left for each person.
       </Text>
       {sum.sections.map((sec, i) => (
         <SectionRow key={sec.id} s={s} sec={sec} first={i === 0} apply={apply} />
@@ -470,7 +470,7 @@ function Blocks({
       ))}
     </View>
   );
-  const earlier = (
+  const earlier = sum.earlier.length > 0 && (
     <View style={shared.card}>
       <Text size={20} weight="bold" accessibilityRole="header">
         Earlier courses

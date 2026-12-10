@@ -73,9 +73,9 @@ export function flagIn(flag: string, language: TabLanguage): string {
   return FLAGS_FR.get(flag) ?? flag;
 }
 
-/** A flag line's mark and its gap keep main's 13 and 6 at every size; the flag's words have the line less both (sc-142320). */
+/** A flag line's mark and its gap keep main's 13 and 4 at every size; the flag's words have the line less both (sc-142320). */
 export const FLAG_MARK = 13;
-export const FLAG_GAP = 6;
+export const FLAG_GAP = 4;
 export const FLAG_SIZE = 14;
 
 export function flagRoom(line: number): number {

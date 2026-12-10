@@ -18,6 +18,9 @@ use App\Tests\Double\AnsweringTextMessageSender;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
+use Monolog\LogRecord;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Iter;
 use Psl\Json;
@@ -261,6 +264,133 @@ final class PhoneCodeWhatsAppTest extends ApiTestCase
         self::assertEqualsCanonicalizing(['whatsapp', 'sms_fallback'], $routes, 'one refused, the other texted');
     }
 
+    /** sc-143318: a code Twilio refuses for good stays on WhatsApp and valid, and is never put to Twilio again. */
+    #[Test]
+    public function theMinutesRunAsksTwilioOnceForACodeItRefusesForGood(): void
+    {
+        $this->order(smsOnly: 'US');
+        $this->call('PUT', '/api/auth/phone', ['countryCode' => 'NG', 'number' => '0803 555 0142']);
+        $this->sentAgo(31);
+        $twilio = $this->twilioAnswers(400, 400, 400);
+
+        self::assertStringContainsString('Texted 0 ', $this->fallBack());
+        self::assertStringContainsString('Texted 0 ', $this->fallBack());
+        $this->report('failed');
+        self::assertSame(1, $twilio->asked());
+
+        self::assertSame('whatsapp', $this->opening()['route']);
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+
+        $this->call('POST', '/api/auth/verify/phone/text-instead');
+        self::assertSame(409, $this->client->getResponse()->getStatusCode());
+        self::assertSame(1, $twilio->asked(), 'the tap does not ask either');
+        self::assertFalse($this->phone()->wantsCodesByText());
+
+        $this->call('POST', '/api/auth/verify/phone', ['code' => $this->whatsAppCode()]);
+        self::assertTrue(Type\shape(['verified' => Type\bool()], true)->coerce($this->last())['verified'], 'the code still verifies');
+    }
+
+    #[Test]
+    public function aFinalRefusalIsLoggedOnceForItsCode(): void
+    {
+        $log = new TestHandler();
+        self::serviceById('logger', Logger::class)->pushHandler($log);
+        $this->order(smsOnly: 'US');
+        $this->call('PUT', '/api/auth/phone', ['countryCode' => 'NG', 'number' => '0803 555 0142']);
+        $this->sentAgo(31);
+        $this->twilioAnswers(400, 400, 400);
+
+        $this->fallBack();
+        $this->fallBack();
+        $this->report('failed');
+
+        $id = $this->challenge()->getId()->toRfc4122();
+        self::assertCount(1, Vec\filter($log->getRecords(), static fn (LogRecord $record): bool => $id === ($record->context['challenge'] ?? null)));
+    }
+
+    #[Test]
+    public function thePollThatMeetsAFinalRefusalAnswersWhatsAppAndTheRunAsksNoMore(): void
+    {
+        $this->order(smsOnly: 'US');
+        $this->call('PUT', '/api/auth/phone', ['countryCode' => 'NG', 'number' => '0803 555 0142']);
+        $this->sentAgo(31);
+        $twilio = $this->twilioAnswers(400, 400);
+
+        self::assertSame('whatsapp', $this->opening()['route']);
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        $this->opening();
+        $this->fallBack();
+
+        self::assertSame(1, $twilio->asked());
+    }
+
+    #[Test]
+    public function aTapThatMeetsAFinalRefusalIsRefusedAndLeavesCodesOnWhatsApp(): void
+    {
+        $this->order(smsOnly: 'US');
+        $this->call('PUT', '/api/auth/phone', ['countryCode' => 'NG', 'number' => '0803 555 0142']);
+        $twilio = $this->twilioAnswers(400, 400);
+
+        $this->call('POST', '/api/auth/verify/phone/text-instead');
+        self::assertSame(409, $this->client->getResponse()->getStatusCode());
+        $this->sentAgo(31);
+        $this->fallBack();
+
+        self::assertSame(1, $twilio->asked());
+        self::assertFalse($this->phone()->wantsCodesByText());
+
+        $this->sentAgo(61);
+        $this->call('POST', '/api/auth/verify/phone/resend');
+        self::assertSame('whatsapp', $this->opening()['route'], 'the next code goes WhatsApp first, not sms_preferred');
+    }
+
+    #[Test]
+    public function aCodeWhoseTapMetAFinalRefusalStillVerifies(): void
+    {
+        $this->order(smsOnly: 'US');
+        $this->call('PUT', '/api/auth/phone', ['countryCode' => 'NG', 'number' => '0803 555 0142']);
+        $twilio = $this->twilioAnswers(400);
+
+        $this->call('POST', '/api/auth/verify/phone/text-instead');
+        self::assertSame(409, $this->client->getResponse()->getStatusCode());
+        self::assertSame(1, $twilio->asked());
+
+        $this->call('POST', '/api/auth/verify/phone', ['code' => $this->whatsAppCode()]);
+        self::assertTrue(Type\shape(['verified' => Type\bool()], true)->coerce($this->last())['verified']);
+    }
+
+    #[Test]
+    public function aNewCodeToARefusedNumberIsTriedByTextAgain(): void
+    {
+        $this->order(smsOnly: 'US');
+        $this->call('PUT', '/api/auth/phone', ['countryCode' => 'NG', 'number' => '0803 555 0142']);
+        $this->sentAgo(61);
+        $twilio = $this->twilioAnswers(400, 400);
+        $this->fallBack();
+
+        $this->call('POST', '/api/auth/verify/phone/resend');
+        $this->sentAgo(31);
+        $this->fallBack();
+
+        self::assertSame(2, $twilio->asked());
+    }
+
+    #[Test]
+    public function aRefusalThatIsNotFinalIsTriedAgainEachMinute(): void
+    {
+        $this->order(smsOnly: 'US');
+        $this->call('PUT', '/api/auth/phone', ['countryCode' => 'NG', 'number' => '0803 555 0142']);
+        $this->sentAgo(31);
+        $twilio = $this->twilioAnswers(429, 503, 503);
+
+        $this->fallBack();
+        $this->fallBack();
+        $this->fallBack();
+
+        self::assertSame(3, $twilio->asked());
+        self::assertSame('whatsapp', $this->challenge()->getRoute()?->value);
+    }
+
     #[Test]
     public function textItToMeInsteadSendsTheSameCodeOnceAndLaterCodesByText(): void
     {
@@ -345,6 +475,14 @@ final class PhoneCodeWhatsAppTest extends ApiTestCase
 
         $this->client->request('GET', '/api/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=guessed&hub.challenge=1');
         self::assertSame(403, $this->client->getResponse()->getStatusCode());
+    }
+
+    private function twilioAnswers(int ...$statuses): AnsweringTextMessageSender
+    {
+        $twilio = self::service(AnsweringTextMessageSender::class);
+        $twilio->answerWith(...Vec\map($statuses, static fn (int $status): MockResponse => new MockResponse('{"code":21211,"message":"Invalid \'To\' Phone Number"}', ['http_code' => $status])));
+
+        return $twilio;
     }
 
     private function order(string $smsOnly): void

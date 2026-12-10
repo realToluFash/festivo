@@ -502,7 +502,7 @@ final class AuditLogTest extends ApiTestCase
         self::assertNull($other['device']);
 
         $csv = $this->export($organisation, 'csv');
-        self::assertStringStartsWith("\u{FEFF}occurred_at,type,type_name,action,what,who,who_email,on,changes,network_address,device,reference\r\n", $csv);
+        self::assertStringStartsWith("\u{FEFF}occurred_at,type,type_name,action,what,who,who_email,on,changes,network_address,device,reference,assistant_proposed_in\r\n", $csv);
         self::assertStringContainsString('sign_in_rules.changed', $csv);
     }
 
@@ -690,7 +690,7 @@ final class AuditLogTest extends ApiTestCase
         self::assertSame('Format: CSV; Filters: Person: Priya Shah · Type: retired_type · Event: A very long event name that goes on and on · Dates: Nov 1 to Nov 20; Entries: 3', $changes[7]);
         self::assertSame('Plan: Free → Enterprise; Reason: QA retest', $changes[8]);
         self::assertSame('Plan: Enterprise → Free', $changes[9]);
-        self::assertCount(12, Vec\keys($jsonl[0]));
+        self::assertCount(13, Vec\keys($jsonl[0]));
 
         $csv = $this->export($organisation, 'csv');
         self::assertStringContainsString('"Format: JSON Lines; Filters: None; Entries: 12,345"', $csv);
