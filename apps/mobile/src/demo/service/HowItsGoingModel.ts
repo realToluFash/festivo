@@ -530,6 +530,7 @@ export const SERVICE_STATES = [
   'giveTaken',
   'offline',
   'notStarted',
+  'firstCourse',
   'noManage',
   ...RUN_OUT_STATES,
 ] as const;
@@ -550,6 +551,8 @@ export const SERVICE_STATE_WHAT: Record<ServiceStateName, string> = {
   giveTaken: 'Give to… after another lead gave the tray first: refused, naming who has it',
   offline: 'No connection · as of 20:22: the figures as last read, Pause and Give to… refused',
   notStarted: 'Before service starts: sc-4009’s not-started state and nothing else',
+  firstCourse:
+    'The first course under way: no course has finished, so Earlier courses is not drawn',
   noManage: 'Without service.manage: no How it’s going, Service opens on Plan',
   ...RUN_OUT_WHAT,
 };
@@ -576,6 +579,8 @@ export function seed(name: ServiceStateName): ServiceState {
       return { ...s, online: false, refused: OFFLINE_LINE };
     case 'notStarted':
       return { ...s, started: false };
+    case 'firstCourse':
+      return { ...s, summary: { ...s.summary, earlier: [] } };
     case 'noManage':
       return { ...s, manage: false };
     default:
