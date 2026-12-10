@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { breakableName } from './nameBreaks.ts';
 
-const BREAK = '​';
+const BREAK = '\u200B';
 
 describe('breakableName', () => {
   it('lets a double-barrelled name break after its hyphen', () => {
