@@ -23,6 +23,7 @@ import {
   type Ask,
   type Bar,
   type Doc,
+  type FileKind,
   type ListTab,
   NO_FIELDS,
   type Pop,
@@ -110,17 +111,27 @@ export type Action =
   | { type: 'notYet' }
   | { type: 'clearSearch' }
   | { type: 'paper'; paper: 'A4' | 'Letter' }
-  | { type: 'printDoc'; doc: Doc }
+  | { type: 'printDoc'; doc: Doc; as?: FileKind }
   | { type: 'printed' }
   | { type: 'retry' }
   | { type: 'loaded' }
   | { type: 'refresh' }
   | { type: 'refreshed' }
+  | { type: 'online' }
+  | { type: 'arrive' }
   | { type: 'tryAgain' }
   | { type: 'dismissBar' }
   | { type: 'fromGuest'; pick: string; seated: boolean };
 
-const TIMERS = new Set<Action['type']>(['saved', 'printed', 'loaded', 'refreshed', 'laid']);
+const TIMERS = new Set<Action['type']>([
+  'saved',
+  'printed',
+  'loaded',
+  'refreshed',
+  'laid',
+  'online',
+  'arrive',
+]);
 const LOOKS = new Set<Action['type']>([
   ...TIMERS,
   'view',
@@ -1113,7 +1124,7 @@ function act(m: Seating, a: Action): Seating {
     case 'paper':
       return { ...m, paper: a.paper };
     case 'printDoc':
-      return m.offline ? m : { ...m, preparing: a.doc, printFailed: null };
+      return m.offline ? m : { ...m, preparing: a.doc, printAs: a.as ?? 'pdf', printFailed: null };
     case 'printed':
       return m.preparing == null
         ? m
@@ -1131,6 +1142,20 @@ function act(m: Seating, a: Action): Seating {
       return { ...m, refreshing: true };
     case 'refreshed':
       return { ...m, refreshing: false };
+    case 'online':
+      return m.offline
+        ? {
+            ...m,
+            offline: false,
+            comingBack: false,
+            refreshing: true,
+            bar: m.bar?.glyph === 'offline' ? null : m.bar,
+          }
+        : m;
+    case 'arrive':
+      return m.incoming == null || m.offline
+        ? m
+        : { ...m, items: m.incoming.items, tray: m.incoming.tray, incoming: null };
     case 'tryAgain':
       return { ...m, save: 'saving', presence: 'chips' };
     case 'dismissBar':

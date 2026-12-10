@@ -104,6 +104,7 @@ import {
   seatedId,
   swapLine,
   namedOn,
+  usualPaper,
 } from './SeatingModel.ts';
 import { ANA, COMING, PRIYA, ROOM, SADE } from './SeatingSample.ts';
 import { blank, startOf } from './SeatingStart.ts';
@@ -127,7 +128,7 @@ const item = (m: Seating, id: string) => {
 
 describe('the states', () => {
   it('are seating-a-spec §6’s, by the names both demos use', () => {
-    expect(SEATING_STATES).toHaveLength(129);
+    expect(SEATING_STATES).toHaveLength(134);
     expect(new Set(SEATING_STATES).size).toBe(SEATING_STATES.length);
     expect(SEATING_STATES.slice(0, 5)).toEqual([
       'plan',
@@ -1290,6 +1291,94 @@ describe('print', () => {
     expect(
       run(startOf('printOffline', 'phone'), { type: 'printDoc', doc: 'Floor plan' }).preparing,
     ).toBeNull();
+  });
+
+  it('opens on the organisation’s country’s paper, never the phone’s language (sc-127585)', () => {
+    expect([startOf('print', 'phone').country, startOf('print', 'phone').paper]).toEqual([
+      'GB',
+      'A4',
+    ]);
+    expect(startOf('printLetter', 'portrait').paper).toBe('Letter');
+    expect(['US', 'ca', 'PH', 'GB', 'NG', 'FR', 'BR', 'XX'].map(usualPaper)).toEqual([
+      'Letter',
+      'Letter',
+      'Letter',
+      'A4',
+      'A4',
+      'A4',
+      'A4',
+      'A4',
+    ]);
+    expect(say.usualPaper(W.letter, 'Ire Events', 'United States')).toBe(
+      'US Letter is the usual size where Ire Events is based (United States).',
+    );
+  });
+
+  it('makes the Floor plan as an image too, and tries the same file again (sc-5034)', () => {
+    const png = run(startOf('print', 'landscape'), {
+      type: 'printDoc',
+      doc: 'Floor plan',
+      as: 'png',
+    });
+    expect([png.preparing, png.printAs]).toEqual(['Floor plan', 'png']);
+    expect(startOf('printImage', 'phone').printAs).toBe('png');
+    const pdf = run(startOf('print', 'landscape'), { type: 'printDoc', doc: 'Who sits where' });
+    expect([pdf.preparing, pdf.printAs]).toEqual(['Who sits where', 'pdf']);
+  });
+});
+
+describe('offline, then back (sc-5034)', () => {
+  it.each(['phone', 'portrait', 'landscape'] as const)(
+    'on the %s, the banner goes and the plan refreshes once the connection is back',
+    (layout) => {
+      const off = startOf('backOnline', layout);
+      expect([off.offline, off.comingBack, editable(off)]).toEqual([true, true, false]);
+      const on = run(off, { type: 'online' });
+      expect([on.offline, on.comingBack, on.refreshing, editable(on)]).toEqual([
+        false,
+        false,
+        true,
+        true,
+      ]);
+      expect(on.bar?.words).not.toBe(W.changesNeedConnection);
+      expect(run(on, { type: 'refreshed' }).refreshing).toBe(false);
+    },
+  );
+
+  it('stays offline where the connection does not come back on its own', () => {
+    expect(startOf('offline', 'phone').comingBack).toBe(false);
+  });
+});
+
+describe('a colleague’s change lands live (sc-5034, pm 8 Dec)', () => {
+  it.each(['portrait', 'landscape'] as const)(
+    'on the %s List, the open row stays open through a change to another table',
+    (layout) => {
+      const m = startOf('liveListOpen', layout);
+      expect([m.view, m.listOpen, m.incoming == null]).toEqual(['List', 't4', false]);
+      const out = run(m, { type: 'arrive' });
+      expect([out.listOpen, out.incoming]).toEqual(['t4', null]);
+      expect(out.items).not.toEqual(m.items);
+      expect(out.tray.some((p) => p.id === 'kwame')).toBe(false);
+    },
+  );
+
+  it.each(['portrait', 'landscape'] as const)(
+    'on the %s List, a change that takes the open row off its tab closes it',
+    (layout) => {
+      const m = startOf('liveListLeaves', layout);
+      expect([m.listTab, m.listOpen]).toEqual(['With space', 't6']);
+      const out = run(m, { type: 'arrive' });
+      expect(listed(out.items, out.listTab).some((it) => it.id === 't6')).toBe(false);
+      expect([out.listOpen, out.listFocus?.to == null]).toEqual([null, false]);
+    },
+  );
+
+  it('keeps your own Undo through it, and lands nothing while offline', () => {
+    const m = startOf('liveListOpen', 'landscape');
+    const mine = { ...m, undo: { items: m.items, tray: m.tray } };
+    expect(run(mine, { type: 'arrive' }).undo).toBe(mine.undo);
+    expect(run({ ...m, offline: true }, { type: 'arrive' }).items).toBe(m.items);
   });
 });
 
