@@ -141,19 +141,21 @@ describe('a dialog’s buttons (sc-136204)', () => {
       )?.[1] ?? '';
 
     expect(rule).toContain('min-width: 0;');
+    expect(rule).toContain('text-align: center;');
     expect(rule).toContain('white-space: normal;');
     expect(rule).toContain('overflow-wrap: anywhere;');
   });
 
-  it('keep the way back’s longest word whole beside a long verb, so Stay never breaks letter by letter', () => {
+  it('keep the way back’s longest word whole, up to half the row, so neither button breaks letter by letter', () => {
     const css = readFileSync(join(import.meta.dirname, 'SettingsParts.css'), 'utf8');
     const rule =
       /^\.desk-ask-pair:not\(\.is-fit\) > \.desk-text\.desk-ask-keep \{([^}]*)\}/mu.exec(
         css,
       )?.[1] ?? '';
 
+    expect(rule).toContain('flex-direction: column;');
     expect(rule).toContain('min-width: auto;');
-    expect(rule).toContain('max-width: 100%;');
+    expect(rule).toContain('max-width: 50%;');
     expect(rule).toContain('overflow-wrap: break-word;');
   });
 });

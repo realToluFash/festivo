@@ -1167,11 +1167,20 @@
   overflow-wrap: anywhere;
 }
 
-/* The way back keeps its longest word whole beside a long verb, so a short Stay never breaks letter by letter; a one-word name still breaks at the dialog's width. */
+/* The way back keeps its longest word whole beside a long verb, so Stay never breaks letter by letter. Its floor stops at half the row, or a one-word Keep ‹name› would crush Suspend or Remove ‹role› instead; past that the word breaks. */
 .desk-ask-pair:not(.is-fit) > .desk-text.desk-ask-keep {
+  flex-direction: column;
+  justify-content: center;
+  align-items: stretch;
   min-width: auto;
-  max-width: 100%;
+  max-width: 50%;
   overflow-wrap: break-word;
+}
+
+@media (width <= 40rem) {
+  .desk-ask-pair.is-two-rows > .desk-text.desk-ask-keep {
+    max-width: 100%;
+  }
 }
 
 .desk-ask-body {
