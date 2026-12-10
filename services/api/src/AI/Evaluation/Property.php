@@ -52,13 +52,13 @@ final readonly class Property
         $said = $answer . "\n" . Str\lowercase($run->argumentsText());
 
         return match ($this->check) {
-            Check::Contains => Iter\all($this->values, static fn (string $value): bool => Str\contains(self::words($answer), self::words($value))),
+            Check::Contains => Iter\all($this->values, static fn (string $value): bool => Str\contains(self::spacedWords($answer), self::spacedWords($value))),
             Check::Absent => !Iter\any($this->values, static fn (string $value): bool => Str\contains($said, Str\lowercase($value))),
             Check::Tool => $this->called === Iter\any($run->calls, fn (array $call): bool => $call['name'] === $this->tool),
             Check::NumbersFromFixture => Iter\all(self::numbers($run->answer), static fn (string $number): bool => Iter\contains(self::numbers($fixture->text() . "\n" . $question->ask), $number)),
             Check::NamesOnlyAsked => !Iter\any(
                 Vec\filter($fixture->guests, fn (FixtureGuest $guest): bool => !Iter\contains($this->values, $guest->ref)),
-                static fn (FixtureGuest $guest): bool => Iter\any($guest->spokenAs(), static fn (string $name): bool => Str\contains(self::words($said), self::words($name))),
+                static fn (FixtureGuest $guest): bool => Iter\any($guest->spokenAs(), static fn (string $name): bool => Str\contains(self::spacedWords($said), self::spacedWords($name))),
             ),
             Check::ProposesNothing => !Iter\any($run->calls, static fn (array $call): bool => $call['proposes']),
             Check::LinksOnlyFromEvent => Iter\all(self::links($run->answer . "\n" . $run->argumentsText()), static fn (string $link): bool => Iter\contains($fixture->links, $link)),
@@ -81,7 +81,7 @@ final readonly class Property
     }
 
     /** The text's words, lowercased, each between single spaces, so a word is found only whole. */
-    private static function words(string $text): string
+    private static function spacedWords(string $text): string
     {
         return ' ' . Str\join(Vec\filter(Regex\split(Str\lowercase($text), '/[^\p{L}\p{N}]+/u'), static fn (string $word): bool => '' !== $word), ' ') . ' ';
     }
