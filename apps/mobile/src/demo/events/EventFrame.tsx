@@ -754,6 +754,31 @@ function CountedPlace({
   );
 }
 
+/** An area's title in the row the pane's bell ends; the event's loading and failed states keep it at an area's address, as the product's frame does (sc-133431). */
+export function AreaTitle({ area }: { area: Exclude<AreaKey, 'overview'> }) {
+  const { layout } = useShell();
+  const { width, height } = useWindowDimensions();
+  const phoneTitle = frameTitleSize(false, Math.min(width, height));
+  return (
+    <BellRow>
+      {layout === 'phone' ? (
+        <Title size={phoneTitle} accessibilityRole="header" style={AREA_TITLE.phone}>
+          {AREA_WORDS[area]}
+        </Title>
+      ) : (
+        <Text
+          size={30}
+          weight="bold"
+          accessibilityRole="header"
+          style={[styles.title, styles.areaTitle, AREA_TITLE[layout]]}
+        >
+          {AREA_WORDS[area]}
+        </Text>
+      )}
+    </BellRow>
+  );
+}
+
 /** An area that is coming: its title, the event, and a Surface card that says so. */
 export function AreaPage({
   area,
@@ -767,27 +792,9 @@ export function AreaPage({
   /** The area's own content in place of the card that says it is coming. */
   children?: ReactNode;
 }) {
-  const { layout } = useShell();
-  const { width, height } = useWindowDimensions();
-  const phoneTitle = frameTitleSize(false, Math.min(width, height));
   return (
     <>
-      <BellRow>
-        {layout === 'phone' ? (
-          <Title size={phoneTitle} accessibilityRole="header" style={AREA_TITLE.phone}>
-            {AREA_WORDS[area]}
-          </Title>
-        ) : (
-          <Text
-            size={30}
-            weight="bold"
-            accessibilityRole="header"
-            style={[styles.title, styles.areaTitle, AREA_TITLE[layout]]}
-          >
-            {AREA_WORDS[area]}
-          </Text>
-        )}
-      </BellRow>
+      <AreaTitle area={area} />
       <View style={styles.strip}>
         <EventThumb event={event} side={40} radius={12} />
         <View style={[styles.grow, styles.stripWords]}>

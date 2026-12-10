@@ -33,6 +33,7 @@ import {
 } from '../../components/EventOverview.tsx';
 import {
   AreaPage,
+  AreaTitle,
   BellRow,
   EventBellAt,
   EventFrame,
@@ -801,7 +802,7 @@ export function EventScreen({
         behind={top.behind}
         loading
       >
-        <BellRow>{null}</BellRow>
+        {at === 'overview' ? <BellRow>{null}</BellRow> : <AreaTitle area={at} />}
         {failed == null ? (
           <LoadingBlock words={W.loadingEvent} />
         ) : (
