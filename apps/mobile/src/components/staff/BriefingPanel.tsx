@@ -336,7 +336,7 @@ function Rules({
       wrong={wrong != null}
       onChangeText={typed}
       submitting={saving}
-      tallest={room == null ? undefined : room / 2}
+      tallest={room == null ? null : room / 2}
       accessibilityLabel={t('briefing.rules')}
       testID="briefing.rules.box"
     />

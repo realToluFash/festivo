@@ -1314,7 +1314,7 @@ export function NoteBox({
 }: TextFieldProps & {
   accessibilityLabel: string;
   /** Shorter than its ten lines where what sits under it must share the space above the keys. */
-  tallest?: number;
+  tallest?: number | null;
 }) {
   const [focused, setFocused] = useState(false);
 

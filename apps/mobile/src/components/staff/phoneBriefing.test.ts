@@ -60,7 +60,7 @@ describe("the phone's Staff area (sc-138190)", () => {
 
   it('keeps the rules box to half the sheet the keys leave, so the count and Save changes scroll up under it with the keys up', () => {
     expect(panel).toContain('onLayout={(event) => setRoom(event.nativeEvent.layout.height)}');
-    expect(panel).toContain('tallest={room == null ? undefined : room / 2}');
+    expect(panel).toContain('tallest={room == null ? null : room / 2}');
   });
 
   it('stacks the check before sending, confirm on top, its whole content scrolling', () => {
