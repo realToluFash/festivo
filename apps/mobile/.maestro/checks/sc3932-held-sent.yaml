@@ -1,0 +1,18 @@
+# sc-3932: the sender's line under the held send ${MSG} of event ${EV}, in ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.${MSG}'
+    timeout: 30000
+- tapOn:
+    id: 'messages.row.${MSG}'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.held.sentLine'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: held-sent
+- takeScreenshot: held-sent-line

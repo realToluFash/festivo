@@ -1,0 +1,18 @@
+# sc-614: Leave's Ask in Organisation, for whoever is signed in, X the Leave control's text in the current language.
+#   N  the screenshot's name; T  a pattern the Ask shows
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/organisation
+- scrollUntilVisible:
+    element:
+      text: '${X}'
+    timeout: 20000
+- tapOn:
+    text: '${X}'
+- extendedWaitUntil:
+    visible:
+      text: ${T}
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${N}
