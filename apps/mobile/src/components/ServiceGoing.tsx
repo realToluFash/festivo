@@ -194,6 +194,9 @@ export function ServiceGoing({
         <Text size={20} weight="bold" accessibilityRole="header">
           {t('service.room.alerts.title')}
         </Text>
+        <Text size={14} style={styles.secondary}>
+          {t('service.room.alerts.newestFirst')}
+        </Text>
         {going.alerts.length === 0 ? (
           <Text size={15} style={styles.secondary}>
             {t('service.room.alerts.none')}
@@ -455,6 +458,17 @@ function SectionRow({
           {t('service.going.servedOf', { served: section.served, due: section.due })}
         </Text>
         {section.leftEach != null && (
+          <Text
+            size={14}
+            weight="semibold"
+            accessible={false}
+            accessibilityElementsHidden
+            importantForAccessibility="no"
+          >
+            ·
+          </Text>
+        )}
+        {section.leftEach != null && (
           <Text size={14} weight="semibold" style={styles.number}>
             {t('service.going.leftEach', { count: section.leftEach })}
           </Text>
@@ -547,7 +561,12 @@ function Kitchen({ items }: { items: readonly GoingItem[] }) {
       ))}
       {noStation.length > 0 && (
         <View style={[styles.kitchen, atStations.length > 0 && styles.sep]}>
-          <Text size={13} weight="semibold" style={styles.kicker} accessibilityRole="header">
+          <Text
+            size={13}
+            weight="semibold"
+            style={[styles.kicker, styles.upper]}
+            accessibilityRole="header"
+          >
             {t('service.going.noStation')}
           </Text>
           {noStation.map((item) => (
