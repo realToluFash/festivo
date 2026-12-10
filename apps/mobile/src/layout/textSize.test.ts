@@ -18,6 +18,7 @@ import {
   fitWordsAt,
   lineFromLetters,
   scaledLineHeight,
+  textLineHeight,
   wholePixelRoom,
   besideGlyph,
   besideGlyphInPill,
@@ -852,5 +853,46 @@ describe('lineFromLetters (sc-145604)', () => {
     const sp = lineFromLetters('android', 2, 15, 15 * 1.45, 1.2);
 
     expect(Math.min(androidDp(sp, 2), sp * 1.2)).toBeCloseTo(15 * 1.2 * 1.45);
+  });
+});
+
+describe('textLineHeight, the line a Text draws with (sc-145604)', () => {
+  const label = { size: 15, wholeLines: false, scales: true, lineAsDrawn: false } as const;
+
+  it("on Android at 200% spaces a style's line height from the size its letters draw at", () => {
+    const given = { lineHeight: 15 * 1.45 };
+
+    expect(textLineHeight('android', 2, { ...label, given })).toBe(
+      lineFromLetters('android', 2, 15, 15 * 1.45),
+    );
+    expect(textLineHeight('android', 2, { ...label, given })).toBeGreaterThan(15 * 1.45);
+    expect(
+      textLineHeight('android', 2, { ...label, size: 16, given: { fontSize: 15, ...given } }),
+    ).toBe(lineFromLetters('android', 2, 15, 15 * 1.45));
+  });
+
+  it('keeps a style line height as given where it says it is drawn already, or does not scale, or on iOS', () => {
+    const given = { lineHeight: 15 * 1.45 };
+
+    expect(textLineHeight('android', 2, { ...label, lineAsDrawn: true, given })).toBe(15 * 1.45);
+    expect(textLineHeight('android', 2, { ...label, scales: false, given })).toBe(15 * 1.45);
+    expect(textLineHeight('ios', 2, { ...label, given })).toBe(15 * 1.45);
+  });
+
+  it('on Android at 200% gives whole lines the line Android draws from its letters, over a style without one', () => {
+    expect(textLineHeight('android', 2, { ...label, wholeLines: true, given: {} })).toBe(
+      scaledLineHeight('android', 2, 15),
+    );
+    expect(textLineHeight('android', 2, { ...label, wholeLines: 1.4, multiplier: 1.5 })).toBe(
+      scaledLineHeight('android', 2, 15, 1.5, 1.4),
+    );
+    expect(scaledLineHeight('android', 2, 15)).not.toBe(wholeLineHeight(15, 30));
+  });
+
+  it('draws whole lines unscaled at the size drawn, and no line where none is asked for', () => {
+    expect(textLineHeight('android', 2, { ...label, wholeLines: true, scales: false })).toBe(
+      wholeLineHeight(15, 30),
+    );
+    expect(textLineHeight('android', 2, label)).toBeUndefined();
   });
 });

@@ -10,13 +10,7 @@ import {
 
 import { useBoldText } from '../theme/boldText.ts';
 import { type Family, WEIGHTS, faced, type WeightName } from '../theme/fonts.ts';
-import {
-  capUnderTitle,
-  drawnSize,
-  lineFromLetters,
-  scaledLineHeight,
-  wholeLineHeight,
-} from '../layout/textSize.ts';
+import { capUnderTitle, textLineHeight } from '../layout/textSize.ts';
 import { tokens } from '../theme/tokens.ts';
 import { subscribeTextLaidOut, textLayoutsAtNewScale } from './textLaidOut.ts';
 
@@ -67,14 +61,14 @@ export function Text({
   const bold = useBoldText();
   const multiplier =
     cap == null ? maxFontSizeMultiplier : capUnderTitle(cap, size, maxFontSizeMultiplier);
-  const scales = rest.allowFontScaling !== false;
-  const given = StyleSheet.flatten(style);
-  const respaced =
-    scales &&
-    !lineAsDrawn &&
-    given?.lineHeight != null &&
-    lineFromLetters(Platform.OS, fontScale, given.fontSize ?? size, given.lineHeight, multiplier);
-  const line = wholeLines === true ? undefined : wholeLines || undefined;
+  const lineHeight = textLineHeight(Platform.OS, fontScale, {
+    size,
+    multiplier,
+    wholeLines,
+    scales: rest.allowFontScaling !== false,
+    lineAsDrawn,
+    given: StyleSheet.flatten(style),
+  });
 
   return (
     <RNText
@@ -85,14 +79,9 @@ export function Text({
         [
           styles.base,
           { fontWeight: WEIGHTS[weight], fontSize: size },
-          wholeLines !== false && {
-            lineHeight: scales
-              ? scaledLineHeight(Platform.OS, fontScale, size, multiplier, line)
-              : wholeLineHeight(size, drawnSize(size, fontScale, multiplier), line),
-          },
           muted && styles.muted,
           style,
-          respaced !== false && respaced !== given?.lineHeight && { lineHeight: respaced },
+          lineHeight != null && { lineHeight },
         ],
         family,
         bold,

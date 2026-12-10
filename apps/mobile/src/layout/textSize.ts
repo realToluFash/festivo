@@ -300,6 +300,33 @@ export function wholeWordsDrawing(
   };
 }
 
+export interface TextLine {
+  size: number;
+  multiplier?: number | undefined;
+  wholeLines: boolean | number;
+  scales: boolean;
+  lineAsDrawn: boolean;
+  given?: { fontSize?: number | undefined; lineHeight?: number | undefined } | null | undefined;
+}
+
+/** The line height `Text` draws with, over its caller's style: a style's own spaced from the size its letters draw at, unless it says it already is; else whole lines when asked for; else none (sc-69816, sc-145604). */
+export function textLineHeight(
+  os: PlatformOSType,
+  fontScale: number,
+  { size, multiplier, wholeLines, scales, lineAsDrawn, given }: TextLine,
+): number | undefined {
+  if (given?.lineHeight != null)
+    return scales && !lineAsDrawn
+      ? lineFromLetters(os, fontScale, given.fontSize ?? size, given.lineHeight, multiplier)
+      : given.lineHeight;
+  if (wholeLines === false) return undefined;
+  const line = wholeLines === true ? undefined : wholeLines || undefined;
+
+  return scales
+    ? scaledLineHeight(os, fontScale, size, multiplier, line)
+    : wholeLineHeight(size, drawnSize(size, fontScale, multiplier), line);
+}
+
 /** As `fitWidest`, for a text drawn smaller than its start: it keeps `start` while its widest piece fits as `drawn`; otherwise it steps down from that piece's width at exactly `start`, so the size it asks for is one the platform draws (sc-131074). */
 export function fitAsDrawn(
   size: number,
