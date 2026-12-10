@@ -1,0 +1,33 @@
+# sc-5033: on ${EV}'s Floor plan in ${ORIENT}, Seat tab: ${GUEST} picked, then a tap on table ${TABLE} seats them with Undo; Undo puts them back. Vars: METRO_URL, EV, ORIENT, GUEST, TABLE.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow:
+    when:
+      true: ${ORIENT != 'PORTRAIT'}
+    commands:
+      - runScript:
+          file: ../batch/helper.js
+          env:
+            ASK: /landscape # setOrientation alone leaves the Android QA tablet upright (qa7, #142491)
+      - waitForAnimationToEnd:
+          timeout: 3000
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.roomSurface' }, timeout: 40000 }
+- tapOn: { id: 'seating\.tab\.seat' }
+- extendedWaitUntil: { visible: { id: 'seating\.party\.${GUEST}' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: seat-tab
+- tapOn: { id: 'seating\.party\.${GUEST}' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.party\.${GUEST}', selected: true }
+- takeScreenshot: picked
+- tapOn: { id: 'seating\.item\.${TABLE}' }
+- extendedWaitUntil: { visible: { id: 'seating\.bar\.undo' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: seated
+- assertVisible: { id: 'seating\.tab\.seat', selected: true }
+- tapOn: { id: 'seating\.bar\.undo' }
+- extendedWaitUntil: { visible: { id: 'seating\.party\.${GUEST}' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: undone
