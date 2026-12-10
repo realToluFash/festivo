@@ -1984,6 +1984,24 @@ final class SeatingPrintTest extends ApiTestCase
         }
     }
 
+    /** The chairs note is one line across the page in English and two in Spanish, French and Portuguese, so there the file name's line no longer fits the 70 pt foot beneath it (sc-137985). */
+    #[Test]
+    #[TestWith(['en', '70.00pt'])]
+    #[TestWith(['es', '85.60pt'])]
+    #[TestWith(['fr', '85.60pt'])]
+    #[TestWith(['pt', '85.60pt'])]
+    public function tableListsFootMarginCountsTheChairsNoteInItsOwnLanguage(string $language, string $foot): void
+    {
+        $this->startPlan();
+        $this->seat($this->guest('Ada Obi'), $this->addTable(), 1);
+
+        foreach (['a4', 'letter'] as $paper) {
+            $this->as($this->owner, 'POST', $this->path('table-lists') . '?paper=' . $paper, language: $language);
+            self::assertSame(200, $this->statusCode());
+            self::assertStringContainsString(' 36pt ' . $foot . ';', self::service(ScriptedRenderMaker::class)->html ?? self::fail('no html'), $paper . ': the foot holds the note\'s lines and the file name');
+        }
+    }
+
     #[Test]
     public function whoSitsWhereHasEveryNameAsTypedAndNothingPrivate(): void
     {
