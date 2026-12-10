@@ -1,6 +1,9 @@
 import type { EventType } from '@soirely/domain';
 
 import { type Basis, COST_LINES, type CostLine, DAYS, HEADS, money, totals } from './budget.ts';
+import { CEILINGS } from './budgetSample.ts';
+import { type Answer, type Moved, headline, whatIf } from './decide.ts';
+import { DECIDE_WORDS } from './decideWords.ts';
 import type { Category } from './vendors.ts';
 
 /** sc-108: the assistant drafts a budget in the Budget area and costs a question through sc-86's what-if. The board's English, for [en]. */
@@ -55,6 +58,12 @@ export const BD = {
   whatItUsed: 'What it used',
   unmovedAbsent: 'Costs that did not move are not shown.',
   notKnown: 'Not known',
+  noChange: DECIDE_WORDS.noChange,
+  notPricedYet: DECIDE_WORDS.notPricedYet,
+  nothingPer: {
+    guests: DECIDE_WORDS.nothingPerGuest,
+    days: 'Nothing in this budget is counted per day.',
+  },
   unmatched:
     'I can cost guests added, tables, staff hours or days. That change is not one of them.',
   couldNotCost: 'I could not cost that change.',
@@ -89,7 +98,7 @@ const TYPE_PLURALS: Partial<Record<EventType, string>> = {
 
 export const DRAFT_CREDITS = 13;
 
-export function rateFigure(minor: number, currency = 'GBP'): string {
+export function rateFigure(minor: number, currency: string): string {
   const text = money(minor, currency);
 
   return minor % 100 === 0 ? text.replace(/\.00$/u, '') : text;
@@ -199,7 +208,7 @@ export function proposalsOf(
 
   raws.forEach((raw, at) => {
     if (budget.some((one) => sameCost(one, raw))) {
-      leftOut.push({ name: raw.name, reason: REASONS.inBudget });
+      leftOut.push({ name: raw.name.trim(), reason: REASONS.inBudget });
       return;
     }
     const counted = history
@@ -239,7 +248,7 @@ export function proposalsOf(
     } else if (whole(raw.rate)) {
       lines.push({ ...base, rate: raw.rate, source: { kind: 'guess' } });
     } else {
-      leftOut.push({ name: raw.name, reason: REASONS.incomplete });
+      leftOut.push({ name: raw.name.trim(), reason: REASONS.incomplete });
     }
   });
 
@@ -252,7 +261,10 @@ function withUnit(figure: string, basis: Basis): string {
   return unit === '' ? figure : `${figure} ${unit}`;
 }
 
-export function sourceWords(line: Proposed): { source: string; detail: string | null } {
+export function sourceWords(
+  line: Proposed,
+  currency: string,
+): { source: string; detail: string | null } {
   const { source } = line;
   if (source.kind === 'guess') return { source: BD.guess, detail: null };
   if (source.kind === 'few')
@@ -267,7 +279,7 @@ export function sourceWords(line: Proposed): { source: string; detail: string | 
       plural == null
         ? `From ${source.count} past events`
         : `From your ${source.count} past ${plural}`,
-    detail: `${withUnit(`${rateFigure(source.low)} to ${rateFigure(source.high)}`, line.basis)}, ${rateFigure(line.rate)} in the middle.`,
+    detail: `${withUnit(`${rateFigure(source.low, currency)} to ${rateFigure(source.high, currency)}`, line.basis)}, ${rateFigure(line.rate, currency)} in the middle.`,
   };
 }
 
@@ -485,41 +497,16 @@ export const WEDDING_EVENT: DraftEvent = { type: 'wedding', currency: 'GBP' };
 
 export type CostKind = 'guests' | 'days';
 
-export interface CostMoved {
-  name: string;
-  from: number;
-  to: number;
-  rate: number | null;
-  basis: Basis;
-  delta: number | null;
-}
-
+/** sc-86's answer as it comes back, with how the question was asked: the figures are decide.ts's, never this card's own. */
 export interface CostAnswer {
   kind: CostKind;
   added: number;
   askedAs: string;
-  delta: number;
   lands: string;
-  moved: readonly CostMoved[];
-  unknown: number;
+  answer: Answer;
 }
 
-export function whatIf(kind: CostKind, added: number, lines: readonly CostLine[]): CostAnswer {
-  const basis: Basis = kind === 'guests' ? 'perHead' : 'perDay';
-  const from = kind === 'guests' ? HEADS.ifAllCome : DAYS;
-  const moved = lines
-    .filter((one) => one.basis === basis)
-    .map((one) => ({
-      name: one.name,
-      from,
-      to: from + added,
-      rate: one.rate,
-      basis,
-      delta: one.rate == null ? null : one.rate * added,
-    }));
-  const delta = moved.reduce((sum, one) => sum + (one.delta ?? 0), 0);
-  const unknown = moved.filter((one) => one.delta == null).length;
-
+export function costAnswer(kind: CostKind, added: number, lines: readonly CostLine[]): CostAnswer {
   return {
     kind,
     added,
@@ -527,26 +514,36 @@ export function whatIf(kind: CostKind, added: number, lines: readonly CostLine[]
       kind === 'guests'
         ? `${added} more guests invited, ${HEADS.invited} to ${HEADS.invited + added}. Coming stays at ${HEADS.coming}.`
         : `${added} more ${added === 1 ? 'day' : 'days'}, ${DAYS} to ${DAYS + added}.`,
-    delta,
     lands: kind === 'guests' ? 'If all come' : 'Settled and if all come',
-    moved,
-    unknown,
+    answer: whatIf(added, lines, CEILINGS, kind === 'guests' ? 'perHead' : 'perDay'),
   };
 }
 
-export function headlineOf(answer: CostAnswer): string {
-  const figure = `+${rateFigure(answer.delta)}`;
-
-  return answer.unknown > 0 ? `At least ${figure}, full cost not known` : figure;
+/** True when the change moves no line and leaves none unknown: sc-86's No change. */
+export function movesNothing(cost: CostAnswer): boolean {
+  return cost.answer.moved.length === 0 && cost.answer.unknown.length === 0;
 }
 
-export function movedWords(one: CostMoved): string {
-  const counts =
-    one.basis === 'perHead'
-      ? `${one.from} → ${one.to} if all come`
-      : `${one.from} → ${one.to} days`;
+export function headlineOf(cost: CostAnswer, currency: string): string {
+  const { answer } = cost;
+  if (movesNothing(cost)) return BD.noChange;
+  if (answer.moved.length === 0) return BD.notKnown;
+  const figure = `+${headline(answer.delta, currency)}`;
 
-  return one.rate == null
-    ? `${counts} · no price yet`
-    : `${counts} · ${withUnit(rateFigure(one.rate), one.basis)}`;
+  return answer.unknown.length > 0 ? `At least ${figure}, full cost not known` : figure;
+}
+
+export function movedWords(cost: CostAnswer, one: Moved, currency: string): string {
+  const { countFrom, countTo } = cost.answer;
+  const counts =
+    cost.kind === 'guests'
+      ? `${countFrom} → ${countTo} if all come`
+      : `${countFrom} → ${countTo} days`;
+
+  return `${counts} · ${withUnit(rateFigure(one.rate, currency), cost.kind === 'guests' ? 'perHead' : 'perDay')}`;
+}
+
+/** Each line's change, as sc-86's own answer gives it. */
+export function changeOf(one: Moved, currency: string): string {
+  return `+${money(one.delta, currency)}`;
 }

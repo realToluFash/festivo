@@ -98,4 +98,12 @@ describe('the assistant drafts a budget (sc-108)', () => {
     expect(within(panel()).getByText('At least +£1,360, full cost not known')).toBeDefined();
     expect(within(panel()).getByText('Not known')).toBeDefined();
   });
+
+  it('reads No change when the question moves no cost', async () => {
+    open('cost_no_change');
+    await screen.findByRole('heading', { name: 'Budget', level: 1 });
+
+    expect(within(panel()).getByText('No change')).toBeDefined();
+    expect(within(panel()).getByText('Nothing in this budget is counted per day.')).toBeDefined();
+  });
 });

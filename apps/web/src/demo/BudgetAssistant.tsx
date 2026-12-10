@@ -35,6 +35,8 @@ import {
   WEDDING_EVENT,
   acceptedOf,
   asCostLine,
+  changeOf,
+  costAnswer,
   costLineWords,
   countedTotals,
   draftOf,
@@ -43,12 +45,12 @@ import {
   historyOf,
   lookedAtHistory,
   movedWords,
+  movesNothing,
   pendingOf,
   proposalsOf,
   rateFigure,
   refusedStale,
   sourceWords,
-  whatIf,
   withFates,
 } from './budgetDraft.ts';
 import { CLOCKS, sampleEvent } from './events.ts';
@@ -58,6 +60,7 @@ import './assistantPanel.css';
 import './budgetAssistant.css';
 
 const LOCALE = 'en-GB';
+const CURRENCY = WEDDING_EVENT.currency;
 const ANSWER_MS = 2500;
 const AT = (id: string) => `/demo/events/${id}/assistant/budget`;
 
@@ -102,6 +105,8 @@ const NOT_KNOWN_LINES = COST_LINES.map((one) =>
   one.id === 'drinks' ? { ...one, rate: null } : one,
 );
 
+const NO_DAY_LINES = COST_LINES.filter((one) => one.basis !== 'perDay');
+
 function draftTurn(past: readonly PastEvent[]): Turn {
   return {
     question: BD.draftAsked,
@@ -110,7 +115,12 @@ function draftTurn(past: readonly PastEvent[]): Turn {
   };
 }
 
-function costTurn(question: string, next: Next, seesBudget = true): Turn {
+function costTurn(
+  question: string,
+  next: Next,
+  lines: readonly CostLine[],
+  seesBudget = true,
+): Turn {
   if (!seesBudget)
     return { question, answer: { kind: 'words', words: [BD.cannotSee] }, looked: [] };
   if (next === 'unmatched')
@@ -123,8 +133,8 @@ function costTurn(question: string, next: Next, seesBudget = true): Turn {
     };
   const days = /day/iu.test(question);
   const cost = days
-    ? whatIf('days', 1, COST_LINES)
-    : whatIf('guests', 20, next === 'notKnown' ? NOT_KNOWN_LINES : COST_LINES);
+    ? costAnswer('days', 1, lines)
+    : costAnswer('guests', 20, next === 'notKnown' ? NOT_KNOWN_LINES : lines);
 
   return { question, answer: { kind: 'cost', cost }, looked: ['the budget'] };
 }
@@ -171,6 +181,7 @@ export const BUDGET_ASSIST_STATES = {
   draft_failed: 'A draft that failed: the question kept, Try again, nothing charged',
   cost_answered: 'A cost question: 20 more guests, Asked as and What it used',
   cost_days: 'A cost question: one more day, Per day',
+  cost_no_change: 'A cost question that moves nothing: one more day, no Per day cost, No change',
   cost_not_known: 'A cost question with an unpriced cost: At least, full cost not known',
   cost_unmatched: 'A change it cannot cost: no figure, nothing charged',
   cost_refused: 'A change sc-86 refuses (422): I could not cost that change, with the limit',
@@ -259,15 +270,29 @@ function startOf(state: string | null): Start {
     case 'draft_failed':
       return { ...BASE, failed: BD.draftAsked };
     case 'cost_answered':
-      return { ...BASE, budget: COST_LINES, turns: [costTurn(Q_GUESTS, 'answer')] };
+      return { ...BASE, budget: COST_LINES, turns: [costTurn(Q_GUESTS, 'answer', COST_LINES)] };
     case 'cost_days':
-      return { ...BASE, budget: COST_LINES, turns: [costTurn(BD.costChips[1], 'answer')] };
+      return {
+        ...BASE,
+        budget: COST_LINES,
+        turns: [costTurn(BD.costChips[1], 'answer', COST_LINES)],
+      };
+    case 'cost_no_change':
+      return {
+        ...BASE,
+        budget: NO_DAY_LINES,
+        turns: [costTurn(BD.costChips[1], 'answer', NO_DAY_LINES)],
+      };
     case 'cost_not_known':
-      return { ...BASE, budget: NOT_KNOWN_LINES, turns: [costTurn(Q_GUESTS, 'notKnown')] };
+      return {
+        ...BASE,
+        budget: NOT_KNOWN_LINES,
+        turns: [costTurn(Q_GUESTS, 'notKnown', NOT_KNOWN_LINES)],
+      };
     case 'cost_unmatched':
-      return { ...BASE, budget: COST_LINES, turns: [costTurn(Q_REMOVE, 'unmatched')] };
+      return { ...BASE, budget: COST_LINES, turns: [costTurn(Q_REMOVE, 'unmatched', COST_LINES)] };
     case 'cost_refused':
-      return { ...BASE, budget: COST_LINES, turns: [costTurn(Q_HUGE, 'refused')] };
+      return { ...BASE, budget: COST_LINES, turns: [costTurn(Q_HUGE, 'refused', COST_LINES)] };
     case 'cost_working':
       return { ...BASE, budget: COST_LINES, asking: Q_GUESTS };
     case 'cost_no_read':
@@ -275,7 +300,7 @@ function startOf(state: string | null): Start {
         ...BASE,
         manage: false,
         seesBudget: false,
-        turns: [costTurn(Q_GUESTS, 'answer', false)],
+        turns: [costTurn(Q_GUESTS, 'answer', COST_LINES, false)],
       };
     default:
       return BASE;
@@ -283,7 +308,7 @@ function startOf(state: string | null): Start {
 }
 
 function SourceMark({ line }: { line: Proposed }) {
-  const words = sourceWords(line);
+  const words = sourceWords(line, CURRENCY);
   const guess = line.source.kind === 'guess';
 
   return (
@@ -302,7 +327,7 @@ function Rate({ line }: { line: Proposed }) {
 
   return (
     <p className="bx-rate">
-      <span className="bx-rate-figure">{rateFigure(line.rate)}</span>
+      <span className="bx-rate-figure">{rateFigure(line.rate, CURRENCY)}</span>
       {unit !== '' && <span className="bx-rate-unit">{unit}</span>}
     </p>
   );
@@ -449,41 +474,56 @@ function DraftCard({ draft, act }: { draft: Draft; act: CardActions }) {
 }
 
 function CostCard({ cost }: { cost: CostAnswer }) {
+  const still = movesNothing(cost);
+
   return (
     <div className="bx-card">
       <p>{BD.figuresOurs}</p>
       <div className="bx-headline">
-        <span className="bx-up" aria-hidden="true">
-          ▲
-        </span>
+        {!still && (
+          <span className="bx-up" aria-hidden="true">
+            ▲
+          </span>
+        )}
         <p>
-          <span className="bx-headline-figure">{headlineOf(cost)}</span>
-          <span className="bx-detail"> · {cost.lands}</span>
+          <span className="bx-headline-figure">{headlineOf(cost, CURRENCY)}</span>
+          {!still && <span className="bx-detail"> · {cost.lands}</span>}
         </p>
       </div>
       <p className="bx-asked">
         <span className="bx-label">{BD.askedAs}</span> {cost.askedAs}
       </p>
-      <p className="bx-label">{BD.whatItUsed}</p>
-      <ul className="bx-used">
-        {cost.moved.map((one) => (
-          <li key={one.name}>
-            <div>
-              <p className="bx-name">{one.name}</p>
-              <p className="bx-meta">{movedWords(one)}</p>
-            </div>
-            {one.delta == null ? (
-              <p className="bx-unknown">
-                <span className="bx-ring is-unknown" aria-hidden="true" />
-                {BD.notKnown}
-              </p>
-            ) : (
-              <p className="bx-delta">+{rateFigure(one.delta)}</p>
-            )}
-          </li>
-        ))}
-      </ul>
-      <p className="bx-detail">{BD.unmovedAbsent}</p>
+      {still ? (
+        <p className="bx-detail">{BD.nothingPer[cost.kind]}</p>
+      ) : (
+        <>
+          <p className="bx-label">{BD.whatItUsed}</p>
+          <ul className="bx-used">
+            {cost.answer.moved.map((one) => (
+              <li key={one.name}>
+                <div>
+                  <p className="bx-name">{one.name}</p>
+                  <p className="bx-meta">{movedWords(cost, one, CURRENCY)}</p>
+                </div>
+                <p className="bx-delta">{changeOf(one, CURRENCY)}</p>
+              </li>
+            ))}
+            {cost.answer.unknown.map((name) => (
+              <li key={name}>
+                <div>
+                  <p className="bx-name">{name}</p>
+                  <p className="bx-meta">{BD.notPricedYet}</p>
+                </div>
+                <p className="bx-unknown">
+                  <span className="bx-ring is-unknown" aria-hidden="true" />
+                  {BD.notKnown}
+                </p>
+              </li>
+            ))}
+          </ul>
+          <p className="bx-detail">{BD.unmovedAbsent}</p>
+        </>
+      )}
     </div>
   );
 }
@@ -681,7 +721,7 @@ function BudgetAssistantBody({
         );
         return;
       }
-      setTurns((now) => [...now, costTurn(asking, next, start.seesBudget)]);
+      setTurns((now) => [...now, costTurn(asking, next, budgetWithAccepted(), start.seesBudget)]);
     }, ANSWER_MS);
 
     return () => {
