@@ -238,7 +238,7 @@ function LinkPage({ state, landing }: { state: LinkState; landing: string }) {
               else go({ ...freshCode(), via: 'text' }, 'field');
             }}
             onSendNew={() =>
-              go({ ...freshCode(), via: step.via, textFailed: step.textFailed }, 'field')
+              go({ ...freshCode(), via: step.via, textFailed: step.textFailed === true }, 'field')
             }
           />
         );
