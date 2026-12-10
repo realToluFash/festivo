@@ -372,6 +372,7 @@
     "mobile:service.room.view.plan",
     "web:service.room.column.table",
     "mobile:service.room.column.table",
+    "messagesCounts:audit.field.table",
     "web:service.room.tables_one",
     "web:service.room.tables_other",
     "mobile:service.room.tables_one",
