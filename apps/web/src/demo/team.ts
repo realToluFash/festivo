@@ -1,4 +1,5 @@
 import { andList, fresh as freshQueue } from './queue.ts';
+import { OFFLINE_LINE } from './serviceFire.ts';
 
 export { andList };
 
@@ -37,6 +38,7 @@ export type Notice =
 export interface TeamState {
   on: Record<string, string[]>;
   online: boolean;
+  offlineTried: boolean;
   sheet: MoveSheet | null;
   notice: Notice | null;
   say: string;
@@ -271,6 +273,7 @@ export function fresh(): TeamState {
   return {
     on,
     online: true,
+    offlineTried: false,
     sheet: null,
     notice: null,
     say: '',
@@ -311,10 +314,16 @@ export function tryOffline(s: TeamState, place: string): TeamState {
   return { ...s, notice: { kind: 'need', place }, say: NEED_LINE };
 }
 
+/** Offline, Fire Mains and Next course mark the Service top's line and say it, as the Service page does. */
+export function tryFireOffline(s: TeamState): TeamState {
+  return { ...s, offlineTried: true, say: OFFLINE_LINE };
+}
+
 export function goOnline(s: TeamState, online: boolean): TeamState {
   return {
     ...s,
     online,
+    offlineTried: false,
     sheet: null,
     notice: null,
     say: online ? `Connected · up to date at ${NOW}.` : `No connection · as of ${NOW}.`,

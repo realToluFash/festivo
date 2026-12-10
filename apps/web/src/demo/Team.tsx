@@ -38,6 +38,7 @@ import {
   stationText,
   stationsOf,
   teamStateOf,
+  tryFireOffline,
   tryOffline,
 } from './team.ts';
 import '../routes/app/events/room.css';
@@ -69,7 +70,6 @@ export function TeamPage() {
 
 function Team({ name }: { name: TeamStateName }) {
   const [state, setState] = useState(() => seed(name));
-  const [fireTried, setFireTried] = useState(false);
   const movers = useRef(new Map<string, HTMLButtonElement>());
   const heading = useRef<HTMLHeadingElement>(null);
   const opened = state.sheet?.place ?? null;
@@ -148,7 +148,7 @@ function Team({ name }: { name: TeamStateName }) {
                         className="button button-primary sf-control"
                         aria-disabled
                         data-off
-                        onClick={() => setFireTried(true)}
+                        onClick={() => setState(tryFireOffline(state))}
                       >
                         <Glyph paths={FLAME_GLYPH} size={18} />
                         <span>Fire Mains</span>
@@ -158,7 +158,7 @@ function Team({ name }: { name: TeamStateName }) {
                         className="button sf-control"
                         aria-disabled
                         data-off
-                        onClick={() => setFireTried(true)}
+                        onClick={() => setState(tryFireOffline(state))}
                       >
                         Next course
                       </button>
@@ -178,7 +178,7 @@ function Team({ name }: { name: TeamStateName }) {
               )}
             </div>
             {offline && state.manage && (
-              <p className="sf-offline" data-tried={fireTried || undefined}>
+              <p className="sf-offline" data-tried={state.offlineTried || undefined}>
                 <Glyph paths={OFFLINE_GLYPH} size={16} />
                 <span>{OFFLINE_LINE}</span>
               </p>

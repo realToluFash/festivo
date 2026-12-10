@@ -84,6 +84,23 @@ describe('/demo/team (sc-36034)', () => {
     expect(line.hasAttribute('data-tried')).toBe(false);
     fireEvent.click(button('Fire Mains') as HTMLElement);
     expect(line.getAttribute('data-tried')).toBe('true');
+    const live = document.querySelector('.visually-hidden[aria-live="polite"]') as HTMLElement;
+    expect(live.textContent).toBe(
+      'Firing, moving the room on and ending service need a connection.',
+    );
+  });
+
+  it('clears the tried line on Start again and on coming back online', async () => {
+    await open('offline');
+    const tried = () => document.querySelector('.sf-offline')?.hasAttribute('data-tried');
+    fireEvent.click(button('Next course') as HTMLElement);
+    expect(tried()).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Come back online' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Lose the connection' }));
+    expect(tried()).toBe(false);
+    fireEvent.click(button('Fire Mains') as HTMLElement);
+    fireEvent.click(screen.getByRole('button', { name: 'Start again' }));
+    expect(tried()).toBe(false);
   });
 
   it('refuses a beaten move and shows where they are now', async () => {
