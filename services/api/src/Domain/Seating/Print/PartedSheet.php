@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Domain\Seating\Print;
 
 use App\Domain\Seating\Print\Model\Box;
+use App\Domain\Seating\Print\Model\Chip;
+use App\Domain\Seating\Print\Model\FeatureMark;
 use App\Domain\Seating\Print\Model\Frame;
 use App\Domain\Seating\Print\Model\Key;
 use App\Domain\Seating\Print\Model\MatchLine;
@@ -25,7 +27,7 @@ use Psl\Math;
 use Psl\Str;
 use Psl\Vec;
 
-/** sc-124567, as the design demo's printParts.ts lays it out: a plan sc-111738's keyed sheet cannot label on one page prints as an overview and then a page per part, on the first grid of 2, 4, 6 and 9 equal parts on which every reference finds its place inside its own part at the largest of the key's 8, 7.5 and 7 pt that allows it, every part page at one scale. */
+/** sc-124567, as the design demo's printParts.ts lays it out: a plan sc-111738's keyed sheet cannot label on one page prints as an overview and then a page per part, on the first grid of 2, 4, 6 and 9 equal parts on which every reference and, since sc-145401, every feature's name finds its place inside its own part at the largest of the key's 8, 7.5 and 7 pt that allows it, every part page at one scale. */
 final readonly class PartedSheet
 {
     /** @var list<array{int, int}> along the room's longer side, then its shorter */
@@ -48,11 +50,13 @@ final readonly class PartedSheet
     private const array ALONG = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.1, 0.9];
 
     /**
-     * @param non-empty-list<Wording> $wordings the reader's first, which the pages are drawn in, then every other language the fit makes room for (sc-144352)
-     * @param array<string, Solid>    $solids   each item with its chairs, in centimetres, by its id
-     * @param Closure(float): float   $topAt    where the plan starts under the head on a page this wide, in the language whose head takes most
-     * @param Closure(float): float   $underAt  what stays free under the plan on a page this wide, in the language whose legend and foot take most
-     * @param Closure(string): string $nameOf   a part's name by its letter
+     * @param non-empty-list<Wording>  $wordings the reader's first, which the pages are drawn in, then every other language the fit makes room for (sc-144352)
+     * @param array<string, Solid>     $solids   each item with its chairs, in centimetres, by its id
+     * @param Closure(float): float    $topAt    where the plan starts under the head on a page this wide, in the language whose head takes most
+     * @param Closure(float): float    $underAt  what stays free under the plan on a page this wide, in the language whose legend and foot take most
+     * @param Closure(string): string  $nameOf   a part's name by its letter
+     * @param array<string, list<Box>> $spacesOf each table's wheelchair spaces, in centimetres, by its id
+     * @param Closure(float): float    $scaleAt  how wide the scale bar and its word run at this many points to the centimetre
      */
     public function __construct(
         private array $wordings,
@@ -62,11 +66,13 @@ final readonly class PartedSheet
         private Closure $topAt,
         private Closure $underAt,
         private Closure $nameOf,
+        private array $spacesOf = [],
+        private ?Closure $scaleAt = null,
         private ?Deadline $deadline = null,
     ) {
     }
 
-    /** @return ?array{int, int, list<PartPage>} the grid's columns and rows and its pages; null when 9 parts still cannot place every reference */
+    /** @return ?array{int, int, list<PartPage>} the grid's columns and rows and its pages; null when 9 parts still cannot place every reference and feature's name */
     public function layout(float $short, float $long): ?array
     {
         if ($this->dotUnderAnother()) {
@@ -169,7 +175,7 @@ final readonly class PartedSheet
         return $at($item->y, $this->roomL, $rows) * $cols + $at($item->x, $this->roomW, $cols);
     }
 
-    /** @return ?list<PartPage> one grid at one key size: every part page at the one scale the tightest allows; null when a key runs off its page or a reference finds no place */
+    /** @return ?list<PartPage> one grid at one key size: every part page at the one scale the tightest allows; null when a key runs off its page or a reference or a feature's name, in any language, finds no place */
     private function tryGrid(float $short, float $long, int $cols, int $rows, float $px): ?array
     {
         $cw = $this->roomW / $cols;
@@ -222,13 +228,28 @@ final readonly class PartedSheet
 
         $pages = [];
         $refSets = [];
+        $sortedSets = [];
+        $variants = [];
+        $words = [];
         foreach ($this->wordings as $wording) {
-            $refs = Dict\sort_by_key($wording->refs);
-            if (!Iter\contains($refSets, $refs)) {
-                $refSets[] = $refs;
+            $sorted = Dict\sort_by_key($wording->refs);
+            $refAt = null;
+            foreach ($sortedSets as $at => $one) {
+                if ($one === $sorted) {
+                    $refAt = $at;
+                }
+            }
+            if (null === $refAt) {
+                $refAt = Iter\count($sortedSets);
+                $sortedSets[] = $sorted;
+                $refSets[] = $wording->refs;
+            }
+            $named = [$refAt, Vec\map($wording->features, static fn (FeatureMark $one): array => $one->lines)];
+            if (!Iter\contains($words, $named)) {
+                $words[] = $named;
+                $variants[] = [$refAt, $wording->features];
             }
         }
-        $refSets[0] = $this->wordings[0]->refs;
         $items = $this->wordings[0]->items;
 
         foreach ($drafts as [$cell, $own, $key, $area, $bleed, $keyX0]) {
@@ -247,18 +268,35 @@ final readonly class PartedSheet
                 $bleed['bottom'] > 0 ? $part->y1 : $part->y1 + 12,
             );
             $drawn = [...$own, ...$grey];
+            $ratio = $this->roomW / Math\maxva(1, $this->roomL);
+            $keyPlan = new Box($key->x0, $top, $key->x0 + Math\minva($key->w, self::KEY_PLAN * $ratio), $top + Math\minva(self::KEY_PLAN, $key->w / $ratio));
+            $matches = $this->matchesOf($cell, $cols, $rows, $part, ...Vec\map($own, fn (PlanItem $item): Solid => $this->solidOn($item, $fit)));
+            $matchNames = Vec\map($matches, $this->matchBox(...));
+            $scale = new Box($frame->x0, $frame->y1 + 9, $frame->x0 + (null === $this->scaleAt ? 0.0 : ($this->scaleAt)($s)), $frame->y1 + 24);
+            $furniture = Vec\map($drawn, fn (PlanItem $item): Solid => $this->solidOn($item, $fit));
+            $spaces = Vec\flat_map($drawn, fn (PlanItem $item): array => Vec\map($this->spacesOf[$item->id] ?? [], static fn (Box $space): Box => $space->scaled($s)->moved($fit->ox, $fit->oy)));
+            $sheet = new Box(Sheet::PRINTABLE, $top, $fit->right(), $h - $under + 12);
             $refs = [];
-            foreach ($refSets as $n => $refSet) {
-                $placement = new ReferencePlacement($drawn, $refSet, Vec\map($drawn, fn (PlanItem $item): Solid => $this->solids[$item->id]), $this->roomL, $top, Vec\keys($mine), $within, $this->deadline);
-                $placed = [] === $own ? [] : $placement->place($fit, [], 0);
+            $chips = [];
+            $placedBy = [];
+            foreach ($variants as $n => [$refAt, $features]) {
+                if (!isset($placedBy[$refAt])) {
+                    $placement = new ReferencePlacement($drawn, $refSets[$refAt], Vec\map($drawn, fn (PlanItem $item): Solid => $this->solids[$item->id]), $this->roomL, $top, Vec\keys($mine), $within, $this->deadline);
+                    $placedBy[$refAt] = [] === $own ? [] : $placement->place($fit, [], 0);
+                }
+                $placed = $placedBy[$refAt];
                 if (Iter\any($placed, static fn (Ref $ref): bool => !$ref->fits) || Iter\count($placed) < Iter\count($own)) {
                     return null;
                 }
+                $pieces = Dict\map(PartPageNames::piecesIn($cell->box, ...$features), static fn (FeatureMark $one): FeatureMark => $one->onPaper($fit));
+                $named = [] === $pieces ? [] : new PartPageNames($pieces, $fit, $part, $frame, $furniture, $spaces, $placed, $keyPlan, $scale, $matchNames, $sheet, $this->roomW, $this->roomL)->place();
+                if (Iter\any($named, static fn (Chip $chip): bool => !$chip->fits)) {
+                    return null;
+                }
                 if (0 === $n) {
-                    $refs = $placed;
+                    [$refs, $chips] = [$placed, $named];
                 }
             }
-            $ratio = $this->roomW / Math\maxva(1, $this->roomL);
             $pages[] = new PartPage(
                 $cell,
                 $w,
@@ -271,12 +309,22 @@ final readonly class PartedSheet
                 $grey,
                 $refs,
                 $key,
-                new Box($key->x0, $top, $key->x0 + Math\minva($key->w, self::KEY_PLAN * $ratio), $top + Math\minva(self::KEY_PLAN, $key->w / $ratio)),
-                $this->matchesOf($cell, $cols, $rows, $part, ...Vec\map($own, fn (PlanItem $item): Solid => $this->solidOn($item, $fit))),
+                $keyPlan,
+                $matches,
+                $chips,
+                PartPageNames::greyIn($cell->box, $fit, $frame, ...$this->wordings[0]->features),
             );
         }
 
         return $pages;
+    }
+
+    /** A match line's name as drawn, level or turned. */
+    private function matchBox(MatchLine $match): Box
+    {
+        $half = InstrumentSans::width(($this->nameOf)($match->letter), self::MATCH_PT) * 1.04 / 2 + 2;
+
+        return $match->upright ? Box::around($match->label->x, $match->label->y, self::MATCH_PT, 2 * $half) : Box::around($match->label->x, $match->label->y, 2 * $half, self::MATCH_PT);
     }
 
     private function solidOn(PlanItem $item, Frame $fit): Solid
