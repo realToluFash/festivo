@@ -2,6 +2,10 @@
 
 export const AUTO_STATES = [
   'live',
+  'bycEmailOnly',
+  'bycPaidOn',
+  'alreadyGone',
+  'beforeNobody',
   'draft',
   'publishLate',
   'oneOff',
@@ -21,6 +25,11 @@ export type AutoStateName = (typeof AUTO_STATES)[number];
 
 export const AUTO_STATE_WHAT: Record<AutoStateName, string> = {
   live: 'Live, both switched on',
+  bycEmailOnly:
+    'Before you come by email only: Also by SMS and WhatsApp off, with what it would add',
+  bycPaidOn: 'Before you come also by SMS and WhatsApp: 12 guests, with its credits',
+  alreadyGone: 'The day’s Before you come has gone: Sent on, the switch still on',
+  beforeNobody: 'Nobody coming it can reach: next to nobody, and it turns off at once',
   draft: 'A draft: both off, one line says why, and publishing switches them on',
   publishLate: 'Published 4 days before replies close: the 7-day reminder is skipped',
   oneOff: 'Reminders to answer switched off',
@@ -31,7 +40,7 @@ export const AUTO_STATE_WHAT: Record<AutoStateName, string> = {
   loading: 'Loading',
   confirmReminders: 'Turning off Reminders to answer, many waiting',
   confirmRemindersOne: 'Turning off Reminders to answer, one waiting',
-  confirmBefore: 'Turning off Before you come, many waiting',
+  confirmBefore: 'Turning off Before you come, many waiting (9 it can reach by email)',
   confirmBeforeOne: 'Turning off Before you come, one waiting',
   viewOnly: 'Without messages.manage: the switches show On or Off and cannot be pressed',
 };
@@ -44,11 +53,21 @@ export type AutoKey = 'reminders' | 'before';
 
 export const AUTO_KEYS: readonly AutoKey[] = ['reminders', 'before'];
 
+/** sc-4329's rates (bm, #8913, from sc-3928 #4131): SMS credits a part, WhatsApp credits a message, by the phone's country. */
+export const SMS_CREDITS = { US: 2, GB: 9, FR: 13, ES: 14, PT: 8, BR: 10, MX: 29, NG: 62 } as const;
+export const WHATSAPP_CREDITS = { US: 1, GB: 5, FR: 5, ES: 4, PT: 3, BR: 2, NG: 2 } as const;
+
+export type Country = keyof typeof WHATSAPP_CREDITS;
+
+export type Phone = { country: Country; by: 'sms' | 'whatsApp' };
+
 export type Guest = {
   id: number;
   answer: 'none' | 'coming' | 'notComing' | 'notSure';
   namesOwed: boolean;
   mealsOwed: boolean;
+  noEmail?: boolean;
+  phone?: Phone;
 };
 
 export type Plan = {
@@ -65,12 +84,18 @@ export type Plan = {
 export type AutoState = {
   plan: Plan;
   on: Record<AutoKey, boolean>;
+  /** Before you come's own SMS and WhatsApp setting, off by default: Make live's checkbox, and the row's second switch (sc-4329, sc-5937). */
+  paid: boolean;
   loading: boolean;
   confirm: AutoKey | null;
   said: string;
 };
 
 export const EVENT = 'Adaeze and Tobi’s wedding';
+export const HOSTS = 'Adaeze and Tobi';
+export const VENUE = 'The Landmark';
+export const STARTS = '16:00';
+export const PAGE_LINK = 'https://soirely.com/g/k3Vq9TzX2mLp8RwY4nB7cA';
 export const SEND_TIME = '10:00';
 export const AT_MOST_PER_EVENT = 4;
 
@@ -107,6 +132,12 @@ export const AW = {
   beforeBody_other: '{count} guests who are coming will not get it.',
   turnOff: 'Turn off',
   keepOn: 'Keep it on',
+  paid: 'Also by SMS and WhatsApp',
+  credits_one: 'About {count} credit',
+  credits_other: 'About {count} credits',
+  gone_one: 'Sent on {date}, to 1 guest.',
+  gone_other: 'Sent on {date}, to {count} guests.',
+  sms: '{hosts}: {event} is on {date}, {time} at {venue}. Your details and check-in code: {link}',
 } as const;
 
 /** Read out as a switch settles; proposed here, as no key says it yet. */
@@ -177,8 +208,13 @@ export function planned(plan: Plan): Planned[] {
   return out.sort((a, b) => a.day.localeCompare(b.day));
 }
 
-function owes(guest: Guest, due: Due, key: AutoKey): boolean {
-  if (key === 'before') return guest.answer === 'coming';
+/** Who Before you come can reach: an email on file it may use, or with its SMS and WhatsApp on, a mobile number too. A guest it cannot reach is never counted. */
+export function reaches(guest: Guest, paid: boolean): boolean {
+  return guest.noEmail !== true || (paid && guest.phone != null);
+}
+
+function owes(guest: Guest, due: Due, key: AutoKey, paid: boolean): boolean {
+  if (key === 'before') return guest.answer === 'coming' && reaches(guest, paid);
 
   switch (due) {
     case 'reply':
@@ -197,13 +233,13 @@ export type Send = { day: string; guest: number; owed: Due[] };
 const ORDER: readonly Due[] = ['reply', 'notSure', 'names', 'meals'];
 
 /** Every send waiting for one message, its audience resolved against the guest list as it stands, collapsed, and capped at four per guest per event. */
-export function waiting(plan: Plan, key: AutoKey): Send[] {
+export function waiting(plan: Plan, key: AutoKey, paid = false): Send[] {
   const byDay = new Map<string, Map<number, Set<Due>>>();
 
   for (const one of planned(plan).filter((p) => p.key === key)) {
     const day = byDay.get(one.day) ?? new Map<number, Set<Due>>();
     for (const guest of plan.guests) {
-      if (!owes(guest, one.due, key)) continue;
+      if (!owes(guest, one.due, key, paid)) continue;
       const owed = day.get(guest.id) ?? new Set<Due>();
       owed.add(one.due);
       day.set(guest.id, owed);
@@ -226,15 +262,22 @@ export function waiting(plan: Plan, key: AutoKey): Send[] {
   return sends;
 }
 
-export function nextOf(plan: Plan, key: AutoKey): { day: string; count: number } | null {
+export function nextOf(
+  plan: Plan,
+  key: AutoKey,
+  paid = false,
+): { day: string; count: number } | null {
   const first = planned(plan).find((p) => p.key === key);
   if (first == null) return null;
 
-  return { day: first.day, count: waiting(plan, key).filter((s) => s.day === first.day).length };
+  return {
+    day: first.day,
+    count: waiting(plan, key, paid).filter((s) => s.day === first.day).length,
+  };
 }
 
-export function nextLine(plan: Plan, key: AutoKey): string | null {
-  const next = nextOf(plan, key);
+export function nextLine(plan: Plan, key: AutoKey, paid = false): string | null {
+  const next = nextOf(plan, key, paid);
   if (next == null) return null;
   const date = dayWords(next.day);
   if (next.count === 0) return fill(AW.nextNobody, { date });
@@ -252,6 +295,70 @@ export function unavailable(plan: Plan, key: AutoKey): boolean {
   );
 }
 
+export function goneLine(plan: Plan, paid: boolean): string | null {
+  const day = shifted(plan.eventDay, -1);
+  if (ahead(plan, day) || plan.today > plan.eventDay) return null;
+  const count = plan.guests.filter((g) => g.answer === 'coming' && reaches(g, paid)).length;
+  const date = dayWords(day);
+
+  return count === 1 ? fill(AW.gone_one, { date }) : fill(AW.gone_other, { date, count });
+}
+
+/** The SMS a guest gets, as rendered: the date always stated, never "tomorrow" (sc-4329, Decided, 21 Oct), with no weekday (epic 36, Decided, 30 Nov). */
+export function beforeSms(plan: Plan): string {
+  const date = new Intl.DateTimeFormat('en-US', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${plan.eventDay}T00:00:00Z`));
+
+  return fill(AW.sms, {
+    hosts: HOSTS,
+    event: EVENT,
+    date,
+    time: STARTS,
+    venue: VENUE,
+    link: PAGE_LINK,
+  });
+}
+
+const GSM_7 =
+  '@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !"#¤%&\'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà';
+const GSM_7_TWICE = '^{}\\[~]|€';
+
+export function smsParts(text: string): number {
+  const chars = [...text];
+  if (!chars.every((c) => GSM_7.includes(c) || GSM_7_TWICE.includes(c)))
+    return chars.length <= 70 ? 1 : Math.ceil(chars.length / 67);
+  const length = chars.reduce((sum, c) => sum + (GSM_7_TWICE.includes(c) ? 2 : 1), 0);
+
+  return length <= 160 ? 1 : Math.ceil(length / 153);
+}
+
+/** sc-5937's projected spend for Before you come's SMS and WhatsApp over its sends still to go: each SMS's own parts at its country's rate, each WhatsApp message at its country's. */
+export function paidCredits(plan: Plan): number {
+  if (nextOf(plan, 'before') == null) return 0;
+  const parts = smsParts(beforeSms(plan));
+
+  return plan.guests
+    .filter((g) => g.answer === 'coming' && g.phone != null)
+    .reduce((sum, g) => {
+      const phone = g.phone;
+      if (phone == null) return sum;
+      if (phone.by === 'whatsApp') return sum + WHATSAPP_CREDITS[phone.country];
+
+      return sum + parts * SMS_CREDITS[phone.country];
+    }, 0);
+}
+
+export function creditsWords(count: number): string {
+  return count === 1 ? fill(AW.credits_one, { count }) : fill(AW.credits_other, { count });
+}
+
+/** The row's second switch, shown only while Before you come is on. Its figure shows on or off: off, what turning it on would add (sc-5937, Decided, 24 Oct, point 2); none with nothing left to send. */
+export type PaidView = { name: string; on: boolean; live: boolean; credits: string | null };
+
 export type RowView = {
   key: AutoKey;
   name: string;
@@ -261,7 +368,9 @@ export type RowView = {
   live: boolean;
   shownOn: boolean;
   next: string | null;
+  gone: string | null;
   unavailable: string | null;
+  paid: PaidView | null;
 };
 
 export function rowOf(s: AutoState, key: AutoKey): RowView {
@@ -282,8 +391,32 @@ export function rowOf(s: AutoState, key: AutoKey): RowView {
     time: fill(AW.time, { time: SEND_TIME }),
     live: plan.published && !gone,
     shownOn,
-    next: shownOn ? nextLine(plan, key) : null,
+    next: shownOn ? nextLine(plan, key, key === 'before' && s.paid) : null,
+    gone: shownOn && key === 'before' ? goneLine(plan, s.paid) : null,
     unavailable: gone ? AW.unavailable : null,
+    paid: shownOn && key === 'before' ? paidOf(s) : null,
+  };
+}
+
+function paidOf(s: AutoState): PaidView {
+  const credits = paidCredits(s.plan);
+
+  return {
+    name: AW.paid,
+    on: s.paid,
+    live: s.plan.published,
+    credits: credits > 0 ? creditsWords(credits) : null,
+  };
+}
+
+export function pressPaid(s: AutoState): AutoState {
+  if (rowOf(s, 'before').paid?.live !== true) return s;
+  const paid = !s.paid;
+
+  return {
+    ...s,
+    paid,
+    said: fill(paid ? SAID_WORDS.isOn : SAID_WORDS.isOff, { name: AW.paid }),
   };
 }
 
@@ -306,7 +439,9 @@ export const AUTO_DRAFTS: readonly AutoStateName[] = ['draft', 'publishLate'];
 export function press(s: AutoState, key: AutoKey): AutoState {
   if (!rowOf(s, key).live) return s;
   if (s.on[key])
-    return waiting(s.plan, key).length > 0 ? { ...s, confirm: key } : turned(s, key, false);
+    return waiting(s.plan, key, key === 'before' && s.paid).length > 0
+      ? { ...s, confirm: key }
+      : turned(s, key, false);
 
   return turned(s, key, true);
 }
@@ -329,7 +464,7 @@ export const keepOn = (s: AutoState): AutoState => ({ ...s, confirm: null });
 
 export function confirmWords(s: AutoState): { title: string; body: string } | null {
   if (s.confirm == null) return null;
-  const count = waiting(s.plan, s.confirm).length;
+  const count = waiting(s.plan, s.confirm, s.confirm === 'before' && s.paid).length;
 
   if (s.confirm === 'reminders')
     return {
@@ -363,14 +498,19 @@ function guests(spec: readonly [Guest['answer'], number, Partial<Guest>?][]): Gu
   return out;
 }
 
-/** 80 invited: 61 still to reply, 3 Not sure yet, 4 not coming, 12 coming, 2 of whom still owe their party's names. */
-const GUESTS = guests([
-  ['none', 61],
-  ['notSure', 3],
-  ['notComing', 4],
+/** The 12 coming, as Who it reached names them: the first 9 have an email on file, Kwame Mensah and Lucía Ortega a phone too, and Joaquín Ruiz, Chidi Okeke and Mei Lin Chen only a phone. */
+const COMING: readonly [Guest['answer'], number, Partial<Guest>?][] = [
   ['coming', 2, { namesOwed: true }],
-  ['coming', 10],
-]);
+  ['coming', 5],
+  ['coming', 1, { phone: { country: 'GB', by: 'sms' } }],
+  ['coming', 1, { phone: { country: 'ES', by: 'whatsApp' } }],
+  ['coming', 1, { noEmail: true, phone: { country: 'ES', by: 'sms' } }],
+  ['coming', 1, { noEmail: true, phone: { country: 'NG', by: 'whatsApp' } }],
+  ['coming', 1, { noEmail: true, phone: { country: 'US', by: 'sms' } }],
+];
+
+/** 80 invited: 61 still to reply, 3 Not sure yet, 4 not coming, 12 coming, 2 of whom still owe their party's names. */
+const GUESTS = guests([['none', 61], ['notSure', 3], ['notComing', 4], ...COMING]);
 
 const PLAN: Plan = {
   today: '2026-11-28',
@@ -386,6 +526,7 @@ export function seed(name: AutoStateName): AutoState {
   const base: AutoState = {
     plan: PLAN,
     on: { reminders: true, before: true },
+    paid: false,
     loading: false,
     confirm: null,
     said: '',
@@ -433,6 +574,35 @@ export function seed(name: AutoStateName): AutoState {
           ]),
         },
       };
+    case 'bycPaidOn':
+      return { ...base, paid: true };
+    case 'alreadyGone':
+      return {
+        ...base,
+        plan: {
+          ...PLAN,
+          today: '2026-12-18',
+          guests: guests([
+            ['none', 60],
+            ['notSure', 3],
+            ['notComing', 4],
+            ['coming', 1],
+            ...COMING,
+          ]),
+        },
+      };
+    case 'beforeNobody':
+      return {
+        ...base,
+        plan: {
+          ...PLAN,
+          guests: guests([
+            ['none', 68],
+            ['notComing', 9],
+            ['coming', 3, { noEmail: true, phone: { country: 'US', by: 'sms' } }],
+          ]),
+        },
+      };
     case 'loading':
       return { ...base, loading: true };
     case 'confirmReminders':
@@ -459,6 +629,7 @@ export function seed(name: AutoStateName): AutoState {
       );
     case 'viewOnly':
     case 'live':
+    case 'bycEmailOnly':
       return base;
   }
 }

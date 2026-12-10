@@ -39,7 +39,7 @@ describe('/demo/automatic-messages (sc-3974)', () => {
     expect(toggle('Reminders to answer').getAttribute('aria-checked')).toBe('true');
     expect(toggle('Before you come').getAttribute('aria-checked')).toBe('true');
     expect(screen.getByText('Next on Friday, Dec 4, to 63 guests as things stand.')).toBeTruthy();
-    expect(screen.getByText('Next on Friday, Dec 18, to 12 guests as things stand.')).toBeTruthy();
+    expect(screen.getByText('Next on Friday, Dec 18, to 9 guests as things stand.')).toBeTruthy();
     expect(
       screen.getAllByText(
         /by email, text or both, as their invitation went, and by email if it went another way\./,
