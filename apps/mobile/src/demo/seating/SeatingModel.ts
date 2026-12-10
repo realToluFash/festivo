@@ -116,6 +116,7 @@ export const SEATING_STATES = [
   'presenceStackOut',
   'presenceStackSeat',
   'presenceStackChosen',
+  'presenceStackWall',
   'reconnecting',
   'left',
   'arriving',

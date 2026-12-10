@@ -106,6 +106,10 @@ const BOARDS: Record<SeatingState, readonly [string, string]> = {
     'you chose Table 4',
     'Your Tint, three rings outside it, a note for Lena Fischer only',
   ],
+  presenceStackWall: [
+    'five by the top wall',
+    'Five on Table 2 by the wall: its pills go below it, on the canvas',
+  ],
   reconnecting: ['reconnecting', 'Can’t see who else is here'],
   left: ['left', 'Priya Shah left the plan'],
   arriving: ['a change arrives', 'Table 9 moves; Table 4 stays chosen'],
