@@ -5,19 +5,26 @@ import {
   IMPORT_PAGES,
   IMPORT_STATES,
   KEPT_CREATED,
+  applyLike,
   choose,
   decide,
   firstMissing,
   importStart,
   keptImport,
+  likeImport,
+  likeOffer,
+  likeRows,
   likelyNumbers,
   missingOf,
   mostCommonCode,
   sampleImport,
   sampleProblems,
   shown,
+  shownHeld,
+  stillBulk,
   summaryOf,
   undo,
+  undoRows,
 } from './guestImport.ts';
 
 describe('the import’s rules (sc-3781)', () => {
@@ -122,5 +129,69 @@ describe('the import’s rules (sc-3781)', () => {
       expect(linked).toContain(`/demo/guests/import?state=${state}`);
       expect(importStart(state)).toBeDefined();
     }
+  });
+});
+
+describe('one fix on every row like it (sc-147758)', () => {
+  const on = likeImport();
+  const rowOf = (inFile: string) =>
+    on.problems.find((problem) => problem.inFile === inFile)?.row ?? 0;
+
+  it('counts the open rows like it that offer the same fix, and none for Drop this row', () => {
+    expect(likeRows(on.problems, decide({}, 3, 'code'), 3)).toHaveLength(28);
+    expect(likeRows(on.problems, decide({}, 3, 'empty'), 3)).toHaveLength(28);
+    expect(likeRows(on.problems, decide({}, 3, 'drop'), 3)).toEqual([]);
+    expect(likeRows(on.problems, decide({}, 32, 'create'), 32)).toHaveLength(11);
+    expect(likeRows(on.problems, decide({}, 62, 'preference'), 62)).toHaveLength(4);
+    expect(likeRows(on.problems, {}, 3)).toEqual([]);
+  });
+
+  it('matches letter for letter, spaces at either end ignored', () => {
+    const cased = likeImport(true);
+    const rows = likeRows(cased.problems, decide({}, 32, 'create'), 32);
+
+    expect(rows).toHaveLength(10);
+    expect(rows).toContain(34);
+    expect(rows).not.toContain(33);
+  });
+
+  it('leaves a row decided another way as it was, and offers nothing on other kinds', () => {
+    const decisions = decide(decide({}, 4, 'empty'), 3, 'code');
+
+    expect(likeRows(on.problems, decisions, 3)).not.toContain(4);
+    expect(likeRows(sampleProblems(), decide({}, 31, 'suggest'), 31)).toEqual([]);
+    expect(rowOf('no nuts!!')).toBe(62);
+  });
+
+  it('Undo all returns only the rows the press decided that it still decides', () => {
+    const before = decide({}, 3, 'code');
+    const rows = likeRows(on.problems, before, 3);
+    const after = undo(applyLike(before, rows, 'code'), 4);
+    const bulk = { key: 'code', rows };
+
+    expect(likeOffer(on.problems, after, { 3: bulk }, 3)).toEqual({ kind: 'undoAll', count: 27 });
+    const back = undoRows(after, stillBulk(bulk, after));
+
+    expect(back).toEqual(before);
+    expect(likeOffer(on.problems, back, {}, 3)).toEqual({ kind: 'apply', count: 28 });
+    expect(summaryOf(on, applyLike(before, rows, 'code')).open).toBe(35);
+  });
+
+  it('keeps the row just decided under Still to decide while it is held', () => {
+    const decisions = decide({}, 3, 'code');
+
+    expect(shownHeld(on.problems, decisions, 'open', 3).map((p) => p.row)).toContain(3);
+    expect(shownHeld(on.problems, decisions, 'open', null).map((p) => p.row)).not.toContain(3);
+  });
+
+  it('answers a 5,000-row file in one pass', () => {
+    const first = on.problems[0];
+    if (first == null) throw new Error('no row');
+    const many = Array.from({ length: 5_000 }, (_, at) => ({ ...first, row: at + 2 }));
+    const started = performance.now();
+    const rows = likeRows(many, decide({}, 2, 'code'), 2);
+
+    expect(rows).toHaveLength(4_999);
+    expect(performance.now() - started).toBeLessThan(200);
   });
 });
