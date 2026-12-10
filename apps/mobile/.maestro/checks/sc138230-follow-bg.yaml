@@ -1,0 +1,47 @@
+# sc-138230: a follow-up's Send to {count} people in conversation MSG, then the API stopped and the app backgrounded in the ten seconds: the thread, earlier follow-ups and countdown stay. Needs EV, MSG, ORIENT, LAYOUT.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.row\..*'
+    timeout: 30000
+- tapOn:
+    id: messages.row.${MSG}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: messages.who
+    timeout: 20000
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- inputText: 'And the gate code is 4471.'
+- runFlow: ../keys-away.yaml
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: messages.check.go
+    timeout: 10000
+- tapOn:
+    id: messages.check.go
+- runFlow: sc138230-bg-common.yaml
