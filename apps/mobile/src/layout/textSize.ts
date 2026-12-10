@@ -309,7 +309,6 @@ export interface TextLine {
   given?: { fontSize?: number | undefined; lineHeight?: number | undefined } | null | undefined;
 }
 
-/** The line height `Text` draws with, over its caller's style: a style's own spaced from the size its letters draw at, unless it says it already is; else whole lines when asked for; else none (sc-69816, sc-145604). */
 export function textLineHeight(
   os: PlatformOSType,
   fontScale: number,
