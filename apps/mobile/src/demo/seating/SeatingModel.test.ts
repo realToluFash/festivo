@@ -65,6 +65,7 @@ import {
   ringPills,
   stackPlaces,
   ringAt,
+  outWords,
   ringOut,
   stackOn,
 } from './SeatingGeometry.ts';
@@ -311,19 +312,36 @@ describe('the iPad room’s words below 50% (sc-31783)', () => {
     const boxes = words.flatMap((w) => {
       const it = item(m, w.id);
       const name = { id: w.id, box: lettersBox(w.name.x, w.name.y, it.name, 12, false) };
-      return w.count == null
-        ? [name]
-        : [name, { id: w.id, box: lettersBox(w.count.x, w.count.y, ofWords(it), 12, false) }];
+      if (w.count == null) return [name];
+      const count = { id: w.id, box: lettersBox(w.count.x, w.count.y, ofWords(it), 12, false) };
+      const bar = { id: w.id, box: { x: w.count.x - 22, y: w.name.y + 10, w: 44, h: 5 } };
+      return [name, count, bar];
     });
     const meet = (a: { x: number; y: number; w: number; h: number }, b: typeof a) =>
       a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
     const bodies = m.items.flatMap((it) =>
       drawnBodies(it, { s, ox: 0, oy: 0 }).map((box) => ({ id: it.id, box })),
     );
-    return boxes.every(
-      (a, i) =>
-        boxes.every((b, j) => j <= i || !meet(a.box, b.box)) &&
-        bodies.every((b) => b.id === a.id || !meet(a.box, b.box)),
+    const rings = m.items.flatMap((it) => {
+      const deep = stackOn(marks[it.id]?.rings ?? [], detailOf(s)).length;
+      if (deep === 0) return [];
+      const size = ringAbout(it, s, detailOf(s), marks[it.id]?.lit === true);
+      return [ringAt(it, it.x * s, it.y * s, size, deep)];
+    });
+    const walls = { x: 0, y: 0, w: m.room.w * s, h: m.room.l * s };
+    const inWalls = (b: typeof walls) =>
+      b.x >= walls.x &&
+      b.y >= walls.y &&
+      b.x + b.w <= walls.x + walls.w &&
+      b.y + b.h <= walls.y + walls.h;
+    return (
+      wordsApart(
+        boxes.map((b) => b.box),
+        rings,
+      ) &&
+      boxes.every(
+        (a) => inWalls(a.box) && bodies.every((b) => b.id === a.id || !meet(a.box, b.box)),
+      )
     );
   };
 
@@ -338,6 +356,32 @@ describe('the iPad room’s words below 50% (sc-31783)', () => {
         expect(apart(m, s), `${state} at ${pct(s)}%`).toBe(true);
       });
     });
+  });
+
+  it('drop a count whose bar a colleague’s ring crosses, though its letters are clear (sc-5033)', () => {
+    const s = 0.2;
+    const t1 = item(upright, 't1');
+    const t9 = item(upright, 't9');
+    const a = { ...t1, name: 'T', x: 1000, y: 1000 };
+    const by = outWords(a, a.x * s, a.y * s, s, upright.room.l * s, 0).name.y;
+    const b = {
+      ...t9,
+      name: 'B',
+      rot: 0,
+      x: (a.x * s - 10) / s - t9.w / 2,
+      y: (by + 8) / s - t9.l / 2,
+    };
+    const room: Seating = { ...upright, items: [a, b] };
+    const chose = startOf('presenceChose', 'portrait');
+    const priya = Object.keys(chose.rings).flatMap((id) => choicesOn(chose, id))[0];
+    if (priya == null) throw new Error('sample');
+    const marks = { [b.id]: { rings: [priya] } };
+    const said = roomWords(room.items, marks, { s, ox: 0, oy: 0 }, room.room, ofWords);
+    expect(said.says).toBe('some');
+    const words = said.says === 'some' ? said.words : [];
+    expect(words.find((w) => w.id === a.id)?.name).toEqual({ x: a.x * s, y: by });
+    expect(words.find((w) => w.id === a.id)?.count).toBeNull();
+    expect(apart(room, s, marks)).toBe(true);
   });
 
   it('drop only the words that meet, each item keeping what is clear and none on another item, down to the smallest Fit (sc-5033)', () => {
