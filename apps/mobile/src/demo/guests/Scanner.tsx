@@ -67,7 +67,7 @@ function lineOf(p: Scanned, locale: string, twice: boolean): string {
     return twice ? at : `${REPLY_WORD[p.kind]} · ${at}`;
   }
   if (p.companion) return p.kind === 'held' ? W.companionHeld : say.companionOf(REPLY_WORD[p.kind]);
-  const g = GUESTS.find((one) => one.key === p.key);
+  const g = p.kind === 'notcoming' ? GUESTS.find((one) => one.key === p.key) : undefined;
   return g == null ? REPLY_WORD[p.kind] : replyLine(g, locale, replyByOf(WEDDING));
 }
 
