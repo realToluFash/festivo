@@ -38,6 +38,9 @@ import {
   waitForBoot,
   bootTries,
   maestroDriverEnv,
+  maestroTooOld,
+  maestroVersion,
+  MAESTRO_MINIMUM,
   apiControl,
   withoutReverse,
   apiMoves,
@@ -5499,6 +5502,33 @@ describe('maestroDriverEnv', () => {
   it('keeps what the caller set, and leaves a local emulator to Maestro', () => {
     expect(maestroDriverEnv(host, { MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000' })).toEqual({});
     expect(maestroDriverEnv(null, {})).toEqual({});
+  });
+});
+
+describe('maestroTooOld', () => {
+  it('refuses a version below the minimum, by number and not by text', () => {
+    expect(maestroTooOld('2.8.0', '2.11.0')).toBe(true);
+    expect(maestroTooOld('1.40.3', '2.11.0')).toBe(true);
+    expect(maestroTooOld('2.10.9', '2.11.0')).toBe(true);
+  });
+
+  it('takes the minimum and anything above it', () => {
+    expect(maestroTooOld('2.11.0', '2.11.0')).toBe(false);
+    expect(maestroTooOld('2.11.1', '2.11.0')).toBe(false);
+    expect(maestroTooOld('3.0.0', '2.11.0')).toBe(false);
+  });
+
+  it('reads the version past a notice Maestro prints first', () => {
+    expect(maestroVersion('A new version is available\n2.11.0\n')).toEqual([2, 11, 0]);
+  });
+
+  it('refuses an answer with no version in it', () => {
+    expect(maestroTooOld(null)).toBe(true);
+    expect(maestroTooOld('')).toBe(true);
+  });
+
+  it('holds the current minimum', () => {
+    expect(maestroTooOld(MAESTRO_MINIMUM)).toBe(false);
   });
 });
 
