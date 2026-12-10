@@ -81,6 +81,13 @@ final class SeatingPrintTest extends ApiTestCase
 
     private const float PRINT_TIME_LIMIT = 15.0;
 
+    /** sc-144352: an event line that wraps beside Spanish and Portuguese as-of lines made at LONGEST_AS_OF, and in no language at SHORTEST_AS_OF. */
+    private const string NAME_AT_THE_WRAP = 'Adeyemi and Okonkwo wedding Adeyemi and Okonkwo wedd';
+
+    private const string SHORTEST_AS_OF = '2026-05-01T11:11:00+00:00';
+
+    private const string LONGEST_AS_OF = '2026-09-30T20:08:00+00:00';
+
     private User $owner;
 
     private Organisation $organisation;
@@ -1026,6 +1033,77 @@ final class SeatingPrintTest extends ApiTestCase
         self::assertSame(2, \substr_count($html, 'page: tall;'), 'each part of a room cut in two along its length is upright');
 
         $this->assertZipOfPages($this->pdf('floor-plan', '?paper=a4&format=png'), 3);
+    }
+
+    #[Test]
+    public function twoHundredTablesFiftySixCentimetresApartAreRefusedInEveryLanguageAsThePdfAndTheImage(): void
+    {
+        $this->startPlan(4000, 2600);
+        $this->tablesApart(56);
+        self::service(ScriptedRenderMaker::class)->real();
+
+        foreach (['en', 'es', 'fr', 'pt'] as $language) {
+            foreach (['', '&format=png'] as $format) {
+                self::service(ScriptedRenderMaker::class)->html = null;
+                $started = \microtime(true);
+                $body = $this->as($this->owner, 'POST', $this->path('floor-plan') . '?paper=a4' . $format, language: $language);
+
+                self::assertLessThan(self::PRINT_TIME_LIMIT, \microtime(true) - $started, $language . $format);
+                self::assertSame(409, $this->statusCode(), $language . $format);
+                self::assertSame('https://soirely.com/errors/seating_plan_too_dense', $body['type'] ?? null, $language . $format);
+                self::assertNull(self::service(ScriptedRenderMaker::class)->html, $language . $format . ': nothing is sent to be made');
+            }
+        }
+    }
+
+    #[Test]
+    public function qa8sTwoHundredTablesAHundredCentimetresApartUnderAnEventLineThatWrapsOnlyInSpanishAndPortuguesePrintTheSamePartsAtTheSameScaleInEveryLanguage(): void
+    {
+        $this->startPlan(4000, 2600);
+        $this->tablesApart(100);
+        $this->nameTheEvent(self::NAME_AT_THE_WRAP);
+        self::mockTime(new DateTimeImmutable(self::LONGEST_AS_OF));
+        self::service(ScriptedRenderMaker::class)->real();
+
+        $this->assertTheSamePartsInEveryLanguage(9);
+    }
+
+    #[Test]
+    public function qa8sTwoHundredTablesAHundredAndFortyCentimetresApartPrintTheSamePartsAtTheSameScaleInEveryLanguage(): void
+    {
+        $this->startPlan(4000, 2600);
+        $this->tablesApart(140);
+        self::service(ScriptedRenderMaker::class)->real();
+
+        $this->assertTheSamePartsInEveryLanguage(null);
+    }
+
+    #[Test]
+    public function twoHundredFortyCentimetreTablesInSixtyByFortyMetresPrintAsAnOverviewAndPartsAToDInEveryLanguage(): void
+    {
+        $this->startPlan(6000, 4000);
+        $this->addFortyCentimetreTables(200);
+        self::service(ScriptedRenderMaker::class)->real();
+
+        $this->assertTheSamePartsInEveryLanguage(4);
+    }
+
+    #[Test]
+    public function aPlanInPartsMadeOnTheDayWithTheLongestAsOfLineIsCutAsOnTheDayWithTheShortest(): void
+    {
+        $this->startPlan(4000, 2600);
+        $this->tablesApart(140);
+        $this->nameTheEvent(self::NAME_AT_THE_WRAP);
+        self::service(ScriptedRenderMaker::class)->real();
+
+        foreach (['en', 'es', 'fr', 'pt'] as $language) {
+            self::mockTime(new DateTimeImmutable(self::SHORTEST_AS_OF));
+            $short = $this->partsIn($language);
+            self::mockTime(new DateTimeImmutable(self::LONGEST_AS_OF));
+            $long = $this->partsIn($language);
+            self::assertNotSame($short['made'], $long['made'], $language);
+            self::assertSame([...$short, 'made' => ''], [...$long, 'made' => ''], $language . ': the same grid, parts and scale on both days');
+        }
     }
 
     #[Test]
@@ -2617,6 +2695,84 @@ final class SeatingPrintTest extends ApiTestCase
         $this->feature(RoomFeatureKind::Exit, null, FeatureShape::Rectangle, 160, 30, 2385, 620, 90);
         $this->feature(RoomFeatureKind::Pillar, '', FeatureShape::Oval, 50, 50, 1005, 820);
         $this->feature(RoomFeatureKind::Area, 'Cake table', FeatureShape::Rectangle, 150, 150, 2200, 260);
+    }
+
+    /** qa8's plan on sc-130542 (#143586), laid as a grid: 200 four-seat tables of 40 cm in the 40 m × 26 m room, 20 across and 10 down, this far apart edge to edge; at 56 cm nine parts cannot place every reference, at 57 cm they can. */
+    private function tablesApart(int $apartCm): void
+    {
+        $event = self::em()->find(Event::class, $this->eventId) ?? self::fail('no event');
+        $plan = self::service(SeatingPlanRepository::class)->findOneForEvent($event) ?? self::fail('no plan');
+        $pitch = SeatingTable::SIZE_MINIMUM_CM + $apartCm;
+        $left = Math\div($plan->getWidthCm() - 19 * $pitch, 2);
+        $top = Math\div($plan->getLengthCm() - 9 * $pitch, 2);
+        foreach (Vec\range(0, 199) as $at) {
+            $table = new SeatingTable($plan, 'Table ' . ($at + 1), NameNormaliser::key('Table ' . ($at + 1)), TableShape::Round, $left + ($at % 20) * $pitch, $top + Math\div($at, 20) * $pitch, null);
+            $table->lay(TableShape::Round, 4, SeatingTable::SIZE_MINIMUM_CM, SeatingTable::SIZE_MINIMUM_CM, 0, 0, []);
+            self::em()->persist($table);
+        }
+        self::em()->flush();
+        self::em()->clear();
+    }
+
+    private function nameTheEvent(string $name): void
+    {
+        self::service(Connection::class)->executeStatement('UPDATE events SET name = :name WHERE id = :id', ['name' => $name, 'id' => $this->eventId]);
+        self::em()->clear();
+    }
+
+    /** sc-144352: en, es, fr and pt print the plan on the same grid, each part with the same items, everything at the same scale, as the PDF and as the .zip, each within the time. */
+    private function assertTheSamePartsInEveryLanguage(?int $parts): void
+    {
+        $english = null;
+        foreach (['en', 'es', 'fr', 'pt'] as $language) {
+            $started = \microtime(true);
+            $printed = $this->partsIn($language);
+            self::assertLessThan(self::PRINT_TIME_LIMIT, \microtime(true) - $started, $language);
+            $this->assertPartsClear(self::service(ScriptedRenderMaker::class)->html ?? '', 200);
+            if (null !== $parts) {
+                self::assertCount($parts, $printed['keys'], $language . ': an overview and Parts A to ' . Str\chr(64 + $parts));
+            }
+            $printed['made'] = '';
+            $english ??= $printed;
+            self::assertSame($english, $printed, $language . ': the same grid, the same items on each part and the same scale as in English');
+
+            $started = \microtime(true);
+            $this->as($this->owner, 'POST', $this->path('floor-plan') . '?paper=a4&format=png', language: $language);
+            self::assertLessThan(self::PRINT_TIME_LIMIT, \microtime(true) - $started, $language . ' as the Image');
+            self::assertSame(200, $this->statusCode(), $language . ' as the Image');
+            $file = Filesystem\create_temporary_file(null, 'parts');
+            File\write($file, (string) $this->client->getResponse()->getContent());
+            $archive = new ZipArchive();
+            self::assertTrue($archive->open($file), $language);
+            try {
+                self::assertSame(1 + Iter\count($printed['keys']), $archive->numFiles, $language . ': a page for the overview and each part in the .zip');
+            } finally {
+                $archive->close();
+                Filesystem\delete_file($file);
+            }
+        }
+    }
+
+    /**
+     * A plan in parts as one language prints it on A4.
+     *
+     * @return array{keys: list<list<string>>, bars: list<string>, edges: list<string>, made: string} each part page's key names, every page's 5 m bar, the overview's dashed part edges, and the as-of line
+     */
+    private function partsIn(string $language): array
+    {
+        $this->as($this->owner, 'POST', $this->path('floor-plan') . '?paper=a4', language: $language);
+        self::assertSame(200, $this->statusCode(), $language);
+        $html = self::service(ScriptedRenderMaker::class)->html ?? self::fail('no html');
+        $sections = Vec\map(Regex\every_match($html, '~<section class="sheet"[^>]*>(.*?)</section>~s', Type\shape([1 => Type\string()], true)) ?? [], static fn (array $one): string => $one[1]);
+        self::assertGreaterThan(2, Iter\count($sections), $language . ': a plan in parts');
+        $of = /** @param non-empty-string $pattern */ static fn (string $markup, string $pattern): array => Vec\map(Regex\every_match($markup, $pattern, Type\shape([1 => Type\string()], true)) ?? [], static fn (array $one): string => $one[1]);
+
+        return [
+            'keys' => Vec\map(Vec\drop($sections, 1), fn (string $section): array => Vec\keys($this->keyNames($section))),
+            'bars' => Vec\map($sections, static fn (string $section): string => $of($section, '~<p class="scale"[^>]*><i style="width: ([0-9.]+)mm"~')[0] ?? self::fail($language . ': no scale bar')),
+            'edges' => $of($sections[0], '~<line ([^>]*) stroke="#000" stroke-width="1.2" stroke-dasharray="4 3"/>~'),
+            'made' => $of($sections[0], '~<p class="as-of">([^<]*)</p>~')[0] ?? self::fail($language . ': no as-of line'),
+        ];
     }
 
     /** Named "Table {n}" and set where Add table sets a table, at the room's centre or the nearest free floor, but already 40 cm with 4 seats: Add table itself piles a full floor's tables on the centre until sc-126260. */

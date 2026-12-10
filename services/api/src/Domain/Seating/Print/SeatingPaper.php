@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Seating\Print;
 
 use App\Domain\Seating\Numbers\SeatingNumbers;
+use App\Domain\Seating\Print\Model\Masthead;
 use App\Entity\Event;
 use App\Entity\SeatAssignment;
 use App\Enum\Paper;
@@ -15,10 +16,12 @@ use App\Repository\SeatingPlanRepository;
 use App\Repository\SeatingRowRepository;
 use App\Repository\SeatingSeatRepository;
 use App\Repository\SeatingTableRepository;
+use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
 use IntlDateFormatter;
 use IntlDatePatternGenerator;
+use Psl\Dict;
 use Psl\Html;
 use Psl\Iter;
 use Psl\Math;
@@ -166,7 +169,7 @@ final readonly class SeatingPaper
         $file = $this->fileName($event, $document, $locale, $extension);
 
         if (PrintDocument::FloorPlan === $document) {
-            return $this->floorPlan->html($event, $paper, $locale, $title, $this->headLine($event, $locale), $made, $file, 'png' === $extension ? fn (int $n): string => $this->pageFileName($event, $locale, $n) : null, $deadline);
+            return $this->floorPlan->html($event, $paper, $locale, $title, $this->headLine($event, $locale), $made, $file, fn (): array => $this->widest($event, $document, $extension), 'png' === $extension ? fn (int $n): string => $this->pageFileName($event, $locale, $n) : null, $deadline);
         }
 
         if (PrintDocument::WhoSitsWhere === $document) {
@@ -413,13 +416,63 @@ final readonly class SeatingPaper
     /** The date in the reader's locale and the time on the 24-hour clock, in the event's time zone. */
     private function asOf(string $zone, string $locale): string
     {
-        $dates = SupportedLocales::dates($locale);
-        $now = DateTimeImmutable::createFromInterface($this->clock->now());
-        $timeZone = new DateTimeZone($zone);
-        $day = IntlDateFormatter::create($dates, IntlDateFormatter::NONE, IntlDateFormatter::NONE, $timeZone, null, new IntlDatePatternGenerator($dates)->getBestPattern('EEEEMMMMd') ?: 'EEEE d MMMM');
-        $time = IntlDateFormatter::create($dates, IntlDateFormatter::NONE, IntlDateFormatter::NONE, $timeZone, null, 'HH:mm');
+        return self::dayAndTime(DateTimeImmutable::createFromInterface($this->clock->now()), new DateTimeZone($zone), $locale);
+    }
 
-        return ($day?->format($now) ?: $now->setTimezone($timeZone)->format('l j F')) . ', ' . ($time?->format($now) ?: $now->setTimezone($timeZone)->format('H:i'));
+    /**
+     * sc-144352: each language's head and foot with the as-of line at its longest, which a Floor plan in parts reserves, so it is cut the same in every language and on every day.
+     *
+     * @return array<string, Masthead>
+     */
+    private function widest(Event $event, PrintDocument $document, string $extension): array
+    {
+        return Dict\from_keys(SupportedLocales::ALL, fn (string $language): Masthead => new Masthead(
+            $this->word($document->value, $language),
+            $this->headLine($event, $language),
+            $this->word('as_of', $language, ['at' => self::longestAsOf($language)]),
+            $this->fileName($event, $document, $language, $extension),
+        ));
+    }
+
+    /** The widest date and time a language's as-of line can show: 28 years from 2028 give every date on every weekday, and neither depends on the event. */
+    private static function longestAsOf(string $language): string
+    {
+        static $longest = [];
+
+        return $longest[$language] ??= (static function () use ($language): string {
+            $days = Dict\from_entries(Vec\map(Vec\range(0, 28 * 365 + 6), static function (int $n): array {
+                $day = new DateTimeImmutable('2028-01-01 00:00:00 UTC')->modify('+' . $n . ' days');
+
+                return [$day->format('N-m-d'), $day];
+            }));
+            $times = Vec\map(Vec\range(0, 24 * 60 - 1), static fn (int $minute): string => Str\format('%02d:%02d', Math\div($minute, 60), $minute % 60));
+
+            return self::widestOf(Vec\map(Vec\values($days), self::asOfDay(new DateTimeZone('UTC'), $language))) . ', ' . self::widestOf($times);
+        })();
+    }
+
+    /** @param list<string> $texts */
+    private static function widestOf(array $texts): string
+    {
+        $widths = Dict\from_keys(Vec\unique($texts), static fn (string $text): float => InstrumentSans::medium($text, 12));
+
+        return Iter\reduce_with_keys($widths, static fn (string $wide, string $text, float $width): string => $width > $widths[$wide] ? $text : $wide, Iter\first_key($widths) ?? '');
+    }
+
+    private static function dayAndTime(DateTimeImmutable $at, DateTimeZone $zone, string $locale): string
+    {
+        $time = IntlDateFormatter::create(SupportedLocales::dates($locale), IntlDateFormatter::NONE, IntlDateFormatter::NONE, $zone, null, 'HH:mm');
+
+        return self::asOfDay($zone, $locale)($at) . ', ' . ($time?->format($at) ?: $at->setTimezone($zone)->format('H:i'));
+    }
+
+    /** @return Closure(DateTimeImmutable): string the as-of line's date: the weekday, the day and the month in full */
+    private static function asOfDay(DateTimeZone $zone, string $locale): Closure
+    {
+        $dates = SupportedLocales::dates($locale);
+        $day = IntlDateFormatter::create($dates, IntlDateFormatter::NONE, IntlDateFormatter::NONE, $zone, null, new IntlDatePatternGenerator($dates)->getBestPattern('EEEEMMMMd') ?: 'EEEE d MMMM');
+
+        return static fn (DateTimeImmutable $at): string => $day?->format($at) ?: $at->setTimezone($zone)->format('l j F');
     }
 
     private static function across(Paper $paper): float
