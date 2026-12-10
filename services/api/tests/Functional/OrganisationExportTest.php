@@ -367,6 +367,8 @@ final class OrganisationExportTest extends ApiTestCase
         $staff = $this->row('staff_members', ['event_id' => $eventId, 'full_name' => 'Kemi Bello', 'mobile' => '+2348030000001', 'email' => 'kemi@example.com', 'member_id' => $this->owner->getId()->toRfc4122(), 'job_id' => $job, ...$stamps]);
         $shift = $this->row('staff_shifts', ['job_id' => $job, 'starts_at' => '2026-11-14 16:00:00', 'ends_at' => '2026-11-14 23:30:00', 'needed' => 3, ...$stamps]);
         $connection->insert('staff_shift_people', ['shift_id' => $shift, 'staff_member_id' => $staff]);
+        $this->row('shift_attendances', ['shift_id' => $shift, 'staff_member_id' => $staff, 'person_id' => $staff, 'clocked_in_at' => '2026-11-14 15:02:00', 'clocked_out_at' => '2026-11-14 22:41:00', 'corrected_in_at' => '2026-11-14 15:00:00', 'in_corrected_by' => 'Folake Adeyemi', 'corrected_out_at' => '2026-11-14 22:30:00', 'out_corrected_by' => 'Folake Adeyemi']);
+        $rate = $this->row('staff_rates', ['event_id' => $eventId, 'job_id' => $job, 'pay' => 'hourly', 'amount_minor' => 150000, 'set_at' => '2026-10-16 09:30:00', ...$stamps]);
         $this->row('budget_lines', ['event_id' => $eventId, 'label' => 'Catering', 'category' => 'catering', 'basis' => 'per_head', 'price_minor' => 4800, 'note' => 'Three courses', 'client_price_minor' => 560000, 'created_at' => $at, 'updated_at' => '2026-10-16 10:00:00']);
         $this->row('budget_markups', ['event_id' => $eventId, 'category' => 'venue', 'markup_tenths' => 0, ...$stamps]);
         $this->row('budget_ceilings', ['event_id' => $eventId, 'category' => 'catering', 'amount_minor' => 700000, ...$stamps]);
@@ -416,6 +418,11 @@ final class OrganisationExportTest extends ApiTestCase
         self::assertSame([[$job, $eventId, 'Usher', 'check_in', 9, '2026-10-16T09:00:00Z']], Vec\map($usher, static fn (array $row): array => Vec\values($row)));
         self::assertSame([[$shift, $job, '2026-11-14T15:00:00Z', '2026-11-14T22:30:00Z', 3]], Vec\map($table('staff_shifts'), static fn (array $row): array => Vec\values($row)));
         self::assertSame([[$shift, $staff]], Vec\map($table('staff_shift_people'), static fn (array $row): array => Vec\values($row)));
+        self::assertSame(
+            [[$shift, $staff, null, '2026-11-14T15:02:00Z', '2026-11-14T22:41:00Z', '2026-11-14T15:00:00Z', 'Folake Adeyemi', '2026-11-14T22:30:00Z', 'Folake Adeyemi']],
+            Vec\map($table('staff_attendance'), static fn (array $row): array => Vec\values($row)),
+        );
+        self::assertSame([[$rate, $eventId, $job, null, 'hourly', 150000, $currency, '2026-10-16T09:30:00Z']], Vec\map($table('staff_rates'), static fn (array $row): array => Vec\values($row)));
 
         self::assertSame(
             [['Catering', 'catering', 'per_head', 4800, $currency, 'Three courses', null, 560000, $currency, '2026-10-16T09:00:00Z', '2026-10-16T10:00:00Z'], ['Staff', 'staffing', 'per_staff_hour', null, null, null, null, null, null, '2026-10-16T09:00:00Z', '2026-10-16T09:00:00Z']],
