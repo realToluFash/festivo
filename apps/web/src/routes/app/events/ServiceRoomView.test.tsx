@@ -1,0 +1,767 @@
+import type {
+  FloorRead,
+  GuestRequestRead,
+  ServiceGuestRead,
+  ServiceTableRead,
+} from '@soirely/domain';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import i18next from 'i18next';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { api } from '../../../api.ts';
+import { cssRule } from '../../../test-styles.ts';
+import { ServiceRoomView } from './ServiceRoomView.tsx';
+
+vi.mock('./useHubTopics.ts', () => ({ useHubTopics: () => {} }));
+
+const NO_FLAGS = { allergens: [], allergenOther: null, diet: [], dietOther: null };
+
+function guest(id: string, name: string): ServiceGuestRead {
+  return {
+    id,
+    seat: 1,
+    name,
+    flags: NO_FLAGS,
+    noOrder: null,
+    order: {
+      id: `plate-${id}`,
+      guestId: id,
+      courseId: 'main',
+      isOrder: true,
+      stage: 'toServe',
+      items: [{ key: 'curry', name: 'Goat curry', state: 'ready' }],
+      trayId: null,
+      owedReason: null,
+      sentBack: [],
+      held: false,
+      holding: [],
+      choice: null,
+      owed: [],
+    },
+  };
+}
+
+function table(name: string, section: string): ServiceTableRead {
+  return {
+    key: name,
+    kind: 'table',
+    name,
+    seats: [],
+    section: { id: section, name: `Section ${section}` },
+    people: [{ id: 'staff', name: 'Bisi Lawal' }],
+    firedAt: '2026-11-27T19:00:00Z',
+    guests: [guest(`g-${name}`, `Guest at ${name}`)],
+  };
+}
+
+const REQUEST: GuestRequestRead = {
+  id: 'r1',
+  table: 'Table 2',
+  seat: null,
+  kind: 'other',
+  words: 'More napkins, please.',
+  openedAt: '2026-11-27T19:10:00Z',
+  takenBy: null,
+  takenAt: null,
+  closed: null,
+  plate: null,
+  canTake: true,
+  canDone: true,
+  canDecline: true,
+} as unknown as GuestRequestRead;
+
+function floorRead(manage = true): FloorRead {
+  return {
+    event: 'Adaeze & Tunde',
+    yours: [],
+    floorLead: 'Ifeoma Nduka',
+    manage,
+    requests: [REQUEST],
+    courses: [
+      {
+        phase: 'on',
+        course: { id: 'main', name: 'Main' },
+        items: [],
+        trays: [],
+        tables: [table('Table 10', 'B'), table('Table 2', 'B'), table('Table 1', 'A')],
+      },
+    ],
+    room: {
+      tables: [{ key: 'Table 10', wait: 22, behind: true }],
+      sections: [{ id: 'B', behind: true }],
+      behindAfter: 20,
+      alerts: manage
+        ? [
+            {
+              kind: 'behind',
+              id: 'behind:B',
+              table: 'Table 10',
+              section: { id: 'B', name: 'Section B' },
+              wait: 22,
+              since: '2026-11-27T19:20:00Z',
+            },
+          ]
+        : null,
+    },
+  } as FloorRead;
+}
+
+const floor = vi.hoisted(() => ({
+  read: null as unknown,
+  loading: false,
+  online: true,
+  takeRequest: vi.fn(),
+  finishRequest: vi.fn(),
+  declineRequest: vi.fn(),
+}));
+
+vi.mock('../../public/useFloor.ts', () => ({
+  useFloor: () => ({
+    seen: floor.loading ? { kind: 'loading' } : { kind: 'shown', floor: floor.read },
+    freshness: floor.online
+      ? { state: 'connected', asOf: null }
+      : { state: 'noConnection', asOf: new Date('2026-11-27T19:30:00Z') },
+    takeRequest: floor.takeRequest,
+    finishRequest: floor.finishRequest,
+    declineRequest: floor.declineRequest,
+    retry: () => {},
+  }),
+}));
+
+beforeEach(() => {
+  floor.read = floorRead();
+  floor.loading = false;
+  floor.online = true;
+  floor.takeRequest.mockReset();
+  floor.finishRequest.mockReset();
+  floor.declineRequest.mockReset();
+  try {
+    localStorage.clear();
+    localStorage.setItem('soirely.serviceRoom.view', 'plan');
+  } catch {
+    // Storage is optional here.
+  }
+});
+
+const tiles = () =>
+  within(screen.getByRole('region', { name: 'Plan' }))
+    .getAllByRole('button')
+    .filter((one) => one.hasAttribute('aria-expanded'));
+
+describe('Service room', () => {
+  it('lays tables out Table 1, then Table 2 before Table 10, with one Tab stop', () => {
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+
+    const names = tiles().map((one) => one.getAttribute('aria-label')?.split(',')[0]);
+    expect(names).toEqual(['Table 1', 'Table 2', 'Table 10']);
+    expect(tiles().filter((one) => one.tabIndex === 0)).toHaveLength(1);
+  });
+
+  it('moves with the arrow keys, Home and End, and opens the panel on Enter', () => {
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+    const [first] = tiles();
+    act(() => first!.focus());
+
+    fireEvent.keyDown(first!, { key: 'ArrowRight' });
+    expect(document.activeElement?.getAttribute('aria-label')).toMatch(/^Table 2/u);
+    fireEvent.keyDown(document.activeElement!, { key: 'End' });
+    expect(document.activeElement?.getAttribute('aria-label')).toMatch(/^Table 10/u);
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
+    expect(document.activeElement?.getAttribute('aria-label')).toMatch(/^Table 10/u);
+    fireEvent.keyDown(document.activeElement!, { key: 'Home' });
+    expect(document.activeElement?.getAttribute('aria-label')).toMatch(/^Table 1,/u);
+
+    fireEvent.click(document.activeElement!);
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: 'Table 1' }));
+
+    fireEvent.keyDown(screen.getByRole('heading', { level: 2, name: 'Table 1' }), {
+      key: 'Escape',
+    });
+    expect(document.activeElement?.getAttribute('aria-label')).toMatch(/^Table 1,/u);
+  });
+
+  it('says Behind with its minutes, and the section is Behind', () => {
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+
+    expect(tiles()[2]?.getAttribute('aria-label')).toMatch(/^Table 10, Behind, 22 minutes/u);
+    expect(screen.getByText('Section B is Behind')).toBeTruthy();
+  });
+
+  it('lists the people on a section with commas, and stacks an alert’s words as the demo does', () => {
+    const read = floorRead();
+    const [course] = read.courses;
+    const people = [
+      { id: 'funmi', name: 'Funmi Bakare' },
+      { id: 'grace', name: 'Grace Udo' },
+    ];
+    floor.read = {
+      ...read,
+      courses: [
+        {
+          ...course!,
+          tables: course!.tables.map((one) => (one.section?.id === 'B' ? { ...one, people } : one)),
+        },
+      ],
+    } as FloorRead;
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+
+    expect(screen.getByText('Section B · Funmi Bakare, Grace Udo')).toBeTruthy();
+    expect(screen.getByText('Behind').closest('.rk-chip')).not.toBeNull();
+    expect(ROOM_CSS).toMatch(/\.rk-chip \{[^}]*background: var\(--colorNeutralFill\)/u);
+    expect(ROOM_CSS).toMatch(/\.rk-alert-words \{[^}]*flex-direction: column/u);
+  });
+
+  it('goes to the table from an alert', () => {
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Go to table' }));
+
+    expect(document.activeElement).toBe(
+      screen.getByRole('heading', { level: 2, name: 'Table 10' }),
+    );
+  });
+
+  it('opens on List with no plan to draw', () => {
+    floor.read = { ...floorRead(), courses: [] };
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+
+    expect(screen.getByRole('button', { name: 'List' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('lists no tables and no section card with no floor plan, only the one card (Decided, 6 Dec)', () => {
+    floor.read = { ...floorRead(), courses: [] };
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+
+    const card = screen.getByRole('region', { name: 'No floor plan for this venue' });
+    expect(card.textContent).toContain(
+      'Tables show here once they’re added to the event’s seating plan.',
+    );
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Sections' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Plan' }));
+    expect(screen.getByRole('button', { name: 'Show the list' })).toBeTruthy();
+    expect(screen.queryByRole('list', { name: 'Sections' })).toBeNull();
+  });
+
+  it('keeps Plan and List while the first read is out', () => {
+    floor.loading = true;
+    localStorage.setItem('soirely.serviceRoom.view', 'list');
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+
+    expect(screen.getByRole('button', { name: 'List' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByLabelText('Loading the room').getAttribute('aria-busy')).toBe('true');
+  });
+
+  it('keeps a table’s name and its Behind chip on one line in List', () => {
+    expect(cssRule('.sr-table .sr-row-button,\n.sr-table .sr-state', ROOM_CSS)).toMatch(
+      /white-space: nowrap/u,
+    );
+  });
+
+  it('remembers List and sorts Wait longest first', () => {
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+    fireEvent.click(screen.getByRole('button', { name: 'List' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Wait/u }));
+
+    const rows = within(screen.getByRole('table'))
+      .getAllByRole('row')
+      .slice(1)
+      .map((one) => within(one).getAllByRole('cell')[0]?.textContent);
+    expect(rows).toEqual(['Table 10', 'Table 1', 'Table 2']);
+    expect(localStorage.getItem('soirely.serviceRoom.view')).toMatch(/^list@/u);
+  });
+
+  it('shows no Alerts and no request buttons without service.manage', () => {
+    floor.read = floorRead(false);
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+
+    expect(screen.queryByRole('heading', { name: 'Alerts' })).toBeNull();
+    fireEvent.click(tiles()[1]!);
+    expect(
+      screen.getByText('Only someone who can run the floor handles requests on any table.'),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'I’ll do it' })).toBeNull();
+  });
+
+  it('draws each section’s Queue on How it’s going with service.manage (sc-36033)', async () => {
+    localStorage.setItem('soirely.serviceRoom.view', 'going');
+    vi.spyOn(api, 'howItsGoing').mockRejectedValue(new Error('not here'));
+    const board = vi.spyOn(api, 'queueBoard').mockResolvedValue({
+      phase: 'notStarted',
+      sections: [{ id: 'a', name: 'Section A', version: 1, places: [], people: [] }],
+    });
+    render(<ServiceRoomView eventId="e1" phase="notStarted" />);
+
+    expect(await screen.findByText('No tables in Section A yet.', { exact: false })).toBeTruthy();
+    expect(board).toHaveBeenCalledWith('e1');
+    vi.restoreAllMocks();
+  });
+
+  it('never reads the queues without service.manage (sc-36033)', async () => {
+    floor.read = floorRead(false);
+    localStorage.setItem('soirely.serviceRoom.view', 'going');
+    const board = vi.spyOn(api, 'queueBoard');
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+    await act(() => new Promise((done) => setTimeout(done, 10)));
+
+    expect(board).not.toHaveBeenCalled();
+    expect(screen.queryByRole('heading', { name: 'Queue' })).toBeNull();
+    vi.restoreAllMocks();
+  });
+
+  it('refuses a take while offline and keeps nothing to send', async () => {
+    floor.online = false;
+    floor.takeRequest.mockResolvedValue('offline');
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+    fireEvent.click(tiles()[1]!);
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'I’ll do it' }));
+    });
+
+    expect(
+      screen.getAllByText(
+        'Taking, finishing and declining a request need a connection. Nothing is kept to send later.',
+      ).length,
+    ).toBeGreaterThan(0);
+  });
+});
+
+const ROOM_CSS = readFileSync(join(import.meta.dirname, 'room.css'), 'utf8');
+
+function seated(
+  id: string,
+  seat: number,
+  name: string | null,
+  change: Partial<ServiceGuestRead> = {},
+): ServiceGuestRead {
+  return { ...guest(id, name ?? ''), seat, name, ...change };
+}
+
+function withGuests(guests: ServiceGuestRead[]): FloorRead {
+  const read = floorRead();
+  const [course] = read.courses;
+  const room = { ...table('Table 1', 'A'), guests };
+
+  return {
+    ...read,
+    courses: [
+      {
+        ...course!,
+        items: [{ key: 'plantain', name: 'Plantain', readyIn: 5 }],
+        tables: [room],
+      },
+    ],
+  } as unknown as FloorRead;
+}
+
+function withRequest(change: Partial<GuestRequestRead>): FloorRead {
+  return { ...floorRead(), requests: [{ ...REQUEST, ...change }] } as FloorRead;
+}
+
+const panel = () => screen.getByRole('complementary');
+
+function openTable2(): () => void {
+  const { rerender } = render(<ServiceRoomView eventId="e1" phase="on" />);
+  fireEvent.click(tiles()[1]!);
+
+  return () => rerender(<ServiceRoomView eventId="e1" phase="on" />);
+}
+
+describe('Service room, each state’s shape', () => {
+  it('gives each word in the Key its own shape, and room.css draws every one', () => {
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+
+    const key = screen.getByRole('heading', { name: 'Key' }).parentElement!;
+    const shapes = [...key.querySelectorAll('.sr-shape')].map((one) =>
+      one.getAttribute('data-shape'),
+    );
+    expect(shapes).toHaveLength(6);
+    expect(new Set(shapes).size).toBe(6);
+    for (const shape of shapes) expect(ROOM_CSS).toContain(`.sr-shape[data-shape='${shape}'] {`);
+  });
+
+  it.each(['en', 'es', 'fr', 'pt'])(
+    'says Behind and Flagged in words with no placeholder, in %s (sc-119118)',
+    async (lng) => {
+      await i18next.changeLanguage(lng);
+      try {
+        render(<ServiceRoomView eventId="e1" phase="on" />);
+
+        const key = document.querySelector('.sr-key')!;
+        const lines = [...key.querySelectorAll('li')].map((one) => one.textContent ?? '');
+        expect(lines).toHaveLength(9);
+        for (const line of lines) expect(line).not.toMatch(/[{}]|service\./u);
+        expect(key.querySelector("[data-word='behind']")?.textContent).toBe(
+          i18next.t('service.room.key.behindMeans', { count: 20 }),
+        );
+        expect(key.querySelector('.sr-flagged')?.textContent).toBe(
+          i18next.t('service.room.key.flaggedMeans'),
+        );
+      } finally {
+        await i18next.changeLanguage('en');
+      }
+    },
+  );
+
+  it('reads the Key’s Behind and Flagged lines in English as [en] settled them', () => {
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+
+    const key = screen.getByRole('heading', { name: 'Key' }).parentElement!;
+    expect(
+      within(key).getByText('Behind: waiting 20 min or more, nothing on its way'),
+    ).toBeTruthy();
+    expect(
+      within(key).getByText('Flagged: the number of guests with a flag still to serve'),
+    ).toBeTruthy();
+  });
+
+  it('keeps every mark in the Key on the first line of a word that wraps', () => {
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+
+    const key = screen.getByRole('heading', { name: 'Key' }).parentElement!;
+    const lines = [...key.querySelectorAll('.sr-state, .sr-extra')];
+    expect(lines.length).toBeGreaterThan(0);
+    for (const line of lines) {
+      expect(line.querySelector(':scope > :is(.sr-shape, svg)')).not.toBeNull();
+    }
+    const line = cssRule('.sr-state,\n.sr-extra', ROOM_CSS);
+    expect(line).toContain('flex-wrap: nowrap;');
+    expect(line).toContain('align-items: flex-start;');
+    const mark = cssRule(':is(.sr-state, .sr-extra) > :is(.sr-shape, svg)', ROOM_CSS);
+    expect(mark).toContain('flex: none;');
+    expect(mark).toContain('margin-top: calc((1lh - 14px) / 2);');
+  });
+
+  it('draws each seat around the table by its stage, the hatch included', () => {
+    floor.read = withGuests([
+      seated('a', 1, 'Adaeze Obi'),
+      seated('b', 2, 'Bola Ade', {
+        order: { ...guest('b', 'Bola Ade').order!, held: true, holding: ['plantain'] },
+      }),
+      seated('c', 3, 'Chidi Eze', { order: null, noOrder: 'notHereYet' }),
+    ]);
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+    fireEvent.click(tiles()[0]!);
+
+    const ring = panel().querySelector('svg.sr-ring')!;
+    const seats = [...ring.querySelectorAll('.sr-ring-seat')].map((one) =>
+      one.getAttribute('data-shape'),
+    );
+    expect(seats).toEqual(['ring', 'hatched', 'dashed']);
+    for (const shape of seats) expect(ROOM_CSS).toContain(`.sr-ring-seat[data-shape='${shape}'] {`);
+    expect(ring.querySelector('pattern#sr-hatch')).not.toBeNull();
+  });
+});
+
+describe('Service room, the panel’s seats', () => {
+  it('reads an arrived guest’s seat Not fired yet beside a guest not here yet', () => {
+    floor.read = withGuests([
+      seated('a', 1, 'Adaeze Obi', { order: null, noOrder: null }),
+      seated('b', 2, 'Bola Ade', { order: null, noOrder: 'notHereYet' }),
+    ]);
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+    fireEvent.click(tiles()[0]!);
+
+    const rows = within(panel()).getAllByRole('listitem');
+    const row = (name: string) => rows.find((one) => one.textContent?.includes(name))!;
+    expect(within(row('Seat 1 · Adaeze Obi')).getByText('Not fired yet')).toBeTruthy();
+    expect(within(row('Seat 2 · Bola Ade')).getByText('Not here yet')).toBeTruthy();
+  });
+
+  it('names a guest only where the read gives a name', () => {
+    floor.read = withGuests([seated('a', 1, null), seated('b', 2, 'Bola Ade')]);
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+    fireEvent.click(tiles()[0]!);
+
+    expect(within(panel()).getByText('Seat 1')).toBeTruthy();
+    expect(within(panel()).getByText('Seat 2 · Bola Ade')).toBeTruthy();
+  });
+
+  it('shows a held guest’s choice, and each owed plate with its reason', () => {
+    const order = guest('a', 'Adaeze Obi').order!;
+    floor.read = withGuests([
+      seated('a', 1, 'Adaeze Obi', {
+        order: { ...order, held: true, holding: ['plantain'], choice: 'waitForAll' },
+      }),
+      seated('b', 2, 'Bola Ade', {
+        order: {
+          ...order,
+          id: 'plate-b',
+          stage: 'served',
+          owed: [
+            {
+              ...order,
+              id: 'owed-b',
+              isOrder: false,
+              owedReason: 'sentBack',
+              sentBack: [{ reason: 'dropped', at: '2026-11-27T19:12:00Z', by: null }],
+            },
+          ],
+        },
+      }),
+    ]);
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+    fireEvent.click(tiles()[0]!);
+
+    expect(
+      within(panel()).getByText('Plantain · Ready in about 5 min · Wait for all'),
+    ).toBeTruthy();
+    expect(within(panel()).getByText('Sent back · Dropped · Goat curry')).toBeTruthy();
+  });
+
+  it('names a chef’s choice holding a guest, never its key', () => {
+    const order = guest('a', 'Adaeze Obi').order!;
+    const read = withGuests([
+      seated('a', 1, 'Adaeze Obi', {
+        order: { ...order, held: true, holding: ['~chefs-choice'], choice: 'waitForAll' },
+      }),
+    ]);
+    const [course] = read.courses;
+    floor.read = {
+      ...read,
+      courses: [{ ...course!, items: [{ key: '~chefs-choice', name: null, readyIn: 10 }] }],
+    } as unknown as FloorRead;
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+    fireEvent.click(tiles()[0]!);
+
+    expect(
+      within(panel()).getByText('Chef’s choice · Ready in about 10 min · Wait for all'),
+    ).toBeTruthy();
+  });
+
+  it('lists a flagged guest whose order is served with the owed plate that keeps them listed', () => {
+    const order = guest('a', 'Adaeze Obi').order!;
+    floor.read = withGuests([
+      seated('a', 1, 'Adaeze Obi', {
+        flags: { ...NO_FLAGS, allergens: ['peanuts'] },
+        order: {
+          ...order,
+          stage: 'served',
+          owed: [{ ...order, id: 'owed-a', isOrder: false, owedReason: 'toFollow' }],
+        },
+      }),
+    ]);
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+    fireEvent.click(tiles()[0]!);
+
+    const flagged = screen.getByRole('region', { name: 'Flagged guests' });
+    expect(within(flagged).getByText('To follow · Goat curry')).toBeTruthy();
+  });
+});
+
+describe('Service room, each request action from the panel', () => {
+  it('offers I’ll do it, Done and Decline on a request nobody has taken', () => {
+    openTable2();
+
+    expect(within(panel()).getByRole('button', { name: 'I’ll do it' })).toBeTruthy();
+    expect(within(panel()).getByRole('button', { name: 'Done' })).toBeTruthy();
+    expect(within(panel()).getByRole('button', { name: 'Decline' })).toBeTruthy();
+  });
+
+  it('offers Done and Decline on a moment where the API does: the floor lead, or service.manage with no floor lead', () => {
+    floor.read = withRequest({ kind: 'moment', canTake: false });
+    openTable2();
+
+    expect(within(panel()).queryByRole('button', { name: 'I’ll do it' })).toBeNull();
+    expect(within(panel()).getByRole('button', { name: 'Done' })).toBeTruthy();
+    expect(within(panel()).getByRole('button', { name: 'Decline' })).toBeTruthy();
+  });
+
+  it('says who has a moment: the floor lead by name, or whoever manages service while nobody leads', () => {
+    floor.read = withRequest({ kind: 'moment', canTake: false });
+    const rerender = openTable2();
+    expect(within(panel()).getByText(/^With Ifeoma Nduka, floor lead · open/)).toBeTruthy();
+
+    floor.read = {
+      ...withRequest({ kind: 'moment', canTake: false }),
+      floorLead: null,
+    } as FloorRead;
+    rerender();
+    expect(within(panel()).getByText(/^With whoever manages service · open/)).toBeTruthy();
+    expect(within(panel()).queryByText(/^With , floor lead/)).toBeNull();
+  });
+
+  it('offers no button on a moment while somebody else leads the floor', () => {
+    floor.read = withRequest({
+      kind: 'moment',
+      canTake: false,
+      canDone: false,
+      canDecline: false,
+    });
+    openTable2();
+
+    expect(within(panel()).getByText('More napkins, please.')).toBeTruthy();
+    for (const name of ['I’ll do it', 'Done', 'Decline'])
+      expect(within(panel()).queryByRole('button', { name })).toBeNull();
+  });
+
+  it('offers Done and Decline on a request somebody else has taken', () => {
+    floor.read = withRequest({
+      takenBy: { name: 'Kemi Bello', you: false },
+      takenAt: '2026-11-27T19:11:00Z',
+      canTake: false,
+    });
+    openTable2();
+
+    expect(within(panel()).queryByRole('button', { name: 'I’ll do it' })).toBeNull();
+    expect(within(panel()).getByRole('button', { name: 'Done' })).toBeTruthy();
+    expect(within(panel()).getByRole('button', { name: 'Decline' })).toBeTruthy();
+  });
+
+  it('reads out You’re on it, Done and Declined', async () => {
+    floor.takeRequest.mockResolvedValue('taken');
+    floor.finishRequest.mockResolvedValue('closed');
+    floor.declineRequest.mockResolvedValue('closed');
+    openTable2();
+    const live = () => document.querySelector('[aria-live="polite"]')?.textContent;
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'I’ll do it' }));
+    });
+    expect(live()).toBe('You’re on it. More napkins, please.');
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    });
+    expect(live()).toBe('Done. More napkins, please.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Decline' }));
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Out of napkins' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Decline request' }));
+    });
+    expect(live()).toBe('Declined. More napkins, please.');
+  });
+
+  it.each([
+    ['stage', /^Not changed\. Seat 2’s Main became Dishing before Done/u],
+    ['flag', /^Not changed\. A flag added since rules out Jollof rice for seat 2/u],
+  ] as const)(
+    'keeps a Change a plate open with Decline when Done is refused for %s',
+    async (refused, said) => {
+      floor.read = withRequest({
+        kind: 'plate',
+        seat: '2',
+        words: 'Jollof instead',
+        plate: {
+          course: { id: 'main', name: 'Main' },
+          now: { name: 'Goat curry', variant: null },
+          next: { name: 'Jollof rice', variant: null },
+          flags: NO_FLAGS,
+          blocked: null,
+        },
+      } as Partial<GuestRequestRead>);
+      floor.finishRequest.mockResolvedValue(refused);
+      openTable2();
+
+      await act(async () => {
+        fireEvent.click(within(panel()).getByRole('button', { name: 'Done' }));
+      });
+
+      const requests = screen.getByRole('heading', { name: 'Requests · 1' }).parentElement!;
+      expect(within(requests).getByText(said)).toBeTruthy();
+      expect(within(requests).queryByRole('button', { name: 'Done' })).toBeNull();
+      expect(within(requests).getByRole('button', { name: 'Decline' })).toBeTruthy();
+    },
+  );
+
+  it('says why Done is gone when the read already has the plate blocked (sc-4026)', () => {
+    floor.read = withRequest({
+      kind: 'plate',
+      seat: '1',
+      words: 'Jollof instead',
+      canDone: false,
+      plate: {
+        course: { id: 'main', name: 'Mains' },
+        now: { name: 'Goat curry', variant: null },
+        next: { name: 'Jollof rice', variant: null },
+        flags: NO_FLAGS,
+        blocked: 'stage',
+      },
+    } as Partial<GuestRequestRead>);
+    openTable2();
+
+    const requests = screen.getByRole('heading', { name: 'Requests · 1' }).parentElement!;
+    expect(
+      within(requests).getByText(/^Not changed\. Seat 1’s Mains became Dishing before Done/u),
+    ).toBeTruthy();
+    expect(within(requests).queryByRole('button', { name: 'Done' })).toBeNull();
+    expect(within(requests).getByRole('button', { name: 'Decline' })).toBeTruthy();
+  });
+
+  it('marks a tray its waiter paused as Paused (sc-4026)', () => {
+    const read = floorRead();
+    read.courses[0]!.tables[1]!.guests[0]!.order!.trayId = 'tray-1';
+    read.courses[0]!.trays = [
+      {
+        id: 'tray-1',
+        courseId: 'main',
+        table: 'Table 2',
+        waiter: { id: 'staff', name: 'Ifeoma Owner' },
+        plates: ['plate-g-Table 2'],
+        done: false,
+        paused: { at: '2026-11-27T19:20:00Z', by: { id: 'staff', name: 'Ifeoma Owner' } },
+      },
+    ];
+    floor.read = read;
+    openTable2();
+
+    const trays = screen.getByRole('heading', { name: 'Trays' }).parentElement!;
+    expect(within(trays).getByText('Paused')).toBeTruthy();
+  });
+
+  it('moves a request somebody closed first to Closed at this table, and keeps why over a close and reopen', async () => {
+    floor.finishRequest.mockImplementation(async () => {
+      floor.read = withRequest({
+        closed: {
+          outcome: 'done',
+          by: { name: 'Kemi Bello', you: false },
+          at: '2026-11-27T19:14:00Z',
+          reason: null,
+        },
+        canTake: false,
+        canDone: false,
+        canDecline: false,
+      });
+      return 'notClosed';
+    });
+    const reread = openTable2();
+
+    await act(async () => {
+      fireEvent.click(within(panel()).getByRole('button', { name: 'Done' }));
+    });
+    reread();
+
+    const notice = /^Not closed\. Kemi Bello closed this request at /u;
+    const closedPart = () => screen.getByRole('region', { name: 'Closed at this table' });
+    expect(screen.getByRole('heading', { name: 'Requests · 0' })).toBeTruthy();
+    expect(within(closedPart()).getByText(notice)).toBeTruthy();
+
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Close' }));
+    fireEvent.click(tiles()[1]!);
+    expect(within(closedPart()).getByText(notice)).toBeTruthy();
+  });
+
+  it.each(['Done', 'Decline'])(
+    'refuses %s while offline and keeps nothing to send',
+    async (name) => {
+      floor.online = false;
+      floor.finishRequest.mockResolvedValue('offline');
+      openTable2();
+
+      await act(async () => {
+        fireEvent.click(within(panel()).getByRole('button', { name }));
+      });
+
+      expect(
+        screen.getAllByText(
+          'Taking, finishing and declining a request need a connection. Nothing is kept to send later.',
+        ).length,
+      ).toBeGreaterThan(0);
+      expect(screen.queryByRole('textbox')).toBeNull();
+    },
+  );
+});

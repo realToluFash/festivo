@@ -1,0 +1,16 @@
+# sc-137753: Who is paying, each row's link state line, in the account's language. Needs ${METRO_URL}, ${EV}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=budget&budget=payers
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: { id: 'budget\.payer.*' }, timeout: 30000 }
+- takeScreenshot: list-1
+- scroll
+- assertVisible: { id: 'budget\.payer.*' }
+- takeScreenshot: list-2
+- scroll
+- assertVisible: { id: 'budget\.payer.*' }
+- takeScreenshot: list-3
+- scroll
+- assertVisible: { id: 'budget\.payer.*' }
+- takeScreenshot: list-4

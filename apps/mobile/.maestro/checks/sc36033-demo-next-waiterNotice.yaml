@@ -1,0 +1,8 @@
+# Needs ${METRO_URL}, ${L}.
+# sc-36033: the design demo's waiter Next following the queue, state waiterNotice, on the phone, for the side-by-side pair.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/queue-next?state=waiterNotice
+- extendedWaitUntil: { visible: { id: next.back }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: demonext-${L}-waiterNotice
