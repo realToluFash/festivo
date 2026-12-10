@@ -1,0 +1,35 @@
+# sc-133431: in ORIENT, working in ORG_A, the API stopped, open LINK; screenshot loading and failed, then API up and Try again by id until the move into B. Pass ORIENT, ORG_A, LINK.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- runFlow: sc133431-pick-a.yaml
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=stopped
+- openLink: ${METRO_URL}/--/${LINK}
+- extendedWaitUntil: { visible: { id: 'sc133431.never' }, timeout: 1500, optional: true }
+- takeScreenshot: loading
+- extendedWaitUntil:
+    visible:
+      id: 'events.page.retry'
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: failed
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
+- tapOn:
+    id: 'events.page.retry'
+- extendedWaitUntil:
+    visible: '.*Now working in.*'
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: retried
