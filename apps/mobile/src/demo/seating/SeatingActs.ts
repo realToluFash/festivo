@@ -118,7 +118,8 @@ export type Action =
   | { type: 'refreshed' }
   | { type: 'tryAgain' }
   | { type: 'dismissBar' }
-  | { type: 'fromGuest'; pick: string; seated: boolean };
+  | { type: 'fromGuest'; pick: string; seated: boolean }
+  | { type: 'closeGuest' };
 
 const TIMERS = new Set<Action['type']>(['saved', 'printed', 'loaded', 'refreshed', 'laid']);
 const LOOKS = new Set<Action['type']>([
@@ -1136,9 +1137,14 @@ function act(m: Seating, a: Action): Seating {
     case 'dismissBar':
       return { ...m, bar: null };
     case 'fromGuest': {
-      const base = { ...m, guest: null, sheet: null, chair: null, trayOpen: !a.seated };
-      return act(base, { type: 'pick', id: a.pick });
+      const base = { ...m, guest: null, sheet: null, chair: null, pop: null };
+      if (m.layout === 'phone')
+        return act({ ...base, trayOpen: !a.seated }, { type: 'pick', id: a.pick });
+      const kept = { ...base, tab: 'Seat' as const, chosen: null, listOpen: null, listFocus: null };
+      return act(kept, { type: 'pick', id: a.pick });
     }
+    case 'closeGuest':
+      return { ...m, guest: null };
   }
 }
 

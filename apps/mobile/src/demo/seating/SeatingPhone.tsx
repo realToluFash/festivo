@@ -23,12 +23,10 @@ import {
   type ListTab,
   type Seating,
   editable,
-  itemOf,
   listed,
   namesLine,
   ofWords,
   partyOf,
-  seatedId,
   partySize,
   partyWho,
   nobodyComing,
@@ -40,7 +38,8 @@ import {
 import { Tray } from './SeatingPanel.tsx';
 import { MessageBar, SeatIcon, Segments, SUNK } from './SeatingParts.tsx';
 import { RoomCard } from './SeatingRoom.tsx';
-import { COMING, EVENT_NAME, type Item, OFFLINE_AT } from './SeatingSample.ts';
+import { seatRow } from './SeatingGuest.tsx';
+import { COMING, EVENT_NAME, type Item, KWAME, OFFLINE_AT } from './SeatingSample.ts';
 import { Sheets, tile } from './SeatingSheets.tsx';
 import { Overlays } from './SeatingTablet.tsx';
 import { FailedView } from './SeatingViews.tsx';
@@ -180,7 +179,6 @@ function Without({ m, go }: { m: Seating; go: Go }) {
 
 function GuestPage({ m, go }: { m: Seating; go: Go }) {
   const seated = m.guest === 'seat';
-  const t8 = itemOf(m, 't8');
   return (
     <View style={styles.page}>
       <View>
@@ -195,37 +193,7 @@ function GuestPage({ m, go }: { m: Seating; go: Go }) {
         <Text size={17} weight="bold" accessibilityRole="header">
           {W.seatBlock}
         </Text>
-        {seated && t8 != null ? (
-          <Row
-            title={say.tableSeat('Table 8', 6)}
-            line={`${sectionName(m, t8)} · ${shapeWord(t8)}`}
-            lead={tile(m, t8)}
-            trail={
-              <TextAction
-                label={W.change}
-                onPress={() => go({ type: 'fromGuest', pick: seatedId('t8', 5), seated: true })}
-                testID="seating.guest.change"
-              />
-            }
-          />
-        ) : (
-          <Row
-            title={W.noSeat}
-            line={W.notSeatedYet}
-            lead={
-              <View style={styles.seatTile}>
-                <Glyph name="seating" size={20} ink={tokens.colorInkSecondary} />
-              </View>
-            }
-            trail={
-              <TextAction
-                label={W.seatBlock}
-                onPress={() => go({ type: 'fromGuest', pick: 'marta', seated: false })}
-                testID="seating.guest.seat"
-              />
-            }
-          />
-        )}
+        {seatRow(m, go, seated ? KWAME : 'Marta Silva')}
       </View>
       <View>
         <Text size={17} weight="bold" accessibilityRole="header">
@@ -474,12 +442,4 @@ const styles = StyleSheet.create({
   },
   bandHead: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   bandLine: { paddingLeft: 26, lineHeight: 14 * 1.4 },
-  seatTile: {
-    width: 40,
-    height: 40,
-    borderRadius: tokens.spaceLg,
-    backgroundColor: tokens.colorInset,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
 });
