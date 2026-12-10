@@ -1,0 +1,40 @@
+# sc-140932 (qa8): colleagues from the driver in .qa/sc140932 on ${EV}'s Floor plan: two on Table 1, five on Table 2 by the top wall, the inner of five cleared and re-added, three on the turned rectangle Table 5.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- runScript: { file: ../scripts/sc140932-ask.js, env: { ASK: '/clear?who=a,b,c,d,e,f,g' } }
+- runScript: { file: ../scripts/sc140932-ask.js, env: { ASK: '/gone?who=a,b,c,d,e,f,g' } }
+- runScript: { file: ../scripts/sc140932-ask.js, env: { ASK: '/here?who=a,b,c,d,e,f,g' } }
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: seating.view.plan }, timeout: 30000 }
+- tapOn: { id: seating.view.plan }
+- extendedWaitUntil: { visible: { id: seating.roomSurface }, timeout: 20000 }
+- runScript: { file: ../scripts/sc140932-ask.js, env: { ASK: '/choose?who=a&n=1' } }
+- runScript: { file: ../scripts/sc140932-ask.js, env: { ASK: '/choose?who=b&n=1' } }
+- runScript: { file: ../scripts/sc140932-ask.js, env: { ASK: '/choose?who=f&n=6' } }
+- swipe: { duration: 2500, start: '99%,99%', end: '99%,98%' }
+- assertVisible: { id: seating.roomSurface }
+- takeScreenshot: ${SHOT}-two
+- runScript: { file: ../scripts/sc140932-ask.js, env: { ASK: '/choose?who=a&n=2' } }
+- runScript: { file: ../scripts/sc140932-ask.js, env: { ASK: '/choose?who=b&n=2' } }
+- runScript: { file: ../scripts/sc140932-ask.js, env: { ASK: '/choose?who=c&n=2' } }
+- runScript: { file: ../scripts/sc140932-ask.js, env: { ASK: '/choose?who=d&n=2' } }
+- runScript: { file: ../scripts/sc140932-ask.js, env: { ASK: '/choose?who=e&n=2' } }
+- swipe: { duration: 2500, start: '99%,99%', end: '99%,98%' }
+- assertVisible: { id: seating.roomSurface }
+- takeScreenshot: ${SHOT}-five-wall
+- runScript: { file: ../scripts/sc140932-ask.js, env: { ASK: '/clear?who=a' } }
+- swipe: { duration: 1500, start: '99%,99%', end: '99%,98%' }
+- assertVisible: { id: seating.roomSurface }
+- takeScreenshot: ${SHOT}-five-clear-inner
+- runScript: { file: ../scripts/sc140932-ask.js, env: { ASK: '/choose?who=a&n=2' } }
+- swipe: { duration: 1500, start: '99%,99%', end: '99%,98%' }
+- assertVisible: { id: seating.roomSurface }
+- takeScreenshot: ${SHOT}-five-readd
+- runScript: { file: ../scripts/sc140932-ask.js, env: { ASK: '/choose?who=c&n=5' } }
+- runScript: { file: ../scripts/sc140932-ask.js, env: { ASK: '/choose?who=d&n=5' } }
+- runScript: { file: ../scripts/sc140932-ask.js, env: { ASK: '/choose?who=g&n=5' } }
+- swipe: { duration: 2500, start: '99%,99%', end: '99%,98%' }
+- assertVisible: { id: seating.roomSurface }
+- takeScreenshot: ${SHOT}-rect3

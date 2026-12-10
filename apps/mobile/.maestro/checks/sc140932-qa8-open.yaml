@@ -1,0 +1,14 @@
+# sc-140932 (qa8): leaves ${EV}'s Floor plan open with every colleague here and nothing chosen, for steps driven from the shell.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- runScript: { file: ../scripts/sc140932-ask.js, env: { ASK: '/clear?who=a,b,c,d,e,f,g' } }
+- runScript: { file: ../scripts/sc140932-ask.js, env: { ASK: '/gone?who=a,b,c,d,e,f,g' } }
+- runScript: { file: ../scripts/sc140932-ask.js, env: { ASK: '/here?who=a,b,c,d,e,f,g' } }
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: seating.view.plan }, timeout: 30000 }
+- tapOn: { id: seating.view.plan }
+- extendedWaitUntil: { visible: { id: seating.roomSurface }, timeout: 20000 }
+- assertVisible: { id: seating.roomSurface }
+- takeScreenshot: ${SHOT}-open
