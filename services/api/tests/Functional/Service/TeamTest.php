@@ -143,6 +143,17 @@ final class TeamTest extends ServiceTestCase
     }
 
     #[Test]
+    public function someoneWhoJoinedWithADoorCodeWorksWhatTheirAccessOpensAndIsMoved(): void
+    {
+        $this->person('Yemi Ojo', 'yemi@lagoslights.example', 'can_work_floor', null, byDoorCode: true);
+
+        self::assertSame(['section'], $this->worksOf('Yemi Ojo'), 'their entry has no contact, only the account the code signed in');
+        $this->move('Yemi Ojo', 'Section B', null, []);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame(['Section B'], $this->stationsOf('Yemi Ojo'));
+    }
+
+    #[Test]
     public function asWellKeepsAWaitersOwnSectionAndAddsTheOtherInsteadLeavesEveryStation(): void
     {
         $this->move('Bisi Ade', 'Section B', false, ['Section A']);
@@ -340,7 +351,7 @@ final class TeamTest extends ServiceTestCase
         self::assertSame(404, $this->statusCode());
     }
 
-    private function person(string $name, string $address, string|EventRole|SeededRole $role, ?string $station, bool $here = true): void
+    private function person(string $name, string $address, string|EventRole|SeededRole $role, ?string $station, bool $here = true, bool $byDoorCode = false): void
     {
         $user = $this->account($address, $name);
 
@@ -351,7 +362,11 @@ final class TeamTest extends ServiceTestCase
         $event = $this->theEvent();
         $owner = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner');
         $shift = self::em()->find(StaffShift::class, $this->shift->getId()) ?? self::fail('no shift');
-        $entry = self::service(StaffRoster::class)->add($event, new StaffDetails($name, null, $address), $shift->getJob(), $shift, $owner, allowShared: true);
+        $entry = self::service(StaffRoster::class)->add($event, new StaffDetails($name, null, $byDoorCode ? null : $address), $shift->getJob(), $shift, $owner, allowShared: true);
+
+        if ($byDoorCode) {
+            $entry->linkAccount($user);
+        }
         self::em()->flush();
 
         if (null !== $station) {
