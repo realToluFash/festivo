@@ -80,11 +80,12 @@ function GuestDataDesk({ organisation, zone }: { organisation: Membership; zone:
   const { layers, covered, setHost } = useDeskLayers();
   const title = useRef<HTMLHeadingElement>(null);
   const { load, show, reload, refreshing } = useGuestDataRetention(organisation.id, title);
-  const day: DayWords = (at) =>
+  const day: DayWords = (at, year = false) =>
     new Intl.DateTimeFormat(dateLocale(), {
       weekday: 'long',
       month: 'short',
       day: 'numeric',
+      ...(year ? { year: 'numeric' } : {}),
       timeZone: zone ?? 'UTC',
     }).format(new Date(at));
 
@@ -151,7 +152,7 @@ function Loaded({
   const changes = page.ownerChanges && !locked;
   const card = cardOf(t, page, organisation.name, day, said);
   const toSaid = () => focusWhenFree(() => saidLines.current);
-  const ended = (event: RunEvent) => t('guestData.ended', { day: day(event.endedAt) });
+  const ended = (event: RunEvent) => t('guestData.ended', { day: day(event.endedAt, true) });
 
   async function setPeriod(days: GuestDataPeriod | null): Promise<boolean> {
     setBusy(true);
