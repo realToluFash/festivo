@@ -39,6 +39,14 @@ describe('headerDrawsBack', () => {
   it('never draws it on a tablet on its side', () => {
     expect(headerDrawsBack('tabletLandscape', back, false)).toBeUndefined();
   });
+
+  it("draws an enquiry's back over its top on every layout, the tablet on its side included", () => {
+    const overTop = { label: 'Enquiries', overTop: true };
+
+    expect(headerDrawsBack('tabletLandscape', overTop, false)).toBe(overTop);
+    expect(headerDrawsBack('tabletPortrait', overTop, false)).toBe(overTop);
+    expect(headerDrawsBack('phone', overTop, false)).toBe(overTop);
+  });
 });
 
 describe('stackSwipes', () => {
