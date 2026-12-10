@@ -23,13 +23,17 @@ function trace(what: string): void {
   if (TRACE) appendFileSync(TRACE, `${realNow()} ${process.pid} ${what}\n`);
 }
 
-function site(): string {
-  const line = (new Error().stack ?? '')
+function lines(): number[] {
+  return (new Error().stack ?? '')
     .split('\n')
-    .find(
-      (one) => one.includes('Members.test.tsx') && !one.includes('site') && !one.includes('timed'),
-    );
-  return line?.match(/Members\.test\.tsx:(\d+)/)?.[1] ?? '?';
+    .map((one) => Number(one.match(/Members\.test\.tsx:(\d+)/)?.[1] ?? 0))
+    .filter((line) => line > 0);
+}
+
+let wrapEnd = Infinity;
+
+function site(): string {
+  return String(lines().find((line) => line > wrapEnd) ?? '?');
 }
 
 async function timed<T>(label: string, work: () => Promise<T>): Promise<T> {
@@ -90,6 +94,8 @@ afterEach(() => {
   if (beat) realClearInterval(beat);
   trace(`done ${expect.getState().currentTestName}`);
 });
+
+wrapEnd = lines()[1] ?? 0;
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
