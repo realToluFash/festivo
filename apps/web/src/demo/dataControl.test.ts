@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import {
   RUN_AT,
+  assistantPressed,
+  assistantRow,
+  assistantSaves,
+  assistantSettled,
+  assistantStart,
   asksOf,
   dataControlPath,
   dataControlViewerKey,
@@ -180,6 +185,8 @@ describe('Data and control, the hub (sc-560, enterprise-b-spec §4)', () => {
     expect(dataControlViewerKey('export', null, 'ex_ready_other')).toBe('julien');
     expect(dataControlViewerKey('deleteGuestData', null, 'not_owner')).toBe('julien');
     expect(dataControlViewerKey('hub', 'ana', 'hub')).toBe('ana');
+    expect(dataControlViewerKey('hub', null, 'assistant_admin_on')).toBe('julien');
+    expect(dataControlViewerKey('hub', null, 'assistant_admin_off')).toBe('julien');
   });
 
   it('lists a group per page on the demo’s home, each link once in its group', () => {
@@ -189,5 +196,44 @@ describe('Data and control, the hub (sc-560, enterprise-b-spec §4)', () => {
       expect(new Set(links).size).toBe(links.length);
     }
     expect(DATA_CONTROL_PAGES.map((group) => group.name)).toContain('Email domains');
+  });
+});
+
+describe('Control › Assistant (sc-3991)', () => {
+  it('is on until an owner turns it off, an organisation that never chose included', () => {
+    expect(assistantStart('hub').shown).toBe(true);
+    expect(assistantStart('assistant_on')).toEqual({ shown: true, saved: true, failed: false });
+    expect(assistantStart('assistant_off')).toEqual({ shown: false, saved: false, failed: false });
+    expect(assistantStart('assistant_admin_off').shown).toBe(false);
+  });
+
+  it('gives an owner the switch, and an admin the words with no switch', () => {
+    expect(assistantRow(VIEWERS.folake)).toMatchObject({
+      title: 'Assistant',
+      canChange: true,
+      note: null,
+    });
+    expect(assistantRow(VIEWERS.julien)).toMatchObject({
+      canChange: false,
+      note: 'Only an owner can change this.',
+    });
+  });
+
+  it('keeps the latest flip once saved, and puts it back where it was when the save fails', () => {
+    const off = assistantPressed(assistantStart('assistant_on'), false);
+
+    expect(off).toEqual({ shown: false, saved: true, failed: false });
+    expect(assistantSettled(off, true)).toEqual({ shown: false, saved: false, failed: false });
+    expect(assistantSettled(off, false)).toEqual({ shown: true, saved: true, failed: true });
+    expect(assistantPressed(assistantSettled(off, false), false).failed).toBe(false);
+    expect(assistantSaves('assistant_save_failed')).toBe(false);
+    expect(assistantSaves('assistant_on')).toBe(true);
+  });
+
+  it('keeps it a switch on the free plan, and says so on the locked card', () => {
+    expect(view('assistant_free').plan).toBe('free');
+    expect(hubCard(view('assistant_free'), VIEWERS.folake, LOCALE).line).toBe(
+      'Email domains, the audit log and deleting guest data after an event. Export all data, a guest’s request and the assistant are on every plan.',
+    );
   });
 });

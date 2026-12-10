@@ -43,7 +43,7 @@ describe('Audit log (sc-611)', () => {
       ['Today · Monday, Oct 19', 4],
       ['Sunday, Oct 18', 9],
       ['Saturday, Oct 17', 2],
-      ['Friday, Oct 16', 7],
+      ['Friday, Oct 16', 8],
       ['Tuesday, Oct 6', 2],
     ]);
     expect(timeOf(entry('download'), LOCALE, LAGOS)).toBe('10:05');

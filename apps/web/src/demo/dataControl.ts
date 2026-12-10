@@ -104,6 +104,15 @@ export const HUB_WORDS = {
   downloaded: 'Downloaded',
 } as const;
 
+/** The Control group's Assistant row (sc-3991): on every plan, an owner's switch, saved at once. */
+export const ASSISTANT_WORDS = {
+  title: 'Assistant',
+  line: 'Your team’s questions, and the parts of an event they’re looking at, go to an AI model. Guests’ names and contact details are never sent.',
+  ownerOnly: 'Only an owner can change this.',
+  on: 'On',
+  off: 'Off',
+} as const;
+
 export type HubPlan = 'enterprise' | 'free' | 'left';
 export type HubSetup = 'live' | 'quiet' | 'new';
 export type Exported = 'ready' | 'used' | 'none';
@@ -133,7 +142,61 @@ export const HUB_STATES = [
   'run_empty',
   'loading',
   'failed',
+  'assistant_on',
+  'assistant_off',
+  'assistant_admin_on',
+  'assistant_admin_off',
+  'assistant_free',
+  'assistant_save_failed',
 ];
+
+const ASSISTANT_OFF: ReadonlySet<string> = new Set(['assistant_off', 'assistant_admin_off']);
+export const ASSISTANT_AS_ADMIN: readonly string[] = ['assistant_admin_on', 'assistant_admin_off'];
+
+/** The switch as shown, and as last saved: a failed save puts it back where it was (pm, #144350). */
+export interface AssistantSave {
+  shown: boolean;
+  saved: boolean;
+  failed: boolean;
+}
+
+export const ASSISTANT_SAVE_MS = 600;
+
+export function assistantStart(state: string): AssistantSave {
+  const on = !ASSISTANT_OFF.has(state);
+
+  return { shown: on, saved: on, failed: state === 'assistant_save_failed' };
+}
+
+/** In the sample, only `assistant_save_failed` cannot reach the server. */
+export function assistantSaves(state: string): boolean {
+  return state !== 'assistant_save_failed';
+}
+
+export function assistantPressed(now: AssistantSave, next: boolean): AssistantSave {
+  return { ...now, shown: next, failed: false };
+}
+
+export function assistantSettled(now: AssistantSave, saved: boolean): AssistantSave {
+  return saved ? { ...now, saved: now.shown } : { ...now, shown: now.saved, failed: true };
+}
+
+export interface AssistantRow {
+  title: string;
+  line: string;
+  canChange: boolean;
+  note: string | null;
+}
+
+/** No Enterprise tag on any plan (owner, 19 Oct); an admin reads it with no switch. */
+export function assistantRow(viewer: Pick<Viewer, 'owns'>): AssistantRow {
+  return {
+    title: ASSISTANT_WORDS.title,
+    line: ASSISTANT_WORDS.line,
+    canChange: viewer.owns,
+    note: viewer.owns ? null : ASSISTANT_WORDS.ownerOnly,
+  };
+}
 
 export function hubStart(state: string): { load: 'loaded' | 'loading' | 'failed'; view: HubView } {
   const live: HubView = {
@@ -149,6 +212,7 @@ export function hubStart(state: string): { load: 'loaded' | 'loading' | 'failed'
     case 'new':
       return { load: 'loaded', view: { ...live, setup: 'new', exported: 'none' } };
     case 'locked':
+    case 'assistant_free':
       return { load: 'loaded', view: { ...live, plan: 'free', setup: 'new', exported: 'none' } };
     case 'locked_ready':
       return { load: 'loaded', view: { ...live, plan: 'free', setup: 'new', exported: 'ready' } };
@@ -234,7 +298,7 @@ export function hubCard(
   if (view.plan === 'free')
     return {
       says: 'These come with Enterprise',
-      line: 'Email domains, the audit log and deleting guest data after an event. Export all data and a guest’s request are on every plan.',
+      line: 'Email domains, the audit log and deleting guest data after an event. Export all data, a guest’s request and the assistant are on every plan.',
       step: 'contact',
     };
   if (view.plan === 'left')
@@ -372,6 +436,7 @@ export function dataControlViewerKey(
   if (page === 'export' && (state === 'ex_ready_other' || state === 'not_owner'))
     return VIEWERS.julien.key;
   if (page === 'deleteGuestData' && AS_ADMIN.includes(state)) return VIEWERS.julien.key;
+  if (page === 'hub' && ASSISTANT_AS_ADMIN.includes(state)) return VIEWERS.julien.key;
 
   return as;
 }
