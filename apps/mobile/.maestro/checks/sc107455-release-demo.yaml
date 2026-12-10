@@ -1,0 +1,18 @@
+# sc-107455: on the release build, the Single sign-on demo in the state named by STATE, from its top.
+appId: com.soirely.app
+---
+- openLink: soirely://demo/settings/sign-in-rules/single-sign-on?state=${STATE}
+- runFlow:
+    when:
+      visible: 'Open'
+    commands:
+      - tapOn:
+          text: 'Open'
+          index: 1
+          optional: true
+- extendedWaitUntil:
+    visible:
+      id: 'sso\..*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: demo-${STATE}
