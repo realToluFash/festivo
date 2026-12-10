@@ -578,9 +578,10 @@ export function EventSeating({
     </>
   );
 
-  const tabletList = (rings: Readonly<Record<string, readonly ColleagueRing[]>>) =>
+  const tabletList = (rings: Readonly<Record<string, readonly ColleagueRing[]>>, top: number) =>
     plan == null ? null : (
       <SeatingTabletList
+        top={top}
         plan={plan}
         rows={rows}
         tab={shownTab}
@@ -681,7 +682,7 @@ export function EventSeating({
 
   const bar: Message | null =
     message ??
-    (party == null || open != null
+    (party == null || (open != null && !(open.kind === 'short' && open.inPlace === true))
       ? null
       : {
           tone: 'pick',
@@ -734,7 +735,10 @@ export function EventSeating({
         {message == null && party != null && (
           <TextAction
             label={t('seating.cancel')}
-            onPress={() => setPicked(null)}
+            onPress={() => {
+              if (open?.kind === 'short') close();
+              setPicked(null);
+            }}
             testID="seating.bar.cancel"
           />
         )}

@@ -12,6 +12,7 @@ import {
   listSeatedWords,
   listShapeWords,
   openAfterView,
+  revealBy,
   stillOpen,
   toggledRow,
 } from './seatingListOpen.ts';
@@ -301,5 +302,23 @@ describe('the columns in the desk’s words', () => {
     expect(listSeatedWords(t, 'en', { ...row, seated: ['Ada', 'Ben', 'Cleo'] })).toBe(
       'seating.listAndMore {"names":"Ada, Ben","count":1}',
     );
+  });
+});
+
+describe('showing what a tap opens under a row', () => {
+  const pane = { y: 100, height: 600 };
+  const at = (y: number, height = 80) =>
+    revealBy({ pane, top: 140, opened: { y, height }, gap: 12, line: 44 });
+
+  it('does not scroll when it shows whole already', () => {
+    expect(at(400)).toBe(0);
+  });
+
+  it('scrolls by the least that shows it whole', () => {
+    expect(at(650)).toBe(650 + 80 + 12 - 700);
+  });
+
+  it('never takes the line tapped under the bar', () => {
+    expect(at(320, 500)).toBe(320 - 44 - 240);
   });
 });

@@ -6,11 +6,19 @@ import {
   ringsOnChair,
 } from '@soirely/api-client';
 import type { WaitingParty } from '@soirely/domain';
-import { useEffect, useRef } from 'react';
+import { type ReactNode, useCallback, useEffect, useEffectEvent, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
+import {
+  Pressable,
+  ScrollView,
+  type ScrollViewInstance,
+  StyleSheet,
+  View,
+  type ViewInstance,
+} from 'react-native';
 
 import { dateLocale } from '../../i18n/index.ts';
+import { useReducedMotion } from '../../reducedMotion.ts';
 import { sheetChairs } from '../../kit/seatingActs.ts';
 import { type ListRow, type ListTab, tabRows } from '../../kit/seatingList.ts';
 import {
@@ -18,6 +26,7 @@ import {
   chairOffer,
   listSeatedWords,
   listShapeWords,
+  revealBy,
   stillOpen,
 } from '../../kit/seatingListOpen.ts';
 import { sayChosen } from '../../kit/seatingPresence.ts';
@@ -50,6 +59,8 @@ const ACTIONS_INSET = CHAIR_INSET + CHAIR_MARK + tokens.spaceMd;
 const OPEN_BLEED = 10;
 const NO_RINGS: readonly ColleagueRing[] = [];
 
+type Reveal = (view: ViewInstance | null) => void;
+
 const idsOf = (key: string): string[] => (key === '' ? [] : key.split(' '));
 
 export interface ShortChoice {
@@ -60,6 +71,7 @@ export interface ShortChoice {
 
 /** On a tablet, the List as the desk draws it (sc-4016): its tabs, four columns, and rows that open in place to their chairs, each with the Seats sheet's actions (sc-138425). */
 export function SeatingTabletList({
+  top,
   plan,
   rows,
   tab,
@@ -79,6 +91,8 @@ export function SeatingTabletList({
   onShortJust,
   onShortCancel,
 }: {
+  /** The room the bar and the view switcher take over the List. */
+  top: number;
   plan: SeatingPlan;
   rows: readonly ListRow[];
   tab: ListTab;
@@ -104,6 +118,28 @@ export function SeatingTabletList({
   const idsKey = listed.map((row) => row.id).join(' ');
   const targets = useRef<Record<string, ViewInstance | null>>({});
   const was = useRef({ tab, ids: idsOf(idsKey) });
+  const scroller = useRef<ScrollViewInstance>(null);
+  const offset = useRef(0);
+  const reduced = useReducedMotion();
+  const reveal = useCallback<Reveal>(
+    (view) => {
+      const pane = scroller.current;
+      if (view == null || pane == null) return;
+      pane.measureInWindow((_x, paneY, _w, paneH) => {
+        view.measureInWindow((_vx, y, _vw, height) => {
+          const by = revealBy({
+            pane: { y: paneY, height: paneH },
+            top,
+            opened: { y, height },
+            gap: tokens.spaceMd,
+            line: tokens.sizeHit,
+          });
+          if (by > 0) pane.scrollTo({ y: offset.current + by, animated: !reduced });
+        });
+      });
+    },
+    [top, reduced],
+  );
 
   useEffect(() => {
     const before = was.current;
@@ -122,7 +158,14 @@ export function SeatingTabletList({
   }, [tab, idsKey, open, onClosed]);
 
   return (
-    <>
+    <ScrollView
+      ref={scroller}
+      onScroll={(e) => {
+        offset.current = e.nativeEvent.contentOffset.y;
+      }}
+      scrollEventThrottle={16}
+      contentContainerStyle={[styles.listView, { paddingTop: top }]}
+    >
       <SeatingSegments
         items={TABS.map((one) => ({
           key: one,
@@ -176,7 +219,8 @@ export function SeatingTabletList({
             }}
           />
           {short?.id === row.id && party != null && (
-            <View
+            <Revealed
+              reveal={reveal}
               style={[styles.chairRow, styles.shortRow]}
               testID={`seating.list.short.${row.id}`}
             >
@@ -204,7 +248,7 @@ export function SeatingTabletList({
                 onPress={() => onShortJust(row)}
                 testID="seating.list.short.just"
               />
-            </View>
+            </Revealed>
           )}
           {open === row.id &&
             sheetChairs(plan, row).map(({ seat, state, guest }) => (
@@ -221,11 +265,37 @@ export function SeatingTabletList({
                 refused={chair === seat ? refused : null}
                 onChoose={() => onChair(chair === seat ? null : seat)}
                 onAct={(act) => onAct(row, act, seat)}
+                reveal={reveal}
               />
             ))}
         </View>
       ))}
-    </>
+    </ScrollView>
+  );
+}
+
+/** Shown once, when a tap opens it, so opening a row or reading the plan again keeps the scroll where it was. */
+function Revealed({
+  reveal,
+  style,
+  testID,
+  children,
+}: {
+  reveal: Reveal;
+  style: object;
+  testID?: string;
+  children: ReactNode;
+}) {
+  const view = useRef<ViewInstance>(null);
+  const shown = useEffectEvent(() => reveal(view.current));
+  useEffect(() => {
+    const frame = requestAnimationFrame(shown);
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  return (
+    <View ref={view} style={style} testID={testID}>
+      {children}
+    </View>
   );
 }
 
@@ -333,6 +403,7 @@ function ChairLine({
   refused,
   onChoose,
   onAct,
+  reveal,
 }: {
   row: ListRow;
   seat: number;
@@ -345,6 +416,7 @@ function ChairLine({
   refused: string | null;
   onChoose: () => void;
   onAct: (act: ChairAct) => void;
+  reveal: Reveal;
 }) {
   const { t } = useTranslation();
   const offer = chairOffer({ state, guestId: guest?.id ?? null, party, editable, chosen });
@@ -353,6 +425,7 @@ function ChairLine({
     state === 'taken' ? (guest?.fullName ?? t('seating.taken')) : t(`seating.${state}` as const);
   const named = t('seating.seatSaid', { seat, state: word });
   const label = chairChosenBy(sayChosen(t), dateLocale(), named, rings, seat);
+  const pills = ringsOnChair(rings, seat);
   const inside = (
     <>
       <ChairMark state={state} side={CHAIR_MARK} />
@@ -368,13 +441,17 @@ function ChairLine({
         size={14.5}
         weight="semibold"
         accessible={false}
-        style={[styles.grow, shown && styles.accent]}
+        style={[styles.chairWord, shown && styles.accent]}
       >
         {word}
       </Text>
-      {ringsOnChair(rings, seat).map((ring) => (
-        <WhoPill key={ring.userId} ring={ring} />
-      ))}
+      {pills.length > 0 && (
+        <View style={styles.whos} testID={`seating.list.chairWhos.${row.id}.${seat}`}>
+          {pills.map((ring) => (
+            <WhoPill key={ring.userId} ring={ring} />
+          ))}
+        </View>
+      )}
     </>
   );
   const testID = `seating.list.chair.${row.id}.${seat}`;
@@ -432,7 +509,7 @@ function ChairLine({
         )}
       </View>
       {shown && (
-        <View style={[styles.chairRow, styles.chairActions]}>
+        <Revealed reveal={reveal} style={[styles.chairRow, styles.chairActions]}>
           {offer.acts.includes('unseat') && (
             <TextAction
               label={t('seating.unseat')}
@@ -455,19 +532,25 @@ function ChairLine({
             onPress={() => onAct('mark')}
             testID="seating.list.mark"
           />
-        </View>
+        </Revealed>
       )}
       {shown && refused != null && (
-        <View style={[styles.chairRow, styles.chairActions]}>
+        <Revealed
+          reveal={reveal}
+          style={[styles.chairRow, styles.chairActions]}
+          testID="seating.list.refusal"
+        >
           <AlertLine text={refused} />
-        </View>
+        </Revealed>
       )}
     </>
   );
 }
 
 const styles = StyleSheet.create({
+  listView: { padding: tokens.spaceXl, gap: tokens.spaceLg, backgroundColor: tokens.colorCard },
   grow: { flex: 1, minWidth: 0 },
+  chairWord: { flexShrink: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },
   accent: { color: tokens.colorAccent },
   figures: { fontVariant: ['tabular-nums'] },

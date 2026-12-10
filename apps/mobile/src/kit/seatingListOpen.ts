@@ -122,3 +122,23 @@ export function listSeatedWords(t: TFunction, locale: string, row: ListRow): str
 
   return t('seating.listAndMore', { names: names.slice(0, 2).join(', '), count: names.length - 2 });
 }
+
+/** How far the List scrolls to show what a tap opened under a row whole: the least that does, never so far that the line above it (one hit target) goes under the pane's `top`, and 0 when it shows already (sc-138425). */
+export function revealBy({
+  pane,
+  top,
+  opened,
+  gap,
+  line,
+}: {
+  pane: { y: number; height: number };
+  top: number;
+  opened: { y: number; height: number };
+  gap: number;
+  line: number;
+}): number {
+  const below = opened.y + opened.height + gap - (pane.y + pane.height);
+  const room = opened.y - line - (pane.y + top);
+
+  return Math.max(0, Math.min(below, room));
+}
