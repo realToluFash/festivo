@@ -68,9 +68,9 @@ export function TellOffer({
   };
 
   return (
-    <aside className="enq-panel con-panel tc-panel" aria-labelledby={`${id}-title`}>
+    <aside className="con-panel tc-panel" aria-labelledby={`${id}-title`}>
       <div className="con-panel-top">
-        <h2 id={`${id}-title`} ref={title} tabIndex={-1} className="enq-panel-title tc-saved">
+        <h2 id={`${id}-title`} ref={title} tabIndex={-1} className="tc-saved">
           <span className="tc-saved-mark" aria-hidden="true">
             <Glyph name="tick" size={16} weight={2.8} />
           </span>
@@ -157,9 +157,9 @@ export function TellPanel({
   }
 
   return (
-    <aside className="enq-panel con-panel tc-panel" aria-labelledby={`${id}-title`}>
+    <aside className="con-panel tc-panel" aria-labelledby={`${id}-title`}>
       <div className="con-panel-top">
-        <h2 id={`${id}-title`} ref={title} tabIndex={-1} className="enq-panel-title">
+        <h2 id={`${id}-title`} ref={title} tabIndex={-1}>
           {t('enquiries.tell.title', { client })}
         </h2>
         <button
@@ -172,28 +172,25 @@ export function TellPanel({
         </button>
       </div>
       <div className="con-panel-body">
-        <div className="desk-field">
-          <label htmlFor={`${id}-language`} className="desk-label">
-            {t('enquiries.tell.language')}
-          </label>
-          <div className="desk-box ev-select">
-            <select
-              id={`${id}-language`}
-              value={language}
-              onChange={(event) => {
-                setLanguage(tellLanguage(event.target.value));
-                setCopied('no');
-              }}
-            >
-              {TELL_LANGUAGES.map((one) => (
-                <option key={one} value={one} lang={one}>
-                  {LOCALES.find((locale) => locale.code === one)?.nativeName ?? one}
-                </option>
-              ))}
-            </select>
-          </div>
+        <div className="field">
+          <label htmlFor={`${id}-language`}>{t('enquiries.tell.language')}</label>
+          <select
+            id={`${id}-language`}
+            className="input"
+            value={language}
+            onChange={(event) => {
+              setLanguage(tellLanguage(event.target.value));
+              setCopied('no');
+            }}
+          >
+            {TELL_LANGUAGES.map((one) => (
+              <option key={one} value={one} lang={one}>
+                {LOCALES.find((locale) => locale.code === one)?.nativeName ?? one}
+              </option>
+            ))}
+          </select>
         </div>
-        <div className="desk-field">
+        <div className="field">
           <p className="tc-label">{t('enquiries.tell.message')}</p>
           <p className="tc-preview" lang={language}>
             {message.body}
