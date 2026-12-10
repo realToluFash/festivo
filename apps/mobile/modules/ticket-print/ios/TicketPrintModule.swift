@@ -46,16 +46,20 @@ public class TicketPrintModule: Module {
         return
       }
       let printer = UIPrinter(url: address)
-      printer.contactPrinter { reached in
+      PrinterProbe.ready(address) { up in
         DispatchQueue.main.async {
-          guard reached else {
+          guard up else {
             promise.resolve(false)
             return
           }
           let controller = self.controller(html: html, widthMm: widthMm, jobName: jobName)
           controller.print(to: printer) { _, completed, error in
             self.roll = nil
-            promise.resolve(completed && error == nil)
+            guard completed, error == nil else {
+              promise.resolve(false)
+              return
+            }
+            PrinterProbe.ready(address) { stillUp in promise.resolve(stillUp) }
           }
         }
       }
