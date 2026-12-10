@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -96,6 +96,7 @@ describe('A link to an event’s Messages from another organisation, sc-133431',
   it('opens Messages of the organisation already worked in with no notice', SLOW, async () => {
     open('same');
     await screen.findByRole('heading', { level: 1, name: 'Messages' }, WAIT);
+    await waitFor(() => expect(document.querySelector('.mg[aria-busy="true"]')).toBeNull(), WAIT);
     expect(pill('Ire Events')).toBeTruthy();
     expect(screen.queryByText(MOVED)).toBeNull();
     expect(document.querySelector('.mg-linked')).toBeNull();
