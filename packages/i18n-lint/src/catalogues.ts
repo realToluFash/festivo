@@ -389,11 +389,7 @@ export function textOf(message: string, syntax: SlotSyntax): string {
   return text;
 }
 
-/**
- * « Ne plus recevoir de SMS : » with a space that breaks, leaving the colon
- * alone at the start of a line. French takes U+00A0 there (docs/i18n/fr.md);
- * a plain, narrow or thin space has come back after every fix (sc-145625).
- */
+/** French takes U+00A0 before : ; ? ! » and after «, or the mark breaks onto a line alone (docs/i18n/fr.md). */
 export function loosePunctuation(
   catalogue: NumberCatalogue,
   read: (catalogue: NumberCatalogue, locale: string) => Catalogue = load,

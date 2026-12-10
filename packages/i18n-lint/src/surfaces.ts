@@ -102,11 +102,7 @@ export const NUMBER_CATALOGUES: readonly NumberCatalogue[] = [
   ]),
 ];
 
-/**
- * SMS bodies in the API's catalogues, which keep a plain space before French
- * punctuation: U+00A0 is not in GSM-7, so it turns the whole text into UCS-2
- * and costs a segment. The web and the app send no SMS, so nothing there is skipped.
- */
+/** The API's SMS bodies keep a plain space: U+00A0 is not GSM-7 and costs a segment. */
 export const SMS_BODIES: readonly string[] = [
   'sms.*',
   '*.sms*',
