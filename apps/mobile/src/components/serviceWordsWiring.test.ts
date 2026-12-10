@@ -102,6 +102,14 @@ describe("a table's Requests at the accessibility sizes (sc-137720)", () => {
     );
   });
 
+  it('starts Add request at the left once it wraps alone, the push before it costing no gap', () => {
+    expect(requests).toMatch(
+      /<OpenChip [^\n]*\/>\s*<View style=\{styles\.push\} \/>\s*\{onAdd != null/u,
+    );
+    expect(requests).toMatch(/head: \{[^}]*gap: tokens\.spaceSm/u);
+    expect(requests).toMatch(/push: \{ flex: 1, marginLeft: -tokens\.spaceSm \}/u);
+  });
+
   it('lets the count chip grow with its words, with no one-line limit', () => {
     const chip = /\nfunction OpenChip\([\s\S]*?\n\}\n/u.exec(requests)?.[0] ?? '';
     expect(chip).not.toMatch(/numberOfLines/u);
