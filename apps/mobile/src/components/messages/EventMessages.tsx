@@ -96,6 +96,7 @@ import {
 } from '../../kit/guestMessages.ts';
 import { afterRefusal, type Missed, overAfter, readAsStopped } from '../../kit/notCancelled.ts';
 import { fieldOfWire, fieldWire, inserted, outsideToken } from '../../kit/messageField.ts';
+import { readFewAtATime } from '../../kit/readFewAtATime.ts';
 import {
   type PreviewAnswer,
   type Previewing,
@@ -561,7 +562,11 @@ export function EventMessages({
     if (openId == null || followIds === '') return undefined;
     let current = true;
 
-    Promise.all(followIds.split(' ').map((id) => api.guestMessage(event.id, id))).then(
+    readFewAtATime(
+      followIds.split(' '),
+      (id) => api.guestMessage(event.id, id),
+      () => !current,
+    ).then(
       (found) => {
         if (!current) return;
         setFollowed({ of: openId, messages: found });
