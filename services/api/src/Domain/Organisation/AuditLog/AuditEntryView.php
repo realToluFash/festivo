@@ -19,14 +19,13 @@ use App\Entity\User;
 use App\Enum\Actor;
 use App\Enum\AuditType;
 use App\Enum\SeededRole;
-use App\Locale\SupportedLocales;
+use App\Locale\LocaleNumbers;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use IntlDateFormatter;
 use IntlDatePatternGenerator;
-use MessageFormatter;
 use Psl\Dict;
 use Psl\Iter;
 use Psl\Json;
@@ -92,6 +91,7 @@ final readonly class AuditEntryView
         private Connection $connection,
         private SeededRoleLabels $seededRoleLabels,
         private ServingPlaceNames $servingPlaceNames,
+        private LocaleNumbers $localeNumbers,
     ) {
     }
 
@@ -309,7 +309,7 @@ final readonly class AuditEntryView
                 'format' => \is_string($value) ? $this->format($value, $locale) : null,
                 'filters' => $this->filters(\is_array($value) ? $value : [], $locale),
                 'rows', 'guestRecords', 'eventsCovered' => \is_int($value) ? $this->translator->trans('audit.entries', ['count' => $value], 'messages', $locale) : null,
-                'eventCount', 'guestCount' => \is_int($value) ? (string) MessageFormatter::formatMessage(SupportedLocales::plurals($locale), '{0,number,::precision-integer}', [$value]) : null,
+                'eventCount', 'guestCount' => \is_int($value) ? $this->localeNumbers->decimal($value, locale: $locale) : null,
                 'table' => $this->servingPlaceNames->named($value, $locale),
                 default => \is_string($value) && '' !== Str\trim($value) ? $value : null,
             };
