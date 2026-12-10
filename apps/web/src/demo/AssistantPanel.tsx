@@ -439,7 +439,7 @@ export function AssistantAside({
     finish(endedAt(asked, writing ?? 0, 'stopped'));
   };
   const askAgain = (question: string) => {
-    if (offline || pending != null) return;
+    if (offline || full || pending != null) return;
     setFrozen(false);
     setNotice(null);
     setPending(question);
@@ -535,7 +535,7 @@ export function AssistantAside({
               turn={turn}
               eventId={eventId}
               again={
-                at === last && turn.end === 'cutOff' && pending == null && !offline
+                at === last && turn.end === 'cutOff' && pending == null && !offline && !full
                   ? () => askAgain(turn.question)
                   : null
               }
