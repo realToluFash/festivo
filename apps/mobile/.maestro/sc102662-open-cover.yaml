@@ -1,0 +1,16 @@
+# Opens Who's here's Cover sheet (sc-102662). Needs ${METRO_URL}, ${EVENT} and ${STAFF}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}/whos-here
+- extendedWaitUntil:
+    visible:
+      id: 'whosHere.cover.${STAFF}'
+    timeout: 30000
+- tapOn:
+    id: 'whosHere.cover.${STAFF}'
+- extendedWaitUntil:
+    visible:
+      id: 'whosHere.sheet.close'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: cover-open

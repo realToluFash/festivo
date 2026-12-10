@@ -1,0 +1,282 @@
+import { describe, expect, it } from 'vitest';
+
+import type { NotSentReason } from '@soirely/api-client';
+
+import {
+  bounceKey,
+  closedOf,
+  conversationsOf,
+  dayLineWords,
+  followUpBusy,
+  messageDayAt,
+  notSentKey,
+  opensDay,
+  overLimits,
+  sendWithoutOf,
+  shortTitle,
+  smsFailed,
+  smsFailureKey,
+  smsFailureLine,
+  untoldKeys,
+  whatsAppFailed,
+} from './guestMessages.ts';
+
+describe('closedOf', () => {
+  const now = new Date('2026-11-25T12:00:00Z');
+  const event = { concludedAt: null, endsAt: '2026-10-20T22:00:00Z' };
+
+  it('closes a Draft and an event finished more than 30 days ago, never a paused one', () => {
+    expect(closedOf({ ...event, phase: 'draft' }, now)).toBe('closedDraft');
+    expect(closedOf({ ...event, phase: 'paused' }, now)).toBeNull();
+    expect(closedOf({ ...event, phase: 'finished' }, now)).toBe('closedEnded');
+    expect(
+      closedOf(
+        { phase: 'finished', concludedAt: '2026-10-27T12:00:01Z', endsAt: event.endsAt },
+        now,
+      ),
+    ).toBeNull();
+  });
+});
+
+describe('overLimits', () => {
+  it('holds 150 and 10,000 in code points, the ends trimmed, so an emoji is one', () => {
+    expect(overLimits(` ${'s'.repeat(150)} `, 'm'.repeat(10_000))).toEqual({});
+    expect(overLimits('s'.repeat(151), 'm'.repeat(10_001))).toEqual({
+      subject: 'subjectTooLong',
+      message: 'messageTooLong',
+    });
+    expect(overLimits('👍'.repeat(150), 'Hi')).toEqual({});
+  });
+});
+
+describe('shortTitle', () => {
+  it('shortens a first line at a word', () => {
+    expect(shortTitle('Dinner starts at seven')).toBe('Dinner starts at seven');
+    expect(shortTitle('Parking is behind the hall, by the side gate on Adeola Street')).toBe(
+      'Parking is behind the hall, by the side…',
+    );
+  });
+});
+
+describe('a delivery’s words', () => {
+  it('reads a bounce by its code, and no other state’s', () => {
+    expect(bounceKey('bounced', '5.1.1')).toBe('doesntExist');
+    expect(bounceKey('bounced', '4.2.2')).toBe('inboxFull');
+    expect(bounceKey('bounced', '5.7.1')).toBe('refusedIt');
+    expect(bounceKey('reported_as_spam', '5.1.1')).toBeNull();
+  });
+
+  it('reads a reason it has no words for as could not send', () => {
+    expect(notSentKey('provider_blocked')).toBe('cannotEmailAddress');
+    expect(notSentKey('too_late')).toBe('notSentTooLate');
+    expect(notSentKey('failed')).toBe('couldNotSendEmail');
+    expect(notSentKey(null)).toBe('couldNotSendEmail');
+  });
+
+  it('reads a text’s reason in sc-3946’s words, and none for one it has no words for', () => {
+    expect(smsFailureKey('number_not_in_use')).toBe('smsNumberNotInUse');
+    expect(smsFailureKey('number_cannot_receive_texts')).toBe('smsNumberCannotReceiveTexts');
+    expect(smsFailureKey('phone_off')).toBe('smsPhoneOff');
+    expect(smsFailureKey('blocked_by_network')).toBe('smsBlockedByNetwork');
+    expect(smsFailureKey('failed')).toBeNull();
+    expect(smsFailureKey('provider_blocked')).toBeNull();
+    expect(smsFailureKey(null)).toBeNull();
+  });
+
+  it('reads a text Soirely chose not to send as not sent, and any other unsent or bounced text as failed', () => {
+    const text = (state: 'not_sent' | 'bounced', reason: NotSentReason | null) => ({
+      channel: 'sms' as const,
+      state,
+      reason,
+    });
+
+    expect(smsFailed(text('not_sent', 'opted_out'))).toBe(false);
+    expect(smsFailed(text('not_sent', 'no_address'))).toBe(false);
+    expect(smsFailed(text('not_sent', 'too_late'))).toBe(false);
+    expect(smsFailed(text('not_sent', 'failed'))).toBe(true);
+    expect(smsFailed(text('not_sent', 'provider_blocked'))).toBe(true);
+    expect(smsFailed(text('bounced', null))).toBe(true);
+    expect(smsFailed({ channel: 'whatsapp', state: 'bounced', reason: null })).toBe(false);
+  });
+
+  it('reads a WhatsApp message Soirely chose not to send as not sent, and any other unsent or bounced one as failed (sc-132216)', () => {
+    const whatsApp = (state: 'not_sent' | 'bounced', reason: NotSentReason | null) => ({
+      channel: 'whatsapp' as const,
+      state,
+      reason,
+    });
+
+    expect(whatsAppFailed(whatsApp('not_sent', 'no_whatsapp_consent'))).toBe(false);
+    expect(whatsAppFailed(whatsApp('not_sent', 'opted_out'))).toBe(false);
+    expect(whatsAppFailed(whatsApp('not_sent', 'no_address'))).toBe(false);
+    expect(whatsAppFailed(whatsApp('not_sent', 'too_late'))).toBe(false);
+    expect(whatsAppFailed(whatsApp('not_sent', 'failed'))).toBe(true);
+    expect(whatsAppFailed(whatsApp('not_sent', null))).toBe(true);
+    expect(whatsAppFailed(whatsApp('not_sent', 'bouncing'))).toBe(true);
+    expect(whatsAppFailed(whatsApp('not_sent', 'provider_blocked'))).toBe(true);
+    expect(whatsAppFailed(whatsApp('bounced', null))).toBe(true);
+    expect(whatsAppFailed({ channel: 'email', state: 'not_sent', reason: 'failed' })).toBe(false);
+    expect(whatsAppFailed({ channel: 'sms', state: 'not_sent', reason: 'failed' })).toBe(false);
+  });
+
+  it('gives a failed text No reason given without a code, and its own words or No reason given with one', () => {
+    expect(smsFailureLine('phone_off', null)).toEqual({ key: 'smsNoReasonGiven', code: null });
+    expect(smsFailureLine('phone_off', '30003')).toEqual({ key: 'smsPhoneOff', code: '30003' });
+    expect(smsFailureLine('failed', '30008')).toEqual({
+      key: 'smsNoReasonGivenCode',
+      code: '30008',
+    });
+  });
+});
+
+describe('sendWithoutOf, past too few credits (sc-114844)', () => {
+  const held = (whatsAppHeld: number, textsHeld: number) => ({ whatsAppHeld, textsHeld });
+
+  it('leaves out the one paid channel that waits', () => {
+    expect(sendWithoutOf(held(3, 0), ['email', 'sms', 'whatsapp'])).toEqual({
+      key: 'sendWithoutWhatsApp',
+      without: ['whatsapp'],
+    });
+    expect(sendWithoutOf(held(0, 2), ['email', 'sms', 'whatsapp'])).toEqual({
+      key: 'sendWithoutSms',
+      without: ['sms'],
+    });
+    expect(sendWithoutOf(held(3, 0), ['sms', 'whatsapp'])?.key).toBe('sendWithoutWhatsApp');
+  });
+
+  it('sends by email only when both wait and email is ticked, and offers nothing without email', () => {
+    expect(sendWithoutOf(held(3, 2), ['email', 'sms', 'whatsapp'])).toEqual({
+      key: 'sendByEmailOnly',
+      without: ['sms', 'whatsapp'],
+    });
+    expect(sendWithoutOf(held(3, 2), ['sms', 'whatsapp'])).toBeNull();
+  });
+
+  it('offers nothing that would leave nothing to send, or when nothing waits', () => {
+    expect(sendWithoutOf(held(3, 0), ['whatsapp'])).toBeNull();
+    expect(sendWithoutOf(held(0, 2), ['sms'])).toBeNull();
+    expect(sendWithoutOf(held(0, 0), ['email', 'sms', 'whatsapp'])).toBeNull();
+    expect(sendWithoutOf(held(3, 0), ['email', 'sms'])).toBeNull();
+  });
+});
+
+describe('untoldKeys (sc-114844, on qa4’s #118739)', () => {
+  it('reads a WhatsApp-only guest by WhatsApp’s reasons, never an email’s', () => {
+    expect(
+      untoldKeys({
+        reasons: [{ channel: 'whatsapp', reason: 'no_whatsapp_consent' }],
+        smsOff: false,
+      }),
+    ).toEqual(['hasNotAgreedWhatsApp']);
+    expect(
+      untoldKeys({ reasons: [{ channel: 'whatsapp', reason: 'no_address' }], smsOff: false }),
+    ).toEqual(['noPhone']);
+  });
+
+  it('names each reason once, then SMS is off', () => {
+    expect(
+      untoldKeys({
+        reasons: [
+          { channel: 'email', reason: 'no_address' },
+          { channel: 'whatsapp', reason: 'no_address' },
+          { channel: 'sms', reason: 'no_address' },
+        ],
+        smsOff: true,
+      }),
+    ).toEqual(['noEmail', 'noPhone', 'smsIsOff']);
+  });
+});
+
+describe('the day line (sc-124596)', () => {
+  const now = new Date('2026-11-06T10:00:00Z');
+  const sent = (wentAt: string) =>
+    ({ state: 'sent', goesAt: null, wentAt, sentAt: wentAt }) as const;
+
+  it('reads null for today, and CLDR’s short day in the screen’s language otherwise', () => {
+    expect(dayLineWords('2026-11-06T08:00:00Z', now, 'en', 'Europe/Lisbon')).toBeNull();
+    expect(dayLineWords('2026-11-05T12:00:00Z', now, 'en', 'Europe/Lisbon')).toBe('Thu, Nov 5');
+    expect(dayLineWords('2026-11-05T12:00:00Z', now, 'fr', 'Europe/Lisbon')).toBe(
+      new Intl.DateTimeFormat('fr', {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+        timeZone: 'Europe/Lisbon',
+      }).format(new Date('2026-11-05T12:00:00Z')),
+    );
+  });
+
+  it('adds the year to a day in another year', () => {
+    expect(dayLineWords('2025-11-06T12:00:00Z', now, 'en', 'Europe/Lisbon')).toBe(
+      'Thu, Nov 6, 2025',
+    );
+  });
+
+  it('counts the day in the event’s zone, whatever the reader’s clock', () => {
+    expect(dayLineWords('2026-11-05T23:30:00Z', now, 'en', 'Europe/Lisbon')).toBe('Thu, Nov 5');
+    expect(dayLineWords('2026-11-05T23:30:00Z', now, 'en', 'Europe/Berlin')).toBeNull();
+  });
+
+  it('files a scheduled message under the day it goes, and a sent one under the day it went', () => {
+    expect(
+      messageDayAt({
+        state: 'scheduled',
+        goesAt: '2026-11-09T18:00:00Z',
+        wentAt: null,
+        sentAt: '2026-11-01T09:00:00Z',
+      }),
+    ).toBe('2026-11-09T18:00:00Z');
+    expect(
+      messageDayAt({
+        state: 'sent',
+        goesAt: '2026-11-09T18:00:00Z',
+        wentAt: '2026-11-06T09:00:00Z',
+        sentAt: '2026-11-01T09:00:00Z',
+      }),
+    ).toBe('2026-11-06T09:00:00Z');
+  });
+
+  it('opens one line a day across a conversation', () => {
+    expect(
+      opensDay(
+        [
+          sent('2026-11-03T09:00:00Z'),
+          sent('2026-11-03T20:00:00Z'),
+          sent('2026-11-04T09:00:00Z'),
+          sent('2026-11-05T23:30:00Z'),
+        ],
+        'Europe/Lisbon',
+      ),
+    ).toEqual([true, false, true, true]);
+  });
+});
+
+describe('conversationsOf', () => {
+  const row = (id: string, follows: string | null = null) => ({ id, follows });
+
+  it('puts each follow-up under its first message in the order written, the latest conversation first', () => {
+    const newestFirst = [row('d', 'a'), row('c'), row('b', 'a'), row('a')];
+    const conversations = conversationsOf(newestFirst);
+
+    expect(conversations.map(({ id, messages }) => [id, messages.map((one) => one.id)])).toEqual([
+      ['a', ['a', 'b', 'd']],
+      ['c', ['c']],
+    ]);
+    expect(conversations[0]?.first.id).toBe('a');
+    expect(conversations[0]?.newest.id).toBe('d');
+    expect(conversations[1]?.newest.id).toBe('c');
+  });
+});
+
+describe('followUpBusy', () => {
+  const sent = { state: 'sent', sending: false };
+  const busy = (newest: { state: string; sending: boolean }, count = 2) =>
+    followUpBusy({ messages: Array.from({ length: count }), newest });
+
+  it('is true only while a follow-up is in its ten seconds or sending', () => {
+    expect(busy({ state: 'countdown', sending: false })).toBe(true);
+    expect(busy({ state: 'sent', sending: true })).toBe(true);
+    expect(busy(sent)).toBe(false);
+    expect(busy({ state: 'countdown', sending: false }, 1)).toBe(false);
+    expect(busy({ state: 'sent', sending: true }, 1)).toBe(false);
+  });
+});
