@@ -64,6 +64,7 @@ export const W = {
   checkMessages: 'Check your messages',
   codeLabel: 'Code, 6 digits',
   textInstead: 'Text it to me instead',
+  textFailed: 'The text could not be sent. Try again in a moment.',
   sendNew: 'Send a new code',
   expiredTitle: 'That code has expired',
   expiredBody: 'Codes only work for a while. Send a new one and use the code in the newest text.',
