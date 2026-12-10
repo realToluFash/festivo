@@ -13,7 +13,6 @@ import { itemName } from './goingWords.ts';
 
 export type ChangedGuest = RunOutPanelRead['changed'][number];
 
-/** How it's going's counts in their order (sc-34107), Waiting for a choice first and only while someone waits for one (sc-59384). */
 export const COUNT_ORDER = ['choice', 'onTray', 'kitchen', 'toServe', 'served'] as const;
 
 export type CountKey = (typeof COUNT_ORDER)[number];
@@ -94,7 +93,6 @@ export function guestFlags(
   };
 }
 
-/** One accessible item per guest: name, table and seat, then flags. */
 export function guestSaid(t: TFunction, guest: RunOutGuest): string {
   const { allergy, diet } = guestFlags(t, guest.flags);
 
@@ -194,7 +192,6 @@ export function refusalOf(
   return { line: t('service.going.failed'), gone: false };
 }
 
-/** The waiter's line once a replacement lands on a plate on their started tray (sc-59384). */
 export function landedLine(t: TFunction, one: NextLanded): string {
   const seat = t('service.floor.seat', { seat: one.seat });
   const item = one.item ?? t('service.floor.chefsChoiceInSentence');
