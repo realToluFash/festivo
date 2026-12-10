@@ -441,6 +441,7 @@
     "assistant.role_unknown": "Rôle de message inconnu : \"{role}\". Rôles connus : user, assistant, tool_call, tool_result.",
     "assistant.tool_unknown": "Il n’y a ici aucun outil appelé \"{tool}\".",
     "assistant.call_unknown": "Aucune réponse de cette conversation n’a demandé l’appel \"{callId}\".",
+    "assistant.drafting_off": "Drafting is off until {date}, or sooner if credits are added.",
     "assistant.left_out.incomplete": "it was incomplete",
     "assistant.left_out.out_of_reach": "it names something you can’t see here",
     "validation.cover_type": "Ce fichier n’est pas une photo utilisable. Choisissez un fichier JPEG, PNG, WebP ou HEIC.",

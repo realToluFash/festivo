@@ -156,12 +156,12 @@ final readonly class AnthropicAssistant implements AssistantInterface
 
     private function answer(Message $response): Answer
     {
-        if (StopReason::REFUSAL->value === $response->stopReason) {
-            throw new AssistantRefused('assistant.refused');
-        }
-
         $in = $response->usage->inputTokens;
         $out = $response->usage->outputTokens;
+
+        if (StopReason::REFUSAL->value === $response->stopReason) {
+            throw new AssistantRefused('assistant.refused', inputTokens: $in, outputTokens: $out);
+        }
 
         $calls = Vec\filter_nulls(Vec\map(
             $response->content,
@@ -191,7 +191,7 @@ final readonly class AnthropicAssistant implements AssistantInterface
         throw new AssistantFailed(\sprintf(
             'The assistant returned nothing usable (stop reason: %s).',
             $response->stopReason ?? 'unknown',
-        ));
+        ), inputTokens: $in, outputTokens: $out);
     }
 
     /**

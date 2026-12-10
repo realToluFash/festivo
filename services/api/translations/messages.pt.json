@@ -441,6 +441,7 @@
     "assistant.role_unknown": "Função de mensagem desconhecida: \"{role}\". Funções conhecidas: user, assistant, tool_call, tool_result.",
     "assistant.tool_unknown": "Não há aqui nenhuma ferramenta chamada \"{tool}\".",
     "assistant.call_unknown": "Nenhuma resposta desta conversa pediu a chamada \"{callId}\".",
+    "assistant.drafting_off": "Drafting is off until {date}, or sooner if credits are added.",
     "assistant.left_out.incomplete": "it was incomplete",
     "assistant.left_out.out_of_reach": "it names something you can’t see here",
     "validation.cover_type": "Esse ficheiro não é uma fotografia que se possa usar. Escolha um JPEG, PNG, WebP ou HEIC.",
