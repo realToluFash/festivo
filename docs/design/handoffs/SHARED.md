@@ -61,7 +61,7 @@ Two things to hold onto throughout:
    where they are, read them as the example of finish. Events home and Event view, each
    as its three boards. Read `project/canvas.json`, then `EventsHome.dc.html`,
    `EventsHome-fd.dc.html` and `EventsHome-App.dc.html`. Where the read is refused or finds
-   no such board, read page `32 · Menu` of the new artifact
+   no such board, read page `32 · Menu` of "Soirely Settings · Summary first"
    (https://claude.ai/artifact/M2NtaKFfJZMku2AFZ28jBW) instead: `SeePicks.dc.html`,
    `MenuPicksCard.dc.html` and `SeePicks-fd.dc.html`, drawn there on 22 Nov 2026 for
    sc-3909. **Match their style, their density, and their level of finish.** Reading them
@@ -88,20 +88,20 @@ building anything.**
 
 ## Step two: build the missing screens
 
-**Every new board goes in one artifact: https://claude.ai/artifact/M2NtaKFfJZMku2AFZ28jBW**,
-one page per epic. Add your boards to your own epic's page, and add that page first when
-the epic has none. The owner set one artifact for every epic on 30 Oct 2026, and moved the
-work to this one on 22 Nov 2026. Its canvas is titled "Soirely Settings · Summary first";
-leave its title as it is.
+**Every new board goes in one artifact, Soirely — Redesign 3:
+https://claude.ai/artifact/Nn7MDPDSC9QJiiDtsESKFB**, one page per epic. Add your boards to your own epic's page, and add that page first when
+the epic has none. The owner set one artifact for every epic on 30 Oct 2026, and the
+work has been in this one since 8 Dec 2026.
 
-The one before it, Soirely — Redesign (https://claude.ai/artifact/5cRzwbgmEK6wqbxp4j1zqx),
-is closed to new boards: on 22 Nov 2026 its canvas held 512 files, the limit for one
+The one before it, "Soirely Settings · Summary first"
+(https://claude.ai/artifact/M2NtaKFfJZMku2AFZ28jBW), took new boards from 22 Nov 2026 and is
+closed to them now. So is the first, Soirely — Redesign
+(https://claude.ai/artifact/5cRzwbgmEK6wqbxp4j1zqx): on 22 Nov 2026 its canvas held 512 files, the limit for one
 canvas, and some boards that Design sections still name were no longer in its live
 version. Links to it stay as they are. A board revised from it is drawn again in the new
 artifact, and the story's Design section then links the new one. **A story's Design section
 link wins over any artifact a skill names**, whether the skill names it as the place to
-draw or the place to read boards: `soirely-designer`, `screen-from-design` and
-`soirely-qa-tester` all still name the old one. A developer or tester reads the board in
+draw or the place to read boards. A developer or tester reads the board in
 the artifact the Design section links, and only where that read is refused or finds no
 board is it a finding for `[ops]`.
 

@@ -622,7 +622,7 @@ function Bars({
   );
 }
 
-/** The room drawn to scale: a white floor with a 1 m grid (5 m a touch darker), walls 2.5 Ink, then each item, its words laid over it in the app's face. Below 50%, where its words would meet each other or a colleague's ring, it keeps only the names, placed as the iPhone's card places them, and none where even those would meet (sc-31783). */
+/** The room drawn to scale: a white floor with a 1 m grid (5 m a touch darker), walls 2.5 Ink, then each item, its words laid over it in the app's face. Below 50%, where its words would meet, each item keeps what is clear: its name at its place or the iPhone card's, then its count and bar, a row's tab letter always (sc-31783, sc-5033). */
 export function RoomDrawing({
   m,
   v,
@@ -677,10 +677,10 @@ export function RoomDrawing({
       );
   }
   const words = names == null ? roomWords(items, looks, v, m.room, ofWords) : null;
-  const placed =
-    names ?? (words?.says === 'names' ? words.names : words?.says === 'none' ? [] : null);
+  const some = words?.says === 'some' ? words.words : null;
+  const placed = names ?? some?.map((w) => ({ id: w.id, ...w.name })) ?? null;
   const labels: Label[] = [];
-  const unsaid: Label[] = [];
+  const drawn: Label[] = [];
   const badges: Badge[] = [];
   const shapes = items.map((it) => (
     <G key={it.id}>
@@ -691,11 +691,14 @@ export function RoomDrawing({
         detail,
         look: looks[it.id] ?? {},
         chosenChair: m.chosen === it.id ? m.chair : null,
-        labels: placed == null ? labels : unsaid,
+        labels: drawn,
         badges,
       })}
     </G>
   ));
+  labels.push(
+    ...(placed == null ? drawn : some == null ? [] : drawn.filter((l) => l.key.endsWith('.tab'))),
+  );
   placed?.forEach((n) => {
     const it = items.find((one) => one.id === n.id);
     if (it != null && looks[it.id]?.faint !== true)
@@ -707,6 +710,18 @@ export function RoomDrawing({
         size: 12,
         bold: true,
         ink: tokens.colorInk,
+      });
+  });
+  some?.forEach((w) => {
+    const it = items.find((one) => one.id === w.id);
+    if (it != null && w.count != null)
+      labels.push({
+        key: `${it.id}.of`,
+        ...w.count,
+        words: ofWords(it),
+        size: 12,
+        bold: false,
+        ink: tokens.colorInkSecondary,
       });
   });
   if (placed == null) plateLabels(labels, platedNames(items, looks, v, m.room));
@@ -747,11 +762,15 @@ export function RoomDrawing({
         {lines}
         {shapes}
         {pills}
-        {placed == null && (
+        {(placed == null || some != null) && (
           <Bars
             v={v}
             floor={v.oy + rl}
-            items={items.filter((it) => looks[it.id]?.faint !== true)}
+            items={items.filter(
+              (it) =>
+                looks[it.id]?.faint !== true &&
+                (some == null || some.some((w) => w.id === it.id && w.count != null)),
+            )}
             looks={looks}
           />
         )}
