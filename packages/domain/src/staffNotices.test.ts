@@ -2,7 +2,7 @@ import type { StaffEntry, StaffReminder } from '@soirely/api-client';
 import { describe, expect, it } from 'vitest';
 
 import type { Translate } from './eventWords.ts';
-import { noticeClock, noticeLines, reminderLines, slotWords } from './staffNotices.ts';
+import { noticeClock, noticeLines, reachTally, reminderLines, slotWords } from './staffNotices.ts';
 
 const EN: Record<string, string> = {
   'notices.sent_one': 'Sent on {{date}}, to 1 person.',
@@ -328,6 +328,23 @@ describe('the Briefing column’s lines by text (sc-96965)', () => {
         }),
       ),
     ).toEqual(['Not delivered: no credits left.']);
+  });
+});
+
+describe('the Briefing tally (sc-96965)', () => {
+  it('counts a briefed person nothing can reach under Can’t be reached, not under Changed since sent', () => {
+    const people = [
+      person({ briefing: 'changed', noticeReach: 'text' }),
+      person({ briefing: 'changed', noticeReach: 'none' }),
+      person({ briefing: 'none', noticeReach: 'none' }),
+      person({ briefing: 'changed', noticeReach: 'stopped' }),
+      person({ briefing: 'read' }),
+    ];
+
+    expect(reachTally(people)).toEqual({
+      tally: { read: 1, sent: 0, changed: 2, none: 1 },
+      unreachable: 1,
+    });
   });
 });
 
