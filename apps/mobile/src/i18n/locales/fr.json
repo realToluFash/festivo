@@ -2147,7 +2147,7 @@
     "copyRefused": "Impossible de copier ici. Appuyez longuement sur le lien pour le copier.",
     "openInApp": "Ouvrir dans l’application d’agenda",
     "noApp": "Aucune application d’agenda n’a ouvert le lien. Copiez-le et ajoutez-le plutôt vous-même dans votre agenda.",
-    "private": "Gardez ce lien pour vous. Quiconque le possède peut voir les noms, les horaires et les lieux de ces événements et consultations.",
+    "private": "Gardez ce lien pour vous. Quiconque le possède peut voir les noms, les horaires et les lieux de ces événements, ainsi que l’heure et le lieu ou le lien de l’appel vidéo de chaque consultation.",
     "inTitle": "Ce qu’il contient",
     "inName": "Le nom et le statut de chaque événement",
     "inTimes": "Son début et sa fin, dans le fuseau horaire de l’événement",
