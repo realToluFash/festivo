@@ -35,6 +35,7 @@ import {
   countdownDeadline,
   countdownEdges,
   countdownReads,
+  readFewAtATime,
 } from '@soirely/domain';
 import { randomUUID } from 'expo-crypto';
 import {
@@ -96,7 +97,6 @@ import {
 } from '../../kit/guestMessages.ts';
 import { afterRefusal, type Missed, overAfter, readAsStopped } from '../../kit/notCancelled.ts';
 import { fieldOfWire, fieldWire, inserted, outsideToken } from '../../kit/messageField.ts';
-import { readFewAtATime } from '../../kit/readFewAtATime.ts';
 import {
   type PreviewAnswer,
   type Previewing,
