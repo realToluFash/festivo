@@ -37,7 +37,7 @@ import {
   type ViewInstance,
   type ViewStyle,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { useTranslation } from 'react-i18next';
 
@@ -651,6 +651,8 @@ export function AppFrame({
   const sideCard = framed && kind === 'tabletLandscape';
   const sidebar = sideCard && !openedFromNone;
   const ownTop = framed && top != null && standIn == null;
+  // A body that draws its own top, as Today's cover, starts under the band, and the band under the status bar (sc-93).
+  const bandOnTop = !framed && offline != null;
   const underTabs =
     floatingTabs && listUnderTabs && standIn == null ? phoneTabBarClearance(insets.bottom) : 0;
   // A top that stays sits outside any Screen, so it and the body under it clear the side bars here, as a Screen does for Events (sc-52423).
@@ -770,7 +772,9 @@ export function AppFrame({
                     <ScreenTop {...header} stays />
                   </View>
                 )}
-                <OfflineBand stale={standIn == null ? offline : null} inFront={inFront} />
+                <View style={bandOnTop && { paddingTop: insets.top }}>
+                  <OfflineBand stale={standIn == null ? offline : null} inFront={inFront} />
+                </View>
                 <View
                   style={[
                     styles.body,
@@ -781,59 +785,63 @@ export function AppFrame({
                   ]}
                   onLayout={(event) => setBodyTop(event.nativeEvent.layout.y)}
                 >
-                  <BodyTop.Provider value={bodyTop}>
-                    <PageTitleDrawn.Provider value={titleCap.onDrawn}>
-                      <TitleCap.Provider value={cap}>
-                        {!ownTop && switchedNotice}
-                        <OpenSwitcher.Provider value={openSwitcher}>
-                          <StartOrganisation.Provider
-                            value={{ open: startOrganisation, managed: offer.managed }}
-                          >
-                            <OpenJoined.Provider value={openJoined}>
-                              <HideBack.Provider value={backRow.hide}>
-                                <EdgeSwipeStrip.Provider value={setEdgeSwipe}>
-                                  <FrameOverlay.Provider value={overlay}>
-                                    {standIn === 'paused' ? (
-                                      pausedCard
-                                    ) : standIn === 'overdue' && signedIn.organisation != null ? (
-                                      <TwoFactorOverdue
-                                        organisation={signedIn.organisation.name}
-                                        others={signedIn.organisations.filter(
-                                          (other) => other.id !== signedIn.organisation?.id,
-                                        )}
-                                        answer={switchAnswer ?? lapsed}
-                                        headingRef={overdueHeading}
-                                        onTurnOn={() => router.navigate(SECTION_HREF.security)}
-                                        onSignOut={signOutHere}
-                                      />
-                                    ) : (
-                                      <FrameSwitch.Provider value={switchAnswer}>
-                                        <ScrolledTop.Provider
-                                          value={ownTop && top === 'scrolls' ? header : null}
-                                        >
-                                          <BodySwitched.Provider value={bodySwitched}>
-                                            <UnderTabsProvider value={underTabs}>
-                                              <BellInPane.Provider
-                                                value={sidebar && untitled && !bareList}
-                                              >
-                                                <PausedCard.Provider value={pausedCard}>
-                                                  {children}
-                                                </PausedCard.Provider>
-                                              </BellInPane.Provider>
-                                            </UnderTabsProvider>
-                                          </BodySwitched.Provider>
-                                        </ScrolledTop.Provider>
-                                      </FrameSwitch.Provider>
-                                    )}
-                                  </FrameOverlay.Provider>
-                                </EdgeSwipeStrip.Provider>
-                              </HideBack.Provider>
-                            </OpenJoined.Provider>
-                          </StartOrganisation.Provider>
-                        </OpenSwitcher.Provider>
-                      </TitleCap.Provider>
-                    </PageTitleDrawn.Provider>
-                  </BodyTop.Provider>
+                  <SafeAreaInsetsContext.Provider
+                    value={bandOnTop ? { ...insets, top: 0 } : insets}
+                  >
+                    <BodyTop.Provider value={bodyTop}>
+                      <PageTitleDrawn.Provider value={titleCap.onDrawn}>
+                        <TitleCap.Provider value={cap}>
+                          {!ownTop && switchedNotice}
+                          <OpenSwitcher.Provider value={openSwitcher}>
+                            <StartOrganisation.Provider
+                              value={{ open: startOrganisation, managed: offer.managed }}
+                            >
+                              <OpenJoined.Provider value={openJoined}>
+                                <HideBack.Provider value={backRow.hide}>
+                                  <EdgeSwipeStrip.Provider value={setEdgeSwipe}>
+                                    <FrameOverlay.Provider value={overlay}>
+                                      {standIn === 'paused' ? (
+                                        pausedCard
+                                      ) : standIn === 'overdue' && signedIn.organisation != null ? (
+                                        <TwoFactorOverdue
+                                          organisation={signedIn.organisation.name}
+                                          others={signedIn.organisations.filter(
+                                            (other) => other.id !== signedIn.organisation?.id,
+                                          )}
+                                          answer={switchAnswer ?? lapsed}
+                                          headingRef={overdueHeading}
+                                          onTurnOn={() => router.navigate(SECTION_HREF.security)}
+                                          onSignOut={signOutHere}
+                                        />
+                                      ) : (
+                                        <FrameSwitch.Provider value={switchAnswer}>
+                                          <ScrolledTop.Provider
+                                            value={ownTop && top === 'scrolls' ? header : null}
+                                          >
+                                            <BodySwitched.Provider value={bodySwitched}>
+                                              <UnderTabsProvider value={underTabs}>
+                                                <BellInPane.Provider
+                                                  value={sidebar && untitled && !bareList}
+                                                >
+                                                  <PausedCard.Provider value={pausedCard}>
+                                                    {children}
+                                                  </PausedCard.Provider>
+                                                </BellInPane.Provider>
+                                              </UnderTabsProvider>
+                                            </BodySwitched.Provider>
+                                          </ScrolledTop.Provider>
+                                        </FrameSwitch.Provider>
+                                      )}
+                                    </FrameOverlay.Provider>
+                                  </EdgeSwipeStrip.Provider>
+                                </HideBack.Provider>
+                              </OpenJoined.Provider>
+                            </StartOrganisation.Provider>
+                          </OpenSwitcher.Provider>
+                        </TitleCap.Provider>
+                      </PageTitleDrawn.Provider>
+                    </BodyTop.Provider>
+                  </SafeAreaInsetsContext.Provider>
                 </View>
                 {floatingTabs && (
                   <FrameTabBar current={current} organisation={signedIn.organisation} />

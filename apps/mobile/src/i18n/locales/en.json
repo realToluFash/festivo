@@ -5552,7 +5552,7 @@
       "due": "Due {{date}}",
       "amountPaid": "Amount paid",
       "datePaid": "Date paid",
-      "reference": "Reference",
+      "reference": "Reference · Optional",
       "done": "Done",
       "close": "Close",
       "cancel": "Cancel",
