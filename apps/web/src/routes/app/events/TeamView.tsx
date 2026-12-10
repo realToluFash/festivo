@@ -230,7 +230,10 @@ export function TeamView({
     <div className="tm-page">
       <p className="qu-meta">
         {places.length > 0 &&
-          t('service.team.meta', { places: places.length, count: teamPeopleCount(team) })}
+          t('service.team.meta', {
+            places: t('service.team.places', { count: places.length }),
+            people: t('service.team.people', { count: teamPeopleCount(team) }),
+          })}
       </p>
       {places.length === 0 ? (
         <p className="tm-empty">{t('service.team.empty')}</p>
