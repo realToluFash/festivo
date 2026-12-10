@@ -61,6 +61,44 @@ person (`Actor::User`), with `assistantProposedIn` set to the interaction whose 
 asked for the call. The audit log answers it as `assistantProposedIn` and the export as
 the `assistant_proposed_in` column; both are empty for a change by hand.
 
+## What a draft costs
+
+A delivered proposal is the one chargeable unit, metered as one `ai_request` on the
+meter (sc-3929, sc-3989); a question, and a turn that is refused, busy, unavailable or
+fails, is never charged. The AI module asks for it through `DraftMeterInterface`, which
+`Domain\Billing\Meter\AssistantDraftMeter` implements, so nothing in `App\AI` reaches
+into billing.
+
+- **Held before the tool runs.** `POST …/tools/call` for a `propose` tool holds one draft
+  first: an included one while any is left, then the catalogue's price for a proposal.
+  With neither, the call is refused 403 `drafting_off` (its `detail` is Questions only's
+  line, "Drafting is off until {date}, or sooner if credits are added.", and `backOn` is
+  the ISO date) and the tool never runs. Two drafts started together cannot both take the
+  last one, since the second finds it held.
+- **Charged when delivered.** A checked proposal that keeps a part, or that proposed
+  nothing at all, is settled under the id of the interaction whose answer asked for the
+  call, so the same proposal settled twice is charged once. A proposal with every part
+  left out, and a tool that fails, give the hold back.
+- **Read tools only when out.** With drafting off, a chat offers the model none of the
+  `propose` tools the client sent, and questions still answer.
+- **The numbers.** Both tools lists (`GET …/tools`) answer `data.drafting`: `on`,
+  `includedLeft` and `includedTotal` (`"unlimited"` on a plan with no cap), `creditsPerDraft`,
+  `creditsLeft` (never below 0) and, while drafting is off, `backOn`, the first day of the
+  next period in the organisation's time zone. They are read fresh on every call.
+
+The interaction row records the tokens of every turn, charged or not, including those the
+provider counted for a refusal or an unusable answer; `deliveredProposal`, and the
+`usageRecordId` the proposal was charged on. A chat answer names its `interactionId`.
+
+### What became of a proposal
+
+`PUT /api/assistant/interactions/{interactionId}/outcome` with `{"outcome": …}`, one of
+`accepted`, `partly_accepted`, `discarded` or `stale_refused`, records the last thing that
+happened to the proposal on its row (`proposalOutcome`, `proposalOutcomeAt`), replacing
+any earlier one. Only the person it was delivered to can record it; for anyone else, and
+for a turn that delivered no proposal, it is the 404 of an unknown id. It never charges or
+refunds. A proposal nobody resolves keeps no outcome.
+
 ## What reaches the model as data
 
 Anything a person typed (event, venue, group and table names, and the rest) enters a turn

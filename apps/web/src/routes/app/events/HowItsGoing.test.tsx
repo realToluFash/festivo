@@ -150,6 +150,20 @@ describe('How it’s going (sc-34107)', () => {
     expect(screen.getByText('Bisi Lawal · No tray')).toBeTruthy();
   });
 
+  it('lists each finished course under Earlier courses, and draws no card before one has finished', () => {
+    const { unmount } = show();
+
+    expect(screen.getByRole('region', { name: 'Earlier courses' })).toBeTruthy();
+    expect(screen.getByText('Starters · 10 of 10 served · 22 min')).toBeTruthy();
+
+    unmount();
+    read.now = { ...going(), earlier: [] };
+    const { container } = show();
+
+    expect(screen.queryByRole('heading', { name: 'Earlier courses' })).toBeNull();
+    expect(container.querySelector('.hg-grid')?.hasAttribute('data-first')).toBe(true);
+  });
+
   it('says Held up with its minutes, and lists an item no station dishes under No station', () => {
     show();
 

@@ -12,6 +12,7 @@ import {
   grown,
   hits,
   printLayout,
+  scaleBar,
   textWidth,
 } from './printFeatures.ts';
 import {
@@ -24,6 +25,8 @@ import {
   placeRefs,
   referencesOf,
 } from './printKey.ts';
+import { partChips, stripFeatures } from './printPartNames.ts';
+import type { Feature } from './roomFeatures.ts';
 import { type Item, type Plan, type Point, SW, bounds, say } from './seating.ts';
 
 /** sc-124567: 2, else 4, else 6, else 9 equal parts, as [along the room's longer side, along its shorter]. */
@@ -75,6 +78,9 @@ export interface PartPage {
   key: Key;
   keyPlan: Box;
   matches: Match[];
+  /** sc-145401: the names of the features inside the part, and the features seen only past a match line, grey. */
+  chips: Chip[];
+  greyFeatures: Feature[];
 }
 
 export interface PartName {
@@ -172,6 +178,25 @@ function namesOf(plan: Plan, fit: Fit, cells: readonly Cell[], chips: readonly C
 
     return { letter: cell.letter, text, box: clear ?? boxes[0]! };
   });
+}
+
+/** A match line's name as drawn, upright or turned. */
+export function matchBox({ letter, label }: Match): Box {
+  const half = (textWidth(partName(letter), MATCH_PT) * 1.04) / 2 + 2;
+
+  return label.turn === 0
+    ? {
+        x0: label.x - half,
+        y0: label.y - MATCH_PT / 2,
+        x1: label.x + half,
+        y1: label.y + MATCH_PT / 2,
+      }
+    : {
+        x0: label.x - MATCH_PT / 2,
+        y0: label.y - half,
+        x1: label.x + MATCH_PT / 2,
+        y1: label.y + half,
+      };
 }
 
 const ALONG = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.1, 0.9] as const;
@@ -329,6 +354,30 @@ function tryGrid(
 
     if (refs.some((ref) => !ref.fits)) return null;
     const ratio = room.w / room.l;
+    const keyPlan = {
+      x0: key.x0,
+      y0: top,
+      x1: key.x0 + Math.min(key.w, KEY_PLAN * ratio),
+      y1: top + Math.min(KEY_PLAN, key.w / ratio),
+    };
+    const matches = matchesOf(cell, cols, rows, part, furnitureOf({ ...plan, items: own }, fit));
+    const chips = partChips({
+      plan,
+      fit,
+      cell: cell.box,
+      part,
+      frame,
+      own,
+      grey,
+      refs,
+      keyPlan,
+      matchNames: matches.map(matchBox),
+      scale: scaleBar({ ...fit, ox: frame.x0 }, { ...part, y1: frame.y1 }).box,
+      top,
+      size,
+    });
+
+    if (chips.some((chip) => !chip.fits)) return null;
 
     pages.push({
       cell,
@@ -340,13 +389,10 @@ function tryGrid(
       grey,
       refs,
       key,
-      keyPlan: {
-        x0: key.x0,
-        y0: top,
-        x1: key.x0 + Math.min(key.w, KEY_PLAN * ratio),
-        y1: top + Math.min(KEY_PLAN, key.w / ratio),
-      },
-      matches: matchesOf(cell, cols, rows, part, furnitureOf({ ...plan, items: own }, fit)),
+      keyPlan,
+      matches,
+      chips,
+      greyFeatures: stripFeatures(plan, cell.box, frame, fit),
     });
   }
   return pages;

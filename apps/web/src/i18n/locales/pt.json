@@ -7899,6 +7899,7 @@
     "notSentYet": "ainda por enviar",
     "sending": "A enviar…",
     "reached": "Chegou a {{count, number}} de {{total, number}}",
+    "reachedSoFar": "Chegou a {{count, number}} de {{total, number}} até agora",
     "queued_one": "Mensagem em fila. A enviar agora a {{count, number}} pessoa.",
     "queued_other": "Mensagem em fila. A enviar agora a {{count, number}} pessoas.",
     "queued_many": "Mensagem em fila. A enviar agora a {{count, number}} de pessoas.",

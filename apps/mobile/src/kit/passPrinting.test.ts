@@ -95,10 +95,10 @@ describe('a printed ticket is one tray (sc-4018)', () => {
   it('heads with the table, the waiter and plates, the flagged count, the course and the start', async () => {
     const { ticket: one } = await ticket();
 
+    expect(one.byline).toMatch(/^Chidi Okafor · 3[ \u00a0]plates$/);
     expect(one).toMatchObject({
       asOf: '',
       label: 'Table 4',
-      byline: 'Chidi Okafor · 3 plates',
       flagged: '2 flagged',
       course: 'Mains · Founders’ dinner',
       started: 'Started 19:33',
@@ -144,7 +144,10 @@ describe('a printed ticket is one tray (sc-4018)', () => {
   it.each(['80', '58'] as const)('renders at %s mm', async (roll) => {
     const { t, ticket: one } = await ticket();
 
-    expect(ticketsHtml([one], roll, t('station.dishFirst'))).toMatchSnapshot();
+    const html = ticketsHtml([one], roll, t('station.dishFirst'));
+
+    expect(html).toContain(`<p class="line">${one.byline}</p>`);
+    expect(html.replace(one.byline, 'BYLINE')).toMatchSnapshot();
   });
 
   it('renders As of in its box', async () => {

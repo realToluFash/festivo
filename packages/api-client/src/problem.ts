@@ -43,6 +43,8 @@ export interface Problem {
   /** On `event_capacity_reached`: the people per event no plan lifts, and how many are on the event. */
   ceiling?: number;
   onEvent?: number;
+  /** On `drafting_off`: the day included drafts come back, an ISO 8601 date in the organisation's time zone (sc-3989). */
+  backOn?: string;
   /** On `plan_limit_reached` for live events: among the events the limit counts, the one whose end comes first. */
   event?: { id: string; name: string; endsAt: string; timeZone: string } | null;
   /** On `two_factor_required` straight after a Google or Apple sign-in: the address that sign-in vouched for. */

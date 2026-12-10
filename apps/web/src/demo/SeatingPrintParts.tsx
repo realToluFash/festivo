@@ -231,7 +231,9 @@ function PartSheet({
   file: string | null;
   number: string;
 }) {
-  const { size, fit, frame, part, own, grey, refs, key, matches, cell } = page;
+  const { size, fit, frame, part, own, grey, refs, key, matches, cell, chips, greyFeatures } = page;
+  const greyIds = new Set(greyFeatures.map((one) => one.id));
+  const drawn = (plan.features ?? []).filter((one) => !greyIds.has(one.id));
   const [w, h] = size;
   const room = plan.room!;
   const name = partName(cell.letter);
@@ -258,7 +260,7 @@ function PartSheet({
           </clipPath>
         </defs>
         <g clipPath={`url(#${clip})`}>
-          {(plan.features ?? []).length > 0 && <FeatureMarks plan={plan} fit={fit} />}
+          {drawn.length > 0 && <FeatureMarks plan={{ ...plan, features: drawn }} fit={fit} />}
           <rect
             className="sp-walls"
             x={fit.ox}
@@ -267,6 +269,9 @@ function PartSheet({
             height={room.l * fit.s}
           />
           <g className="sp-grey" aria-hidden="true">
+            {greyFeatures.length > 0 && (
+              <FeatureMarks plan={{ ...plan, features: greyFeatures }} fit={fit} />
+            )}
             {grey.map((item) => (
               <ItemShapes key={item.id} item={item} fit={fit} />
             ))}
@@ -297,6 +302,11 @@ function PartSheet({
           ))}
         </g>
         <RefMarks refs={refs} />
+        {chips.length > 0 && (
+          <g aria-hidden="true" data-part-names={cell.letter}>
+            <ChipMarks chips={chips} />
+          </g>
+        )}
         <KeyPlan plan={plan} page={page} grid={grid} />
         <ScaleMark fit={{ ...fit, ox: frame.x0 }} walls={{ ...part, y1: frame.y1 }} />
       </svg>

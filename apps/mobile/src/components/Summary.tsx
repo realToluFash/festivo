@@ -198,7 +198,7 @@ export function ColumnHead({
 }) {
   return (
     <>
-      <Back onPress={onBack} />
+      <Back onPress={onBack} testID="settings.column.back" />
       <View style={styles.columnTitleRow}>
         <View style={styles.shrink}>
           <AnswerHeading

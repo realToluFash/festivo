@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Deletion\Pruner;
+use App\Domain\Organisation\AuditLog\AuditEntryView;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\Organisation\Plan\PlanChanger;
 use App\Domain\Organisation\Retention\GuestDataRetentions;
@@ -191,6 +192,22 @@ final class GuestDataRetentionTest extends ApiTestCase
         self::mockTime(new DateTimeImmutable(self::RUN_AT));
         self::service(GuestDataRetentions::class)->runDue();
         self::assertNull($this->guestRow($guest)['full_name']);
+    }
+
+    #[Test]
+    public function theAuditLogNamesThePeriodInDaysAndItsAbsenceOff(): void
+    {
+        $this->as($this->owner, 'PUT', $this->path(), ['periodDays' => 30]);
+        $on = $this->audited(GuestDataRetentions::PERIOD_CHANGED);
+        $this->as($this->owner, 'PUT', $this->path(), ['periodDays' => null]);
+        $off = $this->audited(GuestDataRetentions::PERIOD_CHANGED);
+        $view = self::service(AuditEntryView::class);
+
+        self::assertSame('Delete guest data after an event: Off → 30 days', $view->exported('en', $on)[0]['changes']);
+        self::assertSame('Delete guest data after an event: 30 days → Off', $view->exported('en', $off)[0]['changes']);
+        self::assertStringEndsWith('Desactivado → 30 días', (string) $view->exported('es', $on)[0]['changes']);
+        self::assertStringEndsWith('30 jours → Désactivé', (string) $view->exported('fr', $off)[0]['changes']);
+        self::assertStringEndsWith('Desativado → 30 dias', (string) $view->exported('pt', $on)[0]['changes']);
     }
 
     #[Test]

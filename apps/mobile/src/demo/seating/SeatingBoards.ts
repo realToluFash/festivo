@@ -13,6 +13,7 @@ const BOARDS: Record<SeatingState, readonly [string, string]> = {
   failed: ['failed', 'Could not load the seating plan, Try again'],
   readOnly: ['read only', 'You can view and print this plan, but not change it'],
   offline: ['offline', 'Offline · as of 18:42; nothing changes'],
+  backOnline: ['back online', 'The banner goes and the plan refreshes'],
   zoomOut: ['zoomed out, 40%', 'Outlines, names, how full'],
   corner: ['one corner, 200%', 'Seat 9 of Table 4 chosen; the small map'],
   roomSettings: ['Room settings', 'Each change applies when you leave the field'],
@@ -106,6 +107,10 @@ const BOARDS: Record<SeatingState, readonly [string, string]> = {
     'you chose Table 4',
     'Your Tint, three rings outside it, a note for Lena Fischer only',
   ],
+  presenceStackWall: [
+    'five by the top wall',
+    'Five on Table 2 by the wall: its pills go below it, on the canvas',
+  ],
   reconnecting: ['reconnecting', 'Can’t see who else is here'],
   left: ['left', 'Priya Shah left the plan'],
   arriving: ['a change arrives', 'Table 9 moves; Table 4 stays chosen'],
@@ -135,7 +140,11 @@ const BOARDS: Record<SeatingState, readonly [string, string]> = {
   listRefused: ['List, Mark unusable refused', 'Chidi Obi is in this seat'],
   listReadOnly: ['List, Can view', 'Table 4’s chairs, no actions'],
   listShort: ['List, too small for the party', 'Seat here on every row; Table 4’s choice'],
+  liveListOpen: ['List, a colleague’s change', 'Priya Shah seats Kwame Mensah; Table 4 stays open'],
+  liveListLeaves: ['List, a colleague fills the open table', 'Table 6 leaves With space, closed'],
   print: ['Print', 'Paper size, then each document'],
+  printLetter: ['Print, an organisation in the United States', 'US Letter, the usual size there'],
+  printImage: ['Print, preparing the image', 'Preparing Floor plan…, as a PNG'],
   printPreparing: ['Print, preparing', 'Preparing Table cards…'],
   printDone: ['Print, done', 'It opened in the share sheet'],
   printFailed: ['Print, failed', 'Table cards could not be made'],
@@ -144,6 +153,11 @@ const BOARDS: Record<SeatingState, readonly [string, string]> = {
   refresh: ['pulled to refresh', 'On the iPhone'],
   guestSeat: ['a guest’s seat', 'Table 8, seat 6, with Change'],
   guestNoSeat: ['no seat yet', 'No seat, with Seat'],
+  guestCanView: ['a guest’s seat, Can view', 'Their seat, no Change'],
+  changePlan: ['Change, Floor plan', 'Kwame Mensah picked from his details'],
+  changePlanNear: ['Change, Floor plan zoomed in', 'His own chair still shows him'],
+  changeTables: ['Change, Tables', 'Kwame Mensah picked on the cards'],
+  changeList: ['Change, List', 'Kwame Mensah picked on the List'],
 };
 
 export const SEATING_BOARDS = SEATING_STATES.map((state) => ({

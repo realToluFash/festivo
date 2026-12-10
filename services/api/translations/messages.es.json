@@ -441,6 +441,7 @@
     "assistant.role_unknown": "Rol de mensaje desconocido: \"{role}\". Roles conocidos: user, assistant, tool_call, tool_result.",
     "assistant.tool_unknown": "Aquí no hay ninguna herramienta llamada \"{tool}\".",
     "assistant.call_unknown": "Ninguna respuesta de esta conversación ha pedido la llamada \"{callId}\".",
+    "assistant.drafting_off": "Los borradores del asistente están desactivados hasta el {date}, o antes si se añaden créditos.",
     "assistant.left_out.incomplete": "faltaban datos",
     "assistant.left_out.out_of_reach": "menciona algo que no puede ver aquí",
     "validation.cover_type": "Ese archivo no es una foto que se pueda usar. Elija un JPEG, PNG, WebP o HEIC.",

@@ -340,6 +340,7 @@ services:
     App\Http\Access\Interfaces\EventDirectoryInterface: '@App\Domain\Event\EventDirectory'
     App\AI\Interfaces\ReachedEventLoaderInterface: '@App\Domain\Event\Assistant\ReachedEventLoader'
     App\AI\Interfaces\GuestNamesInterface: '@App\Domain\Guest\Assistant\GuestNames'
+    App\AI\Interfaces\DraftMeterInterface: '@App\Domain\Billing\Meter\AssistantDraftMeter'
     App\Http\Access\Interfaces\PlanFeaturesInterface: '@App\Domain\Billing\PlanFeatures'
 
     App\Domain\Billing\Interfaces\HardLimitsInterface: '@App\Domain\Billing\HardLimits'
@@ -379,6 +380,11 @@ when@test:
         App\Tests\Double\Assistant\ProposingTool:
             autowire: true
             autoconfigure: true
+        App\Tests\Double\Assistant\ScriptedDraftMeter:
+            public: true
+            arguments:
+                $meter: '@App\Domain\Billing\Meter\AssistantDraftMeter'
+        App\AI\Interfaces\DraftMeterInterface: '@App\Tests\Double\Assistant\ScriptedDraftMeter'
         # A resource only the suite has, which no context accepts (sc-78).
         App\Tests\Double\Assistant\UnacceptedResource:
             autowire: true

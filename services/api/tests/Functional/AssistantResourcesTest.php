@@ -315,7 +315,7 @@ final class AssistantResourcesTest extends ApiTestCase
         $body = $this->chat($this->organisationChat(), null);
 
         self::assertResponseIsSuccessful();
-        self::assertSame(['text', 'toolCall', 'usage', 'resources', 'lookedAt', 'references'], Vec\keys($body['data']));
+        self::assertSame(['text', 'toolCall', 'usage', 'resources', 'lookedAt', 'references', 'interactionId'], Vec\keys($body['data']));
         self::assertSame([], $body['data']['resources']);
         self::assertSame([], $body['data']['lookedAt']);
         self::assertSame([], $body['data']['references']);

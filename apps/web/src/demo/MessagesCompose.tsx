@@ -219,7 +219,13 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
         </header>
       )}
       {draft.step !== 'preview' && following ? (
-        <ol className="mg-stream" role="log" ref={newestInView} aria-label={MW.writeFollowUp}>
+        <ol
+          className="mg-stream"
+          role="log"
+          aria-live="off"
+          ref={newestInView}
+          aria-label={MW.writeFollowUp}
+        >
           <StreamItems thread={draft.thread} />
           {draft.step === 'check' && (
             <li className="mg-said is-host">
