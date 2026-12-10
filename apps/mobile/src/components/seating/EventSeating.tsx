@@ -24,7 +24,7 @@ import {
   toggledUnusable,
   undoRefusal,
 } from '../../kit/seatingActs.ts';
-import { openAfterView, toggledRow } from '../../kit/seatingListOpen.ts';
+import { openAfterView, pickBar, toggledRow } from '../../kit/seatingListOpen.ts';
 import { type SeatingOpens, seatingOpening, tapOutcome } from '../../kit/seatingTap.ts';
 import {
   type ListRow,
@@ -682,7 +682,7 @@ export function EventSeating({
 
   const bar: Message | null =
     message ??
-    (party == null || (open != null && !(open.kind === 'short' && open.inPlace === true))
+    (party == null || !pickBar(open).shown
       ? null
       : {
           tone: 'pick',
@@ -736,7 +736,7 @@ export function EventSeating({
           <TextAction
             label={t('seating.cancel')}
             onPress={() => {
-              if (open?.kind === 'short') close();
+              if (pickBar(open).cancelCloses) close();
               setPicked(null);
             }}
             testID="seating.bar.cancel"

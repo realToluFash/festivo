@@ -59,7 +59,7 @@ const ACTIONS_INSET = CHAIR_INSET + CHAIR_MARK + tokens.spaceMd;
 const OPEN_BLEED = 10;
 const NO_RINGS: readonly ColleagueRing[] = [];
 
-type Reveal = (view: ViewInstance | null) => void;
+type Reveal = (view: ViewInstance | null, line: ViewInstance | null) => void;
 
 const idsOf = (key: string): string[] => (key === '' ? [] : key.split(' '));
 
@@ -117,24 +117,27 @@ export function SeatingTabletList({
   const listed = tabRows(rows, tab);
   const idsKey = listed.map((row) => row.id).join(' ');
   const targets = useRef<Record<string, ViewInstance | null>>({});
+  const lines = useRef<Record<string, ViewInstance | null>>({});
   const was = useRef({ tab, ids: idsOf(idsKey) });
   const scroller = useRef<ScrollViewInstance>(null);
   const offset = useRef(0);
   const reduced = useReducedMotion();
   const reveal = useCallback<Reveal>(
-    (view) => {
+    (view, line) => {
       const pane = scroller.current;
-      if (view == null || pane == null) return;
+      if (view == null || line == null || pane == null) return;
       pane.measureInWindow((_x, paneY, _w, paneH) => {
-        view.measureInWindow((_vx, y, _vw, height) => {
-          const by = revealBy({
-            pane: { y: paneY, height: paneH },
-            top,
-            opened: { y, height },
-            gap: tokens.spaceMd,
-            line: tokens.sizeHit,
+        line.measureInWindow((_lx, lineY) => {
+          view.measureInWindow((_vx, y, _vw, height) => {
+            const by = revealBy({
+              pane: { y: paneY, height: paneH },
+              top,
+              opened: { y, height },
+              gap: tokens.spaceMd,
+              tapped: lineY,
+            });
+            if (by > 0) pane.scrollTo({ y: offset.current + by, animated: !reduced });
           });
-          if (by > 0) pane.scrollTo({ y: offset.current + by, animated: !reduced });
         });
       });
     },
@@ -217,10 +220,14 @@ export function SeatingTabletList({
             target={(view) => {
               targets.current[row.id] = view;
             }}
+            line={(view) => {
+              lines.current[row.id] = view;
+            }}
           />
           {short?.id === row.id && party != null && (
             <Revealed
               reveal={reveal}
+              line={() => lines.current[row.id] ?? null}
               style={[styles.chairRow, styles.shortRow]}
               testID={`seating.list.short.${row.id}`}
             >
@@ -277,17 +284,20 @@ export function SeatingTabletList({
 /** Shown once, when a tap opens it, so opening a row or reading the plan again keeps the scroll where it was. */
 function Revealed({
   reveal,
+  line,
   style,
   testID,
   children,
 }: {
   reveal: Reveal;
+  /** The line tapped, measured from its own top however tall it is. */
+  line: () => ViewInstance | null;
   style: object;
   testID?: string;
   children: ReactNode;
 }) {
   const view = useRef<ViewInstance>(null);
-  const shown = useEffectEvent(() => reveal(view.current));
+  const shown = useEffectEvent(() => reveal(view.current, line()));
   useEffect(() => {
     const frame = requestAnimationFrame(shown);
     return () => cancelAnimationFrame(frame);
@@ -308,6 +318,7 @@ function ListLine({
   onToggle,
   onSeat,
   target,
+  line,
 }: {
   plan: SeatingPlan;
   row: ListRow;
@@ -317,6 +328,7 @@ function ListLine({
   onToggle: () => void;
   onSeat: () => void;
   target: (view: ViewInstance | null) => void;
+  line: (view: ViewInstance | null) => void;
 }) {
   const { t } = useTranslation();
   const name = placeName(t, row);
@@ -327,7 +339,7 @@ function ListLine({
   const said = rings.length === 0 ? name : chosenBy(sayChosen(t), dateLocale(), name, rings);
 
   return (
-    <View style={[styles.listRow, open && styles.rowOpen]}>
+    <View ref={line} style={[styles.listRow, open && styles.rowOpen]}>
       <Pressable
         ref={target}
         onPress={onToggle}
@@ -426,6 +438,7 @@ function ChairLine({
   const named = t('seating.seatSaid', { seat, state: word });
   const label = chairChosenBy(sayChosen(t), dateLocale(), named, rings, seat);
   const pills = ringsOnChair(rings, seat);
+  const line = useRef<ViewInstance>(null);
   const inside = (
     <>
       <ChairMark state={state} side={CHAIR_MARK} />
@@ -437,21 +450,23 @@ function ChairLine({
       >
         {t('seating.seatN', { n: seat })}
       </Text>
-      <Text
-        size={14.5}
-        weight="semibold"
-        accessible={false}
-        style={[styles.chairWord, shown && styles.accent]}
-      >
-        {word}
-      </Text>
-      {pills.length > 0 && (
-        <View style={styles.whos} testID={`seating.list.chairWhos.${row.id}.${seat}`}>
-          {pills.map((ring) => (
-            <WhoPill key={ring.userId} ring={ring} />
-          ))}
-        </View>
-      )}
+      <View style={[styles.whosLine, styles.chairWord]}>
+        <Text
+          size={14.5}
+          weight="semibold"
+          accessible={false}
+          style={[styles.chairWord, shown && styles.accent]}
+        >
+          {word}
+        </Text>
+        {pills.length > 0 && (
+          <View style={styles.whos} testID={`seating.list.chairWhos.${row.id}.${seat}`}>
+            {pills.map((ring) => (
+              <WhoPill key={ring.userId} ring={ring} />
+            ))}
+          </View>
+        )}
+      </View>
     </>
   );
   const testID = `seating.list.chair.${row.id}.${seat}`;
@@ -460,7 +475,7 @@ function ChairLine({
 
   return (
     <>
-      <View style={styles.chairRow}>
+      <View ref={line} style={styles.chairRow}>
         {offer.choosable ? (
           <Pressable
             onPress={onChoose}
@@ -509,7 +524,11 @@ function ChairLine({
         )}
       </View>
       {shown && (
-        <Revealed reveal={reveal} style={[styles.chairRow, styles.chairActions]}>
+        <Revealed
+          reveal={reveal}
+          line={() => line.current}
+          style={[styles.chairRow, styles.chairActions]}
+        >
           {offer.acts.includes('unseat') && (
             <TextAction
               label={t('seating.unseat')}
@@ -537,6 +556,7 @@ function ChairLine({
       {shown && refused != null && (
         <Revealed
           reveal={reveal}
+          line={() => line.current}
           style={[styles.chairRow, styles.chairActions]}
           testID="seating.list.refusal"
         >
