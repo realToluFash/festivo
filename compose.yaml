@@ -90,8 +90,8 @@ services:
       QUIET_HOURS_FILE: /quiet-hours.json
       GUEST_LANGUAGE_FILE: /guest-language.json
       GUEST_IMPORT_ROWS_FILE: /guest-import-rows.json
-      ADDRESS_ENDPOINT: ${ADDRESS_ENDPOINT:-http://smocker:8080/nominatim}
-      ADDRESS_USER_AGENT: ${ADDRESS_USER_AGENT}
+      ADDRESS_ENDPOINT: ${ADDRESS_ENDPOINT:-http://smocker:8080/google}
+      ADDRESS_API_KEY: ${ADDRESS_API_KEY:-stand-in}
       STORAGE_ENDPOINT: ${STORAGE_ENDPOINT}
       STORAGE_PUBLIC_ENDPOINT: ${STORAGE_PUBLIC_ENDPOINT}
       STORAGE_KEY: ${STORAGE_KEY}

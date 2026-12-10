@@ -57,14 +57,14 @@ services:
     App\Domain\Organisation\OrganisationFounder:
         public: true
 
-    App\Integrations\Nominatim\NominatimProvider:
+    App\Integrations\Google\GooglePlacesProvider:
         arguments:
             $endpoint: '%env(ADDRESS_ENDPOINT)%'
-            $userAgent: '%env(ADDRESS_USER_AGENT)%'
+            $apiKey: '%env(ADDRESS_API_KEY)%'
 
     # One adapter behind the interface. Switching provider is this line plus a
     # class, and nothing above it learns which one is in use.
-    App\Address\Interfaces\AddressProviderInterface: '@App\Integrations\Nominatim\NominatimProvider'
+    App\Address\Interfaces\AddressProviderInterface: '@App\Integrations\Google\GooglePlacesProvider'
 
     App\Address\AddressLookup:
         arguments:

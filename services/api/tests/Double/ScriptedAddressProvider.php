@@ -11,13 +11,16 @@ use App\Address\Model\Address;
 use App\Address\Model\Suggestion;
 use Psl\Str;
 
-/** No test reaches OpenStreetMap: a test publishes the address it means to be found, or takes the lookup down. */
+/** No test reaches Google: a test publishes the address it means to be found, or takes the lookup down, and reads the sessions each request carried. */
 final class ScriptedAddressProvider implements AddressProviderInterface
 {
     /** @var array<string, Address> */
     private array $addresses = [];
 
     private bool $down = false;
+
+    /** @var list<array{string, string, string}> what was asked, of what, in which session */
+    public array $asked = [];
 
     public function publish(string $id, Address $address): void
     {
@@ -29,8 +32,9 @@ final class ScriptedAddressProvider implements AddressProviderInterface
         $this->down = true;
     }
 
-    public function suggest(string $query, ?string $countryCode = null): array
+    public function suggest(string $query, ?string $countryCode, string $session): array
     {
+        $this->asked[] = ['suggest', $query, $session];
         $this->answer();
 
         $found = [];
@@ -45,8 +49,9 @@ final class ScriptedAddressProvider implements AddressProviderInterface
         return $found;
     }
 
-    public function resolve(string $id): Address
+    public function resolve(string $id, string $session): Address
     {
+        $this->asked[] = ['resolve', $id, $session];
         $this->answer();
 
         return $this->addresses[$id] ?? throw new AddressNotFound(Str\format('No address for "%s".', $id));

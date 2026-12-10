@@ -3835,6 +3835,7 @@ describe("an event's venue (sc-3589)", () => {
         countryCode: null,
         latitude: null,
         longitude: null,
+        placeId: null,
       },
     };
 
