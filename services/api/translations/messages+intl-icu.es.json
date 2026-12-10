@@ -507,6 +507,7 @@
     "audit.value.google": "Google",
     "audit.value.apple": "Apple",
     "audit.value.phone_code": "Código por SMS",
+    "audit.value.days": "{count, plural, one {{count, number, ::group-auto} día} other {{count, number, ::group-auto} días}}",
     "audit.value.none": "Ninguno",
     "audit.value.ask_again_never": "No volver a preguntarme",
     "audit.value.lead": "Responsable",
