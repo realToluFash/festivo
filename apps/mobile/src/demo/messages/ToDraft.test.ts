@@ -73,6 +73,12 @@ describe('To on the draft (sc-31556)', () => {
     expect(m.draft?.toRefused).toBeUndefined();
   });
 
+  it('names the audience just saved on the chip', () => {
+    expect(draftChip(startOf('saved', true).draft ?? blankDraft())).toBe(
+      'Reminder: Family, no reply · 6 guests',
+    );
+  });
+
   it('opens each state on the message being written', () => {
     for (const state of ['to', ...TO_STATES] as const) {
       const m = startOf(state, false);

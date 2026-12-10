@@ -344,6 +344,8 @@ export interface Draft {
   audience?: Audience | undefined;
   /** sc-31556: Send or Done refused for its audience, said beside To or above Send's row. */
   toRefused?: ToRefusal | undefined;
+  /** sc-31556: the event's saved audiences as this message last saw them, so its chip names the one picked. */
+  book?: Book | undefined;
 }
 
 export type NotCancelled = 'offline' | 'retry' | 'went';
@@ -525,8 +527,8 @@ export function matchesNobody(draft: Draft): boolean {
   return !isRich(draft) && draft.zero.includes(draft.to);
 }
 
-export function isRich(draft: Pick<Draft, 'audience'>): boolean {
-  return draft.audience != null && toBaseOf(draft.audience, BOOK) == null;
+export function isRich(draft: Pick<Draft, 'audience' | 'book'>): boolean {
+  return draft.audience != null && toBaseOf(draft.audience, draft.book ?? BOOK) == null;
 }
 
 export function bookOf(m: Pick<Messages, 'book'>): Book {
@@ -534,9 +536,9 @@ export function bookOf(m: Pick<Messages, 'book'>): Book {
 }
 
 /** To's chip for a draft: the web's words for a rich audience, else the app's as before. */
-export function draftChip(draft: Draft, book: Book = BOOK): string {
+export function draftChip(draft: Draft): string {
   return draft.audience != null && isRich(draft)
-    ? chipWords(draft.audience, book)
+    ? chipWords(draft.audience, draft.book ?? BOOK)
     : toChip(draft.to, draft.zero);
 }
 
@@ -773,6 +775,7 @@ function toMessagesStart(state: ToState): Messages {
       to: toBaseOf(start.audience, start.book) ?? 'coming',
       audience: start.audience,
       toRefused: start.refused ?? undefined,
+      book: start.book,
     },
     book: start.book,
     toView: start.view,
@@ -1372,7 +1375,7 @@ export function reduce(m: Messages, action: Action): Messages {
         };
       });
     case 'book':
-      return { ...m, book: action.book };
+      return { ...withDraft(m, (draft) => ({ ...draft, book: action.book })), book: action.book };
     case 'refuseTo':
       return {
         ...withDraft(m, (draft) => ({ ...draft, toRefused: action.refusal })),
@@ -1924,7 +1927,7 @@ function reachLine(reaches: string, cant: readonly string[]): string {
 export function reachLines(draft: Draft): { sms: string; wa: string; instead: string | null } {
   if (draft.audience == null || !isRich(draft))
     return { sms: smsLine(draft.to), wa: whatsAppLine(draft.to), instead: insteadOf(draft) };
-  const people = resolvedOf(draft.audience, BOOK);
+  const people = resolvedOf(draft.audience, draft.book ?? BOOK);
   const wa = richWhatsApp(people);
   const mobiles = people.length - wa.noMobile;
 
@@ -1945,7 +1948,7 @@ export function reachLines(draft: Draft): { sms: string; wa: string; instead: st
 }
 
 function richCheckOf(draft: Draft, audience: Audience): Check {
-  const people = resolvedOf(audience, BOOK);
+  const people = resolvedOf(audience, draft.book ?? BOOK);
   const wa = richWhatsApp(people);
   const ticked = (['email', 'sms', 'wa'] as const).filter((key) => draft.channels[key]);
   const mobiles = people.filter((one) => one.mobile).length;
