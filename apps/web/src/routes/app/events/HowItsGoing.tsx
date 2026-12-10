@@ -132,7 +132,11 @@ export function HowItsGoing({
           <span>{refused}</span>
         </div>
       )}
-      <div className="hg-grid" data-queue={queue != null || undefined}>
+      <div
+        className="hg-grid"
+        data-queue={queue != null || undefined}
+        data-first={going.earlier.length === 0 || undefined}
+      >
         <Course read={going} />
         <section className="hg-card hg-sections" aria-labelledby="hg-sections-heading">
           <h2 id="hg-sections-heading" className="hg-card-title">
@@ -183,23 +187,25 @@ export function HowItsGoing({
             </ul>
           )}
         </section>
-        <section className="hg-card hg-earlier" aria-labelledby="hg-earlier-heading">
-          <h2 id="hg-earlier-heading" className="hg-card-title">
-            {t('service.going.earlier')}
-          </h2>
-          <ul className="hg-rows">
-            {going.earlier.map((one) => (
-              <li key={one.course.id} className="hg-earlier-row">
-                {t('service.going.earlierLine', {
-                  course: one.course.name,
-                  served: one.served,
-                  due: one.due,
-                  count: one.minutes,
-                })}
-              </li>
-            ))}
-          </ul>
-        </section>
+        {going.earlier.length > 0 && (
+          <section className="hg-card hg-earlier" aria-labelledby="hg-earlier-heading">
+            <h2 id="hg-earlier-heading" className="hg-card-title">
+              {t('service.going.earlier')}
+            </h2>
+            <ul className="hg-rows">
+              {going.earlier.map((one) => (
+                <li key={one.course.id} className="hg-earlier-row">
+                  {t('service.going.earlierLine', {
+                    course: one.course.name,
+                    served: one.served,
+                    due: one.due,
+                    count: one.minutes,
+                  })}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </div>
       {giving != null && (
         <GiveDialog

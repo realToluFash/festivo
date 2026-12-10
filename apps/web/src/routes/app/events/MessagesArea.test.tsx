@@ -439,6 +439,7 @@ describe('Messages at a desk (sc-3942)', () => {
         follows: 'm_1',
         channels: ['email'],
         goes: 'countdown',
+        pressedAt: expect.any(String),
       }),
     );
     expect(sent.find(({ line }) => line === 'POST /api/events/ev_1/messages/check')?.body).toEqual({
@@ -882,6 +883,7 @@ describe('Messages at a desk (sc-3942)', () => {
       follows: null,
       channels: ['email'],
       goes: 'countdown',
+      pressedAt: expect.any(String),
     });
 
     fireEvent.click(screen.getByRole('button', { name: /Who it reached/ }));
@@ -1929,6 +1931,7 @@ describe('Who gets it (sc-3957)', () => {
         follows: null,
         channels: ['email'],
         goes: 'countdown',
+        pressedAt: expect.any(String),
       }),
     );
   });
@@ -2620,7 +2623,7 @@ describe('Past too few credits (sc-114844)', () => {
     await waitFor(() =>
       expect(
         sent.find(({ line }) => line === 'POST /api/events/ev_1/messages/m_1/send-now')?.body,
-      ).toEqual({ without: ['whatsapp'] }),
+      ).toMatchObject({ without: ['whatsapp'] }),
     );
   });
 
