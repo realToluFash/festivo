@@ -1,0 +1,28 @@
+# sc-126439 (iPad on its side, scrolling the left pane): Next of ${EV} at the device's text size, freshly opened: before Start the tray, with its Undo band and after Undo. Vars: ORIENT (PORTRAIT or LANDSCAPE_LEFT), METRO_URL, EV.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: 'service.tab.next' }, timeout: 40000 }
+- tapOn: { id: 'service.tab.next' }
+- repeat:
+    while: { notVisible: { id: 'next.start' } }
+    times: 12
+    commands:
+      - swipe: { start: '15%, 75%', end: '15%, 35%', duration: 700 }
+- swipe: { start: '15%, 70%', end: '15%, 50%', duration: 700 }
+- assertVisible: { id: 'next.start' }
+- waitForAnimationToEnd
+- takeScreenshot: a-fresh
+- tapOn: { id: 'next.start' }
+- extendedWaitUntil: { visible: { id: 'floor.undo' }, timeout: 20000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'floor.undo' }
+- takeScreenshot: b-undo
+- assertVisible: { id: 'floor.undo.press' }
+- takeScreenshot: c-undo-foot
+- tapOn: { id: 'floor.undo.press' }
+- extendedWaitUntil: { notVisible: { id: 'floor.undo' }, timeout: 20000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'next.start' }
+- takeScreenshot: d-undone

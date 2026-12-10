@@ -1,0 +1,551 @@
+/* sc-3982: the assistant panel, 420 px on the right of an event area, a card beside the page's own card in B. Colours are tokens, so a scheme recolours it. */
+
+.ap {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 420px;
+  margin: var(--spaceMd) var(--spaceMd) var(--spaceMd) 0;
+  overflow: hidden;
+  border-radius: var(--radiusCardLarge);
+  background: var(--colorCard);
+  box-shadow: var(--deskShadow);
+  color: var(--colorInk);
+}
+
+/* With the panel open the area keeps working at its narrower width: its side padding steps in, as at 641 to 960 px. */
+.today.desk:has(> .ap) .desk-page {
+  padding-inline: var(--spaceXxl);
+}
+
+/* Guests takes the arrangement it has up to 1240 px wide (wideDesk.css): an open guest before the list, and no empty column. */
+.today.desk:has(> .ap) .gs-cols {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.today.desk:has(> .ap) .gs-list {
+  max-width: var(--gsList);
+}
+
+.today.desk:has(> .ap) .gs-column {
+  position: static;
+  order: -1;
+  max-width: var(--gsGuest);
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+}
+
+.today.desk:has(> .ap) .gs-column:has(> .gs-pick) {
+  display: none;
+}
+
+.today.desk:has(> .ap) .ev-crumb-row,
+.today.desk:has(> .ap) .gs-top {
+  flex-wrap: wrap;
+}
+
+.ap-head {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceMd);
+  padding: var(--spaceLg) var(--spaceMd) var(--spaceMd) var(--spaceXl);
+  border-bottom: var(--borderCard);
+}
+
+.ap-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radiusPill);
+  background: var(--colorAccentTint);
+  color: var(--colorAccentText);
+}
+
+.ap-titles {
+  flex: 1;
+  min-width: 0;
+}
+
+.ap-title {
+  margin: 0;
+  font: var(--typeTitleSection);
+  letter-spacing: var(--typeTitleSectionTracking);
+}
+
+.ap-knows {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+  color: var(--colorInkSecondary);
+  font: var(--typeSmall);
+}
+
+.ap-close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--sizeHit);
+  height: var(--sizeHit);
+  border-radius: var(--radiusPill);
+  color: var(--colorInkSecondary);
+}
+
+.ap-text {
+  flex: none;
+  height: var(--sizeHit);
+  padding: 0 var(--spaceMd);
+  border-radius: var(--radiusPill);
+  color: var(--colorAccentText);
+  font: 600 15px/1 var(--fontFamily);
+  white-space: nowrap;
+}
+
+.ap-close:hover,
+.ap-text:hover {
+  background: var(--colorNeutralFill);
+}
+
+.ap-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--spaceMd);
+  min-height: 0;
+  padding: var(--spaceLg) var(--spaceXl);
+  overflow-y: auto;
+}
+
+.ap-ai {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceSm);
+  margin: 0;
+  padding: var(--spaceMd);
+  border: 1px solid var(--colorInsetBorder);
+  border-radius: var(--radiusInset);
+  background: var(--colorInset);
+  font: var(--typeSmallStrong);
+}
+
+.ap-ai svg,
+.ap-notice svg,
+.ap-cut svg,
+.ap-sent svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.ap-explains {
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: var(--typeSmall);
+}
+
+.ap-credits {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spaceMd);
+  padding: var(--spaceMd);
+  border: 1px solid var(--colorAttentionBorder);
+  border-radius: var(--radiusInset);
+  background: var(--colorAttentionTint);
+  font: var(--typeSmallStrong);
+}
+
+.ap-credits > p {
+  margin: 0;
+}
+
+.ap-sent {
+  display: flex;
+  gap: var(--spaceSm);
+  margin: 0;
+}
+
+.ap-talk {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXl);
+  margin: var(--spaceSm) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ap-turn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceMd);
+}
+
+.ap-question {
+  align-self: flex-end;
+  max-width: 86%;
+  margin: 0;
+  padding: var(--spaceSm) var(--spaceMd);
+  border-radius: var(--radiusRow);
+  background: var(--colorAccentTint);
+  color: var(--colorInk);
+  font: var(--typeBody);
+  overflow-wrap: anywhere;
+}
+
+.ap-answer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+  font: var(--typeBody);
+}
+
+.ap-answer p,
+.ap-answer ul {
+  margin: 0;
+}
+
+.ap-answer ul {
+  padding-inline-start: var(--spaceXl);
+}
+
+.ap-guest {
+  font-weight: 600;
+}
+
+.ap-unseen {
+  font-style: italic;
+  color: var(--colorInkSecondary);
+}
+
+.ap-link {
+  color: var(--colorAccentText);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.ap-looked {
+  margin-top: var(--spaceXs);
+  color: var(--colorInkSecondary);
+  font: var(--typeSmall);
+}
+
+.ap-looked-label {
+  font-weight: 600;
+}
+
+/* sc-3988: how a turn ended sits where its Looked at would, a shape with its word. */
+.ap-ended {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  color: var(--colorInkSecondary);
+  font: var(--typeSmallStrong);
+}
+
+.ap-cut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--spaceSm);
+  padding: var(--spaceMd);
+  border: 1px solid var(--colorAttentionBorder);
+  border-radius: var(--radiusInset);
+  background: var(--colorAttentionTint);
+  color: var(--colorInk);
+  font: var(--typeSmallStrong);
+}
+
+.ap-cut > p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.ap-working {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceSm);
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: var(--typeSmallStrong);
+  font-variant-numeric: tabular-nums;
+}
+
+.ap-dots {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.ap-dots > span {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radiusPill);
+  background: currentcolor;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ap-dots > span {
+    animation: ap-dot 1.2s var(--motionEase) infinite;
+  }
+
+  .ap-dots > span:nth-child(2) {
+    animation-delay: 0.2s;
+  }
+
+  .ap-dots > span:nth-child(3) {
+    animation-delay: 0.4s;
+  }
+}
+
+@keyframes ap-dot {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+.ap-foot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceMd);
+  padding: var(--spaceMd) var(--spaceXl) var(--spaceLg);
+  border-top: var(--borderCard);
+}
+
+.ap-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--spaceSm) var(--spaceSm);
+  padding: var(--spaceMd);
+  border: 1px solid var(--colorAttentionBorder);
+  border-radius: var(--radiusInset);
+  background: var(--colorAttentionTint);
+  color: var(--colorInk);
+  font: var(--typeSmallStrong);
+}
+
+.ap-notice > p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.ap-form {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--spaceSm);
+}
+
+.ap-input {
+  flex: 1;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: var(--sizeHit);
+  max-height: 160px;
+  padding: 10px var(--spaceMd);
+  border: var(--borderField);
+  border-radius: var(--radiusField);
+  background: var(--colorCard);
+  color: var(--colorInk);
+  font: var(--typeBody);
+  resize: none;
+}
+
+.ap-input::placeholder {
+  color: var(--colorInkSecondary);
+}
+
+.ap-full {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spaceMd);
+  font: var(--typeBodyStrong);
+}
+
+.ap-full > p {
+  margin: 0;
+}
+
+.ap-pill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  height: var(--sizeHit);
+  padding: 0 20px;
+  border-radius: var(--radiusPill);
+  font: 600 15px/1 var(--fontFamily);
+  white-space: nowrap;
+}
+
+.ap-pill.is-primary {
+  background: var(--colorAccent);
+  color: var(--colorInkOnDark);
+}
+
+.ap-pill.is-primary:hover:enabled {
+  background: var(--colorAccentHover);
+}
+
+.ap-pill.is-secondary {
+  background: var(--colorCard);
+  box-shadow: inset 0 0 0 1.5px var(--colorControlBorder);
+  color: var(--colorInk);
+}
+
+.ap-pill.is-secondary:hover:enabled {
+  background: var(--colorInset);
+}
+
+.ap-notice > .ap-pill,
+.ap-cut > .ap-pill {
+  margin-inline-start: 26px;
+}
+
+.ap-pill.ap-stop {
+  gap: var(--spaceSm);
+  padding: 0 18px 0 14px;
+}
+
+/* The area header's button: a secondary pill with the sparkle and the word, never the icon alone. */
+.ap-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--spaceSm);
+  height: var(--sizeHit);
+  padding: 0 18px 0 14px;
+  border-radius: var(--radiusPill);
+  background: var(--colorCard);
+  box-shadow: inset 0 0 0 1.5px var(--colorControlBorder);
+  color: var(--colorInk);
+  font: 600 15px/1 var(--fontFamily);
+  white-space: nowrap;
+}
+
+.ap-button[aria-expanded='true'] {
+  background: var(--colorAccentTint);
+  box-shadow: inset 0 0 0 1.5px var(--colorAccentTintBorder);
+  color: var(--colorAccentText);
+}
+
+.ap-pill:disabled,
+.ap-button:disabled {
+  background: var(--colorNeutralFill);
+  box-shadow: none;
+  color: var(--colorInkSecondary);
+  cursor: not-allowed;
+}
+
+.ap-button-row {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceMd);
+  margin-inline-start: auto;
+}
+
+.ap-button-line {
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: var(--typeSmall);
+}
+
+/* In the crumb row the button sits before the bell, at the row's end, in every area. */
+.ap-button:is(.ev-crumb-row > *) {
+  margin-inline-start: auto;
+}
+
+.ap-button:hover:enabled {
+  background: var(--colorInset);
+}
+
+.notifications:is(.ev-crumb-row > :is(.ap-button, .ap-button-row) + *) {
+  margin-inline-start: 0;
+}
+
+.ap-demo {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceSm);
+  font: var(--typeSmall);
+}
+
+.ap-demo select {
+  min-height: 32px;
+  font: inherit;
+}
+
+.ap-area-top {
+  margin-top: var(--spaceMd);
+}
+
+.ap-stand-in {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spaceMd);
+  margin-top: var(--spaceXl);
+  padding: var(--spaceXl);
+  border: var(--borderAdd);
+  border-radius: var(--radiusCardDesktop);
+  color: var(--colorInkSecondary);
+  font: var(--typeBody);
+}
+
+.ap-stand-in > p {
+  margin: 0;
+}
+
+/* Below 1024 px the panel takes the area's place (sc-3982, Changed 9 Dec), as sc-131250's one pane does; closing it brings the area back. */
+@media (width <= 64rem) {
+  .today.desk:has(> .ap) > .desk-main {
+    display: none;
+  }
+
+  .ap {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+    margin-left: var(--spaceMd);
+  }
+}
+
+@media (width <= 40rem) {
+  .today.desk:not(.dp-fit) > .ap {
+    margin: 0;
+    border-top: var(--borderCard);
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .ap-head {
+    flex-wrap: wrap;
+  }
+
+  .ap-titles {
+    flex-basis: 8rem;
+  }
+
+  .ap-head > .ap-text {
+    order: 1;
+  }
+
+  .ap-demo {
+    flex-wrap: wrap;
+  }
+
+  .ap-demo select {
+    max-width: 100%;
+  }
+}
