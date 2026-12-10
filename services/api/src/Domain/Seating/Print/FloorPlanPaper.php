@@ -78,6 +78,11 @@ final readonly class FloorPlanPaper
 
     private const float HEAD_LINE_PT = 16.8;
 
+    /** The head's title, 20 pt at 1.2 lines. */
+    private const int TITLE_PT = 20;
+
+    private const float TITLE_LINE_PT = 24.0;
+
     private const float LEGEND_LINE_PT = 15.6;
 
     /** The demo sets the legend, the scale and the foot at 12 pt, and the legend and foot at 1.3 lines. */
@@ -107,8 +112,7 @@ final readonly class FloorPlanPaper
         @page { size: %1$s; margin: 30pt 36pt 20pt; @bottom-right { content: none; } }
         html { font-size: 9pt; color: #000; background: #fff; }
         body { margin: 0; }
-        .head { display: flex; align-items: flex-end; gap: 12pt; padding-bottom: 10pt; margin-bottom: 8pt; border-bottom: 1.5pt solid #000; }
-        .head div { flex: 1; min-width: 0; }
+        .head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; column-gap: 12pt; padding-bottom: 10pt; margin-bottom: 8pt; border-bottom: 1.5pt solid #000; }
         h1 { font-size: 20pt; font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; margin: 0; }
         .head p { margin: 0; font-size: 12pt; font-weight: 500; line-height: 1.4; color: #333; overflow-wrap: anywhere; }
         .head .as-of { white-space: nowrap; }
@@ -271,8 +275,12 @@ final readonly class FloorPlanPaper
         [$sheetW, $sheetH] = $landscape ? [$sheetH, $sheetW] : [$sheetW, $sheetH];
         $across = $sheetW - 2 * self::SIDE_PT * self::PT_MM;
         $proposed = $this->word('proposed_print', $locale);
-        $beside = $across - self::set($made) - 12 * self::PT_MM;
-        $top = self::ROOM_TOP_PT + self::HEAD_LINE_PT * (LineBreaks::count($line, $beside, self::set(...)) - 1);
+        $topUnder = static function (string $heading, float $acrossMm) use ($line, $made): float {
+            $beside = $acrossMm - self::set($made) - 12 * self::PT_MM;
+
+            return self::ROOM_TOP_PT + self::TITLE_LINE_PT * (LineBreaks::count($heading, $beside, self::titled(...)) - 1) + self::HEAD_LINE_PT * (LineBreaks::count($line, $beside, self::set(...)) - 1);
+        };
+        $top = $topUnder($title, $across);
         $states = Vec\map([...['taken', 'held', 'empty', 'unusable'], ...($hasSpaces ? ['wheelchair_space'] : [])], fn (string $state): string => $this->word($state, $locale));
         $legendSections = Vec\map(Vec\values($sections), static fn (array $section): string => $section['name']);
         $page = $this->word('page', $locale, ['n' => 1, 'm' => 1]);
@@ -352,14 +360,16 @@ final readonly class FloorPlanPaper
                     $solidOf,
                     $plan->getWidthCm(),
                     $plan->getLengthCm(),
-                    static fn (float $w): float => self::ROOM_TOP_PT + self::HEAD_LINE_PT * (LineBreaks::count($line, $acrossOf($w) - self::set($made) - 12 * self::PT_MM, self::set(...)) - 1),
+                    fn (float $w): float => Math\max(Vec\map(PartedSheet::letters(), fn (string $letter): float => $topUnder($this->word('part_head', $locale, ['document' => $title, 'part' => $this->word('part_name', $locale, ['letter' => $letter])]), $acrossOf($w)))),
                     static fn (float $w): float => self::under(self::legendLines($states, $legendSections, $proposed, ($w - self::SIDE_PT - self::KEY_LEGEND_WIDE) * self::PT_MM), $footLines),
                     $keyAt,
                     fn (string $letter): string => $this->word('part_name', $locale, ['letter' => $letter]),
                 );
                 [$short, $long] = $paper->millimetres();
                 $parts = $parted->layout($short * self::PT, $long * self::PT) ?? throw new ApiException(ErrorCode::SeatingPlanTooDense, 'seating.plan_too_dense');
-                $scale = $unkeyedScale;
+                $overviewTop = $topUnder($this->word('overview_head', $locale, ['document' => $title]), $across);
+                $scale = Math\minva($unkeyedScale, ($sheetH - ($overviewTop + $under) * self::PT_MM) / Math\maxva(1, $plan->getLengthCm()));
+                $roomTop = ($overviewTop - self::HEAD_PT) * self::PT_MM;
                 $chips = [];
                 if ($marked) {
                     $placeAt = static fn (float $pt, Sheet $sheet): array => new FeatureChips(
@@ -1001,6 +1011,12 @@ final readonly class FloorPlanPaper
         }
 
         return $lines;
+    }
+
+    /** How wide the head sets its title at 700, in millimetres. */
+    private static function titled(string $text): float
+    {
+        return InstrumentSans::width($text, self::TITLE_PT) * PlanKey::BOLD * self::PT_MM;
     }
 
     /** How wide the legend and the foot set the text at 500, in millimetres. */
