@@ -4527,6 +4527,8 @@
       "pauseLabel": "Pausar o tabuleiro de {{name}} para {{table}}",
       "saidPaused": "O tabuleiro de {{name}} para {{table}} está em pausa.",
       "theKitchen": "A cozinha",
+      "kitchenMeta": "Each item as its station last marked it.",
+      "nowCourse": "Now · {{course}}",
       "itemLine": "{{item}} · {{station}} · {{people}}",
       "nobodyOnStation": "Ninguém em {{station}}",
       "ready": "Pronto",
