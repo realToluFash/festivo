@@ -1,0 +1,25 @@
+# sc-134174: the app demo's Not cancelled states (offline, retry, went), for side-by-side pairs. Needs ORIENT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=notCancelledOffline
+- extendedWaitUntil:
+    visible:
+      text: 'Not cancelled\. Check your connection.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: demo-offline
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=notCancelledRetry
+- extendedWaitUntil:
+    visible:
+      text: 'Not cancelled\. Try again.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: demo-retry
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=notCancelledWent
+- extendedWaitUntil:
+    visible:
+      text: 'Not cancelled\. It went.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: demo-went

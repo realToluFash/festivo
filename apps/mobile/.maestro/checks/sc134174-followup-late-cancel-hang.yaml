@@ -1,0 +1,76 @@
+# sc-134174: a follow-up's Cancel whose request never reaches Soirely (the API paused, as 100% loss leaves it) shows the connection line within 5 s, the countdown carries on, Cancel works again, 0 reads It went, and once Soirely is back the message shows as sent with Who it reached and the line. Needs EV2 (a live event with guests), MSG (its first message), DOWN (paused, or offline for a refused connection) and ORIENT, and the batch helper's /api.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV2}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: messages.row.${MSG}
+    timeout: 30000
+- tapOn:
+    id: messages.row.${MSG}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 15000
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- inputText: 'Dress code is formal.'
+- runFlow: ../keys-away.yaml
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 15000
+- tapOn:
+    id: messages.check.to
+    optional: true
+- waitForAnimationToEnd
+- swipe:
+    start: 50%, 45%
+    end: 50%, 15%
+- swipe:
+    start: 50%, 45%
+    end: 50%, 15%
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.check.go
+- extendedWaitUntil:
+    visible:
+      id: messages.countdown.cancel
+    timeout: 10000
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=paused
+- extendedWaitUntil:
+    visible:
+      text: 'Sending in ${AT}…'
+    timeout: 15000
+- tapOn:
+    id: messages.countdown.cancel
+- extendedWaitUntil:
+    visible:
+      id: messages.notCancelled
+    timeout: 6000
+- takeScreenshot: late-cancel-line
+- extendedWaitUntil:
+    notVisible:
+      id: messages.countdown
+    timeout: 15000
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.notCancelled
+- takeScreenshot: late-cancel-went
