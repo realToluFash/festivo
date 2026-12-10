@@ -481,3 +481,7 @@
     height: var(--sizeHitPhonePrimary);
   }
 }
+
+.pr-month-words {
+  flex-basis: 100%;
+}
