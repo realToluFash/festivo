@@ -1,5 +1,9 @@
 /** The Messages page's Automatic messages card (sc-3974, sc-4329's row): its rules and samples, shared word for word by the web's and the app's demos. */
 
+import { smsParts } from './inviteSms.ts';
+import { plain } from './plainPunctuation.ts';
+import { textCredits } from './smsCredits.ts';
+
 export const AUTO_STATES = [
   'live',
   'bycEmailOnly',
@@ -57,8 +61,7 @@ export type AutoKey = 'reminders' | 'before';
 
 export const AUTO_KEYS: readonly AutoKey[] = ['reminders', 'before'];
 
-/** sc-4329's rates (bm, #8913, from sc-3928 #4131): SMS credits a part, WhatsApp credits a message, by the phone's country. */
-export const SMS_CREDITS = { US: 2, GB: 9, FR: 13, ES: 14, PT: 8, BR: 10, MX: 29, NG: 62 } as const;
+/** sc-4329's WhatsApp rates (bm, #8913, from sc-3928 #4131): credits a message, by the phone's country. An SMS part's are smsCredits.ts's. */
 export const WHATSAPP_CREDITS = { US: 1, GB: 5, FR: 5, ES: 4, PT: 3, BR: 2, NG: 2 } as const;
 
 export type Country = keyof typeof WHATSAPP_CREDITS;
@@ -327,32 +330,6 @@ export function beforeSms(plan: Plan): string {
   });
 }
 
-const PLAIN: readonly [RegExp, string][] = [
-  [/[\u2018\u2019\u201A\u201B\u2032\u2039\u203A]/gu, "'"],
-  [/[\u201C-\u201F\u2033\u00AB\u00BB]/gu, '"'],
-  [/[\u2010-\u2015\u2212]/gu, '-'],
-  [/\u2026/gu, '...'],
-  [/[\u00A0\u2009\u202F]/gu, ' '],
-];
-
-/** A filled-in value's typographic punctuation goes as plain text, as in every text Soirely sends (sc-3946, PlainPunctuation; pm, #145816). */
-export function plain(value: string): string {
-  return PLAIN.reduce((text, [from, to]) => text.replace(from, to), value);
-}
-
-const GSM_7 =
-  '@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !"#¤%&\'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà';
-const GSM_7_TWICE = '^{}\\[~]|€';
-
-export function smsParts(text: string): number {
-  const chars = [...text];
-  if (!chars.every((c) => GSM_7.includes(c) || GSM_7_TWICE.includes(c)))
-    return chars.length <= 70 ? 1 : Math.ceil(chars.length / 67);
-  const length = chars.reduce((sum, c) => sum + (GSM_7_TWICE.includes(c) ? 2 : 1), 0);
-
-  return length <= 160 ? 1 : Math.ceil(length / 153);
-}
-
 /** sc-5937's projected spend for Before you come's SMS and WhatsApp over its sends still to go: each SMS's own parts at its country's rate, each WhatsApp message at its country's. */
 export function paidCredits(plan: Plan, paid = false): number {
   const gone = nextOf(plan, 'before') == null;
@@ -366,7 +343,7 @@ export function paidCredits(plan: Plan, paid = false): number {
       if (phone == null) return sum;
       if (phone.by === 'whatsApp') return sum + WHATSAPP_CREDITS[phone.country];
 
-      return sum + parts * SMS_CREDITS[phone.country];
+      return sum + textCredits({ parts, country: phone.country });
     }, 0);
 }
 

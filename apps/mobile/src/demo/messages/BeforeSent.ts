@@ -1,14 +1,7 @@
 import { listFormat } from '@soirely/domain';
 
-import {
-  AW,
-  type Phone,
-  SMS_CREDITS,
-  WHATSAPP_CREDITS,
-  beforeSms,
-  seed,
-  smsParts,
-} from './AutomaticModel.ts';
+import { PART_CREDITS, smsParts } from '../events/MakeLive.ts';
+import { AW, type Phone, WHATSAPP_CREDITS, beforeSms, seed } from './AutomaticModel.ts';
 import {
   type AutoGroup,
   type ReachLine,
@@ -96,7 +89,7 @@ export const PARTIAL_CREDITS = 34;
 const PARTS = smsParts(beforeSms(seed('bycPaidOn').plan));
 
 export function costOf(phone: Phone): number {
-  return phone.by === 'sms' ? PARTS * SMS_CREDITS[phone.country] : WHATSAPP_CREDITS[phone.country];
+  return phone.by === 'sms' ? PARTS * PART_CREDITS[phone.country] : WHATSAPP_CREDITS[phone.country];
 }
 
 const channelOf = (phone: Phone): string => CHANNEL_WORD[phone.by === 'sms' ? 'sms' : 'wa'];

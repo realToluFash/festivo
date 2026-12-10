@@ -19,10 +19,10 @@ import {
   publish,
   rowOf,
   seed,
-  smsParts,
   unavailable,
   waiting,
 } from './AutomaticModel.ts';
+import { smsParts } from '../events/MakeLive.ts';
 
 const live = seed('live');
 
