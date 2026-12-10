@@ -500,7 +500,7 @@ function CheckBody({
           </Text>
         )}
         {check.wait > 0 && (
-          <View style={styles.waits}>
+          <View style={styles.status}>
             <Glyph name="clock" size={16} ink={tokens.colorAttentionText} />
             <Text size={15} weight="semibold" style={[styles.attention, styles.shrink]}>
               {TW.smsWaits(check.wait)}
@@ -596,7 +596,6 @@ const styles = StyleSheet.create({
   secondary: { color: tokens.colorInkSecondary },
   attention: { color: tokens.colorAttentionText },
   shrink: { flexShrink: 1 },
-  waits: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
   status: {
     flexDirection: 'row',
     alignItems: 'center',
