@@ -449,6 +449,126 @@ describe('Messages at a desk (sc-3942)', () => {
     });
   });
 
+  it('reads a long conversation two messages at a time, so a countdown’s start and its Cancel never queue behind it (sc-134137)', async () => {
+    const follows = ['m_2', 'm_3', 'm_4', 'm_5', 'm_6', 'm_7'].map((id, at) => ({
+      ...SENT,
+      id,
+      firstLine: `Note ${at + 2}`,
+      message: `Note ${at + 2}`,
+      sentAt: `2030-11-10T20:0${at + 1}:00+01:00`,
+      follows: 'm_1' as string | null,
+    }));
+    const row = ({ message: _body, deliveries, ...summary }: (typeof follows)[number]) => ({
+      ...summary,
+      deliveries: deliveries.length,
+    });
+    let out = 0;
+    let most = 0;
+    const held = (message: unknown) => async () => {
+      out += 1;
+      most = Math.max(most, out);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      out -= 1;
+
+      return json({ message });
+    };
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({
+          messages: [...follows.map(row), row({ ...follows[0]!, ...SENT, follows: null })],
+        }),
+      'GET /api/events/ev_1/messages/m_1': held({ ...SENT, follows: null }),
+      ...Object.fromEntries(
+        follows.map((one) => [`GET /api/events/ev_1/messages/${one.id}`, held(one)]),
+      ),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+    await waitFor(() =>
+      expect(
+        ['Note 2', 'Note 3', 'Note 4', 'Note 5', 'Note 6'].map(
+          (one) => screen.queryByText(one) != null,
+        ),
+      ).toEqual([true, true, true, true, true]),
+    );
+    expect(most).toBe(2);
+  });
+
+  it('reads a conversation again with the message just sent first, then the newest first (sc-134137)', async () => {
+    const FOLLOWS = ['m_2', 'm_3', 'm_4'].map((id, at) => ({
+      ...SENT,
+      id,
+      firstLine: `Note ${at + 2}`,
+      message: `Note ${at + 2}`,
+      sentAt: `2030-11-10T20:0${at + 1}:00+01:00`,
+      follows: 'm_1' as string | null,
+    }));
+    const FOLLOW = {
+      ...SENT,
+      id: 'm_5',
+      firstLine: 'Gates open at six',
+      message: 'Gates open at six',
+      state: 'countdown',
+      goes: 'countdown',
+      sendsAt: new Date(Date.now() + 20_000).toISOString(),
+      reached: 0,
+      deliveries: [],
+      follows: 'm_1',
+    };
+    const row = ({ message: _body, deliveries, ...summary }: Record<string, unknown>) => ({
+      ...summary,
+      deliveries: Array.isArray(deliveries) ? deliveries.length : 0,
+    });
+    let followed = false;
+    const sent = onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({
+          messages: [
+            ...(followed ? [row(FOLLOW)] : []),
+            ...FOLLOWS.map(row).reverse(),
+            row({ ...SENT, follows: null }),
+          ],
+        }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: { ...SENT, follows: null } }),
+      ...Object.fromEntries(
+        FOLLOWS.map((one) => [
+          `GET /api/events/ev_1/messages/${one.id}`,
+          () => json({ message: one }),
+        ]),
+      ),
+      'GET /api/events/ev_1/messages/m_5': () => json({ message: FOLLOW }),
+      'POST /api/events/ev_1/messages/check': () =>
+        json({ people: 3, toldByEmail: 2, cantBeTold: [] }),
+      'POST /api/events/ev_1/messages': () => {
+        followed = true;
+        return json({ id: 'm_5', queued: {}, notSent: {}, goesAt: null }, 202);
+      },
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+    expect(await screen.findByText('Note 4')).toBeTruthy();
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Write a follow-up' }), {
+      target: { value: 'G' },
+    });
+    writeMessage(await screen.findByRole('textbox', { name: 'Message' }), 'Gates open at six');
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Send to 3 people',
+      }),
+    );
+    await screen.findByRole('button', { name: 'Cancel' });
+
+    const posted = sent.findIndex(({ line }) => line === 'POST /api/events/ev_1/messages');
+    await waitFor(() => {
+      const reads = sent
+        .slice(posted + 1)
+        .map(({ line }) => /^GET \/api\/events\/ev_1\/messages\/(m_\d)$/.exec(line)?.[1])
+        .filter((id) => id != null);
+      expect([...new Set(reads)]).toEqual(['m_5', 'm_4', 'm_3', 'm_2', 'm_1']);
+    });
+  });
+
   it('keeps a follow-up’s countdown and Cancel when the browser goes offline with its read on the way (sc-134137)', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const sendsAt = new Date(Date.now() + 20_000).toISOString();

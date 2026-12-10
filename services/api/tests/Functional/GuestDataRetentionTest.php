@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Audit\Auditor;
 use App\Deletion\Pruner;
 use App\Domain\Organisation\AuditLog\AuditEntryView;
 use App\Domain\Organisation\OrganisationFounder;
@@ -87,7 +88,7 @@ final class GuestDataRetentionTest extends ApiTestCase
         $notices = $this->notices();
         self::assertCount(1, $notices);
         self::assertSame('folake@ire.events', $notices[0]['address']);
-        self::assertStringContainsString("Adunni & Femi's wedding", $notices[0]['body']);
+        self::assertMatchesRegularExpression("/· Adunni & Femi's wedding, ended [^\\n]*\\b2026\\b/u", $notices[0]['body'], 'an event’s end carries its year');
         self::assertStringContainsString('Lumen Studio launch', $notices[0]['body']);
         self::assertStringNotContainsString('Harvest supper', $notices[0]['body']);
         self::assertSame(['periodDays' => [null, 90]], $this->audited(GuestDataRetentions::PERIOD_CHANGED)->getChanges());
@@ -126,11 +127,11 @@ final class GuestDataRetentionTest extends ApiTestCase
         self::assertNotNull($this->guestRow($guest)['erased_at']);
         self::assertSame('adaeze@example.com', $this->guestRow($sameOnLater)['email'], 'the same person on an event the notice did not name is untouched');
         self::assertSame([
-            'runAt' => [null, '2026-10-24T13:20:00+00:00'],
             'events' => [null, [$old]],
             'eventCount' => [null, 1],
             'guestCount' => [null, 2],
         ], $this->audited(GuestDataRetentions::RAN)->getChanges());
+        self::assertSame('2026-10-24T13:20:00+00:00', $this->audited(GuestDataRetentions::RAN)->getOccurredAt()->format(\DATE_ATOM), 'the run is logged at its own instant');
 
         $page = $this->as($this->owner, 'GET', $this->path());
         self::assertSame('2026-10-31T13:20:00+00:00', Type\shape(['at' => Type\string()], true)->coerce($page['nextRun'])['at'], 'runs come every 7 × 24 hours');
@@ -199,6 +200,7 @@ final class GuestDataRetentionTest extends ApiTestCase
     {
         $this->as($this->owner, 'PUT', $this->path(), ['periodDays' => 30]);
         $on = $this->audited(GuestDataRetentions::PERIOD_CHANGED);
+        self::mockTime(new DateTimeImmutable(self::NOW)->modify('+1 minute'));
         $this->as($this->owner, 'PUT', $this->path(), ['periodDays' => null]);
         $off = $this->audited(GuestDataRetentions::PERIOD_CHANGED);
         $view = self::service(AuditEntryView::class);
@@ -208,6 +210,41 @@ final class GuestDataRetentionTest extends ApiTestCase
         self::assertStringEndsWith('Desactivado → 30 días', (string) $view->exported('es', $on)[0]['changes']);
         self::assertStringEndsWith('30 jours → Désactivé', (string) $view->exported('fr', $off)[0]['changes']);
         self::assertStringEndsWith('Desativado → 30 dias', (string) $view->exported('pt', $on)[0]['changes']);
+    }
+
+    #[Test]
+    public function theAuditLogShowsAHoldAndAReleaseWithTheirEventAndReasonAndARunWithItsCounts(): void
+    {
+        $old = $this->ended("Adunni & Femi's wedding", '2026-03-14T22:00:00+00:00');
+        $this->as($this->owner, 'PUT', $this->path(), ['periodDays' => 90]);
+        $this->as($this->owner, 'POST', $this->path('/holds'), ['eventId' => $old, 'reason' => 'The couple asked for their list back.']);
+        $held = $this->audited(GuestDataRetentions::HELD);
+        $this->as($this->owner, 'DELETE', $this->path('/holds/' . $old));
+        $released = $this->audited(GuestDataRetentions::RELEASED);
+        $ran = self::service(Auditor::class)->record(GuestDataRetentions::RAN, 'Organisation', $this->organisation->getId(), changes: [
+            'runAt' => [null, self::RUN_AT],
+            'events' => [null, [$old]],
+            'eventCount' => [null, 1],
+            'guestCount' => [null, 12345],
+        ]);
+        self::em()->flush();
+        $view = self::service(AuditEntryView::class);
+        $rows = static fn (array $entry): array => Vec\map(
+            Type\vec(Type\shape(['label' => Type\string(), 'value' => Type\string()]))->coerce($entry['recorded']),
+            static fn (array $row): string => $row['label'] . ': ' . $row['value'],
+        );
+
+        $event = "Event: Adunni & Femi's wedding";
+        $reason = 'Reason: The couple asked for their list back.';
+        self::assertSame([$event, $reason], $rows($view->shown($this->owner, 'en', $held)[0]));
+        self::assertSame([$event, $reason], $rows($view->shown($this->owner, 'en', $released)[0]), 'a release shows the hold it ended');
+        self::assertSame(['Events: 1', 'Guests: 12,345'], $rows($view->shown($this->owner, 'en', $ran)[0]), 'the run is dated at its instant, so no Ran at row');
+        self::assertSame([], $view->shown($this->owner, 'en', $ran)[0]['changes']);
+
+        self::assertSame($event . '; ' . $reason, $view->exported('en', $released)[0]['changes']);
+        self::assertSame('Events: 1; Guests: 12,345', $view->exported('en', $ran)[0]['changes']);
+        self::assertSame("Evento: Adunni & Femi's wedding; Motivo: The couple asked for their list back.", $view->exported('es', $held)[0]['changes']);
+        self::assertMatchesRegularExpression('/Invités\D+12\D345$/u', (string) $view->exported('fr', $ran)[0]['changes'], 'grouped as the reader writes it');
     }
 
     #[Test]
@@ -281,7 +318,6 @@ final class GuestDataRetentionTest extends ApiTestCase
         self::assertNull($this->guestRow($guest)['full_name']);
         self::assertSame(1, $connection->fetchOne("SELECT count(*) FROM audit_entries WHERE action = 'guest_data.ran'"));
         self::assertSame([
-            'runAt' => [null, '2026-10-24T13:20:00+00:00'],
             'events' => [null, [$old]],
             'eventCount' => [null, 1],
             'guestCount' => [null, 2],
@@ -461,7 +497,7 @@ final class GuestDataRetentionTest extends ApiTestCase
     {
         self::em()->clear();
 
-        return Type\instance_of(AuditEntry::class)->coerce(self::em()->getRepository(AuditEntry::class)->findOneBy(['action' => $action, 'subjectId' => $this->organisation->getId()], ['occurredAt' => 'DESC']));
+        return Type\instance_of(AuditEntry::class)->coerce(self::em()->getRepository(AuditEntry::class)->findOneBy(['action' => $action, 'subjectId' => $this->organisation->getId()], ['occurredAt' => 'DESC', 'id' => 'DESC']));
     }
 
     private function moveTo(Plan $plan): void

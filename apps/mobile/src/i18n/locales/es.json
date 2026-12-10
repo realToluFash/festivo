@@ -2147,7 +2147,7 @@
     "copyRefused": "No se ha podido copiar aquí. Mantenga pulsado el enlace para copiarlo.",
     "openInApp": "Abrir en la aplicación de calendario",
     "noApp": "Ninguna aplicación de calendario ha abierto el enlace. Cópielo y añádalo en su aplicación de calendario.",
-    "private": "No comparta este enlace. Cualquiera que lo tenga puede ver los nombres, los horarios y los lugares de estos eventos y reuniones.",
+    "private": "No comparta este enlace. Cualquiera que lo tenga puede ver los nombres, los horarios y los lugares de estos eventos, y la hora y el lugar o el enlace de la videollamada de cada reunión.",
     "inTitle": "Qué incluye",
     "inName": "El nombre y el estado de cada evento",
     "inTimes": "Su inicio y su fin, en la zona horaria del evento",
@@ -4039,11 +4039,13 @@
       "offTrayUnnamed": "{{who}} ya no está en esta bandeja.",
       "itemNow": {
         "ready": "{{by}} ha marcado {{item}} como «Listo».",
-        "preparing": "{{by}} ha marcado {{item}} como «En preparación»."
+        "preparing": "{{by}} ha marcado {{item}} como «En preparación».",
+        "runOut": "{{by}} ha marcado {{item}} como «Agotado»."
       },
       "itemNowUnnamed": {
         "ready": "{{item}} está ahora «Listo».",
-        "preparing": "{{item}} está ahora «En preparación»."
+        "preparing": "{{item}} está ahora «En preparación».",
+        "runOut": "{{item}} está ahora «Agotado»."
       },
       "trayNotYours": "Ahora esta bandeja es de {{name}}.",
       "undoExpired_one": "Ya no se puede deshacer: ha pasado {{count, number}} minuto.",
@@ -4052,7 +4054,10 @@
     },
     "needsConnection": {
       "startTray": "Para empezar una bandeja se necesita conexión.",
-      "flaggedTick": "Se necesita conexión: compruébelo en la mesa con {{name}}."
+      "flaggedTick": "Se necesita conexión: compruébelo en la mesa con {{name}}.",
+      "replace": "Se necesita conexión para elegir. No se guarda nada para enviarlo después.",
+      "markAvailable": "Se necesita conexión para volver a marcar {{item}} como disponible. No se guarda nada para enviarlo después.",
+      "runOut": "Se necesita conexión para marcar {{item}} como agotado. No se guarda nada para enviarlo después."
     },
     "next": {
       "title": "Siguiente",
@@ -4463,6 +4468,7 @@
       "alerts": {
         "title": "Alertas",
         "none": "Nada requiere su atención.",
+        "newestFirst": "Primero, las más recientes. Cada una desaparece sola al resolverse su causa.",
         "behind": "{{section}} va con retraso",
         "behindLine_one": "{{table}} es la que más espera · {{count, number}} min",
         "behindLine_other": "{{table}} es la que más espera · {{count, number}} min",
@@ -4496,7 +4502,8 @@
       "why": "Motivo: {{reason}}",
       "sayWhy": "Diga por qué no se puede hacer",
       "offline": "Se necesita conexión para tomar, terminar o rechazar una petición. No se guarda nada para enviarlo después.",
-      "plateNow": "Ahora: {{now}} · Nuevo: {{next}}"
+      "plateNow": "Ahora: {{now}} · Nuevo: {{next}}",
+      "waitingForChoice": "Esperando elección"
     },
     "going": {
       "courseLine_one": "{{course}}: {{served, number}} de {{count, number}} invitado servido",
@@ -4559,7 +4566,55 @@
       "saidGiven": "La bandeja de {{table}} es ahora de {{name}}.",
       "taken": "{{name}} tiene ahora esta bandeja. {{lead}} se la dio antes.",
       "takenBy": "{{name}} tiene ahora esta bandeja.",
-      "closeGive": "Cerrar «Dar a…»"
+      "closeGive": "Cerrar «Dar a…»",
+      "runOut": {
+        "title": "{{item}}: agotado",
+        "alertLine_one": "{{station}} · {{count, number}} esperando elección",
+        "alertLine_other": "{{station}} · {{count, number}} esperando elección",
+        "alertLine_many": "{{station}} · {{count, number}} esperando elección",
+        "choose": "Elegir",
+        "chooseLabel": "Elegir qué reciben los invitados en lugar de {{item}}",
+        "count": "Esperando elección",
+        "kitchenLine": "{{item}} · {{station}} · Agotado",
+        "kitchenEarlier": "{{course}} · {{item}} · {{station}} · Agotado",
+        "waiting_one": "{{count, number}} esperando elección",
+        "waiting_other": "{{count, number}} esperando elección",
+        "waiting_many": "{{count, number}} esperando elección",
+        "marked": "Marcado por {{name}} en {{station}} ({{time}})",
+        "closePanel": "Cerrar el panel de elección",
+        "close": "Cerrar",
+        "everyone": "Todos a la vez",
+        "serve": "Servir {{item}}",
+        "without": "Servir sin {{item}}",
+        "stands": "Se aplica a los invitados que vengan después",
+        "waitingTitle_one": "Esperando elección · {{count, number}}",
+        "waitingTitle_other": "Esperando elección · {{count, number}}",
+        "waitingTitle_many": "Esperando elección · {{count, number}}",
+        "nobodyWaiting": "Ahora nadie está esperando elección.",
+        "changed": "Ya cambiados",
+        "chooseFor": "Elegir para {{name}}",
+        "now": "Ahora: {{item}}",
+        "withoutNow": "Sin {{item}}",
+        "available": "Marcar disponible de nuevo",
+        "availableLabel": "Marcar {{item}} disponible de nuevo",
+        "confirmServe_one": "¿Servir {{substitute}} a {{count, number}} invitado en lugar de {{item}}?",
+        "confirmServe_other": "¿Servir {{substitute}} a {{count, number}} invitados en lugar de {{item}}?",
+        "confirmServe_many": "¿Servir {{substitute}} a {{count, number}} de invitados en lugar de {{item}}?",
+        "confirmServeLater": "¿Servir {{substitute}} en lugar de {{item}} a los invitados que vengan después?",
+        "confirmWithout_one": "¿Servir sin {{item}} a {{count, number}} invitado?",
+        "confirmWithout_other": "¿Servir sin {{item}} a {{count, number}} invitados?",
+        "confirmWithout_many": "¿Servir sin {{item}} a {{count, number}} de invitados?",
+        "confirmWithoutLater": "¿Servir sin {{item}} a los invitados que vengan después?",
+        "cancel": "Cancelar",
+        "where": "{{table}} · asiento {{seat}}",
+        "notFor": "No apto para {{name}} · {{flag}}",
+        "notStated": "Alérgenos sin indicar: {{item}}",
+        "saidNow": "{{name}}: ahora {{item}}.",
+        "saidWithout": "{{name}}: sin {{item}}.",
+        "saidAvailable": "{{item}} vuelve a estar disponible.",
+        "dishing": "El plato de {{name}} ya se está emplatando, así que su elección no cambia.",
+        "noManage": "Solo el responsable de sala elige qué reciben los invitados en su lugar. No ha cambiado nada."
+      }
     },
     "queue": {
       "title": "Cola",
@@ -4688,6 +4743,19 @@
       "empty": "Este evento no tiene zonas ni zonas de cocina.",
       "moveFailed": "No se ha podido pasar. Inténtelo de nuevo.",
       "closeSheet": "Cerrar «Pasar a alguien»"
+    },
+    "runOut": {
+      "held": "{{item}}: agotado · esperando al responsable de sala",
+      "word": "Agotado",
+      "markNotOnSaid": "{{item}}, {{who}}, Agotado. Marcar como «No puesto»",
+      "plateEmpty": "{{seat}}: no hay nada más en el plato, así que no puede salir sin {{item}}. Quítelo de la bandeja.",
+      "landed": "{{seat}}: {{substitute}} en lugar de {{item}}",
+      "landedWithout": "{{seat}}: sin {{item}}",
+      "instead": "Nuevo · en lugar de {{item}}",
+      "owedChoice": "Pendiente. {{name}} recibirá lo que elija el responsable de sala, lo primero en su próxima bandeja.",
+      "owedInstead": "Pendiente: {{substitute}} en lugar de {{item}}, lo primero en su próxima bandeja.",
+      "now": "Ahora: {{item}}",
+      "without": "Sin {{item}}"
     }
   },
   "myNight": {
@@ -4785,7 +4853,26 @@
     "heldUpFor_other": "{{count, number}} min",
     "heldUpFor_many": "{{count, number}} de min",
     "heldUp": "Retenido",
-    "runOut": "Agotado",
+    "runOut": {
+      "word": "Agotado",
+      "action": "Agotado…",
+      "actionSaid": "{{item}}, Agotado…",
+      "question": "¿Marcar {{item}} como agotado para el resto del evento?",
+      "stillNeed_one": "Aún lo necesita {{count, number}} invitado.",
+      "stillNeed_other": "Aún lo necesitan {{count, number}} invitados.",
+      "stillNeed_many": "Aún lo necesitan {{count, number}} de invitados.",
+      "lead": "El responsable de sala elige qué reciben en su lugar.",
+      "confirm": "Marcar agotado",
+      "cancel": "Cancelar",
+      "at": "Agotado · {{time}}",
+      "waiting_one": "{{count, number}} esperando elección",
+      "waiting_other": "{{count, number}} esperando elección",
+      "waiting_many": "{{count, number}} esperando elección",
+      "available": "Marcar disponible de nuevo",
+      "availableSaid": "{{item}}, Marcar disponible de nuevo",
+      "taken": "{{name}} ya había marcado {{item}} como «Agotado» ({{time}}). No ha cambiado nada.",
+      "said": "{{item}}, agotado"
+    },
     "paused": "En pausa",
     "dishFirst": "Emplatar primero · utensilios limpios",
     "markThisPlate": "Marcar este plato",
@@ -5802,7 +5889,7 @@
       "due": "Vence el {{date}}",
       "amountPaid": "Importe pagado",
       "datePaid": "Fecha de pago",
-      "reference": "Referencia",
+      "reference": "Referencia · Opcional",
       "done": "Listo",
       "close": "Cerrar",
       "cancel": "Cancelar",
@@ -6396,6 +6483,8 @@
     "tableBlank": "Indique un nombre para la mesa.",
     "tables": "Mesas",
     "tableSize": "{{width}} × {{tableLength}}",
+    "dragWhere": "Horizontal {{across}} · Vertical {{down}}",
+    "dragWidth": "Ancho {{size}}",
     "tableSizeRange": "Indique una medida entre {{min}} y {{max}}.",
     "tryAgain": "Reintentar",
     "usHint": "Escriba 12′ 4″, 12 ft 4 in, 12,5 ft o 148 in.",
@@ -6419,7 +6508,33 @@
     "chosenBy": "{{name}}, elección de {{by}}",
     "seatChosenBy": "{{name}}, asiento {{seat, number}}, elección de {{by}}",
     "joinedPlan": "{{name}} ha entrado en el plano.",
-    "leftPlan": "{{name}} ha salido del plano."
+    "leftPlan": "{{name}} ha salido del plano.",
+    "changesNeedConnection": "Para cambiar las mesas se necesita conexión."
+  },
+  "seatingPrint": {
+    "print": "Imprimir",
+    "close": "Cerrar impresión",
+    "offline": "Para imprimir se necesita conexión.",
+    "paperSize": "Tamaño del papel",
+    "a4": "A4",
+    "letter": "Carta",
+    "usual": "{{size}} es el tamaño habitual donde tiene su sede {{organisation}} ({{country}}).",
+    "lists": "Listas de mesas",
+    "listsLine": "Invitados por orden de silla",
+    "cards": "Tarjetas de mesa",
+    "cardsLine": "Dobladas una vez",
+    "floor": "Plano de la sala",
+    "floorLine": "La sala en una página, o en varias partes",
+    "who": "Quién se sienta dónde",
+    "whoLine": "Para la entrada",
+    "pdf": "PDF",
+    "png": "Imagen (PNG)",
+    "openFile": "Abrir {{document}}, {{kind}}",
+    "preparing": "Preparando {{document}}…",
+    "ready": "{{document}}: el archivo está listo. Se ha abierto en el menú Compartir.",
+    "failed": "{{document}}: no se ha podido generar el archivo. No ha cambiado nada en el plano.",
+    "tooDense": "{{document}}: no se ha podido generar el archivo. Hay mesas, filas y asientos tan juntos que no se pueden identificar con claridad uno por uno, ni siquiera en varias páginas. No ha cambiado nada en el plano.",
+    "tryAgain": "Reintentar"
   },
   "enquiries": {
     "title": "Consultas",

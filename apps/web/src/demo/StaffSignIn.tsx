@@ -232,8 +232,14 @@ function LinkPage({ state, landing }: { state: LinkState; landing: string }) {
               }
               setStep({ ...step, line: null, busy: 'busy' });
             }}
-            onText={() => go({ ...freshCode(), via: 'text' }, 'field')}
-            onSendNew={() => go({ ...freshCode(), via: step.via }, 'field')}
+            onText={() => {
+              if (start.textFails === true && step.textFailed !== true)
+                setStep({ ...step, textFailed: true });
+              else go({ ...freshCode(), via: 'text' }, 'field');
+            }}
+            onSendNew={() =>
+              go({ ...freshCode(), via: step.via, textFailed: step.textFailed === true }, 'field')
+            }
           />
         );
       case 'twoFactor': {

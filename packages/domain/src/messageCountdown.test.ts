@@ -104,6 +104,19 @@ describe('what a countdown reads, on the web and in the app (sc-134137)', () => 
     expect(countdownReads(message)).toBe(4);
   });
 
+  it('carries on by itself once the hold has lasted as long as the Cancel waits, answered or not (sc-138230)', () => {
+    vi.useFakeTimers({ now: at('2026-12-01T11:00:00Z') });
+    const message = { id: 'm_unanswered', sendsAt: '2026-12-01T11:00:20Z' };
+    countdownShows(message);
+
+    holdCountdown(message, 8, 5_000);
+    vi.setSystemTime(at('2026-12-01T11:00:04.900Z'));
+    expect(countdownReads(message)).toBe(8);
+
+    vi.setSystemTime(at('2026-12-01T11:00:05Z'));
+    expect(countdownReads(message)).toBe(5);
+  });
+
   it('goes down a second at a time and never back up, however the clock is measured again while it counts', () => {
     vi.useFakeTimers({ now: at('2026-12-01T12:00:00Z') });
     const message = { id: 'm_steady', sendsAt: '2026-12-01T12:00:20Z' };

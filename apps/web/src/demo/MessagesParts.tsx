@@ -299,6 +299,7 @@ const BAR: Record<'reached' | Kind, string> = {
   optedOut: 'opted-out',
   none: 'none',
   cant: 'none',
+  noEmail: 'none',
 };
 
 const LEGEND_MARK: Record<'reached' | Kind, Delivery> = {
@@ -313,6 +314,7 @@ const LEGEND_MARK: Record<'reached' | Kind, Delivery> = {
   optedOut: 'optout',
   none: 'none',
   cant: 'none',
+  noEmail: 'none',
 };
 
 export function Legend({ reach }: { reach: Reach }) {

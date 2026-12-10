@@ -9,7 +9,7 @@ import type { TFunction } from 'i18next';
 export const REASON_MOST = 500;
 
 /** A day in the reader's own zone, as the page writes when an event ended. */
-export type DayWords = (at: string) => string;
+export type DayWords = (at: string, year?: boolean) => string;
 
 export function periodWords(t: TFunction, period: GuestDataPeriod | null): string {
   return period == null ? t('guestData.off') : t('guestData.days', { count: period });

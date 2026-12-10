@@ -40,6 +40,8 @@ x-logging: &logging
   options:
     max-size: 50m
     max-file: '5'
+    # Written into each line, so the log shipper knows whose line it is.
+    labels: com.docker.compose.project,com.docker.compose.service
 
 services:
   proxy:
@@ -284,8 +286,7 @@ services:
       SHIPPER_ENVIRONMENT: ${API_HOST:?}
     volumes:
       - ./log-shipper/vector.yaml:/etc/vector/vector.yaml:ro
-      # Read-only to the files, not to the API: Vector lists containers and follows their logs.
-      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
       - log-shipper-data:/var/lib/vector
     logging: *logging
     restart: unless-stopped

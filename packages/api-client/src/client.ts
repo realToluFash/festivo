@@ -36,6 +36,7 @@ import {
   type QueueBoardRead,
   type QueueMove,
   type SectionQueueRead,
+  type RunOutPanelRead,
   type TapExpected,
   type GuestRequestRead,
   type LockedPage,
@@ -125,6 +126,7 @@ import {
   type GuestDataRetentionPage,
   asGuestDataRetentionPage,
 } from './guestDataRetention.ts';
+import { type AssistantSwitch, asAssistantSwitch } from './assistantSwitch.ts';
 import { type OrganisationExportPage, asOrganisationExportPage } from './organisationExport.ts';
 import { type TheirDataPage, type TheirStart, asTheirDataPage } from './theirData.ts';
 import { downloadName } from './fileName.ts';
@@ -3375,6 +3377,20 @@ export class ApiClient {
     );
   }
 
+  /** Data and control › Assistant (sc-3991): any member reads it. */
+  async assistantSwitch(organisationId: string): Promise<AssistantSwitch> {
+    return this.readAssistantSwitch(
+      await this.get<unknown>(`/api/orgs/${encodeURIComponent(organisationId)}/assistant`),
+    );
+  }
+
+  /** The Owner's alone: `owner_required` to an Admin or a Member. */
+  async setAssistant(organisationId: string, on: boolean): Promise<AssistantSwitch> {
+    return this.readAssistantSwitch(
+      await this.put<unknown>(`/api/orgs/${encodeURIComponent(organisationId)}/assistant`, { on }),
+    );
+  }
+
   /** Data and control › Delete guest data after an event (sc-30194): an Owner's or an Admin's; a Member is refused, and a change, a hold or a release off Enterprise `plan_required`. */
   async guestDataRetention(organisationId: string): Promise<GuestDataRetentionPage> {
     return this.readGuestDataRetention(
@@ -3419,6 +3435,18 @@ export class ApiClient {
         `/api/orgs/${encodeURIComponent(organisationId)}/guest-data-retention/holds/${encodeURIComponent(eventId)}`,
       ),
     );
+  }
+
+  private readAssistantSwitch(raw: unknown): AssistantSwitch {
+    const page = asAssistantSwitch(raw);
+
+    if (page == null) {
+      throw new Error(
+        'The API answered /api/orgs/{id}/assistant in a shape this client does not know. Check AssistantSwitchController in services/api.',
+      );
+    }
+
+    return page;
   }
 
   private readGuestDataRetention(raw: unknown): GuestDataRetentionPage {
@@ -5645,6 +5673,54 @@ export class ApiClient {
     );
   }
 
+  /** Run out (sc-59384), at the item's station: sent at once and never kept. 409 `item_run_out` names who marked it and when. */
+  async runOutItem(
+    eventId: string,
+    courseId: string,
+    item: string,
+    expected: TapExpected,
+    key: string,
+  ): Promise<ServiceRead | null> {
+    const body = await this.request<{ service?: unknown }>(
+      `${this.servicePath(eventId)}/course/${encodeURIComponent(courseId)}/items`,
+      {
+        method: 'PUT',
+        body: { item, state: 'runOut', expected },
+        headers: { 'Idempotency-Key': key },
+      },
+    );
+
+    return asServiceRead(body.service);
+  }
+
+  /** Mark available again (sc-59384): a station write, or the floor lead's on the choice panel. Never kept; 409 `item_not_run_out`. */
+  async markItemAvailable(
+    eventId: string,
+    courseId: string,
+    item: string,
+    key: string,
+  ): Promise<ServiceRead | null> {
+    const body = await this.request<{ service?: unknown }>(
+      `${this.servicePath(eventId)}/course/${encodeURIComponent(courseId)}/items/available`,
+      { method: 'POST', body: { item }, headers: { 'Idempotency-Key': key } },
+    );
+
+    return asServiceRead(body.service);
+  }
+
+  /** The choice panel for an item run out (sc-59384), for service.manage. */
+  async runOutChoices(
+    eventId: string,
+    courseId: string,
+    item: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<RunOutPanelRead> {
+    return this.get<RunOutPanelRead>(
+      `${this.servicePath(eventId)}/course/${encodeURIComponent(courseId)}/items/choices?item=${encodeURIComponent(item)}`,
+      signal == null ? undefined : { signal },
+    );
+  }
+
   /** Bring forward, Move up or Move down, applied to the queue as the API has it: one already made answers the queue unchanged. Never kept. */
   async moveQueueTable(
     eventId: string,
@@ -5719,6 +5795,21 @@ export class ApiClient {
         return { kind: 'beaten', ...beatenOf(error.problem as unknown as Record<string, unknown>) };
       throw error;
     }
+  }
+
+  /** In place of an item run out (sc-59384): `with` null is without; `guest` null is every guest with no flag, and then stands. Never kept. */
+  async replaceRunOut(
+    eventId: string,
+    courseId: string,
+    choice: { item: string; with: string | null; guest: string | null },
+    key: string,
+  ): Promise<{ changed: number; service: ServiceRead | null }> {
+    const body = await this.request<{ changed?: number; service?: unknown }>(
+      `${this.servicePath(eventId)}/course/${encodeURIComponent(courseId)}/items/replacements`,
+      { method: 'POST', body: choice, headers: { 'Idempotency-Key': key } },
+    );
+
+    return { changed: body.changed ?? 0, service: asServiceRead(body.service) };
   }
 
   /** A lead's Pause the tray (sc-34107): sent at once and never kept, as it needs a connection. */

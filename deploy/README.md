@@ -147,7 +147,8 @@ down or its month is used up, Docker's log has every line.
   from one container, written nonstop for a month, sends 4,320 events; the Developer
   plan's 5,000 are shared by every kind, container and environment, so **ops reads
   Sentry's usage page each month**.
-- **Sentry not answering** delays the request that writes the line by at most 0.4 s.
+- **Sentry not answering** delays the request that writes the line by under a
+  second: the handler gives up connecting after 0.4 s, and sending after another 0.4 s.
 - **The plan.** The organisation is on the free Developer plan, within USD 30 a month.
   On a paid plan its pay-as-you-go budget is USD 0. Seer and every other paid add-on stay
   off. Its one user is the owner's alert address (sc-86645).
@@ -178,11 +179,19 @@ for every other issue, at one hour. Both fire on any event of the issue.
 log is the only copy of the lines below `critical`. Turned on, the `log-shipper` container
 (Vector, `deploy/log-shipper/vector.yaml`) sends every line that `api`,
 `notification-worker`, `service-heartbeat`, `scheduler` and `backup` write, at every level,
-to `AXIOM_URL` with `AXIOM_TOKEN`. It reads them through the Docker socket, mounted
-read-only, which still lets it ask Docker anything: it runs only while Axiom is on.
+to `AXIOM_URL` with `AXIOM_TOKEN`. It reads Docker's own log files, mounted read-only
+from `/var/lib/docker/containers`: it runs only while Axiom is on, and keeps no access to
+Docker itself. That folder also holds each container's `config.v2.json` and `hostconfig.json`,
+its environment and so its secrets included. Vector reads only the `*-json.log` files in it,
+but the mount lets it see the rest.
 
 To turn it on, once the owner approves the spend and a professional has signed off
-Axiom's processor terms:
+Axiom's processor terms. **The first start sends what is already logged**: the shipper
+reads each log file from its beginning, so it sends every line already in each of the five
+containers' current log file, written before the approval, up to 50 MB a container
+(x-logging's `max-size`) and 250 MB in all, on top of the month's own lines. Its checkpoints
+stay in the `log-shipper-data` volume, so turning it off and on again sends every line
+written while it was off, from the same files.
 
 1. Create the Axiom organisation with **EU Central 1** as its default edge, then a dataset
    named `soirely` and an API token that may ingest into it.

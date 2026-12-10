@@ -1,6 +1,7 @@
 import type { Ref } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
+import { resultReadOut } from '../kit/securityPage.ts';
 import { useReadOut } from './ReadOut.tsx';
 import { ShapeMark } from './Summary.tsx';
 import { type TextHandle, Text } from './Text.tsx';
@@ -10,7 +11,7 @@ const SIZE = 14.5;
 
 /** The card's done line on the page ground, in the card's place while two-factor has not loaded: ink, no ground, no rule. */
 export function AloneLine({ text, lineRef }: { text: string; lineRef: Ref<TextHandle> }) {
-  useReadOut(text, { quietAtMount: true });
+  useReadOut(resultReadOut({ kind: 'done', text }, Platform.OS), { quietAtMount: true });
 
   return (
     <View style={styles.line} testID="security.said.alone">
