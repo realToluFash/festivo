@@ -102,8 +102,10 @@ import {
   ofWords,
   partyOf,
   seatedId,
+  seatOf,
   swapLine,
   namedOn,
+  sheetPaper,
 } from './SeatingModel.ts';
 import { ANA, COMING, PRIYA, ROOM, SADE } from './SeatingSample.ts';
 import { blank, startOf } from './SeatingStart.ts';
@@ -127,7 +129,7 @@ const item = (m: Seating, id: string) => {
 
 describe('the states', () => {
   it('are seating-a-spec §6’s, by the names both demos use', () => {
-    expect(SEATING_STATES).toHaveLength(129);
+    expect(SEATING_STATES).toHaveLength(139);
     expect(new Set(SEATING_STATES).size).toBe(SEATING_STATES.length);
     expect(SEATING_STATES.slice(0, 5)).toEqual([
       'plan',
@@ -136,11 +138,14 @@ describe('the states', () => {
       'startRange',
       'newPlan',
     ]);
-    expect(SEATING_STATES.slice(-4)).toEqual([
-      'printOffline',
-      'refresh',
+    expect(SEATING_STATES.slice(-7)).toEqual([
       'guestSeat',
       'guestNoSeat',
+      'guestCanView',
+      'changePlan',
+      'changePlanNear',
+      'changeTables',
+      'changeList',
     ]);
     expect(seatingStateOf('corner')).toBe('corner');
     expect(seatingStateOf('Corner')).toBeNull();
@@ -1291,6 +1296,113 @@ describe('print', () => {
       run(startOf('printOffline', 'phone'), { type: 'printDoc', doc: 'Floor plan' }).preparing,
     ).toBeNull();
   });
+
+  it('opens on the organisation’s country’s paper, never the phone’s language (sc-127585)', () => {
+    expect([startOf('print', 'phone').country, startOf('print', 'phone').paper]).toEqual([
+      'GB',
+      'A4',
+    ]);
+    expect(startOf('printLetter', 'portrait').paper).toBe('Letter');
+    expect(['US', 'ca', 'PH', 'GB', 'NG', 'FR', 'BR', 'XX'].map(sheetPaper)).toEqual([
+      'Letter',
+      'Letter',
+      'Letter',
+      'A4',
+      'A4',
+      'A4',
+      'A4',
+      'A4',
+    ]);
+    expect(say.usualPaper(W.letter, 'Ire Events', 'United States')).toBe(
+      'US Letter is the usual size where Ire Events is based (United States).',
+    );
+  });
+
+  it('makes the Floor plan as an image too, and tries the same file again (sc-5034)', () => {
+    const png = run(startOf('print', 'landscape'), {
+      type: 'printDoc',
+      doc: 'Floor plan',
+      as: 'png',
+    });
+    expect([png.preparing, png.printAs]).toEqual(['Floor plan', 'png']);
+    expect(startOf('printImage', 'phone').printAs).toBe('png');
+    const pdf = run(startOf('print', 'landscape'), { type: 'printDoc', doc: 'Who sits where' });
+    expect([pdf.preparing, pdf.printAs]).toEqual(['Who sits where', 'pdf']);
+  });
+});
+
+describe('offline, then back (sc-5034)', () => {
+  it.each(['phone', 'portrait', 'landscape'] as const)(
+    'on the %s, the banner goes and the plan refreshes once the connection is back',
+    (layout) => {
+      const off = startOf('backOnline', layout);
+      expect([off.offline, off.comingBack, editable(off)]).toEqual([true, true, false]);
+      const on = run(off, { type: 'online' });
+      expect([on.offline, on.comingBack, on.refreshing, editable(on)]).toEqual([
+        false,
+        false,
+        true,
+        true,
+      ]);
+      expect(on.bar?.words).not.toBe(W.changesNeedConnection);
+      expect(run(on, { type: 'refreshed' }).refreshing).toBe(false);
+    },
+  );
+
+  it('stays offline where the connection does not come back on its own', () => {
+    expect(startOf('offline', 'phone').comingBack).toBe(false);
+  });
+});
+
+describe('a colleague’s change lands live (sc-5034, pm 8 Dec)', () => {
+  it.each(['portrait', 'landscape'] as const)(
+    'on the %s List, the open row stays open through a change to another table',
+    (layout) => {
+      const m = startOf('liveListOpen', layout);
+      expect([m.view, m.listOpen, m.incoming == null]).toEqual(['List', 't4', false]);
+      const out = run(m, { type: 'arrive' });
+      expect([out.listOpen, out.incoming]).toEqual(['t4', null]);
+      expect(out.items).not.toEqual(m.items);
+      expect(out.tray.some((p) => p.id === 'kwame')).toBe(false);
+    },
+  );
+
+  it.each(['portrait', 'landscape'] as const)(
+    'on the %s List, a change that takes the open row off its tab closes it',
+    (layout) => {
+      const m = startOf('liveListLeaves', layout);
+      expect([m.listTab, m.listOpen]).toEqual(['With space', 't6']);
+      const out = run(m, { type: 'arrive' });
+      expect(listed(out.items, out.listTab).some((it) => it.id === 't6')).toBe(false);
+      expect([out.listOpen, out.listFocus?.to == null]).toEqual([null, false]);
+    },
+  );
+
+  it('lands nothing while offline', () => {
+    const m = startOf('liveListOpen', 'landscape');
+    expect(run({ ...m, offline: true }, { type: 'arrive' }).items).toBe(m.items);
+  });
+
+  it('lands on top of a seat you made before it, and on the plan your Undo returns to', () => {
+    const m = startOf('liveListOpen', 'landscape');
+    const mine = run(m, { type: 'pick', id: 'tomas' }, { type: 'seatAt', id: 't4' });
+    expect(mine.tray.some((p) => p.id === 'tomas')).toBe(false);
+    const out = run(mine, { type: 'arrive' });
+    expect(out.tray.some((p) => p.id === 'tomas')).toBe(false);
+    expect(out.tray.some((p) => p.id === 'kwame')).toBe(false);
+    expect(out.undo?.tray.some((p) => p.id === 'kwame')).toBe(false);
+    expect(out.undo?.tray.some((p) => p.id === 'tomas')).toBe(true);
+    const undone = run(out, { type: 'undo' });
+    expect(undone.tray.some((p) => p.id === 'tomas')).toBe(true);
+    expect(undone.tray.some((p) => p.id === 'kwame')).toBe(false);
+  });
+
+  it('keeps your pick of someone else, and drops a pick of the party they seated', () => {
+    const m = startOf('liveListOpen', 'landscape');
+    expect(run(m, { type: 'pick', id: 'amaka' }, { type: 'arrive' }).picked).toBe('amaka');
+    const theirs = run(m, { type: 'pick', id: 'kwame' }, { type: 'arrive' });
+    expect([theirs.picked, theirs.bar]).toEqual([null, null]);
+  });
 });
 
 describe('free seats', () => {
@@ -1904,6 +2016,109 @@ describe('a guest’s Seat card opens Seating with the guest picked (sc-4027)', 
       seated: false,
     });
     expect(m).toMatchObject({ guest: null, picked: 'marta', sheet: null, trayOpen: true });
+  });
+});
+
+describe('on a tablet, a guest’s Seat card opens Seating with the guest picked (sc-145124)', () => {
+  const tablets = ['landscape', 'portrait'] as const;
+  const kwame = (m: Seating) => seatOf(m, 'Kwame Mensah');
+
+  it('the details hold Kwame Mensah at Table 8, with nobody picked', () => {
+    for (const layout of tablets) {
+      const m = startOf('guestSeat', layout);
+      expect(m).toMatchObject({ guest: 'seat', picked: null, bar: null, readOnly: false });
+      expect(kwame(m)).toEqual({ item: 't8', chair: 5 });
+      expect(startOf('guestCanView', layout)).toMatchObject({ guest: 'seat', readOnly: true });
+      expect(startOf('guestNoSeat', layout).tray.some((p) => p.id === 'marta')).toBe(true);
+    }
+  });
+
+  it('Change opens the view the device kept, the panel on Seat, nothing open, him picked', () => {
+    const views = { changePlan: 'Floor plan', changeTables: 'Tables', changeList: 'List' } as const;
+    for (const layout of tablets)
+      for (const [state, view] of Object.entries(views)) {
+        const m = startOf(state as keyof typeof views, layout);
+        expect(m, `${state} ${layout}`).toMatchObject({
+          guest: null,
+          view,
+          tab: 'Seat',
+          sheet: null,
+          listOpen: null,
+          chosen: null,
+          picked: seatedId('t8', 5),
+        });
+        expect(m.bar).toMatchObject({ words: 'Now pick a table for Kwame Mensah.', cancel: true });
+      }
+  });
+
+  it('Change keeps the view: from the details on Tables, it opens Tables', () => {
+    const m = run(
+      { ...startOf('guestSeat', 'landscape'), view: 'Tables' },
+      {
+        type: 'fromGuest',
+        pick: seatedId('t8', 5),
+        seated: true,
+      },
+    );
+    expect([m.view, m.tab, m.guest]).toEqual(['Tables', 'Seat', null]);
+  });
+
+  it('Seat picks the guest without a seat the same way', () => {
+    const m = run(startOf('guestNoSeat', 'portrait'), {
+      type: 'fromGuest',
+      pick: 'marta',
+      seated: false,
+    });
+    expect(m).toMatchObject({ guest: null, picked: 'marta', tab: 'Seat', view: 'Floor plan' });
+    expect(m.bar?.words).toBe('Now pick a table for Marta Silva.');
+  });
+
+  it('a tap on his own chair changes nothing, and he stays picked', () => {
+    for (const state of ['changePlanNear', 'changeTables'] as const) {
+      const m = startOf(state, 'landscape');
+      expect(run(m, { type: 'tapChair', id: 't8', chair: 5 })).toEqual({ ...m, held: false });
+    }
+  });
+
+  it('a tap on his own table moves him alone to its first free chair, with Undo', () => {
+    const m = run(startOf('changeTables', 'landscape'), { type: 'seatAt', id: 't8' });
+    expect(item(m, 't8').chairs[5]).toEqual({ state: 'empty', who: null });
+    expect(item(m, 't8').chairs[6]?.who).toBe('Guest of Kwame Mensah');
+    expect(kwame(m)?.item).toBe('t8');
+    expect(m.bar).toMatchObject({ words: 'Kwame Mensah is at Table 8.', undo: true });
+    expect(kwame(run(m, { type: 'undo' }))).toEqual({ item: 't8', chair: 5 });
+  });
+
+  it('his own table full refuses it, and nothing changes', () => {
+    const m = startOf('changePlan', 'landscape');
+    const full = {
+      ...m,
+      items: m.items.map((it) =>
+        it.id === 't8'
+          ? {
+              ...it,
+              chairs: it.chairs.map((c) =>
+                c.state === 'empty' ? { state: 'taken' as const, who: 'Someone' } : c,
+              ),
+            }
+          : it,
+      ),
+    };
+    const out = run(full, { type: 'seatAt', id: 't8' });
+    expect(out.items).toEqual(full.items);
+    expect(out.bar?.words).toBe(
+      'Table 8 is full. Pick another table, or move someone off it first.',
+    );
+  });
+
+  it('Cancel drops the pick and leaves his seat as it was', () => {
+    const m = run(startOf('changeList', 'portrait'), { type: 'cancelPick' });
+    expect([m.picked, m.bar]).toEqual([null, null]);
+    expect(kwame(m)).toEqual({ item: 't8', chair: 5 });
+  });
+
+  it('Seating in the nav goes back to the plan from the details', () => {
+    expect(run(startOf('guestSeat', 'landscape'), { type: 'closeGuest' }).guest).toBeNull();
   });
 });
 

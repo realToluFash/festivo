@@ -16,6 +16,7 @@ use App\Domain\Seating\Print\Model\Point;
 use App\Domain\Seating\Print\Model\Ref;
 use App\Domain\Seating\Print\Model\Sheet;
 use App\Domain\Seating\Print\Model\Solid;
+use App\Domain\Seating\Print\Model\Wording;
 use Closure;
 use Psl\Dict;
 use Psl\Iter;
@@ -46,23 +47,19 @@ final readonly class PartedSheet
     private const array ALONG = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.1, 0.9];
 
     /**
-     * @param list<PlanItem>                                           $items   tables, rows, then single seats, each in reading order
-     * @param array<string, string>                                    $refs    settled across the whole plan
-     * @param array<string, Solid>                                     $solids  each item with its chairs, in centimetres, by its id
-     * @param Closure(float): float                                    $topAt   where the plan starts under the head on a page this wide
-     * @param Closure(float): float                                    $underAt what stays free under the plan on a page this wide
-     * @param Closure(list<PlanItem>, float, float, float, float): Key $keyAt   a part's key: its items, the size, the page's width and height, and where it starts
-     * @param Closure(string): string                                  $nameOf  a part's name by its letter
+     * @param non-empty-list<Wording> $wordings the reader's first, which the pages are drawn in, then every other language the fit makes room for (sc-144352)
+     * @param array<string, Solid>    $solids   each item with its chairs, in centimetres, by its id
+     * @param Closure(float): float   $topAt    where the plan starts under the head on a page this wide, in the language whose head takes most
+     * @param Closure(float): float   $underAt  what stays free under the plan on a page this wide, in the language whose legend and foot take most
+     * @param Closure(string): string $nameOf   a part's name by its letter
      */
     public function __construct(
-        private array $items,
-        private array $refs,
+        private array $wordings,
         private array $solids,
         private int $roomW,
         private int $roomL,
         private Closure $topAt,
         private Closure $underAt,
-        private Closure $keyAt,
         private Closure $nameOf,
     ) {
     }
@@ -144,7 +141,8 @@ final readonly class PartedSheet
     /** A line ends on its item's dot, so a dot under another item's round top or chair finds no line at any scale. */
     private function dotUnderAnother(): bool
     {
-        $marks = new ReferencePlacement($this->items, $this->refs, [], $this->roomL, 0.0);
+        $reader = $this->wordings[0];
+        $marks = new ReferencePlacement($reader->items, $reader->refs, [], $this->roomL, 0.0);
         $inCm = new Frame(1.0, 0.0, 0.0, $this->roomW, $this->roomL);
         /** @var Grid<Part> $parts */
         $parts = new Grid();
@@ -154,7 +152,7 @@ final readonly class PartedSheet
             }
         }
 
-        return Iter\any($this->items, static function (PlanItem $item) use ($marks, $inCm, $parts): bool {
+        return Iter\any($reader->items, static function (PlanItem $item) use ($marks, $inCm, $parts): bool {
             $dot = $marks->dotOf($item, $inCm);
 
             return Iter\any($parts->near(Box::around($dot->x, $dot->y, 0.1, 0.1)), static fn (Part $part): bool => $part->owner !== $item->id && Math\sqrt(($dot->x - $part->x) ** 2 + ($dot->y - $part->y) ** 2) < $part->r);
@@ -177,29 +175,38 @@ final readonly class PartedSheet
         [$w, $h] = $cw >= $cl ? [$long, $short] : [$short, $long];
         $top = ($this->topAt)($w);
         $under = ($this->underAt)($w);
-        $owners = [];
-        foreach ($this->items as $item) {
-            $owners[$this->ownerOf($item, $cols, $rows)][] = $item;
-        }
+        $owners = Vec\map($this->wordings, function (Wording $wording) use ($cols, $rows): array {
+            $owners = [];
+            foreach ($wording->items as $item) {
+                $owners[$this->ownerOf($item, $cols, $rows)][] = $item;
+            }
+
+            return $owners;
+        });
 
         $drafts = [];
         foreach (self::cells($this->roomW, $this->roomL, $cols, $rows) as $at => $cell) {
-            $own = $owners[$at] ?? [];
-            $key = ($this->keyAt)($own, $px, $w, $h, $top + self::KEY_PLAN + self::KEY_PLAN_GAP);
-            if ([] !== $own && !$key->fits) {
-                return null;
+            $keys = [];
+            foreach ($this->wordings as $n => $wording) {
+                $own = $owners[$n][$at] ?? [];
+                $keys[] = ($wording->keyAt)($own, $px, $w, $h, $top + self::KEY_PLAN + self::KEY_PLAN_GAP);
+                if ([] !== $own && !$keys[$n]->fits) {
+                    return null;
+                }
             }
+            $keyX0 = Math\min(Vec\map($keys, static fn (Key $key): float => $key->x0));
             $drafts[] = [
                 $cell,
-                $own,
-                $key,
-                new Box(KeyedSheet::PLAN_LEFT, $top, $key->x0 - PlanKey::GAP, $h - $under),
+                $owners[0][$at] ?? [],
+                $keys[0],
+                new Box(KeyedSheet::PLAN_LEFT, $top, $keyX0 - PlanKey::GAP, $h - $under),
                 [
                     'top' => $cell->row > 0 ? self::BLEED : 0.0,
                     'right' => $cell->col < $cols - 1 ? self::BLEED : 0.0,
                     'bottom' => $cell->row < $rows - 1 ? self::BLEED : 0.0,
                     'left' => $cell->col > 0 ? self::BLEED : 0.0,
                 ],
+                $keyX0,
             ];
         }
 
@@ -212,15 +219,25 @@ final readonly class PartedSheet
         }
 
         $pages = [];
-        foreach ($drafts as [$cell, $own, $key, $area, $bleed]) {
+        $refSets = [];
+        foreach ($this->wordings as $wording) {
+            $refs = Dict\sort_by_key($wording->refs);
+            if (!Iter\contains($refSets, $refs)) {
+                $refSets[] = $refs;
+            }
+        }
+        $refSets[0] = $this->wordings[0]->refs;
+        $items = $this->wordings[0]->items;
+
+        foreach ($drafts as [$cell, $own, $key, $area, $bleed, $keyX0]) {
             $mid = ($area->x0 + $area->x1) / 2;
             $x0 = $mid - ($cw * $s + $bleed['left'] + $bleed['right']) / 2 + $bleed['left'];
             $y0 = $area->y0 + $bleed['top'];
-            $fit = new Frame($s, $x0 - $cell->box->x0 * $s, $y0 - $cell->box->y0 * $s, $w, $h, $mid, $key->x0 - PlanKey::GAP / 2);
+            $fit = new Frame($s, $x0 - $cell->box->x0 * $s, $y0 - $cell->box->y0 * $s, $w, $h, $mid, $keyX0 - PlanKey::GAP / 2);
             $part = self::onPaper($cell->box, $fit);
             $frame = new Box($part->x0 - $bleed['left'], $part->y0 - $bleed['top'], $part->x1 + $bleed['right'], $part->y1 + $bleed['bottom']);
             $mine = Dict\flip(Vec\map($own, static fn (PlanItem $item): string => $item->id));
-            $grey = Vec\filter($this->items, fn (PlanItem $item): bool => !isset($mine[$item->id]) && $this->solidOn($item, $fit)->box->crosses($frame));
+            $grey = Vec\filter($items, fn (PlanItem $item): bool => !isset($mine[$item->id]) && $this->solidOn($item, $fit)->box->crosses($frame));
             $within = new Box(
                 $bleed['left'] > 0 ? $part->x0 : Sheet::PRINTABLE,
                 $bleed['top'] > 0 ? $part->y0 : $top,
@@ -228,10 +245,16 @@ final readonly class PartedSheet
                 $bleed['bottom'] > 0 ? $part->y1 : $part->y1 + 12,
             );
             $drawn = [...$own, ...$grey];
-            $placement = new ReferencePlacement($drawn, $this->refs, Vec\map($drawn, fn (PlanItem $item): Solid => $this->solids[$item->id]), $this->roomL, $top, Vec\keys($mine), $within);
-            $refs = [] === $own ? [] : $placement->place($fit, [], 0);
-            if (Iter\any($refs, static fn (Ref $ref): bool => !$ref->fits) || Iter\count($refs) < Iter\count($own)) {
-                return null;
+            $refs = [];
+            foreach ($refSets as $n => $refSet) {
+                $placement = new ReferencePlacement($drawn, $refSet, Vec\map($drawn, fn (PlanItem $item): Solid => $this->solids[$item->id]), $this->roomL, $top, Vec\keys($mine), $within);
+                $placed = [] === $own ? [] : $placement->place($fit, [], 0);
+                if (Iter\any($placed, static fn (Ref $ref): bool => !$ref->fits) || Iter\count($placed) < Iter\count($own)) {
+                    return null;
+                }
+                if (0 === $n) {
+                    $refs = $placed;
+                }
             }
             $ratio = $this->roomW / Math\maxva(1, $this->roomL);
             $pages[] = new PartPage(

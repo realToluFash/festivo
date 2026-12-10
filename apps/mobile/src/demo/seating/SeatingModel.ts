@@ -1,3 +1,5 @@
+import { usualPaper } from '@soirely/domain';
+
 import {
   CARD_RINGS,
   CHAIR_MARKS,
@@ -35,6 +37,7 @@ export const SEATING_STATES = [
   'failed',
   'readOnly',
   'offline',
+  'backOnline',
   'zoomOut',
   'corner',
   'roomSettings',
@@ -146,7 +149,11 @@ export const SEATING_STATES = [
   'listRefused',
   'listReadOnly',
   'listShort',
+  'liveListOpen',
+  'liveListLeaves',
   'print',
+  'printLetter',
+  'printImage',
   'printPreparing',
   'printDone',
   'printFailed',
@@ -155,6 +162,11 @@ export const SEATING_STATES = [
   'refresh',
   'guestSeat',
   'guestNoSeat',
+  'guestCanView',
+  'changePlan',
+  'changePlanNear',
+  'changeTables',
+  'changeList',
 ] as const;
 
 export type SeatingState = (typeof SEATING_STATES)[number];
@@ -170,8 +182,23 @@ export type ListTab = 'With space' | 'Full' | 'All';
 export type SaveLine = 'saved' | 'saving' | 'retry' | 'failed';
 export type Load = 'ready' | 'loading' | 'failed' | 'noPlan' | 'start';
 export type ArrangeShows = 'room' | 'roomSettings' | 'sectionAdd' | 'sectionEdit' | 'sectionLimit';
-export type Doc = 'Table lists' | 'Table cards' | 'Floor plan';
-export const DOCS: readonly Doc[] = ['Table lists', 'Table cards', 'Floor plan'];
+export type Doc = 'Table lists' | 'Table cards' | 'Floor plan' | 'Who sits where';
+export const DOCS: readonly Doc[] = ['Table lists', 'Table cards', 'Floor plan', 'Who sits where'];
+export type FileKind = 'pdf' | 'png';
+/** The files each document comes as: the Floor plan also as an image (sc-5032, sc-5034). */
+export const FILES: Record<Doc, readonly FileKind[]> = {
+  'Table lists': ['pdf'],
+  'Table cards': ['pdf'],
+  'Floor plan': ['pdf', 'png'],
+  'Who sits where': ['pdf'],
+};
+
+const SHEET_PAPER = { a4: 'A4', letter: 'Letter' } as const;
+
+/** The paper Print opens on: the organisation's country's usual size, never the phone's language (sc-127585). */
+export function sheetPaper(country: string): 'A4' | 'Letter' {
+  return SHEET_PAPER[usualPaper(country)];
+}
 
 export interface Bar {
   kind: 'tint' | 'amber' | 'white';
@@ -285,12 +312,24 @@ export interface Snapshot {
   tray: Party[];
 }
 
+/** A colleague seats a party at a table. */
+export interface Seat {
+  party: string;
+  at: string;
+}
+
 export interface Seating {
   layout: Layout;
   load: Load;
   day: boolean;
   readOnly: boolean;
   offline: boolean;
+  /** Offline, and the connection comes back on its own a moment after the state opens (sc-5034). */
+  comingBack: boolean;
+  /** A colleague's seat on its way, which lands live a moment after the state opens (sc-5034). */
+  incoming: Seat | null;
+  /** The organisation's country code, as its settings hold it: Print's paper and its line follow it (sc-127585). */
+  country: string;
   units: 'metric' | 'us';
   room: Room;
   items: Item[];
@@ -339,6 +378,7 @@ export interface Seating {
   showNotYet: boolean;
   paper: 'A4' | 'Letter';
   preparing: Doc | null;
+  printAs: FileKind;
   printFailed: Doc | null;
   refreshing: boolean;
   spoken: string | null;
@@ -375,6 +415,15 @@ export function itemOf(m: Seating, id: string | null): Item | null {
 }
 
 export const seatedId = (item: string, chair: number): string => `seat:${item}:${chair}`;
+
+/** Where a guest sits, by name: the item and the chair's index, or none (sc-4027, sc-145124). */
+export function seatOf(m: Seating, who: string): { item: string; chair: number } | null {
+  for (const it of m.items) {
+    const chair = it.chairs.findIndex((c) => c.state === 'taken' && c.who === who);
+    if (chair >= 0) return { item: it.id, chair };
+  }
+  return null;
+}
 
 export function seatOfPick(id: string | null): { item: string; chair: number } | null {
   const [kind, item, chair] = (id ?? '').split(':');

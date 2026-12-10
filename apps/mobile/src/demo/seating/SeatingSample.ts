@@ -55,6 +55,8 @@ export interface Person {
 export const ROOM = { name: 'Main hall', w: 2400, l: 1800 };
 export const VENUE = { name: 'The Landmark', town: 'London' };
 export const ORG = 'Ire Events';
+/** Where Ire Events is based, as its settings hold it (sc-127585). */
+export const ORG_COUNTRY = 'GB';
 export const EVENT_NAME = 'Adaeze & Tunde’s wedding';
 export const COMING = 96;
 export const NOT_SURE_OR_NO_REPLY = 31;
@@ -70,6 +72,8 @@ export const SECTIONS: readonly Section[] = [
 const PRESENCE = PROPOSED.presence;
 
 export const READER = 'Folake Adeyemi';
+/** The guest whose details open Seating with Change (sc-4027, sc-145124). */
+export const KWAME = 'Kwame Mensah';
 export const PRIYA: Person = { name: 'Priya Shah', colour: PRESENCE[0], viewer: false };
 export const SADE: Person = { name: 'Sade Bello', colour: PRESENCE[1], viewer: true };
 export const FOLAKE: Person = { name: READER, colour: PRESENCE[2], viewer: false };

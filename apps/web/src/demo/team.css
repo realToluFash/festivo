@@ -6,11 +6,6 @@
   min-width: 0;
 }
 
-.team-empty {
-  margin: 0;
-  font: var(--typeRowTitle);
-}
-
 .team-row {
   display: flex;
   align-items: flex-start;
