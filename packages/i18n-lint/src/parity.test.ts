@@ -9,6 +9,7 @@ import {
   emptyMessages,
   keyParity,
   load,
+  loosePunctuation,
   pluralFamilies,
   slotParity,
   wordDrift,
@@ -107,6 +108,21 @@ describe.each(NUMBER_CATALOGUES.map((catalogue) => [catalogue.name, catalogue] a
       expect(
         bareNumbers(catalogue).map((bare) => `${bare.locale}: ${bare.key} writes ${bare.slot}`),
         'a count, cap or total reads «1000000» where French writes « 1 000 000 » (sc-15361)',
+      ).toEqual([]);
+    });
+  },
+);
+
+describe.each(NUMBER_CATALOGUES.map((catalogue) => [catalogue.name, catalogue] as const))(
+  '%s',
+  (name, catalogue) => {
+    it('keeps a no-break space before French : ; ? ! » and after «', () => {
+      expect(
+        loosePunctuation(catalogue).map(
+          (loose) =>
+            `${name}: ${loose.key} has ${loose.space} ${loose.mark === '«' ? 'after' : 'before'} ${loose.mark}`,
+        ),
+        'swap the space for U+00A0 (docs/i18n/fr.md); a new SMS body goes in SMS_BODIES instead, and keeps its plain space',
       ).toEqual([]);
     });
   },
@@ -253,6 +269,92 @@ describe('the checks catch what they are for', () => {
       expect(bareNumbers(catalogue)).toEqual(bare);
     },
   );
+
+  describe('notices a French mark with a space that breaks', () => {
+    const catalogueOf = (catalogues: string, syntax: SlotSyntax) => ({
+      name: 'fixture',
+      catalogues,
+      file: () => '',
+      syntax,
+    });
+    const web = catalogueOf('apps/web/src/i18n/locales', 'i18next');
+    const icu = catalogueOf('services/api/translations', 'icu');
+    const fr =
+      (messages: Catalogue) =>
+      (_: unknown, locale: string): Catalogue =>
+        locale === 'fr' ? messages : {};
+
+    it.each([
+      ['\u0020', 'U+0020'],
+      ['\u202F', 'U+202F'],
+      ['\u2009', 'U+2009'],
+    ])('names a %s before a colon by its code point', (space, named) => {
+      const found = loosePunctuation(
+        web,
+        fr({ seatingPrint: { tooDense: `Trop de tables${space}: imprimez en A3` } }),
+      );
+
+      expect(found).toEqual([{ key: 'seatingPrint.tooDense', space: named, mark: ':' }]);
+    });
+
+    it('checks ; ? ! » before and « after', () => {
+      const found = loosePunctuation(
+        web,
+        fr({ a: 'Un ; deux', b: 'Prêt ?', c: 'Bravo !', d: '« Merci »', e: '«\u00A0Ok\u00A0»' }),
+      );
+
+      expect(found).toEqual([
+        { key: 'a', space: 'U+0020', mark: ';' },
+        { key: 'b', space: 'U+0020', mark: '?' },
+        { key: 'c', space: 'U+0020', mark: '!' },
+        { key: 'd', space: 'U+0020', mark: '»' },
+        { key: 'd', space: 'U+0020', mark: '«' },
+      ]);
+    });
+
+    it('passes a no-break space, and a colon with no space before it', () => {
+      const found = loosePunctuation(
+        web,
+        fr({ a: 'Lien\u00A0: https://soirely.com', b: 'Début à 20:30\u00A0!' }),
+      );
+
+      expect(found).toEqual([]);
+    });
+
+    it("skips the API's SMS bodies, and nothing on a screen", () => {
+      const sms = {
+        sms: { stop_link: 'Ne plus recevoir de SMS : {link}' },
+        'reminder.sms_body': 'Rappel : {event}',
+        'cue_text.body': 'À vous : {cue}',
+        'cue_texts.text_now': 'À vous : {cue}',
+        'verification.text': 'Code : {code}',
+        'verification.title': 'Code : {code}',
+      };
+      const smsFirst = { eventMessages: { smsFirst: 'Nous écrivons à ce numéro : il se termine' } };
+
+      expect(loosePunctuation(icu, fr(sms))).toEqual([
+        { key: 'verification.title', space: 'U+0020', mark: ':' },
+      ]);
+      expect(loosePunctuation(web, fr(smsFirst))).toEqual([
+        { key: 'eventMessages.smsFirst', space: 'U+0020', mark: ':' },
+      ]);
+    });
+
+    it('reads only the text, never the ICU or i18next syntax', () => {
+      const found = loosePunctuation(
+        icu,
+        fr({
+          skeleton: '{count, number, ::group-auto}\u00A0invités',
+          plural: '{count, plural, one {# invité} other {# invités : {name}}}',
+        }),
+      );
+
+      expect(found).toEqual([{ key: 'plural', space: 'U+0020', mark: ':' }]);
+      expect(
+        loosePunctuation(web, fr({ format: '{{count, number}}\u00A0invités\u00A0?' })),
+      ).toEqual([]);
+    });
+  });
 
   it('notices an empty message', () => {
     const empty = emptyMessages(surfaceFor('packages/i18n-lint/src/__fixtures__/empty-message'));
