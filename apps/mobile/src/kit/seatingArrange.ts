@@ -116,6 +116,11 @@ export function arranged(
   };
 }
 
+/** A change that saves takes an earlier refusal off the bar: that refusal changed nothing (ux, 10 Dec 2026). */
+export function barOnSave<Bar extends { tone: string }>(bar: Bar | null): Bar | null {
+  return bar?.tone === 'amber' ? null : bar;
+}
+
 export interface ArrangeChoice {
   chosen: string | null;
   chair: number | null;

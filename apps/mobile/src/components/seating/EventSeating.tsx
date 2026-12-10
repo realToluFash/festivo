@@ -24,6 +24,7 @@ import {
   toggledUnusable,
   undoRefusal,
 } from '../../kit/seatingActs.ts';
+import { barOnSave } from '../../kit/seatingArrange.ts';
 import { openAfterView, pickBar, toggledRow } from '../../kit/seatingListOpen.ts';
 import { type SeatingOpens, seatingOpening, tapOutcome } from '../../kit/seatingTap.ts';
 import {
@@ -844,6 +845,7 @@ export function EventSeating({
           adopt={adopt}
           reload={reload}
           tell={(said) => setMessage(said)}
+          onSaving={() => setMessage(barOnSave)}
           list={tabletList}
           bar={
             bar == null ? null : (

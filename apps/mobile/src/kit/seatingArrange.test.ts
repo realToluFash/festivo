@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   arranged,
+  barOnSave,
   chairChosen,
   fieldText,
   itemChosen,
@@ -163,5 +164,21 @@ describe('choosing a chair while building', () => {
 
   it('lets go of the chair when an item is chosen', () => {
     expect(itemChosen('t1')).toEqual({ chosen: 't1', chair: null });
+  });
+});
+
+describe('barOnSave', () => {
+  it('takes an earlier refusal off the bar once a change saves', () => {
+    expect(barOnSave({ tone: 'amber', words: 'Table 1 would sit outside the room' })).toBeNull();
+  });
+
+  it('keeps a bar that is not a refusal', () => {
+    const done = { tone: 'done', words: 'Added Table 2' };
+    expect(barOnSave(done)).toBe(done);
+    expect(barOnSave({ tone: 'pick', words: 'Pick a place' })).toEqual({
+      tone: 'pick',
+      words: 'Pick a place',
+    });
+    expect(barOnSave(null)).toBeNull();
   });
 });
