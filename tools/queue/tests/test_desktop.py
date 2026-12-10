@@ -138,6 +138,10 @@ class Probe(Watched):
         self.assertFalse(desktop.machine_busy((16.0, 16)))
         self.assertFalse(desktop.machine_busy(None))
 
+    def test_a_load_average_the_host_cannot_give_reads_as_no_reading(self):
+        with mock.patch("os.getloadavg", side_effect=OSError):
+            self.assertIsNone(desktop.load_and_cores())
+
     def test_the_busy_hold_and_its_figures_come_from_one_reading(self):
         readings = iter([(16.5, 16), (16.5, 16)])
         self.engine.probe = None
