@@ -208,6 +208,7 @@
   background: none;
   color: var(--colorInkSecondary);
   font: var(--typeSmallStrong);
+  text-align: center;
   cursor: pointer;
 }
 
