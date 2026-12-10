@@ -250,7 +250,7 @@ export function denseHall(): Plan {
   };
 }
 
-/** sc-145401: the "Garden exit" centred on the top wall where Part A and Part B meet (#5903), an unnamed Bar inside Part D, and a pillar just inside Part B that Part A shows past its match line. */
+/** sc-145401: the "Garden exit" centred on the top wall where Part A and Part B meet (#5903), an unnamed Bar inside Part D, and a pillar inside Part D that Part C greys past its match line. */
 export const PARTED_FEATURES: readonly Feature[] = [
   feature('g1', 'exit', 3000, 15, 200, 30, 0, 'Garden exit'),
   feature('g2', 'bar', 4500, 3600, 600, 100),

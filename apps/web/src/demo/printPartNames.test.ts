@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { type Box, CHIP_LINE, chipBox, crosses, cuts, segmentsOf } from './printFeatures.ts';
+import { type Box, CHIP_LINE, chipBox, crosses, cuts, segmentsOf, sized } from './printFeatures.ts';
 import { denseHall, middlePillarHall, partedHall } from './printKeyPlans.ts';
 import { type PartPage, type Parts, matchBox, partsLayout } from './printParts.ts';
+import type { Feature } from './roomFeatures.ts';
 
 const A4 = [842, 595] as const;
 
@@ -50,6 +51,25 @@ describe('a part page names the features it draws (sc-145401)', () => {
       }
     }
     for (const letter of ['C', 'D']) expect(named(page(parts, letter))).not.toContain('g1');
+  });
+
+  it('prints "Exit" alone for an unnamed Exit, or one named "Exit", on one line', () => {
+    const exit = (name: string): Feature => ({
+      id: 'x',
+      kind: 'exit',
+      name,
+      shape: 'rect',
+      x: 0,
+      y: 0,
+      w: 200,
+      l: 30,
+      rot: 0,
+    });
+
+    for (const name of ['', '  ', 'Exit']) {
+      expect(sized(exit(name)).lines).toEqual(['Exit']);
+      expect(sized(exit(name)).h).toBe(CHIP_LINE + 3);
+    }
   });
 
   it('names a feature on the A|B edge by the half inside each page’s part', () => {
