@@ -19,61 +19,105 @@ card limit are set as sc-556's AC says; ops shows each one on the story.
 
 ## The variables
 
-| Variable                   | Who makes it | Where it lives                                                           |
-| -------------------------- | ------------ | ------------------------------------------------------------------------ |
-| `SMS_API_BASE`             | ops          | `https://api.twilio.com` in production                                   |
-| `SMS_CODES_ACCOUNT_SID`    | owner        | the production secret store: the codes subaccount's SID (`AC…`)          |
-| `SMS_CODES_AUTH_TOKEN`     | owner        | the production secret store: the codes subaccount's primary auth token   |
-| `SMS_CODES_FROM`           | owner        | a number the codes subaccount holds, in E.164                            |
-| `SMS_EVENTS_ACCOUNT_SID`   | owner        | the production secret store: the events subaccount's SID (`AC…`)         |
-| `SMS_EVENTS_AUTH_TOKEN`    | owner        | the production secret store: the events subaccount's primary auth token  |
-| `SMS_EVENTS_FROM`          | owner        | a number the events subaccount holds, in E.164                           |
-| `SMS_ALPHANUMERIC_SENDERS` | ops          | `234=Soirely` once Nigeria has approved the id, listing both subaccounts |
+| Variable                    | Who makes it | Where it lives                                                              |
+| --------------------------- | ------------ | --------------------------------------------------------------------------- |
+| `SMS_API_BASE`              | ops          | `https://api.twilio.com` in production                                      |
+| `SMS_CODES_ACCOUNT_SID`     | owner        | the production secret store: the codes subaccount's SID (`AC…`)             |
+| `SMS_CODES_API_KEY_SID`     | owner        | the production secret store: the codes subaccount's restricted key (`SK…`)  |
+| `SMS_CODES_API_KEY_SECRET`  | owner        | the production secret store: that key's secret, shown once at creation      |
+| `SMS_CODES_AUTH_TOKEN`      | owner        | the production secret store: the codes subaccount's primary auth token      |
+| `SMS_CODES_FROM`            | owner        | a number the codes subaccount holds, in E.164                               |
+| `SMS_EVENTS_ACCOUNT_SID`    | owner        | the production secret store: the events subaccount's SID (`AC…`)            |
+| `SMS_EVENTS_API_KEY_SID`    | owner        | the production secret store: the events subaccount's restricted key (`SK…`) |
+| `SMS_EVENTS_API_KEY_SECRET` | owner        | the production secret store: that key's secret, shown once at creation      |
+| `SMS_EVENTS_AUTH_TOKEN`     | owner        | the production secret store: the events subaccount's primary auth token     |
+| `SMS_EVENTS_FROM`           | owner        | a number the events subaccount holds, in E.164                              |
+| `SMS_ALPHANUMERIC_SENDERS`  | ops          | `234=Soirely` once Nigeria has approved the id, listing both subaccounts    |
 
 "Who makes it" is whoever can, in the console: until the release that is the owner alone,
-the only administrator. Ops puts each value in the secret store and deploys. The tokens never
-go into the repository, a log, a comment or a ticket; name them by variable only.
+the only administrator. Ops puts each value in the secret store and deploys. No key secret or
+token goes into the repository, a log, a comment or a ticket; name them by variable only. A
+key's SID (`SK…`) is not a secret and may be named on the story.
 
-Each token does two jobs. The API sends with it (HTTP basic auth, `TwilioTextMessageSender`),
-and it checks that a delivery report at `/api/webhooks/sms/status` was signed by that
-subaccount (`TwilioSignature`). Twilio signs those reports with the subaccount's **primary**
-auth token, so the value in the secret store must be the primary one once a rotation ends.
+Each credential has one job (sc-556, bullet 5, decided 10 Dec):
 
-## Scope (sc-556, bullet 5)
+- The **restricted API key** sends. The API authenticates each send to that subaccount with
+  the key's SID and secret (HTTP basic auth, `TwilioTextMessageSender`). The key may only
+  create messages.
+- The **auth token** only checks that a delivery report at `/api/webhooks/sms/status` was
+  signed by that subaccount (`TwilioSignature`). It never leaves the API. Twilio signs those
+  reports with the subaccount's **primary** auth token, so the value in the secret store must
+  be the primary one once a rotation ends.
 
-An auth token is full access to its subaccount: it can send, but also read every message,
-buy numbers and change settings. Bullet 5 asks for a key whose scope is sending. Twilio's
-restricted API key (`SK…`) can be limited to creating messages, but the API cannot send with
-one today, and the report signature still needs the auth token. Until that is settled on
-sc-556, the auth tokens above are what production runs with.
+The parent account's auth token is in none of the API's settings.
 
-## Who rotates each token
+## Making each key
+
+Done once per subaccount, together with the subaccounts, by the owner (or an administrator the
+owner has added). Ops then shows each key's permissions on sc-556.
+
+1. In the Twilio console, switch to the subaccount (codes or events), open **API keys &
+   tokens**, and **Create API key**. Name it `soirely-api-codes` or `soirely-api-events`, and
+   make it in that subaccount, never in the parent: a key made in the parent can act on both.
+2. Choose **Restricted**, and grant only **Messaging → Messages → Create**. Nothing else:
+   not read, not list, not delete, no other product.
+3. Copy the SID (`SK…`) and the secret. The secret is shown once; if it is lost, delete the
+   key and make another.
+4. Ops puts them in `SMS_…_API_KEY_SID` and `SMS_…_API_KEY_SECRET` for that subaccount and
+   deploys.
+5. Ops shows on sc-556 a screenshot of each key's permission page (the SID visible, the
+   secret not), and that a test send from each subaccount appears in its **Messaging logs**.
+
+## Rotating a key
+
+The **owner**, or a Twilio administrator the owner has added, makes the new key. **Ops** puts
+it in the secret store, deploys, and checks. Rotate a key when it is known or suspected to have
+leaked, or when someone who has seen its secret leaves. Never on a schedule. The two
+subaccounts are rotated separately, and a key rotates without touching the auth token, so
+delivery reports keep being checked throughout.
+
+1. Make a new key in that subaccount exactly as in **Making each key**. Both keys now send.
+2. Replace that subaccount's `SMS_…_API_KEY_SID` and `SMS_…_API_KEY_SECRET` in the production
+   secret store.
+3. Deploy the api, which restarts the notification worker with them.
+4. Check the send: for codes, verify a test phone from production; for events, send a test
+   event's invitation by SMS. Each shows in that subaccount's **Messaging logs**, and the
+   delivery's status in Soirely reaches Delivered.
+5. **Delete** the old key in the console. It stops working at once.
+6. Read the api's and the notification worker's logs for 401s from Twilio since step 3.
+
+**Revoking a leaked key**: delete it in the console first (step 5), then do steps 1 to 4.
+Texts from that subaccount fail until the deploy in step 3, and nothing else does: delivery
+reports, the other subaccount and the auth token are untouched. A leaked key can only send
+texts, which the spend triggers watch.
+
+## Rotating an auth token
 
 The **owner**, or a Twilio administrator the owner has added, makes the new token. **Ops**
 puts it in the secret store and deploys. Rotate a subaccount's token when it is known or
 suspected to have leaked, or when someone who has seen it leaves. Never on a schedule. The
-two subaccounts are rotated separately; rotating one never touches the other.
+two subaccounts are rotated separately; rotating one never touches the other, and never
+touches either key, so sending carries on throughout.
 
 1. In the Twilio console, switch to the subaccount, open **API keys & tokens**, and create a
-   **secondary auth token**. Both tokens now authenticate sends.
+   **secondary auth token**.
 2. Replace that subaccount's `SMS_…_AUTH_TOKEN` with the secondary token in the production
    secret store.
-3. Deploy the api, which restarts the notification worker with it.
+3. Deploy the api.
 4. At once, **promote** the secondary token to primary in the console. The old token stops
    working. Between steps 3 and 4 Twilio still signs reports with the old token, so a
    delivery report in that gap is refused with a 401 and that text keeps its last status.
    Keep the gap to a minute.
-5. Check the send: for codes, verify a test phone from production; for events, send a test
-   event's invitation by SMS. Each shows in that subaccount's **Messaging logs**, and the
-   delivery's status in Soirely reaches Delivered.
-6. Read the api's and the notification worker's logs for 401s from Twilio or refused reports
-   at `/api/webhooks/sms/status` since step 3.
+5. Send a test text from that subaccount as in the key rotation's step 4, and check its
+   status in Soirely reaches Delivered: that proves the new token checks reports.
+6. Read the api's logs for refused reports at `/api/webhooks/sms/status` since step 3.
 
-If a token has leaked, do step 4 before checking anything else: a leaked token is worse than
-a minute of lost reports.
+**Revoking a leaked token**: do step 4 before checking anything else; a leaked token is worse
+than a minute of lost reports. Because the API never sends with the token, no text fails.
 
 The parent account's own token is never put in the secret store. If it leaks, the owner
-rotates it the same way in the parent account, and nothing in production needs a deploy.
+rotates it the same way in the parent account, and nothing in production needs a deploy. A
+key made in the parent by mistake is deleted.
 
 ## Smoke test after the first deploy
 
