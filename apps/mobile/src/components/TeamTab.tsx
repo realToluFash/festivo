@@ -30,7 +30,7 @@ import { Initials } from './Initials.tsx';
 import { readOut } from './ReadOut.tsx';
 import { SETTLED_MS } from './Screen.tsx';
 import { type BackTo, BackLink } from './ServiceTab.tsx';
-import { Sheet } from './Sheet.tsx';
+import { SHEET_GRABBER_STRIP, Sheet, SheetScrollView } from './Sheet.tsx';
 import { PageToast } from './Summary.tsx';
 import { Text } from './Text.tsx';
 import { BodyTitle } from './Title.tsx';
@@ -225,6 +225,7 @@ export function TeamTab({
         team={team}
         moving={moving}
         phone={phone}
+        card={docked}
         side={side}
         busy={busy}
         failed={failed}
@@ -339,7 +340,13 @@ export function TeamTab({
           opener={opener}
           testID="team.sheet"
         >
-          {panel}
+          <SheetScrollView
+            holdsHeading
+            style={styles.sheetScroll}
+            contentContainerStyle={[styles.sheet, phone && styles.sheetUnderGrabber]}
+          >
+            {panel}
+          </SheetScrollView>
         </Sheet>
       )}
       {toast !== '' && (
@@ -486,6 +493,7 @@ function MovePanel({
   team,
   moving,
   phone,
+  card,
   side,
   busy,
   failed,
@@ -497,6 +505,7 @@ function MovePanel({
   team: TeamRead;
   moving: Moving;
   phone: boolean;
+  card: boolean;
   side: number;
   busy: boolean;
   failed: string;
@@ -533,7 +542,7 @@ function MovePanel({
   );
 
   return (
-    <View style={[styles.panel, !phone && styles.panelCard]} testID="team.panel">
+    <View style={[styles.panel, card && styles.panelCard]} testID="team.panel">
       <Text size={22} weight="bold" accessibilityRole="header">
         {t('service.team.panelTitle', { station: place.name })}
       </Text>
@@ -762,6 +771,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: tokens.colorAttentionBorder,
   },
+  sheetScroll: { flexShrink: 1 },
+  sheet: { padding: tokens.spaceXl },
+  sheetUnderGrabber: { paddingTop: 27 - SHEET_GRABBER_STRIP },
   panel: { gap: tokens.spaceMd, paddingBottom: tokens.spaceLg },
   panelCard: {
     padding: tokens.spaceXl,
