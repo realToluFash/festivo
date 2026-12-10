@@ -41,7 +41,7 @@ export interface OfflineState {
 export interface OfflineWatch {
   /** Every load of the screen goes through here, or the band never learns that Soirely answered again. */
   watch<T>(load: Promise<T>): Promise<T>;
-  /** A read the screen starts beside its watched load, the list's hosts beside Events' list: changes nothing on the band, but one a press starts is the press's while it is out, so its answer reloads no other screen (sc-145433). */
+  /** A read the screen starts beside its watched load, the list's hosts beside Events' list: changes nothing on the band, but one a press starts is the press's while it is out, for 20 s at most like a watched load, so its answer reloads no other screen (sc-145433). */
   beside<T>(read: Promise<T>): Promise<T>;
   retry(): void;
   /** The screen shows what an earlier load kept, because this one never reached Soirely (sc-65646): stale as of that load, until one answers. */
@@ -152,7 +152,11 @@ export function createOfflineWatch({
 
       const heard = { lost: false };
       pressReads.add(heard);
-      const settled = () => pressReads.delete(heard);
+      const settled = () => {
+        clearTimeout(givenUp);
+        pressReads.delete(heard);
+      };
+      const givenUp = setTimeout(settled, NO_ANSWER_MS);
       read.then(settled, settled);
 
       return read;

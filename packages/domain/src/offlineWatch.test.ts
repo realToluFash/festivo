@@ -398,6 +398,24 @@ describe('the offline watch', () => {
       expect(feed.watch.state().stale).toBe(true);
     });
 
+    it("lets a read beside the other screen's Try again go after 20 s with no answer, so that screen loading by itself loads this one", async () => {
+      const { page, feed } = await bothUnderTheBand();
+
+      page.soirely.now = 'answers';
+      feed.soirely.now = 'answers';
+      page.watch.retry();
+      page.watch.beside(new Promise(() => {}));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(feed.reload).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(NO_ANSWER_MS);
+      page.watch.freshen();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(feed.reload).toHaveBeenCalledTimes(1);
+      expect(feed.watch.state().stale).toBe(false);
+    });
+
     it('follows a load that was out when another answered, and ends unanswered, with one load and no second', async () => {
       const { page, feed } = await bothUnderTheBand();
 
