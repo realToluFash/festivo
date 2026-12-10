@@ -23,7 +23,7 @@ import {
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 import { createRef, type RefObject, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import type { ViewInstance } from 'react-native';
+import { Platform, type ViewInstance } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import { useTranslation } from 'react-i18next';
 
@@ -44,6 +44,7 @@ import {
   everywhereAsk,
   linked,
   newCodesAsk,
+  resultFocus,
   type SecurityRules,
   signOutAsk,
   signOutOthers,
@@ -80,6 +81,7 @@ type Screen = 'change' | 'setPassword' | 'confirm' | 'setup';
 
 type Target =
   | 'card'
+  | 'line'
   | 'step'
   | 'password'
   | 'link'
@@ -280,7 +282,7 @@ export function SecurityPage({
 
   function done(words: string): void {
     lineHeld.current = !cardShown.current;
-    from.current = 'card';
+    from.current = resultFocus(Platform.OS);
     setSaid(words);
     setOpened(null);
     setRowError(null);
@@ -292,7 +294,7 @@ export function SecurityPage({
   function doneAtOnce(words: string): void {
     done(words);
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => moveScreenReaderFocus(targets.card.current), SETTLED_MS);
+    timer.current = setTimeout(() => moveScreenReaderFocus(opener.current), SETTLED_MS);
   }
 
   /** A refusal stays under the opened row's offers, with the screen over it closed. */
