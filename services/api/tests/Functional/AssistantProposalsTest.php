@@ -409,6 +409,9 @@ final class AssistantProposalsTest extends ApiTestCase
 
     private static function reason(string $key): string
     {
-        return self::service(TranslatorInterface::class)->trans($key, [], null, 'en');
+        $reason = self::service(TranslatorInterface::class)->trans($key, [], null, 'en');
+        self::assertNotSame($key, $reason);
+
+        return $reason;
     }
 }
