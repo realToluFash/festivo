@@ -25,7 +25,7 @@ const KIT_STYLES = [
   'landscapeContent',
 ];
 const SHELL_READERS = ['/settingsShell.ts', '/Summary.tsx'];
-const KIT_FIELDS = ['TextField', 'PasswordField', 'CodeField'];
+const KIT_FIELDS = ['TextField', 'UnitField', 'PasswordField', 'CodeField'];
 
 describe('nothing loads react-native whole at run time', () => {
   it("in no import('react-native') in the app", () => {
