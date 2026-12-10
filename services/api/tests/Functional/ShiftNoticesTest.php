@@ -680,6 +680,36 @@ final class ShiftNoticesTest extends ApiTestCase
     }
 
     #[Test]
+    public function aCallOffTextedToOneWithAChangeNotYetToldLeavesChangedSinceSentUntilTwilioReportsIt(): void
+    {
+        $this->setCredits(0);
+        $this->live();
+        $bisi = $this->texted('Bisi Ola', '0803 111 0010');
+        $this->editTimes($this->evening, '2027-03-06T19:00', '2027-03-06T23:00');
+        $this->at('2027-03-01T10:15:00Z');
+
+        self::assertSame(['notice' => ['state' => 'failed', 'reason' => 'no_credits', 'code' => null], 'briefing' => 'changed'], $this->row($bisi));
+
+        $this->setCredits(100000);
+        $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/end');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->at('2027-03-01T10:20:00Z');
+
+        self::assertCount(1, $this->texts());
+        self::assertSame(['notice' => null, 'briefing' => 'changed'], $this->row($bisi), 'handed over, not yet reported: the row stays as it was, with nothing under it');
+
+        $this->at('2027-03-01T10:25:00Z');
+        $this->report(0, 'sent');
+
+        self::assertSame(['notice' => ['state' => 'told', 'at' => '2027-03-01T11:25:00+01:00', 'channel' => 'text', 'ending' => 'called_off'], 'briefing' => 'sent'], $this->row($bisi));
+
+        $this->report(0, 'undelivered', '30003');
+
+        self::assertSame(['notice' => ['state' => 'failed', 'reason' => 'phone_off', 'code' => '30003'], 'briefing' => 'changed'], $this->row($bisi), 'what they were last told goes back');
+        self::assertCount(1, $this->texts(), 'nothing is sent again by itself');
+    }
+
+    #[Test]
     public function withNoCreditsLeftTheTextIsNotQueuedAndPushStillGoes(): void
     {
         $this->setCredits(0);
