@@ -30,6 +30,7 @@ import { useTranslation } from 'react-i18next';
 
 import {
   codeProps,
+  drawnHolding,
   fieldDefaults,
   fieldName,
   fieldText,
@@ -541,7 +542,11 @@ export function TextField({
   onChangeText,
   ...rest
 }: TextFieldProps) {
-  const holding = useHeld(submitting, value, rest.defaultValue, onChangeText);
+  const holding = drawnHolding(
+    useHeld(submitting, value, rest.defaultValue, onChangeText),
+    rest.children != null,
+    submitting,
+  );
   const labelID = useFieldLabel();
   const refused = useRefused(wrong);
   const { focused, edging } = useFocusEdge(rest.onFocus, rest.onBlur);

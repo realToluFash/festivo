@@ -163,3 +163,14 @@ export function fieldText(field: FieldText): { value?: string; defaultValue?: st
 
   return defaultValue === undefined ? {} : { defaultValue };
 }
+
+/** A field drawn from its children already shows its text: handed a value or a default as well, iOS shows it twice, held or after (sc-134695). */
+export function drawnHolding<H extends { onChangeText?: ((text: string) => void) | undefined }>(
+  holding: H,
+  drawn: boolean,
+  held: boolean,
+): H | { onChangeText: H['onChangeText'] } {
+  if (!drawn) return holding;
+
+  return { onChangeText: held ? undefined : holding.onChangeText };
+}
