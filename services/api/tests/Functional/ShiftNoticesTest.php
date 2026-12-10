@@ -821,6 +821,18 @@ final class ShiftNoticesTest extends ApiTestCase
     }
 
     #[Test]
+    public function aNumberPlacedInSeveralZonesIsHeldUntilNineInTheLastOfThemAndItsRowReadsNine(): void
+    {
+        $this->setCredits(100000);
+        $kim = $this->texted('Kim Lee', '0412 345 678', country: 'AU');
+        self::mockTime(new DateTimeImmutable('2027-03-01T20:00:00Z'));
+        $this->editTimes($this->evening, '2027-03-06T19:00', '2027-03-06T23:00');
+        $this->at('2027-03-01T20:15:00Z');
+
+        self::assertSame(['notice' => ['state' => 'quiet', 'goesAt' => '2027-03-02T09:00:00+06:30'], 'briefing' => 'changed'], $this->row($kim));
+    }
+
+    #[Test]
     public function withinTwentyFourHoursOfTheStartATextIgnoresQuietHours(): void
     {
         $this->setCredits(100000);
@@ -1569,9 +1581,9 @@ final class ShiftNoticesTest extends ApiTestCase
     }
 
     /** A person not signed in to the app, with a number and their briefing gone. */
-    private function texted(string $name, string $mobile, ?string $shiftId = null): string
+    private function texted(string $name, string $mobile, ?string $shiftId = null, string $country = 'NG'): string
     {
-        $one = $this->person($name, $mobile);
+        $one = $this->person($name, $mobile, $country);
         $this->assign($shiftId ?? $this->evening, $one);
         $this->briefed($one);
 
@@ -1591,9 +1603,9 @@ final class ShiftNoticesTest extends ApiTestCase
         self::assertLessThan(300, $this->statusCode(), Json\encode($this->last()));
     }
 
-    private function person(string $name, ?string $mobile): string
+    private function person(string $name, ?string $mobile, string $country = 'NG'): string
     {
-        $this->as($this->owner, 'POST', $this->path(''), ['fullName' => $name, 'job' => $this->jobId, ...(null === $mobile ? [] : ['mobile' => ['countryCode' => 'NG', 'number' => $mobile]])]);
+        $this->as($this->owner, 'POST', $this->path(''), ['fullName' => $name, 'job' => $this->jobId, ...(null === $mobile ? [] : ['mobile' => ['countryCode' => $country, 'number' => $mobile]])]);
         self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
 
         return Type\shape(['id' => Type\string()], true)->coerce($this->last()['staff'] ?? null)['id'];
