@@ -15,6 +15,7 @@ const block = (name: string) =>
 const seat = block('Seat');
 const guestWords = block('GuestWords');
 const flagged = block('Flagged');
+const grownFlag = block('GrownFlag');
 
 const AX1 = 1.79;
 const AX5 = 3.12;
@@ -71,6 +72,18 @@ describe("a table's flagged guests at the accessibility sizes (sc-136118)", () =
     );
     expect(flagged).toMatch(
       /<GuestWords guest=\{guest\} room=\{room\} dishSize=\{14\} waits=\{false\} \/>/u,
+    );
+  });
+});
+
+describe("a table's flag lines at the accessibility sizes (sc-142320)", () => {
+  it('draws each flag line through its own grown words, measured against the line less the mark and its gap', () => {
+    expect(guestWords).toMatch(
+      /\{flagWords\(t, guest\.flags, 'meal'\)\.map\(\(word, index\) => \(\s*<GrownFlag/u,
+    );
+    expect(guestWords).not.toMatch(/<FlagWords/u);
+    expect(grownFlag).toMatch(
+      /<GrownWords\s+size=\{14\}\s+weight="semibold"[^>]*room=\{Math\.max\(0, room - FLAG_MARK - FLAG_GAP\)\}/u,
     );
   });
 });

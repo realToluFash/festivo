@@ -6159,6 +6159,8 @@
     "erasing": "Effacement en cours…",
     "erasedGuest": "Invité effacé",
     "erased": "Données effacées le {{when}}. La réponse, la place et la présence dans les décomptes sont conservées.",
+    "erasedWhen": "{{day}} à {{time}} {{zone}}",
+    "erasedWhen_hour1": "{{day}} à {{time}} {{zone}}",
     "loading": "Chargement des données de l’invité…",
     "loadFailed": "Nous n’avons pas pu charger les données de l’invité."
   },
@@ -7591,7 +7593,7 @@
     "failed": "{{document}} : impossible de créer le fichier. Rien n’a changé sur le plan.",
     "tooDense": "{{document}} : impossible de créer le fichier. Certaines tables, rangées et places sont trop rapprochées pour que chacune soit identifiée clairement, même sur plusieurs pages. Rien n’a changé sur le plan.",
     "floor": "Plan de salle",
-    "floorLine": "La salle sur une page",
+    "floorLine": "La salle sur une page, ou en plusieurs parties",
     "who": "Qui est où",
     "whoLine": "Pour l’entrée",
     "downloadImage": "Télécharger {{document}} en image",

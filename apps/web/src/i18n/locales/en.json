@@ -5846,6 +5846,8 @@
     "erasing": "Erasing…",
     "erasedGuest": "Erased guest",
     "erased": "Erased on {{when}}. Their reply, seat and place in the counts stay.",
+    "erasedWhen": "{{day}} at {{time}} {{zone}}",
+    "erasedWhen_hour1": "{{day}} at {{time}} {{zone}}",
     "loading": "Loading Their data…",
     "loadFailed": "We could not load Their data."
   },
@@ -7230,7 +7232,7 @@
     "failed": "{{document}} could not be made. Nothing on the plan changed.",
     "tooDense": "{{document}} could not be made: some tables, rows and seats are too close together to label each one clearly, even across several pages. Nothing on the plan changed.",
     "floor": "Floor plan",
-    "floorLine": "The room on one page",
+    "floorLine": "The room on one page, or in several parts",
     "who": "Who sits where",
     "whoLine": "For the door",
     "downloadImage": "Download {{document}} as an image",
