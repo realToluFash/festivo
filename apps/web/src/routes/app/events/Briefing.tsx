@@ -26,13 +26,14 @@ import { StationSelect } from './StationsArea.tsx';
 import { NoticeLines, ReminderCard, UnreachableWord } from './Notices.tsx';
 import { SmsWait } from './MessagesChannels.tsx';
 import { WaysPast } from './MessagesWaysPast.tsx';
-import { countLine, fitRules, noteOf, tallyOf } from './briefing.ts';
+import { countLine, fitRules, noteOf } from './briefing.ts';
 import {
   type NoticeClock,
   briefingDue,
   cannotBeReached,
   noticeClock,
   noticeLines,
+  reachTally,
   sendsAgain,
 } from '@soirely/domain';
 import { type StaffTimes, clockWords, rangeWords } from './staffTimes.ts';
@@ -146,7 +147,7 @@ export function useBriefing({
   const unsent = briefingDue(people, 'unsent');
   const changed = briefingDue(people, 'changed');
   const here = (id: string) => people.find((one) => one.id === id) ?? null;
-  const tally = tallyOf(people);
+  const { tally, unreachable } = reachTally(people);
 
   function open(next: Side) {
     onSide();
@@ -376,6 +377,12 @@ export function useBriefing({
               <span className="bf-tally-n">{tally[briefing]}</span>
             </li>
           ))}
+          {unreachable > 0 && (
+            <li>
+              <UnreachableWord />
+              <span className="bf-tally-n">{unreachable}</span>
+            </li>
+          )}
         </ul>
         {acts && (
           <div className="bf-acts">

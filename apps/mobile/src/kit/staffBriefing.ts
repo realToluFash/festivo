@@ -1,10 +1,5 @@
 import { STAFF_RULES_MAXIMUM, type StaffBriefing, type StaffEntry } from '@soirely/api-client';
-import {
-  briefingNote,
-  briefingTally,
-  fitRules as fitHouseRules,
-  rulesCount,
-} from '@soirely/domain';
+import { briefingNote, fitRules as fitHouseRules, rulesCount } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
 export const BRIEFING_STATES: readonly StaffBriefing[] = ['read', 'sent', 'changed', 'none'];
@@ -38,8 +33,6 @@ export function noteOf(one: StaffEntry, t: TFunction, finished = false): string 
 
   return note == null ? null : t(`briefing.${note}`);
 }
-
-export const tallyOf = briefingTally;
 
 /** Everyone with a shift, in roster order. */
 export function withShifts(people: readonly StaffEntry[]): StaffEntry[] {

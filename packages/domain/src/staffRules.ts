@@ -95,12 +95,3 @@ export function briefingDue<T extends BriefingRow>(
 export function sendsAgain(one: BriefingRow): boolean {
   return one.briefing === 'changed' && textable(one);
 }
-
-export function briefingTally(
-  people: readonly { briefing: StaffBriefingState }[],
-): Record<StaffBriefingState, number> {
-  const tally: Record<StaffBriefingState, number> = { read: 0, sent: 0, changed: 0, none: 0 };
-  for (const one of people) tally[one.briefing] += 1;
-
-  return tally;
-}

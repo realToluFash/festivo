@@ -2,6 +2,7 @@ import type { StaffChange, StaffEntry, StaffReminder } from '@soirely/api-client
 import { wallDay } from './calendar.ts';
 import { clockText, formatEventClock, formatEventWeekday } from './datetime.ts';
 import type { Translate } from './eventWords.ts';
+import type { StaffBriefingState } from './staffRules.ts';
 
 /** A weekday can name two days of an event longer than this, so each carries its date too (sc-4333). */
 const LONG_EVENT_MS = 7 * 86_400_000;
@@ -94,6 +95,21 @@ export type NoticeMark =
 /** A person whose briefing went whom nothing can reach: neither push nor a mobile number (sc-96965). The row reads Can't be reached in place of its briefing word. */
 export function cannotBeReached(one: StaffEntry): boolean {
   return one.briefing !== 'none' && one.noticeReach === 'none' && one.shifts.length > 0;
+}
+
+/** The Briefing tally counts each person once, under the word their row shows: a row reading Can't be reached counts there, never under its briefing word (sc-96965). */
+export function reachTally(people: readonly StaffEntry[]): {
+  tally: Record<StaffBriefingState, number>;
+  unreachable: number;
+} {
+  const tally: Record<StaffBriefingState, number> = { read: 0, sent: 0, changed: 0, none: 0 };
+  let unreachable = 0;
+  for (const one of people) {
+    if (cannotBeReached(one)) unreachable += 1;
+    else tally[one.briefing] += 1;
+  }
+
+  return { tally, unreachable };
 }
 
 /** A moment given with the recipient's own offset, as their wall clock reads it: a text held for quiet hours goes at 09:00 their time. */
