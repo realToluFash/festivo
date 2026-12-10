@@ -108,6 +108,18 @@ final class CreditAskTest extends ApiTestCase
     }
 
     #[Test]
+    public function aMemberWhoOpensTheEventButCannotSeeItsStaffIsRefused(): void
+    {
+        $ada = $this->member('ada@ire.events', 'Ada Obi', SeededRole::Member);
+        self::onEvent($ada, $this->event, EventRole::CanWorkFloor);
+
+        $this->ask($ada, $this->event);
+
+        self::assertSame(422, $this->answer()[0]);
+        self::assertSame([], $this->emails());
+    }
+
+    #[Test]
     public function whoeverHoldsBillingManageIsRefusedAndSentNothing(): void
     {
         $this->ask($this->owner, $this->event);

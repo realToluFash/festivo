@@ -41,8 +41,8 @@ final readonly class CreditAsks
             throw ApiException::forbidden();
         }
 
-        // Anyone who can open the event is shown the shortfall and offered the ask (sc-96965).
-        $event = $this->ownerAsk->event($organisation, $by, $eventId, Permission::EventsRead);
+        // The roster's reminder card shows the shortfall, and its ask, to whoever can see the event's staff.
+        $event = $this->ownerAsk->event($organisation, $by, $eventId, Permission::StaffRead);
 
         return $this->ownerAsk->send(
             $organisation,
