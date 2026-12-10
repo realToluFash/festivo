@@ -1025,6 +1025,30 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
+    public function aLongerHeadInSpanishFrenchOrPortugueseKeepsItsAsOfLineAndRuleAboveTheRoomOnEveryPage(): void
+    {
+        $this->startPlan(4000, 2600);
+        $this->addFortyCentimetreTables(200);
+        self::service(ScriptedRenderMaker::class)->real();
+
+        foreach (['es' => 'Actualización:', 'fr' => 'Mise', 'pt' => 'Atualização:'] as $language => $asOf) {
+            $this->assertHeadsAboveTheRoom($language, $asOf);
+        }
+    }
+
+    #[Test]
+    public function anUprightOverviewWhoseTitleWrapsInSpanishStartsTheRoomUnderItsSecondLine(): void
+    {
+        $this->startPlan(2600, 4000);
+        $this->addFortyCentimetreTables(260);
+        self::service(ScriptedRenderMaker::class)->real();
+
+        $first = $this->assertHeadsAboveTheRoom('es', 'Actualización:');
+        $at = static fn (string $text): float => (Iter\first(Vec\filter($first, static fn (array $word): bool => $text === $word['text'])) ?? self::fail('no ' . $text))['yMin'];
+        self::assertGreaterThan($at('Plano') + 10, $at('general'), 'the title wraps on an upright overview');
+    }
+
+    #[Test]
     public function twoHundredFortyCentimetreTablesCloseTogetherInAHundredAndFiftyByAHundredMetresAreRefusedOnlyAfterNinePartsWithinTenSeconds(): void
     {
         $this->startPlan(15000, 10000);
@@ -2580,6 +2604,32 @@ final class SeatingPrintTest extends ApiTestCase
         $this->assertNothingUnderSevenPoints($html);
 
         return Iter\count($sections);
+    }
+
+    /**
+     * sc-130542: on every page of a plan in parts, the as-of line and the head's rule under it sit above the room's wall, however many lines the head takes.
+     *
+     * @return list<array{text: string, xMin: float, yMin: float, xMax: float, yMax: float, width: float}> the overview's words
+     */
+    private function assertHeadsAboveTheRoom(string $language, string $asOf): array
+    {
+        $this->as($this->owner, 'POST', $this->path('floor-plan') . '?paper=a4', language: $language);
+        self::assertSame(200, $this->statusCode(), $language);
+        $pdf = (string) $this->client->getResponse()->getContent();
+        $html = self::service(ScriptedRenderMaker::class)->html ?? '';
+        $sections = Vec\map(Regex\every_match($html, '~<section class="sheet"[^>]*>(.*?)</section>~s', Type\shape([1 => Type\string()], true)) ?? [], static fn (array $one): string => $one[1]);
+        $pages = $this->pageWords($pdf);
+        self::assertGreaterThan(2, Iter\count($sections), $language . ': a plan in parts');
+        self::assertCount(Iter\count($sections), $pages, $language);
+        foreach ($sections as $n => $section) {
+            $wall = 0 === $n
+                ? 30 + $this->verticals($section)[0] / (25.4 / 72)
+                : 30 + Type\float()->coerce((Regex\first_match($section, '~<div class="clip" style="left: [-0-9.]+pt; top: ([-0-9.]+)pt;~', Type\shape([1 => Type\string()], true)) ?? self::fail('no part'))[1]);
+            $made = Iter\first(Vec\filter($pages[$n], static fn (array $word): bool => $asOf === $word['text'])) ?? self::fail($language . ': no as-of line on page ' . ($n + 1));
+            self::assertLessThanOrEqual($wall, $made['yMax'] + 10 + 1.5, $language . ': the as-of line and the head\'s rule above the room on page ' . ($n + 1));
+        }
+
+        return $pages[0];
     }
 
     private function assertZipOfPages(string $zip, int $pages): void
