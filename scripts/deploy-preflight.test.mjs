@@ -41,6 +41,15 @@ describe('the pre-flight', () => {
     );
   });
 
+  it('fails a key holding only a comment, which compose reads as its value', () => {
+    expect(preflight('RP_HOST=   # empty otherwise\n')).toContain(
+      'FAIL  RP_HOST holds only a comment, which compose reads as its value: move the comment to its own line in deploy/.env',
+    );
+    expect(preflight('APP_HOST=app.example.test # the web\n').join('\n')).not.toContain(
+      'holds only a comment',
+    );
+  });
+
   it('fails a required key left empty', () => {
     expect(preflight('APP_HOST=\n')).toContain('FAIL  APP_HOST is not empty');
   });
