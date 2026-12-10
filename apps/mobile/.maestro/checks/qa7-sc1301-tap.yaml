@@ -4,4 +4,7 @@ appId: host.exp.Exponent
 - tapOn:
     id: ${ID}
 - waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.+'
+    timeout: 10000
 - takeScreenshot: after
