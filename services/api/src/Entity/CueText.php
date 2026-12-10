@@ -1,0 +1,125 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Entity;
+
+use DateTimeImmutable;
+use Doctrine\DBAL\Types\Types;
+use Doctrine\ORM\Mapping as ORM;
+use Symfony\Component\Uid\Uuid;
+
+/** The text before one cue (sc-14611), set aside on the number's channel and sent or given back once; with no hold, the page names the cue as uncovered. */
+#[ORM\Entity]
+#[ORM\Table(name: 'cue_texts')]
+#[ORM\UniqueConstraint(name: 'uniq_cue_text_item', columns: ['number_id', 'item_id'])]
+class CueText
+{
+    #[ORM\Id]
+    #[ORM\Column(type: 'uuid')]
+    private Uuid $id;
+
+    #[ORM\ManyToOne(targetEntity: CueTextNumber::class)]
+    #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
+    private CueTextNumber $number;
+
+    /** Null once the item is deleted: its hold is then given back by the next sweep. */
+    #[ORM\ManyToOne(targetEntity: ScheduleItem::class)]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?ScheduleItem $item;
+
+    #[ORM\Column(type: 'uuid', nullable: true)]
+    private ?Uuid $hold;
+
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $settledAt = null;
+
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $sent = false;
+
+    private bool $borrowed = false;
+
+    public function __construct(CueTextNumber $number, ScheduleItem $item, ?Uuid $hold)
+    {
+        $this->id = Uuid::v7();
+        $this->number = $number;
+        $this->item = $item;
+        $this->hold = $hold;
+    }
+
+    /** A cue already 10 minutes away or less when it came to be texted for: it gets none. */
+    public static function tooClose(CueTextNumber $number, ScheduleItem $item, DateTimeImmutable $now): self
+    {
+        $text = new self($number, $item, null);
+        $text->settledAt = $now;
+
+        return $text;
+    }
+
+    public function getId(): Uuid
+    {
+        return $this->id;
+    }
+
+    public function getNumber(): CueTextNumber
+    {
+        return $this->number;
+    }
+
+    public function getItem(): ?ScheduleItem
+    {
+        return $this->item;
+    }
+
+    public function getHold(): ?Uuid
+    {
+        return $this->hold;
+    }
+
+    public function isUncovered(): bool
+    {
+        return null === $this->hold && !$this->sent && null === $this->settledAt;
+    }
+
+    public function isOpen(): bool
+    {
+        return null !== $this->hold && null === $this->settledAt;
+    }
+
+    public function wasSent(): bool
+    {
+        return $this->sent;
+    }
+
+    public function sentAt(DateTimeImmutable $at): void
+    {
+        $this->sent = true;
+        $this->settledAt = $at;
+        $this->hold = null;
+    }
+
+    public function givenBack(DateTimeImmutable $at): void
+    {
+        $this->settledAt = $at;
+        $this->hold = null;
+        $this->borrowed = false;
+    }
+
+    /** Its hold given back for a moment within one request, to be set aside again or named as having no credits. */
+    public function borrow(): void
+    {
+        $this->hold = null;
+        $this->borrowed = true;
+    }
+
+    public function isBorrowed(): bool
+    {
+        return $this->borrowed;
+    }
+
+    public function heldAgain(?Uuid $hold): void
+    {
+        $this->hold = $hold;
+        $this->borrowed = false;
+    }
+}

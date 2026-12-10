@@ -1,0 +1,63 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Organisation\Plan;
+
+use App\Audit\Auditor;
+use App\Domain\Billing\Catalogue\Catalogue;
+use App\Domain\Billing\Model\ChangedBy;
+use App\Domain\Organisation\Retention\GuestDataRetentions;
+use App\Entity\Subscription;
+use App\Enum\Plan;
+use App\Enum\PlanFeature;
+use Closure;
+use Psl\Iter;
+use Psr\Clock\ClockInterface;
+
+/** What follows a plan change on any rail: it is audited, and one that switches settings off tells the administrators (sc-581, sc-3935). */
+final readonly class PlanChangeEffects
+{
+    public function __construct(
+        private Auditor $auditor,
+        private PlanDowngradeMailer $planDowngradeMailer,
+        private EnterpriseSettings $enterpriseSettings,
+        private Catalogue $catalogue,
+        private GuestDataRetentions $guestDataRetentions,
+        private ClockInterface $clock,
+    ) {
+    }
+
+    /**
+     * Call before the plan is written: both are read from the plan the subscription still holds.
+     *
+     * @return array{list<PlanFeature>, Closure(): void} the settings the change switches off, and what to write in its transaction
+     */
+    public function of(Subscription $subscription, Plan $plan, ChangedBy $by): array
+    {
+        $organisation = $subscription->getOrganisation();
+        $was = $subscription->getPlan();
+        $terms = $this->catalogue->soldTo($subscription);
+        $switchedOff = $this->enterpriseSettings->switchedOff($organisation, $terms->plan($was), $terms->plan($plan));
+
+        return [$switchedOff, function () use ($organisation, $was, $plan, $by, $switchedOff): void {
+            $changes = ['plan' => [$was->value, $plan->value]];
+
+            if (null !== $by->reason) {
+                $changes['reason'] = [null, $by->reason];
+            }
+
+            $this->auditor->record(PlanChanger::CHANGED, PlanChanger::SUBJECT, $organisation->getId(), $by->actorType, $by->actorId, $by->actorLabel, $changes);
+
+            if ([] !== $switchedOff) {
+                $at = $by->at ?? $this->clock->now();
+
+                if (Iter\contains($switchedOff, PlanFeature::GuestDataDeletion)) {
+                    $this->guestDataRetentions->leftEnterprise($organisation, $at);
+                }
+
+                $this->planDowngradeMailer->send($organisation, $switchedOff, $at);
+            }
+        }];
+    }
+}

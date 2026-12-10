@@ -1,0 +1,15 @@
+# sc-115070: with the stack's service-heartbeat stopped, Floor for ${EV} opens Connected and turns No connection about 20 seconds after its first read, not before. Still Connected 16 s after the strip appears, No connection within 30 s.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.strip }, timeout: 30000 }
+- evalScript: ${output.t0 = Date.now()}
+- assertVisible: { text: '(?:Connected|Con conexión).*' }
+- takeScreenshot: silence-connected
+- evalScript: ${(function () { while (Date.now() - output.t0 < 16000) {} return 0; })()}
+- assertNotVisible: { text: '(?:No connection|Sin conexión).*' }
+- assertVisible: { text: '(?:Connected|Con conexión).*' }
+- takeScreenshot: silence-16s-connected
+- extendedWaitUntil: { visible: { text: '(?:No connection|Sin conexión).*' }, timeout: 14000 }
+- assertVisible: { text: '(?:No connection|Sin conexión).*' }
+- takeScreenshot: silence-no-connection

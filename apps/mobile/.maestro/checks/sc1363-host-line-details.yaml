@@ -1,0 +1,14 @@
+# sc-1363: one Not sure yet guest's details in the app, its card and Reply section reading the ask-again tail.
+# Needs ${METRO_URL}, ${EV}, ${NAME} (a pattern matching the guest's row, e.g. '.*will be asked again.*'), ${SIDE}, ${SHOT}, signed in as the event's owner.
+appId: host.exp.Exponent
+---
+- setOrientation: ${SIDE}
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil: { visible: '.*Kemi Oyelaran.*', timeout: 30000 }
+- extendedWaitUntil: { notVisible: { id: 'events.page.refreshing' }, timeout: 30000 }
+- tapOn: { text: 'Show all.*', optional: true }
+- tapOn: '${NAME}'
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: '.*Record a reply.*', timeout: 15000 }
+- takeScreenshot: ${SHOT}
