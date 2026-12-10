@@ -67,6 +67,16 @@ describe('the Budget page at a desk in A (sc-31779)', () => {
     },
   );
 
+  it('shows Against plan in whole units, as the product does (sc-85)', SLOW, async () => {
+    await open(at('populated'));
+    const amounts = [...section('Against plan').querySelectorAll('.bud-amount-value')].map(
+      (one) => one.textContent ?? '',
+    );
+
+    expect(amounts).toHaveLength(4);
+    expect(amounts.every((one) => /^£[\d,]+$/.test(one))).toBe(true);
+  });
+
   it(
     'opens a rate in place, refuses letters at the field, and saves with Enter',
     SLOW,

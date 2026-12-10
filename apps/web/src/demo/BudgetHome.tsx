@@ -1626,7 +1626,7 @@ function AgainstPlan({
             <BudgetRow
               title={name}
               lines={[said]}
-              end={<Amount value={money(amount)} />}
+              end={<Amount value={whole(amount)} />}
               to={budgetAt('plan')}
             />
           </li>
