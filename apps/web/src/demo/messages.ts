@@ -1694,27 +1694,36 @@ export function autoSentChannels(both: boolean): string {
   return both ? listed([MW.email, MW.sms]) : MW.email;
 }
 
-/** sc-4329: the 12 coming, in the order they said Coming, as the model's COMING has them; the first 9 have an email on file. */
-const BEFORE_COMING: readonly (readonly [string, BeforePhone | null])[] = [
-  ['Abena Mensah', null],
-  ['Bruno Alves', null],
-  ['Camille Dubois', null],
-  ['Diego Torres', null],
-  ['Hana Sato', null],
-  ['Inês Duarte', null],
-  ['Jana Weber', null],
-  ['Kwame Mensah', { country: 'GB', by: 'sms' }],
-  ['Lucía Ortega', { country: 'ES', by: 'whatsApp' }],
-  ['Joaquín Ruiz', { country: 'ES', by: 'sms' }],
-  ['Chidi Okeke', { country: 'NG', by: 'whatsApp' }],
-  ['Mei Lin Chen', { country: 'US', by: 'sms' }],
-];
-const BEFORE_EMAILS = 9;
+const BEFORE_PLAN = autoSeed('bycPaidOn').plan;
+
+type BeforeGuest = { name: string; email: boolean; phone: BeforePhone | null };
+
+/** sc-4329: the 12 coming, in the order they said Coming; their emails and phones are the plan's own coming guests'. */
+const BEFORE_NAMES = [
+  'Abena Mensah',
+  'Bruno Alves',
+  'Camille Dubois',
+  'Diego Torres',
+  'Hana Sato',
+  'Inês Duarte',
+  'Jana Weber',
+  'Kwame Mensah',
+  'Lucía Ortega',
+  'Joaquín Ruiz',
+  'Chidi Okeke',
+  'Mei Lin Chen',
+] as const;
+
+const BEFORE_COMING: readonly BeforeGuest[] = BEFORE_PLAN.guests
+  .filter((guest) => guest.answer === 'coming')
+  .map((guest, index) => ({
+    name: BEFORE_NAMES[index] ?? '',
+    email: guest.noEmail !== true,
+    phone: guest.phone ?? null,
+  }));
 
 /** The credits there were at 10:00 when some went: the three phone-only guests' 28 + 2 + 4, as the app's. */
 export const PARTIAL_CREDITS = 34;
-
-const BEFORE_PLAN = autoSeed('bycPaidOn').plan;
 
 const paidWord = (phone: BeforePhone): string => (phone.by === 'sms' ? MW.sms : MW.whatsApp);
 const paidDelivered = (phone: BeforePhone): Line => ({
@@ -1737,15 +1746,12 @@ const NOT_REACHED_NO_EMAIL: Line = { mark: 'none', word: MW.notReachedWord, why:
 /** The partial send's texts: the budget spent on guests with no email first, then in the order they said Coming, each at its own country's rate (the AC). */
 function partialTexts(): ReadonlyMap<string, Line> {
   const left = { credits: PARTIAL_CREDITS };
-  const indexed = BEFORE_COMING.map((one, index) => ({ one, index }));
   const order = [
-    ...indexed.filter(({ index }) => index >= BEFORE_EMAILS),
-    ...indexed.filter(({ index }) => index < BEFORE_EMAILS),
+    ...BEFORE_COMING.filter((one) => !one.email),
+    ...BEFORE_COMING.filter((one) => one.email),
   ];
   const texts = new Map<string, Line>();
-  for (const {
-    one: [name, phone],
-  } of order) {
+  for (const { name, phone } of order) {
     if (phone == null) continue;
     const cost = beforeCredits(BEFORE_PLAN, phone);
     if (cost <= left.credits) {
@@ -1762,9 +1768,9 @@ const PARTIAL_TEXTS = partialTexts();
 function beforeLines(
   key: BeforeSentKey,
   index: number,
-  [name, phone]: readonly [string, BeforePhone | null],
+  { name, email: emailed, phone }: BeforeGuest,
 ): readonly Line[] {
-  const email = index < BEFORE_EMAILS ? [emailAt(index < 5 ? '10:00' : '10:01')] : [];
+  const email = emailed ? [emailAt(index < 5 ? '10:00' : '10:01')] : [];
 
   if (phone == null) return email;
   switch (key) {
@@ -1791,7 +1797,7 @@ const BEFORE_MISSED: Record<BeforeSentKey, Kind> = {
 
 function beforeSent(key: BeforeSentKey): { unreached: Unreached[]; reached: Unreached[] } {
   const people = BEFORE_COMING.map((one, index) => {
-    const [name] = one;
+    const { name } = one;
     const lines = beforeLines(key, index, one);
     const reached = lines.some((line) => line.mark === 'delivered');
 
