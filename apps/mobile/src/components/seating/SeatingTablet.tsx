@@ -133,7 +133,8 @@ export function SeatingTablet({
   adopt: (seating: Seating) => void;
   reload: () => void;
   tell: (said: Said | null) => void;
-  list: (rings: Readonly<Record<string, readonly ColleagueRing[]>>) => ReactNode;
+  /** The List owns its scroll, so it can show what a tap opens under a row (sc-138425); `top` is the room the bar and the view switcher take over it. */
+  list: (rings: Readonly<Record<string, readonly ColleagueRing[]>>, top: number) => ReactNode;
   sheets: (rings: Readonly<Record<string, readonly ColleagueRing[]>>) => ReactNode;
   bar: ReactNode;
   summary: ReactNode;
@@ -257,9 +258,7 @@ export function SeatingTablet({
         onTap={onTapPlace}
       />
     ) : (
-      <ScrollView contentContainerStyle={[styles.listView, { paddingTop: viewsTop }]}>
-        {list(presence.rings)}
-      </ScrollView>
+      list(presence.rings, viewsTop)
     );
 
   const roomArea = (style: object) => (
@@ -1062,7 +1061,6 @@ const styles = StyleSheet.create({
     borderRadius: tokens.spaceXxl,
   },
   uprightPanel: { paddingHorizontal: tokens.space3xl, paddingBottom: UPRIGHT_PANEL_END },
-  listView: { padding: tokens.spaceXl, gap: tokens.spaceLg, backgroundColor: tokens.colorCard },
   topLeft: { position: 'absolute', left: tokens.spaceXl, top: tokens.spaceXl },
   bars: { position: 'absolute', left: tokens.spaceXl, right: tokens.spaceXl, maxWidth: 520 },
   bottomLeft: {

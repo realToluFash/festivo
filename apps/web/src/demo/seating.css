@@ -2830,6 +2830,17 @@
   fill: var(--inkGrey);
 }
 
+/* sc-145401: a feature seen only past a match line, grey as the neighbour's items are. */
+.sp-art.is-keyed .sp-grey .sp-feature {
+  stroke: var(--inkGrey);
+  fill-opacity: 0.38;
+}
+
+.sp-art.is-keyed .sp-grey .sp-feature.is-exit {
+  fill: var(--inkGrey);
+  fill-opacity: 1;
+}
+
 .sp-match line {
   stroke: var(--ink);
   stroke-dasharray: 6 3;

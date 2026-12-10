@@ -13,6 +13,16 @@ export function toggledRow(open: string | null, id: string): string | null {
   return open === id ? null : id;
 }
 
+/** While a party is picked, the "Now pick a table for…" bar shows unless a sheet or a short row's sheet is over the room; a short row's party line in place under its row keeps it, and its Cancel closes that line too (sc-138425, #145113). */
+export function pickBar(open: { kind: string; inPlace?: boolean } | null): {
+  shown: boolean;
+  cancelCloses: boolean;
+} {
+  const short = open?.kind === 'short';
+
+  return { shown: open == null || (short && open.inPlace === true), cancelCloses: short };
+}
+
 /** A switch of View closes the open row and its chosen chair, as the demo does (sc-138425). */
 export function openAfterView(
   open: string | null,
@@ -121,4 +131,25 @@ export function listSeatedWords(t: TFunction, locale: string, row: ListRow): str
   if (names.length <= 2) return listFormat(locale, { type: 'conjunction' }).format(names);
 
   return t('seating.listAndMore', { names: names.slice(0, 2).join(', '), count: names.length - 2 });
+}
+
+/** How far the List scrolls to show what a tap opened under a row whole: the least that does, never so far that the top of the line tapped goes under the pane's `top`, and 0 when it shows already (sc-138425). */
+export function revealBy({
+  pane,
+  top,
+  opened,
+  gap,
+  tapped,
+}: {
+  pane: { y: number; height: number };
+  top: number;
+  opened: { y: number; height: number };
+  gap: number;
+  /** The window y of the top of the line tapped. */
+  tapped: number;
+}): number {
+  const below = opened.y + opened.height + gap - (pane.y + pane.height);
+  const room = tapped - (pane.y + top);
+
+  return Math.max(0, Math.min(below, room));
 }

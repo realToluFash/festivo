@@ -12,6 +12,8 @@ import {
   listSeatedWords,
   listShapeWords,
   openAfterView,
+  pickBar,
+  revealBy,
   stillOpen,
   toggledRow,
 } from './seatingListOpen.ts';
@@ -89,6 +91,22 @@ describe('opening a row', () => {
     expect(openAfterView('t6', 'list', 'tables')).toBeNull();
     expect(openAfterView(null, 'tables', 'list')).toBeNull();
     expect(openAfterView('t6', 'list', 'list')).toBe('t6');
+  });
+});
+
+describe('the pick bar while a party is picked', () => {
+  it('stays with a short row’s party line in place, and its Cancel closes that line', () => {
+    expect(pickBar({ kind: 'short', inPlace: true })).toEqual({ shown: true, cancelCloses: true });
+  });
+
+  it('shows with nothing open, and its Cancel closes nothing', () => {
+    expect(pickBar(null)).toEqual({ shown: true, cancelCloses: false });
+  });
+
+  it('gives way to a sheet over the room, the short row’s sheet included', () => {
+    expect(pickBar({ kind: 'short' }).shown).toBe(false);
+    expect(pickBar({ kind: 'place' }).shown).toBe(false);
+    expect(pickBar({ kind: 'move' }).shown).toBe(false);
   });
 });
 
@@ -301,5 +319,27 @@ describe('the columns in the desk’s words', () => {
     expect(listSeatedWords(t, 'en', { ...row, seated: ['Ada', 'Ben', 'Cleo'] })).toBe(
       'seating.listAndMore {"names":"Ada, Ben","count":1}',
     );
+  });
+});
+
+describe('showing what a tap opens under a row', () => {
+  const pane = { y: 100, height: 600 };
+  const at = (y: number, height = 80, tapped = y - 44) =>
+    revealBy({ pane, top: 140, opened: { y, height }, gap: 12, tapped });
+
+  it('does not scroll when it shows whole already', () => {
+    expect(at(400)).toBe(0);
+  });
+
+  it('scrolls by the least that shows it whole', () => {
+    expect(at(650)).toBe(650 + 80 + 12 - 700);
+  });
+
+  it('never takes the line tapped under the bar', () => {
+    expect(at(320, 500)).toBe(320 - 44 - 240);
+  });
+
+  it('measures from the top of the line tapped, however tall it is', () => {
+    expect(at(400, 500, 300)).toBe(300 - 240);
   });
 });
