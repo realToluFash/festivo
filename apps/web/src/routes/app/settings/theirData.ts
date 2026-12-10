@@ -1,5 +1,5 @@
 import type { CoveredRecord, TheirDataPage } from '@soirely/api-client';
-import { formatDay, formatTimeOfDay } from '@soirely/domain';
+import { formatDay, formatTimeOfDay, hourContext, zoneDeviceCanFormat } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
 /** How often Their data is asked again while an export prepares or an erasure runs. */
@@ -64,21 +64,20 @@ export function erasedWhen(
   locale: string,
   accountZone: string | null,
 ): string {
-  const timeZone = accountZone ?? 'UTC';
+  const timeZone = (accountZone == null ? null : zoneDeviceCanFormat(accountZone)) ?? 'UTC';
   const moment = new Date(at);
-  const hour = Number(
-    new Intl.DateTimeFormat('en', { hour: 'numeric', hourCycle: 'h23', timeZone }).format(moment),
-  );
+  const time = formatTimeOfDay(moment, locale, timeZone);
   const zone =
-    accountZone == null
+    timeZone === 'UTC'
       ? 'UTC'
       : (new Intl.DateTimeFormat(locale, { timeZone, timeZoneName: 'short' })
           .formatToParts(moment)
           .find((part) => part.type === 'timeZoneName')?.value ?? 'UTC');
 
-  return t(hour === 1 ? 'theirData.erasedWhenOneOClock' : 'theirData.erasedWhen', {
+  return t('theirData.erasedWhen', {
     day: formatDay(moment, locale, timeZone),
-    time: formatTimeOfDay(moment, locale, timeZone),
+    time,
     zone,
+    ...hourContext(time),
   });
 }

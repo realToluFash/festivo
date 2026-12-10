@@ -5847,7 +5847,7 @@
     "erasedGuest": "Erased guest",
     "erased": "Erased on {{when}}. Their reply, seat and place in the counts stay.",
     "erasedWhen": "{{day}} at {{time}} {{zone}}",
-    "erasedWhenOneOClock": "{{day}} at {{time}} {{zone}}",
+    "erasedWhen_hour1": "{{day}} at {{time}} {{zone}}",
     "loading": "Loading Their data…",
     "loadFailed": "We could not load Their data."
   },
