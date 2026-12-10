@@ -4,7 +4,7 @@ import { markAllRead } from './notificationFeed.ts';
 
 describe('The bell feed in the app (sc-3980)', () => {
   it('says all read only once the server has answered, with the count it left', async () => {
-    let answer: (left: number) => void = () => {};
+    let answer: (left: { unreadCount: number; unreadVersion: number }) => void = () => {};
     const said: string[] = [];
     const marking = markAllRead({
       readAllNotifications: () => new Promise((resolve) => (answer = resolve)),
@@ -12,13 +12,14 @@ describe('The bell feed in the app (sc-3980)', () => {
 
     await Promise.resolve();
     expect(said).toEqual([]);
-    answer(0);
+    answer({ unreadCount: 0, unreadVersion: 3 });
     await marking;
 
     expect(said).toEqual(['notifications.allRead']);
-    expect(await markAllRead({ readAllNotifications: () => Promise.resolve(2) })).toEqual({
+    const left = { unreadCount: 2, unreadVersion: 4 };
+    expect(await markAllRead({ readAllNotifications: () => Promise.resolve(left) })).toEqual({
       said: 'notifications.allRead',
-      left: 2,
+      left,
     });
   });
 

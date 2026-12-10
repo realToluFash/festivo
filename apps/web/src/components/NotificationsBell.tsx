@@ -1,7 +1,13 @@
-import type { NotificationArrival, NotificationItem, NotificationRead } from '@soirely/api-client';
+import type {
+  NotificationArrival,
+  NotificationItem,
+  NotificationRead,
+  UnreadCount,
+} from '@soirely/api-client';
 import {
   badgeOf,
   feedAllRead,
+  feedCounted,
   feedWithAllReadRefused,
   feedWithArrival,
   feedWithLiveRead,
@@ -45,7 +51,13 @@ import './today.css';
 type Feed =
   | { status: 'loading' }
   | { status: 'failed' }
-  | { status: 'loaded'; items: NotificationItem[]; unread: number; next: string | null };
+  | {
+      status: 'loaded';
+      items: NotificationItem[];
+      unread: number;
+      unreadVersion: number;
+      next: string | null;
+    };
 
 /** The bell and its feed (sc-3980), a popover at every width. `desk` is the title row's bell, as the desk demos draw it: round and grey, a red dot for unread, the panel reaching back across the page; `banner` is Today's, glass on its banner. */
 export function NotificationsBell({
@@ -132,6 +144,7 @@ export function NotificationsBell({
           status: 'loaded',
           items: loaded.items,
           unread: loaded.unreadCount,
+          unreadVersion: loaded.unreadVersion,
           next: loaded.next,
         }),
       notLoaded,
@@ -185,7 +198,7 @@ export function NotificationsBell({
       setFeed((current) =>
         current.status === 'loaded'
           ? {
-              ...feedWithMissed(current, { items: page.items, unread: page.unreadCount }),
+              ...feedWithMissed(current, page),
               status: 'loaded',
             }
           : current,
@@ -193,10 +206,10 @@ export function NotificationsBell({
     }, notLoaded);
   }
 
-  /** A count the server worked out before the latest arrival is one short, so it is dropped and the local count stands. */
-  function countedSince(seen: number, count: number): void {
-    if (arrivals.current !== seen) return;
-    setFeed((current) => (current.status === 'loaded' ? { ...current, unread: count } : current));
+  function counted(count: UnreadCount): void {
+    setFeed((current) =>
+      current.status === 'loaded' ? { ...feedCounted(current, count), status: 'loaded' } : current,
+    );
   }
 
   useEffect(() => {
@@ -313,15 +326,12 @@ export function NotificationsBell({
           ? { ...feedWithRead(current, item.id), status: 'loaded' }
           : current,
       );
-      const seen = arrivals.current;
-      void whileMounted(api.readNotification(item.id)).then(
-        (answer) => countedSince(seen, answer.unreadCount),
-        () =>
-          setFeed((current) =>
-            current.status === 'loaded'
-              ? { ...feedWithReadsUndone(current, [item.id]), status: 'loaded' }
-              : current,
-          ),
+      void whileMounted(api.readNotification(item.id)).then(counted, () =>
+        setFeed((current) =>
+          current.status === 'loaded'
+            ? { ...feedWithReadsUndone(current, [item.id]), status: 'loaded' }
+            : current,
+        ),
       );
     }
 
@@ -346,7 +356,7 @@ export function NotificationsBell({
     setSaid('');
     const seen = arrivals.current;
     try {
-      countedSince(seen, await whileMounted(api.readAllNotifications()));
+      counted(await whileMounted(api.readAllNotifications()));
       setSaid(t('notifications.allRead'));
     } catch {
       if (bellOpen.current) setNotSaved(true);
@@ -366,7 +376,10 @@ export function NotificationsBell({
     setMore('loading');
     whileMounted(api.notifications(after)).then(
       (page) => {
-        const { added } = feedWithPage({ items: shown, unread: 0, next: after }, page);
+        const { added } = feedWithPage(
+          { items: shown, unread: 0, unreadVersion: 0, next: after },
+          page,
+        );
 
         setFeed((current) =>
           current.status === 'loaded'

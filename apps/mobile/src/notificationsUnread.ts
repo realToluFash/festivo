@@ -1,4 +1,5 @@
-import type { NotificationArrival, NotificationRead } from '@soirely/api-client';
+import type { NotificationArrival, NotificationRead, UnreadCount } from '@soirely/api-client';
+import { isNewerCount } from '@soirely/domain';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 
 import { api } from './api.ts';
@@ -8,35 +9,39 @@ import { useSignedIn } from './signedIn.ts';
 export type Arrival = NotificationArrival | { read: NotificationRead } | 'reread';
 
 let unread = 0;
+let unreadVersion = 0;
+let account = 0;
 const listeners = new Set<() => void>();
 const arrivals = new Set<(arrival: Arrival) => void>();
 let following: { userId: string; bells: number; stop: () => void } | null = null;
 let arrivalsSoFar = 0;
 let lastUserId: string | null = null;
 
-/** The bell's count, shared by the frame's bell and the feed, so reading an item there counts it down here. */
-export function setUnread(count: number): void {
-  unread = count;
+/** The bell's count, shared by the frame's bell and the feed, so reading an item there counts it down here; a count the server worked out before the one held is set aside (sc-21805). */
+export function setUnread(count: UnreadCount): void {
+  if (!isNewerCount(unreadVersion, count)) return;
+  unread = count.unreadCount;
+  unreadVersion = count.unreadVersion;
   listeners.forEach((listener) => listener());
-}
-
-/** A count the server worked out before the latest arrival is one short, so it is dropped and the local count stands. */
-export function countedSince(seen: number, count: number): boolean {
-  if (seen !== arrivalsSoFar) return false;
-  setUnread(count);
-
-  return true;
 }
 
 export function arrivalsSeen(): number {
   return arrivalsSoFar;
 }
 
+/** The count starts from nothing, and a count asked for before is dropped. */
+export function forgetUnread(): void {
+  account += 1;
+  unreadVersion = 0;
+  setUnread({ unreadCount: 0, unreadVersion: 0 });
+}
+
+/** A count asked for another account on this phone is dropped. */
 function reread(): void {
-  const seen = arrivalsSoFar;
+  const asked = account;
   void api.notifications().then(
     (feed) => {
-      if (!countedSince(seen, feed.unreadCount)) reread();
+      if (asked === account) setUnread(feed);
     },
     () => undefined,
   );
@@ -45,14 +50,14 @@ function reread(): void {
 /** A raise keeps the item's id (sc-13214), so each publish reaches the screen, and the count is the server's (sc-21785). */
 function arrived(arrival: NotificationArrival): void {
   arrivalsSoFar += 1;
-  setUnread(arrival.unreadCount);
+  setUnread(arrival);
   arrivals.forEach((listener) => listener(arrival));
 }
 
 /** A read in another of the member's sessions moves the count as an arrival does. */
 function readElsewhere(read: NotificationRead): void {
   arrivalsSoFar += 1;
-  setUnread(read.unreadCount);
+  setUnread(read);
   arrivals.forEach((listener) => listener({ read }));
 }
 
@@ -60,7 +65,7 @@ function readElsewhere(read: NotificationRead): void {
 function forgetOtherAccount(userId: string): void {
   if (lastUserId != null && lastUserId !== userId) {
     arrivalsSoFar += 1;
-    setUnread(0);
+    forgetUnread();
   }
   lastUserId = userId;
 }

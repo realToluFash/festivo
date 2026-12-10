@@ -1,6 +1,7 @@
 import type { NotificationItem } from '@soirely/api-client';
 import {
   feedAllRead,
+  feedCounted,
   feedWithAllReadRefused,
   feedWithArrival,
   feedWithLiveRead,
@@ -24,7 +25,7 @@ import { SECTION_HREF } from '../kit/appNav.ts';
 import { markAllRead } from '../kit/notificationFeed.ts';
 import { appPlace, bellOpens, withNotice } from '../kit/notificationPlace.ts';
 import { type ScreenOffline, keepsWhatLoaded, useOffline } from '../offline.ts';
-import { arrivalsSeen, countedSince, setUnread, useArrivals } from '../notificationsUnread.ts';
+import { arrivalsSeen, setUnread, useArrivals } from '../notificationsUnread.ts';
 import { tokens } from '../theme/tokens.ts';
 import { type BellRowData, BellBody, BellFrame, BellMute } from './BellParts.tsx';
 import { useEventMute } from './MuteEventCard.tsx';
@@ -41,7 +42,13 @@ import { rereadOrganisations, useSignedIn } from '../signedIn.ts';
 type Feed =
   | { status: 'loading' }
   | { status: 'failed' }
-  | { status: 'loaded'; items: NotificationItem[]; unread: number; next: string | null };
+  | {
+      status: 'loaded';
+      items: NotificationItem[];
+      unread: number;
+      unreadVersion: number;
+      next: string | null;
+    };
 
 export type FeedWhere =
   | { kind: 'screen'; onBack: () => void }
@@ -102,9 +109,9 @@ export function NotificationsFeed({ where }: { where: FeedWhere }) {
         status: 'loaded',
         items: loaded.items,
         unread: loaded.unreadCount,
+        unreadVersion: loaded.unreadVersion,
         next: loaded.next,
       });
-      setUnread(loaded.unreadCount);
     }, notLoaded);
   }, [watch, notLoaded]);
 
@@ -152,7 +159,7 @@ export function NotificationsFeed({ where }: { where: FeedWhere }) {
       setFeed((current) =>
         current.status === 'loaded'
           ? {
-              ...feedWithMissed(current, { items: page.items, unread: page.unreadCount }),
+              ...feedWithMissed(current, page),
               status: 'loaded',
             }
           : current,
@@ -191,7 +198,9 @@ export function NotificationsFeed({ where }: { where: FeedWhere }) {
   useReadOut(said?.words ?? null, { answer: said });
 
   useEffect(() => {
-    if (feed.status === 'loaded') setUnread(feed.unread);
+    if (feed.status === 'loaded') {
+      setUnread({ unreadCount: feed.unread, unreadVersion: feed.unreadVersion });
+    }
   }, [feed]);
 
   async function answerPush(turnOn: boolean): Promise<void> {
@@ -210,14 +219,13 @@ export function NotificationsFeed({ where }: { where: FeedWhere }) {
           ? { ...feedWithRead(current, item.id), status: 'loaded' }
           : current,
       );
-      const seen = arrivalsSeen();
       void api.readNotification(item.id).then(
-        (answer) => {
-          if (!countedSince(seen, answer.unreadCount)) return;
+        (answer) =>
           setFeed((current) =>
-            current.status === 'loaded' ? { ...current, unread: answer.unreadCount } : current,
-          );
-        },
+            current.status === 'loaded'
+              ? { ...feedCounted(current, answer), status: 'loaded' }
+              : current,
+          ),
         () =>
           setFeed((current) =>
             current.status === 'loaded'
@@ -264,8 +272,9 @@ export function NotificationsFeed({ where }: { where: FeedWhere }) {
 
     setSaid({ words: t(outcome.said) });
     const { left } = outcome;
-    if (!countedSince(seen, left)) return;
-    setFeed((current) => (current.status === 'loaded' ? { ...current, unread: left } : current));
+    setFeed((current) =>
+      current.status === 'loaded' ? { ...feedCounted(current, left), status: 'loaded' } : current,
+    );
   }
 
   function showMore(after: string): void {

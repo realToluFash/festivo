@@ -13,19 +13,43 @@ export interface FeedItem {
 export interface LoadedFeed<Item extends FeedItem> {
   items: Item[];
   unread: number;
+  /** The version of the server's count `unread` last took; a count read here since only moved it. */
+  unreadVersion: number;
   next: string | null;
 }
 
-/** A live item joins the top, replacing the one it rewrites (sc-13214), and the page boundary does not move; the count is the one the server published with it, as the item it rewrote may not be loaded (sc-21785). */
+/** A count as the server sends it, with the order it was worked out in (sc-21805). */
+export interface ServerCount {
+  unreadCount: number;
+  unreadVersion: number;
+}
+
+/** A count the server worked out before the one the feed holds never replaces it, whichever reached the bell first (sc-21805). */
+export function isNewerCount(heldVersion: number, count: ServerCount): boolean {
+  return count.unreadVersion >= heldVersion;
+}
+
+export function feedCounted<Item extends FeedItem>(
+  feed: LoadedFeed<Item>,
+  count: ServerCount,
+): LoadedFeed<Item> {
+  if (!isNewerCount(feed.unreadVersion, count)) return feed;
+
+  return { ...feed, unread: count.unreadCount, unreadVersion: count.unreadVersion };
+}
+
+/** A live item joins the top, replacing the one it rewrites (sc-13214), and the page boundary does not move; the count is the one the server published with it, as the item it rewrote may not be loaded (sc-21785), unless a newer one has already arrived. */
 export function feedWithArrival<Item extends FeedItem>(
   feed: LoadedFeed<Item>,
-  arrival: { item: Item; unreadCount: number },
+  arrival: ServerCount & { item: Item },
 ): LoadedFeed<Item> {
-  return {
-    ...feed,
-    items: [arrival.item, ...feed.items.filter((candidate) => candidate.id !== arrival.item.id)],
-    unread: arrival.unreadCount,
-  };
+  return feedCounted(
+    {
+      ...feed,
+      items: [arrival.item, ...feed.items.filter((candidate) => candidate.id !== arrival.item.id)],
+    },
+    arrival,
+  );
 }
 
 export function feedWithRead<Item extends FeedItem>(
@@ -91,7 +115,7 @@ export function feedWithPage<Item extends FeedItem>(
 /** After a gap in the live line, page one read again replaces every loaded row in its range, so one taken away meanwhile goes too; the pages loaded below it stay, and the count is the server's. */
 export function feedWithMissed<Item extends FeedItem>(
   feed: LoadedFeed<Item>,
-  page: { items: Item[]; unread: number },
+  page: ServerCount & { items: Item[] },
 ): LoadedFeed<Item> {
   const again = new Set(page.items.map((item) => item.id));
   const last = page.items.at(-1);
@@ -103,17 +127,19 @@ export function feedWithMissed<Item extends FeedItem>(
     return at < lastAt || (at === lastAt && item.id < last.id);
   };
 
-  return {
-    ...feed,
-    items: [...page.items, ...feed.items.filter((item) => !again.has(item.id) && below(item))],
-    unread: page.unread,
-  };
+  return feedCounted(
+    {
+      ...feed,
+      items: [...page.items, ...feed.items.filter((item) => !again.has(item.id) && below(item))],
+    },
+    page,
+  );
 }
 
-/** A read made in another of the member's sessions, an unread item taken away, or one the member's own change rewrote: the rows follow it, and the count is the one the server published with it. */
+/** A read made in another of the member's sessions, an unread item taken away, or one the member's own change rewrote: the rows follow it, and the count is the one the server published with it, unless a newer one has already arrived. */
 export function feedWithLiveRead<Item extends FeedItem>(
   feed: LoadedFeed<Item>,
-  read: { id: string | null; unreadCount: number; removed?: boolean; updated?: Item },
+  read: ServerCount & { id: string | null; removed?: boolean; updated?: Item },
 ): LoadedFeed<Item> {
   const followed =
     read.id == null
@@ -124,7 +150,7 @@ export function feedWithLiveRead<Item extends FeedItem>(
           ? feedWithUpdate(feed, read.updated)
           : feedWithRead(feed, read.id);
 
-  return { ...followed, unread: read.unreadCount };
+  return feedCounted({ ...followed, unread: feed.unread }, read);
 }
 
 /** The rewritten words take the item's place, which keeps its time and its read state; an item not loaded yet stays unloaded (sc-21643). */
