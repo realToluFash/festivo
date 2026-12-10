@@ -6,6 +6,7 @@ import {
   type AreaLinkState,
   type Load,
   LOAD_MS,
+  WORKING_IN,
   answerOf,
   eventOrgOf,
   moveOf,
@@ -29,7 +30,6 @@ export function EventLinkPage({
   const current = useCurrentPlace();
   const [attempt, setAttempt] = useState(0);
   const [load, setLoad] = useState<Load>('loading');
-  const [startedIn] = useState(() => current?.id ?? null);
 
   useLayoutEffect(() => start(), [start]);
 
@@ -71,7 +71,7 @@ export function EventLinkPage({
       area={area}
       messages={state === 'refused' ? 'forbidden' : null}
       opened={opened}
-      linked={load === 'loaded' && eventOrgOf(state) !== startedIn}
+      linked={load === 'loaded' && eventOrgOf(state) !== WORKING_IN}
     />
   );
 }
