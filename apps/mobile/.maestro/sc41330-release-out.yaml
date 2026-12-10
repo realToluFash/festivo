@@ -1,0 +1,14 @@
+# sc-41330, release build: signs out from a step (or from You are not in an organisation) if the app is on one, and leaves the app on Welcome.
+appId: com.soirely.app
+---
+- launchApp: { appId: com.soirely.app, stopApp: false }
+- runFlow:
+    when: { visible: { id: 'completeProfile.left' } }
+    commands:
+      - tapOn: { id: 'completeProfile.left' }
+      - extendedWaitUntil: { visible: { id: 'welcome.email' }, timeout: 30000 }
+- runFlow:
+    when: { visible: 'Sign out' }
+    commands:
+      - tapOn: 'Sign out'
+      - extendedWaitUntil: { visible: { id: 'welcome.email' }, timeout: 30000 }
