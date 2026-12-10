@@ -1,0 +1,30 @@
+# sc-132577: ${EV}'s Seating on a tablet in ${ORIENT}: the room with its view switch, zoom and Arrange panel; then the add menu, a placing line, and the Tables view. Vars: METRO_URL, EV, ORIENT (PORTRAIT is landscape on Soirely_QA4_Tablet).
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.roomSurface' }, timeout: 40000 }
+- waitForAnimationToEnd
+- takeScreenshot: room
+- tapOn: { id: 'seating\.zoomIn' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.fit' }
+- takeScreenshot: zoomed
+- tapOn: { id: 'seating\.fit' }
+- tapOn: { id: 'seating\.addTable' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.add\.cocktail' }
+- takeScreenshot: add-menu
+- tapOn: { id: 'seating\.add\.cocktail' }
+- extendedWaitUntil: { visible: { id: 'seating\.placing' }, timeout: 10000 }
+- takeScreenshot: placing-cocktail
+- tapOn: { id: 'seating\.stopPlacing' }
+- tapOn: { id: 'seating\.tab\.seat' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'seating\.tray' }, timeout: 10000 }
+- takeScreenshot: seat-tab
+- tapOn: { id: 'seating\.view\.tables' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'seating\.tables' }, timeout: 10000 }
+- takeScreenshot: tables
+- tapOn: { id: 'seating\.view\.plan' }

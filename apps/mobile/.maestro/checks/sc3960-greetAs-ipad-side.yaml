@@ -1,0 +1,93 @@
+# sc-3960: the same as sc3960-greetAs.yaml, for the iPad on its side, where Maestro's hideKeyboard cannot dismiss the keys: a tap on the sheet's title blurs the field instead.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=guests
+- extendedWaitUntil:
+    visible:
+      id: 'guests.row.${GUEST_ID}'
+    timeout: 30000
+- tapOn:
+    id: 'guests.row.${GUEST_ID}'
+- extendedWaitUntil:
+    visible:
+      id: 'guest.greetAs'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: greetAs-product
+- tapOn:
+    id: 'guest.edit'
+- extendedWaitUntil:
+    visible:
+      id: 'guest.form.greetAs'
+    timeout: 10000
+- tapOn:
+    id: 'guest.form.greetAs'
+- eraseText: 80
+- inputText: '  Auntie Bisi  '
+- tapOn: 'Edit guest'
+- assertVisible: '11 of 60'
+- takeScreenshot: greetAsEdit-product
+- tapOn:
+    id: 'guest.form.greetAs'
+- eraseText: 80
+- inputText: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+- tapOn: 'Edit guest'
+- assertVisible: '61 of 60'
+- tapOn:
+    id: 'guest.form.save'
+- extendedWaitUntil:
+    visible: 'Shorten Greet as to 60 characters or fewer.'
+    timeout: 10000
+- takeScreenshot: greetAsLong-product
+- tapOn:
+    id: 'guest.form.greetAs'
+- eraseText: 80
+- inputText: '     '
+- tapOn: 'Edit guest'
+- assertVisible: '0 of 60'
+- takeScreenshot: greetAsSpaces-product
+- tapOn:
+    id: 'guest.form.save'
+- extendedWaitUntil:
+    visible:
+      id: 'guest.greetAs'
+    timeout: 15000
+- assertVisible: '.*full name.*'
+- takeScreenshot: greetAsEmpty-product
+- openLink: ${METRO_URL}/--/demo/guests?state=greetAs
+- extendedWaitUntil:
+    visible: '.*Greet as.*'
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: greetAs-demo
+- openLink: ${METRO_URL}/--/demo/guests?state=greetAsEdit
+- extendedWaitUntil:
+    visible: '.*Greet as.*'
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: greetAsEdit-demo
+- openLink: ${METRO_URL}/--/demo/guests?state=greetAsLong
+- extendedWaitUntil:
+    visible: '.*Greet as.*'
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: greetAsLong-demo
+- openLink: ${METRO_URL}/--/demo/guests?state=greetAsSpaces
+- extendedWaitUntil:
+    visible: '.*Greet as.*'
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: greetAsSpaces-demo
+- openLink: ${METRO_URL}/--/demo/guests?state=greetAsEmpty
+- extendedWaitUntil:
+    visible: '.*Greet as.*'
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: greetAsEmpty-demo
