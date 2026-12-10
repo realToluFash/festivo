@@ -3317,12 +3317,12 @@
     "next_hour1": "Ensuite : {{title}} · vers {{time}}",
     "asOf": "Mise à jour : {{time}}",
     "asOf_hour1": "Mise à jour : {{time}}",
-    "asOfWaiting_one": "Mise à jour : {{time}} · {{count, number}} action en attente d’envoi",
-    "asOfWaiting_other": "Mise à jour : {{time}} · {{count, number}} actions en attente d’envoi",
-    "asOfWaiting_many": "Mise à jour : {{time}} · {{count, number}} actions en attente d’envoi",
-    "asOfWaiting_hour1_one": "Mise à jour : {{time}} · {{count, number}} action en attente d’envoi",
-    "asOfWaiting_hour1_other": "Mise à jour : {{time}} · {{count, number}} actions en attente d’envoi",
-    "asOfWaiting_hour1_many": "Mise à jour : {{time}} · {{count, number}} actions en attente d’envoi",
+    "asOfWaiting_one": "Mise à jour : {{time}} · {{count, number}} à envoyer",
+    "asOfWaiting_other": "Mise à jour : {{time}} · {{count, number}} à envoyer",
+    "asOfWaiting_many": "Mise à jour : {{time}} · {{count, number}} à envoyer",
+    "asOfWaiting_hour1_one": "Mise à jour : {{time}} · {{count, number}} à envoyer",
+    "asOfWaiting_hour1_other": "Mise à jour : {{time}} · {{count, number}} à envoyer",
+    "asOfWaiting_hour1_many": "Mise à jour : {{time}} · {{count, number}} à envoyer",
     "channel": "Déroulé"
   },
   "guestExport": {
