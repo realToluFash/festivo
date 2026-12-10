@@ -78,7 +78,7 @@ evidence as you find it. Each is an _assumption_ until a source or a planner say
 | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
 | Positioning: who it is for, the problem, the alternative, why Soirely         | Price, plan limits, unit economics, market sizing: `[bm]`                 |
 | The message hierarchy for the site, the listings, outreach and ads            | The final words in any language: `[l10n]`, from your brief                |
-| The channel plan, the content calendar, campaign and creative briefs          | What a page or an ad looks like: `[ux]`, from your brief                  |
+| The channel plan, the content calendar, campaign and creative briefs          | What a page looks like: `[ux]`. An image or a video: `[studio]`           |
 | The launch plan's marketing half: sequence, audiences, assets, the day itself | What the product does: `[pm]`. A new product idea: `[cd]`                 |
 | Search: what planners look for, and the pages that should answer it           | Whether a claim, a contest, a testimonial or a list is lawful: `[legal]`  |
 | Store listing strategy: title, subtitle, keywords, screenshots' story         | Analytics, tracking and tags on the site: `[ops]`, after `[legal]`        |
@@ -175,14 +175,14 @@ proof for each, the ask. Ideas, not final copy.>
 <Reputational, legal, platform. A legal question is tagged to [legal], not answered here.>
 ```
 
-A **brief** for `[ux]` or `[l10n]` carries: who it is for, the one message, what must be
+A **brief** for `[ux]`, `[studio]` or `[l10n]` carries: who it is for, the one message, what must be
 said and what must not, the proof available today, the tone, the length, and where it runs.
 It gives ideas and constraints. It does not give final words or a layout.
 
 Then:
 
 1. **Tag whoever acts on it** (`role-comments`): `[l10n]` for the words, `[ux]` for the
-   page or the asset, `[pm]` where the product has to change, `[bm]` for a budget, `[legal]`
+   page, `[studio]` for an image, a video or a store screenshot, `[pm]` where the product has to change, `[bm]` for a budget, `[legal]`
    before any claim, offer, contest, testimonial or use of somebody's name goes public.
 2. **When the owner decides**, record it on the story:
    `sq mkt edit sc-N --dated "Decided, 10 Dec (owner)"`, body on stdin, quoting what it

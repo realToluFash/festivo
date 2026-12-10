@@ -275,7 +275,7 @@ def ops(p, db, stories):
 
 
 DIGESTS = {"pm": product_manager, "ux": designer, "bm": business_manager, "cd": creative,
-           "legal": counsel, "mkt": marketing,
+           "legal": counsel, "mkt": marketing, "studio": marketing,
            "ops": ops, **{d: developer for d in R.DEVS}, **{t: tester for t in R.TESTERS},
            **{lang: linguist for lang in R.LINGUISTS}}
 

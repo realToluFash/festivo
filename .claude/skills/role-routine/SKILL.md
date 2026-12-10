@@ -57,6 +57,7 @@ names its role first: `sq <role> tick`, `sq l10n next`, `sq dev2 done 41`.
 | `/soirely-creative`         | `[cd]`                                                                                                                           | 24 hours                                              |
 | `/soirely-legal`            | `[legal]`                                                                                                                        | 24 hours                                              |
 | `/soirely-marketing`        | `[mkt]`                                                                                                                          | 24 hours                                              |
+| `/soirely-studio`           | `[studio]`                                                                                                                       | 24 hours                                              |
 
 The other roles' queues leave out stories labelled `translation`, which are the linguist's,
 and stories labelled `ops`, which are ops' own infra work.

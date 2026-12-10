@@ -137,6 +137,9 @@ ROLES = {
               "sweeps": True},
     "mkt": {"skill": "soirely-marketing", "queue": [], "filter": everything,
             "heartbeat": 1440, "sweeps": True},
+    # The studio renders in a headless browser and cuts video, so it gets a tester's memory.
+    "studio": {"skill": "soirely-studio", "queue": [], "filter": everything,
+               "heartbeat": 1440, "sweeps": True, "memoryMax": "8G"},
 }
 
 QUEUE_STATES = sorted({state for role in ROLES.values() for state in role["queue"]}

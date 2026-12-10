@@ -2618,10 +2618,18 @@ class DesignPullRequests(Base):
         self.assertEqual(reviews, set(range(21, 21 + len(self.STATES))) | {None})
 
 
-class CounselAndMarketing(unittest.TestCase):
-    def test_both_roles_comment_and_amend_and_nothing_more(self):
+class CounselMarketingAndStudio(unittest.TestCase):
+    def may(self, role):
+        return {command for command, allowed in roles.MAY.items() if role in allowed}
+
+    def test_counsel_and_marketing_comment_and_amend_and_nothing_more(self):
         for role in ("legal", "mkt"):
-            allowed = {command for command, roles in roles.MAY.items() if role in roles}
-            self.assertEqual(allowed, {"comment", "note", "permission-ask", "edit"})
+            self.assertEqual(self.may(role), {"comment", "note", "permission-ask", "edit"})
+
+    def test_the_studio_comments_and_nothing_more(self):
+        self.assertEqual(self.may("studio"), {"comment", "note", "permission-ask"})
+
+    def test_none_of_them_moves_a_story_and_each_has_its_own_skill(self):
+        for role in ("legal", "mkt", "studio"):
             self.assertNotIn(role, roles.MOVES)
             self.assertEqual(roles.invoke(role), f"/{roles.ROLES[role]['skill']}")
