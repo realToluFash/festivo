@@ -1562,6 +1562,20 @@ export const bootTries = (host) => (host ? 360 : 180);
 export const maestroDriverEnv = (host, env) =>
   host && !env.MAESTRO_DRIVER_STARTUP_TIMEOUT ? { MAESTRO_DRIVER_STARTUP_TIMEOUT: '120000' } : {};
 
+// Maestro's own two minutes is not enough for the iOS driver on a Mac other testers load (sc-37041).
+export const IOS_DRIVER_STARTUP_MS = 5 * 60_000;
+
+export const iosDriverEnv = (env) =>
+  env.MAESTRO_DRIVER_STARTUP_TIMEOUT
+    ? {}
+    : { MAESTRO_DRIVER_STARTUP_TIMEOUT: String(IOS_DRIVER_STARTUP_MS) };
+
+const maestroEnv = (onAndroid) => (onAndroid ? androidTools().env : iosDriverEnv(process.env));
+
+// The stall clock starts once the driver has had its time to come up.
+export const driverStartupMs = (onAndroid, env) =>
+  onAndroid ? 0 : Number(env.MAESTRO_DRIVER_STARTUP_TIMEOUT) || IOS_DRIVER_STARTUP_MS;
+
 export function missingCmdlineTools({ sdk, avdmanager }, tester = CONFIG.tester) {
   return [
     `  no Android SDK command-line tools in ${sdk}`,
@@ -3748,15 +3762,17 @@ export function maestroTarget(device, onAndroid, driverPort) {
   return onAndroid ? target : [...target, '--driver-host-port', String(driverPort)];
 }
 
-function hierarchy(args) {
+async function hierarchy(args) {
   const onAndroid = args.includes('--android');
+  const device = maestroDevice(args);
+  await clearDriver(onAndroid, device);
   const ok = run(
     maestroBin() ?? 'maestro',
-    [...maestroTarget(maestroDevice(args), onAndroid, CONFIG.driverPort), 'hierarchy'],
+    [...maestroTarget(device, onAndroid, CONFIG.driverPort), 'hierarchy'],
     {
       cwd: qaWorktree(),
       optional: true,
-      env: onAndroid ? androidTools().env : {},
+      env: maestroEnv(onAndroid),
     },
   );
   if (!ok) process.exitCode = 1;
@@ -3785,6 +3801,7 @@ async function maestro(args) {
     onAndroid,
   });
   const file = join(flows, `${flow}.yaml`);
+  await clearDriver(onAndroid, device);
   if (onAndroid) warnUnauthorized(androidTools());
 
   const ok = await runAsync(
@@ -3797,7 +3814,11 @@ async function maestro(args) {
       ...env.flatMap((e) => ['-e', e]),
       file,
     ],
-    { cwd: root, env: onAndroid ? androidTools().env : {}, timeoutMs: runBudgetMs(1) },
+    {
+      cwd: root,
+      env: maestroEnv(onAndroid),
+      timeoutMs: runBudgetMs(1) + driverStartupMs(onAndroid, process.env),
+    },
   );
   helper?.close();
   spawnSync('sh', ['-c', `find "${out}" -mindepth 2 -name '*.png' -exec cp {} "${out}/" \\;`]);
@@ -5123,12 +5144,16 @@ function catalogues(root) {
   );
 }
 
+export async function clearDriver(onAndroid, device, { stop = stopDriver } = {}) {
+  if (!onAndroid) await stop(device, false, { leftOver: true });
+}
+
 export async function clearForBatch(
   onAndroid,
   device,
   { stop = stopDriver, reset = resetForBatch } = {},
 ) {
-  if (!onAndroid) await stop(device, false, { leftOver: true });
+  await clearDriver(onAndroid, device, { stop });
   await reset(onAndroid, device);
 }
 
@@ -5295,8 +5320,8 @@ async function batch(args) {
             ],
             {
               cwd: root,
-              env: onAndroid ? androidTools().env : {},
-              timeoutMs: runBudgetMs(held.length),
+              env: maestroEnv(onAndroid),
+              timeoutMs: runBudgetMs(held.length) + driverStartupMs(onAndroid, process.env),
               stall,
             },
           ),
@@ -5381,7 +5406,7 @@ export async function runHeld(
 ) {
   const from = begun.length;
   const afterStall = watchdog.stopped;
-  heard.at = Date.now();
+  heard.at = Date.now() + driverStartupMs(onAndroid, process.env);
   const stall = { ms: STALL_MS, heard };
   await run(stall);
   if (stall.stalled) {

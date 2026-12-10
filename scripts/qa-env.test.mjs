@@ -38,6 +38,9 @@ import {
   waitForBoot,
   bootTries,
   maestroDriverEnv,
+  iosDriverEnv,
+  IOS_DRIVER_STARTUP_MS,
+  driverStartupMs,
   apiControl,
   withoutReverse,
   apiMoves,
@@ -76,6 +79,7 @@ import {
   driverPids,
   leftDriverSay,
   clearForBatch,
+  clearDriver,
   bundlerArgs,
   bundlerGroups,
   stopGroups,
@@ -5486,6 +5490,42 @@ describe('the owner a batch makes organisations as', () => {
       expect(refused.registered).toEqual([]);
       expect(refused.keptNow).toEqual([]);
     }
+  });
+});
+
+describe('iosDriverEnv', () => {
+  it('gives the iOS driver five minutes to start on a loaded Mac', () => {
+    expect(IOS_DRIVER_STARTUP_MS).toBe(5 * 60_000);
+    expect(iosDriverEnv({})).toEqual({ MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000' });
+  });
+
+  it('keeps what the tester set', () => {
+    expect(iosDriverEnv({ MAESTRO_DRIVER_STARTUP_TIMEOUT: '600000' })).toEqual({});
+  });
+});
+
+describe('driverStartupMs', () => {
+  it('holds the stall clock for the iOS driver, as long as it is given', () => {
+    expect(driverStartupMs(false, {})).toBe(IOS_DRIVER_STARTUP_MS);
+    expect(driverStartupMs(false, { MAESTRO_DRIVER_STARTUP_TIMEOUT: '600000' })).toBe(600_000);
+  });
+
+  it('leaves Android as it was', () => {
+    expect(driverStartupMs(true, {})).toBe(0);
+  });
+});
+
+describe('clearDriver', () => {
+  it('stops what an earlier run left on the iPhone before a run alone', async () => {
+    const calls = [];
+    await clearDriver(false, 'SIM-1', { stop: (...call) => calls.push(call) });
+    expect(calls).toEqual([['SIM-1', false, { leftOver: true }]]);
+  });
+
+  it('leaves Android alone', async () => {
+    const calls = [];
+    await clearDriver(true, 'emulator-5554', { stop: (...call) => calls.push(call) });
+    expect(calls).toEqual([]);
   });
 });
 
