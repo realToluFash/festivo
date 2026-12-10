@@ -44,7 +44,7 @@ export interface OfflineWatch {
   retry(): void;
   /** The screen shows what an earlier load kept, because this one never reached Soirely (sc-65646): stale as of that load, until one answers. */
   keep(at: Date): void;
-  /** Something new happened, so a screen under the band loads once; a load out is joined, and one that ends unanswered is not followed by another (sc-27673). */
+  /** Something new happened, so a screen under the band loads once; a load out is joined, and one that ends unanswered is not followed by another (sc-27673), unless Soirely answered another load meanwhile (sc-145433). */
   askAgain(): void;
   /** The screen's own reason to load, band or no band: coming back to it, or to the foreground. A load out is joined. */
   freshen(): void;
@@ -61,8 +61,8 @@ export interface Screen {
   pressAnswered: () => void;
 }
 
-/** The watches started on each connection, so one screen's load answering does not reload another screen on the same page (sc-27096). */
-const watching = new WeakMap<Connection, Set<{ asking(): boolean }>>();
+/** The watches started on each connection, so the answer to one screen's Try again does not reload another screen on the same page (sc-27096). */
+const watching = new WeakMap<Connection, Set<{ pressing(): boolean }>>();
 
 export function createOfflineWatch({
   connection,
@@ -74,10 +74,12 @@ export function createOfflineWatch({
   let state: OfflineState = { at: null, stale: false, out: 0, unanswered: 0 };
   let screen: Screen = { loaded: false, reload: () => {}, pressAnswered: () => {} };
   let pressed = false;
-  const outLoads = new Set<{ lost: boolean }>();
+  let following = false;
+  let started = 0;
+  const outLoads = new Set<{ lost: boolean; answeredBeside: boolean; followUp: boolean }>();
   const listeners = new Set<() => void>();
-  const asking = () => [...outLoads].some((load) => !load.lost);
-  const self = { asking };
+  const pressing = () => pressed && [...outLoads].some((load) => !load.lost);
+  const self = { pressing };
 
   const set = (change: Partial<OfflineState>) => {
     state = { ...state, ...change };
@@ -92,9 +94,17 @@ export function createOfflineWatch({
     if (state.stale) freshen();
   };
 
+  // Soirely answered another load while this one was out, so the silence was this load's alone: one more, and none after it (sc-145433).
+  const follow = () => {
+    if (started === 0 || !state.stale || state.out > 0) return;
+    following = true;
+    screen.reload();
+  };
+
   return {
     watch<T>(load: Promise<T>): Promise<T> {
-      const heard = { lost: false };
+      const heard = { lost: false, answeredBeside: false, followUp: following };
+      following = false;
       outLoads.add(heard);
       set({ out: state.out + 1 });
       const asked = screen.loaded
@@ -124,6 +134,9 @@ export function createOfflineWatch({
             ...(pressAnsweredNot ? { unanswered: state.unanswered + 1 } : {}),
           });
 
+          // After the screen has heard this load's failure, so the follow-up's load is not overwritten by it.
+          if (!reached && heard.answeredBeside && !heard.followUp) setTimeout(follow, 0);
+
           throw reached || error instanceof NotReached ? error : new NotReached(error);
         },
       );
@@ -150,9 +163,11 @@ export function createOfflineWatch({
     start() {
       const others = watching.get(connection) ?? new Set();
       watching.set(connection, others.add(self));
+      started += 1;
       const stop = connection.subscribe((change) => {
-        if (change === 'answered' && !asking() && [...others].some((other) => other.asking())) {
-          return;
+        if (change === 'answered') {
+          if ([...others].some((other) => other !== self && other.pressing())) return;
+          for (const load of outLoads) load.answeredBeside = true;
         }
         if (change !== 'lost') {
           askAgain();
@@ -164,6 +179,7 @@ export function createOfflineWatch({
       });
 
       return () => {
+        started -= 1;
         stop();
         others.delete(self);
       };

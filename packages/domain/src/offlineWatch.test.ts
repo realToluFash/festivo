@@ -333,6 +333,70 @@ describe('the offline watch', () => {
     expect(page.reload).toHaveBeenCalledTimes(1);
     expect(feed.reload).toHaveBeenCalledTimes(1);
   });
+
+  describe('when Soirely answers another screen on the same page (sc-145433)', () => {
+    /** Events and the bell's feed, both under the band, neither with a load out. */
+    async function bothUnderTheBand() {
+      const page = await loadedThenOffline();
+      const feed = await loadedThenOffline(page.connection);
+      await vi.advanceTimersByTimeAsync(0);
+      page.reload.mockClear();
+
+      return { page, feed };
+    }
+
+    it('loads a screen under the band with no load of its own out once, when the other screen loaded by itself', async () => {
+      const { page, feed } = await bothUnderTheBand();
+
+      page.soirely.now = 'answers';
+      feed.soirely.now = 'answers';
+      feed.watch.askAgain();
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(TWO_MINUTES_MS);
+
+      expect(feed.reload).toHaveBeenCalledTimes(1);
+      expect(page.reload).toHaveBeenCalledTimes(1);
+      expect(page.watch.state()).toMatchObject({ out: 0, stale: false });
+    });
+
+    it("loads nothing when the answer is the other screen's Try again", async () => {
+      const { page, feed } = await bothUnderTheBand();
+
+      page.soirely.now = 'answers';
+      feed.soirely.now = 'answers';
+      feed.watch.retry();
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(TWO_MINUTES_MS);
+
+      expect(feed.reload).toHaveBeenCalledTimes(1);
+      expect(page.reload).not.toHaveBeenCalled();
+      expect(page.watch.state().stale).toBe(true);
+    });
+
+    it('follows a load that was out when another answered, and ends unanswered, with one load and no second', async () => {
+      const { page, feed } = await bothUnderTheBand();
+
+      page.soirely.now = 'silent';
+      page.watch.askAgain();
+      await vi.advanceTimersByTimeAsync(3_000);
+      feed.soirely.now = 'answers';
+      feed.watch.askAgain();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(feed.watch.state().stale).toBe(false);
+      expect(page.reload).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(NO_ANSWER_MS - 3_000);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(page.reload).toHaveBeenCalledTimes(2);
+      expect(page.watch.state().out).toBe(1);
+
+      page.connection.observe(Promise.resolve(new Response('{}')));
+      await vi.advanceTimersByTimeAsync(NO_ANSWER_MS + TWO_MINUTES_MS);
+      expect(page.reload).toHaveBeenCalledTimes(2);
+      expect(page.watch.state()).toMatchObject({ out: 0, stale: true, unanswered: 0 });
+    });
+  });
+
   describe('moving between Wi-Fi and mobile data (sc-27750)', () => {
     /** Loaded on Wi-Fi, then Soirely fell silent with no offline, and the band's own load has ended. */
     async function silentOnWifi() {
