@@ -1,5 +1,5 @@
 # sc-137714: on a phone, New message's check opened with the keys still up scrolls its last action (Change it, messages.check.change) whole above the composer and the keys, and a tap on it reaches it. Needs EV, a live event with guests who agreed to WhatsApp. Run with --lang pt, where the card is tallest, on the iPhone SE and the Android phone.
-# Maestro counts a view as visible even when the composer or the keys cover it, so the asserts here prove only that Change it is reached and the tap lands on it. That its row is whole above the composer and the keys is read from the screenshot check-change-reached-keys-up.
+# Maestro counts a view as visible even when the composer or the keys cover it, so scrollUntilVisible stops at once on the iPhone SE with Change it still under them: the check is dragged to its foot by hand instead, and the asserts prove only that Change it is reached and the tap lands on it. That its row is whole above the composer and the keys is read from the screenshot check-change-reached-keys-up.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${EV}?area=messages
@@ -34,12 +34,13 @@ appId: host.exp.Exponent
 - assertVisible:
     id: messages.check.to
 - takeScreenshot: check-opened-keys-up
-- scrollUntilVisible:
-    element:
-      id: messages.check.change
-    direction: DOWN
-    visibilityPercentage: 100
-    timeout: 10000
+- repeat:
+    times: 4
+    commands:
+      - swipe:
+          start: 50%, 40%
+          end: 50%, 15%
+          duration: 600
 - waitForAnimationToEnd
 - assertVisible:
     id: messages.check.change
