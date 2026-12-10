@@ -1,5 +1,6 @@
 {
   "ios": {
-    "NSCameraUsageDescription": "A Soirely usa a câmara para ler os códigos que os convidados mostram à entrada."
+    "NSCameraUsageDescription": "A Soirely usa a câmara para ler os códigos que os convidados mostram à entrada.",
+    "NSLocalNetworkUsageDescription": "Soirely checks your ticket printer on the local network before and after printing, so a ticket that did not print is shown as Print failed."
   }
 }

@@ -1,5 +1,6 @@
 {
   "ios": {
-    "NSCameraUsageDescription": "Soirely uses the camera to scan the codes guests show at the door."
+    "NSCameraUsageDescription": "Soirely uses the camera to scan the codes guests show at the door.",
+    "NSLocalNetworkUsageDescription": "Soirely checks your ticket printer on the local network before and after printing, so a ticket that did not print is shown as Print failed."
   }
 }
