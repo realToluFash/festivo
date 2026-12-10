@@ -1,4 +1,4 @@
-# sc-57731 regression, Android: with ${TEXT} put on the system clipboard by Android's own Copy, Paste a reply opens Whose reply is this? with it, on the first press and on the next two. Shots: whose-1..3, or miss-N.
+# sc-57731 regression, Android: with ${TEXT} put on the system clipboard by Android's own Copy, Paste a reply opens Whose reply is this? with it, on the first press and on the next two. Shots: whose-1..3; a press that opens nothing stops the run there, with Maestro's failure shot and no later press tried.
 appId: host.exp.Exponent
 ---
 - runFlow:
