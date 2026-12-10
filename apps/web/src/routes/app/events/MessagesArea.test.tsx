@@ -1946,11 +1946,12 @@ describe('says a message is queued only once Soirely sends it (sc-144027)', () =
         deliveries: [],
         follows: 'm_1',
       };
-      const { message: _body, deliveries, ...summary } = { ...SENT, follows: null };
+      const ANSWERED = { ...SENT, state: 'sent', follows: null };
+      const { message: _body, deliveries, ...summary } = ANSWERED;
       onMessages({
         'GET /api/events/ev_1/messages': () =>
           json({ messages: [{ ...summary, deliveries: deliveries.length }] }),
-        'GET /api/events/ev_1/messages/m_1': () => json({ message: { ...SENT, follows: null } }),
+        'GET /api/events/ev_1/messages/m_1': () => json({ message: ANSWERED }),
         'GET /api/events/ev_1/messages/m_2': () => json({ message: FOLLOW }),
         'POST /api/events/ev_1/messages/check': () =>
           json({ people: 3, toldByEmail: 3, cantBeTold: [] }),
