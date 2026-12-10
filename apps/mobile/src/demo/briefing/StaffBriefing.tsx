@@ -17,7 +17,7 @@ import { Text } from '../../components/Text.tsx';
 import { useLayout } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { NoticeLines, UnreachableMark, noticeWords } from '../shiftNotices/ShiftNotices.tsx';
-import { afterResend, stateWordOf } from '../shiftNotices/shiftNoticesModel.ts';
+import { SW, afterResend, reachTallyOf, stateWordOf } from '../shiftNotices/shiftNoticesModel.ts';
 import { StatusShape } from '../staffLink/StaffLinkScreen.tsx';
 import { type OnRoster, shiftWithMore } from '../staffLink/StaffRosterModel.ts';
 import {
@@ -46,7 +46,6 @@ import {
   resultLines,
   sendTo,
   stoppedFor,
-  tallyOf,
 } from './briefingModel.ts';
 
 const BRIEFS: readonly Brief[] = ['read', 'sent', 'changed', 'none'];
@@ -132,7 +131,7 @@ export function useBriefing(
   const { acts, sends } = offers;
   const all = dueAll(people);
   const changed = dueChanged(people);
-  const tally = tallyOf(people);
+  const { tally, unreachable } = reachTallyOf(people);
   const shown = (id: string) => people.find((one) => one.id === id) as Person;
 
   function commit(next: Person[]) {
@@ -294,7 +293,12 @@ export function useBriefing(
           </Text>
         </View>
       )}
-      <View style={styles.tally} accessible accessibilityLabel={tallyWords(tally)}>
+      <View
+        style={styles.tally}
+        accessible
+        accessibilityLabel={tallyWords(tally, unreachable)}
+        testID="briefing.tally"
+      >
         {BRIEFS.map((brief) => (
           <View key={brief} style={styles.inline}>
             <BriefMark brief={brief} />
@@ -306,6 +310,17 @@ export function useBriefing(
             </Text>
           </View>
         ))}
+        {unreachable > 0 && (
+          <View style={styles.inline} testID="briefing.tally.unreachable">
+            <UnreachableMark />
+            <Text size={15} weight="medium" accessible={false} style={styles.attention}>
+              {SW.cantWord}
+            </Text>
+            <Text size={15} weight="bold" accessible={false}>
+              {String(unreachable)}
+            </Text>
+          </View>
+        )}
       </View>
       {acts && (
         <View style={styles.acts}>
@@ -571,8 +586,11 @@ function Panels({ phone, children }: { phone: boolean; children: ReactNode }) {
   );
 }
 
-function tallyWords(tally: Record<Brief, number>): string {
-  return BRIEFS.map((brief) => `${BW.tally[brief]} ${tally[brief]}`).join(', ');
+function tallyWords(tally: Record<Brief, number>, unreachable: number): string {
+  return [
+    ...BRIEFS.map((brief) => `${BW.tally[brief]} ${tally[brief]}`),
+    ...(unreachable > 0 ? [`${SW.cantWord} ${unreachable}`] : []),
+  ].join(', ');
 }
 
 /** sc-4333's four marks, told apart by shape: a filled tick, an open tick, a dashed ring and a heavy amber ring. */
