@@ -7959,11 +7959,13 @@
       "offTrayUnnamed": "{{who}} was taken off this tray.",
       "itemNow": {
         "ready": "{{item}} is now Ready, marked by {{by}}.",
-        "preparing": "{{item}} is now Preparing, marked by {{by}}."
+        "preparing": "{{item}} is now Preparing, marked by {{by}}.",
+        "runOut": "{{item}} has run out, marked by {{by}}."
       },
       "itemNowUnnamed": {
         "ready": "{{item}} is now Ready.",
-        "preparing": "{{item}} is now Preparing."
+        "preparing": "{{item}} is now Preparing.",
+        "runOut": "{{item}} has run out."
       },
       "trayNotYours": "{{name}} has this tray now.",
       "undoExpired_one": "Too late to undo: {{count, number}} minute had passed.",
@@ -7971,7 +7973,10 @@
     },
     "needsConnection": {
       "startTray": "Starting a tray needs a connection.",
-      "flaggedTick": "Needs a connection: check {{name}} at the table."
+      "flaggedTick": "Needs a connection: check {{name}} at the table.",
+      "runOut": "Needs a connection to mark {{item}} run out. Nothing is kept to send later.",
+      "markAvailable": "Needs a connection to mark {{item}} available again. Nothing is kept to send later.",
+      "replace": "Needs a connection to choose. Nothing is kept to send later."
     },
     "floor": {
       "title": "Floor",
@@ -7984,7 +7989,8 @@
         "notFiredYet": "Not fired yet",
         "served": "Served",
         "behind_one": "Behind · {{count, number}} min",
-        "behind_other": "Behind · {{count, number}} min"
+        "behind_other": "Behind · {{count, number}} min",
+        "waitingForChoice": "Waiting for a choice"
       },
       "earlier": "{{course}} · {{word}}",
       "servedCount_one": "{{n, number}} of {{count, number}} served",
@@ -8302,7 +8308,50 @@
       "cancel": "Cancel",
       "saidGiven": "{{table}}’s tray is {{name}}’s now.",
       "taken": "{{name}} has this tray now. {{lead}} gave it first.",
-      "takenBy": "{{name}} has this tray now."
+      "takenBy": "{{name}} has this tray now.",
+      "runOut": {
+        "title": "{{item}} has run out",
+        "alertLine_one": "{{station}} · {{count, number}} waiting for a choice",
+        "alertLine_other": "{{station}} · {{count, number}} waiting for a choice",
+        "choose": "Choose",
+        "choiceCount": "Waiting for a choice",
+        "kitchenLine": "{{item}} · {{station}} · Run out",
+        "earlierLine": "{{course}} · {{item}} · {{station}} · Run out",
+        "waiting_one": "{{count, number}} waiting for a choice",
+        "waiting_other": "{{count, number}} waiting for a choice",
+        "marked": "Marked by {{name}} on {{station}} at {{time}}",
+        "markedAt": "Marked at {{time}}",
+        "everyone": "Everyone at once",
+        "serve": "Serve {{item}}",
+        "without": "Serve without {{item}}",
+        "stands": "Applies to guests still to come",
+        "waitingTitle_one": "Waiting for a choice · {{count, number}}",
+        "waitingTitle_other": "Waiting for a choice · {{count, number}}",
+        "nobodyWaiting": "Nobody is waiting for a choice now.",
+        "chooseFor": "Choose for {{name}}",
+        "alreadyChanged": "Already changed",
+        "now": "Now {{item}}",
+        "withoutNow": "Without {{item}}",
+        "markAvailable": "Mark available again",
+        "where": "{{table}} · seat {{seat}}",
+        "allergy": "{{allergen}} allergy",
+        "otherAllergy": "Other allergy · {{words}}",
+        "notFor": "Not for {{name}} · {{flag}}",
+        "notStated": "{{item}}’s allergens aren’t stated",
+        "confirmServe_one": "Serve {{with}} to {{count, number}} guest instead of {{item}}?",
+        "confirmServe_other": "Serve {{with}} to {{count, number}} guests instead of {{item}}?",
+        "confirmServeLater": "Serve {{with}} instead of {{item}} for guests still to come?",
+        "confirmWithout_one": "Serve without {{item}} for {{count, number}} guest?",
+        "confirmWithout_other": "Serve without {{item}} for {{count, number}} guests?",
+        "confirmWithoutLater": "Serve without {{item}} for guests still to come?",
+        "noManage": "Only the floor lead chooses what guests get instead. Nothing changed.",
+        "dishing": "{{name}}’s plate is already being dished, so their choice stays as it is.",
+        "saidBulk_one": "{{choice}}: {{count, number}} guest changed. Applies to guests still to come.",
+        "saidBulk_other": "{{choice}}: {{count, number}} guests changed. Applies to guests still to come.",
+        "saidNow": "{{name}}: now {{item}}.",
+        "saidWithout": "{{name}}: without {{item}}.",
+        "saidAvailable": "{{item}} is available again."
+      }
     },
     "queue": {
       "heading": "Queue",

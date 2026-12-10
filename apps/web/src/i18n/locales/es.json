@@ -8397,11 +8397,13 @@
       "offTrayUnnamed": "{{who}} ya no está en esta bandeja.",
       "itemNow": {
         "ready": "{{by}} ha marcado {{item}} como «Listo».",
-        "preparing": "{{by}} ha marcado {{item}} como «En preparación»."
+        "preparing": "{{by}} ha marcado {{item}} como «En preparación».",
+        "runOut": "{{item}} has run out, marked by {{by}}."
       },
       "itemNowUnnamed": {
         "ready": "{{item}} está ahora «Listo».",
-        "preparing": "{{item}} está ahora «En preparación»."
+        "preparing": "{{item}} está ahora «En preparación».",
+        "runOut": "{{item}} has run out."
       },
       "trayNotYours": "Ahora esta bandeja es de {{name}}.",
       "undoExpired_one": "Ya no se puede deshacer: ha pasado {{count, number}} minuto.",
@@ -8410,7 +8412,10 @@
     },
     "needsConnection": {
       "startTray": "Para empezar una bandeja se necesita conexión.",
-      "flaggedTick": "Se necesita conexión: compruébelo en la mesa con {{name}}."
+      "flaggedTick": "Se necesita conexión: compruébelo en la mesa con {{name}}.",
+      "runOut": "Needs a connection to mark {{item}} run out. Nothing is kept to send later.",
+      "markAvailable": "Needs a connection to mark {{item}} available again. Nothing is kept to send later.",
+      "replace": "Needs a connection to choose. Nothing is kept to send later."
     },
     "floor": {
       "title": "Sala",
@@ -8424,6 +8429,7 @@
         "served": "Servida",
         "behind_one": "Con retraso · {{count, number}} min",
         "behind_other": "Con retraso · {{count, number}} min",
+        "waitingForChoice": "Waiting for a choice",
         "behind_many": "Con retraso · {{count, number}} min"
       },
       "earlier": "{{course}} · {{word}}",
@@ -8770,7 +8776,56 @@
       "cancel": "Cancelar",
       "saidGiven": "La bandeja de {{table}} es ahora de {{name}}.",
       "taken": "{{name}} tiene ahora esta bandeja. {{lead}} se la dio antes.",
-      "takenBy": "{{name}} tiene ahora esta bandeja."
+      "takenBy": "{{name}} tiene ahora esta bandeja.",
+      "runOut": {
+        "title": "{{item}} has run out",
+        "alertLine_one": "{{station}} · {{count, number}} waiting for a choice",
+        "alertLine_other": "{{station}} · {{count, number}} waiting for a choice",
+        "alertLine_many": "{{station}} · {{count, number}} waiting for a choice",
+        "choose": "Choose",
+        "choiceCount": "Waiting for a choice",
+        "kitchenLine": "{{item}} · {{station}} · Run out",
+        "earlierLine": "{{course}} · {{item}} · {{station}} · Run out",
+        "waiting_one": "{{count, number}} waiting for a choice",
+        "waiting_other": "{{count, number}} waiting for a choice",
+        "waiting_many": "{{count, number}} waiting for a choice",
+        "marked": "Marked by {{name}} on {{station}} at {{time}}",
+        "markedAt": "Marked at {{time}}",
+        "everyone": "Everyone at once",
+        "serve": "Serve {{item}}",
+        "without": "Serve without {{item}}",
+        "stands": "Applies to guests still to come",
+        "waitingTitle_one": "Waiting for a choice · {{count, number}}",
+        "waitingTitle_other": "Waiting for a choice · {{count, number}}",
+        "waitingTitle_many": "Waiting for a choice · {{count, number}}",
+        "nobodyWaiting": "Nobody is waiting for a choice now.",
+        "chooseFor": "Choose for {{name}}",
+        "alreadyChanged": "Already changed",
+        "now": "Now {{item}}",
+        "withoutNow": "Without {{item}}",
+        "markAvailable": "Mark available again",
+        "where": "{{table}} · seat {{seat}}",
+        "allergy": "{{allergen}} allergy",
+        "otherAllergy": "Other allergy · {{words}}",
+        "notFor": "Not for {{name}} · {{flag}}",
+        "notStated": "{{item}}’s allergens aren’t stated",
+        "confirmServe_one": "Serve {{with}} to {{count, number}} guest instead of {{item}}?",
+        "confirmServe_other": "Serve {{with}} to {{count, number}} guests instead of {{item}}?",
+        "confirmServe_many": "Serve {{with}} to {{count, number}} guests instead of {{item}}?",
+        "confirmServeLater": "Serve {{with}} instead of {{item}} for guests still to come?",
+        "confirmWithout_one": "Serve without {{item}} for {{count, number}} guest?",
+        "confirmWithout_other": "Serve without {{item}} for {{count, number}} guests?",
+        "confirmWithout_many": "Serve without {{item}} for {{count, number}} guests?",
+        "confirmWithoutLater": "Serve without {{item}} for guests still to come?",
+        "noManage": "Only the floor lead chooses what guests get instead. Nothing changed.",
+        "dishing": "{{name}}’s plate is already being dished, so their choice stays as it is.",
+        "saidBulk_one": "{{choice}}: {{count, number}} guest changed. Applies to guests still to come.",
+        "saidBulk_other": "{{choice}}: {{count, number}} guests changed. Applies to guests still to come.",
+        "saidBulk_many": "{{choice}}: {{count, number}} guests changed. Applies to guests still to come.",
+        "saidNow": "{{name}}: now {{item}}.",
+        "saidWithout": "{{name}}: without {{item}}.",
+        "saidAvailable": "{{item}} is available again."
+      }
     },
     "queue": {
       "heading": "Cola",
