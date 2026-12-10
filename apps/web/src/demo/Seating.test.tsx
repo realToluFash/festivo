@@ -2115,6 +2115,11 @@ describe('seating guests (sc-4013, sc-4016, sc-5030)', () => {
         screen.getByText('Someone just took that seat. Lucía Ortega is now at Table 2.'),
       ).toBeDefined();
       expect(within(panel()).queryByRole('button', { name: /^Lucía Ortega/u })).toBeNull();
+      expect(
+        within(panel())
+          .getByRole('button', { name: /^Seat 10 Lucía Ortega/u })
+          .getAttribute('aria-pressed'),
+      ).toBe('true');
     },
   );
 
