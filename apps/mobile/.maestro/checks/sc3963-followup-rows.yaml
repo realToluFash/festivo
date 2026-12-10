@@ -1,4 +1,4 @@
-# sc-3963: Scheduled follow-ups in the app, at ${ORIENT}, screenshots named <state>-${LAYOUT}-product. EV1 holds a sent message with two Scheduled follow-ups (F2 the second, "Taxi rank"); on the second: Send now's check and Keep scheduled, Send now, Send and Cancel in the ten seconds, Cancel… and Keep it, Edit. Then the follow-up rows: PFUT and PPAST on paused EV2, FIN on finished EV3, LATE on EV4, NOBODY on EV5.
+# sc-3963: Scheduled follow-ups in the app, at ${ORIENT}, screenshots named <state>-${LAYOUT}-product. EV1 holds a sent message with two Scheduled follow-ups (F2 the second, "Taxi rank"); on the second: Send now's check and Keep scheduled, Send now, Send and Cancel in the ten seconds, Cancel… and Keep it, Edit. Then the follow-up rows: PFUT on paused EV2 and, scrolled to "Taxi rank", the paused-late second follow-up in its conversation, FIN on finished EV3, LATE on EV4, NOBODY on EV5.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
@@ -107,6 +107,8 @@ appId: host.exp.Exponent
     visible: '.*Late arrivals.*'
     timeout: 20000
 - waitForAnimationToEnd
+- assertVisible: '.*waiting while the event is paused.*'
+- assertNotVisible: 'Goes .*'
 - takeScreenshot: fu-paused-${LAYOUT}-product
 - scrollUntilVisible:
     element:
@@ -123,6 +125,7 @@ appId: host.exp.Exponent
     visible: '.*Late arrivals.*'
     timeout: 20000
 - waitForAnimationToEnd
+- assertVisible: '.*finished before this message was due.*'
 - takeScreenshot: fu-finished-${LAYOUT}-product
 - openLink: ${METRO_URL}/--/events/${EV4}?area=messages&message=${LATE}
 - extendedWaitUntil:
@@ -133,6 +136,7 @@ appId: host.exp.Exponent
     visible: '.*Late arrivals.*'
     timeout: 20000
 - waitForAnimationToEnd
+- assertVisible: '.*not resumed or restored within 48 hours.*'
 - takeScreenshot: fu-tooLate-${LAYOUT}-product
 - openLink: ${METRO_URL}/--/events/${EV5}?area=messages&message=${NOBODY}
 - extendedWaitUntil:
@@ -143,4 +147,5 @@ appId: host.exp.Exponent
     visible: '.*Your table.*'
     timeout: 20000
 - waitForAnimationToEnd
+- assertVisible: 'Nobody matched when it was due.*'
 - takeScreenshot: fu-nobody-${LAYOUT}-product
