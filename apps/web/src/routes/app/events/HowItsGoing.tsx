@@ -65,6 +65,11 @@ export function HowItsGoing({
   const [say, setSay] = useState('');
   const [give, setGive] = useState<Extract<RoomAlertRead, { kind: 'paused' }> | null>(null);
   const focusTo = useRef('');
+  const [givingFirst, setGivingFirst] = useState(giveFirst);
+  if (givingFirst !== giveFirst) {
+    setGivingFirst(giveFirst);
+    if (giveFirst != null) setRefused('');
+  }
 
   useEffect(() => {
     if (focusTo.current === '') return;
@@ -570,6 +575,7 @@ function GiveDialog({
       onRefused(t('service.going.offline'));
       return;
     }
+    onRefused('');
     setBusy(true);
     try {
       await api.giveServiceTray(eventId, paused.tray, user, paused.waiter.id);

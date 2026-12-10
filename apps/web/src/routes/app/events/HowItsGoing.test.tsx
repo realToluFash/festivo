@@ -238,6 +238,22 @@ describe('How it’s going (sc-34107)', () => {
     expect(screen.getAllByText(said)).toHaveLength(2);
   });
 
+  it('clears a refused give once a retry gives the tray', async () => {
+    vi.spyOn(api, 'giveServiceTray')
+      .mockRejectedValueOnce(new Error('down'))
+      .mockResolvedValueOnce();
+    const { container } = show();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Give to…' }));
+    fireEvent.click(screen.getByRole('button', { name: /Bisi Lawal/u }));
+    await waitFor(() => expect(container.querySelector('.hg-refused')).not.toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: /Bisi Lawal/u }));
+
+    expect(await screen.findByText('Table 9’s tray is Bisi Lawal’s now.')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(container.querySelector('.hg-refused')).toBeNull();
+  });
+
   it('says nobody else is on the section, and moves nobody', () => {
     const now = going();
     now.sections[1]!.waiters = now.sections[1]!.waiters.slice(0, 1);
