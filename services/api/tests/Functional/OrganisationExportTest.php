@@ -592,6 +592,28 @@ final class OrganisationExportTest extends ApiTestCase
     }
 
     #[Test]
+    public function anOrganisationMovedToFreeStillTakesItsClientPricesAndMarkupsOut(): void
+    {
+        $this->moveTo(Plan::Enterprise);
+        $eventId = $this->newEvent();
+        $stamps = ['created_at' => '2026-10-16 09:00:00', 'updated_at' => '2026-10-16 09:00:00'];
+        $this->row('budget_lines', ['event_id' => $eventId, 'label' => 'Flowers', 'category' => 'flowers', 'basis' => 'fixed', 'price_minor' => 80000, 'client_price_minor' => 432177, ...$stamps]);
+        $this->row('budget_lines', ['event_id' => $eventId, 'label' => 'Venue', 'category' => 'venue', 'basis' => 'fixed', 'price_minor' => 250000, 'markup_tenths' => 125, ...$stamps]);
+        $this->row('budget_markups', ['event_id' => $eventId, 'category' => null, 'markup_tenths' => 180, ...$stamps]);
+        $template = $this->row('budget_templates', ['organisation_id' => $this->organisation->getId()->toRfc4122(), 'name' => 'Wedding, 150', 'type' => 'wedding', 'currency' => 'NGN', ...$stamps]);
+        $this->row('budget_template_lines', ['template_id' => $template, 'label' => 'Flowers', 'category' => 'flowers', 'basis' => 'fixed', 'price_minor' => 80000, 'client_price_minor' => 432177]);
+        $this->row('budget_template_lines', ['template_id' => $template, 'label' => 'Venue', 'category' => 'venue', 'basis' => 'fixed', 'price_minor' => 250000, 'markup_tenths' => 125]);
+        $this->row('budget_template_markups', ['template_id' => $template, 'category' => 'flowers', 'markup_tenths' => 180]);
+        $enterprise = $this->clientPricesAndMarkups();
+
+        $this->moveTo(Plan::Free);
+        self::mockTime(new DateTimeImmutable('2026-10-18T14:00:00+00:00'));
+
+        self::assertSame($enterprise, $this->clientPricesAndMarkups());
+        self::assertSame([432177, 180], [$enterprise['cost_lines'][0][2], $enterprise['cost_markups'][0][1]], 'Flowers keeps its own price and the event its 18% markup');
+    }
+
+    #[Test]
     public function aFreeOrganisationThatNeverHeldAnEnquiryGetsNeitherFileNorKey(): void
     {
         $files = $this->archive();
@@ -1057,6 +1079,23 @@ final class OrganisationExportTest extends ApiTestCase
         } finally {
             Filesystem\delete_file($path);
         }
+    }
+
+    /** @return array<string, list<list<mixed>>> */
+    private function clientPricesAndMarkups(): array
+    {
+        $json = Type\dict(Type\string(), Type\mixed())->coerce(Json\decode($this->archive()['archive.json']));
+        $columns = [
+            'cost_lines' => ['label', 'markup_tenths', 'client_price_minor', 'client_price_currency'],
+            'cost_markups' => ['category', 'markup_tenths'],
+            'budget_template_lines' => ['label', 'markup_tenths', 'client_price_minor', 'client_price_currency'],
+            'budget_template_markups' => ['category', 'markup_tenths'],
+        ];
+
+        return Dict\map_with_key($columns, static fn (string $name, array $take): array => Vec\map(
+            Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($json[$name]),
+            static fn (array $row): array => Vec\map($take, static fn (string $column): mixed => $row[$column]),
+        ));
     }
 
     /** @param array<string, string|int|bool|null> $values */
