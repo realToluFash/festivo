@@ -2,12 +2,7 @@
 # simulator shows can be read as it is now (keys off / keys on, sc-100501).
 appId: host.exp.Exponent
 ---
-- runFlow:
-    when:
-      visible: 'Continue'
-    commands:
-      - tapOn: 'Continue'
-- runFlow: developer-menu-close.yaml
+- runFlow: expo-go-menu.yaml
 - runFlow:
     when:
       visible:
