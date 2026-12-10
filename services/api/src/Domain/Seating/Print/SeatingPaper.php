@@ -117,8 +117,12 @@ final readonly class SeatingPaper
 
     private const float HEAD_LINE_PT = 16.8;
 
-    /** The foot sits in a 70 pt bottom margin, and each line its file name takes beyond the first raises it by a 12 pt line on 1.3. */
+    /** The foot sits in a 70 pt bottom margin, 20 pt above the paper's edge, under Table lists' note, as many 12 pt lines on 1.3 as it takes across the page, and its 8 pt; each line its file name takes beyond the ones that fit there raises it by a 12 pt line on 1.3. Table lists fits one in English and none where its note takes two lines, Who sits where three, so a foot that fit before keeps the page as it was (sc-137985). */
     private const float FOOT_BOTTOM_PT = 70.0;
+
+    private const float FOOT_PADDING_PT = 20.0;
+
+    private const float NOTE_GAP_PT = 8.0;
 
     private const float FOOT_LINE_PT = 15.6;
 
@@ -196,7 +200,7 @@ final readonly class SeatingPaper
             $event,
             $title,
             $locale,
-            $this->listsStyle($paper, $locale, $file, $this->headTop($paper, $this->headLine($event, $locale), $made)),
+            $this->listsStyle($paper, $locale, $file, $this->headTop($paper, $this->headLine($event, $locale), $made), $this->word('chairs_numbered', $locale), InstrumentSans::regular(...)),
             $this->head($event, 'again', $title, $made, $locale) . $this->foot($document, $file, $locale) . $this->head($event, 'first', $title, $made, $locale) . $body,
         );
     }
@@ -215,25 +219,30 @@ final readonly class SeatingPaper
             $event,
             $title,
             $locale,
-            $this->listsStyle($paper, $locale, $file, self::HEAD_TOP_PT) . self::WHO_STYLE,
+            $this->listsStyle($paper, $locale, $file, self::HEAD_TOP_PT, '', InstrumentSans::medium(...)) . self::WHO_STYLE,
             $this->foot(PrintDocument::WhoSitsWhere, $file, $locale) . $body,
         );
     }
 
-    private function listsStyle(Paper $paper, string $locale, string $file, float $headTop): string
+    /** @param Closure(string, float): float $face how wide the paper's weight sets a run: Table lists at 400, Who sits where at 500 */
+    private function listsStyle(Paper $paper, string $locale, string $file, float $headTop, string $note, Closure $face): string
     {
+        $width = static fn (string $run): float => $face($run, 12);
+        $noteHeight = '' === $note ? 0.0 : self::FOOT_LINE_PT * LineBreaks::count($note, self::across($paper), $width) + self::NOTE_GAP_PT;
         $page = $this->word('page', $locale, ['n' => "\u{1}", 'm' => "\u{2}"]);
-        $beside = self::across($paper) - InstrumentSans::medium(Str\replace_every($page, ["\u{1}" => '888', "\u{2}" => '888']), 12) - self::GAP_PT;
-        $foot = self::FOOT_BOTTOM_PT + self::FOOT_LINE_PT * (LineBreaks::count($file, $beside, static fn (string $run): float => InstrumentSans::medium($run, 12)) - 1);
+        $beside = self::across($paper) - $face(Str\replace_every($page, ["\u{1}" => '888', "\u{2}" => '888']), 12) - self::GAP_PT;
+        $lines = LineBreaks::count($file, $beside, $width);
+        $fit = Math\floor((self::FOOT_BOTTOM_PT - self::FOOT_PADDING_PT - $noteHeight) / self::FOOT_LINE_PT);
+        $foot = self::FOOT_BOTTOM_PT + self::FOOT_LINE_PT * Math\maxva(0.0, $lines - $fit);
 
         return Str\format(self::LISTS_STYLE, $paper->pageSize(), self::pt($headTop), self::pt($foot), self::cssString($page));
     }
 
-    /** The top margin of Table lists' later pages: the head's event line as many lines as it takes beside "As of …" (sc-137985). */
+    /** The top margin of Table lists' later pages: the head's event line, set at 400 as "As of …" is, as many lines as it takes beside it (sc-137985). */
     private function headTop(Paper $paper, string $line, string $made): float
     {
-        $beside = self::across($paper) - InstrumentSans::medium($made, 12) - self::GAP_PT;
-        $lines = LineBreaks::count($line, $beside, static fn (string $run): float => InstrumentSans::medium($run, 12));
+        $beside = self::across($paper) - InstrumentSans::regular($made, 12) - self::GAP_PT;
+        $lines = LineBreaks::count($line, $beside, static fn (string $run): float => InstrumentSans::regular($run, 12));
 
         return Math\maxva(self::HEAD_TOP_PT, self::HEAD_FIXED_PT + self::HEAD_LINE_PT * $lines);
     }

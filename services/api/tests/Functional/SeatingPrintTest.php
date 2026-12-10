@@ -1992,6 +1992,95 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
+    public function tableListsLaterPagesStartTheirFirstBlockAsFarUnderALongHeadAsUnderAUsualOne(): void
+    {
+        $this->startPlan();
+        $tables = Vec\map(Vec\range(1, 9), fn (int $_): string => $this->addTable(12));
+        foreach (Vec\range(0, 89) as $n) {
+            $this->sit($this->guest('Guest ' . Str\format('%02d', $n)), $tables[Math\div($n, 12)], $n % 12 + 1);
+        }
+        self::service(ScriptedRenderMaker::class)->real();
+        $events = [
+            'a usual head' => ['Owambe', 'Landmark Gardens'],
+            'a one-word name and venue' => [Str\slice(Str\repeat('Adeyemiokonkwo', 9), 0, 120), Str\slice(Str\repeat('Landmarkgardens', 8), 0, 120)],
+            'a name and venue with spaces' => [Str\slice(Str\repeat('Adeyemi Okonkwo ', 8), 0, 120), Str\slice(Str\repeat('Landmark Gardens ', 8), 0, 120)],
+        ];
+
+        foreach (['a4', 'letter'] as $paper) {
+            $usual = null;
+            foreach ($events as $what => [$name, $venue]) {
+                self::service(Connection::class)->executeStatement('UPDATE events SET name = :name, venue_name = :venue, venue_city = :city WHERE id = :id', ['name' => $name, 'venue' => $venue, 'city' => 'Lagos', 'id' => $this->eventId]);
+                self::em()->clear();
+                $pages = $this->pageWords($this->pdf('table-lists', '?paper=' . $paper));
+                self::assertGreaterThan(1, Iter\count($pages), $what . ' on ' . $paper . ': Table lists runs onto a later page');
+
+                foreach (Vec\slice($pages, 1) as $index => $words) {
+                    $on = $what . ' on ' . $paper . ', page ' . ($index + 2);
+                    $asOf = Iter\first(Vec\filter($words, static fn (array $word): bool => 'As' === $word['text'])) ?? self::fail($on . ': no As of');
+                    $block = Iter\first(Vec\filter($words, static fn (array $word): bool => $word['yMin'] > $asOf['yMax'])) ?? self::fail($on . ': no table block');
+                    $gap = $block['yMin'] - $asOf['yMax'];
+                    $usual ??= $gap;
+
+                    self::assertEqualsWithDelta($usual, $gap, 1.0, $on . ': the first block starts as far under the head as under a usual head, not a line lower');
+                }
+            }
+        }
+    }
+
+    #[Test]
+    public function whoSitsWhereKeepsEveryRowOnThePageWhenItsFileNameWrapsAtSpaces(): void
+    {
+        $this->startPlan();
+        $tables = Vec\map(Vec\range(1, 9), fn (int $_): string => $this->addTable(12));
+        foreach (Vec\range(0, 89) as $n) {
+            $this->sit($this->guest('Guest ' . Str\format('%02d', $n)), $tables[Math\div($n, 12)], $n % 12 + 1);
+        }
+        self::service(ScriptedRenderMaker::class)->real();
+        $events = [
+            'a file name on one line' => ['Owambe', Str\slice(Str\repeat('Landmark Gardens Event Centre ', 5), 0, 120)],
+            'a file name that wraps at spaces' => [Str\slice(Str\repeat('Adeyemi Okonkwo ', 6), 0, 90), 'Landmark Gardens Event Centre'],
+        ];
+
+        foreach (['a4', 'letter'] as $paper) {
+            $seen = [];
+            foreach ($events as $what => [$name, $venue]) {
+                self::service(Connection::class)->executeStatement('UPDATE events SET name = :name, venue_name = :venue, venue_city = :city WHERE id = :id', ['name' => $name, 'venue' => $venue, 'city' => 'Lagos', 'id' => $this->eventId]);
+                self::em()->clear();
+                $pages = $this->pageWords($this->pdf('who-sits-where', '?paper=' . $paper));
+                $asOf = Iter\first(Vec\filter($pages[0], static fn (array $word): bool => 'As' === $word['text'])) ?? self::fail($what . ': no As of');
+                $seen[$what] = [
+                    'head' => Math\round($asOf['yMin']),
+                    'rows' => Vec\map($pages, static fn (array $words): int => Iter\count(Vec\filter($words, static fn (array $word): bool => 'Guest' === $word['text']))),
+                ];
+
+                self::assertStringContainsString(' 36pt 70.00pt;', $this->print('who-sits-where', '?paper=' . $paper), $paper . ', ' . $what . ': the file name fits the 70 pt foot');
+            }
+
+            [$one, $two] = Vec\values($seen);
+            self::assertSame($one['head'], $two['head'], $paper . ': both events take a head of the same lines');
+            self::assertSame($one['rows'], $two['rows'], $paper . ': a file name that wraps at spaces leaves every row the one-line foot does');
+        }
+    }
+
+    /** The chairs note is one line across the page in English and two in Spanish, French and Portuguese, so there the file name's line no longer fits the 70 pt foot beneath it (sc-137985). */
+    #[Test]
+    #[TestWith(['en', '70.00pt'])]
+    #[TestWith(['es', '85.60pt'])]
+    #[TestWith(['fr', '85.60pt'])]
+    #[TestWith(['pt', '85.60pt'])]
+    public function tableListsFootMarginCountsTheChairsNoteInItsOwnLanguage(string $language, string $foot): void
+    {
+        $this->startPlan();
+        $this->seat($this->guest('Ada Obi'), $this->addTable(), 1);
+
+        foreach (['a4', 'letter'] as $paper) {
+            $this->as($this->owner, 'POST', $this->path('table-lists') . '?paper=' . $paper, language: $language);
+            self::assertSame(200, $this->statusCode());
+            self::assertStringContainsString(' 36pt ' . $foot . ';', self::service(ScriptedRenderMaker::class)->html ?? self::fail('no html'), $paper . ': the foot holds the note\'s lines and the file name');
+        }
+    }
+
+    #[Test]
     public function whoSitsWhereHasEveryNameAsTypedAndNothingPrivate(): void
     {
         $this->startPlan();
