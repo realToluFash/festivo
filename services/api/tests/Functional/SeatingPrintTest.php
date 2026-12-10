@@ -2246,6 +2246,26 @@ final class SeatingPrintTest extends ApiTestCase
         \fclose($silent);
     }
 
+    #[Test]
+    public function aFloorPlanWhoseRequestHasRunOutOfTimeStopsInItsLayoutWithA503(): void
+    {
+        $this->startPlan();
+        $this->addTable();
+        self::service(ScriptedRenderMaker::class)->answer('%PDF-');
+        $who = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no user');
+
+        $this->client->request('POST', $this->path('floor-plan'), server: [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_AUTHORIZATION' => 'Bearer ' . self::service(JWTTokenManagerInterface::class)->create($who),
+            'REQUEST_TIME_FLOAT' => \microtime(true) - PdfMakerInterface::PATIENCE - 1.0,
+        ]);
+        $body = $this->last();
+
+        self::assertSame(503, $this->statusCode(), Json\encode($body));
+        self::assertSame('https://soirely.com/errors/service_unavailable', $body['type'] ?? null);
+        self::assertNull(self::service(ScriptedRenderMaker::class)->html, 'the layout gave up before the render service was asked');
+    }
+
     /** @param positive-int $pages */
     #[Test]
     #[TestWith([1])]
