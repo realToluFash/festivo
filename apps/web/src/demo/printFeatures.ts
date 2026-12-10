@@ -314,7 +314,12 @@ export function segmentsOf(leader: readonly Point[] | null): Segment[] {
 
 export function sized(feature: Feature): Pick<Chip, 'lines' | 'w' | 'h'> {
   const exit = feature.kind === 'exit';
-  const lines = exit ? [FW.exit] : chipLines(nameOf(feature));
+  const name = nameOf(feature);
+  const lines = !exit
+    ? chipLines(name)
+    : name === FW.exit
+      ? [FW.exit]
+      : [FW.exit, ...chipLines(name)];
   const text = Math.max(...lines.map((line) => semiBold(line)));
 
   return {

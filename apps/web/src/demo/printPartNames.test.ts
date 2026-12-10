@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { type Box, chipBox, crosses, cuts, segmentsOf } from './printFeatures.ts';
+import { type Box, CHIP_LINE, chipBox, crosses, cuts, segmentsOf } from './printFeatures.ts';
 import { denseHall, middlePillarHall, partedHall } from './printKeyPlans.ts';
 import { type PartPage, type Parts, matchBox, partsLayout } from './printParts.ts';
 
@@ -34,13 +34,20 @@ describe('a part page names the features it draws (sc-145401)', () => {
     expect(parts.grid).toEqual([2, 2]);
   });
 
-  it('names the Garden exit on the A|B edge on Part A and Part B, with the exit symbol', () => {
+  it('names the Garden exit on the A|B edge on Part A and Part B, "Exit" over its name', () => {
     for (const letter of ['A', 'B']) {
-      const exit = page(parts, letter).chips.find((chip) => chip.id === 'g1')!;
+      const one = page(parts, letter);
+      const exit = one.chips.find((chip) => chip.id === 'g1')!;
+      const box = chipBox(exit.x, exit.y, exit.w, exit.h);
 
       expect(exit.kind).toBe('exit');
-      expect(exit.lines).toEqual(['Exit']);
+      expect(exit.lines).toEqual(['Exit', 'Garden exit']);
+      expect(exit.h).toBe(2 * CHIP_LINE + 3);
       expect(exit.fits).toBe(true);
+      for (const match of one.matches) {
+        expect(cuts([match.from, match.to], box)).toBe(false);
+        expect(crosses(box, matchBox(match))).toBe(false);
+      }
     }
     for (const letter of ['C', 'D']) expect(named(page(parts, letter))).not.toContain('g1');
   });

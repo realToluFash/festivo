@@ -2529,8 +2529,8 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
       const names = (letter: string) =>
         document.querySelector(`[data-part-page="${letter}"] [data-part-names]`)?.textContent ?? '';
 
-      expect(names('A')).toBe('Exit');
-      expect(names('B')).toBe('Exit');
+      expect(names('A')).toBe('ExitGarden exit');
+      expect(names('B')).toBe('ExitGarden exit');
       expect(names('C')).toBe('');
       expect(names('D')).toContain('Bar');
       for (const group of document.querySelectorAll('[data-part-names]')) {
