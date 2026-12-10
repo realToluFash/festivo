@@ -535,7 +535,7 @@ describe('The Invitation conversation (sc-3971)', () => {
   });
 
   it('counts only the guests a channel reaches when the ten seconds end', async () => {
-    const ends = Date.now() + 300;
+    const ends = Date.now() + 1_500;
     const sendsAt = new Date(ends).toISOString();
     onMessages(
       {

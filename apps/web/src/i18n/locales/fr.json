@@ -7899,6 +7899,7 @@
     "notSentYet": "pas encore envoyé",
     "sending": "Envoi en cours…",
     "reached": "Reçu par {{count, number}} sur {{total, number}}",
+    "reachedSoFar": "Reçu par {{count, number}} sur {{total, number}} pour l’instant",
     "queued_one": "Message en file d’attente. Envoi en cours à {{count, number}} personne.",
     "queued_other": "Message en file d’attente. Envoi en cours à {{count, number}} personnes.",
     "queued_many": "Message en file d’attente. Envoi en cours à {{count, number}} de personnes.",
