@@ -16,6 +16,7 @@ import {
   arranged,
   chairChosen,
   itemChosen,
+  savingListener,
   snapper,
 } from '../../kit/seatingArrange.ts';
 import type { ListRow } from '../../kit/seatingList.ts';
@@ -88,10 +89,7 @@ export function useSeatingArrange({
     () =>
       writer.listen({
         adopt,
-        saveLine: (line) => {
-          if (line === 'saving') onSaving();
-          setSave(line);
-        },
+        saveLine: savingListener(setSave, onSaving),
         changed: (error, item) => {
           tell({ tone: 'amber', words: changedWords(error, item) });
           reload();

@@ -121,6 +121,17 @@ export function barOnSave<Bar extends { tone: string }>(bar: Bar | null): Bar | 
   return bar?.tone === 'amber' ? null : bar;
 }
 
+/** The writer's save line, and a write starting takes an earlier refusal off the bar (ux #147271). */
+export function savingListener(
+  setSave: (line: SaveLine) => void,
+  onSaving: () => void,
+): (line: SaveLine) => void {
+  return (line) => {
+    if (line === 'saving') onSaving();
+    setSave(line);
+  };
+}
+
 export interface ArrangeChoice {
   chosen: string | null;
   chair: number | null;
