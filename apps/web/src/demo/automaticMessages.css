@@ -73,7 +73,7 @@
   padding-block: var(--spaceXxs);
 }
 
-.am-paid-switch.general-switch {
+.am-paid .am-paid-switch {
   flex: 0 1 auto;
   justify-content: space-between;
   gap: var(--spaceMd);
@@ -127,7 +127,7 @@
   margin: 0;
 }
 
-.am-sent-held-words .mg-mark {
+.am-sent-held-words > :first-child {
   margin-top: 3px;
 }
 
