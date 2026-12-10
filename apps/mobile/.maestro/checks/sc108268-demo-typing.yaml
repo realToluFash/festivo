@@ -1,0 +1,27 @@
+# sc-108268: the demo at /demo/today?create=typing; Cancel asks with the keys down, Keep editing gives them back. For the pair beside the product.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/demo/today?create=typing
+- extendedWaitUntil:
+    visible:
+      id: 'createWalk.name'
+    timeout: 20000
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: keys-up
+- tapOn:
+    id: 'createWalk.cancel'
+- extendedWaitUntil:
+    visible:
+      id: 'createWalk.discard'
+    timeout: 10000
+- waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: ask
+- tapOn:
+    id: 'createWalk.keep'
+- extendedWaitUntil:
+    notVisible:
+      id: 'createWalk.keep'
+    timeout: 10000
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: kept

@@ -1,0 +1,35 @@
+# sc-32077: New, a Message written, Preview opened, then Edit returns to To, in ${LAYOUT}. ${EV} is a live event with guests.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.new'
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.new'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.body'
+    timeout: 10000
+- tapOn:
+    id: 'messages.body'
+- inputText: 'Doors open at 18:00.'
+- tapOn:
+    id: 'messages.preview'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'messages.edit'
+    timeout: 10000
+- takeScreenshot: messages-${LAYOUT}-preview-product
+- tapOn:
+    id: 'messages.edit'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'messages.to'
+    timeout: 10000
+- takeScreenshot: messages-${LAYOUT}-preview-edited-product
