@@ -19,6 +19,7 @@ use App\Domain\Seating\Print\Model\Ref;
 use App\Domain\Seating\Print\Model\Sheet;
 use App\Domain\Seating\Print\Model\Solid;
 use App\Domain\Seating\Print\Model\Wording;
+use App\Pdf\Deadline;
 use Closure;
 use Psl\Dict;
 use Psl\Iter;
@@ -67,6 +68,7 @@ final readonly class PartedSheet
         private Closure $nameOf,
         private array $spacesOf = [],
         private ?Closure $scaleAt = null,
+        private ?Deadline $deadline = null,
     ) {
     }
 
@@ -262,7 +264,7 @@ final readonly class PartedSheet
             $refs = [];
             $chips = [];
             foreach ($variants as $n => [$refSet, $features]) {
-                $placement = new ReferencePlacement($drawn, $refSet, Vec\map($drawn, fn (PlanItem $item): Solid => $this->solids[$item->id]), $this->roomL, $top, Vec\keys($mine), $within);
+                $placement = new ReferencePlacement($drawn, $refSet, Vec\map($drawn, fn (PlanItem $item): Solid => $this->solids[$item->id]), $this->roomL, $top, Vec\keys($mine), $within, $this->deadline);
                 $placed = [] === $own ? [] : $placement->place($fit, [], 0);
                 if (Iter\any($placed, static fn (Ref $ref): bool => !$ref->fits) || Iter\count($placed) < Iter\count($own)) {
                     return null;

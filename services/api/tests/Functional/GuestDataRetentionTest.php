@@ -461,7 +461,7 @@ final class GuestDataRetentionTest extends ApiTestCase
     {
         self::em()->clear();
 
-        return Type\instance_of(AuditEntry::class)->coerce(self::em()->getRepository(AuditEntry::class)->findOneBy(['action' => $action, 'subjectId' => $this->organisation->getId()], ['occurredAt' => 'DESC']));
+        return Type\instance_of(AuditEntry::class)->coerce(self::em()->getRepository(AuditEntry::class)->findOneBy(['action' => $action, 'subjectId' => $this->organisation->getId()], ['occurredAt' => 'DESC', 'id' => 'DESC']));
     }
 
     private function moveTo(Plan $plan): void

@@ -365,7 +365,7 @@ final readonly class FloorPlanPaper
                     Vec\map($spaces, static fn (Box $space): Box => $space->scaled($fit->s)),
                 )->place();
             };
-            $layout = new KeyedSheet($inOrder, $refs, $solids, $plan->getWidthCm(), $plan->getLengthCm(), $top, $keyedUnder, $chipsAt);
+            $layout = new KeyedSheet($inOrder, $refs, $solids, $plan->getWidthCm(), $plan->getLengthCm(), $top, $keyedUnder, $chipsAt, $deadline);
             $sectionNames = Dict\map($sections, static fn (array $section): string => $section['name']);
             $keyIn = /** @param array<string, string> $refsIn */ fn (array $refsIn, string $language): Closure => /** @param list<PlanItem> $of */ function (array $of, float $px, float $w, float $h, float $from) use ($refsIn, $sectionNames, $language, $deadline): Key {
                 $deadline?->check();
@@ -414,6 +414,7 @@ final readonly class FloorPlanPaper
                     fn (string $letter): string => $this->word('part_name', $locale, ['letter' => $letter]),
                     Dict\from_entries(Vec\map($tables, static fn (SeatingTable $table): array => [$table->getId()->toRfc4122(), self::spacesOf($table)])),
                     static fn (float $s): float => self::SCALE_CM * $s + Math\maxva(0.0, ...$scaleWides),
+                    $deadline,
                 );
                 [$short, $long] = $paper->millimetres();
                 $parts = $parted->layout($short * self::PT, $long * self::PT) ?? throw new ApiException(ErrorCode::SeatingPlanTooDense, 'seating.plan_too_dense');

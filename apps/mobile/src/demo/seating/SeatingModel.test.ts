@@ -129,7 +129,7 @@ const item = (m: Seating, id: string) => {
 
 describe('the states', () => {
   it('are seating-a-spec §6’s, by the names both demos use', () => {
-    expect(SEATING_STATES).toHaveLength(139);
+    expect(SEATING_STATES).toHaveLength(142);
     expect(new Set(SEATING_STATES).size).toBe(SEATING_STATES.length);
     expect(SEATING_STATES.slice(0, 5)).toEqual([
       'plan',
@@ -1798,6 +1798,25 @@ describe('the iPad List’s rows open in place (sc-138425)', () => {
       { type: 'sheet', sheet: null },
     );
     expect([out.sheet, out.listOpen, out.chair, out.items]).toEqual([null, 't4', 1, m.items]);
+  });
+
+  it('says where a picked guest a colleague seated is, keeping them picked on their own chair', () => {
+    for (const [state, layout, lead] of [
+      ['raceSeated', 'landscape', 'Lucía Ortega'],
+      ['listRaceSeated', 'portrait', 'Lucía Ortega'],
+      ['raceSeated', 'phone', 'Joaquín Ruiz'],
+    ] as const) {
+      const m = startOf(state, layout);
+      const t8 = item(m, 't8');
+      const chair = t8.chairs.findIndex((c) => c.who === lead);
+      expect(m.bar?.words).toBe(say.raceSeated(lead, t8.name));
+      expect(m.picked).toBe(`seat:t8:${chair}`);
+      expect(m.tray.some((p) => p.lead === lead)).toBe(false);
+      expect(m.undo).toBeNull();
+    }
+    const long = startOf('raceSeatedLong', 'phone');
+    expect(item(long, 't8').name).toHaveLength(40);
+    expect(long.bar?.words).toBe(say.raceSeated('Joaquín Ruiz', item(long, 't8').name));
   });
 
   it('refuses Mark unusable on a taken chair, saying who is there', () => {

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  androidDp,
+  androidSp,
   dayLineShares,
   bandPlace,
   capChipInDisc,
@@ -14,6 +16,9 @@ import {
   cutRoom,
   fitAsDrawn,
   fitWordsAt,
+  lineFromLetters,
+  scaledLineHeight,
+  textLineHeight,
   wholePixelRoom,
   besideGlyph,
   besideGlyphInPill,
@@ -375,11 +380,11 @@ describe('wholeWordsDrawing (sc-131078, sc-140670)', () => {
   });
 
   // A 34 page title at 200% starts at iOS's step, 43, under its full 68.
-  it('keeps a title drawn at its own step scaled on Android, as on main, and draws one stepped down from it unscaled', () => {
+  it('keeps a title drawn at its own step scaled on Android, its lines spaced from its letters, and draws one stepped down from it unscaled', () => {
     expect(wholeWordsDrawing('android', 2, 34, 43, 43)).toEqual({
       size: 34,
       maxFontSizeMultiplier: 43 / 34,
-      lineHeight: wholeLineHeight(34, 43),
+      lineHeight: scaledLineHeight('android', 2, 34, 43 / 34),
     });
     expect(wholeWordsDrawing('android', 2, 34, 40, 43)).toEqual({
       size: 40,
@@ -388,9 +393,18 @@ describe('wholeWordsDrawing (sc-131078, sc-140670)', () => {
     });
   });
 
+  // Settings' Security line, 14 at its full 28 at 200%, which Android draws at 26.
+  it('keeps a text at its full scale scaled on Android, its lines spaced from the size its letters draw at, as a stepped-down line has them', () => {
+    const full = wholeWordsDrawing('android', 2, 14, 28, 28);
+
+    expect(full).toEqual({ size: 14, maxFontSizeMultiplier: 2, lineHeight: 19 });
+    expect(androidDp(full.lineHeight, 2)).toBe(
+      wholeWordsDrawing('android', 2, 14, 26, 28).lineHeight,
+    );
+  });
+
   it('keeps the scale, and its line height, for a text at the full scale, at 100%, and on iOS', () => {
     for (const [os, fontScale, drawn] of [
-      ['android', 2, 32],
       ['android', 1, 16],
       ['ios', 2, 16],
       ['ios', 2, 24],
@@ -771,5 +785,114 @@ describe('titleOnOneLine', () => {
     expect(titleOnOneLine(300, 300)).toBe(true);
     expect(titleOnOneLine(300.5, 300)).toBe(false);
     expect(titleOnOneLine(10, 0)).toBe(false);
+  });
+});
+
+describe("Android's non-linear font scaling (sc-145604)", () => {
+  it('draws a size on its table at 200% and 180%, and between its steps along a straight line', () => {
+    expect(androidDp(14, 2)).toBe(26);
+    expect(androidDp(16, 2)).toBe(28);
+    expect(androidDp(18, 1.8)).toBeCloseTo(27.6);
+    expect(androidDp(16, 1.65)).toBeCloseTo((22 + 24) / 2 / 2 + (24.4 + 27.6) / 2 / 2);
+  });
+
+  it('scales linearly at 100%, under 103%, and past its largest step', () => {
+    expect(androidDp(16, 1)).toBe(16);
+    expect(androidDp(16, 1.02)).toBeCloseTo(16.32);
+    expect(androidDp(200, 2)).toBe(200);
+    expect(androidDp(4, 2)).toBe(8);
+  });
+
+  it('turns round: the sp that draws at a dp draws at exactly it', () => {
+    for (const fontScale of [1, 1.15, 1.3, 1.65, 1.8, 2])
+      for (const sp of [9, 13, 14, 15, 17.5, 22, 31])
+        expect(androidDp(androidSp(androidDp(sp, fontScale), fontScale), fontScale)).toBeCloseTo(
+          androidDp(sp, fontScale),
+        );
+  });
+});
+
+describe('scaledLineHeight (sc-145604)', () => {
+  it("on iOS and at 100% is main's whole line at the size drawn", () => {
+    expect(scaledLineHeight('ios', 2, 16, 2)).toBe(wholeLineHeight(16, 32));
+    expect(scaledLineHeight('ios', 2, 16, 1.5)).toBe(wholeLineHeight(16, 24));
+    expect(scaledLineHeight('android', 1, 16)).toBe(wholeLineHeight(16, 16));
+  });
+
+  it('on Android above 100% draws the line at the share of its letters as Android draws them', () => {
+    for (const [fontScale, size, multiplier, line] of [
+      [2, 14, 2, LABEL_LINE],
+      [2, 16, undefined, LABEL_LINE],
+      [1.8, 15, 1.8, LABEL_LINE],
+      [2, 13, 1.4, LABEL_LINE],
+      [2, 34, 43 / 34, 1.1],
+    ] as const) {
+      const letters = Math.min(androidDp(size, fontScale), size * (multiplier ?? Infinity));
+      const sp = scaledLineHeight('android', fontScale, size, multiplier, line);
+      const drawn = Math.min(androidDp(sp, fontScale), sp * (multiplier ?? Infinity));
+
+      expect(drawn).toBeCloseTo(Math.ceil(letters * line));
+    }
+  });
+});
+
+describe('lineFromLetters (sc-145604)', () => {
+  it('keeps a line height as it is on iOS and at 100%', () => {
+    expect(lineFromLetters('ios', 2, 15, 15 * 1.45)).toBe(15 * 1.45);
+    expect(lineFromLetters('android', 1, 15, 15 * 1.45)).toBe(15 * 1.45);
+  });
+
+  it('on Android above 100% keeps its share of the size the letters draw at', () => {
+    const sp = lineFromLetters('android', 2, 15, 15 * 1.45);
+
+    expect(androidDp(sp, 2)).toBeCloseTo(androidDp(15, 2) * 1.45);
+    expect(sp).toBeGreaterThan(15 * 1.45);
+  });
+
+  it('caps the letters and the line at the multiplier, as React Native does', () => {
+    const sp = lineFromLetters('android', 2, 15, 15 * 1.45, 1.2);
+
+    expect(Math.min(androidDp(sp, 2), sp * 1.2)).toBeCloseTo(15 * 1.2 * 1.45);
+  });
+});
+
+describe('textLineHeight, the line a Text draws with (sc-145604)', () => {
+  const label = { size: 15, wholeLines: false, scales: true, lineAsDrawn: false } as const;
+
+  it("on Android at 200% spaces a style's line height from the size its letters draw at", () => {
+    const given = { lineHeight: 15 * 1.45 };
+
+    expect(textLineHeight('android', 2, { ...label, given })).toBe(
+      lineFromLetters('android', 2, 15, 15 * 1.45),
+    );
+    expect(textLineHeight('android', 2, { ...label, given })).toBeGreaterThan(15 * 1.45);
+    expect(
+      textLineHeight('android', 2, { ...label, size: 16, given: { fontSize: 15, ...given } }),
+    ).toBe(lineFromLetters('android', 2, 15, 15 * 1.45));
+  });
+
+  it('keeps a style line height as given where it says it is drawn already, or does not scale, or on iOS', () => {
+    const given = { lineHeight: 15 * 1.45 };
+
+    expect(textLineHeight('android', 2, { ...label, lineAsDrawn: true, given })).toBe(15 * 1.45);
+    expect(textLineHeight('android', 2, { ...label, scales: false, given })).toBe(15 * 1.45);
+    expect(textLineHeight('ios', 2, { ...label, given })).toBe(15 * 1.45);
+  });
+
+  it('on Android at 200% gives whole lines the line Android draws from its letters, over a style without one', () => {
+    expect(textLineHeight('android', 2, { ...label, wholeLines: true, given: {} })).toBe(
+      scaledLineHeight('android', 2, 15),
+    );
+    expect(textLineHeight('android', 2, { ...label, wholeLines: 1.4, multiplier: 1.5 })).toBe(
+      scaledLineHeight('android', 2, 15, 1.5, 1.4),
+    );
+    expect(scaledLineHeight('android', 2, 15)).not.toBe(wholeLineHeight(15, 30));
+  });
+
+  it('draws whole lines unscaled at the size drawn, and no line where none is asked for', () => {
+    expect(textLineHeight('android', 2, { ...label, wholeLines: true, scales: false })).toBe(
+      wholeLineHeight(15, 30),
+    );
+    expect(textLineHeight('android', 2, label)).toBeUndefined();
   });
 });
