@@ -124,7 +124,8 @@ describe("the List's columns on a tablet upright (sc-114849)", () => {
   });
 
   it('holds every column of the List, its heads and its rows, to its floor', () => {
-    const list = room.slice(room.indexOf('function List('), room.indexOf('function List(') + 6000);
+    const start = room.indexOf('function List(');
+    const list = room.slice(start, room.indexOf('\nfunction ', start));
     expect(list).toContain('<MeasuredWords');
     expect(list.match(/minWidth: floor\(/gu)?.length).toBe(8);
   });
