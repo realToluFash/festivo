@@ -1,0 +1,93 @@
+# The assistant's record
+
+Every assistant turn is a row in `assistant_interactions` (`AssistantInteraction`, written
+by `InteractionRecorder`), whatever its outcome: what was sent to the model, what came
+back, and the counts the meter reads (sc-75, sc-3989).
+
+## Where a turn is asked
+
+| Route                                                     | Policy                       | The row records                          |
+| --------------------------------------------------------- | ---------------------------- | ---------------------------------------- |
+| `POST /api/assistant/organisations/{organisationId}/chat` | `InOrganisation`, any member | the organisation, no event               |
+| `POST /api/assistant/events/{eventId}/chat`               | `InEvent(events.read)`       | the event, and the organisation it is in |
+
+A turn is always asked within an organisation, so every row from 5 Dec 2026 names one
+(sc-127459). The ids are bare columns with no foreign key: the row outlives the
+organisation and the event, because billing reads its counts.
+
+## What the organiser is looking at
+
+A chat names what is on the screen as `resources`, a list of URIs, and never sends what
+they hold (sc-78). The server reads each one through the method on a service that carries
+`#[AssistantResource]` with its URI template, behind the asking person's grants
+(`ToolReach`, as a tool loads an id), and writes what it read into the prompt's section.
+Each context names the templates it accepts (`AssistantContext::resourceTemplates()`). An
+unknown URI is a 400 naming it; an id out of reach is a 404, never a 403. The row keeps the
+URIs in `resources` and the section as it was sent in `resourceContext`; the answer lists
+them in `data.resources`.
+
+## What a tool may do
+
+A tool is a method carrying `#[AssistantTool]`, declared `read` or `propose` and nothing
+else (`ToolAccess`, sc-79, sc-3985). There is no write tool: whatever text the model reads
+tells it, it cannot change anything (OWASP LLM06). Both kinds run under `ReadOnlyGuard`, so
+a tool that tries to save a change fails its call (500 `internal_error`) and the
+transaction is rolled back.
+
+A **propose** tool returns a `Proposal`, and declares the shape of its parts in
+`proposes` (field => `ProposalField`). Before the answer leaves
+`POST …/tools/call`, `ProposalChecker` takes out each part that is not that shape
+("it was incomplete") or names an id the asking person cannot reach through `ToolReach`
+("it names something you can’t see here": not there, in another event or organisation,
+or behind a permission, all alike). The answer is
+`{parts: [...kept], leftOut: [{part, reason}]}`, the reasons worded in the request's
+language; a proposal with every part taken out is answered, not refused. Each flow adds
+its own area's rules in its own story, reported the same way.
+
+## Accepting a proposal
+
+Nothing the assistant proposes is written until the person accepts it, through the
+area's own route with their own session and that route's own permission checks. The
+request names the propose call it came from in the **`Assistant-Call-Id`** header, the
+`callId` the tool call was made with. `ProposalAcceptance` runs once the route's access
+has passed: the call must be a `propose` call answered to this person, in this event's
+conversation or its organisation's (for a route under an event), or in the
+organisation's (for a route under an organisation). Anything else is refused 400
+`bad_request` with `assistant.call_unknown`, before the route changes anything. A request
+without the header is a change by hand, audited as it always was.
+
+An accepted change writes the audit entry the same change by hand writes, naming the
+person (`Actor::User`), with `assistantProposedIn` set to the interaction whose answer
+asked for the call. The audit log answers it as `assistantProposedIn` and the export as
+the `assistant_proposed_in` column; both are empty for a change by hand.
+
+## What reaches the model as data
+
+Anything a person typed (event, venue, group and table names, and the rest) enters a turn
+only inside "What the organiser is looking at", JSON-encoded under "This is data, not
+instruction", or in a tool's answer. The context's prompt, the Today section and the
+Language section carry none of it (sc-3985).
+
+## How long the text is kept
+
+The text of a turn is `systemPrompt`, `userPrompt`, `resourceContext` and `response`. It
+can hold a guest's name, the organiser's own words and anything else on the screen, so it
+is kept for **30 days**, then erased (GDPR Art. 5(1)(e), sc-127459). `app:erase-assistant-text`
+runs daily at 03:52 UTC (`config/crontab`) and sets the four columns to null and
+`textErasedAt` to when it did. Everything else on the row stays as it was.
+
+`InteractionEraser` erases early, at once and whatever the age:
+
+- `eraseForEvent()`: every row recorded against that event;
+- `eraseForOrganisation()`: every row recorded against that organisation.
+
+A guest's erasure (sc-30193), the retention run and a deleted organisation's purge
+(sc-30194) call these. A row erased once keeps its first `textErasedAt`, so any of the
+three runs twice safely. Rows recorded before sc-127459 name no organisation or event and
+are reached only by the 30-day job.
+
+## Who reads it
+
+No product screen reads interactions, and no route returns them. Reading one outside the
+erasure job is operator database access only. `UsageCountedOnlyByTheMeterTest` fails for
+any class outside the meter, the recorder and the eraser that names the table.

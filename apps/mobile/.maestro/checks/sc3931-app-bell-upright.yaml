@@ -1,0 +1,31 @@
+# sc-3931, app (upright): the bell with the 80% and 100% usage warnings, then opening ${ITEM}: it stays in the bell and opens nothing, and it is marked read (its row label loses "Unread"), all asserted. Needs: the four warnings, ${ITEM} unread. Vars: METRO_URL, ITEM.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/
+- extendedWaitUntil: { visible: 'Notifica.*', timeout: 30000 }
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- tapOn: 'Notifica.*'
+- extendedWaitUntil: { visible: { id: 'notifications.markAllRead' }, timeout: 20000 }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1500, optional: true }
+- takeScreenshot: bell
+- scrollUntilVisible:
+    {
+      element: { text: '.*80% of its included storage.*' },
+      direction: DOWN,
+      timeout: 15000,
+      optional: true,
+    }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1000, optional: true }
+- takeScreenshot: bell-foot
+- scrollUntilVisible:
+    { element: { id: 'notifications.item.${ITEM}' }, direction: UP, timeout: 15000 }
+- assertVisible: { id: 'notifications.item.${ITEM}', text: '.*Unread.*' }
+- tapOn: { id: 'notifications.item.${ITEM}' }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2500, optional: true }
+- assertVisible: { id: 'notifications.markAllRead' }
+- assertVisible: { id: 'notifications.item.${ITEM}' }
+- assertNotVisible: { id: 'notifications.item.${ITEM}', text: '.*Unread.*' }
+- takeScreenshot: opened
+- setOrientation: PORTRAIT
