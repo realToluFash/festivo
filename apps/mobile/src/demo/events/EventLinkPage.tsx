@@ -29,6 +29,7 @@ export function EventLinkPage({
   const current = useCurrentPlace();
   const [attempt, setAttempt] = useState(0);
   const [load, setLoad] = useState<Load>('loading');
+  const [startedIn] = useState(() => current?.id ?? null);
 
   useLayoutEffect(() => start(), [start]);
 
@@ -70,7 +71,7 @@ export function EventLinkPage({
       area={area}
       messages={state === 'refused' ? 'forbidden' : null}
       opened={opened}
-      linked={load === 'loaded'}
+      linked={load === 'loaded' && eventOrgOf(state) !== startedIn}
     />
   );
 }

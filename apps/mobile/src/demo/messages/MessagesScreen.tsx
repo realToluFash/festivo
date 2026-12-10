@@ -1072,7 +1072,7 @@ export function MessagesScreen({
       ) : (
         <>
           {band}
-          {!landscape && notice != null && <SwitchedNotice style={styles.across} />}
+          {!landscape && notice != null && <View style={styles.across}>{notice}</View>}
           <View style={[styles.panes, !landscape && styles.panesUp]}>
             <ScrollView
               style={[styles.listPane, { width: landscape ? 330 : 320 }]}
