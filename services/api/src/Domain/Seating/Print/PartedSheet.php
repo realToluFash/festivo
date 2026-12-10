@@ -227,14 +227,29 @@ final readonly class PartedSheet
         }
 
         $pages = [];
+        $refSets = [];
+        $sortedSets = [];
         $variants = [];
+        $words = [];
         foreach ($this->wordings as $wording) {
-            $variant = [Dict\sort_by_key($wording->refs), $wording->features];
-            if (!Iter\contains($variants, $variant)) {
-                $variants[] = $variant;
+            $sorted = Dict\sort_by_key($wording->refs);
+            $refAt = null;
+            foreach ($sortedSets as $at => $one) {
+                if ($one === $sorted) {
+                    $refAt = $at;
+                }
+            }
+            if (null === $refAt) {
+                $refAt = Iter\count($sortedSets);
+                $sortedSets[] = $sorted;
+                $refSets[] = $wording->refs;
+            }
+            $named = [$refAt, Vec\map($wording->features, static fn (FeatureMark $one): array => $one->lines)];
+            if (!Iter\contains($words, $named)) {
+                $words[] = $named;
+                $variants[] = [$refAt, $wording->features];
             }
         }
-        $variants[0] = [$this->wordings[0]->refs, $this->wordings[0]->features];
         $items = $this->wordings[0]->items;
 
         foreach ($drafts as [$cell, $own, $key, $area, $bleed, $keyX0]) {
@@ -263,9 +278,13 @@ final readonly class PartedSheet
             $sheet = new Box(Sheet::PRINTABLE, $top, $fit->right(), $h - $under + 12);
             $refs = [];
             $chips = [];
-            foreach ($variants as $n => [$refSet, $features]) {
-                $placement = new ReferencePlacement($drawn, $refSet, Vec\map($drawn, fn (PlanItem $item): Solid => $this->solids[$item->id]), $this->roomL, $top, Vec\keys($mine), $within, $this->deadline);
-                $placed = [] === $own ? [] : $placement->place($fit, [], 0);
+            $placedBy = [];
+            foreach ($variants as $n => [$refAt, $features]) {
+                if (!isset($placedBy[$refAt])) {
+                    $placement = new ReferencePlacement($drawn, $refSets[$refAt], Vec\map($drawn, fn (PlanItem $item): Solid => $this->solids[$item->id]), $this->roomL, $top, Vec\keys($mine), $within, $this->deadline);
+                    $placedBy[$refAt] = [] === $own ? [] : $placement->place($fit, [], 0);
+                }
+                $placed = $placedBy[$refAt];
                 if (Iter\any($placed, static fn (Ref $ref): bool => !$ref->fits) || Iter\count($placed) < Iter\count($own)) {
                     return null;
                 }
