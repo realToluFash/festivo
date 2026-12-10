@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router';
 import { Toast } from '../components/Toast.tsx';
 import { Glyph } from './Queue.tsx';
 import { OFFLINE_GLYPH } from './queue.ts';
+import { FLAME_GLYPH } from './serviceGlyphs.ts';
 import {
   CHOOSE_LINE,
   NEED_LINE,
@@ -50,9 +51,6 @@ const GROUPS: readonly { title: string; kind: PlaceKind }[] = [
 ];
 const EVENT = 'Adaeze & Tunde’s wedding';
 const SERVICE_LINE = 'Service · Mains · course 2 of 4 since 20:10';
-const FLAME_GLYPH = [
-  'M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z',
-];
 const ARROW_GLYPH = ['M5 12h14', 'm12 5 7 7-7 7'];
 const WARN_GLYPH = [
   'M12 9v4',
@@ -134,23 +132,42 @@ function Team({ name }: { name: TeamStateName }) {
                 )}
               </div>
             </div>
-            {state.manage && (
-              <div className="sf-bar-row">
-                <p className="sf-line">
-                  <span className="sf-phase" aria-hidden="true" />
-                  <span>{SERVICE_LINE}</span>
-                </p>
+            <div className="sf-bar-row">
+              <p className="sf-line">
+                <span className="sf-phase" aria-hidden="true" />
+                <span>{SERVICE_LINE}</span>
+              </p>
+              {state.manage && (
                 <div className="sf-controls">
-                  <Link className="button button-primary sf-control" to="/demo/service-fire">
-                    <Glyph paths={FLAME_GLYPH} size={18} />
-                    <span>Fire Mains</span>
-                  </Link>
-                  <Link className="button sf-control" to="/demo/service-fire">
-                    Next course
-                  </Link>
+                  {offline ? (
+                    <>
+                      <button
+                        type="button"
+                        className="button button-primary sf-control"
+                        aria-disabled
+                        data-off
+                      >
+                        <Glyph paths={FLAME_GLYPH} size={18} />
+                        <span>Fire Mains</span>
+                      </button>
+                      <button type="button" className="button sf-control" aria-disabled data-off>
+                        Next course
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <Link className="button button-primary sf-control" to="/demo/service-fire">
+                        <Glyph paths={FLAME_GLYPH} size={18} />
+                        <span>Fire Mains</span>
+                      </Link>
+                      <Link className="button sf-control" to="/demo/service-fire">
+                        Next course
+                      </Link>
+                    </>
+                  )}
                 </div>
-              </div>
-            )}
+              )}
+            </div>
           </header>
           <div className="rk-views" role="group" aria-label="Show">
             {(state.manage ? ['How it’s going', 'Plan', 'List', 'Team'] : ['Plan', 'List']).map(

@@ -72,6 +72,8 @@ describe('/demo/team (sc-36034)', () => {
     expect(panel()).toBeNull();
     expect(screen.getAllByText('Needs a connection to move anyone.').length).toBeGreaterThan(0);
     expect(screen.queryByText(/Waiting to send/)).toBeNull();
+    expect(button('Fire Mains')?.getAttribute('aria-disabled')).toBe('true');
+    expect(button('Next course')?.getAttribute('aria-disabled')).toBe('true');
   });
 
   it('refuses a beaten move and shows where they are now', async () => {
@@ -107,5 +109,7 @@ describe('/demo/team (sc-36034)', () => {
     await open('noManage');
     expect(views()).toEqual(['Plan', 'List']);
     expect(button('Plan')?.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText('Service · Mains · course 2 of 4 since 20:10')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Fire Mains' })).toBeNull();
   });
 });
