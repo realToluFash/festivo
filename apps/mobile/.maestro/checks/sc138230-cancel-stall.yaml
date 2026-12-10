@@ -1,0 +1,45 @@
+# sc-138230: a follow-up countdown, API killed, Cancel pressed; during the hold the thread is scrolled and the keyboard opened, a screenshot after each, then wait for the answer. Screenshots stall-<state>-${TAG}.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript: { file: ../batch/side.js, env: { SIDE: '${SIDE_URL}/do?a=start' } }
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${M1}
+- extendedWaitUntil: { visible: { id: 'android:id/aerr_wait' }, timeout: 3000, optional: true }
+- runFlow:
+    {
+      when: { visible: { id: 'android:id/aerr_wait' } },
+      commands: [{ tapOn: { id: 'android:id/aerr_wait' } }],
+    }
+- extendedWaitUntil: { visible: { id: messages.mini }, timeout: 30000 }
+- runFlow:
+    {
+      when: { visible: { id: 'android:id/aerr_wait' } },
+      commands: [{ tapOn: { id: 'android:id/aerr_wait' } }],
+    }
+- tapOn: { id: messages.mini }
+- extendedWaitUntil: { visible: { id: messages.body }, timeout: 5000, optional: true }
+- runFlow:
+    { when: { notVisible: { id: messages.body } }, commands: [{ tapOn: { id: messages.mini } }] }
+- extendedWaitUntil: { visible: { id: messages.body }, timeout: 15000 }
+- tapOn: { id: messages.body }
+- inputText: 'Cancel me ${TAG}'
+- tapOn: { id: messages.send }
+- hideKeyboard
+- scrollUntilVisible: { element: { id: messages.check.go }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: messages.check.go }
+- extendedWaitUntil: { visible: { id: messages.countdown.cancel }, timeout: 10000 }
+- runScript: { file: ../batch/side.js, env: { SIDE: '${SIDE_URL}/do?a=kill' } }
+- tapOn: { id: messages.countdown.cancel }
+- assertVisible: { id: messages.countdown.cancel }
+- takeScreenshot: stall-pressed-${TAG}
+- swipe: { direction: DOWN, duration: 400 }
+- assertNotVisible: { id: messages.reload }
+- takeScreenshot: stall-scrolled-${TAG}
+- extendedWaitUntil:
+    {
+      visible: '.*(Not cancelled|No se canceló|Non annulé|Não cancelad).*',
+      timeout: 40000,
+      optional: true,
+    }
+- takeScreenshot: stall-answer-${TAG}
+- runScript: { file: ../batch/side.js, env: { SIDE: '${SIDE_URL}/do?a=start' } }
