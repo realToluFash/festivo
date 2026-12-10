@@ -1,0 +1,19 @@
+# sc-99215: Lost your two-factor's phone code in the WhatsApp state, layout L, with the keys put away first: idle, a Paste that finds nothing, then a Paste that finds a code, so the sent line, Paste and the line can be compared with /demo/lost-codes. Put text with no code on the clipboard before the run and keep reporting the WhatsApp message delivered (qa-env whatsapp-delivered); after the shot nothing, put a code on it. The flow waits 15 s after that shot for the change.
+appId: host.exp.Exponent
+---
+- runFlow: sc99215-lost-open.yaml
+- runFlow: ../sc29072-close-codes-pad.yaml
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: 'zz-never-on-screen-zz', timeout: 8000, optional: true }
+- takeScreenshot: lost-codes-${L}-idle-product
+- tapOn: { id: 'pasteCode' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: 'zz-never-on-screen-zz', timeout: 2500, optional: true }
+- assertVisible: { id: 'pasteCode.nothing' }
+- takeScreenshot: lost-codes-${L}-nothing-product
+- extendedWaitUntil: { visible: 'zz-never-on-screen-zz', timeout: 15000, optional: true }
+- tapOn: { id: 'pasteCode' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: 'zz-never-on-screen-zz', timeout: 2500, optional: true }
+- assertNotVisible: { id: 'pasteCode.nothing' }
+- takeScreenshot: lost-codes-${L}-pasted-product

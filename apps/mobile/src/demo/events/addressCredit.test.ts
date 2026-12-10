@@ -1,0 +1,29 @@
+import { describe, expect, it } from 'vitest';
+
+import { CREDIT_TYPED, creditLanguageOf, isCreditState } from './addressCredit.ts';
+import { GOOGLE_MAPS_LOGO_HEIGHT, heightAllowed, logoWidth } from './googleMapsCredit.ts';
+import { suggestionsFor as found } from './EventsModel.ts';
+
+describe('the Google Maps credit (sc-141232)', () => {
+  it('draws Google’s logo 16 to 19 tall, in its own aspect ratio', () => {
+    expect(heightAllowed(GOOGLE_MAPS_LOGO_HEIGHT)).toBe(true);
+    expect(heightAllowed(15)).toBe(false);
+    expect(heightAllowed(20)).toBe(false);
+    expect(logoWidth(GOOGLE_MAPS_LOGO_HEIGHT)).toBe(98);
+    expect(logoWidth(16)).toBe(87);
+  });
+
+  it('types what each state needs into Address', () => {
+    expect(found(CREDIT_TYPED.venueOne)).toHaveLength(1);
+    expect(found(CREDIT_TYPED.venueShort)).toHaveLength(0);
+    expect(found(CREDIT_TYPED.venueNoMatch)).toHaveLength(0);
+    expect(found(CREDIT_TYPED.venueFrench)).toHaveLength(3);
+  });
+
+  it('is French only in the French state', () => {
+    expect(creditLanguageOf('venueFrench')).toBe('fr');
+    expect(creditLanguageOf('venueSuggestions')).toBe('en');
+    expect(isCreditState('venueNoMatch')).toBe(true);
+    expect(isCreditState('venue')).toBe(false);
+  });
+});
