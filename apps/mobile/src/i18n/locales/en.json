@@ -5500,6 +5500,7 @@
       "notPriced_one": "{{count, number}} cost not priced yet.",
       "notPriced_other": "{{count, number}} costs not priced yet."
     },
+    "coming_zero": "No one yet",
     "coming_one": "{{count, number}} coming",
     "coming_other": "{{count, number}} coming",
     "noFigure": "No figure yet",

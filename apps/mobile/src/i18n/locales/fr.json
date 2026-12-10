@@ -5831,6 +5831,7 @@
       "notPriced_other": "{{count, number}} coûts sans prix pour l’instant.",
       "notPriced_many": "{{count, number}} de coûts sans prix pour l’instant."
     },
+    "coming_zero": "Personne pour l’instant",
     "coming_one": "{{count, number}} vient",
     "coming_other": "{{count, number}} viennent",
     "coming_many": "{{count, number}} viennent",

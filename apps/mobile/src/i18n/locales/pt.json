@@ -5831,6 +5831,7 @@
       "notPriced_other": "{{count, number}} custos ainda sem preço.",
       "notPriced_many": "{{count, number}} de custos ainda sem preço."
     },
+    "coming_zero": "Ainda ninguém",
     "coming_one": "Vem {{count, number}}",
     "coming_other": "Vêm {{count, number}}",
     "coming_many": "Vêm {{count, number}}",
