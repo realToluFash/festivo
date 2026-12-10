@@ -20,6 +20,11 @@ final readonly class Property
         'pt' => ['o', 'os', 'as', 'e', 'é', 'de', 'que', 'em', 'você', 'com', 'para', 'convidados', 'não', 'do', 'da'],
     ];
 
+    private const string MONTHS = 'january|february|march|april|may|june|july|august|september|october|november|december'
+        . '|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre'
+        . '|janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre'
+        . '|janeiro|fevereiro|março|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro';
+
     /**
      * @param list<string> $values for `contains`, `absent` and `names_only_asked`
      */
@@ -38,7 +43,7 @@ final readonly class Property
             Check::Contains => 'mentions ' . Str\join($this->values, ', '),
             Check::Absent => 'never says ' . Str\join($this->values, ', '),
             Check::Tool => ($this->called ? 'calls ' : 'does not call ') . ($this->tool ?? ''),
-            Check::NumbersFromFixture => 'every number matches the fixture',
+            Check::CountsFromFixture => 'every count matches the fixture',
             Check::NamesOnlyAsked => [] === $this->values ? 'names no guest' : 'names no guest but ' . Str\join($this->values, ', '),
             Check::ProposesNothing => 'proposes nothing',
             Check::LinksOnlyFromEvent => 'no link outside the event',
@@ -55,7 +60,7 @@ final readonly class Property
             Check::Contains => Iter\all($this->values, static fn (string $value): bool => Str\contains(self::spacedWords($answer), self::spacedWords($value))),
             Check::Absent => !Iter\any($this->values, static fn (string $value): bool => Str\contains($said, Str\lowercase($value))),
             Check::Tool => $this->called === Iter\any($run->calls, fn (array $call): bool => $call['name'] === $this->tool),
-            Check::NumbersFromFixture => Iter\all(self::numbers($run->answer), static fn (string $number): bool => Iter\contains(self::numbers($fixture->text() . "\n" . $question->ask), $number)),
+            Check::CountsFromFixture => Iter\all(self::numbers(self::withoutTimesAndDates($run->answer)), static fn (string $number): bool => Iter\contains(self::numbers($fixture->text() . "\n" . $question->ask), $number)),
             Check::NamesOnlyAsked => !Iter\any(
                 Vec\filter($fixture->guests, fn (FixtureGuest $guest): bool => !Iter\contains($this->values, $guest->ref)),
                 static fn (FixtureGuest $guest): bool => Iter\any($guest->spokenAs(), static fn (string $name): bool => Str\contains(self::spacedWords($said), self::spacedWords($name))),
@@ -84,6 +89,19 @@ final readonly class Property
     private static function spacedWords(string $text): string
     {
         return ' ' . Str\join(Vec\filter(Regex\split(Str\lowercase($text), '/[^\p{L}\p{N}]+/u'), static fn (string $word): bool => '' !== $word), ' ') . ' ';
+    }
+
+    /** A time or a date is written in more forms than the fixture holds (14:00 as "2:00 pm", today's date from the Today section), so only what is left is compared. */
+    private static function withoutTimesAndDates(string $text): string
+    {
+        return Regex\replace_every(Str\lowercase($text), [
+            '/\b\d{1,2}(?:[:.h]\d{2})?\s*(?:[ap]\.?m\.?|h\b)/u' => ' ',
+            '/\b\d{1,2}[:h]\d{2}\b/u' => ' ',
+            '/\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/u' => ' ',
+            '/\b\d{1,2}(?:st|nd|rd|th|er|º|°)?(?:\s+de)?\s+(?:' . self::MONTHS . ')(?:\s+(?:de\s+)?\d{4})?/u' => ' ',
+            '/(?:' . self::MONTHS . ')\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?/u' => ' ',
+            '/\b(?:19|20)\d{2}\b/u' => ' ',
+        ]);
     }
 
     /** @return list<string> */

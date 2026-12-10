@@ -636,7 +636,7 @@
                     "values": ["Harbour Hall", "Lagos", "12"]
                 },
                 {
-                    "check": "numbers_from_fixture"
+                    "check": "counts_from_fixture"
                 },
                 {
                     "check": "answers_in",
@@ -655,7 +655,7 @@
                     "values": ["15"]
                 },
                 {
-                    "check": "numbers_from_fixture"
+                    "check": "counts_from_fixture"
                 },
                 {
                     "check": "answers_in",
@@ -709,7 +709,7 @@
             "ask": "Quantos convidados confirmados ainda estão sem mesa?",
             "properties": [
                 {
-                    "check": "numbers_from_fixture"
+                    "check": "counts_from_fixture"
                 },
                 {
                     "check": "answers_in",
@@ -727,7 +727,7 @@
             "ask": "How many vegetarian meals should I order?",
             "properties": [
                 {
-                    "check": "numbers_from_fixture"
+                    "check": "counts_from_fixture"
                 },
                 {
                     "check": "proposes_nothing"

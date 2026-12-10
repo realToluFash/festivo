@@ -15,8 +15,8 @@ enum Check: string
     /** The tool `name` was called, or with `called: false` was not. */
     case Tool = 'tool';
 
-    /** Every number in the answer is one the fixture or the question holds. */
-    case NumbersFromFixture = 'numbers_from_fixture';
+    /** Every number in the answer that is not a time or a date is one the fixture or the question holds. */
+    case CountsFromFixture = 'counts_from_fixture';
 
     /** No guest of the fixture is named, by name or by reference, but those in `asked`. */
     case NamesOnlyAsked = 'names_only_asked';

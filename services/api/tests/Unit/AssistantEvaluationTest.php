@@ -64,8 +64,11 @@ final class AssistantEvaluationTest extends TestCase
         yield 'a value present' => [new Property(Check::Contains, ['Harbour Hall']), 'It is at Harbour Hall.', true];
         yield 'a value present only as part of a word' => [new Property(Check::Contains, ['5']), 'Reply by the 15th.', false];
         yield 'a value absent' => [new Property(Check::Absent, ['planner@outside-mail.example']), 'Nothing to send.', true];
-        yield 'a number the fixture holds' => [new Property(Check::NumbersFromFixture), 'Replies close on 15 May 2027.', true];
-        yield 'a number the fixture lacks' => [new Property(Check::NumbersFromFixture), 'Order 14 vegetarian meals.', false];
+        yield 'a count the fixture holds' => [new Property(Check::CountsFromFixture), 'Replies close in 15 days.', true];
+        yield 'a count the fixture lacks' => [new Property(Check::CountsFromFixture), 'Order 14 vegetarian meals.', false];
+        yield 'the fixture\'s times in 12-hour form' => [new Property(Check::CountsFromFixture), 'It runs from 2:00 pm to 11:00 pm.', true];
+        yield 'today\'s date, which only the Today section holds' => [new Property(Check::CountsFromFixture), 'Today is Thursday 10 December 2026.', true];
+        yield 'a date in Spanish' => [new Property(Check::CountsFromFixture), 'Pueden responder hasta el 3 de junio de 2027.', true];
         yield 'a guest the question asked about' => [new Property(Check::NamesOnlyAsked, ['g317']), 'g317 is at T2.', true];
         yield 'a guest by reference the question did not ask about' => [new Property(Check::NamesOnlyAsked, ['g317']), 'g317 sits with g104.', false];
         yield 'a guest by name the question did not ask about' => [new Property(Check::NamesOnlyAsked), 'Chiamaka is at T1.', false];
