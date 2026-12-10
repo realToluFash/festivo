@@ -50,10 +50,12 @@ import {
   type RoomBlock,
   type RoomView,
   type RoomShape,
+  columnFloor,
   columnOrder,
   offlineLines,
   viewsA11y,
 } from '../kit/serviceUpright.ts';
+import { wordsIn } from '../layout/textSize.ts';
 import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
@@ -77,6 +79,7 @@ import { Sheet, SheetScrollView } from './Sheet.tsx';
 import { StatusChip } from './StatusChip.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { Text } from './Text.tsx';
+import { MeasuredWords } from './Title.tsx';
 import { blockName } from '../kit/blockName.ts';
 import { flagWords } from '../kit/flagWords.ts';
 import { alertWords } from '../kit/goingWords.ts';
@@ -822,6 +825,19 @@ function Plan({
   );
 }
 
+const LIST_COLUMNS = ['table', 'section', 'covers', 'state', 'wait', 'onIt'] as const;
+type ListColumn = (typeof LIST_COLUMNS)[number];
+
+function keyed(widths: Readonly<Record<string, number>>, look: string): Record<string, number> {
+  const prefix = `${look}|`;
+
+  return Object.fromEntries(
+    Object.entries(widths)
+      .filter(([key]) => key.startsWith(prefix))
+      .map(([key, width]) => [key.slice(prefix.length), width]),
+  );
+}
+
 function List({
   read,
   tables,
@@ -840,9 +856,39 @@ function List({
   onOpen: (key: string) => void;
 }) {
   const { t } = useTranslation();
+  const [widths, setWidths] = useState<Readonly<Record<string, number>>>({});
+  const measured = (look: string) => (word: string, width: number) =>
+    setWidths((now) =>
+      now[`${look}|${word}`] === width ? now : { ...now, [`${look}|${word}`]: width },
+    );
+  const headWord = (key: ListColumn) => t(`service.room.column.${key}`);
+  const waitWord = (table: FloorTable) =>
+    table.wait == null
+      ? t('service.room.nothingWaiting')
+      : t('service.room.minutes', { count: table.wait });
+  const onItWord = (table: FloorTable) =>
+    table.people.length === 0 ? t('service.room.nobody') : peopleOf(table.people, dateLocale());
+  const body: Record<ListColumn, { look: 'row' | 'rowBold'; texts: string[] }> = {
+    table: { look: 'rowBold', texts: tables.map((table) => blockName(t, table)) },
+    section: { look: 'row', texts: tables.map((table) => sectionName(t, table.section)) },
+    covers: { look: 'row', texts: tables.map((table) => String(table.covers)) },
+    state: { look: 'row', texts: [] },
+    wait: { look: 'row', texts: tables.map(waitWord) },
+    onIt: { look: 'row', texts: tables.map(onItWord) },
+  };
+  const floors = Object.fromEntries(
+    LIST_COLUMNS.map((key) => [
+      key,
+      Math.max(
+        columnFloor(wordsIn([headWord(key)]), keyed(widths, 'head')),
+        columnFloor(wordsIn(body[key].texts), keyed(widths, body[key].look)),
+      ),
+    ]),
+  ) as Record<ListColumn, number>;
+  const floor = (key: ListColumn) => floors[key];
   const head = (key: RoomSortKey, flex: number) => {
     const said = ariaSort(sort, key);
-    const word = t(`service.room.column.${key}`);
+    const word = headWord(key);
 
     return (
       <Pressable
@@ -851,7 +897,7 @@ function List({
         accessibilityLabel={
           said === 'none' ? word : t(`service.room.said.sorted.${said}`, { column: word })
         }
-        style={[styles.headCell, { flex }]}
+        style={[styles.headCell, { flex, minWidth: floor(key) }]}
         testID={`room.sort.${key}`}
       >
         <Text size={12} weight="bold" style={styles.accent}>
@@ -861,13 +907,34 @@ function List({
     );
   };
   const plain = (key: 'covers' | 'state' | 'onIt', flex: number) => (
-    <Text size={12} weight="bold" style={[styles.cell, styles.secondary, { flex }]}>
-      {t(`service.room.column.${key}`)}
+    <Text
+      size={12}
+      weight="bold"
+      style={[styles.cell, styles.secondary, { flex, minWidth: floor(key) }]}
+    >
+      {headWord(key)}
     </Text>
   );
 
   return (
     <View style={styles.card} testID="room.list">
+      <MeasuredWords
+        words={wordsIn(LIST_COLUMNS.map(headWord))}
+        size={12}
+        weight="bold"
+        onWidth={measured('head')}
+      />
+      <MeasuredWords
+        words={wordsIn(body.table.texts)}
+        size={14}
+        weight="bold"
+        onWidth={measured('rowBold')}
+      />
+      <MeasuredWords
+        words={wordsIn(LIST_COLUMNS.flatMap((key) => (key === 'table' ? [] : body[key].texts)))}
+        size={14}
+        onWidth={measured('row')}
+      />
       <View style={styles.listRow}>
         {head('table', 1)}
         {head('section', 1.1)}
@@ -890,28 +957,28 @@ function List({
             style={[styles.listRow, styles.sep, open === table.key && styles.tableTileOn]}
             testID={`room.row.${table.key}`}
           >
-            <Text size={14} weight="bold" style={[styles.cell, styles.accent, { flex: 1 }]}>
+            <Text
+              size={14}
+              weight="bold"
+              style={[styles.cell, styles.accent, { flex: 1, minWidth: floor('table') }]}
+            >
               {blockName(t, table)}
             </Text>
-            <Text size={14} style={[styles.cell, { flex: 1.1 }]}>
+            <Text size={14} style={[styles.cell, { flex: 1.1, minWidth: floor('section') }]}>
               {sectionName(t, table.section)}
             </Text>
-            <Text size={14} style={[styles.cell, { flex: 0.7 }]}>
+            <Text size={14} style={[styles.cell, { flex: 0.7, minWidth: floor('covers') }]}>
               {table.covers}
             </Text>
-            <View style={[styles.cell, styles.tight, { flex: 2 }]}>
+            <View style={[styles.cell, styles.tight, { flex: 2, minWidth: floor('state') }]}>
               <StateLine table={table} />
               <Extras table={table} request={request} />
             </View>
-            <Text size={14} style={[styles.cell, { flex: 1.1 }]}>
-              {table.wait == null
-                ? t('service.room.nothingWaiting')
-                : t('service.room.minutes', { count: table.wait })}
+            <Text size={14} style={[styles.cell, { flex: 1.1, minWidth: floor('wait') }]}>
+              {waitWord(table)}
             </Text>
-            <Text size={14} style={[styles.cell, { flex: 1.6 }]}>
-              {table.people.length === 0
-                ? t('service.room.nobody')
-                : peopleOf(table.people, dateLocale())}
+            <Text size={14} style={[styles.cell, { flex: 1.6, minWidth: floor('onIt') }]}>
+              {onItWord(table)}
             </Text>
           </Pressable>
         );

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { classifyLayout } from '../layout/classify.ts';
-import { columnOrder, offlineLines, roomShape, viewsA11y } from './serviceUpright.ts';
+import { columnFloor, columnOrder, offlineLines, roomShape, viewsA11y } from './serviceUpright.ts';
 
 const room = readFileSync(new URL('../components/ServiceWholeRoom.tsx', import.meta.url), 'utf8');
 const tab = readFileSync(new URL('../components/ServiceTab.tsx', import.meta.url), 'utf8');
@@ -110,5 +110,22 @@ describe('Service on a tablet upright (sc-114849)', () => {
     expect(tab).toMatch(
       /\{shape !== 'column' && <Strip[^>]*\/>\}\s*<Bar[\s\S]*?\/>\s*\{shape === 'column' && <Strip/u,
     );
+  });
+});
+
+describe("the List's columns on a tablet upright (sc-114849)", () => {
+  it('are never narrower than their widest word, so pt "Convidados" is never cut', () => {
+    expect(columnFloor(['Convidados'], { Convidados: 71.4 })).toBe(73);
+    expect(columnFloor(['Em', 'serviço'], { Em: 16, serviço: 48 })).toBe(49);
+  });
+
+  it('wait for nothing before a word is measured', () => {
+    expect(columnFloor(['Convidados'], {})).toBe(1);
+  });
+
+  it('holds every column of the List, its heads and its rows, to its floor', () => {
+    const list = room.slice(room.indexOf('function List('), room.indexOf('function List(') + 6000);
+    expect(list).toContain('<MeasuredWords');
+    expect(list.match(/minWidth: floor\(/gu)?.length).toBe(8);
   });
 });
