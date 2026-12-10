@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace App\Domain\Seating\Print\Model;
 
 use App\Domain\Seating\FeatureGeometry;
+use App\Domain\Seating\Print\FeatureChips;
+use App\Domain\Seating\Print\InstrumentSans;
 use App\Enum\FeatureShape;
 use App\Enum\RoomFeatureKind;
+use Psl\Iter;
 use Psl\Math;
 use Psl\Vec;
 
@@ -50,6 +53,22 @@ final readonly class FeatureMark
     public function cut(Box $inside): self
     {
         return new self($this->kind, $this->lines, FeatureShape::Rectangle, ($inside->x0 + $inside->x1) / 2, ($inside->y0 + $inside->y1) / 2, $inside->x1 - $inside->x0, $inside->y1 - $inside->y0, 0, $inside);
+    }
+
+    /** Its name's chip across: the widest line, the chip's sides, and an Exit's sign. */
+    public function chipWidth(): float
+    {
+        $text = 0.0;
+        foreach ($this->lines as $line) {
+            $text = Math\maxva($text, InstrumentSans::width($line, 12.0));
+        }
+
+        return $text + 2 * FeatureChips::PAD + (RoomFeatureKind::Exit === $this->kind ? FeatureChips::EXIT_MARK + 4 : 0.0);
+    }
+
+    public function chipHeight(): float
+    {
+        return Iter\count($this->lines) * FeatureChips::LINE + 3;
     }
 
     public static function turn(float $x, float $y, float $degrees): Point
