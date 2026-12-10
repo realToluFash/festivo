@@ -1,0 +1,58 @@
+# sc-138190: on an iPhone SE with the keys up in Edit the rules (rules past 1,800 characters), the sheet (not the box) is scrolled to reach the count and Save changes, keys still up. Run `keys on --se` first.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=staff
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.card'
+    timeout: 30000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'briefing\.rules'
+    direction: DOWN
+    centerElement: true
+    timeout: 10000
+- tapOn:
+    id: 'briefing\.rules'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.rules\.box|briefing\.rules\.edit|briefing\.rules\.view'
+    timeout: 15000
+- runFlow:
+    when:
+      notVisible:
+        id: 'briefing\.rules\.box'
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: 'briefing\.rules\.edit'
+          direction: DOWN
+          timeout: 10000
+      - tapOn:
+          id: 'briefing\.rules\.edit'
+      - waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.rules\.editing'
+    timeout: 5000
+- takeScreenshot: se-rules-keys-down
+- tapOn:
+    id: 'briefing\.rules\.box'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.rules\.editing'
+    timeout: 5000
+- takeScreenshot: se-rules-keys-up
+- swipe:
+    start: 30%, 40%
+    end: 30%, 12%
+    duration: 2500
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.rules\.editing'
+    timeout: 5000
+- takeScreenshot: se-rules-sheet-dragged
