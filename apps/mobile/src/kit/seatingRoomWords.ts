@@ -1,9 +1,16 @@
-import { CHAIR_RADIUS_CM, type FloorItem, boxOf, isRoundShape, tableExtent } from '@soirely/domain';
+import {
+  CHAIR_RADIUS_CM,
+  type FloorItem,
+  isRoundShape,
+  rowTabAt,
+  tableExtent,
+} from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
-import { type Box, CARD_NAME_SIZE, cardNames, nameWidth, overlapArea } from './seatingCard.ts';
+import { type Box, CARD_NAME_SIZE, cardSides, nameWidth, overlapArea } from './seatingCard.ts';
 import type { ListRow } from './seatingList.ts';
-import { type RoomView, detailOf } from './seatingRoom.ts';
+import { isRound, litHalf } from './seatingRing.ts';
+import { type RoomView, detailOf, rotationOf, turn } from './seatingRoom.ts';
 import { placeName } from './seatingWords.ts';
 
 const WORDS_DEPTH = 35;
@@ -14,6 +21,8 @@ export const COUNT_BELOW = 25;
 export const BAR_BELOW = 10;
 export const BAR_WIDTH = 44;
 export const BAR_HEIGHT = 5;
+export const TAB_WIDTH = 24;
+export const MIN_TAB = 20;
 
 /** A colleague's ring as a px box about its item, and whether it is drawn round. */
 export interface RingBox extends Box {
@@ -106,16 +115,48 @@ function crosses(ring: RingBox, b: Box): boolean {
   return overlapArea(b, ring) > 0 && !within;
 }
 
-/** Whether every word in the room sits apart: no two meet, and no colleague's ring runs through one. */
-export function wordsApart(words: readonly Box[], rings: readonly RingBox[]): boolean {
-  return words.every(
-    (a, i) =>
-      words.every((b, j) => j <= i || overlapArea(a, b) === 0) &&
-      rings.every((ring) => !crosses(ring, a)),
-  );
+/** The px box an item's chairs take, centred on it, reaching to its colleague's ring where that reaches further: what the iPhone card's places sit about (the demo's cardBody). */
+function chairsAbout(item: FloorItem, v: RoomView, ring: Box | null): Box {
+  const [ex, ey] = litHalf(item, true);
+  const a = (rotationOf(item) * Math.PI) / 180;
+  const turned = !isRound(item) && rotationOf(item) !== 0;
+  const bx = turned ? Math.abs(ex * Math.cos(a)) + Math.abs(ey * Math.sin(a)) : ex;
+  const by = turned ? Math.abs(ex * Math.sin(a)) + Math.abs(ey * Math.cos(a)) : ey;
+  const hx = Math.max(bx * v.s, (ring?.w ?? 0) / 2);
+  const hy = Math.max(by * v.s, (ring?.h ?? 0) / 2);
+  const cx = v.ox + item.one.xCm * v.s;
+  const cy = v.oy + item.one.yCm * v.s;
+
+  return { x: cx - hx, y: cy - hy, w: 2 * hx, h: 2 * hy };
 }
 
-/** What the room says (sc-5033, as the demo's RoomDrawing): from 50% each table's name on it, or beside it where it does not fit and past its own colleague's ring, on the floor's white where any colleague's ring runs through it (the demo's platedNames), and a single seat's to its right; below 50% every name, count and fill bar where none meet each other or a colleague's ring, else the names alone as the iPhone's card places them, else none. `reach` is the px box the outermost colleague's ring about an item reaches, or null where none rings it. */
+/** An item's body as drawn below 50%, and a row's tab: what no other item's word may sit on (sc-5033, as the demo's drawnBodies). */
+export function drawnBodies(item: FloorItem, v: RoomView): Box[] {
+  const cx = v.ox + item.one.xCm * v.s;
+  const cy = v.oy + item.one.yCm * v.s;
+  if (item.kind === 'seat') {
+    const r = Math.max(5, CHAIR_RADIUS_CM * v.s);
+
+    return [{ x: cx - r, y: cy - r, w: 2 * r, h: 2 * r }];
+  }
+  const [hx, hy] = litHalf(item, false);
+  const a = (rotationOf(item) * Math.PI) / 180;
+  const c = Math.abs(Math.cos(a));
+  const n = Math.abs(Math.sin(a));
+  const wx = (isRound(item) ? hx : hx * c + hy * n) * v.s;
+  const wy = (isRound(item) ? hy : hx * n + hy * c) * v.s;
+  const body = { x: cx - wx, y: cy - wy, w: 2 * wx, h: 2 * wy };
+  if (item.kind !== 'row') return [body];
+  const [tx, ty] = turn(rowTabAt(item.one), rotationOf(item));
+  const th = Math.max(MIN_TAB, 2 * CHAIR_RADIUS_CM * v.s);
+
+  return [
+    body,
+    { x: cx + tx * v.s - TAB_WIDTH / 2, y: cy + ty * v.s - th / 2, w: TAB_WIDTH, h: th },
+  ];
+}
+
+/** What the room says (sc-5033, as the demo's RoomDrawing): from 50% each table's name on it, or beside it where it does not fit and past its own colleague's ring, on the floor's white where any colleague's ring runs through it (the demo's platedNames), and a single seat's to its right; below 50%, in the List's reading order, each name at its usual place, else the first clear one of the iPhone card's places, else none; then each table's count and fill bar under a name at its usual place, where clear; a row's tab letter always. Clear means inside the walls and off every word kept, every colleague's ring, and every other item's drawn body and tab, so one meeting never empties the room (as the demo's roomWords, ux's #143278). `reach` is the px box the outermost colleague's ring about an item reaches, or null where none rings it. */
 export function roomWords(
   t: TFunction,
   room: { widthCm: number; lengthCm: number },
@@ -179,63 +220,60 @@ export function roomWords(
       bars: [],
     };
 
-  const lettersOf = (said: readonly ShapeLabel[]) =>
-    said.map((one) => lettersBox(one.x, one.y, one.words));
-  const under = rows.map((row) => {
+  const walls: Box = { x: v.ox, y: v.oy, w: room.widthCm * v.s, h: room.lengthCm * v.s };
+  const bodies = rows.map((row) => ({ id: row.id, boxes: drawnBodies(row.item, v) }));
+  const kept: Box[] = [];
+  const clear = (row: ListRow, b: Box) =>
+    b.x >= walls.x &&
+    b.y >= walls.y &&
+    b.x + b.w <= walls.x + walls.w &&
+    b.y + b.h <= walls.y + walls.h &&
+    kept.every((k) => overlapArea(b, k) === 0) &&
+    ringBoxes.every((ring) => !crosses(ring, b)) &&
+    bodies.every((o) => o.id === row.id || o.boxes.every((d) => overlapArea(b, d) === 0));
+
+  const named = rows.flatMap((row) => {
     const { cx, cy } = centre(row);
     const ring = ringOf(row);
+    const words = placeName(t, row);
+    const by = wordsAt(row.item, cy, v.s, floor, ring == null ? 0 : ring.h / 2);
+    const usual = clear(row, lettersBox(cx, by, words));
+    const at = usual
+      ? { x: cx, y: by }
+      : cardSides(words, chairsAbout(row.item, v, reach(row.item)))
+          .flat()
+          .map((b) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 }))
+          .find((p) => clear(row, lettersBox(p.x, p.y, words)));
+    if (at == null) return [];
+    kept.push(lettersBox(at.x, at.y, words));
 
-    return { row, cx, by: wordsAt(row.item, cy, v.s, floor, ring == null ? 0 : ring.h / 2) };
+    return [{ row, cx, by, words, at, usual }];
   });
-  const all = under.flatMap(({ row, cx, by }): ShapeLabel[] => {
-    const name = { key: `${row.id}.name`, x: cx, y: by, words: placeName(t, row) };
-    if (row.item.kind === 'seat') return [name];
-
-    return [
-      name,
-      {
-        key: `${row.id}.of`,
-        x: cx,
-        y: by + COUNT_BELOW,
-        words: t('seating.listCount', { taken: row.taken, seats: row.taken + row.free }),
-        secondary: true,
-        regular: true,
-      },
-    ];
-  });
-  if (wordsApart(lettersOf(all), ringBoxes))
-    return {
-      labels: [...tabs, ...all],
-      bars: under
-        .filter(({ row }) => row.item.kind !== 'seat')
-        .map(({ row, cx, by }) => ({
-          key: `${row.id}.bar`,
-          x: cx - BAR_WIDTH / 2,
-          y: by + BAR_BELOW,
-          share: row.taken / Math.max(1, row.taken + row.free),
-        })),
-    };
-
-  const names = cardNames(
-    rows.map((row) => {
-      const ring = reach(row.item);
-
-      return {
-        id: row.id,
-        name: placeName(t, row),
-        yCm: row.item.one.yCm,
-        box: boxOf(row.item),
-        table: row.item.kind === 'table',
-        ...(ring == null ? {} : { ring }),
-      };
-    }),
-    v,
-    room,
-  ).flatMap((name): ShapeLabel[] => {
-    const row = rows.find((one) => one.id === name.id);
-
-    return row == null ? [] : [{ key: `${name.id}.name`, ...name, words: placeName(t, row) }];
+  const labels: ShapeLabel[] = [...tabs];
+  const bars: FillBar[] = [];
+  named.forEach(({ row, cx, by, words, at, usual }) => {
+    labels.push({ key: `${row.id}.name`, ...at, words });
+    if (row.item.kind === 'seat' || !usual) return;
+    const of = t('seating.listCount', { taken: row.taken, seats: row.taken + row.free });
+    const letters = lettersBox(cx, by + COUNT_BELOW, of);
+    const bar = { x: cx - BAR_WIDTH / 2, y: by + BAR_BELOW, w: BAR_WIDTH, h: BAR_HEIGHT };
+    if (!clear(row, letters) || !clear(row, bar)) return;
+    kept.push(letters, bar);
+    labels.push({
+      key: `${row.id}.of`,
+      x: cx,
+      y: by + COUNT_BELOW,
+      words: of,
+      secondary: true,
+      regular: true,
+    });
+    bars.push({
+      key: `${row.id}.bar`,
+      x: bar.x,
+      y: bar.y,
+      share: row.taken / Math.max(1, row.taken + row.free),
+    });
   });
 
-  return { labels: wordsApart(lettersOf(names), ringBoxes) ? names : [], bars: [] };
+  return { labels, bars };
 }

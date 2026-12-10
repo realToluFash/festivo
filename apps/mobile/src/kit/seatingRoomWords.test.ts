@@ -8,7 +8,17 @@ import { describe, expect, it } from 'vitest';
 
 import type { ListRow } from './seatingList.ts';
 import { colleagueReach } from './seatingRing.ts';
-import { lettersBox, nameAt, roomWords, wordsApart, wordsAt } from './seatingRoomWords.ts';
+import { overlapArea } from './seatingCard.ts';
+import {
+  BAR_HEIGHT,
+  BAR_WIDTH,
+  type ShapeLabel,
+  drawnBodies,
+  lettersBox,
+  nameAt,
+  roomWords,
+  wordsAt,
+} from './seatingRoomWords.ts';
 
 const table = (one: Partial<SeatingTable>): FloorItem => ({
   kind: 'table',
@@ -62,29 +72,12 @@ describe('a zoomed-out table words', () => {
   });
 });
 
-describe('words apart', () => {
-  it('holds when no two words meet', () => {
-    expect(wordsApart([lettersBox(100, 100, 'Table 1'), lettersBox(100, 125, '8 of 10')], [])).toBe(
-      true,
-    );
-  });
-
-  it('fails when two words meet', () => {
-    expect(wordsApart([lettersBox(100, 100, 'Table 1'), lettersBox(110, 104, 'Table 2')], [])).toBe(
-      false,
-    );
-  });
-
-  it('fails when a colleague ring runs through a word, not when the word sits inside it', () => {
-    const ring = { x: 50, y: 50, w: 200, h: 200, round: false };
-
-    expect(wordsApart([lettersBox(50, 100, 'Table 1')], [ring])).toBe(false);
-    expect(wordsApart([lettersBox(150, 150, 'Table 1')], [ring])).toBe(true);
-  });
-});
-
-const t = ((key: string, values?: { taken: number; seats: number }) =>
-  values == null ? key : `${values.taken} of ${values.seats}`) as unknown as TFunction;
+const t = ((key: string, values?: { taken: number; seats: number; label: string }) =>
+  key === 'seating.rowName'
+    ? `Row ${values?.label}`
+    : values == null
+      ? key
+      : `${values.taken} of ${values.seats}`) as unknown as TFunction;
 const room = { widthCm: 2000, lengthCm: 1200 };
 const noRing = () => null;
 
@@ -110,12 +103,172 @@ describe('the room words below 50%', () => {
       ['b.bar', 0.4],
     ]);
   });
+});
 
-  it('fall back to the names alone, no count and no bar, when two tables words meet', () => {
-    const { labels, bars } = keysOf([tableRow('a', 300, 300), tableRow('b', 420, 300)], 0.2);
+const rowOf = (id: string, label: string, xCm: number, yCm: number, seats: number): ListRow => ({
+  item: {
+    kind: 'row',
+    one: {
+      id,
+      label,
+      sectionId: null,
+      seats,
+      spacingCm: 50,
+      rotation: 0,
+      xCm,
+      yCm,
+      unusableSeats: [],
+      version: 1,
+      changedBy: null,
+      seated: [],
+    },
+  },
+  id,
+  seats,
+  taken: 0,
+  free: seats,
+  seated: [],
+});
 
-    expect(labels.map((one) => one.key)).toEqual(['a.name', 'b.name']);
+describe('the room words below 50%, each item keeping what is clear (ux, #143278)', () => {
+  const plan = { widthCm: 2400, lengthCm: 1800 };
+  const dense = [
+    rowOf('A', 'A', 1200, 360, 10),
+    ...(
+      [
+        ['8', 870, 570],
+        ['3', 1200, 570],
+        ['6', 1530, 570],
+        ['5', 870, 900],
+        ['1', 1200, 900],
+        ['4', 1530, 900],
+        ['9', 870, 1230],
+        ['2', 1200, 1230],
+        ['7', 1530, 1230],
+        ['10', 1200, 1560],
+      ] as const
+    ).map(([id, x, y]) => tableRow(id, x, y)),
+  ];
+  const tab: ShapeLabel = { key: 'A.tab', x: 0, y: 0, words: 'A' };
+  const ownerOf = (key: string) => key.slice(0, key.lastIndexOf('.'));
+  const said = (
+    rows: readonly ListRow[],
+    s: number,
+    reach: Parameters<typeof roomWords>[5] = noRing,
+    room = plan,
+  ) => roomWords(t, room, rows, { s, ox: 0, oy: 0 }, [tab], reach);
+  const boxesOf = (
+    rows: readonly ListRow[],
+    s: number,
+    reach = noRing as Parameters<typeof roomWords>[5],
+    room = plan,
+  ) => {
+    const { labels, bars } = said(rows, s, reach, room);
+
+    return [
+      ...labels
+        .filter((one) => one.key !== tab.key)
+        .map((one) => ({ id: ownerOf(one.key), box: lettersBox(one.x, one.y, one.words) })),
+      ...bars.map((bar) => ({
+        id: ownerOf(bar.key),
+        box: { x: bar.x, y: bar.y, w: BAR_WIDTH, h: BAR_HEIGHT },
+      })),
+    ];
+  };
+  const apart = (
+    rows: readonly ListRow[],
+    s: number,
+    reach = noRing as Parameters<typeof roomWords>[5],
+    room = plan,
+  ) => {
+    const boxes = boxesOf(rows, s, reach, room);
+    const bodies = rows.flatMap((row) =>
+      drawnBodies(row.item, { s, ox: 0, oy: 0 }).map((box) => ({ id: row.id, box })),
+    );
+    const rings = rows.flatMap((row) => {
+      const ring = reach(row.item);
+
+      return ring == null ? [] : [ring];
+    });
+
+    return boxes.every(
+      (a, i) =>
+        a.box.x >= 0 &&
+        a.box.y >= 0 &&
+        a.box.x + a.box.w <= room.widthCm * s &&
+        a.box.y + a.box.h <= room.lengthCm * s &&
+        boxes.every((b, j) => j <= i || overlapArea(a.box, b.box) === 0) &&
+        bodies.every((b) => b.id === a.id || overlapArea(a.box, b.box) === 0) &&
+        rings.every((ring) => overlapArea(a.box, ring) === 0),
+    );
+  };
+
+  it('in qa7’s room at the upright Fit, name every item and keep the counts and bars that are clear', () => {
+    const { labels, bars } = said(dense, 0.23);
+
+    expect(
+      labels.filter((one) => one.key.endsWith('.name')).map((one) => ownerOf(one.key)),
+    ).toEqual(dense.map((row) => row.id));
+    expect(labels.filter((one) => one.key.endsWith('.of')).map((one) => one.key)).toEqual([
+      '9.of',
+      '7.of',
+    ]);
+    expect(bars.map((bar) => bar.key)).toEqual(['9.bar', '7.bar']);
+    expect(apart(dense, 0.23)).toBe(true);
+  });
+
+  it('keep a row’s tab letter, whatever else meets', () => {
+    [0.23, 0.16, 0.1].forEach((s) => expect(said(dense, s).labels[0], `at ${s}`).toEqual(tab));
+  });
+
+  it('still name most of the room at a smaller Fit, no word over another item', () => {
+    [0.2, 0.16, 0.12].forEach((s) => {
+      const names = said(dense, s).labels.filter((one) => one.key.endsWith('.name'));
+      expect(names.length, `at ${s}`).toBeGreaterThan(dense.length / 2);
+      expect(apart(dense, s), `at ${s}`).toBe(true);
+    });
+  });
+
+  it('give a name with no clear place no words at all, its count and bar included', () => {
+    const packed = [
+      tableRow('a', 300, 300),
+      tableRow('b', 470, 300),
+      tableRow('c', 300, 470),
+      tableRow('d', 470, 470),
+    ];
+    const { labels, bars } = said(packed, 0.12, noRing, { widthCm: 770, lengthCm: 770 });
+    const named = labels.filter((one) => one.key.endsWith('.name')).map((one) => ownerOf(one.key));
+
+    expect(named.length).toBeLessThan(packed.length);
+    expect(
+      labels
+        .filter((one) => one.key.endsWith('.of'))
+        .every((one) => named.includes(ownerOf(one.key))),
+    ).toBe(true);
+    expect(bars.every((bar) => named.includes(ownerOf(bar.key)))).toBe(true);
+    expect(apart(packed, 0.12, noRing, { widthCm: 770, lengthCm: 770 })).toBe(true);
+  });
+
+  it('move a name off the wall, and draw no count under a moved name', () => {
+    const room = { widthCm: 1000, lengthCm: 600 };
+    const tight = [tableRow('Head', 130, 300)];
+    const { labels, bars } = said(tight, 0.2, noRing, room);
+    const name = labels.find((one) => one.key.endsWith('.name'));
+
+    expect(name).toBeDefined();
+    expect(name!.x).toBeGreaterThan(130 * 0.2);
+    expect(labels.some((one) => one.key.endsWith('.of'))).toBe(false);
     expect(bars).toEqual([]);
+    expect(apart(tight, 0.2, noRing, room)).toBe(true);
+  });
+
+  it('keep every word off a colleague’s ring', () => {
+    const v = { s: 0.23, ox: 0, oy: 0 };
+    const reach = (item: FloorItem) =>
+      item.one.id === '3' ? colleagueReach(item, v, true, 3) : null;
+
+    expect(said(dense, 0.23, reach).labels).not.toEqual(said(dense, 0.23).labels);
+    expect(apart(dense, 0.23, reach)).toBe(true);
   });
 });
 
