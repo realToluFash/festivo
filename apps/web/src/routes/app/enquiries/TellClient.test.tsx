@@ -206,8 +206,12 @@ describe('Tell {client} (sc-37133)', () => {
     expect(message?.textContent).toContain('quinta-feira, 14 de novembro de 2030');
   });
 
-  it('offers Tell after a cancel, in place of the toast', async () => {
+  it('offers Tell after a cancel, in place of the toast, with the focus on it', async () => {
     signedIn();
+    const focus = HTMLElement.prototype.focus;
+    vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement) {
+      if (this.closest('[inert]') == null) focus.call(this);
+    });
     answering(ANA, 204, {
       ...ANA,
       consultations: [
@@ -220,6 +224,7 @@ describe('Tell {client} (sc-37133)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Cancel consultation' }));
 
     const saved = await screen.findByRole('heading', { name: 'Consultation cancelled.' });
+    await waitFor(() => expect(document.activeElement).toBe(saved));
     const offer = saved.closest('aside')!;
     expect(within(offer).getByText('Let Ana Ferreira know it is cancelled.')).toBeTruthy();
     fireEvent.click(within(offer).getByRole('button', { name: 'Tell Ana Ferreira' }));

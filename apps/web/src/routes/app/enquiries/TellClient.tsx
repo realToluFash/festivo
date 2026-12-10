@@ -16,6 +16,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
+import { focusWhenFree } from '../../../layers.ts';
 import { useServerNow } from '../../../serverNow.ts';
 import { dayWords, timesWords } from './consultationWords.ts';
 import './tellClient.css';
@@ -24,12 +25,14 @@ function reachOf(enquiry: Enquiry): TellReach {
   return { phone: enquiry.phone?.number ?? null, email: enquiry.email, best: enquiry.bestWay };
 }
 
+/** After Cancel consultation's confirm the page is still inert under it, so the focus is tried again once that lifts. */
 function useTitleFocus(scrolls: boolean) {
   const title = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     if (scrolls) title.current?.scrollIntoView?.({ block: 'start' });
     title.current?.focus();
+    focusWhenFree(() => title.current);
   }, [scrolls]);
 
   return title;
