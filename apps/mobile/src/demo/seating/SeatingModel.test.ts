@@ -1074,6 +1074,14 @@ describe('adding, placing and deleting', () => {
     expect(item(field, 'top').rot).toBe(0);
   });
 
+  it('clears a refused resize from the screen once a move saves', () => {
+    const refused = run(pad, { type: 'resized', id: 't5', d: 100000 });
+    expect(refused.bar?.kind).toBe('amber');
+    const saved = run(refused, { type: 'moved', id: 't5', at: { x: 3000, y: 3000 } });
+    expect(saved.save).toBe('saving');
+    expect(saved.bar).toBeNull();
+  });
+
   it('deletes a table and sends its guests back to Without a seat', () => {
     const m = run(startOf('deleteTable', 'landscape'), { type: 'confirm' });
     expect(itemOf(m, 't4')).toBeNull();
