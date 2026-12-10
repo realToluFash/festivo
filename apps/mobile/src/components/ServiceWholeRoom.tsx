@@ -15,6 +15,7 @@ import {
   PHASE_LOOK,
   ariaSort,
   hasOpenRequest,
+  planOrder,
   listFormat,
   pressSort,
   roomAlerts,
@@ -22,9 +23,11 @@ import {
   sortedRows,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
+import { Fragment, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  findNodeHandle,
+  Platform,
   Pressable,
   ScrollView,
   type StyleProp,
@@ -46,6 +49,7 @@ import {
 } from '../kit/floorRequestWords.ts';
 import { KEY_FLAGGED, KEY_REQUEST, KEY_WORDS, keyLine } from '../kit/roomKey.ts';
 import { SETTLED_MS } from '../kit/keyboard.ts';
+import { focusChain, planStops, roomViews, viewStop } from '../kit/planFocus.ts';
 import {
   type RoomBlock,
   type RoomView,
@@ -239,14 +243,16 @@ function Views({
   manage,
   shape,
   onChoose,
+  stopRef,
 }: {
   view: RoomView;
   manage: boolean;
   shape: RoomShape;
   onChoose: (view: RoomView) => void;
+  stopRef?: (key: string) => (node: ViewInstance | null) => void;
 }) {
   const { t } = useTranslation();
-  const views: readonly RoomView[] = manage ? ['going', 'plan', 'list'] : ['plan', 'list'];
+  const views = roomViews(manage);
 
   return (
     <View
@@ -256,6 +262,7 @@ function Views({
       {views.map((one) => (
         <Pressable
           key={one}
+          ref={stopRef?.(viewStop(one))}
           onPress={() => onChoose(one)}
           accessibilityRole={viewsA11y(shape, view === one).role}
           accessibilityState={viewsA11y(shape, view === one).state}
@@ -428,13 +435,17 @@ function Room({
   const tileRef = (key: string) => (node: ViewInstance | null) => {
     tiles.current.set(key, node);
   };
+  const order = planOrder(sections);
+  useFocusChain(view === 'plan' && hasPlan ? planStops(roomViews(read.manage), order) : [], tiles);
 
   const offlineAt = offlineLines(
     shape,
     offline && !online,
     column && openTable != null && refusedInCard,
   );
-  const views = <Views view={view} manage={read.manage} shape={shape} onChoose={choose} />;
+  const views = (
+    <Views view={view} manage={read.manage} shape={shape} onChoose={choose} stopRef={tileRef} />
+  );
   const layout = column ? 'portrait' : 'landscape';
   const going = (
     <>
@@ -478,6 +489,7 @@ function Room({
     <Plan
       read={read}
       sections={sections}
+      order={order}
       open={open?.key ?? null}
       tileRef={tileRef}
       onOpen={(key) => openPanel(key)}
@@ -735,16 +747,52 @@ function Extras({ table, request }: { table: FloorTable; request: boolean }) {
   );
 }
 
+const NO_ID = -1;
+
+const tileId = (key: string) => `room.plan.${key}`;
+
+/** Android's Tab goes by where views sit on screen, so each stop names the next by its native tag (sc-146603). */
+function useFocusChain(
+  stops: readonly string[],
+  nodes: RefObject<Map<string, ViewInstance | null>>,
+): void {
+  const named = useRef(new Map<ViewInstance, number>());
+
+  // A turn of the tablet draws the tiles again under new tags, so the chain is checked after every render.
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const drawn = new Map<string, ViewInstance>();
+    const tags = new Map<string, number>();
+    for (const stop of stops) {
+      const node = nodes.current.get(stop);
+      const tag = node == null || !node.isConnected ? null : findNodeHandle(node);
+      if (node == null || tag == null) continue;
+      drawn.set(stop, node);
+      tags.set(stop, tag);
+    }
+    const chain = focusChain(stops, tags);
+    const now = new Map<ViewInstance, number>();
+    for (const [stop, node] of drawn) now.set(node, chain.get(stop) ?? NO_ID);
+    for (const [node] of named.current)
+      if (!now.has(node) && node.isConnected) now.set(node, NO_ID);
+    for (const [node, to] of now)
+      if ((named.current.get(node) ?? NO_ID) !== to) node.setNativeProps({ nextFocusForward: to });
+    named.current = new Map([...now].filter(([, to]) => to !== NO_ID));
+  });
+}
+
 /** One focusable button per table, in the plan's order; the app adds no key handling (Decided, 12 Nov). */
 function Plan({
   read,
   sections,
+  order,
   open,
   tileRef,
   onOpen,
 }: {
   read: FloorRead;
   sections: readonly RoomSection[];
+  order: readonly string[];
   open: string | null;
   tileRef: (key: string) => (node: ViewInstance | null) => void;
   onOpen: (key: string) => void;
@@ -752,7 +800,11 @@ function Plan({
   const { t } = useTranslation();
 
   return (
-    <View style={styles.card} testID="room.plan">
+    <View
+      style={styles.card}
+      experimental_accessibilityOrder={order.map(tileId)}
+      testID="room.plan"
+    >
       <View style={styles.zones}>
         {sections.map((section) => (
           <View key={section.id} style={styles.zone}>
@@ -767,6 +819,7 @@ function Plan({
                   <Pressable
                     key={table.key}
                     ref={tileRef(table.key)}
+                    nativeID={tileId(table.key)}
                     onPress={() => onOpen(table.key)}
                     accessibilityRole="button"
                     accessibilityLabel={tableSaid(t, table, request)}

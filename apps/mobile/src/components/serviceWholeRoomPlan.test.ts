@@ -21,6 +21,27 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
     expect(source).not.toMatch(/onKey(Down|Press|Up)/u);
   });
 
+  it('chains the views and every table for Tab, and names the plan’s order to VoiceOver and Full Keyboard Access (sc-146603)', () => {
+    const plan = source.slice(source.indexOf('function Plan('), source.indexOf('function List('));
+    const views = source.slice(
+      source.indexOf('function Views('),
+      source.indexOf('interface PageProps'),
+    );
+    const chain = source.slice(
+      source.indexOf('function useFocusChain('),
+      source.indexOf('function Plan('),
+    );
+
+    expect(source).toMatch(
+      /useFocusChain\(view === 'plan' && hasPlan \? planStops\(roomViews\(read\.manage\), order\) : \[\], tiles\);/u,
+    );
+    expect(chain).toMatch(/focusChain\(stops, tags\)/u);
+    expect(chain).toMatch(/setNativeProps\(\{ nextFocusForward: to \}\)/u);
+    expect(plan).toMatch(/experimental_accessibilityOrder=\{order\.map\(tileId\)\}/u);
+    expect(plan).toMatch(/ref=\{tileRef\(table\.key\)\}\s*nativeID=\{tileId\(table\.key\)\}/u);
+    expect(views).toMatch(/ref=\{stopRef\?\.\(viewStop\(one\)\)\}/u);
+  });
+
   it('keeps Plan and List while the first read is out', () => {
     const loading = source.slice(
       source.indexOf('function Loading('),

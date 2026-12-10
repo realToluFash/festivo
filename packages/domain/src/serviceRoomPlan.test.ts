@@ -95,6 +95,28 @@ describe('roomSections', () => {
     expect(planOrder(sections)).toEqual(['Table 1', 'Table 2', 'Table 10', 'Table 3']);
   });
 
+  it('takes a section’s tables, then its rows, then its blocks of seats, with No section last (sc-146603)', () => {
+    const row = { ...table('Row A', 'B', null), kind: 'row' as const };
+    const seats = {
+      ...table('seats', 'B', null),
+      key: 'Seats 1 to 6',
+      kind: 'block' as const,
+      name: null,
+      seats: ['1', '2', '3', '4', '5', '6'],
+    };
+    const tables = [table('Table 12', null, null), seats, row, ...OUT_OF_ORDER];
+
+    expect(planOrder(roomSections(floor(tables), 'en'))).toEqual([
+      'Table 1',
+      'Table 2',
+      'Table 10',
+      'Row A',
+      'Seats 1 to 6',
+      'Table 3',
+      'Table 12',
+    ]);
+  });
+
   it('names who is on each section, and nobody on one with no people', () => {
     const sections = roomSections(floor(OUT_OF_ORDER), 'en');
 
