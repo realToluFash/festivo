@@ -2106,6 +2106,18 @@ describe('seating guests (sc-4013, sc-4016, sc-5030)', () => {
     ).toBeGreaterThan(0);
   });
 
+  it(
+    'says where the guest is when a colleague seated them before the seat was taken',
+    SLOW,
+    async () => {
+      await seating('raceSeated');
+      expect(
+        screen.getByText('Someone just took that seat. Lucía Ortega is now at Table 2.'),
+      ).toBeDefined();
+      expect(within(panel()).queryByRole('button', { name: /^Lucía Ortega/u })).toBeNull();
+    },
+  );
+
   it('says so when no other table has room for everyone at a table', SLOW, async () => {
     await seating('moveAllNone');
     const dialog = screen.getByRole('dialog', { name: /^Table 1,/u });

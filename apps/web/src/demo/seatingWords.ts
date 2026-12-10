@@ -247,6 +247,7 @@ export const SW = {
   swapLine: '{{table}}, seat {{n}} is {{name}}’s.',
   swapWith: 'Swap with {{name}}',
   race: 'Someone just took that seat. {{name}} is still without a seat.',
+  raceSeated: 'Someone just took that seat. {{name}} is now at {{place}}.',
   undoRefused: 'These seats changed since. Nothing was undone.',
   unseatAll: 'Unseat everyone',
   unseat: 'Unseat',
