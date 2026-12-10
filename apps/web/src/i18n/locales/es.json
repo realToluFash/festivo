@@ -7591,7 +7591,7 @@
     "failed": "{{document}}: no se ha podido generar el archivo. No ha cambiado nada en el plano.",
     "tooDense": "{{document}}: no se ha podido generar el archivo. Hay mesas, filas y asientos tan juntos que no se pueden identificar con claridad uno por uno, ni siquiera en varias páginas. No ha cambiado nada en el plano.",
     "floor": "Plano de la sala",
-    "floorLine": "La sala en una página",
+    "floorLine": "La sala en una página, o en varias partes",
     "who": "Quién se sienta dónde",
     "whoLine": "Para la entrada",
     "downloadImage": "Descargar {{document}} como imagen",
