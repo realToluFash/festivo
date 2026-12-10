@@ -4315,6 +4315,8 @@
       "pauseLabel": "Pause {{name}}’s tray for {{table}}",
       "saidPaused": "{{name}}’s tray for {{table}} is paused.",
       "theKitchen": "The kitchen",
+      "kitchenMeta": "Each item as its station last marked it.",
+      "nowCourse": "Now · {{course}}",
       "itemLine": "{{item}} · {{station}} · {{people}}",
       "nobodyOnStation": "Nobody on {{station}}",
       "ready": "Ready",

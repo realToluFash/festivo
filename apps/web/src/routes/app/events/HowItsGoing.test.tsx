@@ -217,7 +217,7 @@ describe('How it’s going (sc-34107)', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('says who has the tray when another lead gave it first', async () => {
+  it('says who has the tray when another lead gave it first, in the dialog and under the header', async () => {
     vi.spyOn(api, 'giveServiceTray').mockRejectedValue(
       new ApiError({
         type: 'https://soirely.com/errors/tray_given',
@@ -232,9 +232,26 @@ describe('How it’s going (sc-34107)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Give to…' }));
     fireEvent.click(screen.getByRole('button', { name: /Bisi Lawal/u }));
 
-    expect(
-      await screen.findByText('Grace Udo has this tray now. Tobi Adeyemi gave it first.'),
-    ).toBeTruthy();
+    const said = 'Grace Udo has this tray now. Tobi Adeyemi gave it first.';
+    const dialog = screen.getByRole('dialog');
+    expect(await within(dialog).findByText(said)).toBeTruthy();
+    expect(screen.getAllByText(said)).toHaveLength(2);
+  });
+
+  it('clears a refused give once a retry gives the tray', async () => {
+    vi.spyOn(api, 'giveServiceTray')
+      .mockRejectedValueOnce(new Error('down'))
+      .mockResolvedValueOnce();
+    const { container } = show();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Give to…' }));
+    fireEvent.click(screen.getByRole('button', { name: /Bisi Lawal/u }));
+    await waitFor(() => expect(container.querySelector('.hg-refused')).not.toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: /Bisi Lawal/u }));
+
+    expect(await screen.findByText('Table 9’s tray is Bisi Lawal’s now.')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(container.querySelector('.hg-refused')).toBeNull();
   });
 
   it('says nobody else is on the section, and moves nobody', () => {

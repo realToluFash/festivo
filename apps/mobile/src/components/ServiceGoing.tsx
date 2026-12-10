@@ -21,7 +21,7 @@ import { flagWords } from '../kit/flagWords.ts';
 import { alertWords, givenLine, itemName } from '../kit/goingWords.ts';
 import { useHowItsGoing } from '../kit/useHowItsGoing.ts';
 import { tokens } from '../theme/tokens.ts';
-import { PrimaryButton, QuietButton, SecondaryButton } from './Buttons.tsx';
+import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
 import { type Shape, ShapeMark } from './FloorScreen.tsx';
 import { Glyph, type GlyphName } from './Glyph.tsx';
 import { useReadOut } from './ReadOut.tsx';
@@ -317,6 +317,9 @@ function Course({ read, wide }: { read: HowItsGoingRead; wide: boolean }) {
 
   return (
     <View style={styles.card} testID="going.course">
+      <Text size={13} weight="semibold" style={[styles.kicker, styles.upper]}>
+        {t('service.going.nowCourse', { course: read.course.name })}
+      </Text>
       <Text size={24} weight="bold" accessibilityRole="header">
         {t('service.going.courseLine', {
           served: counts.served,
@@ -488,15 +491,21 @@ function SectionRow({
                       <PausedChip />
                     </View>
                   ) : (
-                    <QuietButton
-                      label={t('service.going.pause')}
+                    <Pressable
+                      onPress={() => onPause(waiter, tray)}
+                      accessibilityRole="button"
                       accessibilityLabel={t('service.going.pauseLabel', {
                         name: waiter.name,
                         table: nameOf(tray.table),
                       })}
-                      onPress={() => onPause(waiter, tray)}
+                      style={({ pressed }) => [styles.textAction, pressed && styles.pressed]}
                       testID={`going.pause.${tray.id}`}
-                    />
+                    >
+                      <Glyph name="pause" size={16} ink={tokens.colorAccentText} />
+                      <Text size={15} weight="semibold" style={styles.accent}>
+                        {t('service.going.pause')}
+                      </Text>
+                    </Pressable>
                   )}
                 </View>
               </View>
@@ -529,6 +538,9 @@ function Kitchen({ items }: { items: readonly GoingItem[] }) {
     <View style={styles.card} testID="going.kitchen">
       <Text size={20} weight="bold" accessibilityRole="header">
         {t('service.going.theKitchen')}
+      </Text>
+      <Text size={14} style={styles.secondary}>
+        {t('service.going.kitchenMeta')}
       </Text>
       {atStations.map((item, at) => (
         <KitchenRow key={item.key} item={item} first={at === 0} />
@@ -810,6 +822,15 @@ const styles = StyleSheet.create({
   wrap: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceSm },
   secondary: { color: tokens.colorInkSecondary },
   kicker: { color: tokens.colorInkSecondary, letterSpacing: 0.6 },
+  upper: { textTransform: 'uppercase' },
+  textAction: {
+    minHeight: tokens.sizeHitPhonePrimary,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'flex-start',
+  },
+  accent: { color: tokens.colorAccentText },
   number: { fontVariant: ['tabular-nums'] },
   card: {
     gap: tokens.spaceSm,
