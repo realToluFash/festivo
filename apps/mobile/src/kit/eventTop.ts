@@ -11,9 +11,9 @@ import { type Shown, listEventOf, shownEvent } from './eventsList.ts';
 export interface EventTop {
   /** The event's areas head the page from the moment it opens, and stay over a failed load; a missing event has none. */
   inEvent: boolean;
-  /** Overview opens on the event's card, which names the page, its name taking focus once the event loads. */
+  /** No title heads the page: Overview's card names it once the event loads, and no area is titled while the event loads or after it failed, as the demo's loading frame titles none (sc-133431). */
   cardNamed: boolean;
-  /** Upright, the area names itself at the head of its scroll, under the demo's ‹ Events row. */
+  /** Upright, the area names itself at the head of its scroll, under the demo's ‹ Events row, once the event has loaded. */
   areaTitled: boolean;
   /** Who draws ‹ in the frame: the phone's back row, and upright the row it shares with the bell. */
   frameBack: 'area' | 'events' | null;
@@ -27,10 +27,12 @@ export function eventTop(kind: LayoutKind, area: EventPlace, opened: Opened['kin
   // A missing event stands in the Events frame with its own Back to Events, as the demo's deleted event does (sc-1468, sc-80863).
   if (!inEvent) return { inEvent, cardNamed: true, areaTitled: false, frameBack: null };
 
+  const titled = area !== 'overview' && opened === 'loaded';
+
   return {
     inEvent,
-    cardNamed: area === 'overview',
-    areaTitled: portrait && area !== 'overview',
+    cardNamed: !titled,
+    areaTitled: portrait && titled,
     frameBack: kind === 'phone' ? 'area' : portrait ? 'events' : null,
   };
 }

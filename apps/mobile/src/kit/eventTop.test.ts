@@ -69,12 +69,26 @@ describe("an event's page top", () => {
 
   it("on its side, draws no ‹ in the pane on any other area, the sidebar's Overview being the way back", () => {
     for (const opened of ['loading', 'loaded'] as const)
-      expect(eventTop('tabletLandscape', 'budget', opened)).toEqual({
+      expect(eventTop('tabletLandscape', 'budget', opened)).toMatchObject({
         inEvent: true,
-        cardNamed: false,
         areaTitled: false,
         frameBack: null,
       });
+  });
+
+  it('titles no area while the event loads or after it failed, as the demo draws only the state under the tabs (sc-133431)', () => {
+    for (const kind of ['phone', 'tabletPortrait', 'tabletLandscape'] as const)
+      for (const opened of ['loading', 'failed'] as const)
+        expect(eventTop(kind, 'messages', opened)).toMatchObject({
+          inEvent: true,
+          cardNamed: true,
+          areaTitled: false,
+        });
+    expect(eventTop('tabletPortrait', 'messages', 'loaded')).toMatchObject({
+      cardNamed: false,
+      areaTitled: true,
+    });
+    expect(eventTop('tabletLandscape', 'messages', 'loaded').cardNamed).toBe(false);
   });
 
   it('draws a missing event in the bare Events frame, its own Back to Events the way back', () => {
