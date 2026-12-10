@@ -284,4 +284,14 @@ describe('Text it to me instead, not got through (sc-146027)', () => {
     expect(screen.queryByText(FAILED)).toBeNull();
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Check your messages');
   });
+
+  it('keeps the note on Send a new code, which sends on WhatsApp again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await open('/demo/staff-sign-in?state=code-text-failed');
+
+    for (let second = 0; second < 60; second++) await wait(1000);
+    press('Send a new code');
+    expect(screen.getByText(FAILED)).toBeDefined();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Check WhatsApp');
+  });
 });
