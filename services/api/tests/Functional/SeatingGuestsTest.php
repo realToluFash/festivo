@@ -308,6 +308,20 @@ final class SeatingGuestsTest extends ApiTestCase
     }
 
     #[Test]
+    public function aGuestPickedOntoTheirOwnSingleSeatStaysWithNoMessage(): void
+    {
+        $single = $this->addSingleSeat();
+        $ada = $this->guest('Ada Obi');
+        $this->as($this->owner, 'POST', $this->plan() . '/guests/seat', ['guestId' => $ada, 'kind' => 'seat', 'placeId' => $single]);
+
+        $answer = $this->as($this->owner, 'POST', $this->plan() . '/guests/seat', ['guestId' => $ada, 'kind' => 'seat', 'placeId' => $single, 'seat' => null]);
+
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame([], $answer['moves'] ?? null);
+        self::assertSame([[1, 'Ada Obi']], $this->namesAt($single, 'singleSeats'));
+    }
+
+    #[Test]
     public function aShortTableSaysSoAndSeatsJustTheLeadWhenAsked(): void
     {
         $table = $this->addTable(seats: 3);
