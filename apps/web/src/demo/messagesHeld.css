@@ -1,0 +1,64 @@
+.mg .mg-held-row {
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mg .mg-held-row:hover {
+  background: var(--colorNeutralFill);
+}
+
+.mg .mg-held-row.is-on {
+  background: var(--colorAccentTint);
+}
+
+.mg-held-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--spaceSm);
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.mg .mg-held-order {
+  color: var(--colorInkSecondary);
+  font: 500 14px/1.45 var(--fontFamily);
+}
+
+.mg-held-past {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceXs) 18px;
+}
+
+.mg .mg-held-add {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--sizeHit);
+  padding: 0 var(--spaceXxl);
+  border-radius: var(--radiusPill);
+  font: 600 15px/1 var(--fontFamily);
+  text-decoration: none;
+}
+
+.mg .mg-held-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin-top: var(--spaceXs);
+  color: var(--colorInkSecondary);
+  font: 500 14px/1.4 var(--fontFamily);
+}
+
+.mg-held-line .mg-mark {
+  margin-top: 3px;
+}
+
+.mg-held-line strong {
+  color: var(--colorInk);
+  font-weight: 600;
+}
