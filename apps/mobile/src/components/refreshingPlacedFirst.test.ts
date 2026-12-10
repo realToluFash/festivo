@@ -17,7 +17,7 @@ describe('Refreshing… on Guests opened with its list kept (sc-57731)', () => {
   it('is drawn under the heading only once it is known not to fit beside Back, so Paste does not move under a press', () => {
     expect(screen).toMatch(/useState<boolean \| null>\(null\)/u);
     expect(screen).toMatch(
-      /besideBackRow === 'givingWay' && refreshingBesideBack !== false \? null : refreshing/u,
+      /besideBackRow === 'givingWay' && refreshingBesideBack !== false\s+\? null\s+: refreshing/u,
     );
     expect(screen).toMatch(/area === 'overview' && refreshingBesideBack === false/u);
   });
