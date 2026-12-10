@@ -20,6 +20,8 @@ export type BudgetSeen =
       figures: BudgetFigures;
       /** Received since the line last opened: only then is it Live, and Mark paid offered. */
       live: boolean;
+      /** "● Live" by the title: never on first open, only once a live change has arrived or a fetch after a gap has succeeded, and only while live (Decided, 10 Dec 2026, #144325). */
+      liveMark?: boolean;
       /** A fetch is out to bring figures that are not live up to date. */
       getting: boolean;
       failed?: boolean;
@@ -50,6 +52,8 @@ export function useBudget({
   const [seen, setSeen] = useState<BudgetSeen>({ kind: 'loading' });
   const asked = useRef(0);
   const changes = useRef(0);
+  /** Not live since the last figures arrived: the line dropped, the app went to the background, or a fetch failed. The line's first opening is no gap. */
+  const lost = useRef(false);
 
   const fetchAll = useCallback(
     (news = false) => {
@@ -65,10 +69,13 @@ export function useBudget({
           if (mine !== asked.current) return;
           const figures = { budget, plan, quotes, payers, at: new Date().toISOString() };
           void keepFigures(eventId, organisationId, figures);
+          const back = lost.current;
+          lost.current = false;
           setSeen((was) => ({
             kind: 'shown',
             figures,
             live: true,
+            liveMark: news || back || (was.kind === 'shown' && was.live && was.liveMark === true),
             getting: false,
             failed: false,
             change:
@@ -87,6 +94,7 @@ export function useBudget({
             setSeen({ kind: 'refused' });
             return;
           }
+          lost.current = true;
           const never = neverReached(error);
           setSeen((was) =>
             was.kind === 'shown'
@@ -130,15 +138,19 @@ export function useBudget({
     const line = followTopic(topicsOf(eventId), {
       subscribe: () => api.budgetSubscription(eventId),
       onGap: () => read(),
-      onDrop: () =>
-        setSeen((was) => (was.kind === 'shown' && was.live ? { ...was, live: false } : was)),
+      onDrop: () => {
+        lost.current = true;
+        setSeen((was) => (was.kind === 'shown' && was.live ? { ...was, live: false } : was));
+      },
       onData: (data) => {
         if (data != null) read(true);
       },
     });
     const away = AppState.addEventListener('change', (next) => {
-      if (next === 'background')
+      if (next === 'background') {
+        lost.current = true;
         setSeen((was) => (was.kind === 'shown' && was.live ? { ...was, live: false } : was));
+      }
       if (next === 'active') read();
     });
 
