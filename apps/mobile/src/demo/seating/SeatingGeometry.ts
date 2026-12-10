@@ -467,33 +467,45 @@ function meets(a: Box, b: Box): boolean {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 }
 
-/** Where each pill of one stack sits at place i: at its own ring's place, or higher where that would bring it within a 2 px gap of the pill inside it, so no pill covers another whichever place the stack takes (sc-140932). */
+/** The places, of each ring's six, at its bottom left and bottom right, where a stack grows down, away from its item (sc-140932, #144101). */
+const GROWS_DOWN = [2, 3];
+
+/** Where each pill of one stack sits at place i: at its own ring's place, or a pill further out where that would bring it within a 2 px gap of the pill inside it, so no pill covers another whichever place the stack takes. A stack grows away from its item: up from a top or side place, down from a bottom one (sc-140932). */
 export function stackPlaces(stack: readonly (readonly Point[])[], i: number, h: number): Point[] {
+  const down = GROWS_DOWN.includes(i);
   const placed: Point[] = [];
   stack.forEach((places) => {
     const p = places[i];
     if (p == null) return;
     const inside = placed[placed.length - 1];
-    placed.push(inside == null ? p : { x: p.x, y: Math.min(p.y, inside.y - h - 2) });
+    if (inside == null) placed.push(p);
+    else
+      placed.push({
+        x: p.x,
+        y: down ? Math.max(p.y, inside.y + h + 2) : Math.min(p.y, inside.y - h - 2),
+      });
   });
   return placed;
 }
 
-/** Which of the places one stack of pills takes together, each set by stackPlaces: the first where none covers a word, or the one that covers least (sc-140932). */
+/** Which of the places one stack of pills takes together, each set by stackPlaces: the first where every pill is on the canvas and none covers a word, else the one that leaves least of it off the canvas, then covers least (sc-140932). Nothing is reserved about the room for a stack, and no pill is cut by the canvas's edge (#144101). */
 export function clearStack(
   stack: readonly (readonly Point[])[],
   w: number,
   h: number,
   words: readonly Box[],
+  canvas: Box | null = null,
 ): number {
   const at = (i: number): Box[] => stackPlaces(stack, i, h).map((p) => ({ x: p.x, y: p.y, w, h }));
   const covered = (i: number) =>
     at(i).reduce((n, p) => n + words.reduce((t, b) => t + overlapArea(p, b), 0), 0);
+  const off = (i: number) =>
+    canvas == null ? 0 : at(i).reduce((n, p) => n + w * h - overlapArea(p, canvas), 0);
   const count = stack[0]?.length ?? 0;
   let best = 0;
   for (let i = 0; i < count; i += 1) {
-    if (!at(i).some((p) => words.some((b) => meets(p, b)))) return i;
-    if (covered(i) < covered(best)) best = i;
+    if (off(i) === 0 && !at(i).some((p) => words.some((b) => meets(p, b)))) return i;
+    if (off(i) < off(best) || (off(i) === off(best) && covered(i) < covered(best))) best = i;
   }
   return best;
 }

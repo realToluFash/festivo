@@ -20,6 +20,7 @@ import {
   HANDLE_DRAWN,
   HANDLE_HIT,
   type Detail,
+  type Box,
   type Point,
   type View as Shown,
   bounds,
@@ -633,6 +634,7 @@ export function RoomDrawing({
   grid = true,
   floor = true,
   names,
+  keepOut = [],
   children,
 }: {
   m: Seating;
@@ -644,6 +646,8 @@ export function RoomDrawing({
   grid?: boolean;
   floor?: boolean;
   names?: readonly { id: string; x: number; y: number }[];
+  /** What floats over the canvas, which a stack of pills keeps out from under as it does a word (#144101). */
+  keepOut?: readonly Box[];
   children?: ReactNode;
 }) {
   const detail = detailOf(v.s);
@@ -725,10 +729,18 @@ export function RoomDrawing({
       });
   });
   if (placed == null) plateLabels(labels, platedNames(items, looks, v, m.room));
-  const taken = labels.map((l) => wordsBox(l.x, l.y, l.words, l.size, l.start === true));
+  const taken = [
+    ...keepOut,
+    ...labels.map((l) => wordsBox(l.x, l.y, l.words, l.size, l.start === true)),
+  ];
+  const canvas = { x: 0, y: 0, w: width, h: height };
   const pills = badges.flatMap((b) => {
     const corners = b.pills.map((one) => one.corners);
-    const placed = stackPlaces(corners, clearStack(corners, BADGE_W, BADGE_H, taken), BADGE_H);
+    const placed = stackPlaces(
+      corners,
+      clearStack(corners, BADGE_W, BADGE_H, taken, canvas),
+      BADGE_H,
+    );
     return b.pills.flatMap((one, k) => {
       const at = placed[k];
       if (at == null) return [];
@@ -1121,7 +1133,15 @@ export function RoomSurface({
     : { left: v.ox, top: under && bar != null ? bar.bottom + tokens.spaceXxs : nameTop };
   return (
     <View ref={box} style={styles.fill} onLayout={measure} {...gestures.panHandlers}>
-      <RoomDrawing m={m} v={v} width={width} height={height} items={items} looks={looks}>
+      <RoomDrawing
+        m={m}
+        v={v}
+        width={width}
+        height={height}
+        items={items}
+        looks={looks}
+        keepOut={toolsOver(width, viewsEnd, printStart)}
+      >
         {drawCaption && (
           <Text
             size={12.5}
@@ -1209,6 +1229,23 @@ export function RoomSurface({
       </RoomDrawing>
     </View>
   );
+}
+
+/** The view switch at the canvas's top left and Print at its top right, over the room (#144101). */
+function toolsOver(width: number, viewsEnd: number, printStart: number): Box[] {
+  return [
+    ...(viewsEnd > 0 ? [{ x: 0, y: 0, w: viewsEnd + tokens.spaceXs, h: VIEWS_BAND }] : []),
+    ...(printStart > 0
+      ? [
+          {
+            x: printStart - tokens.spaceXs,
+            y: 0,
+            w: width - printStart + tokens.spaceXs,
+            h: VIEWS_BAND,
+          },
+        ]
+      : []),
+  ];
 }
 
 /** The small map at 200% and up: the whole room, the view's rectangle in Violet. */

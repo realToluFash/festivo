@@ -47,6 +47,8 @@ const STACKED = {
     { who: ABOVE_FOUR[2] ?? PRIYA, seat: 1 },
   ],
 };
+/** Five on Table 2, moved up by the room's top wall, where a stack climbing from the ring's top would leave the canvas (#144101). */
+const BY_THE_WALL = { t2: STACKED.t10 };
 const STACKED_PEOPLE = [...FIVE, ...NEXT_FOUR.slice(0, 2), ...ABOVE_FOUR.slice(0, 3)];
 
 export function blank(layout: Layout): Seating {
@@ -589,6 +591,8 @@ function tablet(state: SeatingState, b: Seating): Seating {
       return { ...b, people: STACKED_PEOPLE, rings: STACKED, zoom: at(0.375, 1590, 760) };
     case 'presenceStackChosen':
       return chosen(b, 't4', { people: STACKED_PEOPLE, rings: STACKED });
+    case 'presenceStackWall':
+      return { ...moved(b, 't2', { y: 130 }), people: STACKED_PEOPLE, rings: BY_THE_WALL };
     case 'reconnecting':
       return { ...b, presence: 'reconnecting', people: [] };
     case 'left':
