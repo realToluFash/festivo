@@ -18,7 +18,8 @@ export default function DemoLayout() {
   const sheet = useStepsInSheet();
   const phone = useLayout().kind === 'phone';
   const { height: windowHeight } = useWindowDimensions();
-  const [inSheet, setInSheet] = useState(false);
+  const [frameHeight, setFrameHeight] = useState(0);
+  const inSheet = heldInSheet(frameHeight, windowHeight);
 
   useEffect(() => {
     forgetName();
@@ -32,7 +33,7 @@ export default function DemoLayout() {
   return (
     <View
       style={styles.whole}
-      onLayout={(event) => setInSheet(heldInSheet(event.nativeEvent.layout.height, windowHeight))}
+      onLayout={(event) => setFrameHeight(event.nativeEvent.layout.height)}
     >
       <DemoInSheet value={inSheet}>
         <Stack
