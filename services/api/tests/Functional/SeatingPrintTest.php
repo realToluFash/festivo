@@ -997,8 +997,8 @@ final class SeatingPrintTest extends ApiTestCase
                 self::assertEqualsWithDelta($top('Owambe')['yMax'], $top($asOf)['yMax'], 1.0, $language . ' page ' . ($n + 1) . ': the as-of sits on the event\'s line');
                 $tags = Vec\filter($words, static fn (array $word): bool => $part === $word['text'] && $word['yMin'] > $top('Owambe')['yMin']);
                 self::assertNotSame([], $tags, $language . ' page ' . ($n + 1) . ': a part named in the room or on a match line');
-                foreach ($tags as $tag) {
-                    self::assertGreaterThan($top($asOf)['yMax'] + 10, $tag['yMin'], $language . ' page ' . ($n + 1) . ': a part\'s name is under the head\'s rule');
+                foreach (Vec\filter($words, static fn (array $word): bool => $word['yMin'] > $top('Owambe')['yMin'] + 0.5) as $drawn) {
+                    self::assertGreaterThan($top($asOf)['yMax'] + 10, $drawn['yMin'], $language . ' page ' . ($n + 1) . ': the room\'s "' . $drawn['text'] . '" is under the head\'s rule');
                 }
             }
         }
