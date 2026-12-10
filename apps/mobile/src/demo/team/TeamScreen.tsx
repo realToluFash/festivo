@@ -7,7 +7,7 @@ import { PrimaryButton, QuietButton, SecondaryButton } from '../../components/Bu
 import type { GlyphName } from '../../components/Glyph.tsx';
 import { readOut } from '../../components/ReadOut.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
-import { Sheet } from '../../components/Sheet.tsx';
+import { SHEET_GRABBER_STRIP, Sheet, SheetScrollView } from '../../components/Sheet.tsx';
 import { PageToast } from '../../components/Summary.tsx';
 import { Text } from '../../components/Text.tsx';
 import { PHONE_TAB_BAR, TabBar, TabBarFade, tabBarFoot } from '../../components/TodayCover.tsx';
@@ -19,7 +19,6 @@ import { goBack } from '../DemoScreen.tsx';
 import { Glyph } from '../queue/QueueParts.tsx';
 import {
   CHOOSE_LINE,
-  EMPTY_LINE,
   NEED_LINE,
   NOW,
   PLACES,
@@ -59,6 +58,8 @@ export function TeamRoute() {
   return <Team key={state} start={state} />;
 }
 
+const OFFERED = 'In Here, and can work it';
+
 const GROUPS: readonly { title: string; kind: PlaceKind }[] = [
   { title: 'Sections', kind: 'section' },
   { title: 'Kitchen', kind: 'kitchen' },
@@ -97,7 +98,9 @@ function Team({ start }: { start: ReturnType<typeof teamStateOf> }) {
   }, [said, s.say, s.focus]);
 
   const panel =
-    s.sheet == null ? null : <MovePanel s={s} apply={apply} side={side} phone={phone} />;
+    s.sheet == null ? null : (
+      <MovePanel s={s} apply={apply} side={side} phone={phone} card={docked} />
+    );
 
   return (
     <View style={[styles.page, { paddingTop: insets.top }]}>
@@ -123,10 +126,6 @@ function Team({ start }: { start: ReturnType<typeof teamStateOf> }) {
         {!s.manage ? (
           <Text size={15} style={styles.secondary}>
             Without service.manage there is no Team tab: Next, Floor and Service only.
-          </Text>
-        ) : s.empty ? (
-          <Text size={16} weight="medium" testID="team.empty">
-            {EMPTY_LINE}
           </Text>
         ) : (
           <View style={docked ? styles.side : undefined}>
@@ -200,11 +199,6 @@ function Team({ start }: { start: ReturnType<typeof teamStateOf> }) {
             onPress={() => setS({ ...s, manage: !s.manage, sheet: null })}
             testID="team.demo.manage"
           />
-          <SecondaryButton
-            label={s.empty ? 'Give the event its places' : 'An event with no places'}
-            onPress={() => setS({ ...s, empty: !s.empty, sheet: null })}
-            testID="team.demo.empty"
-          />
         </DemoOnly>
       </ScrollView>
       {phone && (
@@ -227,7 +221,13 @@ function Team({ start }: { start: ReturnType<typeof teamStateOf> }) {
           opener={opener}
           testID="team.sheet"
         >
-          {panel}
+          <SheetScrollView
+            holdsHeading
+            style={styles.sheetScroll}
+            contentContainerStyle={[styles.sheet, phone && styles.sheetUnderGrabber]}
+          >
+            {panel}
+          </SheetScrollView>
         </Sheet>
       )}
       {s.toast !== '' && (
@@ -254,9 +254,7 @@ function Header({ s }: { s: TeamState }) {
         {s.manage ? 'Team' : 'Service'}
       </Text>
       <Text size={15} weight="medium" style={styles.secondary}>
-        {s.manage && !s.empty
-          ? `Mains · ${PLACES.length} places · ${peopleCount(s)} people on them`
-          : 'Mains'}
+        {s.manage ? `${PLACES.length} places · ${peopleCount(s)} people on them` : 'Mains'}
       </Text>
       <View style={styles.status}>
         {offline ? (
@@ -417,11 +415,13 @@ function MovePanel({
   apply,
   side,
   phone,
+  card,
 }: {
   s: TeamState;
   apply: (next: TeamState) => void;
   side: number;
   phone: boolean;
+  card: boolean;
 }) {
   const sheet = s.sheet;
   if (sheet == null) return null;
@@ -438,7 +438,7 @@ function MovePanel({
   );
 
   return (
-    <View style={[styles.panel, !phone && styles.panelCard]} testID="team.panel">
+    <View style={[styles.panel, card && styles.panelCard]} testID="team.panel">
       <Text size={22} weight="bold" accessibilityRole="header">
         Move someone to {name}
       </Text>
@@ -450,38 +450,43 @@ function MovePanel({
       {people.length === 0 ? (
         <Text size={15}>Nobody in Here can work {name}.</Text>
       ) : (
-        <View style={styles.choices} accessibilityRole="radiogroup">
-          {people.map((p) => {
-            const chosen = sheet.who === p.name;
-            const line = candidateLine(s, p);
-            const leaves =
-              stationsOf(s, p.name).length >= 2
-                ? leavesLine(emptied(s, p.name, sheet.place, 'instead'))
-                : '';
-            return (
-              <Pressable
-                key={p.name}
-                onPress={() => apply(choose(s, p.name))}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: chosen }}
-                accessibilityLabel={`${p.name}, ${line}${leaves === '' ? '' : `. ${leaves}`}`}
-                style={[styles.choice, { minHeight: side + 8 }, chosen && styles.choiceOn]}
-                testID={`team.who.${p.name}`}
-              >
-                <Disc name={p.name} you={p.you === true} />
-                <View style={styles.grow}>
-                  <Text size={16} weight="semibold">
-                    {p.name}
-                  </Text>
-                  <Text size={14} style={styles.secondary}>
-                    {line}
-                  </Text>
-                  {leaves !== '' && <WarnLine words={leaves} />}
-                </View>
-                <View style={[styles.radio, chosen && styles.radioOn]} />
-              </Pressable>
-            );
-          })}
+        <View style={styles.choices}>
+          <Text size={14} weight="semibold" style={styles.secondary}>
+            {OFFERED}
+          </Text>
+          <View style={styles.choices} accessibilityRole="radiogroup">
+            {people.map((p) => {
+              const chosen = sheet.who === p.name;
+              const line = candidateLine(s, p);
+              const leaves =
+                stationsOf(s, p.name).length >= 2
+                  ? leavesLine(emptied(s, p.name, sheet.place, 'instead'))
+                  : '';
+              return (
+                <Pressable
+                  key={p.name}
+                  onPress={() => apply(choose(s, p.name))}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: chosen }}
+                  accessibilityLabel={`${p.name}, ${line}${leaves === '' ? '' : `. ${leaves}`}`}
+                  style={[styles.choice, { minHeight: side + 8 }, chosen && styles.choiceOn]}
+                  testID={`team.who.${p.name}`}
+                >
+                  <Disc name={p.name} you={p.you === true} />
+                  <View style={styles.grow}>
+                    <Text size={16} weight="semibold">
+                      {p.name}
+                    </Text>
+                    <Text size={14} style={styles.secondary}>
+                      {line}
+                    </Text>
+                    {leaves !== '' && <WarnLine words={leaves} />}
+                  </View>
+                  <View style={[styles.radio, chosen && styles.radioOn]} />
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
       )}
       {refused && (
@@ -588,6 +593,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: tokens.colorAttentionBorder,
   },
+  sheetScroll: { flexShrink: 1 },
+  sheet: { padding: tokens.spaceXl },
+  sheetUnderGrabber: { paddingTop: 27 - SHEET_GRABBER_STRIP },
   panel: { gap: tokens.spaceMd, paddingBottom: tokens.spaceLg },
   panelCard: {
     padding: tokens.spaceXl,

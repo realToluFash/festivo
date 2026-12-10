@@ -16,6 +16,7 @@ use App\Domain\Seating\Print\Model\Ref;
 use App\Domain\Seating\Print\Model\Segment;
 use App\Domain\Seating\Print\Model\Sheet;
 use App\Domain\Seating\Print\Model\Solid;
+use App\Pdf\Deadline;
 use Psl\Dict;
 use Psl\Iter;
 use Psl\Math;
@@ -36,8 +37,9 @@ final readonly class ReferencePlacement
     /**
      * @param list<PlanItem>        $items
      * @param array<string, string> $refs
-     * @param list<Solid>           $solids in centimetres
-     * @param ?list<string>         $own    on a part's page (sc-124567), the items that carry a reference there, each kept inside $within; every item given stays in the way of their lines
+     * @param list<Solid>           $solids   in centimetres
+     * @param ?list<string>         $own      on a part's page (sc-124567), the items that carry a reference there, each kept inside $within; every item given stays in the way of their lines
+     * @param ?Deadline             $deadline checked before each reference is placed, the slowest step of a crowded plan's print (sc-144347)
      */
     public function __construct(
         private array $items,
@@ -47,6 +49,7 @@ final readonly class ReferencePlacement
         private float $top,
         private ?array $own = null,
         private ?Box $within = null,
+        private ?Deadline $deadline = null,
     ) {
     }
 
@@ -113,6 +116,7 @@ final readonly class ReferencePlacement
         $placed = [];
         $missed = 0;
         foreach ($this->outsideIn($fit, $parts, $inside) as $item) {
+            $this->deadline?->check();
             $text = $this->refs[$item->id] ?? '';
             $dot = $this->dotOf($item, $fit);
             $route = $lines->route($dot, InstrumentSans::width($text, $px), $px * self::CAP, $item->id, $bounds, $free);
