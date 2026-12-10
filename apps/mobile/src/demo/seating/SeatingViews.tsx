@@ -1,6 +1,7 @@
 import {
   Fragment,
   type ReactNode,
+  type RefObject,
   createContext,
   useCallback,
   useContext,
@@ -416,15 +417,25 @@ function SeatRings({
 const LIST_TABS: readonly ListTab[] = ['With space', 'Full', 'All'];
 
 /** Scrolls the List just far enough to show what a tap opened under a row, never past the line tapped (sc-138425, #145123). */
-const RevealContext = createContext<(view: ViewInstance | null) => void>(() => undefined);
+const RevealContext = createContext<(view: ViewInstance | null, line: ViewInstance | null) => void>(
+  () => undefined,
+);
 
-function Revealed({ children, testID }: { children: ReactNode; testID?: string }) {
+function Revealed({
+  children,
+  line,
+  testID,
+}: {
+  children: ReactNode;
+  line: RefObject<ViewInstance | null>;
+  testID?: string;
+}) {
   const reveal = useContext(RevealContext);
   const view = useRef<ViewInstance>(null);
   useEffect(() => {
-    const frame = requestAnimationFrame(() => reveal(view.current));
+    const frame = requestAnimationFrame(() => reveal(view.current, line.current));
     return () => cancelAnimationFrame(frame);
-  }, [reveal]);
+  }, [reveal, line]);
   return (
     <View ref={view} testID={testID}>
       {children}
@@ -438,19 +449,22 @@ export function ListView({ m, go, top }: { m: Seating; go: Go; top: number }) {
   const manage = editable(m);
   const shown = listed(m.items, m.listTab);
   const targets = useRef<Record<string, ViewInstance | null>>({});
+  const shortRow = useRef<ViewInstance>(null);
   const scroller = useRef<ScrollViewInstance>(null);
   const offset = useRef(0);
   const reduced = useReducedMotion();
   const reveal = useCallback(
-    (view: ViewInstance | null) => {
+    (view: ViewInstance | null, line: ViewInstance | null) => {
       const pane = scroller.current;
-      if (view == null || pane == null) return;
+      if (view == null || line == null || pane == null) return;
       pane.measureInWindow((_x, paneY, _w, paneH) => {
-        view.measureInWindow((_bx, y, _bw, h) => {
-          const below = y + h + tokens.spaceMd - (paneY + paneH);
-          const room = y - tokens.sizeHit - (paneY + top);
-          const by = Math.min(below, room);
-          if (by > 0) pane.scrollTo({ y: offset.current + by, animated: !reduced });
+        line.measureInWindow((_lx, lineY) => {
+          view.measureInWindow((_bx, y, _bw, h) => {
+            const below = y + h + tokens.spaceMd - (paneY + paneH);
+            const room = lineY - (paneY + top);
+            const by = Math.min(below, room);
+            if (by > 0) pane.scrollTo({ y: offset.current + by, animated: !reduced });
+          });
         });
       });
     },
@@ -509,9 +523,13 @@ export function ListView({ m, go, top }: { m: Seating; go: Go; top: number }) {
         </View>
         {shown.map((it) => {
           const open = m.listOpen === it.id;
+          const short = m.pop?.kind === 'short' && m.pop.id === it.id && party != null;
           return (
             <View key={it.id}>
-              <View style={[styles.listRow, open && styles.rowOpen]}>
+              <View
+                ref={short ? shortRow : undefined}
+                style={[styles.listRow, open && styles.rowOpen]}
+              >
                 <Pressable
                   ref={(view) => {
                     targets.current[it.id] = view;
@@ -587,9 +605,7 @@ export function ListView({ m, go, top }: { m: Seating; go: Go; top: number }) {
                   />
                 )}
               </View>
-              {m.pop?.kind === 'short' && m.pop.id === it.id && party != null && (
-                <ShortChoice m={m} go={go} it={it} />
-              )}
+              {short && <ShortChoice m={m} go={go} it={it} line={shortRow} />}
               {open &&
                 it.chairs.map((chair, i) => <ListChair key={i} m={m} go={go} it={it} index={i} />)}
             </View>
@@ -601,12 +617,22 @@ export function ListView({ m, go, top }: { m: Seating; go: Go; top: number }) {
 }
 
 /** A too-small row's party choice, in place under the row rather than over the room (sc-4013, sc-138425). */
-function ShortChoice({ m, go, it }: { m: Seating; go: Go; it: Item }) {
+function ShortChoice({
+  m,
+  go,
+  it,
+  line,
+}: {
+  m: Seating;
+  go: Go;
+  it: Item;
+  line: RefObject<ViewInstance | null>;
+}) {
   const party = partyOf(m, m.picked);
   if (party == null) return null;
   const lead = partyWho(party);
   return (
-    <Revealed>
+    <Revealed line={line}>
       <View style={[styles.chairRow, styles.shortRow]} testID={`seating.list.short.${it.id}`}>
         <Text size={14.5} weight="semibold" style={styles.grow}>
           {`${say.short(it.name, free(it))}. ${say.partyIs(lead, partySize(party))}`}
@@ -633,6 +659,7 @@ function ShortChoice({ m, go, it }: { m: Seating; go: Go; it: Item }) {
 
 /** An open row's chair: Seat here or Swap with a guest picked; with nobody picked a tap chooses it for the Seats sheet's actions (sc-4027). */
 function ListChair({ m, go, it, index }: { m: Seating; go: Go; it: Item; index: number }) {
+  const row = useRef<ViewInstance>(null);
   const chair = it.chairs[index];
   if (chair == null) return null;
   const manage = editable(m);
@@ -655,26 +682,28 @@ function ListChair({ m, go, it, index }: { m: Seating; go: Go; it: Item; index: 
       >
         {say.seatNumber(index + 1)}
       </Text>
-      <Text
-        size={14.5}
-        weight="semibold"
-        accessible={false}
-        style={[styles.chairWord, chosen && styles.accent]}
-      >
-        {word}
-      </Text>
-      {pills.length > 0 && (
-        <View style={styles.whos} testID={`seating.list.chairWhos.${it.id}.${index}`}>
-          {pills}
-        </View>
-      )}
+      <View style={[styles.whosLine, styles.chairWord]}>
+        <Text
+          size={14.5}
+          weight="semibold"
+          accessible={false}
+          style={[styles.chairWord, chosen && styles.accent]}
+        >
+          {word}
+        </Text>
+        {pills.length > 0 && (
+          <View style={styles.whos} testID={`seating.list.chairWhos.${it.id}.${index}`}>
+            {pills}
+          </View>
+        )}
+      </View>
     </>
   );
   const label = named + chairChosenWords(choicesOn(m, it.id), index);
   const testID = `seating.list.chair.${it.id}.${index}`;
   return (
     <>
-      <View style={styles.chairRow}>
+      <View ref={row} style={styles.chairRow}>
         {manage && party == null ? (
           <Pressable
             onPress={() => go({ type: 'sheetChair', chair: index })}
@@ -719,7 +748,7 @@ function ListChair({ m, go, it, index }: { m: Seating; go: Go; it: Item; index: 
         )}
       </View>
       {chosen && (
-        <Revealed>
+        <Revealed line={row}>
           <View style={[styles.chairRow, styles.chairActions]}>
             {chair.state === 'taken' && (
               <TextAction
@@ -749,7 +778,7 @@ function ListChair({ m, go, it, index }: { m: Seating; go: Go; it: Item; index: 
         </Revealed>
       )}
       {chosen && m.fields.errors.chair != null && (
-        <Revealed testID="seating.list.refusal">
+        <Revealed line={row} testID="seating.list.refusal">
           <View style={[styles.chairRow, styles.chairActions]}>
             <Notice words={m.fields.errors.chair} tone="red" />
           </View>
