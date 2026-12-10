@@ -5,6 +5,7 @@ import {
   listFormat,
   teamCandidates,
   teamEmptied,
+  teamLeft,
   teamModeOf,
   teamModes,
   teamMoveOf,
@@ -630,7 +631,7 @@ function MovePanel({
                 })
               : t('service.team.helperInstead', {
                   first: firstName(chosen.name),
-                  stations: stationsText(chosen),
+                  stations: andList(teamLeft(chosen, place.id).map((one) => one.name)),
                   station: place.name,
                 })}
           </Text>
