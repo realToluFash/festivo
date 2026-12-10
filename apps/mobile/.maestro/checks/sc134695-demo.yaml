@@ -1,0 +1,25 @@
+# sc-134695: the app demo's check at checkWaiting, checkOffline and checkRefused, at ${ORIENT}, named <state>-${LAYOUT}-demo. Needs ${METRO_URL}, ${ORIENT}, ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=checkWaiting
+- extendedWaitUntil: { visible: { id: messages.check.go }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: checkWaiting-${LAYOUT}-demo
+- scrollUntilVisible: { element: { id: messages.check.change }, timeout: 10000 }
+- assertVisible: { id: messages.check }
+- takeScreenshot: checkWaiting-foot-${LAYOUT}-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=checkOffline
+- extendedWaitUntil: { visible: { id: messages.check.go }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: checkOffline-${LAYOUT}-demo
+- scrollUntilVisible: { element: { id: messages.check.notSent }, timeout: 10000, optional: true }
+- assertVisible: { id: messages.check }
+- takeScreenshot: checkOffline-foot-${LAYOUT}-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=checkRefused
+- extendedWaitUntil: { visible: { id: messages.check.go }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: checkRefused-${LAYOUT}-demo
+- scrollUntilVisible: { element: { id: messages.check.notSent }, timeout: 10000, optional: true }
+- assertVisible: { id: messages.check }
+- takeScreenshot: checkRefused-foot-${LAYOUT}-demo

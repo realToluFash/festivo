@@ -1,0 +1,25 @@
+# sc-134695: a follow-up's Send refused or unreached keeps the check with ${LINE}; Change it clears it. Needs ${METRO_URL}, ${EV1}, ${SENT}, ${MODE}, ${LINE}, ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- evalScript: ${http.get('http://127.0.0.1:13491/set/pass')}
+- openLink: ${METRO_URL}/--/events/${EV1}?area=messages&message=${SENT}
+- extendedWaitUntil: { visible: { id: messages.mini }, timeout: 40000 }
+- tapOn: { id: messages.mini }
+- extendedWaitUntil: { visible: { id: messages.body }, timeout: 20000 }
+- eraseText: 300
+- inputText: 'Coats go upstairs (${MODE}).'
+- tapOn: { id: messages.send }
+- extendedWaitUntil: { visible: { id: messages.check.go }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: messages.check.change }, timeout: 10000 }
+- extendedWaitUntil: { visible: { id: messages.check.go, enabled: true }, timeout: 20000 }
+- evalScript: ${http.get('http://127.0.0.1:13491/set/' + MODE)}
+- tapOn: { id: messages.check.go }
+- extendedWaitUntil: { visible: { id: messages.check.notSent }, timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: failed-follow-${MODE}-${LAYOUT}
+- assertVisible: '${LINE}'
+- assertNotVisible: { id: messages.countdown }
+- evalScript: ${http.get('http://127.0.0.1:13491/set/pass')}
+- tapOn: { id: messages.check.change }
+- extendedWaitUntil: { notVisible: { id: messages.check.notSent }, timeout: 10000 }
+- takeScreenshot: changed-follow-${MODE}-${LAYOUT}
