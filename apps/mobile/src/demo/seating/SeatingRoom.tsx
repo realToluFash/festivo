@@ -20,6 +20,7 @@ import {
   HANDLE_DRAWN,
   HANDLE_HIT,
   type Detail,
+  type Box,
   type Point,
   type View as Shown,
   bounds,
@@ -622,7 +623,7 @@ function Bars({
   );
 }
 
-/** The room drawn to scale: a white floor with a 1 m grid (5 m a touch darker), walls 2.5 Ink, then each item, its words laid over it in the app's face. Below 50%, where its words would meet each other or a colleague's ring, it keeps only the names, placed as the iPhone's card places them, and none where even those would meet (sc-31783). */
+/** The room drawn to scale: a white floor with a 1 m grid (5 m a touch darker), walls 2.5 Ink, then each item, its words laid over it in the app's face. Below 50%, where its words would meet, each item keeps what is clear: its name at its place or the iPhone card's, then its count and bar, a row's tab letter always (sc-31783, sc-5033). */
 export function RoomDrawing({
   m,
   v,
@@ -633,6 +634,7 @@ export function RoomDrawing({
   grid = true,
   floor = true,
   names,
+  keepOut = [],
   children,
 }: {
   m: Seating;
@@ -644,6 +646,8 @@ export function RoomDrawing({
   grid?: boolean;
   floor?: boolean;
   names?: readonly { id: string; x: number; y: number }[];
+  /** What floats over the canvas, which a stack of pills keeps out from under as it does a word (#144101). */
+  keepOut?: readonly Box[];
   children?: ReactNode;
 }) {
   const detail = detailOf(v.s);
@@ -677,10 +681,10 @@ export function RoomDrawing({
       );
   }
   const words = names == null ? roomWords(items, looks, v, m.room, ofWords) : null;
-  const placed =
-    names ?? (words?.says === 'names' ? words.names : words?.says === 'none' ? [] : null);
+  const some = words?.says === 'some' ? words.words : null;
+  const placed = names ?? some?.map((w) => ({ id: w.id, ...w.name })) ?? null;
   const labels: Label[] = [];
-  const unsaid: Label[] = [];
+  const drawn: Label[] = [];
   const badges: Badge[] = [];
   const shapes = items.map((it) => (
     <G key={it.id}>
@@ -691,11 +695,14 @@ export function RoomDrawing({
         detail,
         look: looks[it.id] ?? {},
         chosenChair: m.chosen === it.id ? m.chair : null,
-        labels: placed == null ? labels : unsaid,
+        labels: drawn,
         badges,
       })}
     </G>
   ));
+  labels.push(
+    ...(placed == null ? drawn : some == null ? [] : drawn.filter((l) => l.key.endsWith('.tab'))),
+  );
   placed?.forEach((n) => {
     const it = items.find((one) => one.id === n.id);
     if (it != null && looks[it.id]?.faint !== true)
@@ -709,11 +716,31 @@ export function RoomDrawing({
         ink: tokens.colorInk,
       });
   });
+  some?.forEach((w) => {
+    const it = items.find((one) => one.id === w.id);
+    if (it != null && w.count != null)
+      labels.push({
+        key: `${it.id}.of`,
+        ...w.count,
+        words: ofWords(it),
+        size: 12,
+        bold: false,
+        ink: tokens.colorInkSecondary,
+      });
+  });
   if (placed == null) plateLabels(labels, platedNames(items, looks, v, m.room));
-  const taken = labels.map((l) => wordsBox(l.x, l.y, l.words, l.size, l.start === true));
+  const taken = [
+    ...keepOut,
+    ...labels.map((l) => wordsBox(l.x, l.y, l.words, l.size, l.start === true)),
+  ];
+  const canvas = { x: 0, y: 0, w: width, h: height };
   const pills = badges.flatMap((b) => {
     const corners = b.pills.map((one) => one.corners);
-    const placed = stackPlaces(corners, clearStack(corners, BADGE_W, BADGE_H, taken), BADGE_H);
+    const placed = stackPlaces(
+      corners,
+      clearStack(corners, BADGE_W, BADGE_H, taken, canvas),
+      BADGE_H,
+    );
     return b.pills.flatMap((one, k) => {
       const at = placed[k];
       if (at == null) return [];
@@ -747,11 +774,15 @@ export function RoomDrawing({
         {lines}
         {shapes}
         {pills}
-        {placed == null && (
+        {(placed == null || some != null) && (
           <Bars
             v={v}
             floor={v.oy + rl}
-            items={items.filter((it) => looks[it.id]?.faint !== true)}
+            items={items.filter(
+              (it) =>
+                looks[it.id]?.faint !== true &&
+                (some == null || some.some((w) => w.id === it.id && w.count != null)),
+            )}
             looks={looks}
           />
         )}
@@ -1102,7 +1133,15 @@ export function RoomSurface({
     : { left: v.ox, top: under && bar != null ? bar.bottom + tokens.spaceXxs : nameTop };
   return (
     <View ref={box} style={styles.fill} onLayout={measure} {...gestures.panHandlers}>
-      <RoomDrawing m={m} v={v} width={width} height={height} items={items} looks={looks}>
+      <RoomDrawing
+        m={m}
+        v={v}
+        width={width}
+        height={height}
+        items={items}
+        looks={looks}
+        keepOut={toolsOver(width, viewsEnd, printStart)}
+      >
         {drawCaption && (
           <Text
             size={12.5}
@@ -1190,6 +1229,23 @@ export function RoomSurface({
       </RoomDrawing>
     </View>
   );
+}
+
+/** The view switch at the canvas's top left and Print at its top right, over the room (#144101). */
+function toolsOver(width: number, viewsEnd: number, printStart: number): Box[] {
+  return [
+    ...(viewsEnd > 0 ? [{ x: 0, y: 0, w: viewsEnd + tokens.spaceXs, h: VIEWS_BAND }] : []),
+    ...(printStart > 0
+      ? [
+          {
+            x: printStart - tokens.spaceXs,
+            y: 0,
+            w: width - printStart + tokens.spaceXs,
+            h: VIEWS_BAND,
+          },
+        ]
+      : []),
+  ];
 }
 
 /** The small map at 200% and up: the whole room, the view's rectangle in Violet. */

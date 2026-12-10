@@ -58,7 +58,8 @@ appId: host.exp.Exponent
 - assertNotVisible:
     id: 'settings.members'
 - takeScreenshot: members-own-pane
-- tapOn: '.+ {{t:settings.title}}'
+- tapOn:
+    id: 'settings.column.back'
 - waitForAnimationToEnd
 - extendedWaitUntil:
     visible:

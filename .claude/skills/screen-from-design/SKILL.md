@@ -22,9 +22,14 @@ need no permission prompt. **Never write to it**: it is the designer's, and the 
 belongs to the `/design-sync` skill, which the user starts. A change you want goes back as
 a request, not a push.
 
-**The epics' screens are in an Artifact, Soirely — Redesign**
-(`https://claude.ai/artifact/5cRzwbgmEK6wqbxp4j1zqx`), one page per epic, which a story's
-Design section links to. Read it with the `Artifact` tool: `action: "read"` with `path:
+**The epics' screens are in an Artifact**, one page per epic. There have been three, and a
+story's Design section links the one its board is in; that link wins:
+
+- Soirely — Redesign 3, `https://claude.ai/artifact/Nn7MDPDSC9QJiiDtsESKFB`, from 8 Dec 2026
+- "Soirely Settings · Summary first", `https://claude.ai/artifact/M2NtaKFfJZMku2AFZ28jBW`, from 22 Nov 2026
+- Soirely — Redesign, `https://claude.ai/artifact/5cRzwbgmEK6wqbxp4j1zqx`, before that
+
+Read it with the `Artifact` tool: `action: "read"` with `path:
 "canvas.json"` for the pages, then the board the story names. It is not a doc, so the Claude
 Docs tools are not for artifacts and fail on it. Never publish to it; it is the designer's.
 The epics' boards are read here, not in the old Claude Design project through `DesignSync`.

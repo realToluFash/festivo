@@ -93,7 +93,8 @@ final class AssistantResourcesTest extends ApiTestCase
 
         $resolver = self::service(ResourceRegistry::class)->all()['soirely://events/{eventId}'] ?? self::fail('no event resource');
         $read = $resolver->read($scope, new Reading(self::service(GuestReferences::class)->open($this->owner, $this->organisation->getId(), null), readsNeedCodes: true), $resolver->match(self::uriOf($event)) ?? self::fail('the URI does not fit'))->data;
-        $called = (self::service(ToolRegistry::class)->named('get_event') ?? self::fail('no get_event'))->call($scope, ['eventId' => $event->getId()->toRfc4122()]);
+        $getEvent = self::service(ToolRegistry::class)->named('get_event') ?? self::fail('no get_event');
+        $called = $getEvent->call($scope->running($getEvent->declaration->permission), ['eventId' => $event->getId()->toRfc4122()]);
 
         self::assertSame($called, $read);
         self::assertCount(11, $read);
@@ -314,7 +315,7 @@ final class AssistantResourcesTest extends ApiTestCase
         $body = $this->chat($this->organisationChat(), null);
 
         self::assertResponseIsSuccessful();
-        self::assertSame(['text', 'toolCall', 'usage', 'resources', 'lookedAt', 'references'], Vec\keys($body['data']));
+        self::assertSame(['text', 'toolCall', 'usage', 'resources', 'lookedAt', 'references', 'interactionId'], Vec\keys($body['data']));
         self::assertSame([], $body['data']['resources']);
         self::assertSame([], $body['data']['lookedAt']);
         self::assertSame([], $body['data']['references']);

@@ -11,6 +11,7 @@ use App\AI\Exception\AssistantSwitchedOff;
 use App\AI\Exception\AssistantUnavailable;
 use App\AI\InteractionRecorder;
 use App\AI\Interfaces\AssistantInterface;
+use App\AI\Interfaces\DraftMeterInterface;
 use App\AI\Model\Answer;
 use App\AI\Model\Ask;
 use App\AI\Model\ToolDefinition;
@@ -23,17 +24,20 @@ use App\AI\Reference\ReferenceBook;
 use App\AI\Resource\Reading;
 use App\AI\Resource\ResourceReader;
 use App\AI\SystemPrompt;
+use App\AI\Tool\ToolRegistry;
 use App\AI\Tool\ToolScope;
 use App\Entity\User;
 use App\Enum\AssistantContext;
 use App\Enum\ErrorCode;
 use App\Enum\Permission;
+use App\Enum\ToolAccess;
 use App\Http\Access\Interfaces\EventDirectoryInterface;
 use App\Http\Access\Policy\InEvent;
 use App\Http\Access\Policy\InOrganisation;
 use App\Http\Exception\ApiException;
 use App\Http\Input;
 use Doctrine\ORM\EntityManagerInterface;
+use Psl\Iter;
 use Psl\Regex;
 use Psl\Str;
 use Psl\Type;
@@ -69,6 +73,8 @@ final class AssistantController
         private readonly ResourceReader $resourceReader,
         private readonly GuestReferences $guestReferences,
         private readonly ReadableGuests $readableGuests,
+        private readonly ToolRegistry $toolRegistry,
+        private readonly DraftMeterInterface $draftMeter,
     ) {
     }
 
@@ -129,6 +135,7 @@ final class AssistantController
                 $prompt,
                 InteractionRecorder::REFUSED,
                 new ApiException(ErrorCode::AssistantRefused, 'assistant.refused', [], $e),
+                [$e->inputTokens, $e->outputTokens],
             );
         } catch (AssistantFailed $e) {
             $this->logger->error('Assistant turn failed', ['exception' => $e]);
@@ -138,10 +145,11 @@ final class AssistantController
                 $prompt,
                 InteractionRecorder::FAILED,
                 new ApiException(ErrorCode::InternalError, 'The assistant could not answer.', [], $e),
+                [$e->inputTokens, $e->outputTokens],
             );
         }
 
-        $this->interactions->record($ask, $this->user(), $this->assistant, $prompt, InteractionRecorder::outcomeOf($answer), $answer);
+        $interaction = $this->interactions->record($ask, $this->user(), $this->assistant, $prompt, InteractionRecorder::outcomeOf($answer), $answer);
         $this->entityManager->flush();
 
         return new JsonResponse([
@@ -160,6 +168,7 @@ final class AssistantController
                 'resources' => $ask->resources,
                 'lookedAt' => $lookedAt,
                 'references' => (object) $this->namesFor($answer, $ask, $references, $readable),
+                'interactionId' => $interaction->getId()->toRfc4122(),
             ],
         ]);
     }
@@ -279,7 +288,7 @@ final class AssistantController
                     description: $t['description'] ?? '',
                     inputSchema: $t['inputSchema'] ?? [],
                 ),
-                $body['tools'] ?? [],
+                $this->offered($organisationId, $body['tools'] ?? []),
             ),
             locale: $request->getLocale(),
             resourceContext: $read->section,
@@ -288,6 +297,26 @@ final class AssistantController
             eventId: $eventId,
             resources: $read->uris,
         ), $read->lookedAt, $references, $readable];
+    }
+
+    /**
+     * With no included draft left and too few credits for one, the model is offered the read tools only, and questions still answer (sc-3989).
+     *
+     * @template T of array{name: string, ...}
+     *
+     * @param list<T> $tools
+     *
+     * @return list<T>
+     */
+    private function offered(Uuid $organisationId, array $tools): array
+    {
+        $proposes = fn (array $tool): bool => ToolAccess::Propose === $this->toolRegistry->named($tool['name'])?->declaration->access;
+
+        if (!Iter\any($tools, $proposes) || $this->draftMeter->drafting($organisationId)->on) {
+            return $tools;
+        }
+
+        return Vec\filter($tools, static fn (array $tool): bool => !$proposes($tool));
     }
 
     /** @param array<string, mixed> $body */
@@ -360,10 +389,13 @@ final class AssistantController
         };
     }
 
-    /** @param array{cacheable: list<string>, perRequest: list<string>} $prompt */
-    private function recordAndRethrow(Ask $ask, array $prompt, string $outcome, ApiException $e): ApiException
+    /**
+     * @param array{cacheable: list<string>, perRequest: list<string>} $prompt
+     * @param array{int, int}                                          $spent
+     */
+    private function recordAndRethrow(Ask $ask, array $prompt, string $outcome, ApiException $e, array $spent = [0, 0]): ApiException
     {
-        $this->interactions->record($ask, $this->user(), $this->assistant, $prompt, $outcome);
+        $this->interactions->record($ask, $this->user(), $this->assistant, $prompt, $outcome, spent: $spent);
         $this->entityManager->flush();
 
         return $e;

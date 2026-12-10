@@ -2106,6 +2106,23 @@ describe('seating guests (sc-4013, sc-4016, sc-5030)', () => {
     ).toBeGreaterThan(0);
   });
 
+  it(
+    'says where the guest is when a colleague seated them before the seat was taken',
+    SLOW,
+    async () => {
+      await seating('raceSeated');
+      expect(
+        screen.getByText('Someone just took that seat. Lucía Ortega is now at Table 2.'),
+      ).toBeDefined();
+      expect(within(panel()).queryByRole('button', { name: /^Lucía Ortega/u })).toBeNull();
+      expect(
+        within(panel())
+          .getByRole('button', { name: /^Seat 10 Lucía Ortega/u })
+          .getAttribute('aria-pressed'),
+      ).toBe('true');
+    },
+  );
+
   it('says so when no other table has room for everyone at a table', SLOW, async () => {
     await seating('moveAllNone');
     const dialog = screen.getByRole('dialog', { name: /^Table 1,/u });
@@ -2519,6 +2536,28 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
       expect(hidden.closest('[aria-hidden="true"]')).not.toBeNull();
     }
   });
+
+  it(
+    'names on each part page the features it draws, the strip’s grey and unnamed',
+    SLOW,
+    async () => {
+      open(`${AT}?state=partsFeatures`);
+      await screen.findByRole('heading', { level: 1, name: 'Floor plan · Part A' }, WAIT);
+      const names = (letter: string) =>
+        document.querySelector(`[data-part-page="${letter}"] [data-part-names]`)?.textContent ?? '';
+
+      expect(names('A')).toBe('ExitGarden exit');
+      expect(names('B')).toBe('ExitGarden exit');
+      expect(names('C')).toBe('');
+      expect(names('D')).toContain('Bar');
+      for (const group of document.querySelectorAll('[data-part-names]')) {
+        expect(group.closest('[aria-hidden="true"]')).not.toBeNull();
+      }
+      expect(
+        document.querySelectorAll('[data-part-page="C"] .sp-grey .sp-feature.is-pillar'),
+      ).toHaveLength(1);
+    },
+  );
 
   it('explains a wheelchair space on each page that draws one', SLOW, async () => {
     open(`${AT}?state=partsSpace`);

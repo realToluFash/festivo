@@ -73,6 +73,7 @@ enum ErrorCode: string
     case PaymentAlreadyPaid = 'payment_already_paid';
     case PaymentCancelled = 'payment_cancelled';
     case PlanLimitReached = 'plan_limit_reached';
+    case DraftingOff = 'drafting_off';
     case EventCapacityReached = 'event_capacity_reached';
     case PlanRequired = 'plan_required';
     case BillingReadOnly = 'billing_read_only';
@@ -271,7 +272,7 @@ enum ErrorCode: string
             self::EventCurrencyInUse, self::EventStateInvalid, self::EventConcluded, self::EventPaused, self::EventHostRequired, self::EventCallOffFirst, self::EnquiryHasEvent => 409,
             self::StaffShiftStarted => 409,
             self::BudgetHasCosts, self::BudgetHasNoCosts, self::VendorAlreadyQuoted, self::QuoteUnchanged, self::PaymentsAlreadyScheduled, self::VendorOwed, self::PaymentAlreadyPaid, self::PaymentCancelled, self::PayerLimit, self::PayerCoversCosts => 409,
-            self::PlanLimitReached, self::EventCapacityReached, self::PlanRequired, self::BillingReadOnly => 403,
+            self::PlanLimitReached, self::DraftingOff, self::EventCapacityReached, self::PlanRequired, self::BillingReadOnly => 403,
             self::PlanSoldByContract, self::PlanNotPriced, self::NothingPaidThroughProvider, self::PlanChangeUnavailable, self::PaymentRefused => 409,
             self::AlreadyOnAccount, self::OnContract, self::NoPaymentMethod, self::OpenPayment, self::NothingWaiting, self::OnlyOrganisation, self::AlreadyStaying, self::PaidSeparately => 409,
             self::BillingManageRequired => 403,

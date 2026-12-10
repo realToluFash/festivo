@@ -15,17 +15,13 @@ use App\Enum\NotificationChannel;
 use App\Enum\NotificationEventRule;
 use App\Enum\NotificationPriority;
 use App\Enum\UsageKind;
+use App\Locale\DayAndMonth;
 use App\Locale\SupportedLocales;
 use DateTimeImmutable;
-use DateTimeZone;
 use Doctrine\ORM\EntityManagerInterface;
-use IntlDateFormatter;
-use IntlDatePatternGenerator;
-use Locale;
 use NumberFormatter;
 use Psl\Dict;
 use Psl\Math;
-use Psl\Regex;
 use Psl\Str;
 use Psl\Type;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -153,7 +149,7 @@ final readonly class UsageWarningNotice implements NotificationTypeInterface
             ? [
                 $this->trans('usage.assistant_drafts_row', ['used' => $warning['used'], 'included' => $warning['included']], $locale),
                 $this->trans($all ? 'usage_warning.drafts.next_all' : 'usage_warning.drafts.next_part', ['count' => $warning['draftCost']], $locale),
-                $this->trans('usage_warning.drafts.reset', ['date' => self::day(new DateTimeImmutable($warning['resetsAt']), $organisation?->getTimezone() ?? 'UTC', $locale)], $locale),
+                $this->trans('usage_warning.drafts.reset', ['date' => DayAndMonth::words(new DateTimeImmutable($warning['resetsAt']), $organisation?->getTimezone() ?? 'UTC', $locale)], $locale),
             ]
             : [
                 $this->trans('usage.storage_row', ['used' => $this->size($warning['used'], $locale), 'included' => $this->size($warning['included'], $locale)], $locale),
@@ -197,21 +193,6 @@ final readonly class UsageWarningNotice implements NotificationTypeInterface
         $formatted = new NumberFormatter(SupportedLocales::dates($locale), NumberFormatter::PERCENT)->format($threshold / 100);
 
         return false === $formatted ? $threshold . '%' : $formatted;
-    }
-
-    /** Day and long month in the organisation's time zone, with no weekday and no time, as Usage this period's range shows it. */
-    private static function day(DateTimeImmutable $at, string $timezone, string $locale): string
-    {
-        $dates = SupportedLocales::dates($locale);
-        $pattern = new IntlDatePatternGenerator($dates)->getBestPattern('dMMMM');
-        $pattern = false === $pattern ? 'd MMMM' : $pattern;
-        if ('fr' === Locale::getPrimaryLanguage($dates) && '1' === $at->setTimezone(new DateTimeZone($timezone))->format('j')) {
-            $pattern = Regex\replace($pattern, '/(?<![A-Za-z\'])d(?![A-Za-z])/', "'1er'");
-        }
-
-        $formatter = IntlDateFormatter::create($dates, IntlDateFormatter::NONE, IntlDateFormatter::NONE, $timezone, null, $pattern);
-
-        return $formatter?->format($at) ?: $at->format('Y-m-d');
     }
 
     private function organisation(string $id): ?Organisation

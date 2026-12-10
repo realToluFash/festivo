@@ -23,7 +23,7 @@ use App\Enum\SeededRole;
 use App\Enum\ToolCallOutcome;
 use App\Http\Exception\ApiException;
 use App\Tests\ApiTestCase;
-use App\Tests\Double\Assistant\RenamingWriteTool;
+use App\Tests\Double\Assistant\ProposingTool;
 use App\Tests\Double\Assistant\WritingReadTool;
 use App\Tests\Double\RefusingRateLimiterFactory;
 use App\Tests\Traits\OnboardsAccounts;
@@ -63,7 +63,7 @@ final class AssistantToolsTest extends ApiTestCase
     {
         parent::setUp();
         WritingReadTool::$runs = 0;
-        RenamingWriteTool::$runs = 0;
+        ProposingTool::$runs = 0;
 
         $this->owner = $this->account('owner@example.com');
         self::onboard($this->owner);
@@ -220,36 +220,21 @@ final class AssistantToolsTest extends ApiTestCase
         $this->signIn($member);
         $this->issueCall(self::eventPath($event));
 
-        $notHeld = $this->callTool(self::eventPath($event), 'test_rename_event', ['eventId' => $event->getId()->toRfc4122(), 'name' => 'Mine now']);
+        $notHeld = $this->callTool(self::eventPath($event), 'test_propose_and_save', ['eventId' => $event->getId()->toRfc4122(), 'name' => 'Mine now']);
         $status = $this->client->getResponse()->getStatusCode();
         $nonsense = $this->callTool(self::eventPath($event), 'no_such_tool', []);
 
         self::assertSame(400, $status);
-        self::assertSame(self::toolUnknown('test_rename_event'), $notHeld['detail'] ?? null);
+        self::assertSame(self::toolUnknown('test_propose_and_save'), $notHeld['detail'] ?? null);
         self::assertSame(self::toolUnknown('no_such_tool'), $nonsense['detail'] ?? null);
         self::assertSame(Dict\diff_by_key($notHeld, ['detail' => true, 'correlationId' => true]), Dict\diff_by_key($nonsense, ['detail' => true, 'correlationId' => true]));
-        self::assertNotContains('test_rename_event', $this->listedTools(self::eventPath($event)));
-        self::assertSame(0, RenamingWriteTool::$runs);
+        self::assertNotContains('test_propose_and_save', $this->listedTools(self::eventPath($event)));
+        self::assertSame(0, ProposingTool::$runs);
         self::assertSame('Ada’s Wedding', $this->reload($event)->getName());
     }
 
     #[Test]
-    public function aWriteToolRunsForAPersonWhoHoldsItsPermission(): void
-    {
-        $member = $this->member('editor@example.com');
-        $event = $this->anEvent($this->organisation);
-        self::onEvent($member, $event->getId()->toRfc4122(), EventRole::CanEdit);
-        $this->signIn($member);
-        $this->issueCall(self::eventPath($event));
-
-        $this->callTool(self::eventPath($event), 'test_rename_event', ['eventId' => $event->getId()->toRfc4122(), 'name' => 'Ada and Tunde']);
-
-        self::assertResponseIsSuccessful();
-        self::assertSame('Ada and Tunde', $this->reload($event)->getName());
-    }
-
-    #[Test]
-    public function aWriteToolInTheOrganisationsConversationReachesNoEventWhereItsPermissionIsNotHeld(): void
+    public function aProposeToolInTheOrganisationsConversationReachesNoEventWhereItsPermissionIsNotHeld(): void
     {
         $member = $this->member('editor@example.com');
         $edited = $this->anEvent($this->organisation);
@@ -259,26 +244,26 @@ final class AssistantToolsTest extends ApiTestCase
         $this->signIn($member);
         $this->issueCall($this->organisationPath());
 
-        $body = $this->callTool($this->organisationPath(), 'test_rename_event', ['eventId' => $viewed->getId()->toRfc4122(), 'name' => 'Mine now']);
+        $body = $this->callTool($this->organisationPath(), 'test_propose_and_save', ['eventId' => $viewed->getId()->toRfc4122(), 'name' => 'Mine now']);
 
         self::assertResponseStatusCodeSame(404);
         self::assertSame(self::worded(ApiException::notFound('access.not_found')), $body['detail']);
-        self::assertSame(0, RenamingWriteTool::$runs);
+        self::assertSame(0, ProposingTool::$runs);
         self::assertSame('Ada’s Wedding', $this->reload($viewed)->getName());
         self::assertSame(ToolCallOutcome::NotFound, $this->lastCall()->getOutcome());
     }
 
     #[Test]
-    public function aWriteToolWhoseSaveFailsIsRecordedAsFailedAndKeepsNothing(): void
+    public function aProposeToolThatSavesAChangeFailsAndKeepsNothing(): void
     {
         $event = $this->anEvent($this->organisation);
         $this->issueCall(self::eventPath($event));
 
-        $body = $this->callTool(self::eventPath($event), 'test_rename_event', ['eventId' => $event->getId()->toRfc4122(), 'name' => Str\repeat('a', 481)]);
+        $body = $this->callTool(self::eventPath($event), 'test_propose_and_save', ['eventId' => $event->getId()->toRfc4122(), 'name' => 'Ada and Tunde']);
 
         self::assertResponseStatusCodeSame(500);
         self::assertSame(ErrorCode::InternalError->type(), $body['type']);
-        self::assertSame(1, RenamingWriteTool::$runs);
+        self::assertSame(1, ProposingTool::$runs);
         self::assertSame('Ada’s Wedding', $this->reload($event)->getName());
         self::assertSame(ToolCallOutcome::Failed, $this->lastCall()->getOutcome());
     }
@@ -306,16 +291,16 @@ final class AssistantToolsTest extends ApiTestCase
         $args = ['eventId' => $event->getId()->toRfc4122(), 'name' => 'Should not happen'];
 
         foreach (['an unknown call' => [self::SESSION, 'toolu_never_issued'], 'another conversation' => ['another-session', self::CALL]] as $case => [$session, $call]) {
-            $body = $this->callTool(self::eventPath($event), 'test_rename_event', $args, $session, $call);
+            $body = $this->callTool(self::eventPath($event), 'test_propose_and_save', $args, $session, $call);
 
             self::assertResponseStatusCodeSame(400, $case);
             self::assertSame(self::worded(new ApiException(ErrorCode::BadRequest, 'assistant.call_unknown', parameters: ['{callId}' => $call])), $body['detail'] ?? null, $case);
         }
 
-        $this->callTool($this->organisationPath(), 'test_rename_event', $args);
+        $this->callTool($this->organisationPath(), 'test_propose_and_save', $args);
         self::assertResponseStatusCodeSame(400, 'a call issued in the event’s conversation is not the organisation’s');
 
-        self::assertSame(0, RenamingWriteTool::$runs);
+        self::assertSame(0, ProposingTool::$runs);
         self::assertSame('Ada’s Wedding', $this->reload($event)->getName());
     }
 

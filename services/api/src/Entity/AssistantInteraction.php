@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Entity;
 
 use App\Enum\Actor;
+use App\Enum\ProposalOutcome;
 use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
@@ -99,6 +100,20 @@ class AssistantInteraction
 
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $textErasedAt = null;
+
+    /** Whether a propose call this turn asked for returned a proposal that was charged (sc-3989). */
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $deliveredProposal = false;
+
+    /** The usage record the delivered proposal was charged on; a bare id, as the row outlives it. */
+    #[ORM\Column(type: 'uuid', nullable: true)]
+    private ?Uuid $usageRecordId = null;
+
+    #[ORM\Column(type: Types::STRING, length: 20, nullable: true, enumType: ProposalOutcome::class)]
+    private ?ProposalOutcome $proposalOutcome = null;
+
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $proposalOutcomeAt = null;
 
     /**
      * @param list<string> $toolsOffered
@@ -274,5 +289,38 @@ class AssistantInteraction
     public function getTextErasedAt(): ?DateTimeImmutable
     {
         return $this->textErasedAt;
+    }
+
+    public function delivered(Uuid $usageRecordId): void
+    {
+        $this->deliveredProposal = true;
+        $this->usageRecordId = $usageRecordId;
+    }
+
+    public function hasDeliveredProposal(): bool
+    {
+        return $this->deliveredProposal;
+    }
+
+    public function getUsageRecordId(): ?Uuid
+    {
+        return $this->usageRecordId;
+    }
+
+    /** A later outcome replaces an earlier one: the last thing that happened to the proposal is what counts. */
+    public function resolve(ProposalOutcome $outcome, DateTimeImmutable $at): void
+    {
+        $this->proposalOutcome = $outcome;
+        $this->proposalOutcomeAt = $at;
+    }
+
+    public function getProposalOutcome(): ?ProposalOutcome
+    {
+        return $this->proposalOutcome;
+    }
+
+    public function getProposalOutcomeAt(): ?DateTimeImmutable
+    {
+        return $this->proposalOutcomeAt;
     }
 }

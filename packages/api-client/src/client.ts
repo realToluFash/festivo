@@ -5227,7 +5227,7 @@ export class ApiClient {
     );
   }
 
-  /** 202 even when no email can announce it: the message is on their pages all the same. The same `key` again answers as the send it first made, so a retry after a lost answer sends nothing twice (sc-32077). */
+  /** 202 even when no email can announce it: the message is on their pages all the same. The same `key` again answers as the send it first made, so a retry after a lost answer sends nothing twice (sc-32077). A countdown says when it was pressed, so one no page shows goes twenty seconds after the press however slow the send (sc-134137). */
   sendGuestMessage(
     eventId: string,
     input: GuestMessageInput,
@@ -5235,7 +5235,7 @@ export class ApiClient {
   ): Promise<GuestMessageSent> {
     return this.post<GuestMessageSent>(
       this.messagesPath(eventId),
-      input,
+      input.goes === 'countdown' ? { ...input, pressedAt: this.pressedAt() } : input,
       key == null ? undefined : { headers: { 'Idempotency-Key': key } },
     );
   }
@@ -5279,10 +5279,17 @@ export class ApiClient {
   ): Promise<string> {
     const body = await this.post<{ sendsAt: string }>(
       `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/send-now`,
-      without.length > 0 ? { without } : undefined,
+      without.length > 0
+        ? { without, pressedAt: this.pressedAt() }
+        : { pressedAt: this.pressedAt() },
     );
 
     return body.sendsAt;
+  }
+
+  /** Now on Soirely's clock, as this page reads it. */
+  private pressedAt(): string {
+    return (this.options.clock ?? serverClock).now().toISOString();
   }
 
   async editGuestMessage(

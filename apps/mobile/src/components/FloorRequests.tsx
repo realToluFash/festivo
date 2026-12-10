@@ -176,7 +176,7 @@ export function RequestsPart({
               {t('service.floor.requests.title')}
             </GrownWords>
             <OpenChip count={open.length} room={headRoom} />
-            <View style={styles.grow} />
+            <View style={styles.push} />
             {onAdd != null && (
               <SecondaryButton
                 label={t('service.floor.requests.add')}
@@ -958,6 +958,8 @@ const styles = StyleSheet.create({
   secondary: { color: tokens.colorInkSecondary },
   refusal: { color: tokens.colorBrokenText },
   grow: { flex: 1 },
+  /** Its margin takes back the row's gap, so it never wraps onto Add request's line and pushes it right (sc-137720). */
+  push: { flex: 1, marginLeft: -tokens.spaceSm },
   decline: { gap: tokens.spaceSm },
   warn: {
     flexDirection: 'row',

@@ -11,9 +11,13 @@ use App\AI\Model\ToolDefinition;
 use App\Entity\AssistantInteraction;
 use App\Entity\User;
 use App\Enum\Actor;
+use App\Enum\ProposalOutcome;
 use Doctrine\ORM\EntityManagerInterface;
+use LogicException;
 use Psl\Str;
 use Psl\Vec;
+use Psr\Clock\ClockInterface;
+use Symfony\Component\Uid\Uuid;
 
 final readonly class InteractionRecorder
 {
@@ -25,11 +29,16 @@ final readonly class InteractionRecorder
 
     private const RESPONSE_LIMIT = 2000;
 
-    public function __construct(private EntityManagerInterface $entityManager)
-    {
+    public function __construct(
+        private EntityManagerInterface $entityManager,
+        private ClockInterface $clock,
+    ) {
     }
 
-    /** @param array{cacheable: list<string>, perRequest: list<string>} $prompt as sent */
+    /**
+     * @param array{cacheable: list<string>, perRequest: list<string>} $prompt as sent
+     * @param array{int, int}                                          $spent  the input and output tokens of a turn that ended without an answer
+     */
     public function record(
         Ask $ask,
         User $askedBy,
@@ -37,6 +46,7 @@ final readonly class InteractionRecorder
         array $prompt,
         string $outcome,
         ?Answer $answer = null,
+        array $spent = [0, 0],
     ): AssistantInteraction {
         $interaction = new AssistantInteraction(
             actorType: Actor::User,
@@ -58,14 +68,37 @@ final readonly class InteractionRecorder
             toolCalled: $answer?->toolCall?->name,
             toolCallId: $answer?->toolCall?->callId,
             response: null === $answer?->text ? null : Str\slice($answer->text, 0, self::RESPONSE_LIMIT),
-            inputTokens: $answer?->inputTokens ?? 0,
-            outputTokens: $answer?->outputTokens ?? 0,
+            inputTokens: $answer?->inputTokens ?? $spent[0],
+            outputTokens: $answer?->outputTokens ?? $spent[1],
             resources: $ask->resources,
         );
 
         $this->entityManager->persist($interaction);
 
         return $interaction;
+    }
+
+    /** The turn whose answer asked for the propose call delivered its proposal, charged on that usage record (sc-3989). */
+    public function delivered(Uuid $interactionId, Uuid $usageRecordId): void
+    {
+        $interaction = $this->entityManager->find(AssistantInteraction::class, $interactionId) ?? throw new LogicException('No interaction ' . $interactionId->toRfc4122() . '.');
+        $interaction->delivered($usageRecordId);
+        $this->entityManager->flush();
+    }
+
+    /** False for a turn that delivered no proposal to this person, which reads as one that does not exist (sc-3989). */
+    public function resolve(User $resolvedBy, Uuid $interactionId, ProposalOutcome $outcome): bool
+    {
+        $interaction = $this->entityManager->find(AssistantInteraction::class, $interactionId);
+
+        if (null === $interaction || !$interaction->hasDeliveredProposal() || Actor::User !== $interaction->getActorType() || !$resolvedBy->getId()->equals($interaction->getActorId())) {
+            return false;
+        }
+
+        $interaction->resolve($outcome, $this->clock->now());
+        $this->entityManager->flush();
+
+        return true;
     }
 
     public static function outcomeOf(Answer $answer): string

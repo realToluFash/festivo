@@ -63,9 +63,9 @@ describe('a flagged guest (sc-136118)', () => {
 });
 
 describe('a flag line’s room (sc-142320)', () => {
-  it('is the line less main’s 13 pt mark and its 6 pt gap', () => {
-    expect(flagRoom(222)).toBe(203);
-    expect(flagRoom(892)).toBe(873);
+  it('is the line less main’s 13 pt mark and its 4 pt gap', () => {
+    expect(flagRoom(222)).toBe(205);
+    expect(flagRoom(892)).toBe(875);
     expect(flagRoom(10)).toBe(0);
   });
 });

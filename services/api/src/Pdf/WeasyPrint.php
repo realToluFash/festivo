@@ -6,8 +6,6 @@ namespace App\Pdf;
 
 use App\Pdf\Exception\PdfNotMade;
 use App\Pdf\Interfaces\PdfMakerInterface;
-use Psl\Async\TimeoutCancellationToken;
-use Psl\DateTime\Duration;
 use Psl\Env;
 use Psl\File;
 use Psl\Filesystem;
@@ -25,8 +23,9 @@ final readonly class WeasyPrint implements PdfMakerInterface
     ) {
     }
 
-    public function make(string $html): string
+    public function make(string $html, ?Deadline $deadline = null): string
     {
+        $patience = Deadline::in($this->patience);
         $run = Env\temp_dir() . '/sheet-' . SecureRandom\string(16);
         $in = $run . '/sheet.html';
         $out = $run . '/sheet.pdf';
@@ -38,7 +37,7 @@ final readonly class WeasyPrint implements PdfMakerInterface
                 $this->binary,
                 ['--pdf-variant', 'pdf/ua-1', '--encoding', 'utf-8', $in, $out],
                 environment: ['TMPDIR' => $run],
-                cancellation: new TimeoutCancellationToken(Duration::microseconds((int) ($this->patience * 1_000_000))),
+                cancellation: (null === $deadline ? $patience : $patience->sooner($deadline))->cancellation(),
             );
 
             return File\read($out);
