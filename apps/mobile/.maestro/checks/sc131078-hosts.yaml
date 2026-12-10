@@ -1,0 +1,40 @@
+# sc-131078: Events › Filter › Hosted by at the device's font size; the long host ticked then unticked. Needs ${HOST}, an event hosted by them; size and density set outside the flow.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events
+- extendedWaitUntil: { visible: { id: 'events.guests.invited' }, timeout: 30000 }
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    {
+      element: { id: 'events.filter' },
+      direction: DOWN,
+      visibilityPercentage: 100,
+      centerElement: true,
+    }
+- tapOn: { id: 'events.filter' }
+- extendedWaitUntil: { visible: { id: 'events.filter.menu' }, timeout: 10000 }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'events.filter.menu' }, timeout: 5000 }
+- takeScreenshot: menu-top
+- repeat:
+    times: 4
+    while: { notVisible: { id: 'events.filter.hosts' } }
+    commands:
+      - swipe: { from: { id: 'events.filter.menu' }, direction: UP, duration: 400 }
+      - waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'events.filter.hosts' }, timeout: 5000 }
+- takeScreenshot: menu-hosts-reached
+- tapOn: { id: 'events.filter.hosts' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'events.filter.host.${HOST}' }, timeout: 5000 }
+- takeScreenshot: hosts
+- tapOn: { id: 'events.filter.host.${HOST}' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'events.filter.host.${HOST}', checked: true }, timeout: 5000 }
+- takeScreenshot: hosts-ticked
+- tapOn: { id: 'events.filter.host.${HOST}' }
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    { visible: { id: 'events.filter.host.${HOST}', checked: false }, timeout: 5000 }
+- takeScreenshot: hosts-unticked

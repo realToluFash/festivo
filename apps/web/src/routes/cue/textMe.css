@@ -1,0 +1,197 @@
+/* sc-14611's Text me card on sc-3896's cue page: the page's floors hold here too, nothing under 20px and targets of 44px. */
+.tm-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceLg);
+  padding: var(--spaceXxl);
+  border: 2px solid var(--colorBorder);
+  border-radius: var(--radiusCardPhone);
+  background: var(--colorCard);
+  color: var(--colorInk);
+}
+
+.tm-head {
+  display: flex;
+  gap: var(--spaceMd);
+  align-items: flex-start;
+}
+
+.tm-head svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.tm-title {
+  margin: 0;
+  font: 700 24px/1.25 var(--fontFamily);
+  overflow-wrap: anywhere;
+}
+
+.tm-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radiusPill);
+  background: var(--colorAccentHover);
+  color: var(--colorInkOnDark);
+}
+
+.tm-card p {
+  margin: 0;
+  font: 500 20px/1.4 var(--fontFamily);
+  overflow-wrap: anywhere;
+}
+
+.tm-aside,
+.tm-help,
+.tm-press {
+  display: flex;
+  gap: var(--spaceSm);
+  align-items: flex-start;
+}
+
+.tm-aside svg,
+.tm-help svg,
+.tm-press svg {
+  flex: none;
+  margin-top: 3px;
+}
+
+.tm-help {
+  color: var(--colorInkSecondary);
+}
+
+.tm-card .tm-press {
+  margin: 0;
+  color: var(--colorBrokenText);
+  font: 600 20px/1.4 var(--fontFamily);
+}
+
+.tm-mark {
+  font-weight: 700;
+}
+
+.tm-form {
+  container: tm-form / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceLg);
+}
+
+.tm-card label {
+  font: 700 20px/1.3 var(--fontFamily);
+}
+
+.tm-number-row {
+  display: flex;
+  gap: var(--spaceSm);
+}
+
+.tm-card input,
+.tm-card select {
+  min-height: 52px;
+  font: 500 20px/1.2 var(--fontFamily);
+}
+
+.tm-country {
+  flex: 0 0 136px;
+  width: 136px;
+  padding-inline: var(--spaceSm);
+}
+
+.tm-number {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+@container tm-form (width < 18rem) {
+  .tm-number-row {
+    flex-direction: column;
+  }
+
+  .tm-country {
+    flex: none;
+    width: 100%;
+  }
+}
+
+.tm-card .tm-code {
+  width: 200px;
+  font-size: 28px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--typeCodeFieldTracking);
+}
+
+.tm-refusal {
+  padding: var(--spaceMd) var(--spaceLg);
+  border: 2px solid var(--colorBroken);
+  border-radius: var(--radiusRow);
+}
+
+.tm-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spaceSm);
+}
+
+.tm-button {
+  min-height: 52px;
+  font: 700 20px/1.2 var(--fontFamily);
+}
+
+.tm-primary {
+  align-self: flex-start;
+}
+
+.tm-wrong-number {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spaceXs);
+  align-items: baseline;
+}
+
+.tm-link {
+  min-height: 44px;
+  font: 700 20px/1.4 var(--fontFamily);
+}
+
+.tm-said {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.cue-left {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space4xl);
+}
+
+.tm-resend {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spaceHair);
+}
+
+.tm-card .tm-resend-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spaceXs);
+  align-items: baseline;
+  color: var(--colorInkSecondary);
+}
+
+/* While it counts down it is words, not a link. */
+.tm-resend .tm-link[aria-disabled='true'] {
+  font-weight: 500;
+  color: var(--colorInkSecondary);
+  text-decoration: none;
+  cursor: default;
+}
