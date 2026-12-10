@@ -208,10 +208,9 @@ services:
         condition: service_healthy
     healthcheck:
       test:
-        [
-          'CMD-SHELL',
-          "tr '\\0' ' ' < /proc/1/cmdline | grep -q '^php bin/console app:service:heartbeat'",
-        ]
+        - CMD-SHELL
+        - >-
+          test $$(( $$(date +%s) - $$(stat -c %Y /app/var/service-heartbeat.heartbeat) )) -lt 30
       interval: 10s
       timeout: 3s
       retries: 3
