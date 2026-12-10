@@ -1359,7 +1359,15 @@ function GuestWords({
           </GrownWords>
         )}
       </View>
-      <FlagWords guest={guest} />
+      {flagWords(t, guest.flags, 'meal').map((word, index) => (
+        <GrownFlag
+          key={word}
+          room={room}
+          testID={`floor.flag.${String(guest.seat)}.${String(index)}`}
+        >
+          {word}
+        </GrownFlag>
+      ))}
       {guest.order != null && (
         <GrownWords size={dishSize} weight="medium" room={room}>
           {itemsOf(guest.order, t)}
@@ -1367,6 +1375,33 @@ function GuestWords({
       )}
       <SeatStage {...stageSaid(t, guest)} waits={waits} />
     </>
+  );
+}
+
+const FLAG_MARK = 13;
+const FLAG_GAP = 4;
+
+/** One flag on a table's sheet: main's mark beside its first line, its words growing and stepping down alone as a seat's do, measured against the line less the mark and its gap (sc-142320). */
+function GrownFlag({ room, testID, children }: { room: number; testID: string; children: string }) {
+  const [first, setFirst] = useState<number | undefined>(undefined);
+
+  return (
+    <View style={styles.sheetFlag} testID={testID}>
+      <View style={[styles.flagMark, { height: first }]}>
+        <Glyph name="flag" size={FLAG_MARK} ink={tokens.colorBrokenText} />
+      </View>
+      <View style={styles.grow}>
+        <GrownWords
+          size={14}
+          weight="semibold"
+          style={styles.flagText}
+          room={Math.max(0, room - FLAG_MARK - FLAG_GAP)}
+          onTextLayout={(event) => setFirst(event.nativeEvent.lines[0]?.height)}
+        >
+          {children}
+        </GrownWords>
+      </View>
+    </View>
   );
 }
 
@@ -1728,7 +1763,9 @@ const styles = StyleSheet.create({
   },
   grey: { borderRadius: 3, backgroundColor: tokens.colorTrack },
   filled: { borderRadius: 3, backgroundColor: tokens.colorAccent },
-  flag: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  flag: { flexDirection: 'row', alignItems: 'center', gap: FLAG_GAP },
+  sheetFlag: { flexDirection: 'row', alignItems: 'flex-start', gap: FLAG_GAP },
+  flagMark: { justifyContent: 'center' },
   flagText: { color: tokens.colorBrokenText },
   part: { gap: tokens.spaceSm },
   flagged: {
