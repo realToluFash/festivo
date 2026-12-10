@@ -18,7 +18,6 @@ const LEAD: Record<TeamStateName, readonly [string, string]> = {
   offlineTried: ['No connection · a Move pressed', 'Needs a connection to move anyone.'],
   conflict: ['A beaten move', '409: Tobi Adeyemi put Grace Udo on Section D first'],
   fromAlert: ['Opened from the alert', 'Team on Section A, left with nobody, focus on its Move'],
-  empty: ['No places', 'One line and nothing else'],
   noManage: ['Without service.manage', 'No Team tab at all'],
 };
 
