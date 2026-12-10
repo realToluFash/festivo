@@ -55,6 +55,8 @@ import {
   ringAbout,
   litAbout,
   roomWords,
+  drawnBodies,
+  lettersBox,
   platedNames,
   plateLabels,
   wordsApart,
@@ -300,22 +302,88 @@ describe('the iPad room’s words below 50% (sc-31783)', () => {
     UPRIGHT.forEach((s) => expect(says(m, s), `at ${pct(s)}%`).toBe('all'));
   });
 
-  it('keep the names, clear of her ring, where her ring about a lit table reaches the count above it, the 412 refusal included', () => {
+  const kept = (m: Seating, s: number, marks = marksOf(m)) => {
+    const said = roomWords(m.items, marks, { s, ox: 0, oy: 0 }, m.room, ofWords);
+    return said.says === 'all' ? null : said.words;
+  };
+  const apart = (m: Seating, s: number, marks = marksOf(m)) => {
+    const words = kept(m, s, marks) ?? [];
+    const boxes = words.flatMap((w) => {
+      const it = item(m, w.id);
+      const name = { id: w.id, box: lettersBox(w.name.x, w.name.y, it.name, 12, false) };
+      return w.count == null
+        ? [name]
+        : [name, { id: w.id, box: lettersBox(w.count.x, w.count.y, ofWords(it), 12, false) }];
+    });
+    const meet = (a: { x: number; y: number; w: number; h: number }, b: typeof a) =>
+      a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    const bodies = m.items.flatMap((it) =>
+      drawnBodies(it, { s, ox: 0, oy: 0 }).map((box) => ({ id: it.id, box })),
+    );
+    return boxes.every(
+      (a, i) =>
+        boxes.every((b, j) => j <= i || !meet(a.box, b.box)) &&
+        bodies.every((b) => b.id === a.id || !meet(a.box, b.box)),
+    );
+  };
+
+  it('keep each name clear of her ring where her ring about a lit table reaches the count above it, the 412 refusal included', () => {
     (['presenceBoth', 'stepRefused'] as const).forEach((state) => {
       const m = startOf(state, 'portrait');
       expect(m.chosen != null && m.rings[m.chosen] != null, state).toBe(true);
-      UPRIGHT.forEach((s) => expect(says(m, s), `${state} at ${pct(s)}%`).toBe('names'));
+      UPRIGHT.forEach((s) => {
+        const words = kept(m, s);
+        expect(words, `${state} at ${pct(s)}%`).not.toBeNull();
+        expect(words?.length, `${state} at ${pct(s)}%`).toBeGreaterThan(m.items.length / 2);
+        expect(apart(m, s), `${state} at ${pct(s)}%`).toBe(true);
+      });
     });
   });
 
-  it('keep the names alone where names and counts would meet, as the iPhone card does, and none where even those would', () => {
+  it('drop only the words that meet, each item keeping what is clear and none on another item, down to the smallest Fit (sc-5033)', () => {
     expect(says(upright, 0.229)).toBe('all');
-    const named = roomWords(upright.items, {}, { s: 0.13, ox: 0, oy: 0 }, upright.room, ofWords);
-    expect(named).toEqual({
-      says: 'names',
-      names: cardNames(upright.items, { s: 0.13, ox: 0, oy: 0 }, upright.room),
+    [0.13, 0.1, 0.055].forEach((s) => {
+      expect(apart(upright, s, {}), `at ${pct(s)}%`).toBe(true);
     });
-    expect(says(upright, 0.055)).toBe('none');
+    expect(kept(upright, 0.13, {})?.length).toBeGreaterThan(upright.items.length / 2);
+  });
+
+  describe('in qa7’s denser room (#142490): ten round tables 3.3 m apart, a 10-seat Row A at the back wall', () => {
+    const round = upright.items.find((it) => it.kind === 'round');
+    const row = upright.items.find((it) => it.kind === 'row');
+    if (round == null || row == null) throw new Error('sample');
+    const tables = Array.from({ length: 10 }, (_, i) => ({
+      ...round,
+      id: `d${i + 1}`,
+      name: `Table ${i + 1}`,
+      x: 540 + (i % 5) * 330,
+      y: 1040 + Math.floor(i / 5) * 330,
+      sec: null,
+    }));
+    const rowA = {
+      ...row,
+      x: 1200,
+      y: 1700,
+      chairs: Array.from({ length: 10 }, (_, k) => row.chairs[k % row.chairs.length]!),
+    };
+    const dense: Seating = { ...upright, items: [...tables, rowA] };
+
+    it('names every item at the upright Fit, and the tables whose count is clear keep it', () => {
+      const words = kept(dense, 0.23, {}) ?? [];
+      expect(words.map((w) => w.id).sort()).toEqual(dense.items.map((it) => it.id).sort());
+      const counted = words.filter((w) => w.count != null).map((w) => w.id);
+      expect(counted).toEqual(['d6', 'd7', 'd8', 'd9', 'd10']);
+      expect(apart(dense, 0.23, {})).toBe(true);
+    });
+
+    it('still names the room at a smaller Fit, no name over another item', () => {
+      [0.2, 0.17, 0.14].forEach((at) => {
+        expect(kept(dense, at, {})?.length, `at ${pct(at)}%`).toBeGreaterThan(
+          dense.items.length / 2,
+        );
+        expect(apart(dense, at, {}), `at ${pct(at)}%`).toBe(true);
+      });
+    });
   });
 
   it('say everything from 50%, where the room draws its chairs', () => {
