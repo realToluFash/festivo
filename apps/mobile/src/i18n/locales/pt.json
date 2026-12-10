@@ -4463,6 +4463,7 @@
       "alerts": {
         "title": "Alertas",
         "none": "Nada precisa de si.",
+        "newestFirst": "Newest first. Each leaves by itself once its cause clears.",
         "behind": "{{section}} está com atraso",
         "behindLine_one": "{{table}} é a que espera há mais tempo · {{count, number}} min",
         "behindLine_other": "{{table}} é a que espera há mais tempo · {{count, number}} min",

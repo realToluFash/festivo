@@ -4258,6 +4258,7 @@
       "alerts": {
         "title": "Alerts",
         "none": "Nothing needs you.",
+        "newestFirst": "Newest first. Each leaves by itself once its cause clears.",
         "behind": "{{section}} is Behind",
         "behindLine_one": "{{table}} has waited longest · {{count, number}} min",
         "behindLine_other": "{{table}} has waited longest · {{count, number}} min",
