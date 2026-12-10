@@ -105,7 +105,6 @@ const NO_FILTER: TrayFilter = { unsure: false, search: '', groups: [] };
 const NO_PLAN_SIZE = 17;
 const NO_PLAN_LINE_HEIGHT = NO_PLAN_SIZE * 1.4;
 const BAR_WORDS_WRAP_WIDTH = 160;
-const BAR_LIFT = tokens.spaceSm;
 const BAR_SPACE = tokens.space6xl * 2;
 const NO_RINGS: readonly ColleagueRing[] = [];
 const NO_ROOM_RINGS: Readonly<Record<string, readonly ColleagueRing[]>> = {};
@@ -885,7 +884,9 @@ export function EventSeating({
         {switched}
         {body}
         {bar != null && (
-          <View style={[styles.barSpace, { height: Math.max(BAR_SPACE, barHeight + BAR_LIFT) }]} />
+          <View
+            style={[styles.barSpace, { height: Math.max(BAR_SPACE, barHeight + tokens.spaceSm) }]}
+          />
         )}
       </Screen>
       {bar != null && (
@@ -985,7 +986,7 @@ const styles = StyleSheet.create({
   tabletSummary: { paddingHorizontal: tokens.space3xl, gap: tokens.spaceXs },
   bar: {
     position: 'absolute',
-    bottom: BAR_LIFT,
+    bottom: tokens.spaceSm,
     left: tokens.spaceXl,
     right: tokens.spaceXl,
     minHeight: tokens.sizeHitPhonePrimary,
