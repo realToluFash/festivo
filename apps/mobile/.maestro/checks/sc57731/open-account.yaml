@@ -1,0 +1,14 @@
+# sc-57731: opens Settings, Account on the release build.
+appId: com.soirely.app
+---
+- launchApp:
+    appId: com.soirely.app
+    stopApp: false
+- openLink: soirely://settings/account
+- runFlow:
+    when:
+      visible: 'Open in .*Soirely.*'
+    commands:
+      - tapOn: 'Open'
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- takeScreenshot: account
