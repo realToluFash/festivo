@@ -883,7 +883,7 @@ function costEnd(line: CostLine, heads: Heads): ReactNode {
   if (lineState(line) === 'notPriced') return <MarkWord mark={<DashedMark />} word={W.notPriced} />;
   if (lineState(line) === 'nothingYet') return <MarkWord mark={<OpenMark />} word={W.notCounted} />;
 
-  return <Amount value={money(lineAmounts(line, heads).settled)} />;
+  return <Amount value={whole(lineAmounts(line, heads).settled)} />;
 }
 
 function rowLine(line: CostLine, heads: Heads): string {
@@ -1626,7 +1626,7 @@ function AgainstPlan({
             <BudgetRow
               title={name}
               lines={[said]}
-              end={<Amount value={money(amount)} />}
+              end={<Amount value={whole(amount)} />}
               to={budgetAt('plan')}
             />
           </li>
