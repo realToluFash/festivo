@@ -6531,7 +6531,7 @@
     "png": "Image (PNG)",
     "openFile": "Ouvrir {{document}}, {{kind}}",
     "preparing": "{{document}} : en préparation…",
-    "ready": "{{document}} : le fichier est prêt. Il s’est ouvert dans le menu de partage.",
+    "ready": "{{document}} : le fichier est prêt. Il s’est ouvert dans le menu de partage.",
     "failed": "{{document}} : impossible de créer le fichier. Rien n’a changé sur le plan.",
     "tooDense": "{{document}} : impossible de créer le fichier. Certaines tables, rangées et places sont trop rapprochées pour que chacune soit identifiée clairement, même sur plusieurs pages. Rien n’a changé sur le plan.",
     "tryAgain": "Réessayer"
