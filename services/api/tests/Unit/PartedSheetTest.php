@@ -11,6 +11,7 @@ use App\Domain\Seating\Print\Model\PartPage;
 use App\Domain\Seating\Print\Model\PlanItem;
 use App\Domain\Seating\Print\Model\Point;
 use App\Domain\Seating\Print\Model\Solid;
+use App\Domain\Seating\Print\Model\Wording;
 use App\Domain\Seating\Print\PartedSheet;
 use App\Domain\Seating\Print\PlanKey;
 use PHPUnit\Framework\Attributes\Test;
@@ -75,14 +76,12 @@ final class PartedSheetTest extends TestCase
         $refs = ItemReferences::of($items, 'en');
         $solids = Dict\from_entries(Vec\map($items, static fn (PlanItem $item): array => [$item->id, Solid::boxed(Box::around($item->x, $item->y, 44.0, 44.0))]));
         $sheet = new PartedSheet(
-            $items,
-            $refs,
+            [new Wording($items, $refs, static fn (array $own, float $px, float $w, float $h, float $from): Key => PlanKey::of($own, $refs, $px, $w, $h, $from, [], 'No section', 'Tables, rows and seats', 'en'))],
             $solids,
             $roomW,
             $roomL,
             static fn (float $w): float => 92.0,
             static fn (float $w): float => 108.0,
-            static fn (array $own, float $px, float $w, float $h, float $from): Key => PlanKey::of($own, $refs, $px, $w, $h, $from, [], 'No section', 'Tables, rows and seats', 'en'),
             static fn (string $letter): string => 'Part ' . $letter,
         );
 
