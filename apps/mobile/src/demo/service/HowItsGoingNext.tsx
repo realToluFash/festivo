@@ -9,6 +9,7 @@ import { Text } from '../../components/Text.tsx';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
+import { PausedSince } from '../nextTray/TrayInHand.tsx';
 import {
   type NextRow,
   type NextState,
@@ -30,7 +31,7 @@ const ROW_CHIP: Record<
   NextRow['kind'],
   { word: string; paths: readonly string[]; tone: ChipTone }
 > = {
-  inHand: { word: 'In hand', paths: PATHS.tray, tone: 'accent' },
+  inHand: { word: 'Tray in hand', paths: PATHS.tray, tone: 'accent' },
   given: { word: 'Given to you', paths: PATHS.given, tone: 'accent' },
   owed: { word: 'Owed', paths: PATHS.clock, tone: 'plain' },
   offered: { word: 'Next tray', paths: PATHS.given, tone: 'plain' },
@@ -94,16 +95,13 @@ function WaiterNext({ start }: { start: ReturnType<typeof nextStateOf> }) {
                 >
                   <View style={shared.wrap}>
                     <Chip word={chip.word} paths={chip.paths} tone={chip.tone} />
-                    {paused && <Chip word="Paused" paths={PATHS.pause} tone="paused" />}
                   </View>
                   <Text size={i === 0 ? 26 : 20} weight="bold">
                     {`${r.table} · ${plates(r.plates)}`}
                   </Text>
                   {paused ? (
                     <>
-                      <Text size={15} weight="semibold">
-                        {s.pausedLine}
-                      </Text>
+                      <PausedSince line={s.pausedLine} />
                       <Text size={14} style={shared.secondary}>
                         {r.line}
                       </Text>

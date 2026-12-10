@@ -68,7 +68,9 @@ describe('whole words stepped down on Android at a scale above 100% (sc-131078)'
   it('draws WholeWords with that drawing: its size, its scaling and its line height, over any caller style', () => {
     const body = title.slice(title.indexOf('export function WholeWords('));
     expect(body).toMatch(/const \{ lineHeight, \.\.\.draw \} = words\.draw;/u);
-    expect(body).toMatch(/\{\.\.\.draw\}\s+style=\{\[rest\.style, \{ lineHeight \},/u);
+    expect(body).toMatch(
+      /\{\.\.\.draw\}\s+lineAsDrawn\s+style=\{\[rest\.style, \{ lineHeight \},/u,
+    );
     expect(body.slice(0, body.indexOf('</Text>'))).not.toMatch(/\ssize=\{/u);
   });
 });
