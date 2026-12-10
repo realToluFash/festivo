@@ -1,0 +1,362 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Functional\Billing;
+
+use App\Domain\Billing\Model\ChangedBy;
+use App\Domain\Billing\SubscriptionChanger;
+use App\Domain\Organisation\Members\MembershipMachine;
+use App\Domain\Organisation\OrganisationFounder;
+use App\Domain\User\UserRegistrar;
+use App\Entity\Event;
+use App\Entity\Organisation;
+use App\Entity\Role;
+use App\Entity\User;
+use App\Enum\EventType;
+use App\Enum\MembershipChannel;
+use App\Enum\MembershipStatus;
+use App\Enum\Plan;
+use App\Enum\SeededRole;
+use App\Enum\SubscriptionSource;
+use App\Repository\SubscriptionRepository;
+use App\Tests\ApiTestCase;
+use App\Tests\Traits\InvitesPeople;
+use App\Tests\Traits\OnboardsAccounts;
+use DateTimeImmutable;
+use Doctrine\DBAL\Connection;
+use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
+use Psl\Json;
+use Psl\Type;
+use Psl\Vec;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
+use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
+
+/** sc-100169: somebody refused by a plan limit has each owner emailed the link to Compare plans. */
+final class PlanAskTest extends ApiTestCase
+{
+    use InvitesPeople;
+    use OnboardsAccounts;
+
+    /** @mago-expect lint:no-literal-password */
+    private const string PASSWORD = 'a decent passphrase';
+
+    private User $owner;
+
+    private Organisation $organisation;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->client->disableReboot();
+
+        $this->owner = $this->account('folake@ire.events', 'Folake Ade');
+        self::onboard($this->owner, withOrganisation: false);
+        $this->organisation = self::service(OrganisationFounder::class)
+            ->found($this->owner, 'Ire Events', 'GB', 'Europe/London');
+        self::em()->flush();
+    }
+
+    #[Test]
+    public function eachOwnerIsSentOneEmailInTheirOwnLanguageAndAnAdminIsSentNone(): void
+    {
+        $second = $this->member('amelie@ire.events', 'Amelie Roux', SeededRole::Owner);
+        $second->setLocale('fr');
+        $this->member('admin@ire.events', 'Tunde Bello', SeededRole::Admin);
+        self::em()->flush();
+
+        $this->ask($this->member('kemi@ire.events', 'Kemi Alade', SeededRole::Member), 'team_seats');
+
+        self::assertSame([200, ['owners' => 2]], $this->answer());
+        $sent = $this->emails();
+        self::assertSame(['amelie@ire.events', 'folake@ire.events'], Vec\sort(Vec\keys($sent)));
+
+        $link =
+            '/app/settings/plan-and-billing?organisation='
+            . $this->organisation->getId()->toRfc4122()
+            . '&plans=compare&limit=team_seats';
+        $english = $sent['folake@ire.events'];
+        self::assertSame('Someone has asked about Ire Events\'s plan', $english['subject']);
+        self::assertStringStartsWith(
+            "Kemi Alade has asked you to look at the plan.\n\nYour plan allows 3 team seats\n4 of 3 team seats · Free plan\n\nCompare plans: ",
+            $english['body'],
+        );
+        self::assertStringEndsWith($link, $english['body']);
+        self::assertSame(1, \substr_count($english['body'], '://'));
+        $french = $sent['amelie@ire.events'];
+        self::assertSame("Ire Events\u{00A0}: une question sur le forfait", $french['subject']);
+        self::assertStringContainsString("Votre forfait permet 3 places d’équipe\n", $french['body']);
+        self::assertStringContainsString("Comparer les forfaits\u{00A0}: ", $french['body']);
+    }
+
+    #[Test]
+    public function peoplePerEventNamesTheEventAndGivesItsOwnCountAndNoOtherFigure(): void
+    {
+        $event = $this->event('Summer gala');
+        $this->seed($event, 62);
+
+        $this->ask($this->member('kemi@ire.events', 'Kemi Alade', SeededRole::Admin), 'guests_per_event', $event);
+
+        self::assertSame([200, ['owners' => 1]], $this->answer());
+        self::assertStringContainsString(
+            "Your plan allows 100 people per event\nEvent: Summer gala\n62 of 100 people · companions count as people · Free plan\n\nCompare plans: ",
+            $this->emails()['folake@ire.events']['body'],
+        );
+    }
+
+    #[Test]
+    public function anInviteeStillOnboardingSendsTheAcceptTitleNamingTheInvitedAddressWithNoFigures(): void
+    {
+        $invitee = $this->account('ada@example.com', 'Ada Obi');
+        $invitee->getPrimaryEmailAddress()?->setVerifiedAt(new DateTimeImmutable());
+        self::invitationTo('ada@example.com', $this->organisation);
+
+        $this->ask($invitee, 'team_seats');
+
+        self::assertSame([200, ['owners' => 1]], $this->answer());
+        $body = $this->emails()['folake@ire.events']['body'];
+        self::assertStringStartsWith(
+            "ada@example.com has asked you to look at the plan.\n\nEvery team seat at Ire Events is in use\n\nCompare plans: ",
+            $body,
+        );
+    }
+
+    #[Test]
+    public function anInviteeAsksOnlyAboutTeamSeats(): void
+    {
+        $invitee = $this->account('ada@example.com', 'Ada Obi');
+        self::onboard($invitee, withOrganisation: false);
+        self::invitationTo('ada@example.com', $this->organisation);
+
+        $this->ask($invitee, 'live_events');
+
+        self::assertSame(403, $this->answer()[0]);
+        self::assertSame([], $this->emails());
+    }
+
+    #[Test]
+    public function aNonMemberIsRefusedAndSoIsARequestWithNoSession(): void
+    {
+        $stranger = $this->account('stranger@example.com', 'Sam Stranger');
+        self::onboard($stranger, withOrganisation: false);
+
+        $this->ask($stranger, 'team_seats');
+        self::assertSame(403, $this->answer()[0]);
+
+        $this->client->setServerParameter('HTTP_AUTHORIZATION', '');
+        $this->client->jsonRequest('POST', $this->path(), ['limit' => 'team_seats']);
+        self::assertResponseStatusCodeSame(401);
+        self::assertSame([], $this->emails());
+    }
+
+    #[Test]
+    #[TestWith(['email'])]
+    #[TestWith(['event_capacity_reached'])]
+    #[TestWith(['nothing'])]
+    public function aLimitThatIsNotOneOfTheThreeHardLimitsIsRefused(string $limit): void
+    {
+        $this->ask($this->owner, $limit);
+
+        self::assertSame(422, $this->answer()[0]);
+        self::assertSame([], $this->emails());
+    }
+
+    #[Test]
+    public function anotherOrganisationsEventOrNoEventAtAllIsRefused(): void
+    {
+        $elsewhere = self::organisationFor(self::inviter('other@example.com'));
+        $theirs = new Event(
+            $elsewhere,
+            'Theirs',
+            EventType::Wedding,
+            new DateTimeImmutable('2030-04-01T12:00:00Z'),
+            new DateTimeImmutable('2030-04-01T18:00:00Z'),
+            'GBP',
+        );
+        self::em()->persist($theirs);
+        self::em()->flush();
+
+        foreach ([$theirs->getId()->toRfc4122(), null, 'not-an-id'] as $event) {
+            $this->ask($this->owner, 'guests_per_event', $event);
+            self::assertSame(422, $this->answer()[0], (string) $event);
+        }
+
+        self::assertSame([], $this->emails());
+    }
+
+    #[Test]
+    public function aMemberWhoCannotOpenTheEventIsRefused(): void
+    {
+        $event = $this->event('Summer gala');
+
+        $this->ask($this->member('kemi@ire.events', 'Kemi Alade', SeededRole::Member), 'guests_per_event', $event);
+
+        self::assertSame(422, $this->answer()[0]);
+        self::assertSame([], $this->emails());
+    }
+
+    /** The configured pool is reset between requests, so the budget is held in the test's own storage. */
+    #[Test]
+    public function theEleventhSendInAnHourIsRefusedWithRetryAfter(): void
+    {
+        $this->holdBudgetOf(10);
+
+        for ($sent = 0; $sent < 10; ++$sent) {
+            $this->ask($this->owner, 'live_events');
+            self::assertSame(200, $this->answer()[0]);
+        }
+
+        $this->ask($this->owner, 'live_events');
+
+        self::assertSame(429, $this->answer()[0]);
+        self::assertGreaterThan(0, (int) $this->client->getResponse()->headers->get('Retry-After'));
+        self::assertSame(
+            10,
+            self::service(Connection::class)
+                ->fetchOne("SELECT count(*) FROM scheduled_notifications WHERE type = 'mail.plan_ask'"),
+        );
+    }
+
+    #[Test]
+    public function theConfiguredBudgetIsTenAnHour(): void
+    {
+        $limiter = self::serviceById('limiter.plan_ask', RateLimiterFactory::class)->create('one-person');
+
+        $accepted = 0;
+        while ($limiter->consume()->isAccepted() && $accepted < 50) {
+            ++$accepted;
+        }
+
+        self::assertSame(10, $accepted);
+    }
+
+    #[Test]
+    public function aPlanWithNoSuchLimitSendsNothing(): void
+    {
+        $this->holdBudgetOf(1);
+        self::service(SubscriptionChanger::class)
+            ->changePlan(
+                self::service(SubscriptionRepository::class)->findCurrentOf($this->organisation->getId()),
+                Plan::Enterprise,
+                SubscriptionSource::Invoice,
+                ChangedBy::staff('Ada at Soirely', 'Signed'),
+            );
+        self::em()->flush();
+
+        // Twice on a budget of one: an ask that emails nobody spends none of it.
+        for ($asked = 0; $asked < 2; ++$asked) {
+            $this->ask($this->owner, 'team_seats');
+            self::assertSame([200, ['owners' => 0]], $this->answer());
+        }
+
+        self::assertSame([], $this->emails());
+    }
+
+    private function holdBudgetOf(int $sends): void
+    {
+        self::getContainer()->set('limiter.plan_ask', new RateLimiterFactory(
+            ['id' => 'plan_ask', 'policy' => 'sliding_window', 'limit' => $sends, 'interval' => '1 hour'],
+            new InMemoryStorage(),
+        ));
+    }
+
+    private function ask(User $as, string $limit, ?string $event = null): void
+    {
+        $this->client->setServerParameter(
+            'HTTP_AUTHORIZATION',
+            'Bearer ' . self::service(JWTTokenManagerInterface::class)->create($as),
+        );
+        $this->client->jsonRequest('POST', $this->path(), [
+            'limit' => $limit,
+            ...(null === $event ? [] : ['eventId' => $event]),
+        ]);
+    }
+
+    private function path(): string
+    {
+        return '/api/orgs/' . $this->organisation->getId()->toRfc4122() . '/plan-asks';
+    }
+
+    /** @return array{0: int, 1: array<string, mixed>} */
+    private function answer(): array
+    {
+        $response = $this->client->getResponse();
+
+        return [
+            $response->getStatusCode(),
+            Json\typed((string) $response->getContent(), Type\dict(Type\string(), Type\mixed())),
+        ];
+    }
+
+    /** @return array<string, array{subject: string, body: string}> by address */
+    private function emails(): array
+    {
+        $sent = [];
+
+        foreach (self::service(Connection::class)
+            ->fetchAllAssociative(
+                "SELECT audience::text AS audience, payload::text AS payload FROM scheduled_notifications WHERE type = 'mail.plan_ask'",
+            ) as $row) {
+            $address = Json\typed(
+                Type\string()->coerce($row['audience']),
+                Type\shape(['conditions' => Type\shape(['address' => Type\string()], true)], true),
+            )['conditions']['address'];
+            $payload = Json\typed(
+                Type\string()->coerce($row['payload']),
+                Type\shape(['subject' => Type\string(), 'body' => Type\string()], true),
+            );
+            $sent[$address] = ['subject' => $payload['subject'], 'body' => $payload['body']];
+        }
+
+        return $sent;
+    }
+
+    private function event(string $name): string
+    {
+        $event = new Event(
+            $this->organisation,
+            $name,
+            EventType::Wedding,
+            new DateTimeImmutable('2030-04-01T12:00:00Z'),
+            new DateTimeImmutable('2030-04-01T18:00:00Z'),
+            'GBP',
+        );
+        self::em()->persist($event);
+        self::em()->flush();
+
+        return $event->getId()->toRfc4122();
+    }
+
+    private function seed(string $event, int $people): void
+    {
+        self::service(Connection::class)
+            ->executeStatement(
+                "INSERT INTO guests (id, event_id, full_name, name_key, position, created_at, updated_at, link_token, check_in_code) SELECT gen_random_uuid(), :event, 'Seeded ' || n, 'seeded ' || n, 0, NOW(), NOW(), LEFT(MD5(RANDOM()::TEXT) || MD5(RANDOM()::TEXT), 43), LEFT(MD5(RANDOM()::TEXT) || MD5(RANDOM()::TEXT), 43) FROM generate_series(1, :people) AS n",
+                ['event' => $event, 'people' => $people],
+            );
+    }
+
+    private function account(string $address, string $name): User
+    {
+        $user = self::service(UserRegistrar::class)->register($address, $name, self::PASSWORD)->user;
+        self::em()->flush();
+
+        return $user;
+    }
+
+    private function member(string $address, string $name, SeededRole $as): User
+    {
+        $user = $this->account($address, $name);
+        self::onboard($user, withOrganisation: false);
+        $role = Type\instance_of(Role::class)->coerce(self::em()
+            ->getRepository(Role::class)
+            ->findOneBy(['organisation' => $this->organisation->getId(), 'seededAs' => $as]));
+        self::service(MembershipMachine::class)
+            ->join($this->organisation, $user, $role, MembershipStatus::Active, MembershipChannel::Invitation, $user);
+        self::em()->flush();
+
+        return $user;
+    }
+}
