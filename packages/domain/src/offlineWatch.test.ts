@@ -12,8 +12,8 @@ type Soirely = 'answers' | 'unreachable' | 'broken' | 'silent';
 
 const TWO_MINUTES_MS = 120_000;
 
-/** A screen with its watched loads per reload, one unless said, and a Soirely the test can switch between answering and not. */
-function screen(connection = createConnection(), loadsPerReload = 1) {
+/** A screen with its watched loads per reload, one unless said, a read beside them answered that many ms later if given, and a Soirely the test can switch between answering and not. */
+function screen(connection = createConnection(), loadsPerReload = 1, besideAfterMs?: number) {
   vi.useFakeTimers({ now: new Date('2026-11-01T20:00:00Z') });
   const soirely: { now: Soirely } = { now: 'answers' };
   const failures: unknown[] = [];
@@ -54,6 +54,10 @@ function screen(connection = createConnection(), loadsPerReload = 1) {
         (error: unknown) => failures.push(error),
       );
     }
+    if (besideAfterMs != null)
+      watch!
+        .beside(new Promise((resolve) => setTimeout(resolve, besideAfterMs)).then(() => request()))
+        .catch(() => undefined);
   });
 
   watch = createOfflineWatch({ connection });
@@ -63,8 +67,12 @@ function screen(connection = createConnection(), loadsPerReload = 1) {
   return { watch, connection, soirely, reload, failures, pressAnswered, stop };
 }
 
-async function loadedThenOffline(connection?: Connection, loadsPerReload = 1) {
-  const it = screen(connection, loadsPerReload);
+async function loadedThenOffline(
+  connection?: Connection,
+  loadsPerReload = 1,
+  besideAfterMs?: number,
+) {
+  const it = screen(connection, loadsPerReload, besideAfterMs);
   it.reload();
   await vi.advanceTimersByTimeAsync(0);
   it.soirely.now = 'unreachable';
@@ -338,10 +346,10 @@ describe('the offline watch', () => {
 
   describe('when Soirely answers another screen on the same page (sc-145433)', () => {
     /** Events and the bell's feed, both under the band, neither with a load out. */
-    async function bothUnderTheBand(pageLoadsPerReload = 1) {
-      const page = await loadedThenOffline(undefined, pageLoadsPerReload);
+    async function bothUnderTheBand(pageLoadsPerReload = 1, pageBesideAfterMs?: number) {
+      const page = await loadedThenOffline(undefined, pageLoadsPerReload, pageBesideAfterMs);
       const feed = await loadedThenOffline(page.connection);
-      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(1_000);
       page.reload.mockClear();
 
       return { page, feed };
@@ -373,6 +381,21 @@ describe('the offline watch', () => {
       expect(feed.reload).toHaveBeenCalledTimes(1);
       expect(page.reload).not.toHaveBeenCalled();
       expect(page.watch.state().stale).toBe(true);
+    });
+
+    it("loads nothing when the other screen's Try again is answered by a read beside its load, after that load", async () => {
+      const { page, feed } = await bothUnderTheBand(1, 500);
+
+      page.soirely.now = 'answers';
+      feed.soirely.now = 'answers';
+      page.watch.retry();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(page.watch.state().stale).toBe(false);
+      await vi.advanceTimersByTimeAsync(TWO_MINUTES_MS);
+
+      expect(page.reload).toHaveBeenCalledTimes(1);
+      expect(feed.reload).not.toHaveBeenCalled();
+      expect(feed.watch.state().stale).toBe(true);
     });
 
     it('follows a load that was out when another answered, and ends unanswered, with one load and no second', async () => {
