@@ -6055,7 +6055,7 @@ async function googleSignIn(args) {
   const root = qaWorktree();
   if (!args.includes('--android'))
     throw new Error('google-sign-in runs on the emulator: add --android');
-  const { email, password } = googleAccount(readFileSync(join(root, '.env'), 'utf8'));
+  const { email, password } = googleAccount(readIf(join(root, '.env')) ?? '');
   const device = maestroDevice(args);
   const out = join(root, '.qa', 'google-sign-in');
   spawnSync('rm', ['-rf', out]);
@@ -6093,7 +6093,8 @@ async function googleSignIn(args) {
       [child.stderr, process.stderr],
     ].map(([from, to]) => {
       const mask = maskingStream(password, (text) => to.write(text));
-      from.on('data', (chunk) => mask.push(chunk.toString()));
+      from.setEncoding('utf8');
+      from.on('data', (chunk) => mask.push(chunk));
       from.on('end', () => mask.end());
       return mask;
     });
@@ -6115,7 +6116,7 @@ async function googleSignIn(args) {
 // Lists the files that hold the password, without printing it (sc-141595).
 function googleLeaks() {
   const root = qaWorktree();
-  const { password } = googleAccount(readFileSync(join(root, '.env'), 'utf8'));
+  const { password } = googleAccount(readIf(join(root, '.env')) ?? '');
   const tracked = spawnSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' })
     .stdout.split('\0')
     .filter(Boolean)

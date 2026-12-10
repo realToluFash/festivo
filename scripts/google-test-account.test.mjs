@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { filesHolding, googleAccount, maskingStream, maskText, scrub } from './qa-env.mjs';
 
-const SECRET = 'hunter2-Zq9!';
+const SECRET = 'hunter2 Zq9"\\&!';
 
 test('both values present', () => {
   const env = 'A=1\nGOOGLE_TEST_ACCOUNT_EMAIL=a@b.test\nGOOGLE_TEST_ACCOUNT_PASSWORD="x y"\n';
@@ -20,14 +20,18 @@ test('a missing or empty value names the variable, the runbook and no value', ()
 });
 
 test('masks the value in its plain, encoded and escaped forms', () => {
-  const text = `type ${SECRET} and ${encodeURIComponent(SECRET)}`;
-  expect(maskText(text, SECRET)).not.toContain('hunter2');
+  const encoded = encodeURIComponent(SECRET);
+  const escaped = JSON.stringify(SECRET).slice(1, -1);
+  expect(new Set([SECRET, encoded, escaped]).size).toBe(3);
+  for (const form of [SECRET, encoded, escaped]) {
+    expect(maskText(`before ${form} after`, SECRET)).toBe('before ******** after');
+  }
 });
 
 test('masks a value split across stream chunks', () => {
   let out = '';
   const mask = maskingStream(SECRET, (t) => (out += t));
-  for (const part of ['abc hunt', 'er2-Z', 'q9! def']) mask.push(part);
+  for (const part of ['abc hunt', 'er2 Zq', '9"\\&! def']) mask.push(part);
   mask.end();
   expect(out).toBe('abc ******** def');
 });
