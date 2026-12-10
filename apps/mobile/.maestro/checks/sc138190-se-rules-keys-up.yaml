@@ -47,10 +47,22 @@ appId: host.exp.Exponent
       id: 'briefing\.rules\.editing'
     timeout: 5000
 - takeScreenshot: se-rules-keys-up
-- swipe:
-    start: 30%, 40%
-    end: 30%, 12%
-    duration: 2500
+- runFlow:
+    when:
+      true: ${ORIENT == 'PORTRAIT'}
+    commands:
+      - swipe:
+          start: 30%, 61%
+          end: 30%, 50%
+          duration: 2500
+- runFlow:
+    when:
+      true: ${ORIENT != 'PORTRAIT'}
+    commands:
+      - swipe:
+          start: 30%, 40%
+          end: 30%, 12%
+          duration: 2500
 - extendedWaitUntil:
     visible:
       id: 'briefing\.rules\.editing'
