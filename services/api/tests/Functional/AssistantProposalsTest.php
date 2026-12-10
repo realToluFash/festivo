@@ -92,8 +92,8 @@ final class AssistantProposalsTest extends ApiTestCase
         self::assertResponseIsSuccessful();
         self::assertSame([['eventId' => $this->eventId(), 'name' => 'Ada and Tunde']], $body['data']['result']['parts']);
         self::assertSame([
-            ['part' => ['eventId' => $this->eventId()], 'reason' => 'it was incomplete'],
-            ['part' => ['eventId' => $elsewhere->getId()->toRfc4122(), 'name' => 'Mine now'], 'reason' => 'it names something you can’t see here'],
+            ['part' => ['eventId' => $this->eventId()], 'reason' => self::reason(ProposalChecker::INCOMPLETE)],
+            ['part' => ['eventId' => $elsewhere->getId()->toRfc4122(), 'name' => 'Mine now'], 'reason' => self::reason(ProposalChecker::OUT_OF_REACH)],
         ], $body['data']['result']['leftOut']);
         self::assertSame('Ada’s Wedding', $this->reload($this->event)->getName(), 'a proposal changes nothing');
     }
@@ -117,7 +117,7 @@ final class AssistantProposalsTest extends ApiTestCase
 
         self::assertResponseIsSuccessful();
         self::assertSame([['eventId' => $this->eventId(), 'name' => 'Mine to rename']], $body['data']['result']['parts']);
-        self::assertSame(['it names something you can’t see here', 'it names something you can’t see here'], Vec\map($body['data']['result']['leftOut'], static fn (array $out): string => $out['reason']));
+        self::assertSame([self::reason(ProposalChecker::OUT_OF_REACH), self::reason(ProposalChecker::OUT_OF_REACH)], Vec\map($body['data']['result']['leftOut'], static fn (array $out): string => $out['reason']));
     }
 
     #[Test]
@@ -129,7 +129,7 @@ final class AssistantProposalsTest extends ApiTestCase
 
         self::assertResponseIsSuccessful();
         self::assertSame([], $body['data']['result']['parts']);
-        self::assertSame(['it was incomplete', 'it was incomplete', 'it was incomplete'], Vec\map($body['data']['result']['leftOut'], static fn (array $out): string => $out['reason']));
+        self::assertSame([self::reason(ProposalChecker::INCOMPLETE), self::reason(ProposalChecker::INCOMPLETE), self::reason(ProposalChecker::INCOMPLETE)], Vec\map($body['data']['result']['leftOut'], static fn (array $out): string => $out['reason']));
         self::assertSame(ToolCallOutcome::Answered, $this->lastCallOutcome());
     }
 
@@ -405,5 +405,10 @@ final class AssistantProposalsTest extends ApiTestCase
     private function signIn(User $user): void
     {
         $this->client->setServerParameter('HTTP_AUTHORIZATION', 'Bearer ' . self::service(JWTTokenManagerInterface::class)->create($user));
+    }
+
+    private static function reason(string $key): string
+    {
+        return self::service(TranslatorInterface::class)->trans($key, [], null, 'en');
     }
 }
