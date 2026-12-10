@@ -134,7 +134,6 @@ export function snapper(system: MeasurementSystem, on: boolean): (cm: number) =>
   return (cm) => snapToGrid(cm, system, on);
 }
 
-/** "180 cm" round, "180 × 76 cm" long: in metric the unit is said once, after the length. */
 /** A table side as the room writes it: "180 cm", or feet and inches in US units. */
 export function sizeText(t: TFunction, locale: string, cm: number, system: MeasurementSystem) {
   return system === 'us'
@@ -142,6 +141,7 @@ export function sizeText(t: TFunction, locale: string, cm: number, system: Measu
     : unitText(locale, 'centimeter', cm);
 }
 
+/** "180 cm" round, "180 × 76 cm" long: in metric the unit is said once, after the length. */
 export function tableSizeText(
   t: TFunction,
   locale: string,
