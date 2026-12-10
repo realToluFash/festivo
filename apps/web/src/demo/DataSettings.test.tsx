@@ -93,7 +93,7 @@ describe('Data and control › Delete guest data after an event at a desk (sc-30
 
     expect(
       within(dialog).getByText(
-        /^2 events will have ended at least 90 days before the first run, on .* at 14:20 WAT, so their guests are in it\.$/u,
+        /^2 events will have ended at least 90 days before the first run, on .* at 14:20 GMT\+1, so their guests are in it\.$/u,
       ),
     ).toBeDefined();
     expect(within(dialog).getByText('Owners and admins are emailed now.')).toBeDefined();
@@ -129,7 +129,7 @@ describe('Data and control › Delete guest data after an event at a desk (sc-30
     fireEvent.click(screen.getByRole('button', { name: 'Turn on' }));
 
     expect(screen.getByRole('button', { name: /event: 90 days$/u })).toBeDefined();
-    expect(block(/^Next run · .* at 14:20 WAT$/u)).toBeDefined();
+    expect(block(/^Next run · .* at 14:20 GMT\+1$/u)).toBeDefined();
     expect(screen.getByRole('button', { name: 'Hold back Lumen Studio launch' })).toBeDefined();
   });
 
@@ -311,7 +311,7 @@ describe('Data and control › Delete guest data after an event at a desk (sc-30
 
     expect(within(held).getByText('Tola & Seun’s wedding')).toBeDefined();
     expect(
-      within(held).getByText(/^Held by Julien Moreau · Friday, Oct 16 at 11:05 WAT$/u),
+      within(held).getByText(/^Held by Julien Moreau · Friday, Oct 16 at 11:05 GMT\+1$/u),
     ).toBeDefined();
     expect(within(held).getByText('Reason: The caterer’s claim is still open.')).toBeDefined();
 
