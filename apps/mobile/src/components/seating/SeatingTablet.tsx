@@ -573,6 +573,7 @@ function RoomPlan({
           arranging={builds}
           picking={picking}
           snap={arrange.snap}
+          system={system}
           touch={touch}
           caption={caption}
           rings={rings}

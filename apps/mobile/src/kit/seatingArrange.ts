@@ -135,14 +135,20 @@ export function snapper(system: MeasurementSystem, on: boolean): (cm: number) =>
 }
 
 /** "180 cm" round, "180 × 76 cm" long: in metric the unit is said once, after the length. */
+/** A table side as the room writes it: "180 cm", or feet and inches in US units. */
+export function sizeText(t: TFunction, locale: string, cm: number, system: MeasurementSystem) {
+  return system === 'us'
+    ? fieldText(t, locale, 'size', cm, system)
+    : unitText(locale, 'centimeter', cm);
+}
+
 export function tableSizeText(
   t: TFunction,
   locale: string,
   table: { shape: string; widthCm: number; lengthCm: number },
   system: MeasurementSystem,
 ): string {
-  const side = (cm: number) =>
-    system === 'us' ? fieldText(t, locale, 'size', cm, system) : unitText(locale, 'centimeter', cm);
+  const side = (cm: number) => sizeText(t, locale, cm, system);
 
   if (table.shape === 'round' || table.shape === 'cocktail') return side(table.widthCm);
   return t('seating.tableSize', {

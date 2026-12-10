@@ -409,7 +409,7 @@ export function placeShape({
   }
 
   return (
-    <G key={item.one.id} opacity={look.faint === true ? 0.35 : 1}>
+    <G key={item.one.id} opacity={look.faint === true ? 0.45 : 1}>
       {out}
     </G>
   );

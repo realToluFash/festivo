@@ -6,6 +6,7 @@ import {
   TARGET,
   chairPoints,
   detailOf,
+  draggedTo,
   fitRoom,
   handleAt,
   handlePoints,
@@ -147,5 +148,18 @@ describe('a handle drag and a twist', () => {
     expect(twisted(0, 22)).toBe(15);
     expect(twisted(0, -20)).toBe(345);
     expect(twisted(345, 16)).toBe(0);
+  });
+});
+
+describe('a one-finger drag', () => {
+  const tenCm = (cm: number) => Math.round(cm / 10) * 10;
+
+  it('moves by the finger at the zoom, snapped to the grid', () => {
+    expect(draggedTo(table({}), [123, -47], 0.5, tenCm, room)).toEqual([750, 310]);
+  });
+
+  it('is held at the wall where the table still fits, as the demo has it', () => {
+    expect(draggedTo(table({}), [5000, 0], 1, tenCm, room)).toEqual([1860, 400]);
+    expect(draggedTo(table({}), [0, -5000], 1, tenCm, room)).toEqual([500, 140]);
   });
 });
