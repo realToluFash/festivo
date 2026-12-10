@@ -74,7 +74,8 @@ export function TodayLanding({
   });
 
   useHandOffline(onOffline, { stale, refreshing });
-  useCoverStatusBar(kind === 'tabletLandscape' ? 'dark' : 'light', false);
+  // With the band on top, the clock sits on the page, not on the cover (sc-93).
+  useCoverStatusBar(kind === 'tabletLandscape' || stale != null ? 'dark' : 'light', false);
 
   // The greeting and the week are the hour's and the day's, so coming back to the app reads them again.
   useEffect(() => {
