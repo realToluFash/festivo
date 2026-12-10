@@ -363,6 +363,20 @@ final class AssistantGuestReferencesTest extends ApiTestCase
     }
 
     #[Test]
+    public function needCountsAreAnObjectWhenNobodyHasACode(): void
+    {
+        $this->guests($this->event, 501);
+
+        $this->chat(self::eventChat($this->event), 'Any allergies?', [$this->guestsUri()]);
+
+        self::assertResponseIsSuccessful();
+        $context = $this->lastInteraction()->getResourceContext() ?? self::fail('nothing was read');
+        self::assertStringContainsString('"allergies": {}', $context);
+        self::assertStringContainsString('"diet": {}', $context);
+        self::assertStringContainsString('"access": {}', $context);
+    }
+
+    #[Test]
     public function fiveHundredGuestsGoAsRowsAndFiveHundredAndOneAsCounts(): void
     {
         $this->guests($this->event, 500);

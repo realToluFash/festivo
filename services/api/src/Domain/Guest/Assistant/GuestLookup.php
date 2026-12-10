@@ -63,7 +63,7 @@ final readonly class GuestLookup
             ...$seating ? ['seated' => $seated, 'unseated' => Iter\count($guests) - $seated] : [],
             ...$needs ? Dict\from_entries(Vec\map(NeedKind::cases(), static fn (NeedKind $kind): array => [
                 $kind->field(),
-                Dict\filter(
+                (object) Dict\filter(
                     Dict\from_entries(Vec\map($kind->codes(), static fn (string $code): array => [
                         $code,
                         Iter\count(Vec\filter($guests, static fn (AssistantGuest $guest): bool => Iter\contains($guest->needs[$kind->field()] ?? [], $code))),
