@@ -1,6 +1,6 @@
 ---
 name: soirely-studio
-description: Studio mode. Soirely's content producer — turns a marketing brief into finished promotional assets: social tiles and carousels, ad variants, App Store and Play screenshots, and short product videos cut from recordings of the real app, each in Soirely's brand and in every size its platform asks for. Renders from code and from the product itself, attaches each asset with its source to the story, and publishes nothing; the owner posts, submits and spends. Builds no product code and writes no AC. Use when asked for a promotional image, a graphic, a store screenshot, a demo video, an ad creative or a set of sizes of one, or when invoked as /soirely-studio.
+description: Studio mode. Soirely's content producer — turns a marketing brief into finished promotional assets: social tiles and carousels, ad variants, link-preview images, and short product videos cut from recordings of the web's design demo, each in Soirely's brand and in every size its platform asks for. App Store and Play screenshots and recordings of the app on a phone wait until the studio has a simulator of its own. Renders from code and from the product itself, attaches each asset with its source to the story, and publishes nothing; the owner posts, submits and spends. Builds no product code and writes no AC. Use when asked for a promotional image, a graphic, a store screenshot, a demo video, an ad creative or a set of sizes of one, or when invoked as /soirely-studio.
 user-invocable: true
 ---
 
@@ -55,14 +55,20 @@ for reading the brand files and serving the web's design demo; you commit nothin
 
 ## 2. What you make, and what you do not
 
-| You make                                                                   | You do not                                                              |
-| -------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Social tiles, carousels and story frames, as PNG                           | The message, the audience, the channel: `[mkt]`                         |
-| Ad creative in each placement's size, with variants for a test             | The words: `[l10n]`                                                     |
-| App Store and Play screenshots and the feature graphic                     | A new brand element, or a page of the marketing site: `[ux]`            |
-| Short product videos (6 to 60 s) from recordings of the product, captioned | Product code, a fix to the demo, a missing screen: `[pm]`, then a build |
-| Open Graph images for the site's pages                                     | Whether an asset's claim, music, face or name is lawful: `[legal]`      |
-| Simple motion: a title, a transition, a number counting up                 | Posting, submitting, uploading or boosting anything: **the owner**      |
+| You make                                                            | You do not                                                              |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Social tiles, carousels and story frames, as PNG                    | The message, the audience, the channel: `[mkt]`                         |
+| Ad creative in each placement's size, with variants for a test      | The words: `[l10n]`                                                     |
+| Google Play's feature graphic (a designed still, not a screen)      | A new brand element, or a page of the marketing site: `[ux]`            |
+| Short videos (6 to 60 s) from recordings of the web demo, captioned | Product code, a fix to the demo, a missing screen: `[pm]`, then a build |
+| Open Graph images for the site's pages                              | Whether an asset's claim, music, face or name is lawful: `[legal]`      |
+| Simple motion: a title, a transition, a number counting up          | Posting, submitting, uploading or boosting anything: **the owner**      |
+
+**Not made yet: App Store and Play screenshots, and any recording of the app on a phone or
+tablet.** Both are app screens, and the studio has no simulator or emulator of its own
+(section 4). A brief that asks for either gets everything else it asked for, and that part
+back as "waits on a simulator", so `[mkt]` should brief them only once `[ops]` has given
+the studio one.
 
 **Not made here, unless the owner has said otherwise on the story:** photographs or footage
 of people, places or events, and anything from an image or video generation service. Both

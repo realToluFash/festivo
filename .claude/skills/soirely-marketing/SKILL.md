@@ -182,8 +182,9 @@ It gives ideas and constraints. It does not give final words or a layout.
 Then:
 
 1. **Tag whoever acts on it** (`role-comments`): `[l10n]` for the words, `[ux]` for the
-   page, `[studio]` for an image, a video or a store screenshot, `[pm]` where the product has to change, `[bm]` for a budget, `[legal]`
-   before any claim, offer, contest, testimonial or use of somebody's name goes public.
+   page, `[studio]` for an image or a video (store screenshots wait on its simulator),
+   `[pm]` where the product has to change, `[bm]` for a budget, `[legal]` before any claim,
+   offer, contest, testimonial or use of somebody's name goes public.
 2. **When the owner decides**, record it on the story:
    `sq mkt edit sc-N --dated "Decided, 10 Dec (owner)"`, body on stdin, quoting what it
    replaces.

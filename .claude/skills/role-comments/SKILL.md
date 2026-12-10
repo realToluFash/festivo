@@ -29,7 +29,7 @@ anybody reading the story later can see what was asked and what was decided.
 | `[l10n]`   | `/soirely-linguist`         | copy in any language: wording, a new string, a translation ticket |
 | `[legal]`  | `/soirely-legal`            | what the law requires: consent, a contract, terms, a claim's risk |
 | `[mkt]`    | `/soirely-marketing`        | how Soirely is described and sold: a message, a channel, a launch |
-| `[studio]` | `/soirely-studio`           | a promotional image, video, store screenshot or ad creative       |
+| `[studio]` | `/soirely-studio`           | a promotional image, a video or an ad creative                    |
 
 **A QA report is answered to the tester who signed it**: `(from qa2)` gets `[qa2]`. A
 question for QA in general is `[qa]`. **A developer question goes to the developer whose
