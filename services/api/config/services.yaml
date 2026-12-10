@@ -616,6 +616,10 @@ when@test:
             public: true
             arguments: ['@App\Pdf\RenderService']
         seating.pdf_maker: '@App\Tests\Double\ScriptedRenderMaker'
+        App\Tests\Double\ScriptedPngMaker:
+            public: true
+            arguments: ['@App\Pdf\Pdftocairo']
+        App\Pdf\Interfaces\PngMakerInterface: '@App\Tests\Double\ScriptedPngMaker'
 
         # No test reaches Have I Been Pwned. The stand-in's list is what makes
         # "this password is in a breach" assertable at all: the real corpus is

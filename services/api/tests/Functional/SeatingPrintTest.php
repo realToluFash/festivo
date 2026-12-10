@@ -31,9 +31,13 @@ use App\Enum\RoomFeatureKind;
 use App\Enum\SeededRole;
 use App\Enum\TableShape;
 use App\Locale\NameNormaliser;
+use App\Pdf\Interfaces\PdfMakerInterface;
+use App\Pdf\Pdftocairo;
 use App\Pdf\RenderService;
+use App\Pdf\WeasyPrint;
 use App\Repository\SeatingPlanRepository;
 use App\Tests\ApiTestCase;
+use App\Tests\Double\ScriptedPngMaker;
 use App\Tests\Double\ScriptedRenderMaker;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
@@ -2264,6 +2268,65 @@ final class SeatingPrintTest extends ApiTestCase
         }
 
         \fclose($silent);
+    }
+
+    #[Test]
+    public function aFloorPlanWhoseRequestHasRunOutOfTimeStopsInItsLayoutWithA503(): void
+    {
+        $this->startPlan();
+        $this->addTable();
+        self::service(ScriptedRenderMaker::class)->answer('%PDF-');
+        $who = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no user');
+
+        $this->client->request('POST', $this->path('floor-plan'), server: [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_AUTHORIZATION' => 'Bearer ' . self::service(JWTTokenManagerInterface::class)->create($who),
+            'REQUEST_TIME_FLOAT' => \microtime(true) - PdfMakerInterface::PATIENCE - 1.0,
+        ]);
+        $body = $this->last();
+
+        self::assertSame(503, $this->statusCode(), Json\encode($body));
+        self::assertSame('https://soirely.com/errors/service_unavailable', $body['type'] ?? null);
+        self::assertNull(self::service(ScriptedRenderMaker::class)->html, 'the layout gave up before the render service was asked');
+    }
+
+    /** @param positive-int $pages */
+    #[Test]
+    #[TestWith([1])]
+    #[TestWith([3])]
+    public function aPageDrawerThatNeverFinishesEndsTheFloorPlansImageIn503WithinTheRequestsLimitAndLeavesNothingBehind(int $pages): void
+    {
+        $this->startPlan();
+        $this->addTable();
+        $temp = Filesystem\canonicalize(\sys_get_temp_dir()) ?? self::fail('no temporary directory');
+        self::service(ScriptedRenderMaker::class)->answer(self::service(WeasyPrint::class)->make('<!doctype html><html lang="en"><head><title>Pages</title></head><body>' . Str\repeat('<p style="break-after: page">Page</p>', $pages) . '</body></html>'));
+        self::service(ScriptedPngMaker::class)->through(new Pdftocairo(__DIR__ . '/../Fixtures/Print/never-draws'));
+        $who = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no user');
+
+        $started = \microtime(true);
+        $this->client->request('POST', $this->path('floor-plan') . '?format=png', server: [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_AUTHORIZATION' => 'Bearer ' . self::service(JWTTokenManagerInterface::class)->create($who),
+            'REQUEST_TIME_FLOAT' => $started - (PdfMakerInterface::PATIENCE - 2.0),
+        ]);
+        $took = \microtime(true) - $started;
+        $body = $this->last();
+
+        self::assertSame(503, $this->statusCode(), Json\encode($body));
+        self::assertSame('https://soirely.com/errors/service_unavailable', $body['type'] ?? null);
+        self::assertArrayNotHasKey('detail', $body);
+        self::assertFalse($this->client->getResponse()->headers->has('Retry-After'));
+        self::assertLessThan(PdfMakerInterface::REQUEST_LIMIT - (PdfMakerInterface::PATIENCE - 2.0), $took);
+
+        $logs = Vec\filter(Filesystem\read_directory($temp), static fn (string $file): bool => Str\starts_with(Filesystem\get_basename($file), 'never-draws-'));
+        self::assertCount($pages, $logs);
+        foreach ($logs as $log) {
+            $page = Str\trim(File\read($log));
+            Filesystem\delete_file($log);
+            self::assertFalse(Filesystem\exists('/proc/' . Str\strip_prefix(Str\strip_suffix(Filesystem\get_basename($log), '.log'), 'never-draws-')), 'a drawer is still running');
+            self::assertFalse(Filesystem\exists($page . '.png'), $page);
+            self::assertFalse(Filesystem\exists(Regex\replace($page, '~-\\d+$~', '')), 'the PDF its pages came from');
+        }
     }
 
     /** @return array{host: string, companion: string} a host with a note and needs and an unnamed companion */
