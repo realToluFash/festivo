@@ -569,11 +569,22 @@ export function simulatorFor(args) {
   return { open, shut: ['phone', 'ipad', 'se'].filter((key) => key !== open) };
 }
 
+// One per machine, shared by its testers: the launch screen's compat splash runs only below Android 12 (sc-39005).
+export const API30_EMULATOR = { name: 'Soirely_QA_Phone_API30', device: 'pixel_8', ramMb: 4096 };
+
+export function api30Image(arch = process.arch) {
+  return `system-images;android-30;google_apis;${emulatorAbi(arch)}`;
+}
+
 export function emulatorFor(args) {
+  if (args.includes('--api30')) return { open: 'api30', shut: 'phone' };
   return args.includes('--tablet')
     ? { open: 'tablet', shut: 'phone' }
     : { open: 'phone', shut: 'tablet' };
 }
+
+export const emulatorNamed = (open, emulators = CONFIG.emulators) =>
+  open === 'api30' ? API30_EMULATOR.name : emulators[open].name;
 
 // An emulator's 127.0.0.1 is itself; reversed, these reach the host's, as on a simulator.
 export function reversedPorts(ports, env = process.env) {
@@ -1666,6 +1677,31 @@ function createEmulators() {
   const tools = androidTools();
   const existing = (capture(tools.emulator, ['-list-avds'], { env: tools.env }) ?? '').split('\n');
   setUpLocalEmulators(tools, Object.values(CONFIG.emulators), existing);
+  setUpApi30Emulator(tools, existing);
+}
+
+function setUpApi30Emulator(tools, existing) {
+  const avd = API30_EMULATOR;
+  const image = api30Image();
+  const [, version, tag, abi] = image.split(';');
+  if (existing.includes(avd.name)) {
+    console.log(`  ${avd.name}: already there`);
+  } else if (!existsSync(join(tools.sdk, 'system-images', version, tag, abi))) {
+    console.log(`  ${avd.name}: not made, ${image} is not installed: sdkmanager "${image}"`);
+    return;
+  } else if (existsSync(tools.avdmanager)) {
+    const created = spawnSync(
+      tools.avdmanager,
+      ['create', 'avd', '-n', avd.name, '-k', image, '-d', avd.device],
+      { input: 'no\n', env: tools.env },
+    );
+    console.log(
+      created.status === 0
+        ? `  ${avd.name}: created on ${image} in ${tools.vars.ANDROID_AVD_HOME}`
+        : `  ${avd.name}: could not create one on ${image}`,
+    );
+  }
+  raiseAvdRam(join(tools.vars.ANDROID_AVD_HOME, `${avd.name}.avd`), avd);
 }
 
 export function setUpLocalEmulators(tools, emulators, existing) {
@@ -3202,7 +3238,7 @@ async function android(args) {
   startAppServices(root);
 
   step(`The ${open}`);
-  await bootEmulator(tools, CONFIG.emulators[open].name);
+  await bootEmulator(tools, emulatorNamed(open));
   const started = { tools, root, args };
   for (const part of startParts(args)) {
     for (const command of part.adb ?? []) adbOut(tools, command);
@@ -3539,7 +3575,7 @@ async function releaseAndroid(args) {
   }
 
   step(`The ${open}`);
-  await bootEmulator(tools, CONFIG.emulators[open].name);
+  await bootEmulator(tools, emulatorNamed(open));
   const id = androidPackage(readFileSync(join(root, 'apps/mobile/app.config.ts'), 'utf8'));
   airplaneMode(tools, offline);
   if (offline) {
