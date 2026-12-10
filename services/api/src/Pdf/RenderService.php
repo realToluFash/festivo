@@ -25,8 +25,10 @@ final readonly class RenderService implements PdfMakerInterface
 
     public function make(string $html, ?Deadline $deadline = null): string
     {
-        $deadline?->check();
         $patience = Math\minva($this->patience, $deadline?->left() ?? $this->patience);
+        if ($patience <= 0.0) {
+            throw new PdfNotMade('the print ran out of time');
+        }
 
         try {
             $response = $this->httpClient->request('POST', Str\trim_right($this->renderUrl, '/') . '/pdf', [
