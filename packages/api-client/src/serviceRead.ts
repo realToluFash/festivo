@@ -269,6 +269,11 @@ function asTray(raw: Raw): ServiceTray | null {
 
     return name == null || at == null ? null : { step: name, at, by: text(step.by) ?? '' };
   });
+  const pause = isRecord(raw.paused) ? raw.paused : null;
+  const pausedBy = isRecord(pause?.by) ? pause.by : null;
+  const pausedAt = text(pause?.at);
+  const pausedById = text(pausedBy?.id);
+  const pausedByName = text(pausedBy?.name);
 
   if (
     id == null ||
@@ -289,6 +294,10 @@ function asTray(raw: Raw): ServiceTray | null {
     plates: texts(raw.plates),
     stops,
     steps,
+    paused:
+      pausedAt == null || pausedById == null || pausedByName == null
+        ? null
+        : { at: pausedAt, by: { id: pausedById, name: pausedByName } },
     done: raw.done === true,
   };
 }
