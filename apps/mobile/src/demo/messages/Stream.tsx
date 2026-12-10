@@ -18,6 +18,7 @@ import {
 } from './MessageMarks.tsx';
 import { type MarkKey, REACH, type ReachPart, type Where } from './MessagesSample.ts';
 import { W, say } from './MessagesWords.ts';
+import { ReachMark } from './ReachLineRow.tsx';
 
 const INK2 = tokens.colorInkSecondary;
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
@@ -339,7 +340,7 @@ export function Legend({ parts = REACH }: { parts?: readonly ReachPart[] }) {
           accessible
           accessibilityLabel={`${part.count} ${part.word}`}
         >
-          <DeliveryMark mark={part.mark} side={14} />
+          <ReachMark mark={part.mark} held={part.held} side={14} />
           <Text size={13.5} weight="semibold" accessible={false} style={styles.figures}>
             {part.count}
           </Text>

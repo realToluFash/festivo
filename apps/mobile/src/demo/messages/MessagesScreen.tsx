@@ -684,6 +684,7 @@ export function MessagesScreen({
       phone={phone}
       loading={m.autoSentLoading === true}
       both={m.autoBoth === true}
+      before={m.autoBefore}
       headRef={headRef}
     />
   );

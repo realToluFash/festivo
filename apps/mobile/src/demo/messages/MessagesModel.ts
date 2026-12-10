@@ -91,6 +91,12 @@ import { reasonPerson } from './ReasonsSample.ts';
 import { SMS_STATES, smsStart } from './Sms.ts';
 import { BELL_STATES } from './BellStates.ts';
 import {
+  BEFORE_CASE,
+  BEFORE_SENT_STATES,
+  type BeforeCase,
+  isBeforeSentState,
+} from './BeforeSent.ts';
+import {
   HELD_STATES,
   type HeldAfterSend,
   type HeldState,
@@ -228,6 +234,7 @@ export const MESSAGES_STATES = [
   'automaticSentOpen',
   'automaticSentLoading',
   'automaticSentBoth',
+  ...BEFORE_SENT_STATES,
   'checkNoTicks',
   'checkWaiting',
   'checkOffline',
@@ -456,6 +463,8 @@ export interface Messages {
   autoSentLoading?: boolean;
   /** sc-112821: the day's Reminders to answer went by email and by SMS, each guest on their invitation's channels. */
   autoBoth?: boolean;
+  /** sc-4329: the day's Before you come in its place, and how its SMS and WhatsApp went. */
+  autoBefore?: BeforeCase;
   /** sc-3932: what waits for credits, and the WhatsApp messages the send just held. */
   held?: HeldState;
   heldAfterSend?: HeldAfterSend | undefined;
@@ -748,6 +757,13 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
     return {
       ...scheduledStart({ ...SCHEDULED_AS.scheduledEdit, body: TYPED_EDIT }),
       refusedSave: refused,
+    };
+  if (isBeforeSentState(state))
+    return {
+      ...BASE,
+      autoSent: true,
+      autoBefore: BEFORE_CASE[state],
+      open: { kind: 'many', key: 'auto' },
     };
   if (isHeldState(state))
     return {
