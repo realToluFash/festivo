@@ -1,0 +1,39 @@
+# sc-120356: Today's top ends in Search, then the bell; Search opens Search and the bell opens Notifications. Needs ORIENT (PORTRAIT only; sc120356-side covers an iPad on its side) and an account with 3 unread notifications in an organisation that is not paused.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/
+- extendedWaitUntil:
+    visible:
+      id: 'today.search'
+    timeout: 30000
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- assertVisible: 'Notifications, 3 unread'
+- takeScreenshot: top
+- tapOn:
+    id: 'today.search'
+- extendedWaitUntil:
+    visible:
+      id: 'search.field'
+    timeout: 15000
+- takeScreenshot: search
+- runFlow:
+    when:
+      visible: 'Cancel'
+    commands:
+      - tapOn: 'Cancel'
+- runFlow:
+    when:
+      notVisible: 'Cancel'
+    commands:
+      - tapOn:
+          point: 50%,50%
+- extendedWaitUntil:
+    visible: 'Notifications, 3 unread'
+    timeout: 30000
+- tapOn: 'Notifications, 3 unread'
+- extendedWaitUntil:
+    visible:
+      id: 'notifications.markAllRead'
+    timeout: 15000
+- takeScreenshot: notifications

@@ -1,0 +1,17 @@
+# Needs ${METRO_URL}, ${EV}, ${L}, ${S} (a name for the state shown).
+# sc-36033: a waiter's Next and Floor as they stand, for a state set up through the API.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: service.tab.next }, timeout: 30000 }
+- tapOn: { id: service.tab.next }
+- extendedWaitUntil: { visible: { id: next.offer }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: next-${L}-${S}
+- scroll
+- assertVisible: { id: next.offer }
+- takeScreenshot: next-${L}-${S}-foot
+- tapOn: { id: service.tab.floor }
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: floor-${L}-${S}
