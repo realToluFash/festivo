@@ -144,6 +144,18 @@ describe('a dialog’s buttons (sc-136204)', () => {
     expect(rule).toContain('white-space: normal;');
     expect(rule).toContain('overflow-wrap: anywhere;');
   });
+
+  it('keep the way back’s longest word whole beside a long verb, so Stay never breaks letter by letter', () => {
+    const css = readFileSync(join(import.meta.dirname, 'SettingsParts.css'), 'utf8');
+    const rule =
+      /^\.desk-ask-pair:not\(\.is-fit\) > \.desk-text\.desk-ask-keep \{([^}]*)\}/mu.exec(
+        css,
+      )?.[1] ?? '';
+
+    expect(rule).toContain('min-width: auto;');
+    expect(rule).toContain('max-width: 100%;');
+    expect(rule).toContain('overflow-wrap: break-word;');
+  });
 });
 
 describe('p6 on a summary card (sc-77292)', () => {

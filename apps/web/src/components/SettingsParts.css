@@ -1167,6 +1167,13 @@
   overflow-wrap: anywhere;
 }
 
+/* The way back keeps its longest word whole beside a long verb, so a short Stay never breaks letter by letter; a one-word name still breaks at the dialog's width. */
+.desk-ask-pair:not(.is-fit) > .desk-text.desk-ask-keep {
+  min-width: auto;
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+
 .desk-ask-body {
   display: flex;
   flex-direction: column;
