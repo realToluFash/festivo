@@ -17,6 +17,7 @@ import {
   type ViewInstance,
   type ViewStyle,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import Svg, { Circle } from 'react-native-svg';
 
 import { Initials } from '../../components/Initials.tsx';
@@ -27,6 +28,7 @@ import { Sheet } from '../../components/Sheet.tsx';
 import { TextAction, TurningMark } from '../../components/SummaryRows.tsx';
 import { RadioMark } from '../../components/RadioMark.tsx';
 import { Text } from '../../components/Text.tsx';
+import { countryName } from '../../kit/createWalk.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { type Action, LIST_EMPTY } from './SeatingActs.ts';
@@ -56,6 +58,8 @@ import {
   type Choice,
   DOCS,
   type Doc,
+  FILES,
+  type FileKind,
   type ListTab,
   type Seating,
   accName,
@@ -77,6 +81,7 @@ import {
   sectionName,
   sectionOf,
   shapeWord,
+  sheetPaper,
 } from './SeatingModel.ts';
 import {
   Notice,
@@ -88,7 +93,7 @@ import {
   Swatch,
 } from './SeatingParts.tsx';
 import { RoomDrawing } from './SeatingRoom.tsx';
-import type { Item } from './SeatingSample.ts';
+import { type Item, ORG } from './SeatingSample.ts';
 import { W, say } from './SeatingWords.ts';
 
 type Go = (action: Action) => void;
@@ -790,15 +795,19 @@ function ListChair({ m, go, it, index }: { m: Seating; go: Go; it: Item; index: 
 
 const COLUMN = [1.4, 1, 0.7, 2] as const;
 
-/** Print (sc-4024, sc-5032): Paper size, then each document; it is made on the server and opens in the share sheet. */
+/** Print (sc-4024, sc-5032, sc-5034): Paper size on the organisation's country's usual size, then each document, each file made on the server and opened in the share sheet. */
 export function PrintSheet({ m, go }: { m: Seating; go: Go }) {
+  const { i18n } = useTranslation();
   const opener = useRef<ViewInstance>(null);
   const close = () => go({ type: 'sheet', sheet: null });
   const lines: Record<Doc, string> = {
     'Table lists': W.tableListsLine,
     'Table cards': W.tableCardsLine,
     'Floor plan': W.floorPlanLine,
+    'Who sits where': W.whoSitsWhereLine,
   };
+  const sizeWord = (paper: 'A4' | 'Letter') => (paper === 'A4' ? W.a4 : W.letter);
+  const kindWord = (kind: FileKind) => (kind === 'pdf' ? W.pdf : W.png);
   return (
     <Sheet
       open={m.sheet?.kind === 'print'}
@@ -826,16 +835,23 @@ export function PrintSheet({ m, go }: { m: Seating; go: Go }) {
               style={styles.radio}
               accessibilityRole="radio"
               accessibilityState={{ checked: m.paper === paper }}
-              accessibilityLabel={paper}
+              accessibilityLabel={sizeWord(paper)}
               testID={`seating.paper.${paper}`}
             >
               <RadioMark on={m.paper === paper} />
               <Text size={15} weight={m.paper === paper ? 'semibold' : 'medium'} accessible={false}>
-                {paper}
+                {sizeWord(paper)}
               </Text>
             </Pressable>
           ))}
         </View>
+        <Text size={14} weight="medium" style={styles.secondary} testID="seating.paper.usual">
+          {say.usualPaper(
+            sizeWord(sheetPaper(m.country)),
+            ORG,
+            countryName(m.country, i18n.language) ?? m.country,
+          )}
+        </Text>
         {DOCS.map((doc) => (
           <View key={doc} style={styles.doc}>
             <View style={styles.docRow}>
@@ -855,24 +871,31 @@ export function PrintSheet({ m, go }: { m: Seating; go: Go }) {
                   </Text>
                 </View>
               ) : (
-                <Pressable
-                  onPress={() => go({ type: 'printDoc', doc })}
-                  disabled={m.offline}
-                  style={({ pressed }) => [styles.open, pressed && styles.pressed]}
-                  accessibilityRole="button"
-                  accessibilityState={{ disabled: m.offline }}
-                  accessibilityLabel={`${W.open} ${doc}`}
-                  testID={`seating.print.${doc}`}
-                >
-                  <Text
-                    size={14}
-                    weight="semibold"
-                    accessible={false}
-                    style={m.offline ? styles.off : undefined}
-                  >
-                    {W.open}
-                  </Text>
-                </Pressable>
+                <View style={styles.files}>
+                  {FILES[doc].map((kind) => (
+                    <Pressable
+                      key={kind}
+                      onPress={() => go({ type: 'printDoc', doc, as: kind })}
+                      disabled={m.offline}
+                      style={({ pressed }) => [styles.open, pressed && styles.pressed]}
+                      accessibilityRole="button"
+                      accessibilityState={{ disabled: m.offline }}
+                      accessibilityLabel={say.openFile(doc, kindWord(kind))}
+                      testID={
+                        kind === 'pdf' ? `seating.print.${doc}` : `seating.print.${doc}.${kind}`
+                      }
+                    >
+                      <Text
+                        size={14}
+                        weight="semibold"
+                        accessible={false}
+                        style={m.offline ? styles.off : undefined}
+                      >
+                        {kindWord(kind)}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
               )}
             </View>
             {m.printFailed === doc && (
@@ -880,7 +903,7 @@ export function PrintSheet({ m, go }: { m: Seating; go: Go }) {
                 <Notice words={say.printFailed(doc)} tone="red" />
                 <TextAction
                   label={W.tryAgain}
-                  onPress={() => go({ type: 'printDoc', doc })}
+                  onPress={() => go({ type: 'printDoc', doc, as: m.printAs })}
                   testID="seating.print.tryAgain"
                 />
               </View>
@@ -1051,6 +1074,13 @@ const styles = StyleSheet.create({
     gap: tokens.spaceMd,
   },
   preparing: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  files: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'flex-end',
+    gap: tokens.spaceSm,
+    flexShrink: 1,
+  },
   open: {
     minHeight: tokens.sizeHit,
     paddingHorizontal: 14,
