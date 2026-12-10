@@ -308,6 +308,7 @@ export function WholeWords({
         // A new size mounts a new Text, so iOS never draws one size in the box laid out for another (sc-69816).
         key={drawnSize}
         {...draw}
+        lineAsDrawn
         style={[rest.style, { lineHeight }, words.pending && styles.pending]}
         onLayout={(event) => {
           onLayout?.(event);
