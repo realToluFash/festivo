@@ -1,0 +1,690 @@
+# Stands in for the providers the stacks would otherwise call: SMS, WhatsApp, DNS, push and addresses.
+#
+# Each answers in its provider's own shape, so the API's client parses a real response rather
+# than a simplified one that hides a mapping bug until production. Where two mocks match a
+# request, the one further down the file answers.
+#
+# Reload after editing:  docker compose up smocker-init
+
+# The SMS provider: a 201 for every message.
+- request:
+    method: POST
+    path:
+      matcher: ShouldMatch
+      value: '/2010-04-01/Accounts/.*/Messages\.json'
+  response:
+    status: 201
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {
+        "sid": "SM00000000000000000000000000000000",
+        "account_sid": "ACdevelopment00000000000000000000",
+        "status": "queued",
+        "direction": "outbound-api",
+        "num_segments": "1",
+        "error_code": null,
+        "error_message": null
+      }
+
+# An unroutable number, so the failure path can be exercised deliberately.
+- request:
+    method: POST
+    path:
+      matcher: ShouldMatch
+      value: '/2010-04-01/Accounts/.*/Messages\.json'
+    body:
+      matcher: ShouldContainSubstring
+      value: '%2B15005550000'
+  response:
+    status: 400
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {
+        "code": 21211,
+        "message": "The 'To' number is not a valid phone number.",
+        "status": 400
+      }
+
+# The provider failing outright (sc-36468): an SMS to a number starting +23480399 answers 500, so
+# "Text it to me instead" can be seen to fail after WhatsApp hands the code to a text.
+- request:
+    method: POST
+    path:
+      matcher: ShouldMatch
+      value: '/2010-04-01/Accounts/.*/Messages\.json'
+    body:
+      matcher: ShouldContainSubstring
+      value: '%2B23480399'
+  response:
+    status: 500
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {
+        "code": 20500,
+        "message": "Internal Server Error",
+        "status": 500
+      }
+
+# Stands in for Meta's WhatsApp Cloud API (sc-750): accepts the code template and answers with a
+# message id of its own as Meta does. Delivery reports are Meta's webhook, which nothing sends in development,
+# so a code here falls back to SMS after 30 seconds unless the screen is closed first, or
+# `qa-env whatsapp-delivered` sends the report (sc-99215).
+- request:
+    method: POST
+    path:
+      matcher: ShouldMatch
+      value: '/whatsapp/v21\.0/.*/messages'
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      status: 200
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {
+          "messaging_product": "whatsapp",
+          "contacts": [{ "input": "+2348035550142", "wa_id": "2348035550142" }],
+          "messages": [{ "id": "wamid.development.{{ randNumeric 12 }}", "message_status": "accepted" }]
+        }
+
+# Meta refusing every message for the account's payment (sc-45470): a code to a number starting
+# +23480397 answers 131042, so the API's critical log line can be seen, and the code goes by SMS.
+- request:
+    method: POST
+    path:
+      matcher: ShouldMatch
+      value: '/whatsapp/v21\.0/.*/messages'
+    body:
+      matcher: ShouldContainSubstring
+      value: '"to":"+23480397'
+  response:
+    status: 400
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {
+        "error": {
+          "message": "(#131042) Business eligibility payment issue",
+          "type": "OAuthException",
+          "code": 131042,
+          "error_data": { "messaging_product": "whatsapp", "details": "Message failed to send because there were one or more errors related to your payment method." },
+          "fbtrace_id": "development"
+        }
+      }
+
+# Stands in for DNS over HTTPS (sc-6640): every name answers "no record", in the JSON form Cloudflare
+# uses. To publish one, add a mock for GET /dns-query whose query `name` is the record's name, answering
+# {"Status":0,"Answer":[{"name":"_soirely-verify.<domain>","type":16,"TTL":300,"data":"\"<value>\""}]}.
+- request:
+    method: GET
+    path: /dns-query
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/dns-json]
+    body: >
+      {"Status": 0, "Answer": []}
+
+# Stands in for the Expo push service (sc-3980), one ticket per message as Expo answers.
+- request:
+    method: POST
+    path: /expo/--/api/v2/push/send
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"data": [{"status": "ok", "id": "00000000-0000-0000-0000-000000000000"}]}
+
+# Stands in for Google Places API (New) (sc-141233), at ADDRESS_ENDPOINT=http://smocker:8080/google, answering
+# Autocomplete and Place Details in Google's shape. Smocker's history is the log: each request's sessionToken, the
+# types it asks for and the fields of each pick. As Google's terms are kept in code, the stand-in refuses with a 400 an
+# Autocomplete that asks for any types but the four street-address ones, or for none, and a Place Details that asks
+# for any fields but the three Essentials ones. A query it has no answer for gets no suggestions, and a place it does
+# not know a 404, so the address is saved as typed. To offer more, add an autocomplete mock matching `input` below
+# these, and a /google/v1/places/<id> one for each place ID it suggests.
+- request:
+    method: POST
+    path: /google/v1/places:autocomplete
+  response:
+    status: 400
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"error": {"code": 400, "message": "The stand-in answers street-address types only: street_address, premise, subpremise, route.", "status": "INVALID_ARGUMENT"}}
+
+- request:
+    method: POST
+    path: /google/v1/places:autocomplete
+    body:
+      matcher: ShouldMatch
+      value: '^\{"input":"[^"]*","includedPrimaryTypes":\["street_address","premise","subpremise","route"\],"sessionToken":"[^"]+"(,"includedRegionCodes":\["[a-z]{2}"\])?\}$'
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: '{}'
+
+- request:
+    method: GET
+    path:
+      matcher: ShouldMatch
+      value: '^/google/v1/places/[^/]+$'
+  response:
+    status: 400
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"error": {"code": 400, "message": "The stand-in answers the Essentials fields only: location, formattedAddress, addressComponents.", "status": "INVALID_ARGUMENT"}}
+
+- request:
+    method: GET
+    path:
+      matcher: ShouldMatch
+      value: '^/google/v1/places/[^/]+$'
+    query_params:
+      fields: location,formattedAddress,addressComponents
+  response:
+    status: 404
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"error": {"code": 404, "message": "Requested entity was not found.", "status": "NOT_FOUND"}}
+
+# sc-15545: six answers, two pairs of which read the same, so the field lists four.
+- request:
+    method: POST
+    path: /google/v1/places:autocomplete
+    body:
+      matcher: ShouldMatch
+      value: '^\{"input":"(?i)[^"]*pra[cç]a do com[eé]rcio[^"]*","includedPrimaryTypes":\["street_address","premise","subpremise","route"\]'
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"suggestions": [{"placePrediction": {"place": "places/ChIJstandin-praca-1", "placeId": "ChIJstandin-praca-1", "text": {"text": "Praça do Comércio, Lisboa, Portugal"}, "structuredFormat": {"mainText": {"text": "Praça do Comércio"}, "secondaryText": {"text": "Lisboa, Portugal"}}, "types": ["route", "geocode"]}}, {"placePrediction": {"place": "places/ChIJstandin-praca-2", "placeId": "ChIJstandin-praca-2", "text": {"text": "Praça do Comércio, Lisboa, Portugal"}, "structuredFormat": {"mainText": {"text": "Praça do Comércio"}, "secondaryText": {"text": "Lisboa, Portugal"}}, "types": ["route", "geocode"]}}, {"placePrediction": {"place": "places/ChIJstandin-praca-3", "placeId": "ChIJstandin-praca-3", "text": {"text": "Rua Augusta, Lisboa, Portugal"}, "structuredFormat": {"mainText": {"text": "Rua Augusta"}, "secondaryText": {"text": "Lisboa, Portugal"}}, "types": ["route", "geocode"]}}, {"placePrediction": {"place": "places/ChIJstandin-praca-4", "placeId": "ChIJstandin-praca-4", "text": {"text": "Terreiro do Paço, Praça do Comércio, Lisboa, Portugal"}, "structuredFormat": {"mainText": {"text": "Terreiro do Paço"}, "secondaryText": {"text": "Praça do Comércio, Lisboa, Portugal"}}, "types": ["route", "geocode"]}}, {"placePrediction": {"place": "places/ChIJstandin-praca-5", "placeId": "ChIJstandin-praca-5", "text": {"text": "Terreiro do Paço, Praça do Comércio, Lisboa, Portugal"}, "structuredFormat": {"mainText": {"text": "Terreiro do Paço"}, "secondaryText": {"text": "Praça do Comércio, Lisboa, Portugal"}}, "types": ["route", "geocode"]}}, {"placePrediction": {"place": "places/ChIJstandin-praca-6", "placeId": "ChIJstandin-praca-6", "text": {"text": "Arco da Rua Augusta, Rua Augusta 2, Lisboa, Portugal"}, "structuredFormat": {"mainText": {"text": "Arco da Rua Augusta"}, "secondaryText": {"text": "Rua Augusta 2, Lisboa, Portugal"}}, "types": ["route", "geocode"]}}]}
+
+# sc-48600: "12 Hox", with the suggestions open under the field.
+- request:
+    method: POST
+    path: /google/v1/places:autocomplete
+    body:
+      matcher: ShouldMatch
+      value: '^\{"input":"(?i)[^"]*hox[^"]*","includedPrimaryTypes":\["street_address","premise","subpremise","route"\]'
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"suggestions": [{"placePrediction": {"place": "places/ChIJstandin-hoxton-square", "placeId": "ChIJstandin-hoxton-square", "text": {"text": "Hoxton Square, London N1 6NU, UK"}, "structuredFormat": {"mainText": {"text": "Hoxton Square"}, "secondaryText": {"text": "London N1 6NU, UK"}}, "types": ["route", "geocode"]}}, {"placePrediction": {"place": "places/ChIJstandin-hoxton-street", "placeId": "ChIJstandin-hoxton-street", "text": {"text": "Hoxton Street, London N1 6NB, UK"}, "structuredFormat": {"mainText": {"text": "Hoxton Street"}, "secondaryText": {"text": "London N1 6NB, UK"}}, "types": ["route", "geocode"]}}, {"placePrediction": {"place": "places/ChIJstandin-hoxton-market", "placeId": "ChIJstandin-hoxton-market", "text": {"text": "Hoxton Market, London N1 6HG, UK"}, "structuredFormat": {"mainText": {"text": "Hoxton Market"}, "secondaryText": {"text": "London N1 6HG, UK"}}, "types": ["route", "geocode"]}}]}
+
+# sc-141233: a Lagos address, whose country has one zone, for the time-zone offer.
+- request:
+    method: POST
+    path: /google/v1/places:autocomplete
+    body:
+      matcher: ShouldMatch
+      value: '^\{"input":"(?i)[^"]*ozumba[^"]*","includedPrimaryTypes":\["street_address","premise","subpremise","route"\]'
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"suggestions": [{"placePrediction": {"place": "places/ChIJstandin-ozumba", "placeId": "ChIJstandin-ozumba", "text": {"text": "Ozumba Mbadiwe Avenue, Victoria Island, Lagos, Nigeria"}, "structuredFormat": {"mainText": {"text": "Ozumba Mbadiwe Avenue"}, "secondaryText": {"text": "Victoria Island, Lagos, Nigeria"}}, "types": ["route", "geocode"]}}]}
+
+# sc-141233: a Los Angeles address, in a country of several zones.
+- request:
+    method: POST
+    path: /google/v1/places:autocomplete
+    body:
+      matcher: ShouldMatch
+      value: '^\{"input":"(?i)[^"]*sunset b[^"]*","includedPrimaryTypes":\["street_address","premise","subpremise","route"\]'
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"suggestions": [{"placePrediction": {"place": "places/ChIJstandin-sunset", "placeId": "ChIJstandin-sunset", "text": {"text": "8221 Sunset Boulevard, Los Angeles, CA, USA"}, "structuredFormat": {"mainText": {"text": "8221 Sunset Boulevard"}, "secondaryText": {"text": "Los Angeles, CA, USA"}}, "types": ["route", "geocode"]}}]}
+
+# sc-80918: "Signature" answers with one result, for the tablet-side checks.
+- request:
+    method: POST
+    path: /google/v1/places:autocomplete
+    body:
+      matcher: ShouldMatch
+      value: '^\{"input":"(?i)[^"]*signat[^"]*","includedPrimaryTypes":\["street_address","premise","subpremise","route"\]'
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"suggestions": [{"placePrediction": {"place": "places/ChIJstandin-signature", "placeId": "ChIJstandin-signature", "text": {"text": "Signature Hall, Adeola Odeku Street, Victoria Island, Lagos, Nigeria"}, "structuredFormat": {"mainText": {"text": "Signature Hall"}, "secondaryText": {"text": "Adeola Odeku Street, Victoria Island, Lagos, Nigeria"}}, "types": ["route", "geocode"]}}]}
+
+- request:
+    method: GET
+    path: /google/v1/places/ChIJstandin-praca-1
+    query_params:
+      fields: location,formattedAddress,addressComponents
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"formattedAddress": "Praça do Comércio, 1100-148 Lisboa, Portugal", "location": {"latitude": 38.7075287, "longitude": -9.1364438}, "addressComponents": [{"longText": "Praça do Comércio", "shortText": "Praça do Comércio", "types": ["route"], "languageCode": "en"}, {"longText": "Santa Maria Maior", "shortText": "Santa Maria Maior", "types": ["sublocality_level_1", "sublocality", "political"], "languageCode": "en"}, {"longText": "Lisboa", "shortText": "Lisboa", "types": ["locality", "political"], "languageCode": "en"}, {"longText": "Lisboa", "shortText": "Lisboa", "types": ["administrative_area_level_1", "political"], "languageCode": "en"}, {"longText": "Portugal", "shortText": "PT", "types": ["country", "political"], "languageCode": "en"}, {"longText": "1100-148", "shortText": "1100-148", "types": ["postal_code"], "languageCode": "en"}]}
+
+- request:
+    method: GET
+    path: /google/v1/places/ChIJstandin-praca-3
+    query_params:
+      fields: location,formattedAddress,addressComponents
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"formattedAddress": "Rua Augusta, 1100-053 Lisboa, Portugal", "location": {"latitude": 38.7079102, "longitude": -9.136673}, "addressComponents": [{"longText": "Rua Augusta", "shortText": "Rua Augusta", "types": ["route"], "languageCode": "en"}, {"longText": "Santa Maria Maior", "shortText": "Santa Maria Maior", "types": ["sublocality_level_1", "sublocality", "political"], "languageCode": "en"}, {"longText": "Lisboa", "shortText": "Lisboa", "types": ["locality", "political"], "languageCode": "en"}, {"longText": "Lisboa", "shortText": "Lisboa", "types": ["administrative_area_level_1", "political"], "languageCode": "en"}, {"longText": "Portugal", "shortText": "PT", "types": ["country", "political"], "languageCode": "en"}, {"longText": "1100-053", "shortText": "1100-053", "types": ["postal_code"], "languageCode": "en"}]}
+
+- request:
+    method: GET
+    path: /google/v1/places/ChIJstandin-praca-4
+    query_params:
+      fields: location,formattedAddress,addressComponents
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"formattedAddress": "Terreiro do Paço, Praça do Comércio, 1100-148 Lisboa, Portugal", "location": {"latitude": 38.7072015, "longitude": -9.13598}, "addressComponents": [{"longText": "Praça do Comércio", "shortText": "Praça do Comércio", "types": ["route"], "languageCode": "en"}, {"longText": "Santa Maria Maior", "shortText": "Santa Maria Maior", "types": ["sublocality_level_1", "sublocality", "political"], "languageCode": "en"}, {"longText": "Lisboa", "shortText": "Lisboa", "types": ["locality", "political"], "languageCode": "en"}, {"longText": "Lisboa", "shortText": "Lisboa", "types": ["administrative_area_level_1", "political"], "languageCode": "en"}, {"longText": "Portugal", "shortText": "PT", "types": ["country", "political"], "languageCode": "en"}, {"longText": "1100-148", "shortText": "1100-148", "types": ["postal_code"], "languageCode": "en"}]}
+
+- request:
+    method: GET
+    path: /google/v1/places/ChIJstandin-praca-6
+    query_params:
+      fields: location,formattedAddress,addressComponents
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"formattedAddress": "Arco da Rua Augusta, Rua Augusta 2, 1100-053 Lisboa, Portugal", "location": {"latitude": 38.7081455, "longitude": -9.1371009}, "addressComponents": [{"longText": "2", "shortText": "2", "types": ["street_number"], "languageCode": "en"}, {"longText": "Rua Augusta", "shortText": "Rua Augusta", "types": ["route"], "languageCode": "en"}, {"longText": "Santa Maria Maior", "shortText": "Santa Maria Maior", "types": ["sublocality_level_1", "sublocality", "political"], "languageCode": "en"}, {"longText": "Lisboa", "shortText": "Lisboa", "types": ["locality", "political"], "languageCode": "en"}, {"longText": "Lisboa", "shortText": "Lisboa", "types": ["administrative_area_level_1", "political"], "languageCode": "en"}, {"longText": "Portugal", "shortText": "PT", "types": ["country", "political"], "languageCode": "en"}, {"longText": "1100-053", "shortText": "1100-053", "types": ["postal_code"], "languageCode": "en"}]}
+
+- request:
+    method: GET
+    path: /google/v1/places/ChIJstandin-hoxton-square
+    query_params:
+      fields: location,formattedAddress,addressComponents
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"formattedAddress": "Hoxton Square, London N1 6NU, UK", "location": {"latitude": 51.5285634, "longitude": -0.0826377}, "addressComponents": [{"longText": "Hoxton Square", "shortText": "Hoxton Square", "types": ["route"], "languageCode": "en"}, {"longText": "Hoxton", "shortText": "Hoxton", "types": ["neighborhood", "political"], "languageCode": "en"}, {"longText": "London", "shortText": "London", "types": ["postal_town"], "languageCode": "en"}, {"longText": "England", "shortText": "England", "types": ["administrative_area_level_1", "political"], "languageCode": "en"}, {"longText": "United Kingdom", "shortText": "GB", "types": ["country", "political"], "languageCode": "en"}, {"longText": "N1 6NU", "shortText": "N1 6NU", "types": ["postal_code"], "languageCode": "en"}]}
+
+- request:
+    method: GET
+    path: /google/v1/places/ChIJstandin-hoxton-street
+    query_params:
+      fields: location,formattedAddress,addressComponents
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"formattedAddress": "Hoxton Street, London N1 6NB, UK", "location": {"latitude": 51.5303118, "longitude": -0.0806554}, "addressComponents": [{"longText": "Hoxton Street", "shortText": "Hoxton Street", "types": ["route"], "languageCode": "en"}, {"longText": "Hoxton", "shortText": "Hoxton", "types": ["neighborhood", "political"], "languageCode": "en"}, {"longText": "London", "shortText": "London", "types": ["postal_town"], "languageCode": "en"}, {"longText": "England", "shortText": "England", "types": ["administrative_area_level_1", "political"], "languageCode": "en"}, {"longText": "United Kingdom", "shortText": "GB", "types": ["country", "political"], "languageCode": "en"}, {"longText": "N1 6NB", "shortText": "N1 6NB", "types": ["postal_code"], "languageCode": "en"}]}
+
+- request:
+    method: GET
+    path: /google/v1/places/ChIJstandin-hoxton-market
+    query_params:
+      fields: location,formattedAddress,addressComponents
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"formattedAddress": "Hoxton Market, London N1 6HG, UK", "location": {"latitude": 51.5277419, "longitude": -0.0849733}, "addressComponents": [{"longText": "Hoxton Market", "shortText": "Hoxton Market", "types": ["route"], "languageCode": "en"}, {"longText": "Hoxton", "shortText": "Hoxton", "types": ["neighborhood", "political"], "languageCode": "en"}, {"longText": "London", "shortText": "London", "types": ["postal_town"], "languageCode": "en"}, {"longText": "England", "shortText": "England", "types": ["administrative_area_level_1", "political"], "languageCode": "en"}, {"longText": "United Kingdom", "shortText": "GB", "types": ["country", "political"], "languageCode": "en"}, {"longText": "N1 6HG", "shortText": "N1 6HG", "types": ["postal_code"], "languageCode": "en"}]}
+
+- request:
+    method: GET
+    path: /google/v1/places/ChIJstandin-ozumba
+    query_params:
+      fields: location,formattedAddress,addressComponents
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"formattedAddress": "Ozumba Mbadiwe Avenue, Victoria Island, Lagos 106104, Lagos, Nigeria", "location": {"latitude": 6.4316, "longitude": 3.4246}, "addressComponents": [{"longText": "Ozumba Mbadiwe Avenue", "shortText": "Ozumba Mbadiwe Avenue", "types": ["route"], "languageCode": "en"}, {"longText": "Victoria Island", "shortText": "Victoria Island", "types": ["sublocality_level_1", "sublocality", "political"], "languageCode": "en"}, {"longText": "Lagos", "shortText": "Lagos", "types": ["locality", "political"], "languageCode": "en"}, {"longText": "Lagos", "shortText": "LA", "types": ["administrative_area_level_1", "political"], "languageCode": "en"}, {"longText": "Nigeria", "shortText": "NG", "types": ["country", "political"], "languageCode": "en"}, {"longText": "106104", "shortText": "106104", "types": ["postal_code"], "languageCode": "en"}]}
+
+- request:
+    method: GET
+    path: /google/v1/places/ChIJstandin-sunset
+    query_params:
+      fields: location,formattedAddress,addressComponents
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"formattedAddress": "8221 Sunset Boulevard, Los Angeles, CA 90046, USA", "location": {"latitude": 34.0957, "longitude": -118.3727}, "addressComponents": [{"longText": "8221", "shortText": "8221", "types": ["street_number"], "languageCode": "en"}, {"longText": "Sunset Boulevard", "shortText": "Sunset Blvd", "types": ["route"], "languageCode": "en"}, {"longText": "Los Angeles", "shortText": "Los Angeles", "types": ["locality", "political"], "languageCode": "en"}, {"longText": "Los Angeles County", "shortText": "Los Angeles County", "types": ["administrative_area_level_2", "political"], "languageCode": "en"}, {"longText": "California", "shortText": "CA", "types": ["administrative_area_level_1", "political"], "languageCode": "en"}, {"longText": "United States", "shortText": "US", "types": ["country", "political"], "languageCode": "en"}, {"longText": "90046", "shortText": "90046", "types": ["postal_code"], "languageCode": "en"}]}
+
+- request:
+    method: GET
+    path: /google/v1/places/ChIJstandin-signature
+    query_params:
+      fields: location,formattedAddress,addressComponents
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"formattedAddress": "Signature Hall, Adeola Odeku Street, Victoria Island, Lagos 101241, Nigeria", "location": {"latitude": 6.4281, "longitude": 3.4219}, "addressComponents": [{"longText": "Adeola Odeku Street", "shortText": "Adeola Odeku Street", "types": ["route"], "languageCode": "en"}, {"longText": "Victoria Island", "shortText": "Victoria Island", "types": ["sublocality_level_1", "sublocality", "political"], "languageCode": "en"}, {"longText": "Lagos", "shortText": "Lagos", "types": ["locality", "political"], "languageCode": "en"}, {"longText": "Lagos", "shortText": "LA", "types": ["administrative_area_level_1", "political"], "languageCode": "en"}, {"longText": "Nigeria", "shortText": "NG", "types": ["country", "political"], "languageCode": "en"}, {"longText": "101241", "shortText": "101241", "types": ["postal_code"], "languageCode": "en"}]}
+
+# sc-80918: "12 Rua" answers with a 503, for the tablet-side checks.
+- request:
+    method: POST
+    path: /google/v1/places:autocomplete
+    body:
+      matcher: ShouldMatch
+      value: '^\{"input":"(?i)12 rua'
+  response:
+    status: 503
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"error": {"code": 503, "message": "The service is currently unavailable.", "status": "UNAVAILABLE"}}
+
+# Stands in for Paddle Billing (sc-118552), at PADDLE_API_BASE=http://smocker:8080/paddle, answering each call
+# the API makes in Paddle's own shape: the entity under `data`. No customer is found by email, so each billing
+# account gets one created; addresses likewise. An invoice's grand total is the amount sent, untaxed. Nothing
+# sends webhooks here: post one to /api/webhooks/paddle with a Paddle-Signature made with PADDLE_WEBHOOK_SECRET,
+# which compose sets to test-paddle-webhook-secret, to move a payment on. A subscription named in a webhook is
+# then answered here as an active monthly Enterprise one, whatever its id.
+- request:
+    method: GET
+    path: /paddle/customers
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"data": [], "meta": {"request_id": "development", "pagination": {"per_page": 50, "next": null, "has_more": false, "estimated_total": 0}}}
+
+- request:
+    method: POST
+    path: /paddle/customers
+  response:
+    status: 201
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"data": {"id": "ctm_01development00000000000", "status": "active", "email": "billing@example.com"}, "meta": {"request_id": "development"}}
+
+- request:
+    method: GET
+    path:
+      matcher: ShouldMatch
+      value: '/paddle/customers/[^/]+/addresses'
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"data": [], "meta": {"request_id": "development", "pagination": {"per_page": 50, "next": null, "has_more": false, "estimated_total": 0}}}
+
+- request:
+    method: POST
+    path:
+      matcher: ShouldMatch
+      value: '/paddle/customers/[^/]+/addresses'
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      status: 201
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"data": {"id": "add_01development00000000000", "status": "active", "country_code": "{{ .Request.Body.country_code }}"}, "meta": {"request_id": "development"}}
+
+# A transaction: a checkout's, or an invoice issued for a contract, its grand total the first item's amount.
+# Each gets an id of its own, since contract_invoices.provider_ref and credit_pack_purchases are unique (sc-135111),
+# and a billed one carries billed_at and an invoice_number as Paddle's does, so it is listed Due when issued.
+- request:
+    method: POST
+    path: /paddle/transactions
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      {{ $item := index .Request.Body.items 0 }}
+      {{ $id := printf "txn_%s" (randAlphaNum 26 | lower) }}
+      {{ $now := dateInZone "2006-01-02T15:04:05Z" now "UTC" }}{{ $billed := eq (toString .Request.Body.status) "billed" }}
+      status: 201
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"data": {"id": "{{ $id }}", "status": "{{ if .Request.Body.status }}{{ .Request.Body.status }}{{ else }}ready{{ end }}",
+         "collection_mode": "{{ if .Request.Body.collection_mode }}{{ .Request.Body.collection_mode }}{{ else }}automatic{{ end }}",
+         "currency_code": "{{ .Request.Body.currency_code }}", "custom_data": {{ toJson .Request.Body.custom_data }}, "updated_at": "{{ $now }}",
+         "billed_at": {{ if $billed }}"{{ $now }}"{{ else }}null{{ end }}, "invoice_number": {{ if $billed }}"{{ randNumeric 3 }}-{{ randNumeric 5 }}"{{ else }}null{{ end }},
+         "details": {"totals": {"subtotal": "{{ $item.price.unit_price.amount }}", "tax": "0", "total": "{{ $item.price.unit_price.amount }}", "grand_total": "{{ $item.price.unit_price.amount }}", "currency_code": "{{ .Request.Body.currency_code }}"}}},
+         "meta": {"request_id": "development"}}
+
+# A preview: the totals are the first item's amount untaxed, as checkout reads them, and each item is a line taxed
+# at a fixed rate for GB, NG, FR, ES and PT. Any other country gets no lines, so Pricing shows "plus VAT" (sc-136043).
+- request:
+    method: POST
+    path: /paddle/transactions/preview
+  dynamic_response:
+    engine: lua
+    script: |
+      local rates = { GB = 0.20, NG = 0.075, FR = 0.20, ES = 0.21, PT = 0.23 }
+      local b = request.body
+      local first = b.items[1].price.unit_price.amount
+      local details = { totals = { subtotal = first, tax = "0", total = first, grand_total = first, currency_code = b.currency_code } }
+      local rate = b.address and rates[b.address.country_code]
+      if rate ~= nil then
+        local lines = {}
+        for i = 1, #b.items do
+          local amount = tonumber(b.items[i].price.unit_price.amount)
+          lines[i] = { totals = { subtotal = tostring(amount), total = string.format("%d", math.floor(amount * (1 + rate) + 0.5)) } }
+        end
+        details.line_items = lines
+      end
+      return { status = 200, headers = { ["Content-Type"] = "application/json" },
+               body = { data = { currency_code = b.currency_code, details = details }, meta = { request_id = "development" } } }
+
+# The invoice PDF: Paddle answers with a short-lived URL, which the API then fetches.
+- request:
+    method: GET
+    path:
+      matcher: ShouldMatch
+      value: '/paddle/transactions/[^/]+/invoice'
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"data": {"url": "http://smocker:8080/paddle/invoices/development.pdf"}, "meta": {"request_id": "development"}}
+
+- request:
+    method: GET
+    path: /paddle/invoices/development.pdf
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/pdf]
+    body: "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n"
+
+# Listing a customer's transactions: the hourly contracts run looks for the invoices of contract saves that did
+# not finish (sc-121152). None by default, so the run on every stack has an answer; QA serves its own to test it.
+- request:
+    method: GET
+    path: /paddle/transactions
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"data": [], "meta": {"request_id": "development", "pagination": {"per_page": 200, "next": null, "has_more": false, "estimated_total": 0}}}
+
+# Reading a transaction by id: the contracts run (`app:invoices:list-contract-invoices`) reads each contract invoice
+# again from Paddle (sc-123317). Smocker keeps no state, so this cannot give back what was issued. `updated_at` is
+# older than any invoice a stack issues, so `PaddleInvoices::record()` leaves an invoice already listed as it is
+# ("Paddle changed nothing since we issued it") and the standing settles on it. An invoice not listed yet is
+# recorded billed, named a contract invoice by `custom_data`. QA loads its own mock to test another status.
+- request:
+    method: GET
+    path:
+      matcher: ShouldMatch
+      value: '^/paddle/transactions/[^/]+$'
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      {{ $now := dateInZone "2006-01-02T15:04:05Z" now "UTC" }}
+      status: 200
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"data": {"id": "{{ index (splitList "/" .Request.Path) 3 }}", "status": "billed", "collection_mode": "manual",
+         "currency_code": "GBP", "custom_data": {"contract_id": "development"}, "updated_at": "2000-01-01T00:00:00Z", "billed_at": "{{ $now }}", "invoice_number": "000-00001",
+         "details": {"totals": {"subtotal": "100000", "tax": "0", "total": "100000", "grand_total": "100000", "currency_code": "GBP"}}},
+         "meta": {"request_id": "development"}}
+
+# Cancelling an invoice (Paddle's "Cancel an invoice"): a contract save that failed after Paddle issued it sends
+# `{"status": "canceled"}`, and the transaction comes back cancelled (sc-121133).
+- request:
+    method: PATCH
+    path:
+      matcher: ShouldMatch
+      value: '^/paddle/transactions/[^/]+$'
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      {{ $now := dateInZone "2006-01-02T15:04:05Z" now "UTC" }}
+      status: 200
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"data": {"id": "{{ index (splitList "/" .Request.Path) 3 }}", "status": "{{ if .Request.Body.status }}{{ .Request.Body.status }}{{ else }}billed{{ end }}",
+         "collection_mode": "manual", "updated_at": "{{ $now }}"},
+         "meta": {"request_id": "development"}}
+
+# A subscription, once a webhook has given it an id: active, Enterprise, monthly, its period running from now.
+- request:
+    method: GET
+    path:
+      matcher: ShouldMatch
+      value: '^/paddle/subscriptions/[^/]+$'
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      status: 200
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"data": {"id": "{{ index (splitList "/" .Request.Path) 3 }}", "status": "active", "custom_data": {"plan": "enterprise"},
+         "billing_cycle": {"interval": "month", "frequency": 1}, "scheduled_change": null,
+         "current_billing_period": {"starts_at": "{{ dateInZone "2006-01-02T15:04:05Z" now "UTC" }}", "ends_at": "{{ dateInZone "2006-01-02T15:04:05Z" (now | dateModify "+720h") "UTC" }}"}},
+         "meta": {"request_id": "development"}}
+
+# Switching to yearly, or keeping a subscription its cancellation would have ended: the subscription as changed.
+# A subscription whose id has `_declined` in it, as `qa-env paddle … DECLINED=true` names one, has its charge for
+# the switch refused, as Paddle refuses one with `on_payment_failure: prevent_change` (sc-117564).
+- request:
+    method: PATCH
+    path:
+      matcher: ShouldMatch
+      value: '^/paddle/subscriptions/[^/]+$'
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      {{ if and (contains "_declined" .Request.Path) .Request.Body.items }}
+      status: 400
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"error": {"type": "request_error", "code": "subscription_payment_declined",
+         "detail": "Payment for this subscription was declined.", "documentation_url": "https://developer.paddle.com/v1/errors/subscriptions/subscription_payment_declined"},
+         "meta": {"request_id": "development"}}
+      {{ else }}
+      status: 200
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"data": {"id": "{{ index (splitList "/" .Request.Path) 3 }}", "status": "active", "custom_data": {"plan": "enterprise"},
+         "billing_cycle": {"interval": "{{ if .Request.Body.items }}year{{ else }}month{{ end }}", "frequency": 1}, "scheduled_change": null,
+         "current_billing_period": {"starts_at": "{{ dateInZone "2006-01-02T15:04:05Z" now "UTC" }}", "ends_at": "{{ dateInZone "2006-01-02T15:04:05Z" (now | dateModify "+720h") "UTC" }}"}},
+         "meta": {"request_id": "development"}}
+      {{ end }}
+
+# The charge a switch to yearly would make now: the yearly amount sent, untaxed.
+- request:
+    method: PATCH
+    path:
+      matcher: ShouldMatch
+      value: '^/paddle/subscriptions/[^/]+/preview$'
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      {{ $item := index .Request.Body.items 0 }}
+      status: 200
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"data": {"id": "{{ index (splitList "/" .Request.Path) 3 }}", "status": "active",
+         "immediate_transaction": {"details": {"totals": {"subtotal": "{{ $item.price.unit_price.amount }}", "tax": "0", "total": "{{ $item.price.unit_price.amount }}", "grand_total": "{{ $item.price.unit_price.amount }}", "currency_code": "{{ $item.price.unit_price.currency_code }}"}}}},
+         "meta": {"request_id": "development"}}
+
+# A cancellation: at the period's end it is scheduled and the subscription stays active; at once it is canceled.
+- request:
+    method: POST
+    path:
+      matcher: ShouldMatch
+      value: '^/paddle/subscriptions/[^/]+/cancel$'
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      {{ $ends := dateInZone "2006-01-02T15:04:05Z" (now | dateModify "+720h") "UTC" }}
+      status: 200
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"data": {"id": "{{ index (splitList "/" .Request.Path) 3 }}", "custom_data": {"plan": "enterprise"},
+         "billing_cycle": {"interval": "month", "frequency": 1},
+         {{ if eq .Request.Body.effective_from "immediately" }}"status": "canceled", "scheduled_change": null, "current_billing_period": null{{ else }}"status": "active",
+         "scheduled_change": {"action": "cancel", "effective_at": "{{ $ends }}", "resume_at": null},
+         "current_billing_period": {"starts_at": "{{ dateInZone "2006-01-02T15:04:05Z" now "UTC" }}", "ends_at": "{{ $ends }}"}{{ end }}},
+         "meta": {"request_id": "development"}}
+
+- request:
+    method: POST
+    path:
+      matcher: ShouldMatch
+      value: '^/paddle/subscriptions/[^/]+/resume$'
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      status: 200
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"data": {"id": "{{ index (splitList "/" .Request.Path) 3 }}", "status": "active", "custom_data": {"plan": "enterprise"},
+         "billing_cycle": {"interval": "month", "frequency": 1}, "scheduled_change": null},
+         "meta": {"request_id": "development"}}
+
+# A new card: Paddle answers with a zero-amount transaction for the checkout to collect it on.
+- request:
+    method: GET
+    path:
+      matcher: ShouldMatch
+      value: '^/paddle/subscriptions/[^/]+/update-payment-method-transaction$'
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"data": {"id": "txn_01developmentcard0000000", "status": "ready", "collection_mode": "automatic", "origin": "subscription_payment_method_change"}, "meta": {"request_id": "development"}}

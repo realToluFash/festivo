@@ -1,0 +1,70 @@
+# sc-108434 (tablet): the Calendar toolbar under each Show option, at Today's month and two months back, in Month and Agenda; Show's menu opened with Only what needs you chosen, and a shorter option chosen from it. Needs ORIENT. Assumes Today is in November 2026: two months back is then September, the longest Spanish month, and the -september screenshot names hold only that month.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/calendar
+- extendedWaitUntil: { visible: { id: 'calendar.show' }, timeout: 30000 }
+- tapOn: { id: 'calendar.view.month' }
+- tapOn: { id: 'calendar.today' }
+- waitForAnimationToEnd
+- tapOn: { id: 'calendar.show' }
+- extendedWaitUntil: { visible: { id: 'calendar.show.needs' }, timeout: 10000 }
+- tapOn: { id: 'calendar.show.all' }
+- waitForAnimationToEnd
+- takeScreenshot: month-all
+- tapOn: { id: 'calendar.show' }
+- extendedWaitUntil: { visible: { id: 'calendar.show.needs' }, timeout: 10000 }
+- tapOn: { id: 'calendar.show.events' }
+- waitForAnimationToEnd
+- takeScreenshot: month-events
+- tapOn: { id: 'calendar.show' }
+- extendedWaitUntil: { visible: { id: 'calendar.show.needs' }, timeout: 10000 }
+- tapOn: { id: 'calendar.show.needs' }
+- waitForAnimationToEnd
+- assertNotVisible: { id: 'calendar.show.needs' }
+- takeScreenshot: month-needs
+- tapOn: { id: 'calendar.show' }
+- extendedWaitUntil: { visible: { id: 'calendar.show.needs' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: menu-needs-open
+- tapOn: { id: 'calendar.show.events' }
+- waitForAnimationToEnd
+- assertNotVisible: { id: 'calendar.show.needs' }
+- takeScreenshot: month-back-to-events
+- tapOn: { id: 'calendar.show' }
+- extendedWaitUntil: { visible: { id: 'calendar.show.needs' }, timeout: 10000 }
+- tapOn: { id: 'calendar.show.needs' }
+- waitForAnimationToEnd
+- tapOn: { id: 'calendar.previous' }
+- waitForAnimationToEnd
+- takeScreenshot: month-needs-october
+- tapOn: { id: 'calendar.previous' }
+- waitForAnimationToEnd
+- takeScreenshot: month-needs-september
+- tapOn: { id: 'calendar.view.agenda' }
+- waitForAnimationToEnd
+- takeScreenshot: agenda-needs-september
+- tapOn: { id: 'calendar.today' }
+- waitForAnimationToEnd
+- takeScreenshot: agenda-needs-today
+- tapOn: { id: 'calendar.previous' }
+- tapOn: { id: 'calendar.previous' }
+- waitForAnimationToEnd
+- tapOn: { id: 'calendar.show' }
+- extendedWaitUntil: { visible: { id: 'calendar.show.needs' }, timeout: 10000 }
+- tapOn: { id: 'calendar.show.all' }
+- waitForAnimationToEnd
+- takeScreenshot: agenda-all-september
+- tapOn: { id: 'calendar.show' }
+- extendedWaitUntil: { visible: { id: 'calendar.show.needs' }, timeout: 10000 }
+- tapOn: { id: 'calendar.show.events' }
+- waitForAnimationToEnd
+- takeScreenshot: agenda-events-september
+- tapOn: { id: 'calendar.view.month' }
+- waitForAnimationToEnd
+- takeScreenshot: month-events-september
+- tapOn: { id: 'calendar.show' }
+- extendedWaitUntil: { visible: { id: 'calendar.show.needs' }, timeout: 10000 }
+- tapOn: { id: 'calendar.show.all' }
+- waitForAnimationToEnd
+- takeScreenshot: month-all-september
