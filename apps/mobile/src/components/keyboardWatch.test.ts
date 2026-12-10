@@ -49,7 +49,6 @@ vi.mock('react-native', () => ({
 const {
   inertUnderAsk,
   letGoInert,
-  useBarOver,
   useKeyboardTopAhead,
   useKeysCover,
   useOnScreenKeysUp,
@@ -352,13 +351,20 @@ describe('useBarOver (sc-121298)', () => {
     native.listeners
       .get(name)
       ?.forEach((listener) => listener({ endCoordinates: { screenY, height } }));
+  let fresh: typeof import('./keyboardWatch.ts');
 
-  beforeEach(() => {
-    native.listeners.clear();
+  const mount = () => {
     react.values.length = 0;
     react.effects.length = 0;
-    useBarOver();
+    fresh.useBarOver();
     react.effects.forEach((effect) => effect());
+  };
+
+  beforeEach(async () => {
+    native.listeners.clear();
+    vi.resetModules();
+    fresh = await import('./keyboardWatch.ts');
+    mount();
   });
 
   it('keeps the bar a hide leaves on screen as the keys go down to it', () => {
@@ -374,5 +380,13 @@ describe('useBarOver (sc-121298)', () => {
     frame('keyboardWillHide', SCREEN, 48);
 
     expect(react.values[0]).toBe(0);
+  });
+
+  // A step that opens with the bar already up heard no event of its own (PR #6021).
+  it('starts a step opened under the bar above it', () => {
+    frame('keyboardWillHide', SCREEN - 48, 48);
+    mount();
+
+    expect(react.values[0]).toBe(48);
   });
 });

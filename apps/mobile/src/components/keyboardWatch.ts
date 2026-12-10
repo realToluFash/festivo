@@ -190,19 +190,39 @@ export function useOnScreenKeysUp(): boolean {
   return up;
 }
 
+let barNow = 0;
+let barHeard = false;
+const barHearers = new Set<(over: number) => void>();
+
+// Heard for the app's life, so a step that opens with the bar already up starts above it.
+function hearBar(): void {
+  if (barHeard || Platform.OS !== 'ios') return;
+  barHeard = true;
+  const barAt = (event: KeyboardEvent) => {
+    barNow = barOver(event.endCoordinates, Dimensions.get('screen').height);
+    barHearers.forEach((hear) => hear(barNow));
+  };
+  (['keyboardWillShow', 'keyboardWillChangeFrame', 'keyboardWillHide'] as const).forEach((name) =>
+    Keyboard.addListener(name, barAt),
+  );
+}
+
 /** How far up from the screen's foot iOS's bar over a hardware keyboard reaches, 0 with no bar: read from every Will event's end frame, as the bar comes in a hide (sc-121298). */
 export function useBarOver(): number {
-  const [over, setOver] = useState(0);
+  const [over, setOver] = useState(() => {
+    hearBar();
+
+    return barNow;
+  });
 
   useEffect(() => {
     if (Platform.OS !== 'ios') return undefined;
-    const barAt = (event: KeyboardEvent) =>
-      setOver(barOver(event.endCoordinates, Dimensions.get('screen').height));
-    const listeners = (
-      ['keyboardWillShow', 'keyboardWillChangeFrame', 'keyboardWillHide'] as const
-    ).map((name) => Keyboard.addListener(name, barAt));
+    hearBar();
+    barHearers.add(setOver);
 
-    return () => listeners.forEach((listener) => listener.remove());
+    return () => {
+      barHearers.delete(setOver);
+    };
   }, []);
 
   return over;
