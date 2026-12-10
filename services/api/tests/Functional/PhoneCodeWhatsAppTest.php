@@ -18,6 +18,9 @@ use App\Tests\Double\AnsweringTextMessageSender;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
+use Monolog\LogRecord;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Iter;
 use Psl\Json;
@@ -273,18 +276,36 @@ final class PhoneCodeWhatsAppTest extends ApiTestCase
         self::assertStringContainsString('Texted 0 ', $this->fallBack());
         self::assertStringContainsString('Texted 0 ', $this->fallBack());
         $this->report('failed');
-        self::assertSame(1, $twilio->asked);
+        self::assertSame(1, $twilio->asked());
 
         self::assertSame('whatsapp', $this->opening()['route']);
         self::assertSame(200, $this->client->getResponse()->getStatusCode());
 
         $this->call('POST', '/api/auth/verify/phone/text-instead');
         self::assertSame(409, $this->client->getResponse()->getStatusCode());
-        self::assertSame(1, $twilio->asked, 'the tap does not ask either');
+        self::assertSame(1, $twilio->asked(), 'the tap does not ask either');
         self::assertFalse($this->phone()->wantsCodesByText());
 
         $this->call('POST', '/api/auth/verify/phone', ['code' => $this->whatsAppCode()]);
         self::assertTrue(Type\shape(['verified' => Type\bool()], true)->coerce($this->last())['verified'], 'the code still verifies');
+    }
+
+    #[Test]
+    public function aFinalRefusalIsLoggedOnceForItsCode(): void
+    {
+        $log = new TestHandler();
+        self::serviceById('logger', Logger::class)->pushHandler($log);
+        $this->order(smsOnly: 'US');
+        $this->call('PUT', '/api/auth/phone', ['countryCode' => 'NG', 'number' => '0803 555 0142']);
+        $this->sentAgo(31);
+        $this->twilioAnswers(400, 400, 400);
+
+        $this->fallBack();
+        $this->fallBack();
+        $this->report('failed');
+
+        $id = $this->challenge()->getId()->toRfc4122();
+        self::assertCount(1, Vec\filter($log->getRecords(), static fn (LogRecord $record): bool => $id === ($record->context['challenge'] ?? null)));
     }
 
     #[Test]
@@ -300,7 +321,7 @@ final class PhoneCodeWhatsAppTest extends ApiTestCase
         $this->opening();
         $this->fallBack();
 
-        self::assertSame(1, $twilio->asked);
+        self::assertSame(1, $twilio->asked());
     }
 
     #[Test]
@@ -315,7 +336,7 @@ final class PhoneCodeWhatsAppTest extends ApiTestCase
         $this->sentAgo(31);
         $this->fallBack();
 
-        self::assertSame(1, $twilio->asked);
+        self::assertSame(1, $twilio->asked());
         self::assertFalse($this->phone()->wantsCodesByText());
 
         $this->sentAgo(61);
@@ -332,7 +353,7 @@ final class PhoneCodeWhatsAppTest extends ApiTestCase
 
         $this->call('POST', '/api/auth/verify/phone/text-instead');
         self::assertSame(409, $this->client->getResponse()->getStatusCode());
-        self::assertSame(1, $twilio->asked);
+        self::assertSame(1, $twilio->asked());
 
         $this->call('POST', '/api/auth/verify/phone', ['code' => $this->whatsAppCode()]);
         self::assertTrue(Type\shape(['verified' => Type\bool()], true)->coerce($this->last())['verified']);
@@ -351,7 +372,7 @@ final class PhoneCodeWhatsAppTest extends ApiTestCase
         $this->sentAgo(31);
         $this->fallBack();
 
-        self::assertSame(2, $twilio->asked);
+        self::assertSame(2, $twilio->asked());
     }
 
     #[Test]
@@ -366,7 +387,7 @@ final class PhoneCodeWhatsAppTest extends ApiTestCase
         $this->fallBack();
         $this->fallBack();
 
-        self::assertSame(3, $twilio->asked);
+        self::assertSame(3, $twilio->asked());
         self::assertSame('whatsapp', $this->challenge()->getRoute()?->value);
     }
 

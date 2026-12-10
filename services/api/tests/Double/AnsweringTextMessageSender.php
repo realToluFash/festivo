@@ -15,7 +15,7 @@ final class AnsweringTextMessageSender
 {
     private ?TwilioTextMessageSender $twilio = null;
 
-    public int $asked = 0;
+    private int $asked = 0;
 
     public function __construct(
         private readonly RecordingTextMessageSender $recorder,
@@ -41,5 +41,10 @@ final class AnsweringTextMessageSender
         return null === $this->twilio
             ? $this->recorder->send($payer, $to, $body, $statusCallback, $from)
             : $this->twilio->send($to, $body, $statusCallback, $from);
+    }
+
+    public function asked(): int
+    {
+        return $this->asked;
     }
 }
