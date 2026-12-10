@@ -25,4 +25,6 @@ appId: com.soirely.app
       id: 'sso.copy.*'
     direction: DOWN
     timeout: 10000
+- assertVisible:
+    id: 'sso.copy.*'
 - takeScreenshot: sso-foot

@@ -34,4 +34,8 @@ appId: com.soirely.app
     commands:
       - tapOn: 'Not Now'
 - waitForAnimationToEnd
+- extendedWaitUntil:
+    notVisible:
+      id: 'signIn.submit'
+    timeout: 30000
 - takeScreenshot: signed-in

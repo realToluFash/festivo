@@ -26,10 +26,16 @@ appId: com.soirely.app
 - eraseText: 60
 - inputText: Okta
 - hideKeyboard
+- assertVisible:
+    id: 'sso.way.file'
 - takeScreenshot: sso-saml_form
 - tapOn:
     id: 'sso.way.file'
 - tapOn:
     id: 'sso.file'
 - waitForAnimationToEnd
+- extendedWaitUntil:
+    notVisible:
+      id: 'sso.file'
+    timeout: 10000
 - takeScreenshot: picker

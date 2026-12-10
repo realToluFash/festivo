@@ -9,10 +9,15 @@ appId: com.soirely.app
 - tapOn:
     id: 'sso.save'
 - waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'sso\.(card|failedChecks|save)'
+    timeout: 30000
 - takeScreenshot: after-save
 - scrollUntilVisible:
     element:
       text: '.*(metadata|Okta).*'
     direction: UP
     timeout: 10000
+- assertVisible: '.*(metadata|Okta).*'
 - takeScreenshot: after-save-up

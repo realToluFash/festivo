@@ -29,6 +29,8 @@ appId: com.soirely.app
 - tapOn:
     id: 'sso.save'
 - waitForAnimationToEnd
+- assertVisible:
+    id: 'sso.save'
 - takeScreenshot: blank
 - tapOn:
     id: 'sso.field.name'
@@ -52,4 +54,6 @@ appId: com.soirely.app
       id: 'sso.protocol.saml'
     direction: UP
     timeout: 10000
+- assertVisible:
+    id: 'sso.protocol.saml'
 - takeScreenshot: invalid
