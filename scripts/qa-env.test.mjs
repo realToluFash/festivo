@@ -104,6 +104,7 @@ import {
   runAsync,
   runBudgetMs,
   startHelper,
+  aloneHelper,
   membershipChanges,
   colleagueOnPlan,
   COLLEAGUE_BEAT_MS,
@@ -3303,6 +3304,62 @@ describe('colleagueOnPlan', () => {
     await expect(colleague.here('../auth')).rejects.toThrow(
       'on whose plan? /colleague?event=<id> gave ../auth',
     );
+  });
+});
+
+describe('the helper of a flow run alone', () => {
+  const aloneFor = async (vars = {}) => {
+    const { control, ran } = dockerDouble('running');
+    const asked = [];
+    const session =
+      (email) =>
+      async (path, { method, body }) => {
+        asked.push(`${email} ${method} ${path}${body ? ` ${body.locale}` : ''}`);
+        return { locale: 'en' };
+      };
+    const helper = await aloneHelper({ apiState: control, vars, session, port: 0 });
+    const ask = async (path) => {
+      const response = await fetch(`http://127.0.0.1:${helper.server.address().port}${path}`);
+      return response.json();
+    };
+    return { helper, ask, control, ran, asked };
+  };
+
+  it('holds the API for its flow, and brings it back when the flow ends', async () => {
+    const { helper, ask, control, ran } = await aloneFor();
+    expect(await ask('/api?to=stopped')).toEqual({ api: 'stopped' });
+    expect(control.state()).toBe('stopped');
+    await helper.close();
+    expect(ran).toEqual(['stop api', 'up -d --wait --no-recreate api mercure']);
+    expect(control.state()).toBe('up');
+  });
+
+  it('changes the language of the account it was given, and puts it back after', async () => {
+    const { helper, ask, asked } = await aloneFor({ EMAIL: 'a@soirely.test', PASSWORD: 'pw' });
+    expect(await ask('/language?to=es')).toEqual({ language: 'es' });
+    await helper.close();
+    expect(asked).toEqual([
+      'a@soirely.test GET /api/auth/me',
+      'a@soirely.test PUT /api/auth/locale es',
+      'a@soirely.test PUT /api/auth/locale en',
+    ]);
+  });
+
+  it('names a step it cannot serve rather than failing inside the harness', async () => {
+    const { helper, ask } = await aloneFor();
+    try {
+      expect(await ask('/language?to=es')).toEqual({
+        error: '/language is not served by this run: it has no setLocale',
+      });
+      expect(await ask('/started?check=one')).toEqual({
+        error: '/started is not served by this run: it has no begun',
+      });
+      expect(await ask('/passed?check=one')).toEqual({
+        error: '/passed is not served by this run: it has no passed',
+      });
+    } finally {
+      await helper.close();
+    }
   });
 });
 
