@@ -62,6 +62,8 @@
     "eventChanges.line.timeZone": "The time zone is now {new} (was {old}).",
     "eventChanges.line.venue": "The venue is now {new} (was {old}).",
     "eventChanges.line.venueAdded": "The venue is now {new}.",
+    "eventChanges.line.venueAddressAdded": "The venue’s address is now {new}.",
+    "eventChanges.line.venueAddressRemoved": "The venue no longer has an address (was {old}).",
     "eventChanges.line.venueRemoved": "The venue is to be confirmed (was {old}).",
     "eventChanges.line.restorableUntil": "Soirely support can restore it until {deadline}.",
     "eventChanges.otherDay": "{weekday} {time}",

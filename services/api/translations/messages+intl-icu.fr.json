@@ -62,6 +62,8 @@
     "eventChanges.line.timeZone": "Nouveau fuseau horaire : {new} (avant : {old}).",
     "eventChanges.line.venue": "Nouveau lieu : {new} (avant : {old}).",
     "eventChanges.line.venueAdded": "Lieu confirmé : {new}.",
+    "eventChanges.line.venueAddressAdded": "Nouvelle adresse du lieu : {new}.",
+    "eventChanges.line.venueAddressRemoved": "Lieu sans adresse (avant : {old}).",
     "eventChanges.line.venueRemoved": "Lieu à confirmer (avant : {old}).",
     "eventChanges.line.restorableUntil": "L’assistance Soirely peut le restaurer jusqu’au {deadline}.",
     "eventChanges.otherDay": "{weekday} à {time}",

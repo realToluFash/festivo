@@ -66,12 +66,7 @@ final readonly class EventChangeWording
         $lines = [];
 
         foreach ($summary->fields as $field => [$before, $after]) {
-            [$was, $is] = $this->sides($field, $before, $after, $locale);
-            $key = match (true) {
-                'venue' === $field && null === $was => 'eventChanges.line.venueAdded',
-                'venue' === $field && null === $is => 'eventChanges.line.venueRemoved',
-                default => 'eventChanges.line.' . $field,
-            };
+            [$was, $is, $key] = $this->sides($field, $before, $after, $locale);
             $lines[] = $this->translator->trans($key, ['new' => $is ?? '', 'old' => $was ?? ''], 'messages', $locale);
         }
 
@@ -100,22 +95,43 @@ final readonly class EventChangeWording
         return Type\nullable(Type\shape(['name' => Type\nullable(Type\string()), 'address' => Type\nullable(Type\string())]))->coerce($venue)['address'] ?? null;
     }
 
-    /** @return array{0: ?string, 1: ?string} each side as its line shows it; a venue with no value is null */
+    /** @return array{0: ?string, 1: ?string, 2: string} each side as its line shows it, a side with no value null, and the line's key */
     private function sides(string $field, mixed $before, mixed $after, string $locale): array
     {
         if ('venue' === $field) {
-            $venue = Type\nullable(Type\shape(['name' => Type\nullable(Type\string()), 'address' => Type\nullable(Type\string())]));
-            $was = $venue->coerce($before);
-            $is = $venue->coerce($after);
-
-            if (null !== $was && null !== $is && null !== $was['name'] && $was['name'] === $is['name'] && null !== $was['address'] && null !== $is['address']) {
-                return [$was['address'], $is['address']];
-            }
-
-            return [null === $was ? null : $was['name'] ?? $was['address'], null === $is ? null : $is['name'] ?? $is['address']];
+            return $this->venueSides($before, $after);
         }
 
-        return [$this->value($field, Type\string()->coerce($before), $locale), $this->value($field, Type\string()->coerce($after), $locale)];
+        return [$this->value($field, Type\string()->coerce($before), $locale), $this->value($field, Type\string()->coerce($after), $locale), 'eventChanges.line.' . $field];
+    }
+
+    /**
+     * A kept name gives the address on each side, so the line never reads "Hall A (was Hall A)" (sc-144461).
+     *
+     * @return array{0: ?string, 1: ?string, 2: string}
+     */
+    private function venueSides(mixed $before, mixed $after): array
+    {
+        $venue = Type\nullable(Type\shape(['name' => Type\nullable(Type\string()), 'address' => Type\nullable(Type\string())]));
+        $was = $venue->coerce($before);
+        $is = $venue->coerce($after);
+
+        if (null !== $was && null !== $is && null !== $was['name'] && $was['name'] === $is['name']) {
+            return match (true) {
+                null === $is['address'] && null !== $was['address'] => [$was['address'], null, 'eventChanges.line.venueAddressRemoved'],
+                null === $was['address'] && null !== $is['address'] => [null, $is['address'], 'eventChanges.line.venueAddressAdded'],
+                default => [$was['address'], $is['address'], 'eventChanges.line.venue'],
+            };
+        }
+
+        $was = null === $was ? null : $was['name'] ?? $was['address'];
+        $is = null === $is ? null : $is['name'] ?? $is['address'];
+
+        return [$was, $is, match (true) {
+            null === $was => 'eventChanges.line.venueAdded',
+            null === $is => 'eventChanges.line.venueRemoved',
+            default => 'eventChanges.line.venue',
+        }];
     }
 
     private function value(string $field, string $stored, string $locale): string
