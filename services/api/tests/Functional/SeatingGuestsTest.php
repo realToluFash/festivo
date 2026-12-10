@@ -279,6 +279,35 @@ final class SeatingGuestsTest extends ApiTestCase
     }
 
     #[Test]
+    public function aGuestSeatedAtATableMovesToItsFirstFreeChairWhenItIsPickedAgain(): void
+    {
+        $table = $this->addTable(seats: 4);
+        $ada = $this->guest('Ada Obi');
+        $this->seat($ada, $table, seat: 1);
+        $this->seat($this->guest('Two'), $table, seat: 2);
+
+        $this->seat($ada, $table);
+
+        self::assertSame(200, $this->statusCode());
+        self::assertSame([[2, 'Two'], [3, 'Ada Obi']], $this->namesAt($table));
+    }
+
+    #[Test]
+    public function aGuestsOwnFullTableIsRefusedAndTheyKeepTheirChair(): void
+    {
+        $table = $this->addTable(seats: 2);
+        $ada = $this->guest('Ada Obi');
+        $this->seat($ada, $table, seat: 1);
+        $this->seat($this->guest('Two'), $table, seat: 2);
+
+        $this->seat($ada, $table);
+
+        self::assertSame(409, $this->statusCode());
+        self::assertSame('https://soirely.com/errors/seating_table_full', $this->last()['type'] ?? null);
+        self::assertSame([[1, 'Ada Obi'], [2, 'Two']], $this->namesAt($table));
+    }
+
+    #[Test]
     public function aShortTableSaysSoAndSeatsJustTheLeadWhenAsked(): void
     {
         $table = $this->addTable(seats: 3);
