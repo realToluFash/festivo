@@ -5889,7 +5889,7 @@
       "due": "Vence a {{date}}",
       "amountPaid": "Valor pago",
       "datePaid": "Data de pagamento",
-      "reference": "Referência",
+      "reference": "Referência · Opcional",
       "done": "Concluído",
       "close": "Fechar",
       "cancel": "Cancelar",
