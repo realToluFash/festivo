@@ -218,7 +218,7 @@ export function ServiceGoing({
         )}
       </View>
     ),
-    earlier: (
+    earlier: going.earlier.length > 0 && (
       <View style={styles.card} testID="going.earlier">
         <Text size={20} weight="bold" accessibilityRole="header">
           {t('service.going.earlier')}
