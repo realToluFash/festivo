@@ -1,0 +1,16 @@
+# sc-82164: on the iPad in portrait, a used reset link's Send a new link opens Reset your password outside the sheet;
+# tap Email and Send the link shows whole above the keys. Vars: METRO_URL, TOKEN (a used reset link's), SHOT.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- runFlow: welcome-signed-out.yaml
+- openLink: ${METRO_URL}/--/reset-password?token=${TOKEN}
+- extendedWaitUntil: { visible: { id: 'recovery.sendNew' }, timeout: 30000 }
+- takeScreenshot: ${SHOT}-16-link-used
+- tapOn: { id: 'recovery.sendNew' }
+- extendedWaitUntil: { visible: { id: 'recovery.email' }, timeout: 15000 }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2000, optional: true }
+- takeScreenshot: ${SHOT}-17-reset-from-link-landed
+- tapOn: { id: 'recovery.email' }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- takeScreenshot: ${SHOT}-18-reset-from-link-keys-up

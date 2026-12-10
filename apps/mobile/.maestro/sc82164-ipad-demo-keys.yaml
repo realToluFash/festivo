@@ -1,0 +1,27 @@
+# sc-82164: the design demo's Reset your password, Set a new password and Create your account on the iPad,
+# keys down and keys up, portrait and landscape, for the side-by-side pairs. Vars: METRO_URL, SHOT.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/demo/reset
+- extendedWaitUntil: { visible: { id: 'demo.email' }, timeout: 30000 }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2000, optional: true }
+- takeScreenshot: ${SHOT}-reset-portrait-keysdown-demo
+- tapOn: { id: 'demo.email' }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- takeScreenshot: ${SHOT}-reset-portrait-keysup-demo
+- setOrientation: LANDSCAPE_LEFT
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- takeScreenshot: ${SHOT}-reset-landscape-keysup-demo
+- setOrientation: PORTRAIT
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2000, optional: true }
+- openLink: ${METRO_URL}/--/demo/new-password
+- extendedWaitUntil: { visible: { id: 'demo.newPassword' }, timeout: 30000 }
+- tapOn: { id: 'demo.newPassword' }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- takeScreenshot: ${SHOT}-newpassword-portrait-keysup-demo
+- openLink: ${METRO_URL}/--/demo/create
+- extendedWaitUntil: { visible: { id: 'demo.name' }, timeout: 30000 }
+- tapOn: { id: 'demo.name' }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- takeScreenshot: ${SHOT}-create-portrait-keysup-demo
