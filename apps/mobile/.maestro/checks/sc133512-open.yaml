@@ -1,0 +1,11 @@
+# sc-133512: opens ${ROUTE} on a signed-in phone and waits for it to settle, for a TalkBack pass driven by hand.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/${ROUTE}
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      text: '.+'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: opened
