@@ -244,7 +244,6 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
                 $erased = $this->guestErasures->closeEvents($organisation, $eventIds, $runAt);
                 [, $guestCount] = $erased;
                 $this->auditor->record(self::RAN, self::SUBJECT, $organisation->getId(), changes: [
-                    'runAt' => [null, $runAt->format(\DATE_ATOM)],
                     'events' => [null, $eventIds],
                     'eventCount' => [null, Iter\count($eventIds)],
                     'guestCount' => [null, $guestCount],
