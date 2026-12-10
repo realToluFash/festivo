@@ -191,6 +191,7 @@ export function proposalsOf(
   budget: readonly Costed[],
   event: DraftEvent,
   past: readonly PastEvent[],
+  prefix = 'p',
 ): { lines: Proposed[]; leftOut: LeftOut[] } {
   const history = historyOf(event, past);
   const lines: Proposed[] = [];
@@ -208,7 +209,12 @@ export function proposalsOf(
           .map((cost) => ({ event: one, rate: cost.actual ?? 0 })),
       )
       .sort((a, b) => b.event.endedOn.localeCompare(a.event.endedOn));
-    const base = { id: `p${at}`, name: raw.name.trim(), category: raw.category, basis: raw.basis };
+    const base = {
+      id: `${prefix}${at}`,
+      name: raw.name.trim(),
+      category: raw.category,
+      basis: raw.basis,
+    };
     const recent = counted[0];
 
     if (counted.length >= 3) {

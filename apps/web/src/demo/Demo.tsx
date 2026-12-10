@@ -59,6 +59,7 @@ import { ENQUIRIES_PAGES } from './enquiries.ts';
 import { ENQUIRY_EVENT_PAGES } from './enquiryToEvent.ts';
 import { ASSIST_PAGES } from './assistantDraft.ts';
 import { ASSISTANT_PAGES, AssistantAreas } from './AssistantAreas.tsx';
+import { BUDGET_ASSIST_PAGES, BudgetAssistant } from './BudgetAssistant.tsx';
 import { ERASE_PAGES } from './enquiryErase.ts';
 import { EnquiriesArea, EnquiriesList } from './Enquiries.tsx';
 import { EditEnquiry, NewEnquiry } from './EnquiryForm.tsx';
@@ -378,6 +379,7 @@ export default function Demo() {
       <Route path="events/:id/run" element={<RunViewPage />} />
       <Route path="events/:id/night" element={<NightPage />} />
       <Route path="events/:id/assistant" element={<AssistantAreas />} />
+      <Route path="events/:id/assistant/budget" element={<BudgetAssistant />} />
       <Route path="screen/:place" element={<RoomScreenPage />} />
       <Route path="cue/:who" element={<CuePageRoute />} />
       <Route path="handoff" element={<HandoffPage />} />
@@ -860,6 +862,8 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
         <DemoPage id="38" title="38 · AI assistance">
           <h3>The assistant beside any event area (sc-3982) · desktop, 1280 × 800</h3>
           <BoardPages pages={ASSISTANT_PAGES} />
+          <h3>The assistant drafts a budget and costs a question (sc-108) · desktop, 1280 × 800</h3>
+          <BoardPages pages={BUDGET_ASSIST_PAGES} />
         </DemoPage>
 
         <DemoPage id="37" title="37 · Billing">
