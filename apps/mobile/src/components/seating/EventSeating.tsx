@@ -24,7 +24,7 @@ import {
   toggledUnusable,
   undoRefusal,
 } from '../../kit/seatingActs.ts';
-import { openAfterView, toggledRow } from '../../kit/seatingListOpen.ts';
+import { openAfterView, pickBar, toggledRow } from '../../kit/seatingListOpen.ts';
 import { type SeatingOpens, seatingOpening, tapOutcome } from '../../kit/seatingTap.ts';
 import {
   type ListRow,
@@ -580,9 +580,10 @@ export function EventSeating({
     </>
   );
 
-  const tabletList = (rings: Readonly<Record<string, readonly ColleagueRing[]>>) =>
+  const tabletList = (rings: Readonly<Record<string, readonly ColleagueRing[]>>, top: number) =>
     plan == null ? null : (
       <SeatingTabletList
+        top={top}
         plan={plan}
         rows={rows}
         tab={shownTab}
@@ -683,7 +684,7 @@ export function EventSeating({
 
   const bar: Message | null =
     message ??
-    (party == null || open != null
+    (party == null || !pickBar(open).shown
       ? null
       : {
           tone: 'pick',
@@ -736,7 +737,10 @@ export function EventSeating({
         {message == null && party != null && (
           <TextAction
             label={t('seating.cancel')}
-            onPress={() => setPicked(null)}
+            onPress={() => {
+              if (pickBar(open).cancelCloses) close();
+              setPicked(null);
+            }}
             testID="seating.bar.cancel"
           />
         )}
