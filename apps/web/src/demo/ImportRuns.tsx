@@ -1,8 +1,8 @@
-import { type FocusEvent, useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef } from 'react';
 
 import { Glyph, type GlyphName } from '../components/Glyph.tsx';
 import { Ask } from '../components/SettingsParts.tsx';
-import { UNDO_SECONDS, nextCount } from './guestRemove.ts';
+import { UndoMessage } from './GuestRemove.tsx';
 import {
   RW,
   type ReverseEnds,
@@ -167,82 +167,11 @@ export function RunsLayers({ runs }: { runs: Runs }) {
         </Ask>
       )}
       {runs.undo?.reversed != null && (
-        <ReversedMessage
-          key={runs.undo.id}
-          reversal={runs.undo.reversed}
-          onUndo={runs.onUndo}
-          onGone={runs.onGone}
-        />
+        <UndoMessage key={runs.undo.id} focusOnMount onUndo={runs.onUndo} onGone={runs.onGone}>
+          {RW.done(runs.undo.reversed.removed)}
+          {runs.undo.reversed.kept > 0 && ` ${RW.kept(runs.undo.reversed.kept)}`}
+        </UndoMessage>
       )}
     </>
-  );
-}
-
-/** sc-3774's bottom message: Undo for 10 seconds, paused while focus or the pointer is on it. */
-function ReversedMessage({
-  reversal,
-  onUndo,
-  onGone,
-}: {
-  reversal: NonNullable<Run['reversed']>;
-  onUndo: () => void;
-  onGone: () => void;
-}) {
-  const [left, setLeft] = useState(UNDO_SECONDS);
-  const focused = useRef(false);
-  const pointed = useRef(false);
-  const gone = useRef(onGone);
-  const button = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    gone.current = onGone;
-  }, [onGone]);
-
-  useEffect(() => {
-    button.current?.focus();
-    const timer = window.setInterval(
-      () => setLeft((was) => nextCount(was, focused.current || pointed.current)),
-      1000,
-    );
-
-    return () => window.clearInterval(timer);
-  }, []);
-
-  useEffect(() => {
-    if (left === 0) gone.current();
-  }, [left]);
-
-  function blurred(event: FocusEvent<HTMLDivElement>): void {
-    if (event.currentTarget.contains(event.relatedTarget)) return;
-    focused.current = false;
-  }
-
-  return (
-    <div
-      className="toast gr-undo"
-      role="status"
-      onPointerEnter={() => {
-        pointed.current = true;
-      }}
-      onPointerLeave={() => {
-        pointed.current = false;
-      }}
-      onFocus={() => {
-        focused.current = true;
-      }}
-      onBlur={blurred}
-    >
-      <p className="toast-words">
-        {RW.done(reversal.removed)}
-        {reversal.kept > 0 && ` ${RW.kept(reversal.kept)}`}
-        <span className="visually-hidden"> Undo is open for 10 seconds.</span>
-      </p>
-      <span className="gr-count" aria-hidden="true">
-        {left} s
-      </span>
-      <button ref={button} type="button" className="toast-undo" onClick={onUndo}>
-        Undo
-      </button>
-    </div>
   );
 }
