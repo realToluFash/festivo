@@ -2981,7 +2981,7 @@
     "copiedAnnounce": "Ligação copiada.",
     "copyRefused": "Não foi possível copiar aqui. A ligação está selecionada: prima Ctrl+C ou Comando+C.",
     "openInApp": "Abrir na aplicação de calendário",
-    "private": "Não partilhe esta ligação. Quem a tiver pode ver os nomes, os horários e os locais destes eventos e consultas.",
+    "private": "Não partilhe esta ligação. Quem a tiver pode ver os nomes, os horários e os locais destes eventos, e a hora e o local ou a ligação da videochamada de cada consulta.",
     "inTitle": "O que inclui",
     "inName": "O nome e o estado de cada evento",
     "inTimes": "O início e o fim, no fuso horário do evento",
