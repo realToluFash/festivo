@@ -12,8 +12,8 @@ import {
   type PrintDocument,
   type PrintFormat,
   openingPaper,
-  printRefusal,
-  printedFile,
+  printDocument,
+  type printRefusal,
 } from '../../kit/seatingPrint.ts';
 import { writeToShare } from '../../kit/sharedFile.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -74,29 +74,24 @@ export function SeatingPrintSheet({
   const kindWord = (format: PrintFormat) =>
     t(format === 'pdf' ? 'seatingPrint.pdf' : 'seatingPrint.png');
 
-  const make = (document: PrintDocument, format: PrintFormat) => {
-    if (offline || preparing != null) return;
-    setFailed(null);
-    setPreparing(document);
-    api
-      .seatingPrintPdf(eventId, document, paper, format)
-      .then(async (answer) => {
-        const file = printedFile(answer, format, { event: eventName, document: name(document) });
-        const written = await writeToShare(answer.bytes, file.name, file);
-        setPreparing(null);
-        if (!shown.current) {
-          written.discard();
-          return;
-        }
-        onClose();
-        onReady(name(document));
-        await written.hand();
-      })
-      .catch((error: unknown) => {
-        setPreparing(null);
-        setFailed({ document, format, key: printRefusal(error) });
-      });
-  };
+  const make = (document: PrintDocument, format: PrintFormat) =>
+    void printDocument(
+      { document, format, offline, preparing },
+      {
+        make: (asked, kind) => api.seatingPrintPdf(eventId, asked, paper, kind),
+        write: writeToShare,
+        names: { event: eventName, document: name(document) },
+        stillOpen: () => shown.current,
+        started: (asked) => {
+          setFailed(null);
+          setPreparing(asked);
+        },
+        settled: () => setPreparing(null),
+        close: onClose,
+        ready: () => onReady(name(document)),
+        refused: (key) => setFailed({ document, format, key }),
+      },
+    );
 
   return (
     <Sheet

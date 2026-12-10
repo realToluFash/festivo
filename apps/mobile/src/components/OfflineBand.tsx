@@ -1,4 +1,3 @@
-import { nextMidnight } from '@soirely/domain';
 import { useEffect, useRef, useState } from 'react';
 import {
   PixelRatio,
@@ -11,8 +10,6 @@ import {
 import { useTranslation } from 'react-i18next';
 import Svg, { Path } from 'react-native-svg';
 
-import { dateLocale } from '../i18n/index.ts';
-import { offlineAsOf } from '../kit/offlineAsOf.ts';
 import {
   BAND_GAP,
   BAND_MARK,
@@ -32,6 +29,7 @@ import { tokens } from '../theme/tokens.ts';
 import { readOut } from './ReadOut.tsx';
 import { Text } from './Text.tsx';
 import { MeasuredWords } from './Title.tsx';
+import { useOfflineAsOf } from './useOfflineAsOf.ts';
 
 const WORDS_SIZE = 15;
 
@@ -40,25 +38,10 @@ export function OfflineBand({ stale, inFront }: { stale: Stale | null; inFront: 
   const { t } = useTranslation();
   const { kind } = useLayout();
   const { fontScale } = useWindowDimensions();
-  const [now, setNow] = useState(() => new Date());
   const at = stale?.at ?? null;
   const unanswered = stale?.unanswered ?? 0;
   const showing = stale != null;
-
-  useEffect(() => {
-    if (at == null) return;
-
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const turn = () => {
-      setNow(new Date());
-      timer = setTimeout(turn, nextMidnight().getTime() - Date.now());
-    };
-    turn();
-
-    return () => clearTimeout(timer);
-  }, [at]);
-
-  const words = at == null ? '' : offlineAsOf(t, at, now, dateLocale());
+  const words = useOfflineAsOf(at) ?? '';
   const wordsNow = useRef(words);
 
   useEffect(() => {

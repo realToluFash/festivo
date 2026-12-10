@@ -1,7 +1,13 @@
 import { ApiError } from '@soirely/api-client';
 import { describe, expect, it } from 'vitest';
 
-import { openingPaper, printRefusal, printedFile } from './seatingPrint.ts';
+import {
+  type PrintSteps,
+  openingPaper,
+  printDocument,
+  printRefusal,
+  printedFile,
+} from './seatingPrint.ts';
 
 describe('Paper size', () => {
   it('opens on the usual size where the organisation is based', () => {
@@ -58,5 +64,100 @@ describe('a document that could not be made', () => {
 
     expect(printRefusal(dense)).toBe('seatingPrint.tooDense');
     expect(printRefusal(new Error('down'))).toBe('seatingPrint.failed');
+  });
+});
+
+describe('a document from Print (sc-5034)', () => {
+  const answer = { name: null, type: 'application/pdf', bytes: new Uint8Array(new ArrayBuffer(3)) };
+
+  function steps(over: Partial<PrintSteps> = {}) {
+    const said: string[] = [];
+    const all: PrintSteps = {
+      make: (document, format) => {
+        said.push(`make ${document} ${format}`);
+        return Promise.resolve(answer);
+      },
+      write: (_bytes, name) => {
+        said.push(`write ${name}`);
+        return Promise.resolve({
+          hand: () => {
+            said.push('hand');
+            return Promise.resolve();
+          },
+          discard: () => said.push('discard'),
+        });
+      },
+      names: { event: 'Ade’s wedding', document: 'Table lists' },
+      stillOpen: () => true,
+      started: (document) => said.push(`started ${document}`),
+      settled: () => said.push('settled'),
+      close: () => said.push('close'),
+      ready: () => said.push('ready'),
+      refused: (key) => said.push(`refused ${key}`),
+      ...over,
+    };
+
+    return { said, all };
+  }
+
+  const ask = { document: 'table-lists', format: 'pdf', offline: false, preparing: null } as const;
+
+  it('is made, closes Print, says it is ready, then opens in the share sheet', async () => {
+    const { said, all } = steps();
+
+    await printDocument(ask, all);
+
+    expect(said).toEqual([
+      'started table-lists',
+      'make table-lists pdf',
+      'write Ade’s wedding – Table lists.pdf',
+      'settled',
+      'close',
+      'ready',
+      'hand',
+    ]);
+  });
+
+  it('is not asked for offline', async () => {
+    const { said, all } = steps();
+
+    await printDocument({ ...ask, offline: true }, all);
+
+    expect(said).toEqual([]);
+  });
+
+  it('is not asked for while another document is being made', async () => {
+    const { said, all } = steps();
+
+    await printDocument({ ...ask, preparing: 'floor-plan' }, all);
+
+    expect(said).toEqual([]);
+  });
+
+  it('is discarded unshared when Print was closed while it was being made', async () => {
+    const { said, all } = steps({ stillOpen: () => false });
+
+    await printDocument(ask, all);
+
+    expect(said.slice(-2)).toEqual(['settled', 'discard']);
+    expect(said).not.toContain('hand');
+    expect(said).not.toContain('ready');
+  });
+
+  it('says why under its row when the server refuses it, and opens nothing', async () => {
+    const { said, all } = steps({
+      make: () =>
+        Promise.reject(
+          new ApiError({
+            type: 'https://soirely.com/errors/seating_plan_too_dense',
+            title: 'Too dense',
+            status: 409,
+          }),
+        ),
+    });
+
+    await printDocument({ ...ask, document: 'floor-plan', format: 'png' }, all);
+
+    expect(said).toEqual(['started floor-plan', 'settled', 'refused seatingPrint.tooDense']);
   });
 });

@@ -41,13 +41,14 @@ import {
   sideWords,
 } from '../../kit/seatingWords.ts';
 import { useAccessibilitySizes, useLayout } from '../../layout/useLayout.ts';
-import { offlineAsOf } from '../../kit/offlineAsOf.ts';
-import type { PlanHeard } from '../../kit/seatingLive.ts';
+import { type PlanHeard, withHeard } from '../../kit/seatingLive.ts';
+import { seatingSend } from '../../kit/seatingSend.ts';
 import { useOffline, usePullToRefresh } from '../../offline.ts';
 import { useSignedIn } from '../../signedIn.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { bodyEdges } from '../bodyEdges.ts';
 import { EventsFailed } from '../Events.tsx';
+import { useOfflineAsOf } from '../useOfflineAsOf.ts';
 import { Glyph } from '../Glyph.tsx';
 import { ReadOut } from '../ReadOut.tsx';
 import { Screen } from '../Screen.tsx';
@@ -152,7 +153,6 @@ export function EventSeating({
   const printOpener = useRef<ViewInstance>(null);
   const [printing, setPrinting] = useState(false);
   const organisation = useSignedIn().organisation;
-  const sending = useRef(false);
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
   const { watch, freshen, stale, refreshing } = useOffline({
@@ -163,19 +163,12 @@ export function EventSeating({
   const pull = usePullToRefresh(refreshing, stale?.retry ?? freshen);
   const offline = stale != null;
   const editable = manages && !offline;
-  const asOf = stale == null ? null : offlineAsOf(t, stale.at, new Date(), dateLocale());
+  const asOf = useOfflineAsOf(stale?.at ?? null);
 
   /** A colleague's change lands on the plan as it is now, keeping the pick, the open row and the scroll, which are this screen's own (sc-5034). */
   const live = {
-    heard: (heard: PlanHeard) => {
-      if (heard.kind === 'reread') return reload();
-      setLoad((was) => {
-        if (was.kind !== 'loaded') return was;
-        return heard.kind === 'seating'
-          ? { ...was, seating: heard.seating }
-          : { ...was, numbers: heard.numbers };
-      });
-    },
+    heard: (heard: PlanHeard) =>
+      heard.kind === 'reread' ? reload() : setLoad((was) => withHeard(was, heard)),
     gap: reload,
   };
   usePlanLive(event.id, kind === 'phone', live);
@@ -237,28 +230,15 @@ export function EventSeating({
   }, []);
 
   /** One write at a time, so a second press can't seat twice. */
+  const [door] = useState(seatingSend);
+  const sendingScreen = { offline: () => offline, adopt, reread: reload };
+
   const send = (
     write: () => Promise<SeatingMoved>,
     done: (moved: SeatingMoved) => void,
     failed: (error: unknown) => void,
   ) => {
-    if (sending.current) return;
-    sending.current = true;
-    setMessage(null);
-    write()
-      .then(
-        (moved) => {
-          adopt(moved.seating);
-          done(moved);
-        },
-        (error: unknown) => {
-          failed(error);
-          reload();
-        },
-      )
-      .finally(() => {
-        sending.current = false;
-      });
+    if (door.send(sendingScreen, write, done, failed)) setMessage(null);
   };
 
   const say = (words: string) => {
@@ -386,7 +366,7 @@ export function EventSeating({
   };
 
   const mark = (row: ListRow, seat: number) => {
-    if (plan == null || sending.current) return;
+    if (plan == null || door.busy()) return;
     const there = inTheWay(plan, row, seat);
 
     setRefused(null);
@@ -418,23 +398,18 @@ export function EventSeating({
       );
     };
 
-    sending.current = true;
-    write()
-      .then(
-        ({ seating }) => adopt(seating),
-        (error: unknown) => {
-          // The API says why, as someone taking the chair first; either way the plan is read again.
-          setRefused(
-            error instanceof ApiError
-              ? (Object.values(error.fieldErrors())[0] ?? t('seating.notSaved'))
-              : t('seating.notSaved'),
-          );
-          reload();
-        },
-      )
-      .finally(() => {
-        sending.current = false;
-      });
+    door.send(
+      sendingScreen,
+      write,
+      () => undefined,
+      // The API says why, as someone taking the chair first; either way the plan is read again.
+      (error: unknown) =>
+        setRefused(
+          error instanceof ApiError
+            ? (Object.values(error.fieldErrors())[0] ?? t('seating.notSaved'))
+            : t('seating.notSaved'),
+        ),
+    );
   };
 
   const onAct = (row: ListRow, act: ChairAct, seat: number) => {

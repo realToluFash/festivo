@@ -24,3 +24,15 @@ export function planHeard(data: string | null): PlanHeard {
 
   return seating == null ? { kind: 'reread' } : { kind: 'seating', seating };
 }
+
+/** A plan on screen with a colleague's change on it: the plan or the room's numbers replaced, and everything else the screen holds kept, so the pick, the open row and the scroll stay as they were (sc-5034). A plan not yet read stays unread. */
+export function withHeard<L extends { kind: string }>(
+  was: L,
+  heard: Exclude<PlanHeard, { kind: 'reread' }>,
+): L {
+  if (was.kind !== 'loaded') return was;
+
+  return heard.kind === 'seating'
+    ? { ...was, seating: heard.seating }
+    : { ...was, numbers: heard.numbers };
+}

@@ -1,6 +1,8 @@
 import { ApiError } from '@soirely/api-client';
 import { type PrintPaper, usualPaper } from '@soirely/domain';
 
+import type { WrittenFile } from './sharedFile.ts';
+
 /** The documents Print offers on the app, in the demo's order (sc-4024, sc-5031, sc-5032, sc-5034). */
 export const PRINT_DOCUMENTS = [
   'table-lists',
@@ -58,4 +60,52 @@ export function printRefusal(error: unknown): 'seatingPrint.tooDense' | 'seating
   return error instanceof ApiError && error.is('seating_plan_too_dense')
     ? 'seatingPrint.tooDense'
     : 'seatingPrint.failed';
+}
+
+export interface PrintAsk {
+  document: PrintDocument;
+  format: PrintFormat;
+  offline: boolean;
+  preparing: PrintDocument | null;
+}
+
+export interface PrintSteps {
+  make: (
+    document: PrintDocument,
+    format: PrintFormat,
+  ) => Promise<{ name: string | null; type: string | null; bytes: Uint8Array<ArrayBuffer> }>;
+  write: (
+    bytes: Uint8Array<ArrayBuffer>,
+    name: string,
+    type: { mimeType: string; UTI: string },
+  ) => Promise<WrittenFile>;
+  names: { event: string; document: string };
+  stillOpen: () => boolean;
+  started: (document: PrintDocument) => void;
+  settled: () => void;
+  close: () => void;
+  ready: () => void;
+  refused: (key: ReturnType<typeof printRefusal>) => void;
+}
+
+/** One document from Print (sc-5034): nothing offline or while another is being made; otherwise made on the server, written for the share sheet, and handed to it once Print has closed, or discarded unshared when Print was closed while it was being made. */
+export async function printDocument(ask: PrintAsk, steps: PrintSteps): Promise<void> {
+  if (ask.offline || ask.preparing != null) return;
+  steps.started(ask.document);
+  try {
+    const answer = await steps.make(ask.document, ask.format);
+    const file = printedFile(answer, ask.format, steps.names);
+    const written = await steps.write(answer.bytes, file.name, file);
+    steps.settled();
+    if (!steps.stillOpen()) {
+      written.discard();
+      return;
+    }
+    steps.close();
+    steps.ready();
+    await written.hand();
+  } catch (error) {
+    steps.settled();
+    steps.refused(printRefusal(error));
+  }
 }

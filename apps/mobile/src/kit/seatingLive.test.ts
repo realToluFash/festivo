@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { planHeard } from './seatingLive.ts';
+import { planHeard, withHeard } from './seatingLive.ts';
 
 describe('a message on the plan’s seating topic', () => {
   it('carries a colleague’s plan to show', () => {
@@ -40,5 +40,32 @@ describe('a message on the plan’s seating topic', () => {
     expect(planHeard('{"changed":true}')).toEqual({ kind: 'reread' });
     expect(planHeard('not json')).toEqual({ kind: 'reread' });
     expect(planHeard(null)).toEqual({ kind: 'reread' });
+  });
+});
+
+describe('a colleague’s change on a plan that is open (sc-5034)', () => {
+  const seating = { measurementSystem: 'metric', plan: null } as const;
+  const theirs = { measurementSystem: 'us', plan: null } as const;
+
+  it('replaces the plan and keeps everything else the screen holds', () => {
+    const was = { kind: 'loaded', seating, numbers: null, picked: 'g1', open: 't1' };
+
+    expect(withHeard(was, { kind: 'seating', seating: theirs })).toEqual({
+      ...was,
+      seating: theirs,
+    });
+  });
+
+  it('replaces the room’s numbers and keeps the plan', () => {
+    const was = { kind: 'loaded', seating, numbers: null };
+    const numbers = { reason: null } as never;
+
+    expect(withHeard(was, { kind: 'numbers', numbers })).toEqual({ ...was, numbers });
+  });
+
+  it('leaves a plan not yet read as it is', () => {
+    const was = { kind: 'loading' };
+
+    expect(withHeard(was, { kind: 'seating', seating: theirs })).toBe(was);
   });
 });
