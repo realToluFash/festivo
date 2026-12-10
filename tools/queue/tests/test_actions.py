@@ -2616,3 +2616,12 @@ class DesignPullRequests(Base):
         reviews = {w["pr"] for w in store.waiting(self.db, "lead") if w["kind"] == "review"}
         # The story In Review still has no pull request of its own, and is flagged as one.
         self.assertEqual(reviews, set(range(21, 21 + len(self.STATES))) | {None})
+
+
+class CounselAndMarketing(unittest.TestCase):
+    def test_both_roles_comment_and_amend_and_nothing_more(self):
+        for role in ("legal", "mkt"):
+            allowed = {command for command, roles in roles.MAY.items() if role in roles}
+            self.assertEqual(allowed, {"comment", "note", "permission-ask", "edit"})
+            self.assertNotIn(role, roles.MOVES)
+            self.assertEqual(roles.invoke(role), f"/{roles.ROLES[role]['skill']}")
