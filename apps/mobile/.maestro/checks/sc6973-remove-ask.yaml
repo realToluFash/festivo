@@ -1,0 +1,52 @@
+# sc-6973: the handover step when removing a member who leads events, its picker open, and a choice made; ends by tapping Keep, so nothing changes. Needs MEMBER_ID (a member leading events), TAKER_ID (another member) and ORIENT (PORTRAIT, or LANDSCAPE_LEFT for an iPad on its side).
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/settings/members
+- extendedWaitUntil:
+    visible:
+      id: 'members.row.${MEMBER_ID}'
+    timeout: 30000
+- tapOn:
+    id: 'members.row.${MEMBER_ID}'
+- extendedWaitUntil:
+    visible:
+      id: 'members.remove'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: member-page
+- tapOn:
+    id: 'members.remove'
+- extendedWaitUntil:
+    visible:
+      id: 'members.remove.ask.taker'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: remove-ask
+- scrollUntilVisible:
+    element:
+      id: 'members.remove.confirm'
+- takeScreenshot: remove-ask-foot
+- tapOn:
+    id: 'members.remove.ask.taker'
+- extendedWaitUntil:
+    visible:
+      id: 'members.remove.ask.menu'
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: remove-menu
+- tapOn:
+    id: 'members.remove.ask.menu.${TAKER_ID}'
+- extendedWaitUntil:
+    notVisible:
+      id: 'members.remove.ask.menu'
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: remove-picked
+- tapOn:
+    id: 'members.remove.keep'

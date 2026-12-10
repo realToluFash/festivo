@@ -1,0 +1,59 @@
+# sc-137714: on a phone, New message's check opened with the keys still up scrolls its last action (Change it, messages.check.change) whole above the composer and the keys, and a tap on it reaches it. Needs EV, a live event with guests who agreed to WhatsApp. Run with --lang pt, where the card is tallest, on the iPhone SE and the Android phone.
+# Maestro counts a view as visible even when the composer or the keys cover it, so scrollUntilVisible stops at once on the iPhone SE with Change it still under them: the check is dragged to its foot by hand instead, and the asserts prove only that Change it is reached and the tap lands on it. That its row is whole above the composer and the keys is read from the screenshot check-change-reached-keys-up.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 30000
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.channel.whatsapp
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.channel.sms
+- tapOn:
+    id: messages.channel.whatsapp
+- tapOn:
+    id: messages.subject
+- inputText: 'Doors open'
+- tapOn:
+    id: messages.body
+- inputText: 'Gates open at five.'
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check
+    timeout: 15000
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.check.to
+- takeScreenshot: check-opened-keys-up
+- repeat:
+    times: 4
+    commands:
+      - swipe:
+          start: 50%, 40%
+          end: 50%, 15%
+          duration: 600
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.check.change
+- assertVisible:
+    id: messages.check.later
+- takeScreenshot: check-change-reached-keys-up
+- tapOn:
+    id: messages.check.change
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: messages.check
+- assertVisible:
+    id: messages.body
+- assertVisible:
+    text: 'Gates open at five.'
+- takeScreenshot: check-change-tapped-keys-up
