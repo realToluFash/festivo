@@ -76,6 +76,16 @@ describe('/demo/team (sc-36034)', () => {
     expect(button('Next course')?.getAttribute('aria-disabled')).toBe('true');
   });
 
+  it('says under the top what needs a connection, and marks it once Fire is tried', async () => {
+    await open('offline');
+    const line = screen
+      .getByText('Firing, moving the room on and ending service need a connection.')
+      .closest('p') as HTMLElement;
+    expect(line.hasAttribute('data-tried')).toBe(false);
+    fireEvent.click(button('Fire Mains') as HTMLElement);
+    expect(line.getAttribute('data-tried')).toBe('true');
+  });
+
   it('refuses a beaten move and shows where they are now', async () => {
     await open('conflict');
     expect(screen.getByRole('alert').textContent).toContain('Grace Udo wasn’t moved');

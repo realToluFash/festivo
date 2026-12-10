@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router';
 import { Toast } from '../components/Toast.tsx';
 import { Glyph } from './Queue.tsx';
 import { OFFLINE_GLYPH } from './queue.ts';
+import { OFFLINE_LINE } from './serviceFire.ts';
 import { FLAME_GLYPH } from './serviceGlyphs.ts';
 import {
   CHOOSE_LINE,
@@ -68,6 +69,7 @@ export function TeamPage() {
 
 function Team({ name }: { name: TeamStateName }) {
   const [state, setState] = useState(() => seed(name));
+  const [fireTried, setFireTried] = useState(false);
   const movers = useRef(new Map<string, HTMLButtonElement>());
   const heading = useRef<HTMLHeadingElement>(null);
   const opened = state.sheet?.place ?? null;
@@ -146,11 +148,18 @@ function Team({ name }: { name: TeamStateName }) {
                         className="button button-primary sf-control"
                         aria-disabled
                         data-off
+                        onClick={() => setFireTried(true)}
                       >
                         <Glyph paths={FLAME_GLYPH} size={18} />
                         <span>Fire Mains</span>
                       </button>
-                      <button type="button" className="button sf-control" aria-disabled data-off>
+                      <button
+                        type="button"
+                        className="button sf-control"
+                        aria-disabled
+                        data-off
+                        onClick={() => setFireTried(true)}
+                      >
                         Next course
                       </button>
                     </>
@@ -168,6 +177,12 @@ function Team({ name }: { name: TeamStateName }) {
                 </div>
               )}
             </div>
+            {offline && state.manage && (
+              <p className="sf-offline" data-tried={fireTried || undefined}>
+                <Glyph paths={OFFLINE_GLYPH} size={16} />
+                <span>{OFFLINE_LINE}</span>
+              </p>
+            )}
           </header>
           <div className="rk-views" role="group" aria-label="Show">
             {(state.manage ? ['How it’s going', 'Plan', 'List', 'Team'] : ['Plan', 'List']).map(
