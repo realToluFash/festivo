@@ -536,6 +536,32 @@ describe('Security at a desk (sc-30223)', () => {
     expect(await screen.findByText(/^Authenticator app added\./, {}, WAIT)).toBeDefined();
   });
 
+  describe('Sign out everywhere else refused (sc-147763)', () => {
+    const LINES = {
+      everywhereLimited: /^Try again at .*21.*36.*\. Nothing was signed out\.$/u,
+      everywhereLimitedSoon: /^Wait a moment, then try again\. Nothing was signed out\.$/u,
+      everywhereFailed:
+        /^This is about reaching the API rather than about your account\. Try again\.$/u,
+    };
+
+    for (const [state, line] of Object.entries(LINES)) {
+      it(`${state}: says it under the row, takes focus and signs nothing out`, async () => {
+        await security(`/demo/settings/security?state=${state}`);
+        const said = await screen.findByRole('alert', {}, WAIT);
+        expect(said.textContent?.replace('✕', '')).toMatch(line);
+        await waitFor(() => expect(document.activeElement).toBe(said), WAIT);
+        expect(within(block('Signed in on')).getAllByRole('button').length).toBeGreaterThan(1);
+      });
+    }
+
+    it('clears the line once Sign out everywhere else is pressed again', async () => {
+      await security('/demo/settings/security?state=everywhereLimited');
+      fireEvent.click(screen.getByRole('button', { name: 'Sign out everywhere else…' }));
+      expect(ask('Sign out everywhere else?')).toBeDefined();
+      expect(screen.queryByText(/Nothing was signed out/u)).toBeNull();
+    });
+  });
+
   describe('Try again (sc-110203)', () => {
     function retry(section: string): void {
       fireEvent.click(within(block(section)).getByRole('button', { name: 'Try again' }));
