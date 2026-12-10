@@ -358,6 +358,87 @@ function useCover(): [(node: HTMLDivElement | null) => void, Box | null] {
   return [setNode, cover];
 }
 
+/** Every tool floating over the canvas, in the canvas's own pixels: what a colleague's pill and the keyboard's focus both keep clear of (sc-146691). */
+function floatBoxes(node: Element): Box[] {
+  const room = node.getBoundingClientRect();
+
+  return [...node.querySelectorAll('.st-float')].flatMap((bar) => {
+    const box = bar.getBoundingClientRect();
+
+    return box.width === 0 || box.height === 0
+      ? []
+      : [
+          {
+            x0: box.left - room.left,
+            y0: box.top - room.top,
+            x1: box.right - room.left,
+            y1: box.bottom - room.top,
+          },
+        ];
+  });
+}
+
+function touchesFloat(record: MutationRecord): boolean {
+  const float = (n: Node) =>
+    n instanceof Element && (n.matches('.st-float') || n.querySelector('.st-float') != null);
+
+  return record.type === 'attributes'
+    ? float(record.target)
+    : [...record.addedNodes, ...record.removedNodes].some(float);
+}
+
+/** Measured once a float appears, goes, moves or resizes, or the canvas resizes; a pan or a zoom leaves the floats where they are. */
+function useTools(): [(node: HTMLDivElement | null) => void, readonly Box[]] {
+  const [node, setNode] = useState<HTMLDivElement | null>(null);
+  const [tools, setTools] = useState<readonly Box[]>([]);
+
+  useLayoutEffect(() => {
+    if (node == null) return;
+    const measure = () => {
+      const next = floatBoxes(node);
+
+      setTools((now) =>
+        now.length === next.length &&
+        now.every(
+          (box, k) =>
+            box.x0 === next[k]!.x0 &&
+            box.y0 === next[k]!.y0 &&
+            box.x1 === next[k]!.x1 &&
+            box.y1 === next[k]!.y1,
+        )
+          ? now
+          : next,
+      );
+    };
+
+    measure();
+    if (typeof ResizeObserver === 'undefined' || typeof MutationObserver === 'undefined') return;
+    const sized = new ResizeObserver(measure);
+    const watchFloats = () =>
+      node.querySelectorAll('.st-float').forEach((bar) => sized.observe(bar));
+    const changed = new MutationObserver((records) => {
+      if (!records.some(touchesFloat)) return;
+      watchFloats();
+      measure();
+    });
+
+    sized.observe(node);
+    watchFloats();
+    changed.observe(node, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['class'],
+    });
+    return () => {
+      sized.disconnect();
+      changed.disconnect();
+    };
+  }, [node]);
+
+  return [setNode, tools];
+}
+
 function useSize(): [(node: HTMLDivElement | null) => void, { w: number; h: number }] {
   const [node, setNode] = useState<HTMLDivElement | null>(null);
   const [size, setSize] = useState(DEFAULT_SIZE);
@@ -510,9 +591,10 @@ function Seating({
   const [setFloat, cover] = useCover();
   const [setChoose, chooseBottom] = useChooseBottom();
   const [setBanner, bannerBox] = useCover();
+  const canvas = useRef<HTMLDivElement | null>(null);
+  const [setTools, tools] = useTools();
   const [crowded, setCrowded] = useState(false);
   const [rowMet, setRowMet] = useState(false);
-  const canvas = useRef<HTMLDivElement | null>(null);
   const press = useRef<Press | null>(null);
   const held = useRef<string | null>(null);
   const spaceHeld = useRef(false);
@@ -560,8 +642,9 @@ function Seating({
     (node: HTMLDivElement | null) => {
       canvas.current = node;
       setCanvas(node);
+      setTools(node);
     },
-    [setCanvas],
+    [setCanvas, setTools],
   );
 
   useEffect(() => {
@@ -1938,16 +2021,7 @@ function Seating({
       },
       size.w,
       size.h,
-      [...node.querySelectorAll('.st-float')].map((bar) => {
-        const on = bar.getBoundingClientRect();
-
-        return {
-          x0: on.left - box.left,
-          y0: on.top - box.top,
-          x1: on.right - box.left,
-          y1: on.bottom - box.top,
-        };
-      }),
+      floatBoxes(node),
     );
 
     if (dx === 0 && dy === 0) return;
@@ -2273,6 +2347,7 @@ function Seating({
                 box={ui.box}
                 outlines={outlines}
                 cover={cover}
+                tools={tools}
                 banner={
                   ui.bar?.at === 'floor' && (ui.plan.features ?? []).length > 0 && bannerBox != null
                     ? { left: bannerBox.x0, top: bannerBox.y0, bottom: bannerBox.y1 }

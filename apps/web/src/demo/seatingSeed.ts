@@ -1108,6 +1108,16 @@ export function seedOf(state: SeatingState | null): Ui {
           t9: [{ who: SIX[3]!, seat: 1 }],
         },
       };
+    case 'presenceStackWall':
+      return {
+        ...ui,
+        plan: moved(plan, 't2', { y: 130 }),
+        people: [...SIX, NGOZI],
+        presence: 'overflow',
+        rings: {
+          t2: [PRIYA, SIX[2]!, SIX[3]!, SIX[5]!, NGOZI].map((who) => ({ who })),
+        },
+      };
     case 'presenceSeatTables':
     case 'presenceSeatList':
       return {
