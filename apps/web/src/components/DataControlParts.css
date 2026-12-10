@@ -228,3 +228,7 @@ a.desk-row.dc-row:hover {
     transition: none;
   }
 }
+
+.dc-assistant-said:not(:empty) {
+  padding: 0 0 var(--spaceMd) 40px;
+}

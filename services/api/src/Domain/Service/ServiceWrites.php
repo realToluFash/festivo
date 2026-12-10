@@ -11,13 +11,14 @@ use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
 
-/** One change to a service: under a lock on its event, then published as each course's patch (sc-4005) and the room as it now is (sc-4009). */
+/** One change to a service: under a lock on its event, with any standing run-out choice settled after it (sc-59384), then published as each course's patch (sc-4005) and the room as it now is (sc-4009). */
 final readonly class ServiceWrites
 {
     public function __construct(
         private EntityManagerInterface $entityManager,
         private ClockInterface $clock,
         private ServiceChanges $serviceChanges,
+        private RunOuts $runOuts,
     ) {
     }
 
@@ -42,7 +43,10 @@ final readonly class ServiceWrites
 
             $before = $this->serviceChanges->reads($event);
             $room = $this->serviceChanges->room($event);
-            $result = $work($this->clock->now());
+            $now = $this->clock->now();
+            $result = $work($now);
+            $this->entityManager->flush();
+            $this->runOuts->settle($event, $now);
             $this->entityManager->flush();
 
             return $result;

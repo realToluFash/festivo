@@ -14,6 +14,7 @@ use App\Domain\Seating\Print\Model\Sheet;
 use App\Domain\Seating\Print\Model\Solid;
 use App\Enum\ErrorCode;
 use App\Http\Exception\ApiException;
+use App\Pdf\Deadline;
 use Closure;
 use Psl\Iter;
 use Psl\Math;
@@ -49,8 +50,9 @@ final readonly class KeyedSheet
         private float $top,
         private float $under,
         private Closure $chipsAt,
+        ?Deadline $deadline = null,
     ) {
-        $this->marks = new ReferencePlacement($items, $refs, $solids, $roomL, $top);
+        $this->marks = new ReferencePlacement($items, $refs, $solids, $roomL, $top, deadline: $deadline);
     }
 
     /**

@@ -1,4 +1,5 @@
 import {
+  type AssistantSwitch,
   type EmailDomainsPage,
   type GuestDataRetentionPage,
   type Membership,
@@ -30,6 +31,7 @@ import { currentLocale } from '../../../i18n/index.ts';
 import { focusWhenFree, useDeskLayers } from '../../../layers.ts';
 import { can, useSession } from '../../../session.ts';
 import { Forbidden } from '../Forbidden.tsx';
+import { AssistantRow } from './AssistantRow.tsx';
 import { AUDIT_LOG } from './AuditLog.tsx';
 import { guestDataRow } from './deleteGuestData.ts';
 import { DELETE_GUEST_DATA } from './DeleteGuestData.tsx';
@@ -38,6 +40,7 @@ import { EMAIL_DOMAINS } from './EmailDomains.tsx';
 import { exportRow, saveArchive } from './exportAllData.ts';
 import { DATA_AND_CONTROL } from './ExportAllData.tsx';
 import { GUEST_REQUEST } from './GuestRequest.tsx';
+import { useAssistantSwitch } from './useAssistantSwitch.ts';
 import { useEmailDomains } from './useEmailDomains.ts';
 import { useGuestDataRetention } from './useGuestDataRetention.ts';
 import { useOrganisationExport } from './useOrganisationExport.ts';
@@ -62,30 +65,38 @@ function Hub({ organisation }: { organisation: Membership }) {
   const exported = useOrganisationExport(organisation.id, title, both);
   const domains = useEmailDomains(organisation.id, title, both);
   const guestData = useGuestDataRetention(organisation.id, title, both);
+  const assistant = useAssistantSwitch(organisation.id, title, both);
   const bothNow =
     exported.load.kind === 'loaded' &&
     domains.load.kind === 'loaded' &&
-    guestData.load.kind === 'loaded';
+    guestData.load.kind === 'loaded' &&
+    assistant.load.kind === 'loaded';
   if (bothNow !== both) setBoth(bothNow);
   const failed =
     exported.load.kind === 'failed' ||
     domains.load.kind === 'failed' ||
-    guestData.load.kind === 'failed';
+    guestData.load.kind === 'failed' ||
+    assistant.load.kind === 'failed';
   const reload = () => {
     exported.reload();
     domains.reload();
     guestData.reload();
+    assistant.reload();
   };
 
   return (
     <DeskPage layers={layers}>
       <div className="desk-column" inert={covered}>
-        {(exported.refreshing || domains.refreshing || guestData.refreshing) && <Refreshing />}
+        {(exported.refreshing ||
+          domains.refreshing ||
+          guestData.refreshing ||
+          assistant.refreshing) && <Refreshing />}
         <TitleRow title={t('dataControl.title')} titleRef={title} />
         {!failed &&
           (exported.load.kind === 'loading' ||
             domains.load.kind === 'loading' ||
-            guestData.load.kind === 'loading') && <PageLoading words={t('dataControl.loading')} />}
+            guestData.load.kind === 'loading' ||
+            assistant.load.kind === 'loading') && <PageLoading words={t('dataControl.loading')} />}
         {failed && (
           <div className="desk-failed" role="alert">
             <h2>{t('dataControl.failed')}</h2>
@@ -95,11 +106,13 @@ function Hub({ organisation }: { organisation: Membership }) {
         )}
         {exported.load.kind === 'loaded' &&
           domains.load.kind === 'loaded' &&
-          guestData.load.kind === 'loaded' && (
+          guestData.load.kind === 'loaded' &&
+          assistant.load.kind === 'loaded' && (
             <Loaded
               page={exported.load.page}
               domains={domains.load.page}
               guestData={guestData.load.page}
+              assistant={assistant.load.page}
               organisation={organisation}
               onDownloaded={exported.reload}
             />
@@ -114,12 +127,14 @@ function Loaded({
   page,
   domains,
   guestData,
+  assistant,
   organisation,
   onDownloaded,
 }: {
   page: OrganisationExportPage;
   domains: EmailDomainsPage;
   guestData: GuestDataRetentionPage;
+  assistant: AssistantSwitch;
   organisation: Membership;
   onDownloaded: () => void;
 }) {
@@ -214,6 +229,11 @@ function Loaded({
               <Chevron />
             </Link>
           </li>
+          <AssistantRow
+            key={`${assistant.on}-${assistant.ownerChanges}`}
+            organisationId={organisation.id}
+            page={assistant}
+          />
         </ul>
       </section>
       <section className="desk-block">

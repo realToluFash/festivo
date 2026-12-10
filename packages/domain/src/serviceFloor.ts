@@ -33,6 +33,16 @@ export interface ServiceOrderRead extends ServicePlateRead {
   holding: string[];
   choice: HeldChoice | null;
   owed: ServicePlateRead[];
+  /** The items run out on the order or owed, with nothing chosen instead yet (sc-59384). */
+  waitingForChoice?: string[];
+  /** What each item run out became for this guest: `with` null is without (sc-59384). */
+  replacements?: {
+    item: string;
+    with: string | null;
+    withName: string | null;
+    at: string;
+    by: string | null;
+  }[];
 }
 
 /** A guest's flags as service reads them, on the floor, at the kitchen's stations and on Change a plate. */
@@ -105,6 +115,12 @@ export interface ServiceCourseRead {
     state: ItemState;
     readyIn: number | null;
     station?: { id: string; name: string } | null;
+    /** While it is run out (sc-59384). */
+    runOut?: { at: string; by: string } | null;
+    /** The bulk choice that stands while it is run out: `with` null is without. */
+    standing?: { with: string | null; at: string; by: string } | null;
+    /** The plates of the course waiting for a choice on it. */
+    waiting?: number;
   }[];
   tables: ServiceTableRead[];
   trays: ServiceTrayRead[];
@@ -150,6 +166,16 @@ export type RoomAlertRead =
       since: string;
     }
   | { kind: 'stationNobody'; id: string; station: { id: string; name: string }; since: string }
+  | {
+      /** An item run out with guests waiting for a choice (sc-59384); its id changes each time somebody starts waiting whom no choice covers. */
+      kind: 'runOut';
+      id: string;
+      item: { key: string; name: string | null };
+      course: { id: string; name: string };
+      station: { id: string; name: string } | null;
+      waiting: number;
+      since: string;
+    }
   | {
       kind: 'paused';
       id: string;

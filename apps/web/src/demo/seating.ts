@@ -1911,6 +1911,11 @@ export const SEATING_STATES = [
   { key: 'presenceSix', name: 'Six people here', group: 'Who else is here' },
   { key: 'presenceViewer', name: 'A viewer’s choice', group: 'Who else is here' },
   {
+    key: 'presenceStackWall',
+    name: 'Five colleagues on Table 2 by the top wall, the bar showing',
+    group: 'Who else is here',
+  },
+  {
     key: 'presenceSeatTables',
     name: 'Tables: Julien Moreau has chosen seat 2 of Table 9',
     group: 'Who else is here',
@@ -1971,6 +1976,11 @@ export const SEATING_STATES = [
   { key: 'short', name: 'Too small for the party', group: 'Seating guests' },
   { key: 'swap', name: 'A taken chair: Swap', group: 'Seating guests' },
   { key: 'race', name: 'Someone took the seat first', group: 'Seating guests' },
+  {
+    key: 'raceSeated',
+    name: 'Someone took the seat first, and a colleague has seated the guest',
+    group: 'Seating guests',
+  },
   { key: 'undoRefused', name: 'Undo refused', group: 'Seating guests' },
   { key: 'tableGuests', name: 'A table’s guests', group: 'Seating guests' },
   { key: 'moveAll', name: 'Move everyone to…', group: 'Seating guests' },

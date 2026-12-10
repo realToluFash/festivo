@@ -135,6 +135,7 @@
 
 .ap-ai svg,
 .ap-notice svg,
+.ap-cut svg,
 .ap-sent svg {
   flex: none;
   margin-top: 1px;
@@ -235,6 +236,34 @@
 
 .ap-looked-label {
   font-weight: 600;
+}
+
+/* sc-3988: how a turn ended sits where its Looked at would, a shape with its word. */
+.ap-ended {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  color: var(--colorInkSecondary);
+  font: var(--typeSmallStrong);
+}
+
+.ap-cut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--spaceSm);
+  padding: var(--spaceMd);
+  border: 1px solid var(--colorAttentionBorder);
+  border-radius: var(--radiusInset);
+  background: var(--colorAttentionTint);
+  color: var(--colorInk);
+  font: var(--typeSmallStrong);
+}
+
+.ap-cut > p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
 }
 
 .ap-working {
@@ -379,8 +408,14 @@
   background: var(--colorInset);
 }
 
-.ap-notice > .ap-pill {
+.ap-notice > .ap-pill,
+.ap-cut > .ap-pill {
   margin-inline-start: 26px;
+}
+
+.ap-pill.ap-stop {
+  gap: var(--spaceSm);
+  padding: 0 18px 0 14px;
 }
 
 /* The area header's button: a secondary pill with the sparkle and the word, never the icon alone. */

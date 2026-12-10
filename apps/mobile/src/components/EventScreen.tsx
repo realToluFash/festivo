@@ -202,7 +202,7 @@ export function EventScreen({
       >,
   );
   const [guestsOffline, setGuestsOffline] = useState<ScreenOffline>(NOT_OFFLINE);
-  const [refreshingBesideBack, setRefreshingBesideBack] = useState(false);
+  const [refreshingBesideBack, setRefreshingBesideBack] = useState<boolean | null>(null);
   const [guestsTop, setGuestsTop] = useState<GuestsTop>({
     add: null,
     exports: null,
@@ -570,7 +570,7 @@ export function EventScreen({
     overview: overviewGivesWay(kind, overviewBack),
   });
   const ownLine =
-    besideBackRow === 'givingWay' && area === 'overview' && !refreshingBesideBack
+    besideBackRow === 'givingWay' && area === 'overview' && refreshingBesideBack === false
       ? refreshing
       : null;
   const titledInList = areaTitled || guests || menu || messages || seating || budget;
@@ -686,7 +686,9 @@ export function EventScreen({
                 kind={kind}
                 titleRef={title}
                 refreshing={
-                  besideBackRow === 'givingWay' && refreshingBesideBack ? null : refreshing
+                  besideBackRow === 'givingWay' && refreshingBesideBack !== false
+                    ? null
+                    : refreshing
                 }
                 exports={exportGuests}
                 exportsWidest={exportWidest}

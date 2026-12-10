@@ -16,6 +16,7 @@ use App\Entity\AssistantInteraction;
 use App\Entity\Event;
 use App\Entity\Membership;
 use App\Entity\Organisation;
+use App\Entity\UsageRecord;
 use App\Enum\Actor;
 use App\Enum\ErrorCode;
 use App\Enum\EventType;
@@ -469,6 +470,51 @@ final class AssistantTest extends ApiTestCase
         yield 'read from the cache' => ['cache_read', 0, 1200];
     }
 
+    /** sc-3991: the organisation's own switch, off, refuses both routes before anything reaches the provider, keeps the turn with no text or model, and charges nothing. */
+    #[Test]
+    #[DataProvider('chatRoutes')]
+    public function anOrganisationWithTheAssistantOffIsRefusedAndNothingReachesTheProvider(bool $aboutAnEvent): void
+    {
+        $this->providerThatMustNotBeAsked(enabled: true);
+        $event = $aboutAnEvent ? $this->anEvent($this->organisation) : null;
+        $this->turnAssistantOff();
+
+        $body = $this->chat(['context' => 'organiser', 'messages' => [
+            ['role' => 'user', 'content' => 'Who said yes to Ada’s wedding?'],
+        ]], path: null === $event ? null : self::eventChat($event));
+
+        self::assertResponseStatusCodeSame(403);
+        self::assertSame(ErrorCode::AssistantOff->type(), $body['type']);
+        self::assertSame('Your organisation has turned the assistant off.', $body['detail']);
+        $recorded = $this->lastInteraction();
+        self::assertSame(InteractionRecorder::OFF, $recorded->getOutcome());
+        self::assertEquals($this->organisation->getId(), $recorded->getOrganisationId());
+        self::assertEquals($event?->getId(), $recorded->getEventId());
+        self::assertSame([null, null, null, null, null], [$recorded->getUserPrompt(), $recorded->getSystemPrompt(), $recorded->getResourceContext(), $recorded->getModel(), $recorded->getProvider()]);
+        self::assertSame([0, 0, null], [$recorded->getInputTokens(), $recorded->getOutputTokens(), $recorded->getUsageRecordId()]);
+        self::assertSame(0, (int) $this->em->getRepository(UsageRecord::class)->count(['organisation' => $this->organisation->getId()]), 'nothing reported to the meter');
+    }
+
+    /** @return iterable<string, array{bool}> */
+    public static function chatRoutes(): iterable
+    {
+        yield 'the organisation route' => [false];
+        yield 'an event route' => [true];
+    }
+
+    /** sc-3991: with the installation's switch off as well, the organisation's own is the answer, as it is the one a person there can change. */
+    #[Test]
+    public function theOrganisationsSwitchIsAnsweredAheadOfTheInstallations(): void
+    {
+        $this->providerThatMustNotBeAsked(enabled: false);
+        $this->turnAssistantOff();
+
+        $body = $this->chat(['context' => 'organiser', 'messages' => [['role' => 'user', 'content' => 'hello']]]);
+
+        self::assertResponseStatusCodeSame(403);
+        self::assertSame(ErrorCode::AssistantOff->type(), $body['type']);
+    }
+
     /** sc-80876: no retry works at the spend limit until it is raised, so the host is told the assistant is off. */
     #[Test]
     #[DataProvider('spendLimitRefusals')]
@@ -663,6 +709,43 @@ final class AssistantTest extends ApiTestCase
             (string) $this->client->getResponse()->getContent(),
             \Psl\Type\dict(\Psl\Type\string(), \Psl\Type\mixed()),
         );
+    }
+
+    private function turnAssistantOff(): void
+    {
+        $organisation = $this->em->find(Organisation::class, $this->organisation->getId()) ?? self::fail('no organisation');
+        $organisation->setAssistantOn(false);
+        $this->em->flush();
+    }
+
+    private function providerThatMustNotBeAsked(bool $enabled): void
+    {
+        self::getContainer()->set(AssistantInterface::class, new readonly class($enabled) implements AssistantInterface {
+            public function __construct(
+                private bool $enabled,
+            ) {
+            }
+
+            public function isEnabled(): bool
+            {
+                return $this->enabled;
+            }
+
+            public function provider(): string
+            {
+                return 'double';
+            }
+
+            public function model(): string
+            {
+                return 'double';
+            }
+
+            public function chat(Ask $ask): Answer
+            {
+                throw new LogicException('The organisation turned the assistant off, so nothing may reach the provider.');
+            }
+        });
     }
 
     private function organisationChat(): string

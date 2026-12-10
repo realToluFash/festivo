@@ -9,3 +9,8 @@ export function noteBoxTallest(room: number | null): number | null {
   if (room == null) return null;
   return Math.max(NOTE_SHORTEST, Math.min(NOTE_TALLEST, room / 2));
 }
+
+/** What a phone sheet can show above the keys: from the safe area's top to the keys' top, or null while they are down. */
+export function sheetRoomAboveKeys(keysTop: number | null, safeTop: number): number | null {
+  return keysTop == null ? null : keysTop - safeTop;
+}

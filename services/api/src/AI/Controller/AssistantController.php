@@ -11,6 +11,7 @@ use App\AI\Exception\AssistantSwitchedOff;
 use App\AI\Exception\AssistantUnavailable;
 use App\AI\InteractionRecorder;
 use App\AI\Interfaces\AssistantInterface;
+use App\AI\Interfaces\AssistantSwitchInterface;
 use App\AI\Interfaces\DraftMeterInterface;
 use App\AI\Model\Answer;
 use App\AI\Model\Ask;
@@ -76,6 +77,7 @@ final class AssistantController
         private readonly ReadableGuests $readableGuests,
         private readonly ToolRegistry $toolRegistry,
         private readonly DraftMeterInterface $draftMeter,
+        private readonly AssistantSwitchInterface $assistantSwitch,
     ) {
     }
 
@@ -99,6 +101,13 @@ final class AssistantController
     private function answer(Request $request, Uuid $organisationId, ?Uuid $eventId): JsonResponse
     {
         $this->limit($request);
+
+        if (!$this->assistantSwitch->isOn($organisationId)) {
+            $this->interactions->off($this->user(), $organisationId, $eventId, $this->context($request), $request->getLocale());
+            $this->entityManager->flush();
+
+            throw new ApiException(ErrorCode::AssistantOff, 'assistant.off');
+        }
 
         if (!$this->assistant->isEnabled()) {
             $this->logger->info('Assistant turn refused: {reason}', [
@@ -265,13 +274,7 @@ final class AssistantController
 
         $this->refuseOversized($body);
 
-        $context = AssistantContext::tryFrom($body['context']);
-        if (null === $context) {
-            throw new ApiException(ErrorCode::BadRequest, 'assistant.context_unknown', parameters: [
-                '{context}' => $body['context'],
-                '{known}' => Str\join(Vec\map(AssistantContext::cases(), static fn (AssistantContext $c): string => $c->value), ', '),
-            ]);
-        }
+        $context = $this->context($request);
 
         $scope = new ToolScope($this->user(), $organisationId, $eventId);
         $sessionId = $body['sessionId'] ?? null;
@@ -318,6 +321,16 @@ final class AssistantController
         }
 
         return Vec\filter($tools, static fn (array $tool): bool => !$proposes($tool));
+    }
+
+    private function context(Request $request): AssistantContext
+    {
+        $named = Input::body($request, Type\shape(['context' => Type\string()], allowUnknownFields: true))['context'];
+
+        return AssistantContext::tryFrom($named) ?? throw new ApiException(ErrorCode::BadRequest, 'assistant.context_unknown', parameters: [
+            '{context}' => $named,
+            '{known}' => Str\join(Vec\map(AssistantContext::cases(), static fn (AssistantContext $c): string => $c->value), ', '),
+        ]);
     }
 
     /** @param array<string, mixed> $body */

@@ -53,11 +53,12 @@ class AssistantInteraction
     #[ORM\Column(type: Types::STRING, length: 60)]
     private string $usageFeature;
 
-    #[ORM\Column(type: Types::STRING, length: 40)]
-    private string $provider;
+    /** Null for a turn refused before any provider was asked (sc-3991). */
+    #[ORM\Column(type: Types::STRING, length: 40, nullable: true)]
+    private ?string $provider;
 
-    #[ORM\Column(type: Types::STRING, length: 80)]
-    private string $model;
+    #[ORM\Column(type: Types::STRING, length: 80, nullable: true)]
+    private ?string $model;
 
     #[ORM\Column(type: Types::STRING, length: 8)]
     private string $locale;
@@ -135,11 +136,11 @@ class AssistantInteraction
         ?Uuid $eventId,
         string $context,
         string $usageFeature,
-        string $provider,
-        string $model,
+        ?string $provider,
+        ?string $model,
         string $locale,
         string $outcome,
-        string $systemPrompt,
+        ?string $systemPrompt,
         ?string $userPrompt,
         ?string $resourceContext,
         array $toolsOffered,
@@ -225,12 +226,12 @@ class AssistantInteraction
         return $this->usageFeature;
     }
 
-    public function getProvider(): string
+    public function getProvider(): ?string
     {
         return $this->provider;
     }
 
-    public function getModel(): string
+    public function getModel(): ?string
     {
         return $this->model;
     }

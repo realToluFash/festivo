@@ -11,7 +11,7 @@ import {
 const read: HowItsGoingRead = {
   phase: 'on',
   course: { id: 'main', name: 'Mains' },
-  counts: { due: 4, served: 1, onTray: 1, kitchen: 1, toServe: 1, notHere: 0 },
+  counts: { due: 4, served: 1, onTray: 1, kitchen: 1, choice: 0, toServe: 1, notHere: 0 },
   sections: [
     {
       id: 'a',
