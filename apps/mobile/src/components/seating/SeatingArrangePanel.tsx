@@ -23,7 +23,13 @@ import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { api } from '../../api.ts';
 import { dateLocale } from '../../i18n/index.ts';
-import { type FieldKind, fieldText, readField, readWhole } from '../../kit/seatingArrange.ts';
+import {
+  centimetreUnit,
+  type FieldKind,
+  fieldText,
+  readField,
+  readWhole,
+} from '../../kit/seatingArrange.ts';
 import { type ListRow, listRows } from '../../kit/seatingList.ts';
 import { namedOn } from '../../kit/seatingPresence.ts';
 import { kindWords, sectionWords, sideWords } from '../../kit/seatingWords.ts';
@@ -249,6 +255,7 @@ function Legend() {
 function ApplyField({
   label,
   value,
+  unit,
   refusal,
   off,
   numeric = false,
@@ -257,6 +264,7 @@ function ApplyField({
 }: {
   label: string;
   value: string;
+  unit?: string | undefined;
   refusal: string | undefined;
   off: boolean;
   numeric?: boolean;
@@ -272,18 +280,34 @@ function ApplyField({
 
   return (
     <Field label={label} error={refusal}>
-      <TextField
-        value={draft ?? value}
-        editable={!off}
-        wrong={refusal != null}
-        keyboardType={numeric ? 'numbers-and-punctuation' : 'default'}
-        returnKeyType="done"
-        onChangeText={setDraft}
-        onSubmitEditing={apply}
-        onBlur={apply}
-        accessibilityLabel={label}
-        testID={testID}
-      />
+      <View>
+        <TextField
+          value={draft ?? value}
+          editable={!off}
+          wrong={refusal != null}
+          keyboardType={numeric ? 'numbers-and-punctuation' : 'default'}
+          returnKeyType="done"
+          onChangeText={setDraft}
+          onSubmitEditing={apply}
+          onBlur={apply}
+          accessibilityLabel={label}
+          accessibilityHint={unit}
+          style={unit == null ? undefined : styles.withUnit}
+          testID={testID}
+        />
+        {unit != null && (
+          <View
+            style={styles.unit}
+            pointerEvents="none"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
+            <Text size={15} weight="medium" accessible={false} style={styles.secondary}>
+              {unit}
+            </Text>
+          </View>
+        )}
+      </View>
     </Field>
   );
 }
@@ -316,7 +340,7 @@ function SelectBox({
         <Text size={16} weight="medium" accessible={false} style={styles.grow}>
           {value}
         </Text>
-        <Glyph name="chevron" size={16} ink={tokens.colorInkSecondary} weight={2.2} />
+        {!off && <Glyph name="down" size={16} ink={tokens.colorInkSecondary} weight={2.2} />}
       </Pressable>
     </Field>
   );
@@ -359,6 +383,7 @@ function ItemFields({
   const { item } = row;
   const off = !editable;
   const text = (kind: FieldKind, cm: number) => fieldText(t, locale, kind, cm, system);
+  const cmUnit = system === 'us' ? undefined : centimetreUnit(locale);
   const refusal = (key: string) => arrange.refusals[key];
   const lengthSaid = (key: string, kind: 'size' | 'position', typed: string): number | null => {
     const reading = readField(kind, typed, system, locale);
@@ -533,6 +558,7 @@ function ItemFields({
                 <ApplyField
                   label={t('seating.diameter')}
                   value={text('size', item.one.widthCm)}
+                  unit={cmUnit}
                   refusal={refusal('widthCm')}
                   off={off}
                   numeric
@@ -572,6 +598,7 @@ function ItemFields({
                   <ApplyField
                     label={t('seating.width')}
                     value={text('size', item.one.widthCm)}
+                    unit={cmUnit}
                     refusal={refusal('widthCm')}
                     off={off}
                     numeric
@@ -586,6 +613,7 @@ function ItemFields({
                   <ApplyField
                     label={t('seating.length')}
                     value={text('size', item.one.lengthCm)}
+                    unit={cmUnit}
                     refusal={refusal('lengthCm')}
                     off={off}
                     numeric
@@ -632,6 +660,7 @@ function ItemFields({
             <ApplyField
               label={t('seating.spacing')}
               value={text('size', item.one.spacingCm)}
+              unit={cmUnit}
               refusal={refusal('spacingCm')}
               off={off}
               numeric
@@ -1240,6 +1269,14 @@ const styles = StyleSheet.create({
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs },
   two: { flexDirection: 'row', gap: tokens.spaceMd },
   half: { flex: 1, minWidth: 0 },
+  withUnit: { paddingRight: 44 },
+  unit: {
+    position: 'absolute',
+    right: tokens.spaceLg,
+    top: 0,
+    bottom: 0,
+    justifyContent: 'center',
+  },
   select: {
     minHeight: 48,
     flexDirection: 'row',

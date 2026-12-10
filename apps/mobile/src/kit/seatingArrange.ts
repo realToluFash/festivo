@@ -35,7 +35,16 @@ function unitText(
   }).format(value);
 }
 
-/** What a field holds for a length: a number to edit in metric, the feet and inches it reads back in US units. */
+/** The unit a metric size field writes after its number, in the reader's language ("cm"). */
+export function centimetreUnit(locale: string): string {
+  return (
+    numberFormat(locale, { style: 'unit', unit: 'centimeter' })
+      .formatToParts(1)
+      .find((part) => part.type === 'unit')?.value ?? 'cm'
+  );
+}
+
+/** What a field holds for a length: in metric a size's bare centimetres (the field writes "cm" after it), a position as "6.20 m", a room side's bare metres; feet and inches in US units. */
 export function fieldText(
   t: TFunction,
   locale: string,
@@ -52,6 +61,17 @@ export function fieldText(
       : t('seating.feetInches', { feet: shownFeet, inches: unitText(locale, 'inch', inches) });
   }
   if (kind === 'size') return String(Math.round(cm));
+  if (kind === 'position') {
+    const metres = Math.round(cm) / 100;
+
+    return numberFormat(locale, {
+      style: 'unit',
+      unit: 'meter',
+      minimumFractionDigits: Number.isInteger(metres) ? 0 : 2,
+      maximumFractionDigits: 2,
+      useGrouping: false,
+    }).format(metres);
+  }
 
   return numberFormat(locale, { maximumFractionDigits: 2, useGrouping: false }).format(cm / 100);
 }
