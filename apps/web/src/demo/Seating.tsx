@@ -358,6 +358,46 @@ function useCover(): [(node: HTMLDivElement | null) => void, Box | null] {
   return [setNode, cover];
 }
 
+/** Every tool floating over the canvas, in the room's own pixels, so a colleague's pill keeps clear of each (sc-146691). */
+function useTools(canvas: { current: HTMLDivElement | null }): readonly Box[] {
+  const [tools, setTools] = useState<readonly Box[]>([]);
+
+  useLayoutEffect(() => {
+    const node = canvas.current;
+
+    if (node == null) return;
+    const measure = () => {
+      const room = node.getBoundingClientRect();
+      const next = [...node.querySelectorAll('.st-float')].flatMap((bar) => {
+        const box = bar.getBoundingClientRect();
+
+        return box.width === 0 || box.height === 0
+          ? []
+          : [
+              {
+                x0: box.left - room.left,
+                y0: box.top - room.top,
+                x1: box.right - room.left,
+                y1: box.bottom - room.top,
+              },
+            ];
+      });
+
+      setTools((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
+    };
+
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(measure);
+
+    watch.observe(node);
+    node.querySelectorAll('.st-float').forEach((bar) => watch.observe(bar));
+    return () => watch.disconnect();
+  });
+
+  return tools;
+}
+
 function useSize(): [(node: HTMLDivElement | null) => void, { w: number; h: number }] {
   const [node, setNode] = useState<HTMLDivElement | null>(null);
   const [size, setSize] = useState(DEFAULT_SIZE);
@@ -510,9 +550,10 @@ function Seating({
   const [setFloat, cover] = useCover();
   const [setChoose, chooseBottom] = useChooseBottom();
   const [setBanner, bannerBox] = useCover();
+  const canvas = useRef<HTMLDivElement | null>(null);
+  const tools = useTools(canvas);
   const [crowded, setCrowded] = useState(false);
   const [rowMet, setRowMet] = useState(false);
-  const canvas = useRef<HTMLDivElement | null>(null);
   const press = useRef<Press | null>(null);
   const held = useRef<string | null>(null);
   const spaceHeld = useRef(false);
@@ -2273,6 +2314,7 @@ function Seating({
                 box={ui.box}
                 outlines={outlines}
                 cover={cover}
+                tools={tools}
                 banner={
                   ui.bar?.at === 'floor' && (ui.plan.features ?? []).length > 0 && bannerBox != null
                     ? { left: bannerBox.x0, top: bannerBox.y0, bottom: bannerBox.y1 }
