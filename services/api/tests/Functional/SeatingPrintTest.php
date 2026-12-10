@@ -2457,6 +2457,28 @@ final class SeatingPrintTest extends ApiTestCase
         self::assertNull(self::service(ScriptedRenderMaker::class)->html, 'the layout gave up before the render service was asked');
     }
 
+    #[Test]
+    public function aCrowdedFloorPlanGivesUpWithinHalfASecondOfItsDeadlineWhereverInItsLayoutTheDeadlineFalls(): void
+    {
+        $this->startPlan(6000, 4000);
+        $this->addFortyCentimetreTables(200);
+        self::service(ScriptedRenderMaker::class)->answer('%PDF-');
+        $who = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no user');
+
+        foreach ([0.4, 0.8, 1.2, 1.6, 2.0] as $after) {
+            $started = \microtime(true);
+            $this->client->request('POST', $this->path('floor-plan') . '?paper=a4', server: [
+                'CONTENT_TYPE' => 'application/json',
+                'HTTP_AUTHORIZATION' => 'Bearer ' . self::service(JWTTokenManagerInterface::class)->create($who),
+                'REQUEST_TIME_FLOAT' => $started - PdfMakerInterface::PATIENCE + $after,
+            ]);
+            $over = \microtime(true) - $started - $after;
+
+            self::assertSame(503, $this->statusCode(), $after . ' s in: ' . Json\encode($this->last()));
+            self::assertLessThan(0.5, $over, $after . ' s in');
+        }
+    }
+
     /** @param positive-int $pages */
     #[Test]
     #[TestWith([1])]
