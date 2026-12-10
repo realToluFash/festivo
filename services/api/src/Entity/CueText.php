@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Entity;
 
+use App\Enum\CueCorrection;
 use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
@@ -36,6 +37,13 @@ class CueText
 
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
     private bool $sent = false;
+
+    /** The expected start the text gave, unrounded: what a correction is measured from (sc-14700). */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $saidStartsAt = null;
+
+    #[ORM\Column(type: Types::STRING, length: 16, nullable: true, enumType: CueCorrection::class)]
+    private ?CueCorrection $correction = null;
 
     private bool $borrowed = false;
 
@@ -91,9 +99,10 @@ class CueText
         return $this->sent;
     }
 
-    public function sentAt(DateTimeImmutable $at): void
+    public function sentAt(DateTimeImmutable $at, DateTimeImmutable $saidStartsAt): void
     {
         $this->sent = true;
+        $this->saidStartsAt = $saidStartsAt;
         $this->settledAt = $at;
         $this->hold = null;
     }
@@ -121,5 +130,26 @@ class CueText
     {
         $this->hold = $hold;
         $this->borrowed = false;
+    }
+
+    public function getSaidStartsAt(): ?DateTimeImmutable
+    {
+        return $this->saidStartsAt;
+    }
+
+    public function getCorrection(): ?CueCorrection
+    {
+        return $this->correction;
+    }
+
+    /** Sent, and with no correction yet: a cue gets one at most. */
+    public function mayBeCorrected(): bool
+    {
+        return $this->sent && null !== $this->saidStartsAt && null === $this->correction;
+    }
+
+    public function correct(CueCorrection $correction): void
+    {
+        $this->correction = $correction;
     }
 }
