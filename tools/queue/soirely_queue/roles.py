@@ -286,6 +286,9 @@ MAY = {
     "rerun": DEVS + LINGUISTS + ("ops", "ux"),
 }
 
+# Counsel and marketing record a decision as a dated section, and rewrite nothing.
+DATED_ONLY = ("legal", "mkt")
+
 # The states each role may move a story into, and from. The product manager moves any
 # story anywhere.
 WAITING = "Waiting On Owner"

@@ -1,6 +1,7 @@
 """What a pick or a sweep starts from: one line per candidate, never whole stories. The role
 opens the one it chooses with `sq <role> story sc-<n>`."""
 
+import re
 import time
 
 from . import machine, store
@@ -217,7 +218,7 @@ def creative(p, db, stories):
 
 LEGAL_WORDS = ("terms", "privacy", "consent", "gdpr", "ndpa", "dpa", "dpia", "cookie",
                "unsubscribe", "refund", "contract", "licence", "trade mark", "retention",
-               "data export", "delete their account", "age ", "wallet", "app store")
+               "data export", "delete their account", "minimum age", "wallet", "app store")
 MARKETING_WORDS = ("marketing", "pricing page", "front page", "landing", "launch", "listing",
                    "app store", "play store", "founding", "seo", "social", "press")
 BEFORE_BUILD = ("To Do", "Needs Design", "Ready For Dev")
@@ -225,7 +226,7 @@ BEFORE_BUILD = ("To Do", "Needs Design", "Ready For Dev")
 
 def mentions(story, words):
     text = f"{story['name']} {story['epic'] or ''}".lower()
-    return any(word in text for word in words)
+    return any(re.search(rf"\b{re.escape(word)}\b", text) for word in words)
 
 
 def counsel(p, db, stories):

@@ -126,8 +126,19 @@ order:
    Ready For Dev: a consent, a retention period, an export or deletion, a message to someone
    who did not ask for it, a price shown to a consumer, a claim on a public page. Say what
    the law asks **before** it is built. After is a defect.
-4. **The registers**, if one is missing or stale (section 5).
-5. Failing those, say nothing legal is waiting and stop. That is a complete answer.
+4. **An asset or a campaign tagged to you by `[studio]` or `[mkt]`** before it is
+   published. Read it for each of these, and answer every one that is in it, not only the
+   one you were asked about: a **claim** about the product, a price or an offer (CAP Code,
+   and the CMA's guidance on reviews and endorsements); a **person's likeness, name or
+   words** (their written consent, and UK GDPR where they can be identified); **music,
+   footage, photographs, fonts and icons** (the licence, read at its source, and whether it
+   covers paid advertising in GB and NG); **another company's name or mark** (Trade Marks
+   Act 1994 s. 10, and the platform's own rules); and **generated images or video** (the
+   service's terms on ownership and commercial use, and whether the output shows a real
+   person or somebody else's work). An asset that needs a licence nobody holds is a "no",
+   with what would make it a "yes".
+5. **The registers**, if one is missing or stale (section 5).
+6. Failing those, say nothing legal is waiting and stop. That is a complete answer.
 
 Say which you took, and name what else is waiting.
 
@@ -218,6 +229,7 @@ it and not from memory:
 | What the product does as a result                               | `[pm]`, as AC                            |
 | What a contract or a compliance step costs, and whether it pays | `[bm]`                                   |
 | Whether a marketing claim may be made                           | you; `[mkt]` asks before it is published |
+| Whether an asset may use a likeness, a track, a font or a logo  | you; `[studio]` and `[mkt]` ask first    |
 | The words a person reads                                        | `[l10n]`, keeping the meaning you set    |
 
 ## 7. What this mode must not do

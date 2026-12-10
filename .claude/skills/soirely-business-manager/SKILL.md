@@ -171,6 +171,7 @@ Then:
 | What the pricing page looks like                          | `[ux]`                      |
 | What is said, to whom and on which channel                | `[mkt]`, within your budget |
 | What the law requires of a plan, a contract or a claim    | `[legal]`                   |
+| A paid tool, a stock licence or a generation service      | **the owner**, on your memo |
 
 ## 6. What this mode must not do
 

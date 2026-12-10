@@ -2618,7 +2618,7 @@ class DesignPullRequests(Base):
         self.assertEqual(reviews, set(range(21, 21 + len(self.STATES))) | {None})
 
 
-class CounselMarketingAndStudio(unittest.TestCase):
+class CounselMarketingAndStudio(Base):
     def may(self, role):
         return {command for command, allowed in roles.MAY.items() if role in allowed}
 
@@ -2633,3 +2633,28 @@ class CounselMarketingAndStudio(unittest.TestCase):
         for role in ("legal", "mkt", "studio"):
             self.assertNotIn(role, roles.MOVES)
             self.assertEqual(roles.invoke(role), f"/{roles.ROLES[role]['skill']}")
+
+    def test_counsel_and_marketing_add_a_dated_section_and_replace_nothing(self):
+        for role in roles.DATED_ONLY:
+            with self.assertRaisesRegex(actions.Refused, "adds a dated section"):
+                actions.edit(self.as_(role), args(targets=["sc-1"], section="AC", dated=None,
+                                                  replace=None, with_=None, dry=False,
+                                                  text="x"))
+            with self.assertRaisesRegex(actions.Refused, "adds a dated section"):
+                actions.edit(self.as_(role), line_edit(["sc-1"], "a", "b"))
+
+    def test_a_dated_section_from_counsel_is_added(self):
+        self.fake.add(1, "Waiting On Owner")
+        said = actions.edit(self.as_("legal"), args(targets=["sc-1"], section=None,
+                                                    dated="Decided, 10 Dec (owner)",
+                                                    replace=None, with_=None, dry=False,
+                                                    text="The owner accepted it."))
+        self.assertIn("added Decided, 10 Dec (owner)", said)
+        self.assertIn("- works", self.fake.raw[1]["description"])
+
+    def test_the_legal_sweep_matches_whole_words(self):
+        from soirely_queue import digests
+        page = {"name": "Pricing page shows the founding offer in a message", "epic": "Site"}
+        age = {"name": "Sign-up asks for a minimum age", "epic": "Accounts"}
+        self.assertFalse(digests.mentions(page, digests.LEGAL_WORDS))
+        self.assertTrue(digests.mentions(age, digests.LEGAL_WORDS))
