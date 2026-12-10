@@ -317,6 +317,25 @@ final class PhoneCodeWhatsAppTest extends ApiTestCase
 
         self::assertSame(1, $twilio->asked);
         self::assertFalse($this->phone()->wantsCodesByText());
+
+        $this->sentAgo(61);
+        $this->call('POST', '/api/auth/verify/phone/resend');
+        self::assertSame('whatsapp', $this->opening()['route'], 'the next code goes WhatsApp first, not sms_preferred');
+    }
+
+    #[Test]
+    public function aCodeWhoseTapMetAFinalRefusalStillVerifies(): void
+    {
+        $this->order(smsOnly: 'US');
+        $this->call('PUT', '/api/auth/phone', ['countryCode' => 'NG', 'number' => '0803 555 0142']);
+        $twilio = $this->twilioAnswers(400);
+
+        $this->call('POST', '/api/auth/verify/phone/text-instead');
+        self::assertSame(409, $this->client->getResponse()->getStatusCode());
+        self::assertSame(1, $twilio->asked);
+
+        $this->call('POST', '/api/auth/verify/phone', ['code' => $this->whatsAppCode()]);
+        self::assertTrue(Type\shape(['verified' => Type\bool()], true)->coerce($this->last())['verified']);
     }
 
     #[Test]
