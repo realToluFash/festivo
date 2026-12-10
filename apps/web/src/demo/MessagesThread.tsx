@@ -425,7 +425,7 @@ function GuestThread({
         }
       />
       {stop.inset}
-      <ol className="mg-stream" role="log" ref={newestInView} aria-label={name}>
+      <ol className="mg-stream" role="log" aria-live="off" ref={newestInView} aria-label={name}>
         {id === 'ines' && (
           <>
             <DayRule>Oct 12</DayRule>
@@ -817,7 +817,7 @@ function ManyThread({ id }: { id: ConvoId }) {
   return (
     <div className="mg-in">
       <ManyHead id={id} />
-      <ol className="mg-stream" role="log" ref={newestInView} aria-label={title}>
+      <ol className="mg-stream" role="log" aria-live="off" ref={newestInView} aria-label={title}>
         <StreamItems thread={id} />
         {resending && (
           <li className="mg-said is-host">
@@ -886,7 +886,7 @@ function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState 
         title={title}
         line={[toLine(sched.to, event.book.groups), count, statusWord(sched)].join(' · ')}
       />
-      <ol className="mg-stream" role="log" ref={newestInView} aria-label={title}>
+      <ol className="mg-stream" role="log" aria-live="off" ref={newestInView} aria-label={title}>
         <DayRule>{sched.day === CLOCK.slice(0, 10) ? NW.today : when.date}</DayRule>
         <HostBubble
           subject={sched.subject}

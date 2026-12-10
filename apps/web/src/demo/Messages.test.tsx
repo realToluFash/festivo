@@ -594,6 +594,10 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
 
     await seconds(10);
     expect(said()).toContain('Message queued. Sending to 96 people now.');
+    const queued = screen.getByText('Message queued. Sending to 96 people now.', {
+      selector: '.mg-status p',
+    });
+    expect(queued.closest('[role="log"]')?.getAttribute('aria-live')).toBe('off');
     expect(screen.getByText(/Reached 38 of 96 so far/, { selector: '.mg-sending' })).toBeDefined();
     await vi.waitFor(() =>
       expect(document.activeElement).toBe(
