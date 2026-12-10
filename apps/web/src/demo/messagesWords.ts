@@ -73,6 +73,8 @@ export const MW = {
   sent: 'Sent',
   bounced: 'Bounced',
   sending: 'Sending…',
+  answerSendingSaid: 'Sending your answer to {{name}}.',
+  answerSaid: 'Your answer to {{name}}: {{outcome}}.',
   to: 'To',
   closeTo: 'Close To',
   allGuests: 'All guests',

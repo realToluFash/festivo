@@ -24,6 +24,7 @@ import { focusWhenFree, LayersContext } from '../layers.ts';
 import {
   type Change,
   type ConvoId,
+  type GuestId,
   type Inbox,
   type MessagesState,
   type Row,
@@ -41,6 +42,7 @@ import {
   cancelledFocus,
   draftOf,
   filled,
+  guestOf,
   isGuest,
   keepInbox,
   keptInbox,
@@ -54,6 +56,7 @@ import {
   litOf,
 } from './messages.ts';
 import { ConversationPane } from './MessagesThread.tsx';
+import { answerSaid } from './messagesAnswer.ts';
 import { demoWords } from './demoWords.ts';
 import { IW } from './messagesInvite.ts';
 import { isNoticeState, readerOf } from './messagesNotice.ts';
@@ -438,16 +441,21 @@ function Messages({
     answers.some((answer) => answer.stage === 'sending'),
   )?.[0];
 
+  const onTold = useEffectEvent((id: GuestId) => {
+    const answer = inbox.answers[id]?.find((one) => one.stage === 'sending');
+    const guest = guestOf(inbox, id);
+
+    act({ kind: 'told', id });
+    if (answer != null) say(answerSaid({ ...answer, stage: 'told' }, guest.name, guest.toldBy));
+  });
+
   useEffect(() => {
     if (sendingAnswer == null || !isGuest(sendingAnswer as ConvoId)) return;
 
-    const timer = window.setTimeout(
-      () => act({ kind: 'told', id: sendingAnswer as 'ines' }),
-      TOLD_MS,
-    );
+    const timer = window.setTimeout(() => onTold(sendingAnswer as GuestId), TOLD_MS);
 
     return () => window.clearTimeout(timer);
-  }, [sendingAnswer, act]);
+  }, [sendingAnswer]);
 
   function leaveCard(id: ConvoId | null): void {
     setHeldOn(false);

@@ -3,7 +3,6 @@ import { type FormEvent, type ReactNode, useEffect, useId, useState } from 'reac
 import { offButton } from '../offButton.ts';
 import { Glyph } from '../components/Glyph.tsx';
 import {
-  type Answer,
   type Audience,
   type Channel,
   type ConvoId,
@@ -56,6 +55,7 @@ import { InviteCompose } from './MessagesInvite.tsx';
 import { type Group, type World, MESSAGES_WORLD, isSentTo } from './messagesTo.ts';
 import { TW } from './messagesToWords.ts';
 import { type Bit, useInbox, whereBits } from './messagesContext.ts';
+import { answerBits, answerSaid } from './messagesAnswer.ts';
 import { LaterDialog, MatchPicker } from './MessagesDialogs.tsx';
 import {
   type NoticeCase,
@@ -287,34 +287,6 @@ function Thread({
   return <ManyThread id={id} />;
 }
 
-function answerBits(answer: Answer, toldBy: Channel, reader = READER): Bit[] {
-  const base: Bit[] = [{ words: MW.onTheirPage }, { words: `${reader} · ${answer.at}` }];
-  const by = answer.by ?? toldBy;
-  const seen: Bit = {
-    words: answer.seen == null ? MW.notSeenYet : filled(MW.seen, { time: answer.seen }),
-  };
-
-  if (answer.stage === 'sending') return [...base, { words: MW.sending, mark: 'sending' }];
-  if (answer.refused != null)
-    return [
-      ...base,
-      {
-        words: `${channelWord(by)} · ${MW.notSent} · ${answer.refused.reason}`,
-        mark: answer.refused.mark,
-      },
-      seen,
-    ];
-  if (answer.waits != null)
-    return [...base, { words: `${channelWord(by)} · ${answer.waits}`, mark: 'held' }, seen];
-  if (answer.notice === 'held')
-    return [...base, { words: `${channelWord(by)} · ${MW.heldForCredits}`, mark: 'held' }, seen];
-  if (answer.notice === 'tooLate')
-    return [...base, { words: `${channelWord(by)} · ${MW.notSentTooLate}`, mark: 'notsent' }, seen];
-
-  return [...base, { words: TOLD_BY[by], mark: 'delivered' }, seen];
-}
-
-const TOLD_BY = { email: MW.toldByEmail, sms: MW.toldBySms, whatsApp: MW.toldByWhatsApp } as const;
 const ANSWER_BY = {
   email: MW.answerChannelEmail,
   sms: MW.answerChannelSms,
@@ -642,18 +614,30 @@ function AnswerBox({
   function send(event?: FormEvent): void {
     event?.preventDefault();
     if (blank) return;
-    act({
-      kind: 'answer',
-      id,
-      text: text.trim(),
-      ...(by === toldBy ? {} : { by }),
+    const outcome = {
       ...(block == null
         ? {}
         : { refused: { reason: notSentWhy(block, language), mark: markOf(block) } }),
       ...(quiet == null || kase?.quiet == null
         ? {}
         : { waits: filled(NW.waitingUntil, { time: kase.quiet }) }),
+    };
+    const settled = outcome.refused != null || outcome.waits != null;
+
+    act({
+      kind: 'answer',
+      id,
+      text: text.trim(),
+      ...(by === toldBy ? {} : { by }),
+      ...outcome,
     });
+    say(
+      answerSaid(
+        { text: text.trim(), at: NOW, stage: settled ? 'told' : 'sending', by, ...outcome },
+        name,
+        toldBy,
+      ),
+    );
     setText('');
     setClosed(false);
   }
