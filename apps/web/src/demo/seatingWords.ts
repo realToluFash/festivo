@@ -286,7 +286,7 @@ export const SW = {
   tableListsLine: 'A block per table, guests in chair order',
   tableCards: 'Table cards',
   tableCardsLine: 'One page per table, folded once',
-  floorPlanLine: 'The room on one page',
+  floorPlanLine: 'The room on one page, or in several parts',
   whoSitsWhere: 'Who sits where',
   whoSitsWhereLine: 'For the door',
   pdf: 'PDF',
