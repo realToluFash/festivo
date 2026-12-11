@@ -351,6 +351,8 @@ export function AppFrame({
         pill?: boolean;
         /** A plain ‹ over the screen's own list top, the pill and the bell on a phone, as an enquiry's page demo draws it (sc-31226). */
         overTop?: boolean;
+        /** With `overTop`, the plain ‹ alone on a phone, with no pill, bell or title, as an enquiry's page that did not load draws it (sc-31226). */
+        alone?: boolean;
         /** Read in place of `label` where the name will not sit whole, or alone where `label` is null: a screen with no title (sc-108272). */
         orBack?: { place: string | null; plain: string };
       }
@@ -1037,6 +1039,7 @@ interface FrameHeaderProps {
         off?: boolean;
         pill?: boolean;
         overTop?: boolean;
+        alone?: boolean;
         orBack?: { place: string | null; plain: string };
       }
     | undefined;
@@ -1199,6 +1202,13 @@ function ScreenTop({
     gap: tokens.spaceMd,
     labelled: kind !== 'phone',
   });
+
+  if (!page && kind === 'phone' && back?.alone === true && !backHidden)
+    return (
+      <View style={[staysStyle, style]}>
+        <BackButton label={back.label} onPress={back.onPress} off={back.off} testID="frame.back" />
+      </View>
+    );
 
   if (!page)
     return (

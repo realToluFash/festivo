@@ -59,7 +59,7 @@ export interface Invoice {
 export interface MeterRow {
   kind: MeterKind;
   now: number;
-  last: number;
+  last: number | null;
 }
 
 export interface Held {
@@ -177,7 +177,7 @@ const FILLED: SupportBilling = {
     { kind: 'sms', now: 1_206, last: 2_311 },
     { kind: 'whatsapp', now: 312, last: 540 },
     { kind: 'ai_request', now: 37, last: 100 },
-    { kind: 'storage_bytes', now: 18_400_000_000, last: 18_400_000_000 },
+    { kind: 'storage_bytes', now: 18_400_000_000, last: 17_100_000_000 },
   ],
   balance: 96,
   ledger: [
@@ -228,7 +228,7 @@ const FREE: SupportBilling = {
     { kind: 'sms', now: 0, last: 0 },
     { kind: 'whatsapp', now: 22, last: 61 },
     { kind: 'ai_request', now: 5, last: 3 },
-    { kind: 'storage_bytes', now: 210_000_000, last: 210_000_000 },
+    { kind: 'storage_bytes', now: 210_000_000, last: 2_140_000_000 },
   ],
   balance: 412,
   ledger: [
@@ -286,7 +286,7 @@ const WEDDINGS: SupportBilling = {
     { kind: 'sms', now: 0, last: 96 },
     { kind: 'whatsapp', now: 58, last: 120 },
     { kind: 'ai_request', now: 4, last: 11 },
-    { kind: 'storage_bytes', now: 1_300_000_000, last: 1_300_000_000 },
+    { kind: 'storage_bytes', now: 1_300_000_000, last: null },
   ],
   held: [],
 };
@@ -456,9 +456,9 @@ export function meterCell(plan: PlanKey, kind: MeterKind, n: number): string {
   return limit == null ? amount(kind, n) : `${amount(kind, n)} of ${amount(kind, limit)}`;
 }
 
-/** Storage is a gauge (sc-3929): the latest measurement stands for any period, so only the current one shows it. */
+/** Storage is a gauge (sc-3929): a past period shows the last measurement taken in it, and a period with none reads Not measured. */
 export function lastCell(plan: PlanKey, row: MeterRow): string {
-  return row.kind === 'storage_bytes' ? 'Measured now only' : meterCell(plan, row.kind, row.last);
+  return row.last == null ? 'Not measured' : meterCell(plan, row.kind, row.last);
 }
 
 export function invoiceTotal(total: number, currency: Currency): string {
@@ -510,6 +510,7 @@ export const SUPPORT_BILLING_WORDS = {
   download: 'Download',
   creditsWord: CREDITS_WORDS.en.creditsWord,
   noLimitLine: 'SMS and WhatsApp have no plan limit: each is paid in credits.',
+  storageLine: 'Storage is the last measurement taken in each period.',
 };
 
 const NAMES: Record<SupportBillingState, string> = {

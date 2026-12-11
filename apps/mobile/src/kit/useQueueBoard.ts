@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { api } from '../api.ts';
 import { followTopic } from '../followTopic.ts';
-import { type QueueSeen, withQueue } from './queueBoard.ts';
+import { type QueueSeen, queueIn, withQueue } from './queueBoard.ts';
 
 const REREAD_MS = 30_000;
 
@@ -27,6 +27,14 @@ export function useQueueBoard(eventId: string, manage: boolean) {
     }
   }, [eventId]);
 
+  const keep = useCallback(
+    (queue: SectionQueueRead) =>
+      setSeen((was) =>
+        was.kind === 'shown' ? { kind: 'shown', board: withQueue(was.board, queue) } : was,
+      ),
+    [],
+  );
+
   useEffect(() => {
     if (!manage) return;
     const soon = () => {
@@ -40,7 +48,10 @@ export function useQueueBoard(eventId: string, manage: boolean) {
       onGap: soon,
       onDrop: () => undefined,
       onData: (data) => {
-        if (!(data ?? '').includes('"heartbeat"')) soon();
+        if ((data ?? '').includes('"heartbeat"')) return;
+        const queue = queueIn(data);
+        if (queue == null) soon();
+        else keep(queue);
       },
     });
 
@@ -50,15 +61,7 @@ export function useQueueBoard(eventId: string, manage: boolean) {
       line.stop();
       if (timer.current != null) clearTimeout(timer.current);
     };
-  }, [eventId, manage, read]);
-
-  const keep = useCallback(
-    (queue: SectionQueueRead) =>
-      setSeen((was) =>
-        was.kind === 'shown' ? { kind: 'shown', board: withQueue(was.board, queue) } : was,
-      ),
-    [],
-  );
+  }, [eventId, manage, read, keep]);
 
   return { seen: manage ? seen : ({ kind: 'refused' } as const), readAgain: read, keep };
 }

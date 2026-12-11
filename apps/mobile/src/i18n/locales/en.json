@@ -6020,6 +6020,7 @@
     "pickParty_one": "Now pick a table for {{name}} and {{count, number}} guest.",
     "pickParty_other": "Now pick a table for {{name}} and {{count, number}} guests.",
     "race": "Someone just took that seat. {{name}} is still without a seat.",
+    "raceSeated": "Someone just took that seat. {{name}} is now at {{place}}.",
     "readOnly": "You can view and print this plan, but not change it.",
     "roomForNone_one": "No other table has a free seat for them.",
     "roomForNone_other": "No other table has room for all {{count, number}}. Move them one at a time.",

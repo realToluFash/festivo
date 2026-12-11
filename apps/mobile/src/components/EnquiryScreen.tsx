@@ -187,6 +187,8 @@ export function EnquiryScreen({
         <LoadingBlock words={t('pending.loading')} />
       );
 
+    const alone = kind === 'phone' && (load.kind === 'failed' || load.kind === 'notFound');
+
     return (
       <AppFrame
         current="events"
@@ -194,7 +196,8 @@ export function EnquiryScreen({
         title={t('enquiries.title')}
         titleRef={title}
         offline={stale}
-        back={back}
+        back={alone ? { ...back, overTop: true, alone: true } : back}
+        untitled={alone}
         listUnderTabs
       >
         <ListAndPage

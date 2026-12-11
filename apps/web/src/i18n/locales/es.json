@@ -3525,6 +3525,7 @@
     "swapLine": "En {{table}}, el asiento {{n, number}} es de {{name}}.",
     "swapWith": "Intercambiar con {{name}}",
     "race": "Alguien acaba de ocupar ese asiento. {{name}} sigue sin asiento.",
+    "raceSeated": "Alguien acaba de ocupar ese asiento. {{name}} tiene ahora asiento en {{place}}.",
     "undoRefused": "Estos asientos han cambiado desde entonces. No se ha deshecho nada.",
     "taken": "Ocupado",
     "held": "Reservado para un acompañante",

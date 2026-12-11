@@ -1,4 +1,9 @@
-import { type ColleagueRing, type SeatingPlan, chosenBy } from '@soirely/api-client';
+import {
+  type ColleagueRing,
+  type SeatingChair,
+  type SeatingPlan,
+  chosenBy,
+} from '@soirely/api-client';
 import { CHAIR_RADIUS_CM, boxOf } from '@soirely/domain';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -18,7 +23,8 @@ import {
   sayChosen,
   seatRingsAt,
 } from '../../kit/seatingPresence.ts';
-import { CHAIRS_FROM_SCALE, chairPlaces, rotationOf, turn } from '../../kit/seatingRoom.ts';
+import { CHAIRS_FROM_SCALE, chairPoints } from '../../kit/seatingRoom.ts';
+import { chairTarget } from '../../kit/seatingTap.ts';
 import { placeName, sectionWords } from '../../kit/seatingWords.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Text } from '../Text.tsx';
@@ -47,14 +53,18 @@ export function SeatingTables({
   lit,
   top,
   rings,
+  held,
   onTap,
+  onTapChair,
 }: {
   plan: SeatingPlan;
   rows: readonly ListRow[];
   lit: readonly string[];
   top: number;
   rings: Readonly<Record<string, readonly ColleagueRing[]>>;
+  held: SeatingChair | null;
   onTap: (row: ListRow) => void;
+  onTapChair: (row: ListRow, seat: number) => void;
 }) {
   const { t } = useTranslation();
   const [only, setOnly] = useState<string | null>(null);
@@ -96,7 +106,9 @@ export function SeatingTables({
             row={row}
             lit={lit.includes(row.id)}
             rings={rings[row.id] ?? NO_RINGS}
+            heldSeat={held?.id === row.id ? held.seat : null}
             onPress={() => onTap(row)}
+            onChair={(seat) => onTapChair(row, seat)}
           />
         ))}
       </View>
@@ -139,13 +151,17 @@ function TableCard({
   row,
   lit,
   rings,
+  heldSeat,
   onPress,
+  onChair,
 }: {
   plan: SeatingPlan;
   row: ListRow;
   lit: boolean;
   rings: readonly ColleagueRing[];
+  heldSeat: number | null;
   onPress: () => void;
+  onChair: (seat: number) => void;
 }) {
   const { t } = useTranslation();
   const box = boxOf(row.item);
@@ -163,6 +179,11 @@ function TableCard({
   const section = plan.sections.find((one) => one.id === row.item.one.sectionId);
   const count = t('seating.listCount', { taken: row.taken, seats: row.seats });
   const said = t('seating.placeSaid', { name, taken: row.taken, seats: row.seats });
+  const [drawnAt, setDrawnAt] = useState<{ x: number; y: number } | null>(null);
+  const target =
+    heldSeat == null || s < CHAIRS_FROM_SCALE
+      ? null
+      : chairTarget(chairPoints(row.item, v), heldSeat, CHAIR_RADIUS_CM * s);
 
   return (
     <View style={styles.cardRoom}>
@@ -195,13 +216,31 @@ function TableCard({
             {sectionWords(t, plan, row)}
           </Text>
         </View>
-        <View style={styles.drawing} {...hidden}>
+        <View
+          style={styles.drawing}
+          {...hidden}
+          onLayout={(e) => setDrawnAt({ x: e.nativeEvent.layout.x, y: e.nativeEvent.layout.y })}
+        >
           <Svg width={DRAW_WIDTH} height={DRAW_HEIGHT}>
             {shape}
           </Svg>
           {s >= CHAIRS_FROM_SCALE && <SeatRings row={row} v={v} rings={rings} />}
         </View>
       </Pressable>
+      {target != null && heldSeat != null && drawnAt != null && (
+        <Pressable
+          {...hidden}
+          onPress={() => onChair(heldSeat)}
+          style={{
+            position: 'absolute',
+            left: drawnAt.x + target.x - target.side / 2,
+            top: drawnAt.y + target.y - target.side / 2,
+            width: target.side,
+            height: target.side,
+          }}
+          testID={`seating.card.${row.id}.chair.${heldSeat}`}
+        />
+      )}
       {cardRingsOf(rings).map((mark) => (
         <CardRing key={mark.ring.userId} mark={mark} />
       ))}
@@ -290,15 +329,7 @@ function SeatRings({
   v: { s: number; ox: number; oy: number };
   rings: readonly ColleagueRing[];
 }) {
-  const item = row.item;
-  const cx = v.ox + item.one.xCm * v.s;
-  const cy = v.oy + item.one.yCm * v.s;
-  const chairs = chairPlaces(item).map((place) => {
-    const [px, py] = turn([place.x, place.y], rotationOf(item));
-
-    return { seat: place.seat, x: cx + px * v.s, y: cy + py * v.s };
-  });
-  const { rings: at, mores } = seatRingsAt(rings, chairs, CHAIR_RADIUS_CM * v.s);
+  const { rings: at, mores } = seatRingsAt(rings, chairPoints(row.item, v), CHAIR_RADIUS_CM * v.s);
 
   if (at.length === 0) return null;
 

@@ -116,4 +116,41 @@ export function takeHeldScreen(): string | null {
 
 export function dropHeldScreen(): void {
   held = null;
+  unchecked = null;
+}
+
+/** A link opened on a stored session the API has not yet answered for: held only if the API refuses that session before it accepts it once, as a session ending later holds nothing (sc-150336). */
+let unchecked: string | null = null;
+
+export function holdUntilChecked(link: string): void {
+  unchecked = linkedPath(link);
+}
+
+export function sessionAccepted(): void {
+  unchecked = null;
+}
+
+/** Signed out or in here: whatever that session answers is no longer the link's to wait on. */
+export function dropUncheckedScreen(): void {
+  unchecked = null;
+}
+
+export function sessionRefused(): void {
+  if (unchecked != null) held = unchecked;
+  unchecked = null;
+}
+
+const REFRESH = /\/api\/auth\/refresh(?:[?#]|$)/u;
+
+/** An answer that shows the API accepted this device's session: a refresh it granted, or a request on the session it did not refuse as signed out or fail to serve. */
+export function acceptsSession(
+  input: RequestInfo | URL,
+  init: RequestInit | undefined,
+  status: number,
+): boolean {
+  const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+  if (REFRESH.test(url)) return status >= 200 && status < 300;
+  const headers = new Headers(init?.headers);
+
+  return headers.has('Authorization') && status !== 401 && status < 500;
 }

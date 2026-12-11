@@ -1,0 +1,36 @@
+# Needs ${METRO_URL}, ${EV}, ${SEC}, ${K10}, ${L}; as a service.manage member on a tablet, service started.
+# sc-36033 (tablet landscape): on a tablet, a section picked in How it's going's Sections shows its Queue beside it (landscape) or under it (portrait); Build the queue places a table and Cancel leaves it.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /landscape
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: service.tab.service }, timeout: 30000 }
+- tapOn: { id: service.tab.service }
+- extendedWaitUntil: { visible: { id: room.view.going }, timeout: 60000 }
+- tapOn: { id: room.view.going }
+- scrollUntilVisible:
+    { element: { id: 'going.select.${SEC}' }, timeout: 20000, centerElement: true }
+- tapOn: { id: 'going.select.${SEC}' }
+- extendedWaitUntil: { visible: { id: queue.panel }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: lead-${L}-populated
+- scrollUntilVisible: { element: { text: 'Seat 11' }, timeout: 30000, centerElement: true }
+- assertVisible: { text: 'Seat 11' }
+- takeScreenshot: lead-${L}-populated-foot
+- scrollUntilVisible: { element: { id: queue.build }, direction: UP, timeout: 15000 }
+- tapOn: { id: queue.build }
+- scrollUntilVisible: { element: { id: 'queue.pick.${K10}' }, timeout: 15000, centerElement: true }
+- tapOn: { id: 'queue.pick.${K10}' }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: 'queue.pick.${K10}' }
+- takeScreenshot: lead-${L}-buildPartial
+- scrollUntilVisible: { element: { id: queue.cancel }, timeout: 15000 }
+- assertVisible: { id: queue.save }
+- takeScreenshot: lead-${L}-buildPartial-foot
+- tapOn: { id: queue.cancel }
+- extendedWaitUntil: { visible: { id: queue.build }, timeout: 10000 }

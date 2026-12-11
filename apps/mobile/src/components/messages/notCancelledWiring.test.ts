@@ -26,7 +26,9 @@ describe('a Cancel that did not stop it, in the app (sc-134174)', () => {
   });
 
   it('gives a Cancel Soirely never answers a time limit, so it ends as an offline one (qa #138171)', () => {
-    expect(stop).toContain('cancelAnswered(api.stopGuestMessageCountdown(event.id, id))');
+    expect(stop).toContain(
+      'cancelAnswered(gate.write(() => api.stopGuestMessageCountdown(event.id, id)))',
+    );
   });
 
   it('a second Cancel clears the line as it is pressed, and one that works ends as the first would', () => {

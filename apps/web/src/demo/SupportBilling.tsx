@@ -6,6 +6,7 @@ import { LayersContext, useDeskLayers } from '../layers.ts';
 import { NotFound } from '../routes/public/NotFound.tsx';
 import { CreditsCard } from './SupportCredits.tsx';
 import { OverridesCard } from './SupportOverride.tsx';
+import { SubscriptionCard } from './SupportTrial.tsx';
 import {
   CHANGE_NAMES,
   CHANNEL_NAMES,
@@ -37,6 +38,7 @@ import {
 } from './supportBilling.ts';
 import { type SupportCreditsState, creditsStateOf } from './supportCredits.ts';
 import { type SupportOverrideState, overrideStateOf } from './supportOverride.ts';
+import { type SupportTrialState, trialSampleFor, trialStateOf } from './supportTrial.ts';
 import './billing.css';
 import './contract.css';
 import './supportBilling.css';
@@ -51,18 +53,24 @@ const CURRENCY_NAMES: Record<Billing['currency'], string> = {
 export function SupportBilling() {
   const [params] = useSearchParams();
   const overrides = overrideStateOf(params.get('state'));
+  const trial = trialStateOf(params.get('state'));
   const credits = creditsStateOf(params.get('state'));
   const state =
     overrides != null
       ? 'free'
-      : credits != null
+      : trial != null || credits != null
         ? 'filled'
         : supportBillingStateOf(params.get('state'));
   const org = params.get('org');
-  const billing = sampleFor(state, org);
+  const billing = trial == null ? sampleFor(state, org) : trialSampleFor(trial);
   const { layers, covered, setHost } = useDeskLayers();
 
-  if (overrides === 'overrideNoBilling' || credits === 'creditsNoBilling') return <NotFound />;
+  if (
+    overrides === 'overrideNoBilling' ||
+    trial === 'trialNoBilling' ||
+    credits === 'creditsNoBilling'
+  )
+    return <NotFound />;
 
   return (
     <LayersContext value={layers}>
@@ -81,6 +89,7 @@ export function SupportBilling() {
             billing={billing}
             state={state}
             overrides={overrides}
+            trial={trial}
             credits={credits}
             covered={covered}
             failed={state === 'sectionFailed' ? FAILED_SECTION : null}
@@ -96,6 +105,7 @@ function BillingPage({
   billing,
   state,
   overrides,
+  trial,
   credits,
   covered,
   failed,
@@ -103,6 +113,7 @@ function BillingPage({
   billing: Billing;
   state: string;
   overrides: SupportOverrideState | null;
+  trial: SupportTrialState | null;
   credits: SupportCreditsState | null;
   covered: boolean;
   failed: Section | null;
@@ -124,7 +135,7 @@ function BillingPage({
   };
 
   const body: Record<Section, ReactNode> = {
-    subscription: <Subscription billing={billing} />,
+    subscription: null,
     account: <Account billing={billing} state={state} />,
     rail: <Rail billing={billing} />,
     invoices: <Invoices billing={billing} onDownload={setAsked} />,
@@ -166,6 +177,15 @@ function BillingPage({
             start={overrides}
             fallback={fallback(section)}
           />
+        ) : section === 'subscription' ? (
+          <SubscriptionCard
+            key={section}
+            billing={billing}
+            start={trial}
+            fallback={fallback(section)}
+          >
+            {(now, trialFact) => <Subscription billing={now} trial={trialFact} />}
+          </SubscriptionCard>
         ) : section === 'credits' ? (
           <CreditsCard
             key={section}
@@ -211,7 +231,7 @@ const STATUS_GLYPHS: Record<Status, 'tick' | 'alert' | 'lock' | 'clear'> = {
   cancelled: 'clear',
 };
 
-function Subscription({ billing }: { billing: Billing }) {
+function Subscription({ billing, trial }: { billing: Billing; trial: ReactNode }) {
   const period =
     billing.periodEnd == null
       ? `From ${day(billing.periodStart)}, no end date`
@@ -235,6 +255,7 @@ function Subscription({ billing }: { billing: Billing }) {
         </Fact>
         <Fact name="Current period">{period}</Fact>
         <Fact name="Source">{SOURCE_NAMES[billing.source]}</Fact>
+        <Fact name="Trial">{trial}</Fact>
       </dl>
       <h3 className="sb-sub">History</h3>
       {billing.history.length === 0 ? (
@@ -404,6 +425,7 @@ function Usage({ billing }: { billing: Billing }) {
           ))}
         </tbody>
       </table>
+      <p className="ct-on">{W.storageLine}</p>
       <p className="ct-on">{W.noLimitLine}</p>
     </>
   );
