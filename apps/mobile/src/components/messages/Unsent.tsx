@@ -1,6 +1,7 @@
 import { ApiError, CANCEL_ANSWER_MS, type GuestMessageDetails } from '@soirely/api-client';
 import {
   type Counting,
+  countdownNow,
   countdownReads,
   countdownShows,
   formatEventClock,
@@ -115,8 +116,9 @@ export function CountdownLine({
   useEffect(() => {
     let ended = false;
     const timer = setInterval(() => {
-      setSeconds(countdownReads(counting.current, { lowest: 1 }));
-      if (!wentOver.current && countdownReads(counting.current) <= 0) {
+      const now = countdownNow(counting.current);
+      if (!now.sending) setSeconds(now.count);
+      if (!wentOver.current && now.sending) {
         wentOver.current = true;
         cancelWent(counting.current.id, holds.current);
         setCounted(true);

@@ -5,6 +5,7 @@ import {
   countdownEdges,
   countdownHeld,
   countdownLeft,
+  countdownNow,
   countdownReads,
   countdownShows,
   forgetCountdowns,
@@ -202,5 +203,35 @@ describe('the ten seconds (sc-3963)', () => {
     expect(countdownLeft(sendsAt, at('2026-12-01T09:00:12Z'))).toBe(0);
     expect(countdownLeft(sendsAt, at('2026-12-01T09:00:12Z'), 1)).toBe(1);
     expect(countdownLeft(sendsAt, at('2026-12-01T08:59:50Z'))).toBe(10);
+  });
+});
+
+describe('what a countdown says at its end (qa4 #149391 on sc-134137)', () => {
+  it('reads Sending… with no Cancel once its ten seconds are over', () => {
+    vi.useFakeTimers({ now: 1_000_000 });
+    const message = { id: 'over', sendsAt: at(1_010_000) };
+
+    countdownShows(message);
+    vi.setSystemTime(1_009_100);
+    expect(countdownNow(message)).toEqual({ sending: false, count: 1 });
+    vi.setSystemTime(1_010_000);
+    expect(countdownNow(message)).toEqual({ sending: true });
+  });
+
+  it('holds at Sending in 1… while a Cancel is on its way, past its ten seconds', () => {
+    vi.useFakeTimers({ now: 1_000_000 });
+    const message = { id: 'held', sendsAt: at(1_010_000) };
+
+    countdownShows(message);
+    vi.setSystemTime(1_009_100);
+    holdCountdown(message, 1, 5_000);
+    vi.setSystemTime(1_012_000);
+    expect(countdownNow(message)).toEqual({ sending: false, count: 1 });
+    vi.setSystemTime(1_014_200);
+    expect(countdownNow(message)).toEqual({ sending: true });
+  });
+
+  it('reads Sending… for a message Soirely gave no time', () => {
+    expect(countdownNow({ id: 'none', sendsAt: null })).toEqual({ sending: true });
   });
 });
