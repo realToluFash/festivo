@@ -36,6 +36,16 @@ final class AssistantContextTest extends TestCase
     ];
 
     #[Test]
+    public function organiserIsTheOnlyContextUntilTheSecondWritesTheTestsOneCannot(): void
+    {
+        self::assertSame(
+            [AssistantContext::Organiser],
+            AssistantContext::cases(),
+            'A second context owes the two tests sc-77 could not write with one: a tool declared in one context only is neither listed, offered nor run in the other (its call there refused 400 assistant.tool_unknown), and a method naming the second context beside its class\'s is listed in both. Write them, aimed at the context filter in ToolRunner::available, and remove this test.',
+        );
+    }
+
+    #[Test]
     public function everyContextsPromptVersionIsPinned(): void
     {
         foreach (AssistantContext::cases() as $context) {

@@ -45,7 +45,7 @@ final readonly class Evaluator
             $answer = $assistant->chat(new Ask(
                 context: $context,
                 conversation: $conversation,
-                tools: $this->tools(),
+                tools: $this->tools($context),
                 locale: $question->locale,
                 resourceContext: [] === $fixture->resources ? null : ResourceReader::section($fixture->resources, $names),
                 resources: Vec\keys($fixture->resources),
@@ -70,10 +70,10 @@ final readonly class Evaluator
         return new QuestionRun($question, '', $calls, $in, $out)->judged($fixture);
     }
 
-    /** @return list<ToolDefinition> every tool, as the tools route lists them to an owner */
-    private function tools(): array
+    /** @return list<ToolDefinition> the context's tools, as the tools route lists them to an owner */
+    private function tools(AssistantContext $context): array
     {
-        return Vec\map($this->toolRegistry->all(), static fn (Tool $tool): ToolDefinition => new ToolDefinition($tool->name(), $tool->declaration->description, $tool->inputSchema()));
+        return Vec\map(Dict\filter($this->toolRegistry->all(), static fn (Tool $tool): bool => $tool->isIn($context)), static fn (Tool $tool): ToolDefinition => new ToolDefinition($tool->name(), $tool->declaration->description, $tool->inputSchema()));
     }
 
     private function names(Fixture $fixture): NameSwap
