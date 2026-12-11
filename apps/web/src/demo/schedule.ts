@@ -2,6 +2,7 @@ import i18next from 'i18next';
 
 import { writtenTime } from './clock.ts';
 import type { DemoLink } from './settings.ts';
+import type { Change, Place, Slot } from './runMove.ts';
 
 /** The event's Schedule page (sc-3893, RunOfShow.dc.html on page e33): a table per place for each event day, and the item form. */
 export const SCHEDULE_EVENT = 'evt-wed-4';
@@ -320,6 +321,53 @@ export function dayOf(starts: string): string {
   return wallOf(wallMinutes(starts) - DAY_TURNS_AT * 3600_000).slice(0, 10);
 }
 
+export function minutesAt(wall: string): number {
+  return wallMinutes(wall) / 60_000;
+}
+
+export function wallAt(minutes: number): string {
+  return wallOf(minutes * 60_000);
+}
+
+export type Mark = 'done' | 'running' | 'skipped';
+
+/** The item's track for Move: its place on its event day, in order (sc-3894). */
+export function trackOf(
+  items: readonly Item[],
+  one: Item,
+  marks: Readonly<Record<string, Mark>> = {},
+): Slot[] {
+  const place = placeOf(one);
+
+  return itemsOn(items, dayOf(one.starts))
+    .filter((other) => placeOf(other) === place)
+    .map((other) => ({
+      id: other.id,
+      title: other.title,
+      start: minutesAt(other.starts),
+      length: other.lasts,
+      fixed: other.fixed,
+      started: marks[other.id] != null,
+    }));
+}
+
+/** A moved start stays within the event's times and on its own event day (sc-3894, Decided 11 Dec). */
+export function fitsOn(day: string): (start: number) => boolean {
+  return (start) => {
+    const wall = wallAt(start);
+
+    return wall >= EARLIEST && wall <= LATEST && dayOf(wall) === day;
+  };
+}
+
+export function withChanges(items: readonly Item[], changes: readonly Change[]): Item[] {
+  return items.map((one) => {
+    const change = changes.find((other) => other.id === one.id);
+
+    return change == null ? one : { ...one, starts: wallAt(change.to) };
+  });
+}
+
 export function endOf(one: Item): string {
   return wallOf(wallMinutes(one.starts) + (one.lasts ?? 0) * 60_000);
 }
@@ -581,6 +629,10 @@ export function windowLine(reader: Reader): string {
   return RW.window(dayAndTime(EARLIEST, reader), dayAndTime(LATEST, reader));
 }
 
+export function moveWindow(reader: Reader): string {
+  return `${dayAndTime(EARLIEST, reader)} and ${dayAndTime(LATEST, reader)}`;
+}
+
 export function check(form: Form, reader: Reader): Errors {
   const errors: Errors = {};
   const title = form.title.trim();
@@ -693,6 +745,13 @@ export interface ScheduleStart {
   unlinked: string[];
   notDismissed: NotDismissed[];
   failsNext: DismissFailure[];
+  /** sc-3894: the item whose Move is open, and the place chosen; `stale` once a 412 has come back. */
+  moving: { id: string; place: Place | null; stale: boolean } | null;
+  /** The schedule as someone else left it: the next Move press gets the 412 and this list. */
+  staleNext: Item[] | null;
+  moved: Change[] | null;
+  changedSince: string | null;
+  marks: Readonly<Record<string, Mark>>;
 }
 
 /** Why a Dismiss on a no-longer-linked notice did not go through (sc-128276). */
@@ -740,6 +799,11 @@ function start(over: Partial<ScheduleStart> & { name: string }): ScheduleStart {
     unlinked: [],
     notDismissed: [],
     failsNext: [],
+    moving: null,
+    staleNext: null,
+    moved: null,
+    changedSince: null,
+    marks: {},
     ...over,
   };
 }
@@ -803,6 +867,38 @@ function longCourse(name: string, label: string): ScheduleStart {
 }
 
 export const LONG_COURSE_NAMES = [LONG_FR, LONG_PT];
+
+const after = (id: string, title: string): Place => ({ kind: 'after', id, title });
+
+/** sc-3894: Speeches lasts 45 minutes now, as someone else saved it after the list was shown. */
+const speechesLonger = (): Item[] =>
+  sampleItems().map((one) => (one.id === 'speeches' ? { ...one, lasts: 45 } : one));
+
+/** sc-3894's refusal: a Saturday in the Garden where a long lunch moved earlier pushes the Farewell toast past the event's end. */
+function lateLunch(): Item[] {
+  return [
+    ...sampleItems(),
+    item('brunch', 'Brunch', '2026-11-07T11:00', 60, 'Garden', 'Ebele Nwosu', 'Venue'),
+    item('games', 'Lawn games', '2026-11-07T12:00', 120, 'Garden', 'Femi Ade', 'Host'),
+    item('toast', 'Farewell toast', '2026-11-07T14:00', 30, 'Garden', 'Ngozi Obi', 'Aunt'),
+    item('lunch', 'Long lunch', '2026-11-07T14:30', 120, 'Garden', 'Amara Eze', 'Kitchen'),
+  ];
+}
+
+const dinnerMoved = (): Change[] => [
+  {
+    id: 'speeches',
+    title: 'Speeches',
+    from: minutesAt('2026-11-06T19:15'),
+    to: minutesAt('2026-11-06T17:45'),
+  },
+  {
+    id: 'dinner',
+    title: 'Dinner',
+    from: minutesAt('2026-11-06T17:30'),
+    to: minutesAt('2026-11-06T18:15'),
+  },
+];
 
 const STATES = {
   populated: () => start({ name: 'Friday, three places' }),
@@ -1077,6 +1173,58 @@ const STATES = {
       name: 'No item has an owner: no Cue links offered',
       items: sampleItems().map((one) => ({ ...one, owner: null, role: null })),
     }),
+  movePlaces: () =>
+    start({
+      name: 'Move on Dinner: the places on the Ballroom’s track',
+      moving: { id: 'dinner', place: null, stale: false },
+    }),
+  moveChanges: () =>
+    start({
+      name: 'Dinner After Speeches: the list of changed times, Move and Cancel · Esc',
+      moving: { id: 'dinner', place: after('speeches', 'Speeches'), stale: false },
+    }),
+  moveCollision: () =>
+    start({
+      name: 'Speeches After Dancing: First dance keeps its fixed time, and the collision flag',
+      moving: { id: 'speeches', place: after('dancing', 'Dancing'), stale: false },
+    }),
+  moveStaleNext: () =>
+    start({
+      name: 'Dinner After Speeches, someone changes Speeches first: press Move for the 412',
+      moving: { id: 'dinner', place: after('speeches', 'Speeches'), stale: false },
+      staleNext: speechesLonger(),
+    }),
+  moveStale: () =>
+    start({
+      name: 'The 412: the list again as the schedule now stands, Move and Cancel · Esc',
+      items: speechesLonger(),
+      moving: { id: 'dinner', place: after('speeches', 'Speeches'), stale: true },
+    }),
+  moveOutside: () =>
+    start({
+      name: 'Long lunch After Brunch: Farewell toast would start after the event, Cancel · Esc only',
+      items: lateLunch(),
+      day: DAYS[2],
+      moving: { id: 'lunch', place: after('brunch', 'Brunch'), stale: false },
+    }),
+  moveMoved: () =>
+    start({
+      name: '2 items moved, with Undo for 10 seconds',
+      items: withChanges(sampleItems(), dinnerMoved()),
+      moved: dinnerMoved(),
+    }),
+  moveUndoRefused: () =>
+    start({
+      name: '2 items moved, Speeches edited since: Undo restores nothing and says so',
+      items: withChanges(sampleItems(), dinnerMoved()),
+      moved: dinnerMoved(),
+      changedSince: 'Speeches',
+    }),
+  moveUnderWay: () =>
+    start({
+      name: 'On the night: Dinner done, Speeches running, so places begin after Speeches',
+      marks: { entrance: 'done', dinner: 'done', speeches: 'running' },
+    }),
 } satisfies Record<string, () => ScheduleStart>;
 
 export type ScheduleStateName = keyof typeof STATES;
@@ -1172,6 +1320,31 @@ export const SCHEDULE_PAGES: readonly { name: string; states: readonly DemoLink[
       {
         to: scheduleAt('coursePicker'),
         name: 'The course list as a sheet at 40rem and under (narrow the window)',
+      },
+    ],
+  },
+  {
+    name: 'Move, with the places, the changed times and Undo (sc-3894)',
+    states: [
+      { to: scheduleAt('populated'), name: 'Drag a Ballroom row by its handle onto another row' },
+      ...(
+        [
+          'movePlaces',
+          'moveChanges',
+          'moveCollision',
+          'moveStaleNext',
+          'moveStale',
+          'moveOutside',
+          'moveMoved',
+          'moveUndoRefused',
+          'moveUnderWay',
+        ] as const
+      ).map(link),
+      { to: scheduleAt('readOnly'), name: 'Read only: no Move and no handle' },
+      { to: scheduleAt('movePlaces', 'locale=fr-FR'), name: 'The places, read in fr-FR' },
+      {
+        to: scheduleAt('moveChanges'),
+        name: 'The list at 320 CSS px (narrow the window)',
       },
     ],
   },
