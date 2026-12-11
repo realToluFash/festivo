@@ -4,7 +4,7 @@ import json
 import multiprocessing
 import os
 import re
-import select
+import selectors
 import socket
 import sys
 import threading
@@ -112,10 +112,13 @@ def render_watched(html, title, language, client=None):
     worker = PROCESSES.Process(target=render_apart, args=(sent, html, title, language), daemon=True)
     worker.start()
     sent.close()
-    watched = [made] + ([client] if client is not None else [])
+    watched = selectors.DefaultSelector()
+    watched.register(made, selectors.EVENT_READ)
+    if client is not None:
+        watched.register(client, selectors.EVENT_READ)
     try:
         while True:
-            ready, _, _ = select.select(watched, [], [])
+            ready = {key.fileobj for key, _ in watched.select()}
             if made in ready:
                 try:
                     done, result = made.recv()
@@ -127,8 +130,9 @@ def render_watched(html, title, language, client=None):
                 return result
             if gone(client):
                 raise Abandoned()
-            watched = [made]
+            watched.unregister(client)
     finally:
+        watched.close()
         made.close()
         if worker.is_alive():
             worker.kill()
