@@ -133,7 +133,7 @@ export const counted = (people: readonly Person[]): Person[] =>
 
 /** What the meal step offers, as sc-1362's default names a pick: each dish guests can see, or each of its Everyone variants in its place. */
 export function offeredOf(course: EvCourse): CourseDefault[] {
-  return offeredDishes(course).flatMap((dish) =>
+  return offeredDishes(course).flatMap((dish): CourseDefault[] =>
     hasVariants(dish)
       ? everyoneVariants(dish).map((one) => ({ dishId: dish.id, variantId: one.id, optionIds: [] }))
       : [{ dishId: dish.id, variantId: null, optionIds: [] }],
