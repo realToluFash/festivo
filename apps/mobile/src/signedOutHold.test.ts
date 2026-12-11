@@ -52,6 +52,33 @@ describe('the signed-out redirect at launch', () => {
     });
   });
 
+  it('gives launch a session ended before it asked, with its reason (sc-151702)', async () => {
+    const reasons: unknown[] = [];
+    const hold = signedOutHold((why) => reasons.push(why));
+    const why = { type: 'https://soirely.com/errors/session_timed_out', title: 'No.', status: 401 };
+
+    hold.onSignedOut(why);
+    const answer = await hold.during(async () => {
+      throw new Error('401');
+    });
+
+    expect(answer).toMatchObject({ ended: true, why });
+    expect(reasons).toEqual([why]);
+  });
+
+  it('gives launch that early end once, and nothing after launch', async () => {
+    const { hold } = counting();
+
+    hold.onSignedOut();
+    await hold.during(async () => 'launch');
+    hold.onSignedOut();
+
+    await expect(hold.during(async () => 'later')).resolves.toEqual({
+      value: 'later',
+      ended: false,
+    });
+  });
+
   it('keeps the API’s reason, at launch and after it (sc-69)', async () => {
     const reasons: unknown[] = [];
     const hold = signedOutHold((why) => reasons.push(why));
