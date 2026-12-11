@@ -5199,8 +5199,12 @@ describe('A long conversation opens at its newest message, and brings what the h
       const item = this.closest('.mg-stream > *');
       const list = item?.parentElement;
       if (item == null || list == null) return original.rect.call(this);
+      const top = 100 + offsetOf(list, item) - list.scrollTop;
+      const bottom = top + heightOf(item);
 
-      return { top: 100 + offsetOf(list, item) - list.scrollTop } as DOMRect;
+      return (
+        this.closest('.mg-countdown') == null ? { top, bottom } : { top: bottom - 40, bottom }
+      ) as DOMRect;
     };
   });
 
@@ -5253,10 +5257,14 @@ describe('A long conversation opens at its newest message, and brings what the h
     return at == null ? -1 : offsetOf(stream(), at);
   };
   const inView = (item: Element) => {
-    const top = topOf(item);
-    const { scrollTop } = stream();
+    const top = item.getBoundingClientRect().top - 100;
 
-    return top >= scrollTop && top < scrollTop + PANE;
+    return top >= 0 && top < PANE;
+  };
+  const whole = (item: Element) => {
+    const { top, bottom } = item.getBoundingClientRect();
+
+    return top >= 100 && bottom <= 100 + PANE;
   };
   const scrollUp = () => {
     stream().scrollTop = 0;
@@ -5354,6 +5362,38 @@ describe('A long conversation opens at its newest message, and brings what the h
       { timeout: 2500 },
     );
     expect(stream().scrollTop).toBe(0);
+  });
+
+  it('brings a follow-up taller than the pane to its countdown and Cancel whole, its start above the pane', async () => {
+    await counting();
+
+    const countdown = stream().querySelector('.mg-countdown')!;
+    const start = stream().querySelector('[data-newest="m_6"]')!;
+    await waitFor(() => expect(whole(countdown)).toBe(true));
+    expect(stream().scrollTop).toBe(stream().scrollHeight - PANE);
+    expect(topOf(start)).toBeLessThan(stream().scrollTop);
+  });
+
+  it("keeps Sending… where the countdown was for a host who stayed, and lands Cancel's focus without scrolling", async () => {
+    const sent = await counting();
+    const foot = stream().scrollHeight - PANE;
+    await waitFor(() => expect(stream().scrollTop).toBe(foot));
+    fireEvent.scroll(stream());
+    within(stream()).getByRole('button', { name: 'Cancel' }).focus();
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+
+    sent.state = 'sending';
+    vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+    vi.setSystemTime(Date.now() + 11_000);
+    await waitFor(() =>
+      expect(stream().querySelector('.mg-sending')?.textContent).toBe('Sending…'),
+    );
+    vi.useRealTimers();
+
+    expect(stream().scrollTop).toBe(stream().scrollHeight - PANE);
+    await waitFor(() => expect(document.activeElement?.classList).toContain('mg-bubble'));
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    focus.mockRestore();
   });
 
   it("leaves a host who scrolled up where they are when Sending… takes the countdown's place", async () => {

@@ -266,28 +266,19 @@
   box-shadow: var(--shadowPopover);
 }
 
-/* sc-80918: under a hairline, after the listbox; the underline, not colour, says each part is a link. */
+/* sc-141232: Google's logo under a hairline, after the listbox, with Google's clear space: 10 above, 16 to the left border, 5 to the bottom one. */
 .ev-credit {
+  display: flex;
   margin: 0 -10px;
-  padding: 4px 16px 2px;
+  padding: 10px 16px 1px;
   border-top: 1px solid var(--colorBorder);
-  color: var(--colorInkSecondary);
-  font: 500 13px/1.4 var(--fontFamily);
 }
 
-.ev-suggest .ev-credit a {
-  display: inline-flex;
-  align-items: center;
-  min-width: 24px;
-  min-height: 24px;
-  color: inherit;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  overflow-wrap: anywhere;
-}
-
-.ev-suggest .ev-credit a:hover {
-  color: var(--colorInk);
+.ev-credit-logo {
+  display: block;
+  flex: none;
+  width: 98px;
+  height: 18px;
 }
 
 .ev-option {
