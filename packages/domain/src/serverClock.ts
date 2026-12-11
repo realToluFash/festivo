@@ -9,14 +9,24 @@ export interface ServerClock {
   offset(): number;
 }
 
+/** How long a reading counts toward the offset: long enough to catch one taken quickly after its second turned, short enough that a device clock set by hand is followed within it. */
+export const READINGS_KEPT_MS = 30_000;
+
+/** A `Date` header is the server's second, cut down, read once the answer has come back, so each reading is at most the true offset: the offset is the highest of the last half minute's (sc-134137). */
 export function createServerClock(device: () => number = () => Date.now()): ServerClock {
   let offset = 0;
+  let readings: { at: number; offset: number }[] = [];
 
   return {
     observe(date) {
       const server = date == null ? Number.NaN : Date.parse(date);
-
-      if (!Number.isNaN(server)) offset = server - device();
+      if (Number.isNaN(server)) return;
+      const at = device();
+      readings = [
+        ...readings.filter((one) => one.at <= at && at - one.at < READINGS_KEPT_MS),
+        { at, offset: server - at },
+      ];
+      offset = Math.max(...readings.map((one) => one.offset));
     },
     now: () => new Date(device() + offset),
     device,
