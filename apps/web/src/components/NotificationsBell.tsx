@@ -1,13 +1,15 @@
 import type { NotificationArrival, NotificationItem, NotificationRead } from '@soirely/api-client';
 import {
   badgeOf,
-  feedAllRead,
   feedWithAllReadRefused,
   feedWithArrival,
   feedWithLiveRead,
   feedWithMissed,
   feedWithPage,
-  feedWithRead,
+  feedReading,
+  feedReadingAll,
+  feedWithAllReadCounted,
+  feedWithReadCounted,
   feedWithReadsUndone,
   readSettled,
   readerZoneOf,
@@ -45,7 +47,14 @@ import './today.css';
 type Feed =
   | { status: 'loading' }
   | { status: 'failed' }
-  | { status: 'loaded'; items: NotificationItem[]; unread: number; next: string | null };
+  | {
+      status: 'loaded';
+      items: NotificationItem[];
+      unread: number;
+      unreadVersion: number;
+      reading?: readonly string[];
+      next: string | null;
+    };
 
 /** The bell and its feed (sc-3980), a popover at every width. `desk` is the title row's bell, as the desk demos draw it: round and grey, a red dot for unread, the panel reaching back across the page; `banner` is Today's, glass on its banner. */
 export function NotificationsBell({
@@ -132,6 +141,7 @@ export function NotificationsBell({
           status: 'loaded',
           items: loaded.items,
           unread: loaded.unreadCount,
+          unreadVersion: loaded.unreadVersion,
           next: loaded.next,
         }),
       notLoaded,
@@ -185,18 +195,12 @@ export function NotificationsBell({
       setFeed((current) =>
         current.status === 'loaded'
           ? {
-              ...feedWithMissed(current, { items: page.items, unread: page.unreadCount }),
+              ...feedWithMissed(current, page),
               status: 'loaded',
             }
           : current,
       );
     }, notLoaded);
-  }
-
-  /** A count the server worked out before the latest arrival is one short, so it is dropped and the local count stands. */
-  function countedSince(seen: number, count: number): void {
-    if (arrivals.current !== seen) return;
-    setFeed((current) => (current.status === 'loaded' ? { ...current, unread: count } : current));
   }
 
   useEffect(() => {
@@ -310,12 +314,16 @@ export function NotificationsBell({
     if (!item.read) {
       setFeed((current) =>
         current.status === 'loaded'
-          ? { ...feedWithRead(current, item.id), status: 'loaded' }
+          ? { ...feedReading(current, item.id), status: 'loaded' }
           : current,
       );
-      const seen = arrivals.current;
       void whileMounted(api.readNotification(item.id)).then(
-        (answer) => countedSince(seen, answer.unreadCount),
+        (answer) =>
+          setFeed((current) =>
+            current.status === 'loaded'
+              ? { ...feedWithReadCounted(current, item.id, answer), status: 'loaded' }
+              : current,
+          ),
         () =>
           setFeed((current) =>
             current.status === 'loaded'
@@ -342,11 +350,16 @@ export function NotificationsBell({
     if (feed.status !== 'loaded' || feed.unread === 0) return;
 
     const before = feed;
-    setFeed({ ...feedAllRead(feed), status: 'loaded' });
+    setFeed({ ...feedReadingAll(feed), status: 'loaded' });
     setSaid('');
     const seen = arrivals.current;
     try {
-      countedSince(seen, await whileMounted(api.readAllNotifications()));
+      const answer = await whileMounted(api.readAllNotifications());
+      setFeed((current) =>
+        current.status === 'loaded'
+          ? { ...feedWithAllReadCounted(current, answer), status: 'loaded' }
+          : current,
+      );
       setSaid(t('notifications.allRead'));
     } catch {
       if (bellOpen.current) setNotSaved(true);
@@ -366,7 +379,10 @@ export function NotificationsBell({
     setMore('loading');
     whileMounted(api.notifications(after)).then(
       (page) => {
-        const { added } = feedWithPage({ items: shown, unread: 0, next: after }, page);
+        const { added } = feedWithPage(
+          { items: shown, unread: 0, unreadVersion: 0, next: after },
+          page,
+        );
 
         setFeed((current) =>
           current.status === 'loaded'

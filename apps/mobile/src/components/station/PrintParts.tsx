@@ -348,21 +348,25 @@ export function PrintingPanel({
   settings,
   ios,
   pickerClosed,
+  networkRefused,
   phone,
   side,
   onRoll,
   onSwitch,
   onChange,
+  onSettings,
   onClose,
 }: {
   settings: PrintSettings;
   ios: boolean;
   pickerClosed: boolean;
+  networkRefused: boolean;
   phone: boolean;
   side: number;
   onRoll: (roll: Roll) => void;
   onSwitch: () => void;
   onChange: () => void;
+  onSettings: () => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -422,6 +426,19 @@ export function PrintingPanel({
               testID="station.print.auto"
             />
           </View>
+          {networkRefused && (
+            <View style={styles.refused} testID="station.print.networkRefused">
+              <Text size={15} weight="bold" style={styles.refusedWords}>
+                {t('station.print.networkRefused')}
+              </Text>
+              <SecondaryButton
+                label={t('station.print.openSettings')}
+                onPress={onSettings}
+                tall={phone}
+                testID="station.print.openSettings"
+              />
+            </View>
+          )}
           {settings.printer == null ? (
             <Text
               size={15}
@@ -596,5 +613,7 @@ const styles = StyleSheet.create({
     borderColor: tokens.colorInsetBorder,
   },
   printerName: { flexGrow: 1, flexBasis: 140, minWidth: 0 },
+  refused: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceLg },
+  refusedWords: { flexGrow: 1, flexBasis: 200, minWidth: 0 },
   androidLine: { flexDirection: 'row', alignItems: 'flex-start' },
 });

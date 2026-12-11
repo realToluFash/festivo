@@ -73,7 +73,9 @@ import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { useLoadedAt, useServerNow } from '../../../serverNow.ts';
 import { canOn } from '../../../session.ts';
 import { writingToGuests } from './messagesArea.ts';
+import { ImportRunsLayers, ImportsSoFar } from './ImportsSoFar.tsx';
 import { MovedHere } from './MovedHere.tsx';
+import { useImportRuns } from './useImportRuns.ts';
 import '../../../components/SettingsParts.css';
 import '../../../components/eventsDesk.css';
 import './guests.css';
@@ -154,6 +156,7 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
   const refusedRow = useRef<number | null>(null);
   const reopened = kept != null && step !== 'created';
   const readOnly = useReadOnlyRefusal('import', () => heading.current?.focus());
+  const runs = useImportRuns(event.id, step === 'file', setSaid);
 
   usePageTitle(pageTitle(t, [t('guestImport.title'), event.name]));
 
@@ -315,7 +318,13 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
       const done =
         plan.rows.length === 0
           ? { created: [], updated: 0 }
-          : await api.importGuests(event.id, plan.rows, counts, key);
+          : await api.importGuests(
+              event.id,
+              plan.rows,
+              counts,
+              { file: source.file, read: source.sheet.rows.length },
+              key,
+            );
       const keptRows = keep ? plan.openRows : [];
       if (keptRows.length > 0) {
         const open = new Set(keptRows);
@@ -453,7 +462,9 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
               onStop={stopReading}
               onOther={() => setFile({ kind: 'drop' })}
               onSheet={(named) => file.kind === 'sheets' && takeSheet(file.name, named.sheet)}
-            />
+            >
+              <ImportsSoFar runs={runs} now={now} timeZone={event.timeZone} />
+            </FileStep>
           )}
           {step === 'columns' && source != null && (
             <ColumnsStep
@@ -538,6 +549,7 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
             }}
           />
         )}
+        <ImportRunsLayers runs={runs} />
         {readOnly.dialog}
         <div ref={setHost} className="desk-layers" />
       </div>
@@ -615,6 +627,7 @@ function FileStep({
   onStop,
   onOther,
   onSheet,
+  children,
 }: {
   file: FileView;
   heading: HeadingRef;
@@ -622,6 +635,8 @@ function FileStep({
   onStop: () => void;
   onOther: () => void;
   onSheet: (sheet: NamedSheet) => void;
+  /** Imports so far, between the how-to and the drop area (sc-3783). */
+  children?: ReactNode;
 }) {
   const { t } = useTranslation();
   const [sheet, setSheet] = useState(0);
@@ -719,6 +734,7 @@ function FileStep({
           </div>
         </div>
       )}
+      {children}
       {file.kind === 'reading' ? (
         <div className="gi-drop is-reading" role="status">
           <span className="pending-spinner desk-turning" aria-hidden="true" />

@@ -818,6 +818,7 @@ export function MessagesScreen({
         book={bookOf(m)}
         start={m.toView ?? LIST_VIEW}
         offline={m.toOffline === true}
+        unloaded={m.toUnloaded ?? []}
         addresses={m.toAddresses !== false}
         phone={phone}
         at={m.picking ? toAt : null}

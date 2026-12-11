@@ -261,7 +261,7 @@ describe('Plan and billing (sc-3934)', () => {
       within(method).getByText('This account’s, shared by the 3 organisations on it'),
     ).toBeTruthy();
     expect(
-      screen.getByText(
+      await screen.findByText(
         '3 organisations share this account’s payment method and credits, all in USD.',
       ),
     ).toBeTruthy();

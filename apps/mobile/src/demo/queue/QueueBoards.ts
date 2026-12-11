@@ -16,6 +16,13 @@ const LEAD: Record<QueueStateName, readonly [string, string]> = {
   waiterSame: ['After Move up on Row C', 'Kunle’s next table stays'],
   asWell: ['Two sections, owed first', 'Kunle on Section B as well'],
   asWellTie: ['Two sections, a tie', 'Table 5 and Table 6 both first'],
+  choice: ['Waiting for a choice', 'Table 5, Table 4’s started tray and two seats held by Run out'],
+  choiceOwed: [
+    'An owed plate waiting for a choice',
+    'Table 10 has no Owed tag; Row C keeps its tag for its other owed plate',
+  ],
+  choiceMade: ['After the choices', 'Table 5 to serve, the seats waiting on the kitchen'],
+  choiceOwedMade: ['After Table 10’s choice', 'Owed · goes first again, owed since 20:31'],
 };
 
 const WAITER: Partial<Record<QueueStateName, readonly [string, string]>> = {
@@ -27,6 +34,14 @@ const WAITER: Partial<Record<QueueStateName, readonly [string, string]>> = {
   waiterSame: ['Kunle’s Next · nothing to tell', 'Row C moved up, his next table stays'],
   asWell: ['Kunle’s Next · As well, owed', 'The oldest owed across both sections'],
   asWellTie: ['Kunle’s Next · As well, a tie', 'Placed first in both: his own section'],
+  choiceOwed: [
+    'Kunle’s Next · owed plate held',
+    'Row C’s owed plate: Table 10’s waits for a choice',
+  ],
+  choiceOwedMade: [
+    'Kunle’s Next · after the choice',
+    'Table 10, owed at 20:31, before Row C at 20:34',
+  ],
 };
 
 export const QUEUE_BOARDS = (Object.keys(LEAD) as QueueStateName[]).map((state) => ({

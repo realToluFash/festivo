@@ -603,7 +603,7 @@ final class GuestImportTest extends ApiTestCase
         $tester->execute([]);
         $tester->assertCommandIsSuccessful();
 
-        self::assertSame(['fresh'], self::em()->getConnection()->fetchFirstColumn('SELECT idempotency_key FROM guest_imports'), 'the 25-hour-old key is gone, the fresh one kept');
+        self::assertSame([null, 'fresh'], self::em()->getConnection()->fetchFirstColumn('SELECT idempotency_key FROM guest_imports ORDER BY imported_at'), 'the 25-hour-old key is gone, its run and the fresh key kept');
     }
 
     #[Test]
@@ -633,7 +633,7 @@ final class GuestImportTest extends ApiTestCase
      */
     private function import(array $rows, array $counts = [], ?string $key = null): array
     {
-        return $this->as('POST', $this->guests() . '/import', ['rows' => $rows, ...$counts], key: $key ?? Uuid::v4()->toRfc4122());
+        return $this->as('POST', $this->guests() . '/import', ['rows' => $rows, 'file' => 'Guests.xlsx', 'read' => Iter\count($rows), ...$counts], key: $key ?? Uuid::v4()->toRfc4122());
     }
 
     /** @param array<string, mixed> $guest */
