@@ -470,6 +470,7 @@ final class AssistantTest extends ApiTestCase
     {
         yield 'written to the cache' => ['cache_written', 1200, 0];
         yield 'read from the cache' => ['cache_read', 0, 1200];
+        yield 'neither reported' => ['no_cache', 0, 0];
     }
 
     /** sc-3991: the organisation's own switch, off, refuses both routes before anything reaches the provider, keeps the turn with no text or model, and charges nothing. */
