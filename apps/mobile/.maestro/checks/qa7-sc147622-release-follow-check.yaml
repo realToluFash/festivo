@@ -1,0 +1,32 @@
+# sc-147622: on the release build (com.soirely.app), signed in, opens EV's conversation FIRST, writes TAG as a follow-up and stops on the check with Send to {{count}} people showing, for a screen-reader pass to press it.
+appId: com.soirely.app
+---
+- openLink: soirely://events/${EV}?area=messages&message=${FIRST}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 40000
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      notVisible:
+        id: messages.body
+    commands:
+      - tapOn:
+          id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- eraseText: 120
+- inputText: ${TAG}
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: release-follow-check

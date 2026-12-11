@@ -31,6 +31,15 @@ node .qa/bin/qa-env.mjs talkback next            # swipe right; `prev` swipes le
 node .qa/bin/qa-env.mjs talkback said            # what TalkBack spoke since the last command
 ```
 
+`said` prints nothing until TalkBack logs its speech, which it does not at its default level.
+Once per emulator, with TalkBack off, set Advanced settings > Developer settings > Log output
+level to VERBOSE and confirm the prompt; `checks/qa7-sc147622-talkback-log-level` opens it.
+
+Maestro waits for animations to settle around a tap, so a tap during a running animation (the
+send countdown's ring) always lands after it ends. Bring the flow up to the tap that starts the
+animation, with `waitToSettleTimeoutMs: 0` on that tap and no step after it, and tap with
+`talkback` or `adb` instead; `checks/qa7-sc147622-release-countdown-up` is the example.
+
 ## A scan on the Android emulator
 
 The emulator has no camera to hold a code up to, but its virtual scene has a poster on the
