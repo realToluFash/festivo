@@ -142,10 +142,8 @@ export function useBriefing(
   const changed = dueChanged(people);
   const { tally, unreachable } = reachTallyOf(people);
   const shown = (id: string) => people.find((one) => one.id === id) as Person;
-  const sideways =
-    kind === 'phone' && width > height && room != null && side?.kind === 'rules' && side.editing
-      ? sidewaysRulesBox(room, SHEET_GRABBER_STRIP, tokens.spaceSm)
-      : null;
+  const sidewaysRoom =
+    kind === 'phone' && width > height && side?.kind === 'rules' && side.editing ? room : null;
 
   function commit(next: Person[]) {
     setExtras(extrasOf(next));
@@ -497,7 +495,7 @@ export function useBriefing(
         docked
         testID="briefing.sheet"
       >
-        <Panels phone={kind === 'phone'} tight={sideways != null}>
+        <Panels phone={kind === 'phone'} tight={sidewaysRoom != null}>
           {side?.kind === 'copy' && (
             <CopyPanel
               people={people}
@@ -515,7 +513,7 @@ export function useBriefing(
             <RulesPanel
               rules={rules}
               draft={side.editing ? draft : null}
-              sideways={sideways}
+              room={sidewaysRoom}
               manage={acts}
               cut={cut}
               saved={saved}
@@ -838,7 +836,7 @@ function CopyPanel({
 function RulesPanel({
   rules,
   draft,
-  sideways,
+  room,
   manage,
   cut,
   saved,
@@ -850,8 +848,8 @@ function RulesPanel({
 }: {
   rules: string;
   draft: string | null;
-  /** The box's tallest on a phone on its side with the keys up, where the count and the buttons sit beside it; null elsewhere. */
-  sideways: number | null;
+  /** The room above the keys on a phone on its side while the rules are edited, where the count and the buttons sit beside the box; null elsewhere. */
+  room: number | null;
   manage: boolean;
   cut: boolean;
   saved: boolean;
@@ -863,55 +861,19 @@ function RulesPanel({
 }) {
   const count = draft == null ? null : countLine(draft);
   const phone = useLayout().kind === 'phone';
+  const [labelTop, setLabelTop] = useState<number | null>(null);
+  const sideways =
+    room != null && labelTop != null
+      ? sidewaysRulesBox(room, SHEET_GRABBER_STRIP, tokens.spaceSm, labelTop)
+      : null;
   const save = (
     <PrimaryButton label={BW.save} onPress={onSave} paired={!phone} testID="briefing.rules.save" />
   );
 
-  if (draft != null && sideways != null) {
-    return (
-      <View style={styles.sideways}>
-        <View style={styles.grow}>
-          <Field label={BW.rules}>
-            <NoteBox
-              value={draft}
-              onChangeText={onType}
-              accessibilityLabel={BW.rules}
-              tallest={sideways}
-              testID="briefing.rules.box"
-            />
-          </Field>
-        </View>
-        <View style={styles.sidewaysActs}>
-          {cut ? (
-            <View style={styles.inline}>
-              <Glyph name="warn" size={16} ink={tokens.colorAttentionText} />
-              <Text size={14} weight="semibold" style={[styles.attention, styles.shrink]}>
-                {BW.cut}
-              </Text>
-            </View>
-          ) : (
-            count != null && (
-              <View style={styles.inline} testID="briefing.rules.count">
-                {count.limit && <Glyph name="warn" size={16} ink={tokens.colorAttentionText} />}
-                <Text size={14} style={count.limit ? styles.attention : styles.secondary}>
-                  {count.words}
-                </Text>
-              </View>
-            )
-          )}
-          <SheetActions>
-            {save}
-            <QuietButton label={BW.cancel} onPress={onCancel} testID="briefing.rules.cancel" />
-          </SheetActions>
-        </View>
-      </View>
-    );
-  }
-
   return (
     <>
-      <PanelHead title={BW.rules} onClose={onClose} />
-      {saved && (
+      {sideways == null && <PanelHead title={BW.rules} onClose={onClose} />}
+      {saved && sideways == null && (
         <View style={styles.inline}>
           <Glyph name="tick" size={16} ink={tokens.colorAccentText} />
           <Text size={15} weight="semibold" style={[styles.accent, styles.shrink]}>
@@ -935,42 +897,48 @@ function RulesPanel({
           )}
         </>
       ) : (
-        <>
-          <Field label={BW.rules} help={BW.rulesWhere}>
-            <NoteBox
-              value={draft}
-              onChangeText={onType}
-              accessibilityLabel={BW.rules}
-              testID="briefing.rules.box"
-            />
-          </Field>
-          {count != null && (
-            <View style={styles.inline} testID="briefing.rules.count">
-              {count.limit && <Glyph name="warn" size={16} ink={tokens.colorAttentionText} />}
-              <Text size={14} style={count.limit ? styles.attention : styles.secondary}>
-                {count.words}
-              </Text>
-            </View>
-          )}
-          {cut && (
-            <View style={styles.inline}>
-              <Glyph name="warn" size={16} ink={tokens.colorAttentionText} />
-              <Text size={14} weight="semibold" style={[styles.attention, styles.shrink]}>
-                {BW.cut}
-              </Text>
-            </View>
-          )}
-          <SheetActions>
-            {phone && save}
-            <QuietButton
-              label={BW.cancel}
-              onPress={onCancel}
-              inset={!phone}
-              testID="briefing.rules.cancel"
-            />
-            {!phone && save}
-          </SheetActions>
-        </>
+        <View style={[styles.editing, sideways != null && styles.sideways]}>
+          <View style={sideways != null && styles.grow}>
+            <Field label={BW.rules} help={sideways == null ? BW.rulesWhere : undefined}>
+              <NoteBox
+                value={draft}
+                onChangeText={onType}
+                onLayout={(event) => setLabelTop(event.nativeEvent.layout.y)}
+                accessibilityLabel={BW.rules}
+                tallest={sideways}
+                testID="briefing.rules.box"
+              />
+            </Field>
+          </View>
+          <View style={[styles.editing, sideways != null && styles.sidewaysActs]}>
+            {count != null && (
+              <View style={styles.inline} testID="briefing.rules.count">
+                {count.limit && <Glyph name="warn" size={16} ink={tokens.colorAttentionText} />}
+                <Text size={14} style={count.limit ? styles.attention : styles.secondary}>
+                  {count.words}
+                </Text>
+              </View>
+            )}
+            {cut && (
+              <View style={styles.inline}>
+                <Glyph name="warn" size={16} ink={tokens.colorAttentionText} />
+                <Text size={14} weight="semibold" style={[styles.attention, styles.shrink]}>
+                  {BW.cut}
+                </Text>
+              </View>
+            )}
+            <SheetActions>
+              {phone && save}
+              <QuietButton
+                label={BW.cancel}
+                onPress={onCancel}
+                inset={!phone}
+                testID="briefing.rules.cancel"
+              />
+              {!phone && save}
+            </SheetActions>
+          </View>
+        </View>
       )}
     </>
   );
@@ -1241,6 +1209,7 @@ const styles = StyleSheet.create({
   sheetTight: { paddingVertical: tokens.spaceSm },
   sideways: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXl },
   sidewaysActs: { flexBasis: 280, flexShrink: 1, gap: tokens.spaceSm },
+  editing: { gap: tokens.spaceLg },
   panelHead: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
   eyebrow: { color: tokens.colorInkSecondary, letterSpacing: 1 },
   copyRow: {
