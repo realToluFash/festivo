@@ -99,6 +99,7 @@ import {
 import { SeatingPanel, ShapeTile } from './SeatingPanel.tsx';
 import { PaperPage, PrintPanel } from './SeatingPrint.tsx';
 import { type Box, type Handle, type Look, MiniMap, RoomDrawing } from './SeatingRoom.tsx';
+import { floatBoxes, useTools } from '../routes/app/events/seatingTools.ts';
 import { ListView, TablesView } from './SeatingViews.tsx';
 import { focusChoice, focusPicked, focusUndo, moveAllOpener, takePlaced } from './seatingFocus.ts';
 import { ChooseBar, RulesStrip } from './SeatingSelection.tsx';
@@ -356,87 +357,6 @@ function useCover(): [(node: HTMLDivElement | null) => void, Box | null] {
   });
 
   return [setNode, cover];
-}
-
-/** Every tool floating over the canvas, in the canvas's own pixels: what a colleague's pill and the keyboard's focus both keep clear of (sc-146691). */
-function floatBoxes(node: Element): Box[] {
-  const room = node.getBoundingClientRect();
-
-  return [...node.querySelectorAll('.st-float')].flatMap((bar) => {
-    const box = bar.getBoundingClientRect();
-
-    return box.width === 0 || box.height === 0
-      ? []
-      : [
-          {
-            x0: box.left - room.left,
-            y0: box.top - room.top,
-            x1: box.right - room.left,
-            y1: box.bottom - room.top,
-          },
-        ];
-  });
-}
-
-function touchesFloat(record: MutationRecord): boolean {
-  const float = (n: Node) =>
-    n instanceof Element && (n.matches('.st-float') || n.querySelector('.st-float') != null);
-
-  return record.type === 'attributes'
-    ? float(record.target)
-    : [...record.addedNodes, ...record.removedNodes].some(float);
-}
-
-/** Measured once a float appears, goes, moves or resizes, or the canvas resizes; a pan or a zoom leaves the floats where they are. */
-function useTools(): [(node: HTMLDivElement | null) => void, readonly Box[]] {
-  const [node, setNode] = useState<HTMLDivElement | null>(null);
-  const [tools, setTools] = useState<readonly Box[]>([]);
-
-  useLayoutEffect(() => {
-    if (node == null) return;
-    const measure = () => {
-      const next = floatBoxes(node);
-
-      setTools((now) =>
-        now.length === next.length &&
-        now.every(
-          (box, k) =>
-            box.x0 === next[k]!.x0 &&
-            box.y0 === next[k]!.y0 &&
-            box.x1 === next[k]!.x1 &&
-            box.y1 === next[k]!.y1,
-        )
-          ? now
-          : next,
-      );
-    };
-
-    measure();
-    if (typeof ResizeObserver === 'undefined' || typeof MutationObserver === 'undefined') return;
-    const sized = new ResizeObserver(measure);
-    const watchFloats = () =>
-      node.querySelectorAll('.st-float').forEach((bar) => sized.observe(bar));
-    const changed = new MutationObserver((records) => {
-      if (!records.some(touchesFloat)) return;
-      watchFloats();
-      measure();
-    });
-
-    sized.observe(node);
-    watchFloats();
-    changed.observe(node, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['class'],
-    });
-    return () => {
-      sized.disconnect();
-      changed.disconnect();
-    };
-  }, [node]);
-
-  return [setNode, tools];
 }
 
 function useSize(): [(node: HTMLDivElement | null) => void, { w: number; h: number }] {
