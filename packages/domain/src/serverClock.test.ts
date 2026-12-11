@@ -74,4 +74,15 @@ describe('createServerClock', () => {
 
     expect(clock.offset()).toBe(60_000);
   });
+
+  it('follows at once a clock set by more than ten seconds, as a device set forward by hand', () => {
+    let at = device;
+    const clock = createServerClock(() => at);
+
+    clock.observe('Sat, 14 Nov 2026 15:10:00 GMT');
+    at += 1_000;
+    clock.observe('Sat, 14 Nov 2026 15:00:01 GMT');
+
+    expect(clock.offset()).toBe(-600_000);
+  });
 });
