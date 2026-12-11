@@ -66,7 +66,8 @@ export function SecurityCard({
             <ShapeMark kind="yes" side={16} ink={tokens.colorInkOnDark} />
           </View>
           <View style={styles.grow}>
-            <OnCard ref={lineRef} text={line.text} strong />
+            {/* An Android Text is not focusable unless marked accessible, so TalkBack would land on the whole card and say its other words too. */}
+            <OnCard ref={lineRef} text={line.text} strong accessible />
           </View>
         </View>
       )}
