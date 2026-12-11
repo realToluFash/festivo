@@ -7,6 +7,7 @@ import {
   feedWithLiveRead,
   feedWithMissed,
   feedWithPage,
+  type LoadedFeed,
   readSettled,
   readerZoneOf,
   whenShown,
@@ -23,7 +24,12 @@ import { SECTION_HREF } from '../kit/appNav.ts';
 import { markAllRead, readOpened } from '../kit/notificationFeed.ts';
 import { appPlace, bellOpens, withNotice } from '../kit/notificationPlace.ts';
 import { type ScreenOffline, keepsWhatLoaded, useOffline } from '../offline.ts';
-import { arrivalsSeen, setUnread, useArrivals } from '../notificationsUnread.ts';
+import {
+  arrivalsSeen,
+  holdUnreadForReadAll,
+  setUnread,
+  useArrivals,
+} from '../notificationsUnread.ts';
 import { tokens } from '../theme/tokens.ts';
 import { type BellRowData, BellBody, BellFrame, BellMute } from './BellParts.tsx';
 import { useEventMute } from './MuteEventCard.tsx';
@@ -40,14 +46,7 @@ import { rereadOrganisations, useSignedIn } from '../signedIn.ts';
 type Feed =
   | { status: 'loading' }
   | { status: 'failed' }
-  | {
-      status: 'loaded';
-      items: NotificationItem[];
-      unread: number;
-      unreadVersion: number;
-      reading?: readonly string[];
-      next: string | null;
-    };
+  | (LoadedFeed<NotificationItem> & { status: 'loaded' });
 
 export type FeedWhere =
   | { kind: 'screen'; onBack: () => void }
@@ -199,8 +198,11 @@ export function NotificationsFeed({ where }: { where: FeedWhere }) {
   useEffect(() => {
     if (feed.status === 'loaded') {
       setUnread({ unreadCount: feed.unread, unreadVersion: feed.unreadVersion });
+      holdUnreadForReadAll(feed.readingAll != null);
     }
   }, [feed]);
+
+  useEffect(() => () => holdUnreadForReadAll(false), []);
 
   async function answerPush(turnOn: boolean): Promise<void> {
     nextAction();

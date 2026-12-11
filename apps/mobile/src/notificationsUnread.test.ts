@@ -39,7 +39,7 @@ vi.mock('react', () => ({
   },
 }));
 
-const { forgetUnread, setUnread, useArrivals, useUnread } =
+const { forgetUnread, holdUnreadForReadAll, setUnread, useArrivals, useUnread } =
   await import('./notificationsUnread.ts');
 
 /** A count the server worked out at `version`; a higher one is newer (sc-21805). */
@@ -71,6 +71,7 @@ describe("the bell's count, live (sc-3980)", () => {
     effects.cleanups.splice(0).forEach((cleanup) => cleanup());
     live.followed.length = 0;
     signedIn.id = 'u1';
+    holdUnreadForReadAll(false);
     forgetUnread();
   });
 
@@ -211,4 +212,33 @@ describe("the bell's count, live (sc-3980)", () => {
       expect(arrivals).toHaveBeenCalledTimes(2);
     },
   );
+
+  it("keeps the frame's bell at none while the member's own Mark all read is unanswered, and drops a count worked out before its answer (sc-21805)", () => {
+    useUnread();
+    setUnread(counted(2, 9));
+    const handlers = live.followed[0]?.handlers as LiveNotifications;
+
+    setUnread(counted(0, 10));
+    holdUnreadForReadAll(true);
+    handlers.onItem({ item: { ...item, id: 'n8' }, ...counted(3, 11) });
+    expect(shown()).toBe(0);
+
+    setUnread(counted(0, 12));
+    holdUnreadForReadAll(false);
+    expect(shown()).toBe(0);
+  });
+
+  it('takes a count set aside during Mark all read when the server worked it out after the answer (sc-21805)', () => {
+    useUnread();
+    setUnread(counted(0, 10));
+    const handlers = live.followed[0]?.handlers as LiveNotifications;
+
+    holdUnreadForReadAll(true);
+    handlers.onItem({ item: { ...item, id: 'n9' }, ...counted(1, 13) });
+    expect(shown()).toBe(0);
+
+    setUnread(counted(0, 12));
+    holdUnreadForReadAll(false);
+    expect(shown()).toBe(1);
+  });
 });

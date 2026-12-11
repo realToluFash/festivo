@@ -16,6 +16,7 @@ const arrivals = new Set<(arrival: Arrival) => void>();
 let following: { userId: string; bells: number; stop: () => void } | null = null;
 let arrivalsSoFar = 0;
 let lastUserId: string | null = null;
+let readingAll: { setAside: UnreadCount | null } | null = null;
 
 /** The bell's count, shared by the frame's bell and the feed, so reading an item there counts it down here; a count the server worked out before the one held is set aside (sc-21805). */
 export function setUnread(count: UnreadCount): void {
@@ -23,6 +24,22 @@ export function setUnread(count: UnreadCount): void {
   unread = count.unreadCount;
   unreadVersion = count.unreadVersion;
   listeners.forEach((listener) => listener());
+}
+
+/** While the member's own Mark all read is unanswered, a live count waits, the newest kept, and the feed's settled count decides whether it still counts. */
+export function holdUnreadForReadAll(held: boolean): void {
+  const setAside = readingAll?.setAside ?? null;
+  readingAll = held ? (readingAll ?? { setAside: null }) : null;
+  if (!held && setAside != null) setUnread(setAside);
+}
+
+function setLiveUnread(count: UnreadCount): void {
+  if (readingAll == null) {
+    setUnread(count);
+    return;
+  }
+  const held = readingAll.setAside;
+  if (held == null || isNewerCount(held.unreadVersion, count)) readingAll.setAside = count;
 }
 
 export function arrivalsSeen(): number {
@@ -33,6 +50,7 @@ export function arrivalsSeen(): number {
 export function forgetUnread(): void {
   account += 1;
   unreadVersion = 0;
+  if (readingAll != null) readingAll.setAside = null;
   setUnread({ unreadCount: 0, unreadVersion: 0 });
 }
 
@@ -41,7 +59,7 @@ function reread(): void {
   const asked = account;
   void api.notifications().then(
     (feed) => {
-      if (asked === account) setUnread(feed);
+      if (asked === account) setLiveUnread(feed);
     },
     () => undefined,
   );
@@ -50,14 +68,14 @@ function reread(): void {
 /** A raise keeps the item's id (sc-13214), so each publish reaches the screen, and the count is the server's (sc-21785). */
 function arrived(arrival: NotificationArrival): void {
   arrivalsSoFar += 1;
-  setUnread(arrival);
+  setLiveUnread(arrival);
   arrivals.forEach((listener) => listener(arrival));
 }
 
 /** A read in another of the member's sessions moves the count as an arrival does. */
 function readElsewhere(read: NotificationRead): void {
   arrivalsSoFar += 1;
-  setUnread(read);
+  setLiveUnread(read);
   arrivals.forEach((listener) => listener({ read }));
 }
 
