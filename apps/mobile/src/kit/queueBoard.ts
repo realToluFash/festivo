@@ -44,6 +44,17 @@ export interface QueuePanel {
 
 export const QUEUE_PANEL: QueuePanel = { section: null, build: null, notice: null };
 
+/** The queue a service message carries whole, which needs no read after it; any other message only says to read again. */
+export function queueIn(data: string | null): SectionQueueRead | null {
+  if (data == null || !data.includes('"queue"')) return null;
+  try {
+    const message = JSON.parse(data) as { type?: unknown; queue?: SectionQueueRead | null };
+    return message.type === 'queue' ? (message.queue ?? null) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function withQueue(board: QueueBoardRead, queue: SectionQueueRead): QueueBoardRead {
   return {
     ...board,

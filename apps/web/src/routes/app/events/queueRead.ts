@@ -23,7 +23,7 @@ const CHANGE_SETTLES_MS = 250;
 export type QueueSeen =
   { kind: 'loading' } | { kind: 'failed' } | { kind: 'shown'; read: QueueBoardRead };
 
-/** The sections' queues (sc-36033): read whole, and again on every change to the service, so another lead's change shows within a second. */
+/** The sections' queues (sc-36033): read whole, then kept by each queue the service's messages carry, and read again on any other change. */
 export function useQueueBoard(eventId: string) {
   const [seen, setSeen] = useState<QueueSeen>({ kind: 'loading' });
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -64,12 +64,22 @@ export function useQueueBoard(eventId: string) {
     [realtimeTopic('EventService', eventId)],
     () => api.serviceSubscription(eventId),
     (data) => {
-      if ((data as { type?: string } | null)?.type !== 'heartbeat') soon();
+      if ((data as { type?: string } | null)?.type === 'heartbeat') return;
+      const queue = queueIn(data);
+      if (queue == null) soon();
+      else answered(queue);
     },
     soon,
   );
 
   return { seen, readAgain: read, answered };
+}
+
+/** The queue a service message carries whole, which needs no read after it; any other message only says to read again. */
+export function queueIn(data: unknown): SectionQueueRead | null {
+  const message = data as { type?: unknown; queue?: SectionQueueRead | null } | null;
+
+  return message?.type === 'queue' ? (message.queue ?? null) : null;
 }
 
 /** The board with one section's queue as the API answered a change to it. */
