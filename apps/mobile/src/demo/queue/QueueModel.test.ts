@@ -12,6 +12,7 @@ import {
   onIt,
   onWords,
   pick,
+  placeLine,
   placedOn,
   save,
   seed,
@@ -201,5 +202,16 @@ describe('on it', () => {
     expect(onIt(fresh(), 'C')).toEqual([
       { name: 'Nobody on Section C', initials: '–', line: 'Put someone on it from Team' },
     ]);
+  });
+});
+
+describe('before Start service', () => {
+  it('has nothing to serve, so nothing is up next', () => {
+    const s = seed('beforeStart');
+    const a = s.queues.A;
+    expect(a.map((n) => tagsFor(s, 'A', n))).toEqual(a.map(() => []));
+    const p = s.places['Table 2'];
+    expect(p == null ? '' : placeLine(p)).toBe('0 of 0 served');
+    expect(onIt(s, 'A').map((o) => o.line)).toEqual(onIt(s, 'A').map(() => 'Nobody left to serve'));
   });
 });
