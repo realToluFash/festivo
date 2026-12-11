@@ -60,7 +60,7 @@ export const CARD_WORDS: Record<CardLanguage, Words> = {
       `Actualizado a ${one ? 'la' : 'las'} ${time} · ${number} ${count === 1 ? 'acción pendiente' : 'acciones pendientes'} de enviar`,
     channel: 'Escaleta',
     eventDayNote:
-      'Cambios en su turno o en su hora de convocatoria, o en el evento durante las 24 horas previas, y una notificación silenciosa con Ahora y Después para cada espacio que lleve en la escaleta.',
+      'Cambios en su turno o en su hora de convocatoria, y en el evento desde 24 horas antes de que empiece hasta que termine. Además, una notificación silenciosa con Ahora y Después para cada espacio que lleve en la escaleta.',
   },
   fr: {
     nothingOn: 'Rien en cours',
