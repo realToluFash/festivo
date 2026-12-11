@@ -5,6 +5,7 @@ import { Glyph } from '../components/Glyph.tsx';
 import { LayersContext, useDeskLayers } from '../layers.ts';
 import { NotFound } from '../routes/public/NotFound.tsx';
 import { CreditsCard } from './SupportCredits.tsx';
+import { OverridesCard } from './SupportOverride.tsx';
 import { SubscriptionCard } from './SupportTrial.tsx';
 import {
   CHANGE_NAMES,
@@ -36,6 +37,7 @@ import {
   supportBillingStateOf,
 } from './supportBilling.ts';
 import { type SupportCreditsState, creditsStateOf } from './supportCredits.ts';
+import { type SupportOverrideState, overrideStateOf } from './supportOverride.ts';
 import { type SupportTrialState, trialSampleFor, trialStateOf } from './supportTrial.ts';
 import './billing.css';
 import './contract.css';
@@ -50,15 +52,25 @@ const CURRENCY_NAMES: Record<Billing['currency'], string> = {
 /** sc-3952: an organisation's billing in the support console, beside sc-613's contract form (SupportBilling.dc.html). */
 export function SupportBilling() {
   const [params] = useSearchParams();
+  const overrides = overrideStateOf(params.get('state'));
   const trial = trialStateOf(params.get('state'));
   const credits = creditsStateOf(params.get('state'));
   const state =
-    trial == null && credits == null ? supportBillingStateOf(params.get('state')) : 'filled';
+    overrides != null
+      ? 'free'
+      : trial != null || credits != null
+        ? 'filled'
+        : supportBillingStateOf(params.get('state'));
   const org = params.get('org');
   const billing = trial == null ? sampleFor(state, org) : trialSampleFor(trial);
   const { layers, covered, setHost } = useDeskLayers();
 
-  if (trial === 'trialNoBilling' || credits === 'creditsNoBilling') return <NotFound />;
+  if (
+    overrides === 'overrideNoBilling' ||
+    trial === 'trialNoBilling' ||
+    credits === 'creditsNoBilling'
+  )
+    return <NotFound />;
 
   return (
     <LayersContext value={layers}>
@@ -76,6 +88,7 @@ export function SupportBilling() {
             key={`${params.get('state') ?? ''}:${org ?? ''}`}
             billing={billing}
             state={state}
+            overrides={overrides}
             trial={trial}
             credits={credits}
             covered={covered}
@@ -91,6 +104,7 @@ export function SupportBilling() {
 function BillingPage({
   billing,
   state,
+  overrides,
   trial,
   credits,
   covered,
@@ -98,6 +112,7 @@ function BillingPage({
 }: {
   billing: Billing;
   state: string;
+  overrides: SupportOverrideState | null;
   trial: SupportTrialState | null;
   credits: SupportCreditsState | null;
   covered: boolean;
@@ -127,7 +142,7 @@ function BillingPage({
     usage: <Usage billing={billing} />,
     credits: null,
     held: <HeldList billing={billing} />,
-    overrides: <p className="sb-none">{W.overridesNone}</p>,
+    overrides: null,
   };
 
   const fallback = (section: Section): ReactNode =>
@@ -154,7 +169,15 @@ function BillingPage({
         <h1 className="ct-staff-title">{W.title}</h1>
       </div>
       {SECTION_ORDER.map((section) =>
-        section === 'subscription' ? (
+        section === 'overrides' ? (
+          <OverridesCard
+            key={section}
+            org={billing.organisation.name}
+            plan={billing.plan}
+            start={overrides}
+            fallback={fallback(section)}
+          />
+        ) : section === 'subscription' ? (
           <SubscriptionCard
             key={section}
             billing={billing}
