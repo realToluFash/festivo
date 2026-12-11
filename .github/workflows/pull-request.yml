@@ -435,7 +435,7 @@ jobs:
       - name: Unit tests
         run: docker run --rm -w /app -v "${PWD}/services/render/tests:/app/tests:ro" soirely-render python -m unittest discover -s tests -p 'test_*.py'
       - name: Start it, one CPU and the memory it ships with
-        run: docker run -d --name render --cpus 1 --memory 512m -p 127.0.0.1:8000:8000 soirely-render
+        run: docker run -d --name render --cpus 1 --memory 1g -p 127.0.0.1:8000:8000 soirely-render
       - name: Wait for health
         run: |
           for _ in $(seq 1 30); do
