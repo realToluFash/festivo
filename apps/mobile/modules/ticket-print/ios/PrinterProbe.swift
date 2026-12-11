@@ -13,8 +13,54 @@ enum PrinterProbe {
     case silent
   }
 
+  enum Access {
+    case allowed
+    case refused
+    case unknown
+  }
+
   private static let stopped: UInt32 = 5
   private static let timeout: TimeInterval = 5
+  private static let promptTimeout: TimeInterval = 60
+
+  /// Opens a connection to the printer so iOS asks for local network access now, and reports its answer.
+  /// A printer that cannot be reached tells nothing either way, so that reads `.unknown` rather than refused.
+  static func access(_ url: URL, _ done: @escaping (Access) -> Void) {
+    guard let target = Target(url) else {
+      done(.unknown)
+      return
+    }
+    let connection = NWConnection(to: target.endpoint, using: target.parameters)
+    let queue = DispatchQueue(label: "TicketPrint.PrinterProbe.access")
+    var answered = false
+    let finish: (Access) -> Void = { access in
+      guard !answered else { return }
+      answered = true
+      connection.cancel()
+      done(access)
+    }
+    connection.stateUpdateHandler = { state in
+      switch state {
+      case .ready:
+        finish(.allowed)
+      case let .waiting(error), let .failed(error):
+        if denied(error) || connection.currentPath?.unsatisfiedReason == .localNetworkDenied {
+          finish(.refused)
+        } else if case .failed = state {
+          finish(.unknown)
+        }
+      default:
+        break
+      }
+    }
+    connection.start(queue: queue)
+    queue.asyncAfter(deadline: .now() + promptTimeout) { finish(.unknown) }
+  }
+
+  private static func denied(_ error: NWError) -> Bool {
+    if case let .dns(code) = error { return code == DNSServiceErrorType(kDNSServiceErr_PolicyDenied) }
+    return false
+  }
 
   static func ask(_ url: URL, _ done: @escaping (Answer) -> Void) {
     guard let target = Target(url) else {

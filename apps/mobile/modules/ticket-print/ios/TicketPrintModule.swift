@@ -39,6 +39,14 @@ public class TicketPrintModule: Module {
       }
     }.runOnQueue(.main)
 
+    AsyncFunction("askNetwork") { (url: String, promise: Promise) in
+      guard let address = URL(string: url) else {
+        promise.resolve("unknown")
+        return
+      }
+      PrinterProbe.access(address) { access in promise.resolve(String(describing: access)) }
+    }
+
     AsyncFunction("printTo") {
       (url: String, html: String, widthMm: Double, jobName: String, promise: Promise) in
       guard let address = URL(string: url) else {

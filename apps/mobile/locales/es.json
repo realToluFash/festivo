@@ -1,6 +1,6 @@
 {
   "ios": {
     "NSCameraUsageDescription": "Soirely usa la cámara para escanear los códigos que los invitados muestran en la entrada.",
-    "NSLocalNetworkUsageDescription": "Soirely checks your ticket printer on the local network before and after printing, so a ticket that did not print is shown as Print failed."
+    "NSLocalNetworkUsageDescription": "Soirely comprueba su impresora a través de la red local para que, si una comanda no se imprime, aparezca «Error al imprimir»."
   }
 }
