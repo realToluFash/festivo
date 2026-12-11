@@ -5,7 +5,10 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { offButton } from '../offButton.ts';
 import { offField } from '../offField.ts';
 import { BoardPage, HaveAccount, OrLine, Providers, SignedInAs } from './BoardPage.tsx';
+import { NEW_ORG } from './createOrg.ts';
 import { ManagedBanner } from './managed.tsx';
+import { TermsLine } from './TermsLine.tsx';
+import type { TermsMode } from './termsAtFounding.ts';
 import {
   type Answer,
   Answers,
@@ -467,6 +470,12 @@ export type Arrival = 'Google' | 'Apple';
 /** What the page offers before the organisation fields: the company at the address's domain, or an invitation. */
 export type Offer = 'company' | 'invitation';
 
+/** The page's own states for sc-150522: a name typed, and the Terms not published yet. */
+const TERMS_STATES: Record<string, { organisation: string; terms: TermsMode }> = {
+  'terms-typed': { organisation: NEW_ORG.name, terms: 'line' },
+  'terms-unpublished': { organisation: NEW_ORG.name, terms: 'unpublished' },
+};
+
 const DOMAIN = SAMPLE.email.split('@')[1] ?? '';
 
 /** sc-68's "You are not in an organisation", where a managed sign-up with nothing to join ends. */
@@ -478,6 +487,7 @@ export function Details({
   arrival,
   offer: offered,
   managed = false,
+  accepted = false,
 }: {
   state: string;
   flow: Flow;
@@ -485,13 +495,17 @@ export function Details({
   offer?: Offer;
   /** The address's organisation manages it (sc-563): nothing offers to start another. */
   managed?: boolean;
+  /** The waiting invitation already accepted on this page: saving founds nothing (sc-150522). */
+  accepted?: boolean;
 }) {
   const navigate = useNavigate();
   const refusedAtOpening = state === 'refused';
   const [offer, setOffer] = useState<Offer | 'declined' | null>(offered ?? null);
   const [pressed, setPressed] = useState<Answer | null>(null);
   const [name, setName] = useState(flow.name);
-  const [organisation, setOrganisation] = useState('');
+  const opening = TERMS_STATES[state];
+  const [organisation, setOrganisation] = useState(opening?.organisation ?? '');
+  const terms = opening?.terms ?? 'line';
   const [country, setCountry] = useState<string>(SAMPLE.country);
   const [phone, setPhone] = useState(() =>
     followCountry({ code: '', picked: false }, SAMPLE.country),
@@ -501,6 +515,7 @@ export function Details({
     refusedAtOpening ? detailsLines(name, '', '7400 12', SAMPLE.country) : {},
   );
   const [busy, after] = useBusy();
+  const founds = !managed && !accepted && offer !== 'company';
   const nameField = useRef<HTMLInputElement>(null);
   const organisationField = useRef<HTMLInputElement>(null);
   const numberField = useRef<HTMLInputElement>(null);
@@ -540,7 +555,7 @@ export function Details({
     event.preventDefault();
     if (busy || offer === 'company') return;
 
-    const found = detailsLines(name, managed ? null : organisation, number, phone.code);
+    const found = detailsLines(name, founds ? organisation : null, number, phone.code);
     setLines(found);
     const first =
       found.name != null
@@ -610,7 +625,8 @@ export function Details({
             />
           ) : (
             <>
-              {offer === 'invitation' && (
+              {accepted && <AcceptedInvitation />}
+              {offer === 'invitation' && !accepted && (
                 <WaitingInvitation
                   pressed={pressed}
                   held={busy && pressed == null}
@@ -625,7 +641,7 @@ export function Details({
 
               {managed ? (
                 <ManagedBanner level={3} way={false} />
-              ) : (
+              ) : accepted ? null : (
                 <>
                   <div className={fieldClass(lines.organisation != null)}>
                     <label htmlFor="organisation">Organisation name</label>
@@ -698,14 +714,18 @@ export function Details({
         </div>
 
         {offer !== 'company' && (
-          <button
-            className="button button-primary demo-wide"
-            type="submit"
-            aria-busy={busy && pressed == null}
-            {...offButton(pressed != null)}
-          >
-            {busy && pressed == null ? 'Saving…' : 'Save and continue'}
-          </button>
+          <div className="tf-close">
+            {founds && terms === 'line' && <TermsLine name={organisation} id="terms-line" />}
+            <button
+              className="button button-primary demo-wide"
+              type="submit"
+              aria-busy={busy && pressed == null}
+              aria-describedby={founds && terms === 'line' ? 'terms-line' : undefined}
+              {...offButton(pressed != null)}
+            >
+              {busy && pressed == null ? 'Saving…' : 'Save and continue'}
+            </button>
+          </div>
         )}
       </form>
     </BoardPage>
@@ -791,6 +811,21 @@ function WaitingInvitation({
         <Answers pressed={pressed} held={held} onAnswer={onAnswer} sized />
       </div>
       <OrLine words="Or start your own organisation" />
+    </section>
+  );
+}
+
+/** The invitation accepted on the page, as the product leaves it: joined, and Save and continue goes there; no organisation to name. */
+function AcceptedInvitation() {
+  return (
+    <section className="demo-offer" aria-labelledby="invitations-heading">
+      <div className="demo-offer-intro">
+        <h2 id="invitations-heading">Invitations</h2>
+        <p className="demo-muted">You do not need to start an organisation now.</p>
+      </div>
+      <div className="demo-invitation">
+        <Organisation line={`Joined · ${SAMPLE.role}`} until="Save and continue takes you there." />
+      </div>
     </section>
   );
 }

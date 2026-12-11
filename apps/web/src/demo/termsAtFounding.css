@@ -1,0 +1,59 @@
+/* sc-150522: the Terms line over the button that founds an organisation. */
+
+.tf-line {
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: 500 14px/1.5 var(--fontFamily);
+  overflow-wrap: anywhere;
+}
+
+.tf-name {
+  color: var(--colorInk);
+  font-weight: 600;
+}
+
+.tf-terms {
+  color: var(--colorInk);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.tf-terms:hover {
+  text-decoration-thickness: 2px;
+}
+
+/* Step 3's foot: the line across the side, the buttons under it. */
+.cw-foot.tf-foot {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--spaceLg);
+}
+
+.cw-foot.tf-foot > .cw-button {
+  align-self: flex-end;
+}
+
+/* A few details: the line close over Save and continue. */
+.tf-close {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceLg);
+}
+
+/* The walk at a phone's width: the panel fits the window and its card gives way (AC, not yet built in the product). */
+@media (width <= 40rem) {
+  .cw-panel.tf-panel {
+    inset: var(--spaceLg);
+    width: auto;
+    max-height: calc(100vh - 2 * var(--spaceLg));
+  }
+
+  .cw-panel.tf-panel .cw-card {
+    display: none;
+  }
+
+  .cw-panel.tf-panel .cw-side {
+    padding: var(--spaceXxl) var(--spaceXl);
+  }
+}
