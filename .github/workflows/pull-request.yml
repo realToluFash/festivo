@@ -176,11 +176,21 @@ jobs:
   # shape on every machine" true rather than aspirational: CI runs the exact
   # command from the README, against the exact image, with the same extensions.
   # A green CI and a red laptop is worse than a slow CI.
+  #
+  # The suite took twenty-two minutes on one runner's four processes, so three
+  # runners each take a third of its files. The checks that are not tests run
+  # once, on the first.
   api:
-    name: API
+    name: API ${{ matrix.shard }}/3
     needs: changes
     if: needs.changes.outputs.api == 'true' || needs.changes.outputs.everything == 'true'
     runs-on: ubuntu-latest
+    strategy:
+      # Every shard reports its own failures rather than being cancelled by
+      # the first one to fail.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
 
@@ -303,24 +313,30 @@ jobs:
         # only way to be sure of that. One more for each ParaTest process.
         run: npm run test:db -- --processes 4
 
+      - name: This shard's third of the suite
+        run: node scripts/api-test-shard.mjs --shard ${{ matrix.shard }}/3
+
       - name: Tests
-        # Four processes, one per core of the runner: in one process the suite
-        # took seven to ten minutes.
+        # Four processes, one per core of the runner.
         run: npm run test:api:parallel
 
       - name: The clients' topics match the API's
+        if: matrix.shard == 1
         run: npm run check-topics --workspace @soirely/api-client
 
       - name: The generated client matches the API's OpenAPI document
+        if: matrix.shard == 1
         # A stale src/schema.d.ts typechecks perfectly against a shape the
         # API stopped serving, so the four table shapes (sc-4000) would be a
         # promise nothing checks.
         run: npm run check-current --workspace @soirely/api-client
 
       - name: PHP formatting
+        if: matrix.shard == 1
         run: npm run lint:php
 
       - name: Lint
+        if: matrix.shard == 1
         # mago's linter. Its baseline holds the issues that existed when it was
         # adopted, so this fails on a new one and not on the backlog — see
         # services/api/.build/mago/lint-baseline.toml for what is in there and
@@ -328,6 +344,7 @@ jobs:
         run: npm run lint:api
 
       - name: Static analysis
+        if: matrix.shard == 1
         # Types, inference and reachability. No baseline: this is clean, and the
         # job is what keeps it that way.
         #
@@ -339,6 +356,7 @@ jobs:
         run: npm run analyse:api
 
       - name: Architectural boundaries
+        if: matrix.shard == 1
         # mago's guard: which namespace may depend on which, from
         # docs/architecture/scopes.md. A scope reaching into another scope is
         # invisible to every other check in this file, because the code works.
