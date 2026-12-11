@@ -267,6 +267,50 @@ describe('Tell {client} (sc-37133)', () => {
     ).toBeTruthy();
   });
 
+  it('writes the moved time when the bell arrives over a page loaded before the move', async () => {
+    signedIn();
+    const moved: Enquiry = {
+      ...ANA,
+      consultations: [
+        HELD,
+        {
+          ...VIDEO,
+          startsAt: '2030-11-14T17:00:00Z',
+          endsAt: '2030-11-14T18:00:00Z',
+          told: 'changed',
+        },
+      ],
+    };
+    let reads = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const path = new URL(String(input)).pathname;
+      const read = path === '/api/orgs/org_1/enquiries/e1' && (init?.method ?? 'GET') === 'GET';
+      if (read) reads += 1;
+
+      return new Response(JSON.stringify(read ? (reads === 1 ? ANA : moved) : {}), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+    const router = createMemoryRouter(routes, { initialEntries: ['/app/enquiries/e1'] });
+    render(<RouterProvider router={router} />);
+    await screen.findByRole('button', { name: 'Tell Ana Ferreira' });
+
+    await router.navigate('/app/enquiries/e1?tell=c1', {
+      state: { notice: 'Kemi Ojo moved a consultation' },
+    });
+
+    await waitFor(() =>
+      expect(document.activeElement?.closest('li')?.classList.contains('is-lit')).toBe(true),
+    );
+    expect(reads).toBe(2);
+    fireEvent.click(document.activeElement as HTMLElement);
+    const panel = await screen.findByRole('complementary', { name: 'Tell Ana Ferreira' });
+    const message = panel.querySelector('.tc-preview')?.textContent ?? '';
+    expect(message).toContain('17:00');
+    expect(message).not.toContain('15:00');
+  });
+
   it('has each of the eleven messages and both subjects as whole sentences in all four languages', () => {
     const forms = [
       { ...VIDEO },

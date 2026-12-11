@@ -59,7 +59,13 @@ import './enquiries.css';
 
 type Arrived = { id: string; notice: string | null; key: string };
 
-/** ?tell= from a move or cancel notification (sc-37133): that row outlined with Tell {client} focused, and the bell's words when the bell opened it. The bell pressed again on this page arrives again; the page's own navigations, which carry no notice, do not. */
+function noticeOf(state: unknown): string | null {
+  const notice = (state as { notice?: unknown } | null)?.notice;
+
+  return typeof notice === 'string' ? notice : null;
+}
+
+/** ?tell= from a move or cancel notification (sc-37133): that row outlined with Tell {client} focused, and the bell's words when the bell opened it. The bell pressed again on this page arrives again, over the enquiry fetched for it; the page's own navigations, which carry no notice, do not. */
 function arrivedOf(
   id: string | null,
   location: { state: unknown; key: string },
@@ -67,9 +73,7 @@ function arrivedOf(
 ): Arrived | null {
   if (id == null || !enquiry.consultations.some((one) => one.id === id && one.told != null))
     return null;
-  const notice = (location.state as { notice?: unknown } | null)?.notice;
-
-  return { id, notice: typeof notice === 'string' ? notice : null, key: location.key };
+  return { id, notice: noticeOf(location.state), key: location.key };
 }
 
 type Said = 'saved' | 'closed' | 'reopened' | 'booked' | 'changed' | 'cancelled';
@@ -322,6 +326,23 @@ function PageOf({ organisation }: { organisation: Membership }) {
   const navigate = useNavigate();
   const { load, put, retry } = useEnquiry(organisation.id, enquiryId);
   const [said, setSaid] = useState<Said | null>(() => saidOf(location.state));
+  const [fetchedFor, setFetchedFor] = useState(location.key);
+  const bellAt = useRef(location.key);
+
+  useEffect(() => {
+    if (bellAt.current === location.key) return;
+    bellAt.current = location.key;
+    if (noticeOf(location.state) == null || !location.search.includes('tell=')) return;
+    const key = location.key;
+    api.enquiry(organisation.id, enquiryId).then(
+      (fresh) => {
+        if (bellAt.current !== key) return;
+        put(fresh);
+        setFetchedFor(key);
+      },
+      () => bellAt.current === key && retry(),
+    );
+  }, [location, organisation.id, enquiryId, put, retry]);
 
   useEffect(() => {
     if (saidOf(location.state) == null) return;
@@ -351,6 +372,7 @@ function PageOf({ organisation }: { organisation: Membership }) {
             if (now != null) setSaid(now);
           }}
           onReload={retry}
+          fetchedFor={fetchedFor}
         />
       ) : null}
       {said != null && (
@@ -420,12 +442,14 @@ function Loaded({
   enquiry,
   onChanged,
   onReload,
+  fetchedFor,
 }: {
   organisationId: string;
   organisationName: string;
   enquiry: Enquiry;
   onChanged: (enquiry: Enquiry, said: Said | null) => void;
   onReload: () => void;
+  fetchedFor: string;
 }) {
   const narrow = useNarrow();
   const manages = managesIn(useSession());
@@ -440,6 +464,7 @@ function Loaded({
       manages={manages}
       deleting={deleting}
       onChanged={onChanged}
+      fetchedFor={fetchedFor}
     />
   ) : (
     <ErasedLoaded enquiry={enquiry} manages={manages} deleting={deleting} />
@@ -456,6 +481,7 @@ function LiveLoaded({
   manages,
   deleting,
   onChanged,
+  fetchedFor,
 }: {
   organisationId: string;
   organisationName: string;
@@ -464,6 +490,7 @@ function LiveLoaded({
   manages: boolean;
   deleting: Deleting;
   onChanged: (enquiry: Enquiry, said: Said | null) => void;
+  fetchedFor: string;
 }) {
   const { t } = useTranslation();
   const locale = dateLocale();
@@ -478,10 +505,10 @@ function LiveLoaded({
   const [arrived, setArrived] = useState(() =>
     arrivedOf(searchParams.get('tell'), location, enquiry),
   );
-  const [arrivedAt, setArrivedAt] = useState(location.key);
-  if (arrivedAt !== location.key) {
+  const [arrivedAt, setArrivedAt] = useState(fetchedFor);
+  if (arrivedAt !== fetchedFor) {
     const again = arrivedOf(searchParams.get('tell'), location, enquiry);
-    setArrivedAt(location.key);
+    setArrivedAt(fetchedFor);
     if (again?.notice != null) setArrived(again);
   }
   const zone = readerZoneOf(useSession().timezone);
