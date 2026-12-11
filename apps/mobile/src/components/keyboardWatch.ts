@@ -14,6 +14,7 @@ import {
 import {
   ANDROID_RAISE_LOOK_MS,
   ANDROID_RAISE_LOOKS,
+  barOver,
   endRaiseWatch,
   holdKeysForAsk,
   keyboardInWindow,
@@ -187,6 +188,63 @@ export function useOnScreenKeysUp(): boolean {
   }, []);
 
   return up;
+}
+
+let barNow = 0;
+let barHeard = false;
+let barGoing: ReturnType<typeof setTimeout> | undefined;
+const barHearers = new Set<(over: number) => void>();
+
+/** How long a bar heard going off the screen waits for a field to take focus again before it counts as gone. */
+export const BAR_GONE_MS = 250;
+
+function barIs(over: number): void {
+  clearTimeout(barGoing);
+  barNow = over;
+  barHearers.forEach((hear) => hear(barNow));
+}
+
+// Heard for the app's life, so a step that opens with the bar already up starts above it.
+function hearBar(): void {
+  if (barHeard || Platform.OS !== 'ios') return;
+  barHeard = true;
+  const barAt = (event: KeyboardEvent) => {
+    const screen = Dimensions.get('screen').height;
+    const over = barOver(event.endCoordinates, screen);
+    // A refused field is blurred and focused again at once, and iOS reports the blur's hide but no frame for the bar that stays.
+    if (over === 0 && barNow > 0 && !keysOnScreen(event.endCoordinates, screen)) {
+      clearTimeout(barGoing);
+      barGoing = setTimeout(() => {
+        if (TextInput.State.currentlyFocusedInput() == null) barIs(0);
+      }, BAR_GONE_MS);
+      return;
+    }
+    barIs(over);
+  };
+  (['keyboardWillShow', 'keyboardWillChangeFrame', 'keyboardWillHide'] as const).forEach((name) =>
+    Keyboard.addListener(name, barAt),
+  );
+}
+
+/** How far up from the screen's foot iOS's bar over a hardware keyboard reaches, 0 with no bar: read from every Will event's end frame, as the bar comes in a hide (sc-121298). */
+export function useBarOver(): number {
+  const [over, setOver] = useState(() => {
+    hearBar();
+
+    return barNow;
+  });
+
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return undefined;
+    hearBar();
+    barHearers.add(setOver);
+
+    return () => {
+      barHearers.delete(setOver);
+    };
+  }, []);
+
+  return over;
 }
 
 export interface SettledLift {
