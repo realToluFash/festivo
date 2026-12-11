@@ -251,7 +251,8 @@ function AddDialog({
     setErrors((shown) => {
       const kept: OverrideErrors = {};
       for (const key of Object.keys(now) as OverrideField[]) {
-        if (shown[key] != null) kept[key] = now[key];
+        const still = now[key];
+        if (shown[key] != null && still != null) kept[key] = still;
       }
 
       return kept;
