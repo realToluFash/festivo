@@ -419,7 +419,11 @@ export function RunAside({
     const back = undoLines(items as Item[], proposal.lines, toast.keys);
     flushSync(() => {
       set(() => back.items);
-      setProposal({ ...proposal, lines: back.lines });
+      setProposal({
+        ...proposal,
+        lines: back.lines,
+        discarded: back.lines.some((one) => one.saved != null) ? proposal.discarded : null,
+      });
       setToast(null);
       setSpoken(
         [

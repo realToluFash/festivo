@@ -122,6 +122,23 @@ describe('/demo/events/evt-wed-4/schedule?assistant= (sc-3995)', () => {
     expect(within(panel).queryByRole('button', { name: 'Accept all' })).toBeNull();
   });
 
+  it('drops the rest-discarded words when Undo reopens the only saved line', SLOW, async () => {
+    const panel = await open('runProposed');
+    fireEvent.click(
+      within(panel).getByRole('button', { name: 'Accept Signing the register, 14:45' }),
+    );
+    const acts = panel.querySelector('.ra-card-acts') as HTMLElement;
+    fireEvent.click(within(acts).getByRole('button', { name: 'Discard' }));
+    const card = panel.querySelector('.ra-card') as HTMLElement;
+    expect(within(card).getByText('The rest of this draft was discarded.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Undo/u }));
+    expect(
+      within(panel).getByRole('button', { name: 'Accept Signing the register, 14:45' }),
+    ).toBeTruthy();
+    expect(within(panel).getByRole('button', { name: 'Accept all' })).toBeTruthy();
+    expect(within(card).queryByText('The rest of this draft was discarded.')).toBeNull();
+  });
+
   it('says every line was discarded when nothing was saved', SLOW, async () => {
     const panel = await open('runDiscarded');
     expect(within(panel).getByText('Every line was discarded. Nothing changed.')).toBeTruthy();
