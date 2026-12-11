@@ -99,6 +99,37 @@ any earlier one. Only the person it was delivered to can record it; for anyone e
 for a turn that delivered no proposal, it is the 404 of an unknown id. It never charges or
 refunds. A proposal nobody resolves keeps no outcome.
 
+## The contexts and their prompts
+
+Every sentence the API tells the model is a file in `services/api/src/Enum/AssistantContext/`
+(sc-3986): each context's own prompt, and the sections a turn adds, `today.md`,
+`language.md` and `looking-at.md`. The code fills their placeholders (`{date}`,
+`{language}`, `{locale}`, `{data}`) and holds no sentence of its own. Tool names and
+descriptions stay on each tool's `#[AssistantTool]`.
+
+| Context     | Prompt file                                           | Sections it sends                          | Model                                    | Resources                                                         | Tools       | May propose |
+| ----------- | ----------------------------------------------------- | ------------------------------------------ | ---------------------------------------- | ----------------------------------------------------------------- | ----------- | ----------- |
+| `organiser` | `services/api/src/Enum/AssistantContext/organiser.md` | `today.md`, `language.md`, `looking-at.md` | `ASSISTANT_MODEL`, at `ASSISTANT_EFFORT` | `soirely://events/{eventId}`, `soirely://events/{eventId}/guests` | `get_event` | nothing     |
+
+**A prompt's version** is the SHA-256 of the context's file and its sections' files,
+concatenated in that order as they sit, before any placeholder is filled:
+`cat organiser.md today.md language.md looking-at.md | sha256sum`. Every interaction
+records it in `promptVersion`; the erasure leaves it, and turns recorded before sc-3986
+have none. `AssistantContextTest` pins each context's version, so changing any file in the
+directory fails it until the new hash is pinned in the same commit. A byte changed there
+misses the prompt cache for every organisation at once.
+
+**Evaluation.** Each context has a set in `services/api/evaluations/<context>.json`: at
+least 10 questions, each on an invented fixture, with properties code decides from the
+answer, its tool calls and the fixture (no model grades), and sc-3985's three injection
+cases. `just assistant-eval organiser` sends each question as the product sends it, the
+same prompt files and tools, the fixture standing in for the database, to Anthropic with the
+owner's test key (`docs/ops/assistant-credentials.md`) and the stack's `ASSISTANT_MODEL`
+and `ASSISTANT_EFFORT`. It writes one report to `services/api/evaluations/reports/` and
+prints its path. It never runs in CI, and every stack and suite stays
+`ASSISTANT_PROVIDER=scripted`. A change to a prompt file or a context's model ships with a
+report from before and after.
+
 ## What reaches the model as data
 
 Anything a person typed (event, venue, group and table names, and the rest) enters a turn
