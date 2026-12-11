@@ -188,7 +188,8 @@ final readonly class FloorPlanPaper
     private const string KEY_STYLE = <<<'CSS'
         .ref { position: absolute; text-align: center; white-space: nowrap; font-weight: 600; }
         .ref.off { background: #fff; }
-        .item-key { position: absolute; border-collapse: collapse; border-spacing: 0; table-layout: fixed; }
+        .key-at { position: absolute; }
+        .item-key { width: 100%; border-collapse: collapse; border-spacing: 0; table-layout: fixed; }
         .item-key caption { caption-side: top; text-align: left; white-space: nowrap; line-height: 0; font-size: 9pt; font-weight: 700; }
         .item-key th, .item-key td { padding: 0; line-height: 0; white-space: nowrap; vertical-align: top; text-align: left; font-weight: 500; }
         .item-key thead th { color: #333; font-size: 7pt; }
@@ -955,16 +956,16 @@ final readonly class FloorPlanPaper
             if ($row->isSection()) {
                 return '<tr style="' . $move . '"><th scope="row" colspan="3">' . self::text($row->lines[0] ?? '') . '</th></tr>';
             }
-            $lines = Str\join(Vec\map_with_key($row->lines, static fn (int $i, string $line): string => '<span' . (0 === $i ? '' : ' style="transform: translateY(' . self::pt($i * $key->lead) . 'pt);"') . '>' . self::text($line) . '</span>'), '');
+            $lines = 1 === Iter\count($row->lines) ? self::text($row->lines[0]) : Str\join(Vec\map_with_key($row->lines, static fn (int $i, string $line): string => '<span' . (0 === $i ? '' : ' style="transform: translateY(' . self::pt($i * $key->lead) . 'pt);"') . '>' . self::text($line) . '</span>'), '');
 
             return '<tr style="' . $move . '"><td class="r">' . self::text($row->ref ?? '') . '</td><td class="n">' . $lines . '</td><td class="c">' . self::text($row->count) . '</td></tr>';
         }), '');
 
         return self::pageLayer($paperW, $ruleY + 2, $marks)
-            . '<table class="item-key" style="left: ' . self::pt($key->x0 - self::SIDE_PT) . 'pt; top: ' . self::pt($key->y0 - self::HEAD_PT) . 'pt; width: ' . self::pt($key->colW) . 'pt; font-size: ' . self::pt($key->px) . 'pt;">'
+            . '<div class="key-at" style="left: ' . self::pt($key->x0 - self::SIDE_PT) . 'pt; top: ' . self::pt($key->y0 - self::HEAD_PT) . 'pt; width: ' . self::pt($key->colW) . 'pt;"><table class="item-key" style="font-size: ' . self::pt($key->px) . 'pt;">'
             . '<caption style="transform: translateY(' . self::pt($headY / 2) . 'pt);">' . self::text($this->word('key_heading', $locale)) . '</caption>'
             . '<colgroup><col style="width: ' . self::pt($key->refW) . 'pt;"><col style="width: ' . self::pt(PlanKey::CELL_GAP + $key->nameW) . 'pt;"><col style="width: ' . self::pt(PlanKey::CELL_GAP + $key->countW) . 'pt;"></colgroup>'
-            . '<thead><tr>' . $heads . '</tr></thead><tbody>' . $body . '</tbody></table>';
+            . '<thead><tr>' . $heads . '</tr></thead><tbody>' . $body . '</tbody></table></div>';
     }
 
     /** Over the page from the paper's top-left, in points, as a background: drawn, so never read. */

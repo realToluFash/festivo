@@ -2909,7 +2909,7 @@ final class SeatingPrintTest extends ApiTestCase
             }
         }
         $room = Regex\first_match($html, '~<div class="room(?: marked)?" style="left: ([-0-9.]+)mm;~', Type\shape([1 => Type\string()], true)) ?? self::fail('no room');
-        $key = Regex\first_match($html, '~<table class="item-key" style="left: ([-0-9.]+)pt;~', Type\shape([1 => Type\string()], true)) ?? self::fail('no key');
+        $key = Regex\first_match($html, '~<div class="key-at" style="left: ([-0-9.]+)pt;~', Type\shape([1 => Type\string()], true)) ?? self::fail('no key');
         $keyLeft = $f($key[1]) - ($f($room[1]) + self::WALL_MM) * $pt;
         $marks = [...$chips, ...$refs];
         foreach (Regex\every_match(\rawurldecode($html), '~<polyline points="([^"]+)"~', Type\shape([1 => Type\string()], true)) ?? [] as $line) {
@@ -3282,12 +3282,13 @@ final class SeatingPrintTest extends ApiTestCase
     private function keyNames(string $html): array
     {
         $f = static fn (string $v): float => Type\float()->coerce($v);
-        $px = $f((Regex\first_match($html, '~<table class="item-key" style="[^"]*font-size: ([0-9.]+)pt;~', Type\shape([1 => Type\string()], true)) ?? self::fail('not keyed'))[1]);
+        $px = $f((Regex\first_match($html, '~<table class="item-key" style="font-size: ([0-9.]+)pt;~', Type\shape([1 => Type\string()], true)) ?? self::fail('not keyed'))[1]);
         $column = $f((Regex\first_match($html, '~<colgroup><col style="width: [0-9.]+pt;"><col style="width: ([0-9.]+)pt;">~', Type\shape([1 => Type\string()], true)) ?? self::fail('no name column'))[1]);
         $names = [];
         foreach (Regex\every_match($html, '~<td class="n">(.*?)</td>~', Type\shape([1 => Type\string()], true)) ?? [] as $cell) {
             $plain = Regex\replace($cell[1], '~<span class="noto">([^<]*)</span>~', '$1');
-            $lines = Vec\map(Regex\every_match($plain, '~<span[^>]*>([^<]*)</span>~', Type\shape([1 => Type\string()], true)) ?? [], static fn (array $line): string => \normalizer_normalize(\html_entity_decode($line[1], \ENT_QUOTES)) ?: $line[1]);
+            $spans = Regex\every_match($plain, '~<span[^>]*>([^<]*)</span>~', Type\shape([1 => Type\string()], true));
+            $lines = Vec\map(null === $spans ? [$plain] : Vec\map($spans, static fn (array $line): string => $line[1]), static fn (string $line): string => \normalizer_normalize(\html_entity_decode($line, \ENT_QUOTES)) ?: $line);
             foreach ($lines as $line) {
                 self::assertLessThanOrEqual($column - 3.0 + 0.01, InstrumentSans::medium(Str\trim($line), $px), $line . ' touches its count');
             }
@@ -3404,7 +3405,7 @@ final class SeatingPrintTest extends ApiTestCase
     private function assertKeyBesideThePlan(string $html): void
     {
         $pt = 72 / 25.4;
-        $key = Regex\first_match($html, '~<table class="item-key" style="left: ([-0-9.]+)pt;~', Type\shape([1 => Type\string()], true)) ?? self::fail('no key');
+        $key = Regex\first_match($html, '~<div class="key-at" style="left: ([-0-9.]+)pt;~', Type\shape([1 => Type\string()], true)) ?? self::fail('no key');
         $room = Regex\first_match($html, '~<div class="room(?: marked)?" style="left: ([-0-9.]+)mm; top: [-0-9.]+mm; width: ([0-9.]+)mm;~', Type\shape([1 => Type\string(), 2 => Type\string()], true)) ?? self::fail('no room');
 
         self::assertGreaterThan((Type\float()->coerce($room[1]) + Type\float()->coerce($room[2]) + 0.8) * $pt, Type\float()->coerce($key[1]));
