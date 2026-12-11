@@ -160,6 +160,7 @@ import { NIGHT_KEPT_PAGES, NIGHT_PAGES } from './night.ts';
 import { StationsPage } from './Stations.tsx';
 import { STAFF_TAB_PAGES } from './staffTabs.ts';
 import { SUPPORT_BILLING_PAGES } from './supportBilling.ts';
+import { SUPPORT_CREDITS_PAGES } from './supportCredits.ts';
 import { STATIONS_PAGES } from './stations.ts';
 import { TeamPage } from './Team.tsx';
 import { TEAM_STATES, type TeamStateName } from './team.ts';
@@ -896,6 +897,11 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
             Organisation not found (sc-3952) · desktop, and the desk reflowed at 320
           </h3>
           <BoardPages pages={SUPPORT_BILLING_PAGES} />
+          <h3>
+            Credits on Billing in the support console: Grant credits, Credit back, their refusals,
+            and Awaiting approval above 10,000 (sc-147455) · desktop, and the desk reflowed at 320
+          </h3>
+          <BoardPages pages={SUPPORT_CREDITS_PAGES} />
           <h3>
             The Credits card’s ledger and All credit entries (sc-99054) · desktop, and 320 px in
             English and French
