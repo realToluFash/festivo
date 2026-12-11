@@ -177,11 +177,11 @@ jobs:
   # command from the README, against the exact image, with the same extensions.
   # A green CI and a red laptop is worse than a slow CI.
   #
-  # The suite took twenty-two minutes on one runner's four processes, so three
-  # runners each take a third of its files. The checks that are not tests run
+  # The suite took twenty-two minutes on one runner's four processes, so four
+  # runners each take a quarter of its files. The checks that are not tests run
   # once, on the first.
   api:
-    name: API ${{ matrix.shard }}/3
+    name: API ${{ matrix.shard }}/4
     needs: changes
     if: needs.changes.outputs.api == 'true' || needs.changes.outputs.everything == 'true'
     runs-on: ubuntu-latest
@@ -190,7 +190,7 @@ jobs:
       # the first one to fail.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
 
@@ -313,8 +313,8 @@ jobs:
         # only way to be sure of that. One more for each ParaTest process.
         run: npm run test:db -- --processes 4
 
-      - name: This shard's third of the suite
-        run: node scripts/api-test-shard.mjs --shard ${{ matrix.shard }}/3
+      - name: This shard's quarter of the suite
+        run: node scripts/api-test-shard.mjs --shard ${{ matrix.shard }}/4
 
       - name: Tests
         # Four processes, one per core of the runner.

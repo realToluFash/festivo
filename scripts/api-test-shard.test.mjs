@@ -4,11 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { shardConfig, shardOf, testFiles } from './api-test-shard.mjs';
 
-/**
- * The failure this guards is the quiet one: a test file in no shard stops
- * running, and every shard still goes green.
- */
-describe('the API suite, split into shards', () => {
+describe('the API suite, split into shards, loses no test file', () => {
   const files = testFiles();
   const dist = readFileSync('services/api/phpunit.dist.xml', 'utf8');
 

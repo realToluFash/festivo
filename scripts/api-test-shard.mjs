@@ -1,15 +1,6 @@
 #!/usr/bin/env node
-/*
- * Narrows the API suite to one shard of it, for a CI job that runs a third.
- *
- * Writes services/api/phpunit.xml, which PHPUnit reads in place of
- * phpunit.dist.xml and git ignores: the same configuration, with the suite's
- * directory replaced by this shard's files. `npm run test:api:parallel` then
- * runs only those. The files are dealt out in sorted order, one to each shard
- * in turn, so every file is in exactly one shard whatever the number of them.
- *
- *   node scripts/api-test-shard.mjs --shard 2/3
- */
+// Writes services/api/phpunit.xml, which PHPUnit reads in place of the dist file and
+// git ignores: one shard of the suite's files. `--shard 2/4` is the second of four.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
