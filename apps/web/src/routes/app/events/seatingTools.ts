@@ -49,21 +49,28 @@ function touchesFloat(record: MutationRecord): boolean {
     : inColumn || [...record.addedNodes, ...record.removedNodes].some(float);
 }
 
-/** Measured again once a tool appears, goes, moves or resizes, or the canvas resizes; a pan or a zoom leaves the tools where they are. */
+function measureTools(
+  node: Element,
+  setTools: (next: (now: readonly FloorBox[]) => readonly FloorBox[]) => void,
+): void {
+  const next = floatBoxes(node);
+
+  setTools((now) => (sameBoxes(now, next) ? now : next));
+}
+
+/** Measured after every render, as a class on the canvas moves a tool without resizing it (sc-146691), and again once a tool appears, goes or resizes, or the canvas resizes. */
 export function useTools(): [(node: HTMLDivElement | null) => void, readonly FloorBox[]] {
   const [node, setNode] = useState<HTMLDivElement | null>(null);
   const [tools, setTools] = useState<readonly FloorBox[]>([]);
 
   useLayoutEffect(() => {
+    if (node != null) measureTools(node, setTools);
+  });
+
+  useLayoutEffect(() => {
     if (node == null) return;
-    const measure = () => {
-      const next = floatBoxes(node);
-
-      setTools((now) => (sameBoxes(now, next) ? now : next));
-    };
-
-    measure();
     if (typeof ResizeObserver === 'undefined' || typeof MutationObserver === 'undefined') return;
+    const measure = () => measureTools(node, setTools);
     const sized = new ResizeObserver(measure);
     const watchFloats = () =>
       [...node.querySelectorAll('.st-float'), ...toolsIn(node)].forEach((bar) =>
