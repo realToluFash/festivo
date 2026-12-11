@@ -563,6 +563,24 @@ hand, since a mistake there stops the machine.
 - Without the token, Settings shows the values and offers no Save or Undo. Each save and
   undo is kept in `runs/controls.jsonl` with each field's old and new value.
 
+**Queue, on each role, shows everything that waits for it**, in the order it is claimed,
+under what its workers hold now, read from the machine that counts the role. Settings and
+Queue each open over the page and close with Close, Esc or a click outside.
+
+- **An item is moved by dragging it or with its arrows.** What the owner places is claimed
+  first, in that order, and stays there through every sync; everything down to the moved
+  item is placed with it, since an item's place holds only while what stands above it does.
+  Work sq derives later joins behind what was placed, in sq's own order, whatever its
+  priority. **Back to sq's order** forgets every place.
+- **The order is one role's.** An item offered to several roles, as a story is to every
+  developer, keeps sq's place in the others' queues.
+- **Add to queue gives the role work in the owner's own words**, about a story sq has
+  synced or about none. It is a work item of kind `owner`, first in sq's order, that no sync
+  retires; the role is shown the words, with the story when one is named, and finishes it
+  with `done` like any other. **Remove** takes it back while it still waits.
+- Without the token the queue is shown and nothing in it can be changed. Each change is
+  kept in `runs/controls.jsonl`.
+
 ## An emulator on another computer
 
 A tester's stack, bundler and worker stay on this machine; with `emulatorHost` set on its role,

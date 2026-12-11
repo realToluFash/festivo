@@ -371,6 +371,14 @@ def render(p, db, row, cache):
             return next_lines(p, f"{SQ} {p.role} claim sc-{story['id']}",
                               f"{SQ} {p.role} done {row['id']} --note \"<one line>\"")
         return next_lines(p, f"{SQ} {p.role} done {row['id']} --note \"<one line>\"")
+    if kind == store.OWNER:
+        if story:
+            story_for(p, db, story, p.role)
+            p.add("")
+        p.add("The owner put this in your queue from sq web:", f"  {row['reason']}", "",
+              "Do what it asks, and say what you did in the note; if it is not yours to do, "
+              "say whose it is.")
+        return next_lines(p, f"{SQ} {p.role} done {row['id']} --note \"<one line>\"")
     if kind == "machine":
         p.add(f"You are {row['pool']}: this machine only. Never run a command against another "
               "computer, and leave CI, deploys and stories to the machine holding the ops "

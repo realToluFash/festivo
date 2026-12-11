@@ -59,6 +59,7 @@ Every read goes through a ledger of what the role has already been shown.
 | `main`                         | ops                                            | main's last runs and the failed log                                                                                                                            |
 | `close`                        | the builder                                    | a pull request open on an archived story, once, and the `pr-close` to run                                                                                      |
 | `stranded`                     | ops                                            | each open PR with no story, or untouched for 24 hours: its age, its story's state and whose step it waits on; at most once a day                               |
+| `owner`                        | the role it was added for                      | what the owner wrote in **Add to queue** on `sq web`, with the story when one is named                                                                         |
 | `pick`, `sweep`                | the role                                       | the role's digest (below)                                                                                                                                      |
 
 The digests: queue order for developers and testers; To Do and Waiting On Owner for the PM, Needs Design for the designer, QA outstanding items,
