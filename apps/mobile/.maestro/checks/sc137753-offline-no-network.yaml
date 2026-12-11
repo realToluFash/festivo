@@ -1,4 +1,4 @@
-# sc-137753: (restore line quoted, API and hub stopped) with the API stopped, a payer's detail says Sending a link needs a connection. Needs ${METRO_URL}, ${EV}, ${P1}, ${HELPER_URL}. Brings the API back in onFlowComplete.
+# sc-137753: (restore line block-style, API and hub offline) with the API stopped, a payer's detail says Sending a link needs a connection. Needs ${METRO_URL}, ${EV}, ${P1}, ${HELPER_URL}. Brings the API back in onFlowComplete.
 appId: host.exp.Exponent
 onFlowComplete:
   - runScript:
