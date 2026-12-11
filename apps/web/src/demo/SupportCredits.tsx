@@ -197,7 +197,7 @@ export function CreditsCard({
               <span className="ct-on">Balance</span>
               <span className="sb-balance-n">{creditsWord(balance)}</span>
             </p>
-            {waiting > 0 && <p className="ct-on">{W.notInBalance(waiting)}</p>}
+            {waiting > 0 && <p className="sc-waiting">{W.notInBalance(waiting)}</p>}
           </div>
           {asked.length > 0 && (
             <>
@@ -222,8 +222,8 @@ export function CreditsCard({
                 const line = sent.get(row.id);
 
                 return (
-                  <li key={row.id} className="sb-row sb-ledger sc-ledger">
-                    <span className="sb-when">{day(row.at)}</span>
+                  <li key={row.id} className="sb-row sc-ledger">
+                    <span className="sb-when sc-when">{day(row.at)}</span>
                     <span className="sc-words">
                       {row.words}
                       {row.corrects != null && (
@@ -325,10 +325,10 @@ function AskedRow({ asked, onDecide }: { asked: Asked; onDecide: (how: Deciding[
       {asked.action.kind === 'creditBack' && (
         <span className="sc-line">{W.forLine(sentName(asked.action.sent))}</span>
       )}
-      <span className="sc-line sb-agent">
+      <span className="sc-line sc-who">
         {W.askedBy(asked.agent, atLine(asked.at), asked.reason)}
       </span>
-      {mine && <span className="sc-line sb-agent">{W.yours}</span>}
+      {mine && <span className="sc-line sc-who">{W.yours}</span>}
     </li>
   );
 }
@@ -372,7 +372,8 @@ function CreditDialog({
     setErrors((shown) => {
       const kept: CreditErrors = {};
       for (const key of Object.keys(now) as CreditField[]) {
-        if (shown[key] != null) kept[key] = now[key];
+        const said = now[key];
+        if (shown[key] != null && said != null) kept[key] = said;
       }
 
       return kept;
