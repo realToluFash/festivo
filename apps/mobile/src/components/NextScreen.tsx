@@ -31,7 +31,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
 import { blockName } from '../kit/blockName.ts';
-import { heldRunOutLine, heldRunOutResult, landedLine, runOutRest } from '../kit/runOutWords.ts';
+import { heldRunOutLine, heldRunOutResult, landedLine, runOutChoices } from '../kit/runOutWords.ts';
 import { type RequestLine, cardActions, refusalWords } from '../kit/floorRequestWords.ts';
 import { type UndoKept, keptSubjects, undoLasts } from '../kit/nextUndo.ts';
 import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
@@ -729,11 +729,6 @@ function itemNames(t: TFunction, names: readonly (string | null)[]): string {
   );
 }
 
-const HELD_RUN_OUT_CHOICES = [
-  'whatsReadyNow',
-  'waitForAll',
-] as const satisfies readonly HeldChoice[];
-
 /** A guest waiting for a choice on a run-out item (sc-59384): held, on no tray, with the held guest's two choices as the demo's card has them. */
 function RunOutHeld({
   held,
@@ -750,6 +745,7 @@ function RunOutHeld({
   const side = phone ? tokens.sizeHitPhonePrimary : tokens.sizeHit;
   const guest = held.guest.name ?? t('service.floor.seat', { seat: held.guest.seat });
   const result = heldRunOutResult(t, held, (names) => itemNames(t, names));
+  const choices = runOutChoices(held);
 
   return (
     <View style={styles.card} testID={`next.held.${held.order.id}`}>
@@ -770,9 +766,9 @@ function RunOutHeld({
           {heldRunOutLine(t, held.runOut)}
         </Text>
       </View>
-      {runOutRest(held).length > 0 && (
+      {choices.length > 0 && (
         <View style={styles.segments} accessibilityRole="radiogroup">
-          {HELD_RUN_OUT_CHOICES.map((choice) => {
+          {choices.map((choice) => {
             const on = held.order.choice === choice;
 
             return (

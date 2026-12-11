@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 import en from '../i18n/locales/en.json';
 
-import { heldRunOutResult, runOutRest } from './runOutWords.ts';
+import { heldRunOutResult, runOutChoices, runOutRest } from './runOutWords.ts';
 
 beforeAll(() =>
   init({
@@ -17,7 +17,7 @@ beforeAll(() =>
 const list = (names: readonly (string | null)[]) =>
   new Intl.ListFormat('en', { type: 'conjunction' }).format(names.map((one) => one ?? ''));
 
-function femi(keys: readonly string[], choice: HeldChoice | null): NextHeld {
+function femi(keys: readonly string[], choice: HeldChoice | null, anyReady = true): NextHeld {
   const names: Record<string, string> = { beef: 'Beef', rice: 'Jollof rice', plantain: 'Plantain' };
 
   return {
@@ -27,6 +27,7 @@ function femi(keys: readonly string[], choice: HeldChoice | null): NextHeld {
       choice,
     },
     runOut: ['Beef'],
+    anyReady,
   } as unknown as NextHeld;
 }
 
@@ -61,5 +62,20 @@ describe('a guest waiting for a choice on Next', () => {
     expect(heldRunOutResult(t, held, list)).toBe(
       'Beef is all that’s on the plate. It goes first on a tray here once the floor lead chooses and it’s ready.',
     );
+  });
+
+  it('offers both choices while something else on the plate is Ready', () => {
+    expect(runOutChoices(femi(['beef', 'rice'], null))).toEqual(['whatsReadyNow', 'waitForAll']);
+  });
+
+  it('offers only Wait for all while the rest of the plate is all Preparing', () => {
+    const held = femi(['beef', 'rice'], 'whatsReadyNow', false);
+
+    expect(runOutChoices(held)).toEqual(['waitForAll']);
+    expect(heldRunOutResult(t, held, list)).toBeNull();
+  });
+
+  it('offers no choice when the run-out item is all that is on the plate', () => {
+    expect(runOutChoices(femi(['beef'], null))).toEqual([]);
   });
 });
