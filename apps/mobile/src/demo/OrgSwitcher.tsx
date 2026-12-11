@@ -24,6 +24,8 @@ import type { Tell } from '../components/TodayParts.tsx';
 import type { OrgOpening } from '../components/todayShell.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { CreateWalkWindow, type WalkOpening, deviceNow } from '../components/CreateWalkWindow.tsx';
+import { TermsReadyWindow } from './termsAtFounding/TermsReadyWindow.tsx';
+import type { TermsMode } from './termsAtFounding/terms.ts';
 import { inModal } from '../kit/anchoredMenu.ts';
 import { type Walk, type WalkAnswer, freshWalk } from '../kit/createWalk.ts';
 import {
@@ -122,6 +124,7 @@ const landing: { words: string | null } = { words: null };
 export function OrgSwitcherProvider({
   state,
   create = null,
+  terms = null,
   none = false,
   invited = false,
   place = null,
@@ -134,6 +137,8 @@ export function OrgSwitcherProvider({
   place?: Place | null;
   /** ?create=: the walk opens on load in that state; `created` lands in the new organisation. */
   create?: CreateState | null;
+  /** ?terms=: step 3 is sc-150522's, with the Terms line or with none while the Terms are unpublished, `name` its name. */
+  terms?: { mode: TermsMode; name: string } | null;
   /** ?orgs=none: Folake in no organisation. */
   none?: boolean;
   /** With none, ?state=invitations: her two invitations waiting. */
@@ -404,27 +409,40 @@ export function OrgSwitcherProvider({
           onNotNow={() => setSession(notNow(store.session))}
         />
       )}
-      {walking != null && (
-        <CreateWalkWindow
-          key={`walk${walking.visit}`}
-          opening={walking}
-          open={walkOpen}
+      {walking != null && terms != null && walking.walk.step === 3 && walkOpen ? (
+        <TermsReadyWindow
+          key={`terms${walking.visit}`}
+          walk={{ ...walking.walk, name: terms.name }}
+          terms={terms.mode}
           email={VIEWER.email}
-          statusBar={statusBar}
           currencies={SAMPLE_CURRENCIES}
-          managedBanner={
-            <ManagedBanner
-              onChange={() => {
-                onCancelWalk();
-                setTimeout(() => router.push('/demo/settings/account'), SETTLED_MS);
-              }}
-              testID="createWalk.managed"
-            />
-          }
           create={sendWalk}
-          onCancel={onCancelWalk}
+          onClose={onCancelWalk}
           onCreated={onCreated}
         />
+      ) : (
+        walking != null && (
+          <CreateWalkWindow
+            key={`walk${walking.visit}`}
+            opening={walking}
+            open={walkOpen}
+            email={VIEWER.email}
+            statusBar={statusBar}
+            currencies={SAMPLE_CURRENCIES}
+            managedBanner={
+              <ManagedBanner
+                onChange={() => {
+                  onCancelWalk();
+                  setTimeout(() => router.push('/demo/settings/account'), SETTLED_MS);
+                }}
+                testID="createWalk.managed"
+              />
+            }
+            create={sendWalk}
+            onCancel={onCancelWalk}
+            onCreated={onCreated}
+          />
+        )
       )}
     </SwitcherContext.Provider>
   );

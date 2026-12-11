@@ -772,6 +772,66 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     ],
   },
   {
+    page: 'Founding accepts Soirely’s Terms · sc-150522',
+    boards: [
+      {
+        title: 'Ready to create it? · the Terms line',
+        what: 'Over Create organisation; step 3 alone, Back and Cancel close it',
+        href: '/demo/today?create=ready&terms=line',
+      },
+      {
+        title: 'Ready to create it? · a 100-character name',
+        what: 'Wraps inside the line, never cut',
+        href: '/demo/today?create=ready&terms=long',
+      },
+      {
+        title: 'Ready to create it? · creating',
+        what: 'Creating…, the line kept',
+        href: '/demo/today?create=creating&terms=line',
+      },
+      {
+        title: 'Ready to create it? · too many for now',
+        what: 'As today, the line kept',
+        href: '/demo/today?create=limited&terms=line',
+      },
+      {
+        title: 'Ready to create it? · did not work',
+        what: 'As today, the line kept',
+        href: '/demo/today?create=failed&terms=line',
+      },
+      {
+        title: 'Ready to create it? · Terms not published',
+        what: 'No line',
+        href: '/demo/today?create=ready&terms=unpublished',
+      },
+      {
+        title: 'Your organisation · the name blank',
+        what: 'By creating your organisation, …: it never names it',
+        href: '/demo/organisation',
+      },
+      {
+        title: 'Your organisation · the name typed',
+        what: 'The same line: it does not change as the name is typed',
+        href: '/demo/organisation?terms=line',
+      },
+      {
+        title: 'Your organisation · Terms not published',
+        what: 'No line',
+        href: '/demo/organisation?terms=unpublished',
+      },
+      {
+        title: 'Your organisation · managed, nothing to join',
+        what: 'No fields, no line',
+        href: '/demo/organisation?state=managed',
+      },
+      {
+        title: 'You’re invited · Join Ire Events',
+        what: 'Joining founds nothing: no line',
+        href: '/demo/invited',
+      },
+    ],
+  },
+  {
     page: 'Settings · B Confetti',
     boards: [
       {

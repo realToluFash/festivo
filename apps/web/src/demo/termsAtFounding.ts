@@ -15,7 +15,7 @@ export function termsNameOf(raw: string | null): string {
   return raw === 'long' ? NAME_100 : NEW_ORG.name;
 }
 
-/** The name the sentence names, or null while it is blank: then it reads "your organisation" (pm proposal, #153036). */
+/** The name the sentence names, or null for "your organisation": A few details never names it (pm, #153042). */
 export function termsName(name: string): string | null {
   const named = name.trim();
 
@@ -64,9 +64,9 @@ export const TERMS_AT_FOUNDING_PAGES: readonly {
     states: [
       {
         to: '/demo/create-account?page=details&state=terms-typed',
-        name: 'Founding, “Lumen Feiras” typed',
+        name: 'Founding, “Lumen Feiras” typed: the line names no organisation',
       },
-      { to: '/demo/create-account?page=details', name: 'Founding, the name still blank' },
+      { to: '/demo/create-account?page=details', name: 'Founding, the name blank: the same line' },
       { to: '/demo/ways-in?page=details&state=accepted', name: 'An invitation accepted: no line' },
       {
         to: '/demo/ways-in?page=details&state=managedNone',

@@ -715,7 +715,7 @@ export function Details({
 
         {offer !== 'company' && (
           <div className="tf-close">
-            {founds && terms === 'line' && <TermsLine name={organisation} id="terms-line" />}
+            {founds && terms === 'line' && <TermsLine id="terms-line" />}
             <button
               className="button button-primary demo-wide"
               type="submit"

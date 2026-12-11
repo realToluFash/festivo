@@ -11,6 +11,7 @@ import { useSystemBack } from '../../src/components/useSystemBack.ts';
 import { useLayout } from '../../src/layout/useLayout.ts';
 import { withBoldText } from '../../src/demo/boldText/BoldTextSwitch.tsx';
 import { createStateOf } from '../../src/demo/createOrg/CreateWalk.ts';
+import { termsOf } from '../../src/demo/termsAtFounding/terms.ts';
 import { NoOrganisation } from '../../src/demo/createOrg/NoOrganisation.tsx';
 import { noOrgBoardOf } from '../../src/demo/settings/fromNone.ts';
 import { OrgSwitcherProvider, useCurrentPlace } from '../../src/demo/OrgSwitcher.tsx';
@@ -104,6 +105,7 @@ function DemoTodayScreen() {
     load?: string;
     retry?: string;
     linked?: string;
+    terms?: string;
   }>();
   const place = useCurrentPlace();
   // An organisation made in the walk has no events yet.
@@ -206,9 +208,17 @@ function DemoTodayScreen() {
   return (
     <OrgSwitcherProvider
       // A deep link to another state starts it afresh, as opening it from the index does.
-      key={[params.switcher, params.create, params.orgs, params.state, params.load].join('|')}
+      key={[
+        params.switcher,
+        params.create,
+        params.orgs,
+        params.state,
+        params.load,
+        params.terms,
+      ].join('|')}
       state={switcherStateOf(params.switcher)}
       create={createStateOf(params.create)}
+      terms={termsOf(params.terms)}
       none={params.orgs === 'none'}
       invited={params.state === 'invitations'}
       statusBar={bar}
