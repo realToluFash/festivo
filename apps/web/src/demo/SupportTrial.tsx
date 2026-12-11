@@ -1,9 +1,9 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { Dialog, Field } from '../components/SettingsParts.tsx';
 import { focusWhenFree } from '../layers.ts';
-import type { SupportBilling as Billing } from './supportBilling.ts';
+import type { SupportBilling as Billing, Told } from './supportBilling.ts';
 import {
   type ExtendErrors,
   type ExtendField,
@@ -32,9 +32,10 @@ import './supportTrial.css';
 
 type OnTrial = Extract<Trial, { kind: 'on' }>;
 
-interface Told {
-  words: string;
-  audit: string;
+/** Another story's action in the card's header: its button and its dialog, on the card's billing as it now is. */
+export interface SubscriptionAction {
+  key: string;
+  render: (billing: Billing, done: (next: Billing, told: Told) => void) => ReactNode;
 }
 
 const OPENS_START: readonly SupportTrialState[] = ['trialStart'];
@@ -44,11 +45,17 @@ const OPENS_EXTEND: readonly SupportTrialState[] = ['trialExtend', 'trialInvalid
 export function SubscriptionCard({
   billing: first,
   start,
+  actions = [],
+  told: toldFirst = null,
+  scroll = false,
   fallback,
   children,
 }: {
   billing: Billing;
   start: SupportTrialState | null;
+  actions?: readonly SubscriptionAction[];
+  told?: Told | null;
+  scroll?: boolean;
   fallback: ReactNode;
   children: (billing: Billing, trial: ReactNode) => ReactNode;
 }) {
@@ -63,13 +70,13 @@ export function SubscriptionCard({
         ? 'extend'
         : null,
   );
-  const [told, setTold] = useState<Told | null>(null);
+  const [told, setTold] = useState<Told | null>(toldFirst);
 
   useEffect(() => {
     const here = card.current;
-    if (start == null || here == null || !('scrollIntoView' in here)) return;
+    if ((start == null && !scroll) || here == null || !('scrollIntoView' in here)) return;
     here.scrollIntoView({ block: 'start' });
-  }, [start]);
+  }, [start, scroll]);
 
   const done = (next: { billing: Billing; trial: Trial }, words: Told) => {
     setBilling(next.billing);
@@ -77,6 +84,18 @@ export function SubscriptionCard({
     setAsking(null);
     setTold(words);
     focusWhenFree(() => notice.current);
+  };
+
+  const [changes, setChanges] = useState(0);
+
+  useEffect(() => {
+    if (changes > 0) focusWhenFree(() => notice.current);
+  }, [changes]);
+
+  const changed = (next: Billing, words: Told) => {
+    setBilling(next);
+    setTold(words);
+    setChanges((n) => n + 1);
   };
 
   const begin = (reason: string) => {
@@ -110,10 +129,17 @@ export function SubscriptionCard({
         <h2 id="sb-subscription" className="sb-title">
           Subscription
         </h2>
-        {fallback == null && action != null && (
-          <button type="button" className="button" onClick={() => setAsking(action.ask)}>
-            {action.words}
-          </button>
+        {fallback == null && (action != null || actions.length > 0) && (
+          <div className="sb-actions">
+            {action != null && (
+              <button type="button" className="button" onClick={() => setAsking(action.ask)}>
+                {action.words}
+              </button>
+            )}
+            {actions.map((one) => (
+              <Fragment key={one.key}>{one.render(billing, changed)}</Fragment>
+            ))}
+          </div>
         )}
       </div>
       {fallback ?? (

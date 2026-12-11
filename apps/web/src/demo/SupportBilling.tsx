@@ -6,6 +6,7 @@ import { LayersContext, useDeskLayers } from '../layers.ts';
 import { NotFound } from '../routes/public/NotFound.tsx';
 import { CreditsCard } from './SupportCredits.tsx';
 import { OverridesCard } from './SupportOverride.tsx';
+import { ChangePlansVersion } from './SupportPlansVersion.tsx';
 import { PaymentsCard } from './SupportRefund.tsx';
 import { SubscriptionCard } from './SupportTrial.tsx';
 import {
@@ -36,6 +37,12 @@ import {
 } from './supportBilling.ts';
 import { type SupportCreditsState, creditsStateOf } from './supportCredits.ts';
 import { type SupportOverrideState, overrideStateOf } from './supportOverride.ts';
+import {
+  type SupportVersionState,
+  versionSampleFor,
+  versionStateOf,
+  versionToldFor,
+} from './supportPlansVersion.ts';
 import { type SupportRefundState, refundStateOf } from './supportRefund.ts';
 import { type SupportTrialState, trialSampleFor, trialStateOf } from './supportTrial.ts';
 import './billing.css';
@@ -53,21 +60,28 @@ export function SupportBilling() {
   const [params] = useSearchParams();
   const overrides = overrideStateOf(params.get('state'));
   const trial = trialStateOf(params.get('state'));
+  const version = versionStateOf(params.get('state'));
   const credits = creditsStateOf(params.get('state'));
   const refund = refundStateOf(params.get('state'));
   const state =
     overrides != null || refund === 'refundEur'
       ? 'free'
-      : trial != null || credits != null || refund != null
+      : trial != null || version != null || credits != null || refund != null
         ? 'filled'
         : supportBillingStateOf(params.get('state'));
   const org = params.get('org');
-  const billing = trial == null ? sampleFor(state, org) : trialSampleFor(trial);
+  const billing =
+    trial != null
+      ? trialSampleFor(trial)
+      : version != null
+        ? versionSampleFor(version)
+        : sampleFor(state, org);
   const { layers, covered, setHost } = useDeskLayers();
 
   if (
     overrides === 'overrideNoBilling' ||
     trial === 'trialNoBilling' ||
+    version === 'versionNoBilling' ||
     credits === 'creditsNoBilling' ||
     refund === 'refundNoBilling'
   )
@@ -91,6 +105,7 @@ export function SupportBilling() {
             state={state}
             overrides={overrides}
             trial={trial}
+            version={version}
             credits={credits}
             refund={refund}
             covered={covered}
@@ -108,6 +123,7 @@ function BillingPage({
   state,
   overrides,
   trial,
+  version,
   credits,
   refund,
   covered,
@@ -117,6 +133,7 @@ function BillingPage({
   state: string;
   overrides: SupportOverrideState | null;
   trial: SupportTrialState | null;
+  version: SupportVersionState | null;
   credits: SupportCreditsState | null;
   refund: SupportRefundState | null;
   covered: boolean;
@@ -186,6 +203,16 @@ function BillingPage({
             key={section}
             billing={billing}
             start={trial}
+            actions={[
+              {
+                key: 'plans-version',
+                render: (now, done) => (
+                  <ChangePlansVersion billing={now} start={version} onDone={done} />
+                ),
+              },
+            ]}
+            told={versionToldFor(version, billing)}
+            scroll={version != null}
             fallback={fallback(section)}
           >
             {(now, trialFact) => <Subscription billing={now} trial={trialFact} />}
