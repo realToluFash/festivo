@@ -1292,6 +1292,7 @@ final class SeatingPrintTest extends ApiTestCase
                 $named = [];
                 foreach ($parts as $part) {
                     [$letter, $cell] = $this->partCell($part, 3000);
+                    $this->assertKeptToItsPart($part, $cell, 3000, 2000, $paper . $format . ' Part ' . $letter);
                     $drawn = $this->partNames($part);
                     foreach (Vec\range(1, 10) as $n) {
                         $exit = Box::of(FeatureGeometry::box(FeatureShape::Rectangle, 200, 30, 90, 15, 300 + 160 * ($n - 1)));
@@ -2991,6 +2992,33 @@ final class SeatingPrintTest extends ApiTestCase
         $drawn = Str\join(Vec\map(Regex\every_match($section, "~url\\('data:image/svg\\+xml,([^']*)'\\)~", Type\shape([1 => Type\string()], true)) ?? [], static fn (array $one): string => \rawurldecode($one[1])), '');
 
         return Vec\map(Regex\every_match($drawn, '~<text [^>]*font-size="12" font-weight="600"[^>]*>([^<]*)</text>~', Type\shape([1 => Type\string()], true)) ?? [], static fn (array $one): string => \html_entity_decode($one[1], \ENT_QUOTES));
+    }
+
+    /** sc-149337: on a part page every reference sits inside its part on each side that meets another part, and the part's own items end at the strip there, short of the key and the scale bar. */
+    private function assertKeptToItsPart(string $section, Box $cell, int $roomW, int $roomL, string $what): void
+    {
+        $f = static fn (string $v): float => Type\float()->coerce($v);
+        $width = $f((Regex\first_match($section, '~<div class="room bare" style="left: [-0-9.]+mm; top: [-0-9.]+mm; width: ([0-9.]+)mm;~', Type\shape([1 => Type\string()], true)) ?? self::fail('no part'))[1]);
+        $cm = $roomW / $width;
+        foreach (Regex\every_match($section, '~<span class="ref(?: off)?" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;[^"]*">([^<]*)</span>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string(), 5 => Type\string()], true)) ?? [] as $ref) {
+            $box = new Box($f($ref[1]) * $cm, $f($ref[2]) * $cm, ($f($ref[1]) + $f($ref[3])) * $cm, ($f($ref[2]) + $f($ref[4])) * $cm);
+            $named = $what . ': ' . \html_entity_decode($ref[5], \ENT_QUOTES);
+            self::assertTrue($cell->x0 < 1 || $box->x0 >= $cell->x0 - 0.5, $named . ' in the strip on the left');
+            self::assertTrue($cell->y0 < 1 || $box->y0 >= $cell->y0 - 0.5, $named . ' in the strip above');
+            self::assertTrue($cell->x1 > $roomW - 1 || $box->x1 <= $cell->x1 + 0.5, $named . ' in the strip on the right');
+            self::assertTrue($cell->y1 > $roomL - 1 || $box->y1 <= $cell->y1 + 0.5, $named . ' in the strip below');
+        }
+        $clips = Regex\every_match($section, '~<div class="clip" style="left: ([-0-9.]+)pt; top: ([-0-9.]+)pt; width: ([0-9.]+)pt; height: ([0-9.]+)pt;">~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string()], true)) ?? [];
+        self::assertCount(2, $clips, $what . ': the grey items\' clip and the part\'s own');
+        $own = $clips[1];
+        $scale = Regex\first_match($section, '~<p class="scale" style="left: [-0-9.]+mm; top: ([-0-9.]+)mm;~', Type\shape([1 => Type\string()], true)) ?? self::fail('no scale bar');
+        $key = Regex\first_match($section, '~<div class="key-at" style="left: ([-0-9.]+)pt;~', Type\shape([1 => Type\string()], true)) ?? self::fail('no key');
+        if ($cell->y1 < $roomL - 1) {
+            self::assertLessThan($f($scale[1]) * 72 / 25.4, $f($own[2]) + $f($own[4]), $what . ': its own items run onto the scale bar');
+        }
+        if ($cell->x1 < $roomW - 1) {
+            self::assertLessThan($f($key[1]), $f($own[1]) + $f($own[3]), $what . ': its own items run onto the key');
+        }
     }
 
     /** @return array{string, Box} the part a part page draws, by its letter and its cell in centimetres, read off its key plan */
