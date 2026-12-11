@@ -114,7 +114,7 @@ export function Countdown({
   }, [left, say, t]);
 
   return (
-    <div className="mg-countdown">
+    <div className="mg-countdown" data-newest-end>
       <span className="mg-clock" aria-hidden="true">
         <svg viewBox="0 0 28 28" width={28} height={28}>
           <circle className="mg-clock-track" cx={14} cy={14} r={12.5} />

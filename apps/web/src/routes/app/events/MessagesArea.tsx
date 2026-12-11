@@ -218,7 +218,7 @@ interface Desk {
   guests: PickableGuest[] | null;
   guestsFailed: boolean;
   whyOff: string | undefined;
-  focus: (key: string) => void;
+  focus: (key: string, options?: { stay?: boolean }) => void;
   /** A part a pane loads by itself has come in, so a focus waiting for it lands now. */
   shown: () => void;
   say: (words: string) => void;
@@ -3354,7 +3354,7 @@ function MessagePane({
         onCancel={() => cancel(last)}
         onOver={(until, hadFocus) => {
           setEnded(until);
-          if (hadFocus) desk.focus(saidKey(last.id));
+          if (hadFocus) desk.focus(saidKey(last.id), { stay: true });
         }}
         onGoneWithFocus={(id) => {
           goneWithFocus.current = id;

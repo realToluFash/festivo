@@ -1,4 +1,5 @@
 const NEAR = 8;
+const NOBODY = Symbol('nobody');
 
 type Newest = (list: HTMLElement) => Element | null;
 
@@ -21,16 +22,23 @@ function nameOf(item: Element | null): unknown {
   return item instanceof HTMLElement && item.dataset.newest != null ? item.dataset.newest : item;
 }
 
+/** An item holding a `data-newest-end` part, on opening or later, is shown at the stream's foot instead of its start, until a newer item comes. */
 function follow(list: HTMLElement | null, newestOf: Newest): (() => void) | undefined {
   if (list == null) return undefined;
 
   let newest = nameOf(newestOf(list));
+  let footFor: unknown = NOBODY;
   let pinned = true;
+  const target = (): number => {
+    if (list.querySelector('[data-newest-end]') != null) footFor = newest;
+
+    return footFor === newest ? list.scrollHeight : topOf(list, newestOf(list));
+  };
   const go = (): void => {
-    list.scrollTop = topOf(list, newestOf(list));
+    list.scrollTop = target();
   };
   const onScroll = (): void => {
-    const at = Math.min(topOf(list, newestOf(list)), list.scrollHeight - list.clientHeight);
+    const at = Math.min(target(), list.scrollHeight - list.clientHeight);
 
     pinned = Math.abs(list.scrollTop - at) <= NEAR;
   };
