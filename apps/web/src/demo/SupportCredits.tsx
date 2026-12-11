@@ -16,8 +16,6 @@ import {
   type Happened,
   type Made,
   NOW,
-  SAMPLE_MADE,
-  SAMPLE_RETURNED,
   type Sent,
   type SupportCreditsState,
   actionName,
@@ -27,7 +25,11 @@ import {
   formFor,
   leftOn,
   madeOf,
+  onlyLeft,
+  refusedLeft,
   sampleAsked,
+  sampleMade,
+  sampleReturned,
   sentLines,
   sentName,
   waitsForApproval,
@@ -45,7 +47,7 @@ interface Told {
   emailed: boolean;
 }
 
-type Deciding = { asked: Asked; how: 'approve' | 'decline' | 'withdraw' };
+type Deciding = { asked: Asked; how: 'approve' | 'decline' | 'withdraw'; refused: number | null };
 
 /** sc-147455: the Credits card on sc-3952's Billing page, with Grant credits…, Credit back… and Awaiting approval (SupportCredits.dc.html). */
 export function CreditsCard({
@@ -59,10 +61,10 @@ export function CreditsCard({
 }) {
   const card = useRef<HTMLElement>(null);
   const [returned, setReturned] = useState<Readonly<Record<string, number>>>(
-    start == null ? {} : SAMPLE_RETURNED,
+    start == null ? {} : sampleReturned(start),
   );
   const sent = sentLines(billing.ledger, returned);
-  const [made, setMade] = useState<readonly Made[]>(start == null ? [] : SAMPLE_MADE);
+  const [made, setMade] = useState<readonly Made[]>(start == null ? [] : sampleMade(start));
   const [balance, setBalance] = useState(billing.balance);
   const [asked, setAsked] = useState<readonly Asked[]>(() =>
     start == null ? [] : sampleAsked(start, sent.get(WHATSAPP_9_DEC) ?? null),
@@ -75,7 +77,12 @@ export function CreditsCard({
 
     return null;
   });
-  const [deciding, setDeciding] = useState<Deciding | null>(null);
+  const [deciding, setDeciding] = useState<Deciding | null>(() => {
+    const one = start === 'approveRefused' ? asked.find((each) => each.id === 'a1') : undefined;
+
+    return one == null ? null : { asked: one, how: 'approve', refused: refusedLeft(one, sent) };
+  });
+  const nextAsked = useRef(10);
   const [told, setTold] = useState<Told | null>(() =>
     start === 'awaiting'
       ? {
@@ -136,8 +143,9 @@ export function CreditsCard({
       apply(action, credits, 'applied', reason);
       return;
     }
+    nextAsked.current += 1;
     const mine: Asked = {
-      id: `a${String(asked.length + 10)}`,
+      id: `a${String(nextAsked.current)}`,
       action,
       credits,
       agent: AGENT,
@@ -156,6 +164,13 @@ export function CreditsCard({
   const decide = (reason: string) => {
     if (deciding == null) return;
     const { asked: one, how } = deciding;
+    if (how === 'approve') {
+      const refused = refusedLeft(one, sent);
+      if (refused != null) {
+        setDeciding({ ...deciding, refused });
+        return;
+      }
+    }
     setAsked((now) => now.filter((each) => each.id !== one.id));
     setDeciding(null);
     if (how === 'approve') {
@@ -164,7 +179,10 @@ export function CreditsCard({
     }
     setTold({
       words: how === 'decline' ? W.declined : W.withdrawn,
-      audit: auditLine(how === 'decline' ? 'declined' : 'withdrawn', one, balance, reason),
+      audit:
+        how === 'decline'
+          ? auditLine('declined', one, balance, one.reason, reason)
+          : auditLine('withdrawn', one, balance, one.reason),
       customer: null,
       emailed: false,
     });
@@ -207,7 +225,7 @@ export function CreditsCard({
                   <AskedRow
                     key={one.id}
                     asked={one}
-                    onDecide={(how) => setDeciding({ asked: one, how })}
+                    onDecide={(how) => setDeciding({ asked: one, how, refused: null })}
                   />
                 ))}
               </ul>
@@ -469,7 +487,7 @@ function DecideAsk({
   const [error, setError] = useState<string | null>(null);
   const [pressed, setPressed] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-  const { asked, how } = deciding;
+  const { asked, how, refused } = deciding;
   const needsReason = how === 'decline';
 
   const go = () => {
@@ -502,6 +520,8 @@ function DecideAsk({
       keep={W.keepWaiting}
       go={how === 'approve' ? W.approveGo : how === 'decline' ? W.declineGo : W.withdrawGo}
       red={false}
+      failed={refused == null ? undefined : onlyLeft(refused)}
+      keepFirst
       first={needsReason ? input : undefined}
       onKeep={onKeep}
       onGo={go}
