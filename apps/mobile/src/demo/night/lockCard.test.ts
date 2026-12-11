@@ -150,13 +150,13 @@ describe('the card at each board state', () => {
 
     expect(cardOf(night, hall, 'es-ES', at('01:15'), true).lines).toEqual(['Eso es todo.']);
     expect(cardScene('offline_two', 'es-ES').cards[0]?.lines[2]).toBe(
-      'Actualizado a las 20:31 · 2 acciones pendientes de enviar',
+      'Actualizado a las 20:31 · 2 por enviar',
     );
     expect(cardScene('offline_one', 'pt-PT').cards[0]?.lines[2]).toBe(
       'Atualizado às 20:27 · 1 ação por enviar',
     );
     expect(cardScene('offline_one', 'fr-FR').cards[0]?.lines[2]).toBe(
-      'Mise à jour\u00a0: 20:27 · 1 action en attente d’envoi',
+      'Mise à jour\u00a0: 20:27 · 1 à envoyer',
     );
     expect(cardScene('no_next', 'es-ES').cards[0]?.lines).toEqual([
       'Last song · desde las 00:27',
@@ -191,7 +191,7 @@ describe('the card at each board state', () => {
 
     expect(cardOf(barOn, barOn.tracks[1]!, 'es-ES', at('00:20')).lines).toEqual([
       'Late bar · desde las 00:20',
-      'A continuación: Carriages · hacia la 01:20',
+      'Después: Carriages · hacia la 01:20',
       'Actualizado a las 00:20',
     ]);
   });

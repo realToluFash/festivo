@@ -352,6 +352,9 @@ export function PrintingPanel({
   onChange,
   onPick,
   onPickerCancel,
+  onAllow,
+  onDontAllow,
+  onSettings,
   onClose,
 }: {
   w: PassWorld;
@@ -362,11 +365,17 @@ export function PrintingPanel({
   onChange: () => void;
   onPick: (name: string) => void;
   onPickerCancel: () => void;
+  onAllow: () => void;
+  onDontAllow: () => void;
+  onSettings: () => void;
   onClose: () => void;
 }) {
   const p = w.print;
   if (p.picker != null) {
     return <Picker current={p.printer} phone={phone} onPick={onPick} onCancel={onPickerCancel} />;
+  }
+  if (p.networkPrompt) {
+    return <NetworkPrompt phone={phone} onAllow={onAllow} onDontAllow={onDontAllow} />;
   }
   return (
     <SheetScrollView
@@ -419,6 +428,22 @@ export function PrintingPanel({
               testID="station.print.auto"
             />
           </View>
+          {p.networkRefused && (
+            <View style={styles.refused} testID="station.print.networkRefused">
+              <View style={styles.refusedWords}>
+                <Text size={15} weight="bold">
+                  {W.networkRefused}
+                </Text>
+                <NewWords />
+              </View>
+              <SecondaryButton
+                label={W.openSettings}
+                onPress={onSettings}
+                tall={phone}
+                testID="station.print.openSettings"
+              />
+            </View>
+          )}
           {p.printer == null ? (
             <View style={styles.said}>
               <Text
@@ -538,6 +563,56 @@ function Picker({
             {W.cancel}
           </Text>
         </Pressable>
+      </StandIn>
+    </SheetScrollView>
+  );
+}
+
+/** iOS's local network prompt, as a plain stand-in with the app's purpose string: the demo cannot raise the real one. */
+function NetworkPrompt({
+  phone,
+  onAllow,
+  onDontAllow,
+}: {
+  phone: boolean;
+  onAllow: () => void;
+  onDontAllow: () => void;
+}) {
+  const heading = useRef<ViewInstance | null>(null);
+  useEffect(() => {
+    const t = setTimeout(() => moveScreenReaderFocus(heading.current), SETTLED_MS);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <SheetScrollView
+      style={styles.sheetScroll}
+      contentContainerStyle={[styles.sheet, phone && styles.sheetPhone]}
+    >
+      <StandIn caption={STAND_IN.network}>
+        <View style={styles.dialogueHead}>
+          <View ref={heading} accessible accessibilityRole="header">
+            <Text size={17} weight="bold">
+              {STAND_IN.networkAsk}
+            </Text>
+          </View>
+          <Text size={15}>{STAND_IN.networkWhy}</Text>
+        </View>
+        <View style={styles.dialogueActions}>
+          <SheetActions>
+            <SecondaryButton
+              label={STAND_IN.dontAllow}
+              onPress={onDontAllow}
+              stacked={phone}
+              testID="station.network.dontAllow"
+            />
+            <SecondaryButton
+              label={STAND_IN.allow}
+              onPress={onAllow}
+              stacked={phone}
+              testID="station.network.allow"
+            />
+          </SheetActions>
+        </View>
       </StandIn>
     </SheetScrollView>
   );
@@ -729,6 +804,13 @@ const styles = StyleSheet.create({
     borderColor: tokens.colorInsetBorder,
   },
   printerName: { flexGrow: 1, flexBasis: 140, minWidth: 0 },
+  refusedWords: { flexGrow: 1, flexBasis: 200, minWidth: 0, gap: tokens.spaceXs },
+  refused: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: tokens.spaceLg,
+  },
   androidLine: { flexDirection: 'row', alignItems: 'flex-start' },
   standIn: {
     backgroundColor: tokens.colorCard,

@@ -44,6 +44,41 @@ or behind a permission, all alike). The answer is
 language; a proposal with every part taken out is answered, not refused. Each flow adds
 its own area's rules in its own story, reported the same way.
 
+## Which tools a context offers
+
+The server chooses the tools, never the request (sc-77). A tool names its contexts on its
+own declaration with `#[ToolContext(AssistantContext::…)]`, on its method or on the class
+that holds it. A class's contexts cover every tool in the class, and a method's add to
+its class's rather than replacing them. No context holds a list of tools: putting a tool
+in a context changes the tool's file and no other.
+
+- **A read tool that names no context is in every context.** This is a deliberate
+  default: a tool that reads the event, like `get_event`, belongs wherever the event is
+  talked about.
+- **A propose tool must name at least one context.** One that names none fails when the
+  tools are read (`ToolRegistry`), as two tools sharing a name do, so the API suite fails
+  on it. A propose tool in the wrong context could deliver a draft, and a delivered draft
+  is charged (deny by default, OWASP A01:2021).
+
+`ToolRunner::available()` is the one gate, by context and by the asking person's
+permissions, and everything passes through it:
+
+- **The list.** `GET …/tools?context=` lists that context's tools the person may use. An
+  unknown `context` is 400 `assistant.context_unknown`, naming the contexts that exist; a
+  missing one is a shape failure naming `context`.
+- **The offer.** A chat offers the model exactly what the list answers for its `context`
+  (only its read tools while drafting is off), and records the names in `toolsOffered`. A
+  chat that sends `tools`, even an empty list, is refused 400 `assistant.tools_removed`,
+  before anything is sent to the model.
+- **The call.** `POST …/tools/call` is judged against the context of the turn that issued
+  the call, read from that turn's row; a `context` in the call's body changes nothing. A
+  tool outside that context is refused 400 `assistant.tool_unknown`, worded exactly as for
+  a tool that does not exist, recorded as refused, and nothing runs, is held or charged.
+
+A context may hold no tools: its list is empty, the model is offered none, and every call
+in it is refused `assistant.tool_unknown`. `AssistantToolsTest` asserts that, for every
+context and several sets of permissions, what is listed is exactly what may be called.
+
 ## Accepting a proposal
 
 Nothing the assistant proposes is written until the person accepts it, through the
@@ -79,9 +114,9 @@ into billing.
   nothing at all, is settled under the id of the interaction whose answer asked for the
   call, so the same proposal settled twice is charged once. A proposal with every part
   left out, and a tool that fails, give the hold back.
-- **Read tools only when out.** With drafting off, a chat offers the model none of the
-  `propose` tools the client sent, and questions still answer.
-- **The numbers.** Both tools lists (`GET …/tools`) answer `data.drafting`: `on`,
+- **Read tools only when out.** With drafting off, a chat offers the model none of its
+  context's `propose` tools, and questions still answer.
+- **The numbers.** Both tools lists (`GET …/tools?context=`) answer `data.drafting`: `on`,
   `includedLeft` and `includedTotal` (`"unlimited"` on a plan with no cap), `creditsPerDraft`,
   `creditsLeft` (never below 0) and, while drafting is off, `backOn`, the first day of the
   next period in the organisation's time zone. They are read fresh on every call.
@@ -105,7 +140,10 @@ Every sentence the API tells the model is a file in `services/api/src/Enum/Assis
 (sc-3986): each context's own prompt, and the sections a turn adds, `today.md`,
 `language.md` and `looking-at.md`. The code fills their placeholders (`{date}`,
 `{language}`, `{locale}`, `{data}`) and holds no sentence of its own. Tool names and
-descriptions stay on each tool's `#[AssistantTool]`.
+descriptions stay on each tool's `#[AssistantTool]`, and its contexts on its
+`#[ToolContext]`. The table's Tools and May propose columns name the read and propose tools
+the server resolves for each context with every permission held, and
+`AssistantToolContextsTest` fails when they differ.
 
 | Context     | Prompt file                                           | Sections it sends                          | Model                                    | Resources                                                         | Tools       | May propose |
 | ----------- | ----------------------------------------------------- | ------------------------------------------ | ---------------------------------------- | ----------------------------------------------------------------- | ----------- | ----------- |

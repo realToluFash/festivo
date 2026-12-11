@@ -18,6 +18,7 @@ import {
   keepsWhatLoaded,
   lockLiftsAt,
   othersOf,
+  thisDeviceAlone,
   PROOF_MINUTES,
   proveWith,
 } from '@soirely/domain';
@@ -242,6 +243,13 @@ export function SecurityPage({
     setReads((count) => count + 1);
   }
 
+  function othersSignedOut(): void {
+    setSessions((now) =>
+      now.kind === 'ready' ? { kind: 'ready', value: thisDeviceAlone(now.value) } : now,
+    );
+    readAgain();
+  }
+
   function retryStatus(): void {
     lineHeld.current = false;
     setStatusTries((count) => count + 1);
@@ -383,7 +391,7 @@ export function SecurityPage({
         return null;
       case 'done':
         done(outcome.words);
-        readAgain();
+        othersSignedOut();
         return null;
       case 'limited':
         return {
@@ -606,7 +614,7 @@ export function SecurityPage({
               sessionId: currentSessionId(),
             });
             done(t('passwordCard.done', { count: signedOut }));
-            readAgain();
+            othersSignedOut();
 
             return null;
           } catch (refusal) {

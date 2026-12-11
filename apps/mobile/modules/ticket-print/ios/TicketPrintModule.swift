@@ -39,6 +39,14 @@ public class TicketPrintModule: Module {
       }
     }.runOnQueue(.main)
 
+    AsyncFunction("askNetwork") { (url: String, promise: Promise) in
+      guard let address = URL(string: url) else {
+        promise.resolve("unknown")
+        return
+      }
+      PrinterProbe.access(address) { access in promise.resolve(String(describing: access)) }
+    }
+
     AsyncFunction("printTo") {
       (url: String, html: String, widthMm: Double, jobName: String, promise: Promise) in
       guard let address = URL(string: url) else {
@@ -46,16 +54,21 @@ public class TicketPrintModule: Module {
         return
       }
       let printer = UIPrinter(url: address)
-      printer.contactPrinter { reached in
+      PrinterProbe.ask(address) { before in
         DispatchQueue.main.async {
-          guard reached else {
+          guard before == .accepting else {
             promise.resolve(false)
             return
           }
           let controller = self.controller(html: html, widthMm: widthMm, jobName: jobName)
           controller.print(to: printer) { _, completed, error in
             self.roll = nil
-            promise.resolve(completed && error == nil)
+            guard completed, error == nil else {
+              promise.resolve(false)
+              return
+            }
+            // A busy roll printer may answer slowly or not at all mid-job: only a stopped one reads failed.
+            PrinterProbe.ask(address) { after in promise.resolve(after != .refusing) }
           }
         }
       }

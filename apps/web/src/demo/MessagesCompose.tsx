@@ -9,7 +9,7 @@ import {
 } from 'react';
 
 import { currentLocale } from '../i18n/index.ts';
-import { newestInView } from './newestInView.ts';
+import { newestInView } from '../newestInView.ts';
 import { BellRow, MessagesBell } from './MessagesBell.tsx';
 import { offButton } from '../offButton.ts';
 import { Glyph } from '../components/Glyph.tsx';
