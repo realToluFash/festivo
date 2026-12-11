@@ -17,6 +17,7 @@ use App\AI\Model\Answer;
 use App\AI\Model\Ask;
 use App\AI\Model\ToolDefinition;
 use App\AI\Model\Turn;
+use App\AI\NamedContext;
 use App\AI\Reference\GuestReferences;
 use App\AI\Reference\NameSwap;
 use App\AI\Reference\ReadableGuest;
@@ -25,7 +26,8 @@ use App\AI\Reference\ReferenceBook;
 use App\AI\Resource\Reading;
 use App\AI\Resource\ResourceReader;
 use App\AI\SystemPrompt;
-use App\AI\Tool\ToolRegistry;
+use App\AI\Tool\Tool;
+use App\AI\Tool\ToolRunner;
 use App\AI\Tool\ToolScope;
 use App\Entity\User;
 use App\Enum\AssistantContext;
@@ -40,7 +42,6 @@ use App\Http\Input;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
 use Psl\Regex;
-use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use Psr\Log\LoggerInterface;
@@ -59,7 +60,6 @@ final class AssistantController
     /** An area names what is on its screen: an event and, from sc-3984, its guests, tables, messages or budget. Twenty is several times that, and each resource here is a fixed set of fields (sc-78). */
     private const MAX_RESOURCES = 20;
     private const MAX_MESSAGES = 200;
-    private const MAX_TOOLS = 64;
 
     public function __construct(
         private readonly AssistantInterface $assistant,
@@ -74,7 +74,7 @@ final class AssistantController
         private readonly ResourceReader $resourceReader,
         private readonly GuestReferences $guestReferences,
         private readonly ReadableGuests $readableGuests,
-        private readonly ToolRegistry $toolRegistry,
+        private readonly ToolRunner $toolRunner,
         private readonly DraftMeterInterface $draftMeter,
         private readonly AssistantSwitchInterface $assistantSwitch,
     ) {
@@ -251,11 +251,7 @@ final class AssistantController
                 'args' => Type\optional(Type\nullable(Type\dict(Type\string(), Type\mixed()))),
                 'result' => Type\optional(Type\mixed()),
             ], allowUnknownFields: true)),
-            'tools' => Type\optional(Type\vec(Type\shape([
-                'name' => Type\string(),
-                'description' => Type\optional(Type\string()),
-                'inputSchema' => Type\optional(Type\dict(Type\string(), Type\mixed())),
-            ], allowUnknownFields: true))),
+            'tools' => Type\optional(Type\mixed()),
             'resources' => Type\optional(Type\vec(Type\string())),
             'resourceContext' => Type\optional(Type\mixed()),
             'sessionId' => Type\optional(Type\nullable(Type\string())),
@@ -269,6 +265,10 @@ final class AssistantController
 
         if (\array_key_exists('resourceContext', $body)) {
             throw new ApiException(ErrorCode::BadRequest, 'assistant.resource_context_removed');
+        }
+
+        if (\array_key_exists('tools', $body)) {
+            throw new ApiException(ErrorCode::BadRequest, 'assistant.tools_removed');
         }
 
         $this->refuseOversized($body);
@@ -285,14 +285,11 @@ final class AssistantController
         return [new Ask(
             context: $context,
             conversation: \array_map(fn (array $message): Turn => $this->turn($message, $names), $body['messages']),
-            tools: \array_map(
-                static fn (array $t): ToolDefinition => new ToolDefinition(
-                    name: $t['name'],
-                    description: $t['description'] ?? '',
-                    inputSchema: $t['inputSchema'] ?? [],
-                ),
-                $this->offered($organisationId, $body['tools'] ?? []),
-            ),
+            tools: Vec\map($this->offered($scope, $context), static fn (Tool $tool): ToolDefinition => new ToolDefinition(
+                name: $tool->name(),
+                description: $tool->declaration->description,
+                inputSchema: $tool->inputSchema(),
+            )),
             locale: $request->getLocale(),
             resourceContext: $read->section,
             sessionId: $sessionId,
@@ -303,33 +300,25 @@ final class AssistantController
     }
 
     /**
-     * With no included draft left and too few credits for one, the model is offered the read tools only, and questions still answer (sc-3989).
+     * What the tools list answers for this person and context (sc-77); with no included draft left and too few credits for one, its read tools only, and questions still answer (sc-3989).
      *
-     * @template T of array{name: string, ...}
-     *
-     * @param list<T> $tools
-     *
-     * @return list<T>
+     * @return list<Tool>
      */
-    private function offered(Uuid $organisationId, array $tools): array
+    private function offered(ToolScope $scope, AssistantContext $context): array
     {
-        $proposes = fn (array $tool): bool => ToolAccess::Propose === $this->toolRegistry->named($tool['name'])?->declaration->access;
+        $tools = Vec\values($this->toolRunner->available($scope, $context));
+        $proposes = static fn (Tool $tool): bool => ToolAccess::Propose === $tool->declaration->access;
 
-        if (!Iter\any($tools, $proposes) || $this->draftMeter->drafting($organisationId)->on) {
+        if (!Iter\any($tools, $proposes) || $this->draftMeter->drafting($scope->organisationId)->on) {
             return $tools;
         }
 
-        return Vec\filter($tools, static fn (array $tool): bool => !$proposes($tool));
+        return Vec\filter($tools, static fn (Tool $tool): bool => !$proposes($tool));
     }
 
     private function context(Request $request): AssistantContext
     {
-        $named = Input::body($request, Type\shape(['context' => Type\string()], allowUnknownFields: true))['context'];
-
-        return AssistantContext::tryFrom($named) ?? throw new ApiException(ErrorCode::BadRequest, 'assistant.context_unknown', parameters: [
-            '{context}' => $named,
-            '{known}' => Str\join(Vec\map(AssistantContext::cases(), static fn (AssistantContext $c): string => $c->value), ', '),
-        ]);
+        return NamedContext::from(Input::body($request, Type\shape(['context' => Type\string()], allowUnknownFields: true))['context']);
     }
 
     /** @param array<string, mixed> $body */
@@ -345,18 +334,6 @@ final class AssistantController
                 'parameters' => [
                     '{most}' => (string) self::MAX_MESSAGES,
                     '{count}' => (string) \count($body['messages']),
-                ],
-            ];
-        }
-
-        if (\count($body['tools'] ?? []) > self::MAX_TOOLS) {
-            $oversized[] = [
-                'propertyPath' => 'tools',
-                'message' => 'assistant.too_many_tools',
-                'code' => 'too_large',
-                'parameters' => [
-                    '{most}' => (string) self::MAX_TOOLS,
-                    '{count}' => (string) \count($body['tools'] ?? []),
                 ],
             ];
         }
