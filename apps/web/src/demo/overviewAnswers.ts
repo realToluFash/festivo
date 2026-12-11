@@ -430,7 +430,7 @@ export function needsOf(fixture: Fixture, access: Access): Answer {
             : [text(`Their needs are ${OA.notShown}.`)],
       },
     ],
-    lookedAt: lookedAtOf(fixture, access, ['guests']),
+    lookedAt: lookedAtOf(fixture, access, ['event', 'guests']),
   };
 }
 
@@ -491,7 +491,8 @@ export interface OverviewStart {
   /** A Member with no messages.manage: sc-3982's Explains only line, and never sc-3994's chip. */
   explainsOnly: boolean;
   draftChip: Allowance | null;
-  questionsOnly: boolean;
+  /** sc-3982's Questions only box; canBuy is billing.manage, which the Owner this state renders has. */
+  questionsOnly: null | { canBuy: boolean };
   asked: Ask | null;
 }
 
@@ -500,7 +501,7 @@ const BASE: OverviewStart = {
   access: OWNER_ACCESS,
   explainsOnly: false,
   draftChip: null,
-  questionsOnly: false,
+  questionsOnly: null,
   asked: null,
 };
 
@@ -529,7 +530,7 @@ export function overviewStart(state: OverviewState): OverviewStart {
     case 'overviewNeeds':
       return { ...BASE, asked: 'needs' };
     case 'overviewQuestionsOnly':
-      return { ...BASE, questionsOnly: true };
+      return { ...BASE, questionsOnly: { canBuy: true } };
   }
 }
 
@@ -544,7 +545,8 @@ export const OVERVIEW_STATE_NAMES: Record<OverviewState, string> = {
   overviewLate: 'What’s late?: two Overdue, to Seating and to All dates',
   overviewNothingLate: 'What’s late? with nothing overdue: Next up, linked',
   overviewNeeds: '“What can’t my guests eat?”, typed: counts per need code, never a name',
-  overviewQuestionsOnly: 'Questions only: both chips still shown, no drafting chip',
+  overviewQuestionsOnly:
+    'Questions only, an Owner: Add credits, both chips still shown, no drafting chip',
 };
 
 export function overviewAt(state: OverviewState): string {

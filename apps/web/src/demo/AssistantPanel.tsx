@@ -365,6 +365,43 @@ export function AssistantFrame({
 }
 
 /** The panel beside the area: a labelled complementary region, not a dialog, the area still usable beside it and nothing dimmed. */
+/** sc-3982's Questions only box, shared by every area's panel: billing.manage buys credits, anyone else asks an owner. */
+export function QuestionsOnly({
+  canBuy,
+  asked,
+  ask,
+  tell,
+}: {
+  canBuy: boolean;
+  asked: boolean;
+  ask: () => void;
+  tell: Tell;
+}) {
+  return (
+    <div className="ap-credits">
+      <p>{AW.draftingOff(untilWords(DRAFTS_BACK, SAMPLE_TODAY, LOCALE))}</p>
+      {canBuy ? (
+        <button
+          type="button"
+          className="ap-pill is-secondary"
+          onClick={() => tell('Plan and billing has its own design.')}
+        >
+          {AW.addCredits}
+        </button>
+      ) : asked ? (
+        <p className="ap-sent" role="status">
+          <Glyph name="tick" size={18} weight={2.4} />
+          <span>{AW.ownerSent(1)}</span>
+        </p>
+      ) : (
+        <button type="button" className="ap-pill is-secondary" onClick={ask}>
+          {AW.askOwner}
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function AssistantAside({
   start,
   eventId,
@@ -564,31 +601,12 @@ export function AssistantAside({
           {start.questionsOnly == null ? (
             <p className="ap-explains">{AW.explainsOnly}</p>
           ) : (
-            <div className="ap-credits">
-              <p>{AW.draftingOff(untilWords(DRAFTS_BACK, SAMPLE_TODAY, LOCALE))}</p>
-              {start.questionsOnly.canBuy ? (
-                <button
-                  type="button"
-                  className="ap-pill is-secondary"
-                  onClick={() => tell('Plan and billing has its own design.')}
-                >
-                  {AW.addCredits}
-                </button>
-              ) : asked ? (
-                <p className="ap-sent" role="status">
-                  <Glyph name="tick" size={18} weight={2.4} />
-                  <span>{AW.ownerSent(1)}</span>
-                </p>
-              ) : (
-                <button
-                  type="button"
-                  className="ap-pill is-secondary"
-                  onClick={() => setAsked(true)}
-                >
-                  {AW.askOwner}
-                </button>
-              )}
-            </div>
+            <QuestionsOnly
+              canBuy={start.questionsOnly.canBuy}
+              asked={asked}
+              ask={() => setAsked(true)}
+              tell={tell}
+            />
           )}
           <ol ref={talk} className="ap-talk" aria-label={AW.assistant}>
             {turns.map((turn, at) => (

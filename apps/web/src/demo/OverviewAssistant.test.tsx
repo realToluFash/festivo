@@ -48,7 +48,8 @@ describe('/demo/events/evt-wed-4?assistant= (sc-3992)', () => {
 
   it('still shows both questions in Questions only', SLOW, async () => {
     const panel = await open('overviewQuestionsOnly');
-    expect(within(panel).getByRole('button', { name: 'Ask an owner' })).toBeTruthy();
+    expect(within(panel).getByRole('button', { name: 'Add credits' })).toBeTruthy();
+    expect(within(panel).queryByRole('button', { name: 'Ask an owner' })).toBeNull();
     expect(within(panel).getByRole('button', { name: 'Summarise where we stand' })).toBeTruthy();
     expect(within(panel).getByRole('button', { name: 'What’s late?' })).toBeTruthy();
   });

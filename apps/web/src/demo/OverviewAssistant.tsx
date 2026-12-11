@@ -3,9 +3,9 @@ import { Link } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
 import type { Tell } from '../components/SettingsParts.tsx';
-import { AssistantFrame, Sparkle } from './AssistantPanel.tsx';
+import { AssistantFrame, QuestionsOnly, Sparkle } from './AssistantPanel.tsx';
 import { costLine } from './assistantDraft.ts';
-import { AW, DRAFTS_BACK, SAMPLE_TODAY, untilWords, workingLine } from './assistantPanel.ts';
+import { AW, workingLine } from './assistantPanel.ts';
 import { areaPath } from './handoff.ts';
 import {
   type Answer,
@@ -169,24 +169,13 @@ export function OverviewAside({
       body={
         <>
           {start.explainsOnly && <p className="ap-explains">{AW.explainsOnly}</p>}
-          {start.questionsOnly && (
-            <div className="ap-credits">
-              <p>{AW.draftingOff(untilWords(DRAFTS_BACK, SAMPLE_TODAY, LOCALE))}</p>
-              {ownerAsked ? (
-                <p className="ap-sent" role="status">
-                  <Glyph name="tick" size={18} weight={2.4} />
-                  <span>{AW.ownerSent(1)}</span>
-                </p>
-              ) : (
-                <button
-                  type="button"
-                  className="ap-pill is-secondary"
-                  onClick={() => setOwnerAsked(true)}
-                >
-                  {AW.askOwner}
-                </button>
-              )}
-            </div>
+          {start.questionsOnly != null && (
+            <QuestionsOnly
+              canBuy={start.questionsOnly.canBuy}
+              asked={ownerAsked}
+              ask={() => setOwnerAsked(true)}
+              tell={tell}
+            />
           )}
           {conversation && (
             <ol className="ap-talk" aria-label={AW.assistant}>
@@ -222,7 +211,7 @@ export function OverviewAside({
                     {questionOf(one)}
                   </button>
                 ))}
-                {start.draftChip != null && !start.questionsOnly && (
+                {start.draftChip != null && start.questionsOnly == null && (
                   <button
                     type="button"
                     className="oa-chip"
@@ -234,7 +223,7 @@ export function OverviewAside({
                   </button>
                 )}
               </div>
-              {cost != null && !start.questionsOnly && (
+              {cost != null && start.questionsOnly == null && (
                 <p id={costId} className="oa-cost">
                   {cost}
                 </p>

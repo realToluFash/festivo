@@ -177,7 +177,7 @@ describe('What can’t my guests eat?', () => {
     const answer = needsOf(WEDDING_FIXTURE, OWNER_ACCESS);
     expect(wordsOf(answer)).toContain('4 nut allergies, 2 coeliac');
     expect(linksIn(answer)).toEqual(['guests']);
-    expect(answer.lookedAt).toEqual(['counts only: 142 guests']);
+    expect(answer.lookedAt).toEqual(['the event’s details', 'counts only: 142 guests']);
   });
 
   it('without guests.manage, says their needs are not shown', () => {
