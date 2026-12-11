@@ -23,7 +23,7 @@ import {
   sayChosen,
   seatRingsAt,
 } from '../../kit/seatingPresence.ts';
-import { CHAIRS_FROM_SCALE, chairPlaces, rotationOf, turn } from '../../kit/seatingRoom.ts';
+import { CHAIRS_FROM_SCALE, chairPoints } from '../../kit/seatingRoom.ts';
 import { chairTarget } from '../../kit/seatingTap.ts';
 import { placeName, sectionWords } from '../../kit/seatingWords.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -183,7 +183,7 @@ function TableCard({
   const target =
     heldSeat == null || s < CHAIRS_FROM_SCALE
       ? null
-      : chairTarget(chairsOn(row, v), heldSeat, CHAIR_RADIUS_CM * s);
+      : chairTarget(chairPoints(row.item, v), heldSeat, CHAIR_RADIUS_CM * s);
 
   return (
     <View style={styles.cardRoom}>
@@ -319,21 +319,6 @@ export function WhoPill({ ring, at }: { ring: ColleagueRing; at?: ViewStyle }) {
   );
 }
 
-function chairsOn(
-  row: ListRow,
-  v: { s: number; ox: number; oy: number },
-): { seat: number; x: number; y: number }[] {
-  const item = row.item;
-  const cx = v.ox + item.one.xCm * v.s;
-  const cy = v.oy + item.one.yCm * v.s;
-
-  return chairPlaces(item).map((place) => {
-    const [px, py] = turn([place.x, place.y], rotationOf(item));
-
-    return { seat: place.seat, x: cx + px * v.s, y: cy + py * v.s };
-  });
-}
-
 /** A chosen seat on the card's drawing: its chair ringed as the room rings it, with the pill. */
 function SeatRings({
   row,
@@ -344,7 +329,7 @@ function SeatRings({
   v: { s: number; ox: number; oy: number };
   rings: readonly ColleagueRing[];
 }) {
-  const { rings: at, mores } = seatRingsAt(rings, chairsOn(row, v), CHAIR_RADIUS_CM * v.s);
+  const { rings: at, mores } = seatRingsAt(rings, chairPoints(row.item, v), CHAIR_RADIUS_CM * v.s);
 
   if (at.length === 0) return null;
 

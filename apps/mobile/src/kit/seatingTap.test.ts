@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { TARGET } from './seatingRoom.ts';
 import { building, chairTarget, panelTab, seatingOpening, tapOutcome } from './seatingTap.ts';
 
 const on = { editable: true, arrangeTab: true, floorPlan: true, picking: false };
@@ -107,7 +108,7 @@ describe('the picked guest’s own chair on a Tables card (sc-145124)', () => {
     expect(chairTarget(chairs, 1, 10)).toEqual({ x: 100, y: 20, side: Math.hypot(30, 10) });
   });
 
-  it('is never smaller than the chair drawn, nor past 44', () => {
+  it('is never smaller than the chair drawn, nor past TARGET', () => {
     expect(chairTarget(chairs, 1, 20)?.side).toBe(40);
     expect(
       chairTarget(
@@ -118,7 +119,7 @@ describe('the picked guest’s own chair on a Tables card (sc-145124)', () => {
         1,
         10,
       )?.side,
-    ).toBe(44);
+    ).toBe(TARGET);
   });
 
   it('is none for a chair the card does not have', () => {
