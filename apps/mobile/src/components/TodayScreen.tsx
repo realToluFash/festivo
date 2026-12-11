@@ -187,6 +187,11 @@ function Scrolled({
     scroller.current?.scrollTo({ y: 0, animated: false });
     offset.setValue(0);
   }, [isWaiting, offset]);
+  const [waitedBefore, setWaitedBefore] = useState(isWaiting);
+  if (waitedBefore !== isWaiting) {
+    setWaitedBefore(isWaiting);
+    if (isWaiting) setScrolledPastFold(false);
+  }
   const folded = scrolledPastFold && !isWaiting;
   const foot = tabBarFoot(insets.bottom);
   const [greeting, setGreeting] = useState<number | null>(null);
