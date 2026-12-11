@@ -15,6 +15,7 @@ import {
   type LaterRow,
   type NightTrack,
   type NightView,
+  canMove,
   endNowShows,
   formatWallClock,
   nightDayOf,
@@ -56,6 +57,10 @@ import type { RunItem } from './runArea.ts';
 import { ScheduleArea } from './ScheduleArea.tsx';
 import { useHubTopics } from './useHubTopics.ts';
 import { MovedHere } from './MovedHere.tsx';
+import { MoveSteps } from './RunMove.tsx';
+import { useRunMove } from './useRunMove.tsx';
+import type { MoveStep } from './runMove.ts';
+import { useHandOver } from '../../../layers.ts';
 import '../../../components/SettingsParts.css';
 import '../../../components/eventsDesk.css';
 import '../../../components/eventPage.css';
@@ -230,6 +235,8 @@ function NightArea({ event }: { event: OrganisationEvent }) {
             offline={offline || stale != null}
             syncedAt={syncedAt}
             lost={lost}
+            onSchedule={loaded}
+            onSaid={setSaid}
             onDismiss={() => setLost(null)}
             onTry={() => {
               stale?.retry();
@@ -339,6 +346,8 @@ function Night({
   offline,
   syncedAt,
   lost,
+  onSchedule,
+  onSaid,
   onDismiss,
   onTry,
   onPress,
@@ -349,6 +358,8 @@ function Night({
   offline: boolean;
   syncedAt: Date;
   lost: PressLost | null;
+  onSchedule: (schedule: Schedule) => void;
+  onSaid: (words: string) => void;
   onDismiss: () => void;
   onTry: () => void;
   onPress: (item: RunItem, kind: ScheduleItemPress, words: string) => void;
@@ -366,9 +377,17 @@ function Night({
   const [trackKey, setTrackKey] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [chosen, setChosen] = useState<string | null>(null);
-  const [moving, setMoving] = useState(false);
   const [rows] = useState(() => new Map<string, HTMLButtonElement>());
   const cards = useRef<HTMLDivElement>(null);
+  const handOver = useHandOver();
+  const move = useRunMove({
+    eventId: event.id,
+    schedule,
+    onSchedule,
+    onSaid,
+    landAfter: (_, refused) => (refused ? document.getElementById('nt-not-undone') : cards.current),
+  });
+  const moveOpen = move.step != null && move.moving?.id === chosen;
   const [refocus, setRefocus] = useState<{ row: string | null } | null>(null);
   const track =
     tracks.find((one) => one.key === trackKey) ??
@@ -416,7 +435,7 @@ function Night({
 
   const settle = () => {
     setChosen(null);
-    setMoving(false);
+    move.cancel();
   };
   const pressed = (item: RunItem, kind: ScheduleItemPress) =>
     setRefocus({ row: kind === 'skip' && item.id === chosen ? item.id : null });
@@ -444,7 +463,7 @@ function Night({
     },
     choose: (item) => {
       setChosen(item.id);
-      setMoving(false);
+      move.cancel();
     },
   };
   const close = () => {
@@ -452,6 +471,23 @@ function Night({
     settle();
     row?.focus();
   };
+  const leaveMove = useCallback(() => {
+    move.cancel();
+    handOver(() => document.getElementById('nt-move'));
+  }, [move, handOver]);
+  const applyMove = async () => {
+    if (await move.apply()) close();
+  };
+
+  useEffect(() => {
+    if (!moveOpen) return undefined;
+    const keys = (event: globalThis.KeyboardEvent): void => {
+      if (event.key === 'Escape') leaveMove();
+    };
+    document.addEventListener('keydown', keys);
+
+    return () => document.removeEventListener('keydown', keys);
+  }, [moveOpen, leaveMove]);
 
   return (
     <>
@@ -521,6 +557,14 @@ function Night({
           </button>
         </div>
       )}
+      {move.notUndone != null && (
+        <div id="nt-not-undone" className="nt-alert" role="alert" tabIndex={-1}>
+          <p className="nt-alert-words">{move.notUndone}</p>
+          <button type="button" className="rv-act" onClick={move.clearNotUndone}>
+            {t('night.dismiss')}
+          </button>
+        </div>
+      )}
       <div className="nt-split">
         <div className="nt-cards" ref={cards} tabIndex={-1}>
           <Cards
@@ -541,14 +585,23 @@ function Night({
               row={chosenRow}
               busy={view.now != null}
               manage={manage}
-              moving={moving}
-              onMove={setMoving}
+              move={{
+                can: manage && canMove(schedule.items, chosenRow.item.id),
+                step: moveOpen ? move.step : null,
+                failed: move.moving?.failed ?? false,
+                busy: move.busy,
+                onOpen: () => move.open(chosenRow.item, null),
+                onPlace: move.choose,
+                onMove: () => void applyMove(),
+                onLeave: leaveMove,
+              }}
               onClose={close}
               acts={acts}
             />
           </aside>
         )}
       </div>
+      {move.toast}
     </>
   );
 }
@@ -1007,20 +1060,29 @@ function LaterLine({
   );
 }
 
+interface ChosenMove {
+  can: boolean;
+  step: MoveStep | null;
+  failed: boolean;
+  busy: boolean;
+  onOpen: () => void;
+  onPlace: Parameters<typeof MoveSteps>[0]['onPlace'];
+  onMove: () => void;
+  onLeave: () => void;
+}
+
 function Chosen({
   row,
   busy,
   manage,
-  moving,
-  onMove,
+  move,
   onClose,
   acts,
 }: {
   row: LaterRow<RunItem>;
   busy: boolean;
   manage: boolean;
-  moving: boolean;
-  onMove: (moving: boolean) => void;
+  move: ChosenMove;
   onClose: () => void;
   acts: Acts;
 }) {
@@ -1036,13 +1098,22 @@ function Chosen({
     </div>
   );
 
-  if (moving)
+  if (move.step != null)
     return (
       <>
         {head(t('night.moveNamed', { title: item.title }))}
-        <button type="button" className="nt-big" onClick={() => onMove(false)}>
-          {t('night.leaveIt')}
-        </button>
+        <MoveSteps
+          title={item.title}
+          lead
+          step={move.step}
+          failed={move.failed}
+          busy={move.busy}
+          times={null}
+          leave={t('night.leaveIt')}
+          onPlace={move.onPlace}
+          onMove={move.onMove}
+          onCancel={move.onLeave}
+        />
       </>
     );
 
@@ -1076,14 +1147,17 @@ function Chosen({
       >
         {t('night.skip')}
       </button>
-      <button
-        type="button"
-        className="nt-big"
-        aria-label={t('night.moveNamed', { title: item.title })}
-        onClick={() => onMove(true)}
-      >
-        {t('night.move')}
-      </button>
+      {move.can && (
+        <button
+          id="nt-move"
+          type="button"
+          className="nt-big"
+          aria-label={t('night.moveNamed', { title: item.title })}
+          onClick={move.onOpen}
+        >
+          {t('night.move')}
+        </button>
+      )}
     </>
   );
 }

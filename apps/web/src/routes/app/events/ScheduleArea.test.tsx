@@ -230,7 +230,7 @@ describe('The event’s Schedule (sc-3893)', () => {
       within(main)
         .getAllByRole('columnheader')
         .map((one) => one.textContent),
-    ).toEqual(['Starts', 'Lasts', 'Item', 'Owner']);
+    ).toEqual(['Move', 'Starts', 'Lasts', 'Item', 'Owner']);
     expect(screen.getByRole('table', { name: 'Garden' })).toBeDefined();
     expect(main.textContent).toContain('18:00');
     expect(main.textContent).toContain('120 min');
@@ -1713,5 +1713,296 @@ describe('A schedule item as a course (sc-3898)', () => {
 
     await screen.findByText('Mains go out');
     expect(screen.queryByText(/no longer linked/)).toBeNull();
+  });
+});
+
+describe('Move on the Schedule (sc-3894)', () => {
+  const at = (time: string) => `2030-11-15T${time}:00+00:00`;
+  const DAY = '2030-11-15';
+  const WELCOME = item('it_welcome', 'Welcome drinks', at('18:00'), DAY, { lengthMinutes: 120 });
+  const DINNER = item('it_dinner', 'Dinner', at('20:00'), DAY, { lengthMinutes: 60 });
+  const DANCE = item('it_dance', 'First dance', at('21:00'), DAY, {
+    lengthMinutes: 30,
+    fixedTime: true,
+  });
+  const SPEECHES = item('it_speech', 'Speeches', at('21:30'), DAY, { lengthMinutes: 45 });
+  const TRACK = [WELCOME, DINNER, DANCE, SPEECHES];
+  const MOVED = [
+    WELCOME,
+    { ...DINNER, startsAt: at('21:15'), version: 2 },
+    DANCE,
+    { ...SPEECHES, startsAt: at('20:30'), version: 2 },
+  ];
+  const UNDO = [
+    { id: 'it_dinner', version: 2, startsAt: '2030-11-15T20:00' },
+    { id: 'it_speech', version: 2, startsAt: '2030-11-15T21:30' },
+  ];
+  const MOVES = 'POST /api/events/ev_1/schedule/items/it_dinner/moves';
+  const UNDOES = 'POST /api/events/ev_1/schedule/moves/undo';
+  const dialog = (title = 'Dinner') => screen.getByRole('dialog', { name: `Move ${title}` });
+  const cells = () =>
+    within(screen.getByRole('table', { name: 'Main' }))
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) => row.querySelector('.ro-handle')?.textContent ?? '');
+  const movedAnswer = () => json({ schedule: schedule(MOVED), moved: 2, undo: UNDO });
+
+  async function toTheEnd(answers: Record<string, Answer> = {}) {
+    const sent = await onSchedule({
+      'GET /api/events/ev_1/schedule': () => json({ schedule: schedule(TRACK) }),
+      ...answers,
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Move Dinner' }));
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'To the end' }));
+
+    return sent;
+  }
+
+  it('starts each row with Move, the button that is also its handle', async () => {
+    await onSchedule({
+      'GET /api/events/ev_1/schedule': () => json({ schedule: schedule(TRACK) }),
+    });
+
+    const grip = await screen.findByRole('button', { name: 'Move Dinner' });
+    expect(grip.textContent).toBe('Move');
+    expect(grip.getAttribute('draggable')).toBe('true');
+    expect(grip.closest('td')?.classList.contains('ro-handle')).toBe(true);
+    expect(cells()).toEqual(['Move', 'Move', 'Move', 'Move']);
+  });
+
+  it('shows Done, Now and Skipped where Move would be, and leaves a row with no place empty', async () => {
+    await onSchedule({
+      'GET /api/events/ev_1/schedule': () =>
+        json({
+          schedule: schedule([
+            { ...WELCOME, startedAt: at('18:00'), endedAt: at('20:00') },
+            { ...DINNER, startedAt: at('20:01') },
+            { ...DANCE, skipped: true },
+            SPEECHES,
+          ]),
+        }),
+    });
+
+    await screen.findByRole('table', { name: 'Main' });
+    expect(cells()).toEqual(['Done', 'Now', 'Skipped', '']);
+    expect(screen.queryByRole('button', { name: /^Move / })).toBeNull();
+  });
+
+  it('has no Move column without run_of_show.manage', async () => {
+    await onSchedule(
+      { 'GET /api/events/ev_1/schedule': () => json({ schedule: schedule(TRACK) }) },
+      OWNER_PERMISSIONS.filter((one) => one !== 'run_of_show.manage'),
+    );
+
+    const main = await screen.findByRole('table', { name: 'Main' });
+    expect(
+      within(main)
+        .getAllByRole('columnheader')
+        .map((one) => one.textContent),
+    ).toEqual(['Starts', 'Lasts', 'Item', 'Owner']);
+    expect(screen.queryByRole('button', { name: /^Move / })).toBeNull();
+  });
+
+  it('offers the places on the item’s own track, and choosing one changes nothing', async () => {
+    const sent = await onSchedule({
+      'GET /api/events/ev_1/schedule': () => json({ schedule: schedule(TRACK) }),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Move Dinner' }));
+
+    expect(
+      within(dialog())
+        .getAllByRole('listitem')
+        .map((one) => one.textContent),
+    ).toEqual(['To the start', 'After First dance', 'To the end']);
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'To the end' }));
+    expect(sent.some(({ line }) => line.endsWith('/moves'))).toBe(false);
+  });
+
+  it('lists every changed time by its new start, never a fixed-time item, with Cancel · Esc then Move', async () => {
+    await toTheEnd();
+
+    expect(within(dialog()).getByText('Moves 2 items:')).toBeDefined();
+    expect(
+      within(dialog())
+        .getAllByText(/, \d\d:\d\d to \d\d:\d\d$/)
+        .map((one) => one.textContent),
+    ).toEqual(['Speeches, 21:30 to 20:30', 'Dinner, 20:00 to 21:15']);
+    expect(within(dialog()).queryByText(/^First dance,/)).toBeNull();
+    expect(
+      within(dialog())
+        .getAllByRole('button')
+        .map((one) => one.textContent),
+    ).toEqual(['Cancel · Esc', 'Move']);
+  });
+
+  it('flags the fixed-time item the moved times run into', async () => {
+    await toTheEnd();
+
+    expect(
+      within(dialog()).getByText('Speeches would run into First dance at 21:00'),
+    ).toBeDefined();
+  });
+
+  it('closes on Escape, changing nothing, back on its Move', async () => {
+    const sent = await toTheEnd();
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(document.activeElement?.id).toBe('ro-grip-it_dinner'));
+    expect(sent.some(({ line }) => line.endsWith('/moves'))).toBe(false);
+  });
+
+  it('opens the dialog with the place a dragged row is dropped on', async () => {
+    await onSchedule({
+      'GET /api/events/ev_1/schedule': () => json({ schedule: schedule(TRACK) }),
+    });
+    const transfer = { setData: () => undefined, effectAllowed: '', dropEffect: '' };
+    fireEvent.dragStart(await screen.findByRole('button', { name: 'Move Dinner' }), {
+      dataTransfer: transfer,
+    });
+    const last = screen.getByText('Speeches').closest('tr') as HTMLElement;
+    fireEvent.dragOver(last, { dataTransfer: transfer });
+
+    expect(last.classList.contains('is-drop')).toBe(true);
+    expect(within(last).getByText('To the end')).toBeDefined();
+    fireEvent.drop(last, { dataTransfer: transfer });
+    expect(within(dialog()).getByText('To the end')).toBeDefined();
+    expect(within(dialog()).getByText('Moves 2 items:')).toBeDefined();
+  });
+
+  it('applies the place with the versions the list was worked out from, and offers Undo for 10 seconds', async () => {
+    const sent = await toTheEnd({ [MOVES]: movedAnswer });
+    await act(async () => {
+      fireEvent.click(within(dialog()).getByRole('button', { name: 'Move' }));
+    });
+
+    expect(sent.find(({ line }) => line === MOVES)?.body).toEqual({
+      to: 'end',
+      seen: [
+        { id: 'it_welcome', version: 1 },
+        { id: 'it_dinner', version: 1 },
+        { id: 'it_dance', version: 1 },
+        { id: 'it_speech', version: 1 },
+      ],
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const toast = await screen.findByText('2 items moved.');
+    expect(toast.closest('[role="status"]')?.textContent).toContain('Undo is open for 10 seconds.');
+    expect(screen.getByText('10 s')).toBeDefined();
+    expect(screen.getByRole('table', { name: 'Main' }).textContent).toContain('21:15');
+  });
+
+  it('sends the move’s undo back whole and says every time is back', async () => {
+    const sent = await toTheEnd({
+      [MOVES]: movedAnswer,
+      [UNDOES]: () => json({ schedule: schedule(TRACK) }),
+    });
+    await act(async () => {
+      fireEvent.click(within(dialog()).getByRole('button', { name: 'Move' }));
+    });
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    });
+
+    expect(sent.find(({ line }) => line === UNDOES)?.body).toEqual({ undo: UNDO });
+    expect(await screen.findByText('Move undone. Every time is back as it was.')).toBeDefined();
+  });
+
+  it('says Undo restored nothing when an item changed after the move', async () => {
+    await toTheEnd({
+      [MOVES]: movedAnswer,
+      [UNDOES]: () => problem('move_undo_stale', 409, { changedItem: 'it_speech' }),
+    });
+    await act(async () => {
+      fireEvent.click(within(dialog()).getByRole('button', { name: 'Move' }));
+    });
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    });
+
+    const alert = await screen.findByText(
+      'Not undone. Speeches changed after the move, so the move stands.',
+    );
+    await waitFor(() => expect(document.activeElement).toBe(alert));
+  });
+
+  it('on a 412, says nothing was moved and lists what moves now', async () => {
+    const longer = { ...SPEECHES, lengthMinutes: 60, version: 2 };
+    await toTheEnd({
+      [MOVES]: () =>
+        problem('precondition_failed', 412, {
+          schedule: schedule([WELCOME, DINNER, DANCE, longer]),
+        }),
+    });
+    await act(async () => {
+      fireEvent.click(within(dialog()).getByRole('button', { name: 'Move' }));
+    });
+
+    expect(within(dialog()).getByRole('alert').textContent).toBe(
+      'Someone changed the schedule after this list was shown. Nothing was moved. This is what moves now.',
+    );
+    expect(within(dialog()).getByText('Dinner, 20:00 to 21:30')).toBeDefined();
+    expect(within(dialog()).getByRole('button', { name: 'Move' })).toBeDefined();
+  });
+
+  it('refuses a place that would start an item outside the event’s times, naming it, with Cancel · Esc only', async () => {
+    await onSchedule({
+      'GET /api/events/ev_1/schedule': () =>
+        json({ schedule: schedule(TRACK, { latest: at('21:00') }) }),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Move Dinner' }));
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'After First dance' }));
+
+    const refusal = within(dialog()).getByRole('alert');
+    expect(refusal.textContent).toContain(
+      'Not moved. 1 item would start outside the event’s times:',
+    );
+    expect(within(refusal).getByText('Dinner, 20:00 to 21:30')).toBeDefined();
+    expect(refusal.textContent).toMatch(
+      /Starts have to be between .+ and .+, and before 05:00 the next morning\. Nothing was moved\./,
+    );
+    expect(
+      within(dialog())
+        .getAllByRole('button')
+        .map((one) => one.textContent),
+    ).toEqual(['Cancel · Esc']);
+  });
+
+  it('shows the API’s 422 the same way', async () => {
+    await toTheEnd({
+      [MOVES]: () =>
+        problem('move_outside', 422, {
+          movedOutside: [{ id: 'it_dinner', title: 'Dinner', startsAt: '2030-11-16T05:15' }],
+        }),
+    });
+    await act(async () => {
+      fireEvent.click(within(dialog()).getByRole('button', { name: 'Move' }));
+    });
+
+    const refusal = within(dialog()).getByRole('alert');
+    expect(within(refusal).getByText('Dinner, 20:00 to 05:15')).toBeDefined();
+    expect(within(dialog()).queryByRole('button', { name: 'Move' })).toBeNull();
+  });
+
+  it('still changes only the one item when its time is edited by hand', async () => {
+    const sent = await onSchedule({
+      'GET /api/events/ev_1/schedule': () => json({ schedule: schedule(TRACK) }),
+      'PUT /api/events/ev_1/schedule/items/it_dinner': () =>
+        json({
+          schedule: schedule([WELCOME, { ...DINNER, startsAt: at('20:30') }, DANCE, SPEECHES]),
+          itemId: 'it_dinner',
+        }),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Dinner' }));
+    fireEvent.change(screen.getByLabelText('Time'), { target: { value: '20:30' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Save item' }));
+    });
+
+    const writes = sent.filter(({ line }) => !line.startsWith('GET') && !line.includes('menu'));
+    expect(writes.map(({ line }) => line)).toEqual([
+      'PUT /api/events/ev_1/schedule/items/it_dinner',
+    ]);
+    expect(writes[0]?.body).toMatchObject({ startsAt: '2030-11-15T20:30' });
   });
 });

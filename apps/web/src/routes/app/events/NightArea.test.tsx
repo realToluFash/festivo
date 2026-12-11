@@ -603,6 +603,141 @@ describe('Run of show on the night (sc-3895)', () => {
   });
 });
 
+describe('Move on the night (sc-3894)', () => {
+  const MOVES = 'POST /api/events/ev_1/schedule/items/it_cake/moves';
+  const UNDOES = 'POST /api/events/ev_1/schedule/moves/undo';
+  const MOVED = [
+    ARRIVE,
+    DINNER,
+    SPOKEN,
+    { ...DANCE, startsAt: at('20:50'), version: 2 },
+    { ...CAKE, startsAt: at('20:25'), version: 2 },
+  ];
+  const UNDO = [
+    { id: 'it_cake', version: 2, startsAt: '2030-11-15T20:45' },
+    { id: 'it_dance', version: 2, startsAt: '2030-11-15T20:30' },
+  ];
+  const panel = () => screen.getByRole('complementary', { name: 'Cake cutting' });
+  const movedAnswer: Answer = () => json({ schedule: schedule(MOVED), moved: 2, undo: UNDO });
+
+  async function cakeAfterSpeeches(answers: Record<string, Answer> = {}) {
+    const sent = await onNight(GAP, { now: '20:29', answers });
+    fireEvent.click(await screen.findByRole('button', { name: /Cake cutting/ }));
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Move: Cake cutting' }));
+    fireEvent.click(within(panel()).getByRole('button', { name: 'After Speeches' }));
+
+    return sent;
+  }
+
+  it('offers Move only on a Later item that has a place to go', async () => {
+    const toast = item('it_toast', 'Toast', '20:40', { lengthMinutes: 5 });
+    await onNight([ARRIVE, DINNER, SPOKEN, DANCE, toast, { ...CAKE, startedAt: at('20:28') }], {
+      now: '20:29',
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /Toast/ }));
+    const chosen = screen.getByRole('complementary', { name: 'Toast' });
+    expect(within(chosen).getByRole('button', { name: 'Skip: Toast' })).toBeDefined();
+    expect(within(chosen).queryByRole('button', { name: 'Move: Toast' })).toBeNull();
+  });
+
+  it('opens the night’s Move with its lead line, the places, and Leave it', async () => {
+    await onNight(GAP, { now: '20:29' });
+    fireEvent.click(await screen.findByRole('button', { name: /Cake cutting/ }));
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Move: Cake cutting' }));
+
+    expect(
+      within(panel()).getByText(
+        'Move ‘Cake cutting’. Everything after it shifts with it. Nothing starts on its own.',
+      ),
+    ).toBeDefined();
+    expect(
+      within(panel())
+        .getAllByRole('listitem')
+        .map((one) => one.textContent),
+    ).toEqual(['After Speeches']);
+    expect(within(panel()).getByRole('button', { name: 'Leave it' })).toBeDefined();
+  });
+
+  it('lists the changed times, and Escape leaves it, back on Move', async () => {
+    await cakeAfterSpeeches();
+
+    expect(within(panel()).getByText('Moves 2 items:')).toBeDefined();
+    expect(within(panel()).getByText('Cake cutting, 20:45 to 20:25')).toBeDefined();
+    expect(within(panel()).getByText('First dance, 20:30 to 20:50')).toBeDefined();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    const back = within(panel()).getByRole('button', { name: 'Move: Cake cutting' });
+    await waitFor(() => expect(document.activeElement).toBe(back));
+  });
+
+  it('applies the move, then offers Undo for 10 seconds, and Undo puts the times back', async () => {
+    const sent = await cakeAfterSpeeches({
+      [MOVES]: movedAnswer,
+      [UNDOES]: () => json({ schedule: schedule(GAP) }),
+    });
+    await act(async () => {
+      fireEvent.click(within(panel()).getByRole('button', { name: 'Move' }));
+    });
+
+    expect(sent.find(({ line }) => line === MOVES)?.body).toMatchObject({
+      to: 'after',
+      after: 'it_speeches',
+    });
+    expect(await screen.findByText('2 items moved.')).toBeDefined();
+    expect(screen.getByText('10 s')).toBeDefined();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    });
+    expect(sent.find(({ line }) => line === UNDOES)?.body).toEqual({ undo: UNDO });
+    await waitFor(() =>
+      expect(liveRegion()?.textContent).toBe('Move undone. Every time is back as it was.'),
+    );
+  });
+
+  it('says Undo restored nothing once an item changed after the move', async () => {
+    await cakeAfterSpeeches({
+      [MOVES]: movedAnswer,
+      [UNDOES]: refused('move_undo_stale', { changedItem: 'it_dance' }),
+    });
+    await act(async () => {
+      fireEvent.click(within(panel()).getByRole('button', { name: 'Move' }));
+    });
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    });
+
+    expect(
+      await screen.findByText(
+        'Not undone. First dance changed after the move, so the move stands.',
+      ),
+    ).toBeDefined();
+  });
+
+  it('names only the 05:00 limit when the API refuses a start outside the day', async () => {
+    await cakeAfterSpeeches({
+      [MOVES]: () =>
+        new Response(
+          JSON.stringify({
+            type: 'https://soirely.com/errors/move_outside',
+            title: 'move_outside',
+            status: 422,
+            movedOutside: [{ id: 'it_dance', title: 'First dance', startsAt: '2030-11-16T05:10' }],
+          }),
+          { status: 422, headers: { 'Content-Type': 'application/problem+json' } },
+        ),
+    });
+    await act(async () => {
+      fireEvent.click(within(panel()).getByRole('button', { name: 'Move' }));
+    });
+
+    const refusal = within(panel()).getByRole('alert');
+    expect(refusal.textContent).toContain(
+      'A day’s items start before 05:00 the next morning. Nothing was moved.',
+    );
+    expect(within(refusal).getByText('First dance, 20:30 to 05:10')).toBeDefined();
+  });
+});
+
 describe('moving to another area of an event while offline (sc-65646)', () => {
   const HEADCOUNT = {
     counts: {
