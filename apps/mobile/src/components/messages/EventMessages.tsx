@@ -30,7 +30,6 @@ import {
   numberFormat,
   overLimits,
   type Counting,
-  holdCountdown,
   roleHolds,
   serverClock,
   countdownDeadline,
@@ -1112,8 +1111,9 @@ export function EventMessages({
     );
   };
 
-  /** Cancel in the ten seconds: nothing goes, and a message written here is back in the box; a Scheduled one sent now is Scheduled again. One that does not stop it says why with the message, and Cancel stays (sc-134174). */
-  const stopCountdown = (message: GuestMessageDetails | null, id: string) => {
+  /** Cancel in the ten seconds: nothing goes, and a message written here is back in the box; a Scheduled one sent now is Scheduled again. One that does not stop it says why with the message, and Cancel stays (sc-134174), unless its wait ended with the ten seconds over: then it went (sc-151896). */
+  const stopCountdown = (message: GuestMessageDetails | null, counting: Counting) => {
+    const { id } = counting;
     if (stopping.current) return;
     stopping.current = true;
     const was = missed;
@@ -1123,8 +1123,7 @@ export function EventMessages({
       .then(
         () => stopped(message, id),
         (error: unknown) => {
-          holdCountdown({ id, sendsAt: null }, null);
-          const after = afterRefusal(was, id, error);
+          const after = afterRefusal(was, counting, error);
           if (after.stopped) stopped(message, id);
           else setMissed(after.missed);
         },
@@ -1971,7 +1970,7 @@ export function EventMessages({
             missed={missed}
             eventId={event.id}
             cancelRef={cancelRef}
-            onCancel={() => stopCountdown(null, sent.id)}
+            onCancel={() => stopCountdown(null, sent)}
             onOver={() => overAfterMissed(null, sent.id)}
           />
         )}
@@ -2238,7 +2237,7 @@ export function EventMessages({
                       missed={missed}
                       eventId={event.id}
                       cancelRef={cancelRef}
-                      onCancel={() => stopCountdown(one, one.id)}
+                      onCancel={() => stopCountdown(one, one)}
                       onOver={() => overAfterMissed(one, one.id)}
                     />
                   ) : (
@@ -2279,7 +2278,7 @@ export function EventMessages({
                     missed={missed}
                     eventId={event.id}
                     cancelRef={cancelRef}
-                    onCancel={() => stopCountdown(null, pendingFollow.id)}
+                    onCancel={() => stopCountdown(null, pendingFollow)}
                     onOver={() => overAfterMissed(null, pendingFollow.id)}
                   />
                 )}
@@ -2395,7 +2394,7 @@ export function EventMessages({
                 missed={missed}
                 eventId={event.id}
                 cancelRef={cancelRef}
-                onCancel={() => stopCountdown(shown, shown.id)}
+                onCancel={() => stopCountdown(shown, shown)}
                 onOver={() => overAfterMissed(shown, shown.id)}
               />
             ) : (

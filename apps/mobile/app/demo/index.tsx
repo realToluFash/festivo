@@ -40,6 +40,7 @@ import {
   ASSISTANT_BOARDS,
   BUDGET_ASSISTANT_BOARDS,
 } from '../../src/demo/assistant/AssistantBoards.ts';
+import { RUN_STATE_NAMES, runHref, runStart } from '../../src/demo/assistant/runningOrder.ts';
 import { FOCUSED_HEADER_BOARDS } from '../../src/demo/focusedHeader/FocusedHeaderBoards.ts';
 import { SIGN_OUT_SIZE_BOARDS } from '../../src/demo/signOutSize/SignOutSizeBoards.ts';
 import { SIDEBAR_SIZE_BOARDS } from '../../src/demo/sidebarSize/SidebarSizeBoards.ts';
@@ -198,6 +199,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       title,
       what,
       href: href as Href,
+    })),
+  },
+  {
+    page: '38 · AI assistance · The assistant drafts a running order, over Schedule (sc-3995)',
+    boards: RUN_STATE_NAMES.map((state) => ({
+      title: state,
+      what: runStart(state).name,
+      href: runHref(state) as Href,
     })),
   },
   {

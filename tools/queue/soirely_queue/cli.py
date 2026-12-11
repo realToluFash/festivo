@@ -398,9 +398,25 @@ def read_checks(number, want=None):
 
 
 def cmd_runs(s, a):
-    for run in store.get_meta(s.db, "main_runs") or []:
+    runs = store.get_meta(s.db, "main_runs") or []
+    if a.run:
+        run = next((r for r in runs if str(r["databaseId"]) == a.run), None)
+        lines = payloads.run_failures(a.run) if run else []
+        if not run:
+            print(f"run {a.run}: not a run on main")
+        elif not lines:
+            print(f"run {a.run}: no failed job")
+        else:
+            print(f"{run['databaseId']} {run['headSha'][:7]} {run['workflowName']} "
+                  f"{run['conclusion'] or run['status']} · {run['displayTitle']}")
+            print("\n".join(lines))
+        return
+    for run in runs:
         print(f"{run['databaseId']} {run['headSha'][:7]} {run['workflowName']} "
               f"{run['conclusion'] or run['status']} · {run['displayTitle']}")
+        if run.get("status") == "completed" and run.get("conclusion") not in payloads.PASSED:
+            for line in payloads.run_failures(run["databaseId"], logs=False):
+                print("  " + line)
 
 
 def cmd_find(s, a):
@@ -545,7 +561,8 @@ READS = [
                 p.add_argument("--head", help="with --wait, first wait for the head to be this sha"),
                 p.add_argument("--timeout", type=int, default=20,
                                help="minutes --wait gives up after, exiting 1"))),
-    ("runs", cmd_runs, "the last runs on main", None),
+    ("runs", cmd_runs, "the last runs on main and their failed jobs; a run id for its logs",
+     lambda p: p.add_argument("run", nargs="?")),
     ("find", cmd_find, "Shortcut search, one line per story",
      lambda p: (p.add_argument("query"), p.add_argument("--limit", type=int, default=20))),
     ("epics", cmd_epics, "epics, one line each",

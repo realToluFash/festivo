@@ -121,6 +121,40 @@ describe('The cue page’s Text me card (sc-14611)', () => {
     ).toBeDefined();
   });
 
+  it('4e: a number in a country with no SMS price is refused in its own words, never the credits ones', async () => {
+    await open('entering', 'Text me 10 minutes before I’m on');
+
+    answer('country');
+    type('Mobile number', '0803 555 0142');
+    fireEvent.click(button('Send code'));
+    await within(card()).findByText(
+      'Texts cannot be sent to this country. Keep this screen open.',
+      {},
+      ANSWERED,
+    );
+    expect(
+      within(card()).queryByText('Texts can’t be sent tonight. Keep this screen open.'),
+    ).toBeNull();
+    expect(within(card()).queryByLabelText('Code from WhatsApp')).toBeNull();
+    await focused(() => within(card()).getByLabelText('Mobile number'));
+  });
+
+  it('7d: a change to a country with no SMS price says so, never that the texts cannot move', async () => {
+    await open('change', 'Change number');
+
+    answer('country');
+    type('Mobile number', '0809 123 0677');
+    fireEvent.click(button('Send code'));
+    await within(card()).findByText(
+      'Texts cannot be sent to this country. Keep this screen open.',
+      {},
+      ANSWERED,
+    );
+    expect(within(card()).queryByText(/can’t move to this number/)).toBeNull();
+    expect(button('Keep +234 •••• 0142')).toBeDefined();
+    await focused(() => within(card()).getByLabelText('Mobile number'));
+  });
+
   it('takes the no-answer line off the code step once anything is typed', async () => {
     await open('noAnswerCode', 'Text me 10 minutes before I’m on');
     const said = 'Soirely didn’t answer. Nothing changed. Try again.';

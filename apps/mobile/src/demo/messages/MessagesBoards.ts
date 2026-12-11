@@ -437,7 +437,7 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   ],
   reachedSmsFailed: [
     'who it reached, texts that failed',
-    'Six reached by email whose text failed, each with its reason',
+    'Seven reached by email whose text failed, each with its reason, one to a country with no SMS price',
   ],
   sendNowQuiet: [
     'send now at 09:41: texts wait',

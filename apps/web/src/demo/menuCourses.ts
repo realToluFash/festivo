@@ -57,6 +57,15 @@ import { HOME_READER, linkedItems, timeOf } from './schedule.ts';
 import { type Close, type PicksDates, SAMPLE_PICKS, closeOf } from './picksClose.ts';
 import type { DemoLink } from './settings.ts';
 import { type MenuChange, addedAllergens, pickedWithAdded, recordedOf } from './menuChange.ts';
+import {
+  type DietaryStart,
+  allSuitPeople,
+  dietaryStart,
+  noNeedsPeople,
+  oneCoursePeople,
+  otherPeople,
+  rowKey,
+} from './dietarySample.ts';
 
 /** sc-3902's event Menu at a desk and in a narrow web window (board Menu, page e32): courses in order, and the dishes on each. */
 export const COURSE_MAX = 10;
@@ -543,6 +552,15 @@ export function picksCourses(): EvCourse[] {
   );
 }
 
+/** sc-3916's sample menu: Jollof rice in its variants, two for children only; Coconut rice asking a side; Zobo sorbet with Allergens not stated, so the optional Dessert warns. */
+export function dietaryCourses(stated = false): EvCourse[] {
+  return changed({
+    'k2-jollof': ways(jollofVariants()),
+    'k2-coconut': (dish) => ({ ...dish, choices: [sideChoice(false)] }),
+    'k3-zobo': (dish) => (stated ? dish : { ...dish, contains: null }),
+  });
+}
+
 /** Main as a set course of Jollof rice alone, nobody having picked it. */
 function setMain(variants: readonly Variant[]): EvCourse[] {
   return changed(
@@ -783,6 +801,8 @@ export interface CoursesStart {
   pastDate?: boolean;
   /** sc-4009: the courses fired for any table, by course id. */
   fired?: Readonly<Record<string, FiredCourse>>;
+  /** sc-3916: Dietary needs under the title, its top line, and each warned course's own warnings. */
+  dietary?: DietaryStart | null;
 }
 
 function start(over: Partial<CoursesStart> & { name: string; note: string }): CoursesStart {
@@ -2481,6 +2501,69 @@ const STATES = {
       note: 'Every Dessert dish waits on a draft choice: No finished dish · not shown to guests, and 2 of 4 courses ready.',
       courses: dessertDrafts(true),
     }),
+  dietary: () =>
+    start({
+      name: 'Dietary needs, a tie in counts (sc-3916)',
+      note: 'Under the title: 2 milk and 2 peanuts (allergies) above 2 vegan (diet). Dessert, which guests may skip, has nothing for the gluten and milk allergies, and Main nothing kosher: the top line counts 2 courses, and each repeats its warnings. Starter is Everyone gets the same, so it says suits or does not suit and warns nothing.',
+      courses: dietaryCourses(),
+      dietary: dietaryStart(),
+    }),
+  dietaryOneCourse: () =>
+    start({
+      name: 'Dietary needs, a warning on one course (sc-3916)',
+      note: 'No kosher guest: only Dessert warns, and the top line is singular. See dietary needs moves focus to the section’s heading.',
+      courses: dietaryCourses(),
+      dietary: dietaryStart({ people: oneCoursePeople() }),
+    }),
+  dietaryNames: () =>
+    start({
+      name: 'Dietary needs, names shown (sc-3916)',
+      note: 'With guests.manage: Show names opened on 3 gluten (coeliac).',
+      courses: dietaryCourses(),
+      dietary: dietaryStart({ open: [rowKey({ kind: 'allergy', code: 'gluten' })] }),
+    }),
+  dietaryCountsOnly: () =>
+    start({
+      name: 'Dietary needs, counts only (sc-3916)',
+      note: 'Without guests.manage: no Show names, and one line says names are shown to people who can manage guests.',
+      courses: dietaryCourses(),
+      dietary: dietaryStart({ names: false, people: otherPeople() }),
+    }),
+  dietaryOther: () =>
+    start({
+      name: 'Dietary needs, with other needs (sc-3916)',
+      note: 'Two guests wrote their own: 3 other needs, last, not checked against the menu; Show names opened on it gives each person and their words.',
+      courses: dietaryCourses(),
+      dietary: dietaryStart({ people: otherPeople(), open: ['other'] }),
+    }),
+  dietaryAllSuit: () =>
+    start({
+      name: 'Dietary needs, all suit (sc-3916)',
+      note: 'Zobo sorbet states its allergens and every need has a dish on every course: no warning, no top line.',
+      courses: dietaryCourses(true),
+      dietary: dietaryStart({ people: allSuitPeople() }),
+    }),
+  dietaryNone: () =>
+    start({
+      name: 'Dietary needs, none recorded (sc-3916)',
+      note: 'Nobody coming has a need on their record.',
+      courses: dietaryCourses(),
+      dietary: dietaryStart({ people: noNeedsPeople() }),
+    }),
+  dietaryNoCourses: () =>
+    start({
+      name: 'Dietary needs, no courses yet (sc-3916)',
+      note: 'Each need shows its count and no course lines.',
+      courses: [],
+      dietary: dietaryStart(),
+    }),
+  dietaryLoading: () =>
+    start({
+      name: 'Dietary needs, loading (sc-3916)',
+      note: 'The menu has loaded and the section has not.',
+      courses: dietaryCourses(),
+      dietary: dietaryStart({ loading: true }),
+    }),
   courseOneFinished: () =>
     start({
       name: 'A course with one finished dish',
@@ -2557,6 +2640,22 @@ export const COURSES_PAGES: readonly { name: string; states: readonly DemoLink[]
         'defaultRemoveVariant',
         'defaultRemoveOption',
         'defaultAsksNothing',
+      ] as const
+    ).map(link),
+  },
+  {
+    name: 'Dietary needs (sc-3916)',
+    states: (
+      [
+        'dietary',
+        'dietaryOneCourse',
+        'dietaryNames',
+        'dietaryCountsOnly',
+        'dietaryOther',
+        'dietaryAllSuit',
+        'dietaryNone',
+        'dietaryNoCourses',
+        'dietaryLoading',
       ] as const
     ).map(link),
   },

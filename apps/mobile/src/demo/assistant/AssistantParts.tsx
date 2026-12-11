@@ -1,4 +1,4 @@
-import { type ReactNode, type Ref, useEffect, useRef } from 'react';
+import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -42,6 +42,7 @@ import {
   workingLine,
 } from './assistantModel.ts';
 import { BA, type CostCard, changeOf, headlineOf, movedWords, movesNothing } from './budgetAsk.ts';
+import { RunChips, RunDemo, RunTalk, RunToast, useRun } from './RunningOrder.tsx';
 
 const LOCALE = 'en-GB';
 const BODY = 16;
@@ -292,8 +293,9 @@ function Notice({ assistant, line }: { assistant: Assistant; line: string }) {
 function QuestionsOnly({ assistant }: { assistant: Assistant }) {
   const only = assistant.questionsOnly;
   const sentRef = useOwnerSentRef();
+  const run = useRun();
   if (only == null)
-    return (
+    return run?.drafting === true ? null : (
       <Text size={14.5} weight="medium" style={[styles.small, styles.secondary]}>
         {AA.explainsOnly}
       </Text>
@@ -387,11 +389,24 @@ export function AssistantBody({
   const scroll = useRef<ScrollViewInstance>(null);
   const line = noticeLine(assistant.notice, assistant.offline);
   const input = useRef<TextInputInstance>(null);
-  const restartable = showsStartAgain(assistant.turns, assistant.pending);
+  const run = useRun();
+  const [footHeight, setFootHeight] = useState(0);
+  const restartable =
+    showsStartAgain(assistant.turns, assistant.pending) || (run != null && run.asked != null);
   const restart = () => {
     assistant.restart();
+    run?.restart();
     setTimeout(() => moveScreenReaderFocus(input.current), FOCUS_AFTER_MS);
   };
+
+  const send = () => {
+    if (run?.typedAsk(assistant.typed) === true) assistant.type('');
+    else assistant.send();
+  };
+
+  useEffect(() => {
+    run?.setInputFocus(() => moveScreenReaderFocus(input.current));
+  }, [run]);
 
   const elapsedLine = assistant.pending == null ? null : workingLine(assistant.elapsed, LOCALE);
 
@@ -455,6 +470,7 @@ export function AssistantBody({
           </Text>
         </View>
         <QuestionsOnly assistant={assistant} />
+        {run != null && <RunTalk run={run} />}
         {assistant.turns.map((turn, at) => (
           <TurnView key={at} turn={turn} areas={areas} />
         ))}
@@ -473,9 +489,14 @@ export function AssistantBody({
             )}
           </View>
         )}
+        {run != null && <RunDemo run={run} />}
         <DemoControls assistant={assistant} />
       </ScrollView>
-      <View style={styles.foot}>
+      {run != null && <RunToast run={run} bottom={footHeight + tokens.spaceMd} />}
+      <View
+        style={styles.foot}
+        onLayout={(event) => setFootHeight(event.nativeEvent.layout.height)}
+      >
         {assistant.full ? (
           <View style={styles.notice} testID="assistant.full">
             <Text size={14.5} weight="semibold" style={[styles.small, styles.ink]}>
@@ -494,6 +515,7 @@ export function AssistantBody({
           <>
             {line != null && <Notice assistant={assistant} line={line} />}
             {assistant.costChips && area === 'budget' && <CostChips assistant={assistant} />}
+            {run != null && <RunChips run={run} />}
             <View style={styles.form}>
               <TextField
                 ref={input}
@@ -510,7 +532,7 @@ export function AssistantBody({
                 kind={assistant.canSend ? 'primary' : 'off'}
                 full={false}
                 height={tokens.sizeHit}
-                onPress={assistant.send}
+                onPress={send}
                 testID="assistant.ask"
               />
             </View>

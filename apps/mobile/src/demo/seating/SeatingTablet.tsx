@@ -29,6 +29,7 @@ import type { Action } from './SeatingActs.ts';
 import { PAD_FRAME, PAD_UNDER_TOOLS, fit, free, pct } from './SeatingGeometry.ts';
 import {
   type Seating,
+  addBarShown,
   editable,
   itemOf,
   length,
@@ -443,7 +444,7 @@ function RoomOverlays({
           <Bars m={m} go={go} />
         </View>
       )}
-      {plan && !m.readOnly && (
+      {plan && addBarShown(m) && (
         <View style={[styles.bottomLeft, { right: tokens.spaceXl + zoomWidth + tokens.spaceSm }]}>
           <AddTools m={m} go={go} />
         </View>
@@ -476,7 +477,7 @@ function RoomOutside({
   const ready = m.load === 'ready';
   const plan = ready && m.view === 'Floor plan';
   const p = m.shown == null ? null : pct(m.shown.s);
-  const foot = plan && (!m.readOnly || p != null);
+  const foot = plan && (addBarShown(m) || p != null);
   return (
     <>
       {(ready || m.load === 'loading') && (
@@ -525,7 +526,7 @@ function RoomOutside({
       </View>
       {foot && (
         <View style={styles.strip}>
-          {!m.readOnly && <AddTools m={m} go={go} />}
+          {addBarShown(m) && <AddTools m={m} go={go} />}
           {p != null && <ZoomTools go={go} p={p} />}
         </View>
       )}
