@@ -170,6 +170,36 @@ describe('useFloor', () => {
     expect(held.sent).toEqual(['a']);
   });
 
+  it('applies a queue change from the service topic without reading Floor again (sc-36033)', async () => {
+    for (const cleanup of held.cleanups) cleanup();
+    held.cleanups = [];
+    held.states = [];
+    let reads = 0;
+    held.floor = () => {
+      reads += 1;
+
+      return Promise.resolve({ courses: [], requests: [], queues: [] });
+    };
+    useFloor('e1');
+    await settled();
+    const before = reads;
+    const queue = {
+      section: { id: 'D', name: 'Section D' },
+      places: ['Table 2', 'Table 1'],
+      version: 2,
+      changed: null,
+    };
+
+    held.follower?.onData(JSON.stringify({ type: 'queue', queue }));
+    await settled();
+
+    expect(reads).toBe(before);
+    expect(held.states[0]).toEqual({
+      kind: 'shown',
+      floor: expect.objectContaining({ queues: [queue] }) as FloorRead,
+    });
+  });
+
   it('sends the kept tap when the service line opens after a gap', async () => {
     held.follower?.onGap();
     await settled();

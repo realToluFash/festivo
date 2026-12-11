@@ -25,6 +25,7 @@ export const WEB_STATES = [
   'zero_heads',
   'all_priced',
   'live_heads',
+  'one_figure',
   'not_live',
   'failed',
   'not_found',
@@ -179,6 +180,7 @@ export function sumLines(
 export function headsOf(state: string): Heads {
   if (state === 'zero_heads') return { coming: 0, ifAllCome: HEADS.ifAllCome };
   if (state === 'live_heads') return { coming: HEADS.coming + 2, ifAllCome: HEADS.ifAllCome };
+  if (state === 'one_figure') return { coming: HEADS.coming, ifAllCome: HEADS.coming };
 
   return { coming: HEADS.coming, ifAllCome: HEADS.ifAllCome };
 }
@@ -426,6 +428,10 @@ export const BUDGET_PAGES: readonly DemoGroup[] = [
       { to: at('zero_heads'), name: 'Nobody has said yes yet' },
       { to: at('all_priced'), name: 'Every cost priced' },
       { to: at('live_heads'), name: 'A live change: 2 more said yes' },
+      {
+        to: at('one_figure'),
+        name: 'Everybody has replied: one figure, Replies do not change this',
+      },
       { to: at('not_live'), name: 'Not live, with Try now' },
       { to: at('failed'), name: 'Did not load' },
       { to: at('not_found', { as: 'kemi' }), name: 'Can edit: not available (as Kemi)' },

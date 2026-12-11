@@ -1,4 +1,4 @@
-import { type ReactNode, type Ref, useEffect, useRef } from 'react';
+import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -43,6 +43,7 @@ import {
   untilWords,
   workingLine,
 } from './assistantModel.ts';
+import { RunChips, RunDemo, RunTalk, RunToast, useRun } from './RunningOrder.tsx';
 
 const LOCALE = 'en-GB';
 const BODY = 16;
@@ -192,8 +193,9 @@ function Notice({ assistant, line }: { assistant: Assistant; line: string }) {
 function QuestionsOnly({ assistant }: { assistant: Assistant }) {
   const only = assistant.questionsOnly;
   const sentRef = useOwnerSentRef();
+  const run = useRun();
   if (only == null)
-    return (
+    return run?.drafting === true ? null : (
       <Text size={14.5} weight="medium" style={[styles.small, styles.secondary]}>
         {AA.explainsOnly}
       </Text>
@@ -289,12 +291,27 @@ export function AssistantBody({
   const input = useRef<TextInputInstance>(null);
   const shared = useDraftMessage();
   const draft = shared != null && (area === 'messages' || area === 'overview') ? shared : null;
-  const restartable = showsStartAgain(assistant.turns, assistant.pending) || draft?.asked != null;
+  const run = useRun();
+  const [footHeight, setFootHeight] = useState(0);
+  const restartable =
+    showsStartAgain(assistant.turns, assistant.pending) ||
+    draft?.asked != null ||
+    (run != null && run.asked != null);
   const restart = () => {
     assistant.restart();
     draft?.restart();
+    run?.restart();
     setTimeout(() => moveScreenReaderFocus(input.current), FOCUS_AFTER_MS);
   };
+
+  const send = () => {
+    if (run?.typedAsk(assistant.typed) === true) assistant.type('');
+    else assistant.send();
+  };
+
+  useEffect(() => {
+    run?.setInputFocus(() => moveScreenReaderFocus(input.current));
+  }, [run]);
 
   const elapsedLine = assistant.pending == null ? null : workingLine(assistant.elapsed, LOCALE);
 
@@ -358,6 +375,7 @@ export function AssistantBody({
           </Text>
         </View>
         {!(draft?.manage === true && draft.draftingOn) && <QuestionsOnly assistant={assistant} />}
+        {run != null && <RunTalk run={run} />}
         {assistant.turns.map((turn, at) => (
           <TurnView key={at} turn={turn} areas={areas} />
         ))}
@@ -377,9 +395,14 @@ export function AssistantBody({
             )}
           </View>
         )}
+        {run != null && <RunDemo run={run} />}
         {draft == null ? <DemoControls assistant={assistant} /> : <DraftDemo draft={draft} />}
       </ScrollView>
-      <View style={styles.foot}>
+      {run != null && <RunToast run={run} bottom={footHeight + tokens.spaceMd} />}
+      <View
+        style={styles.foot}
+        onLayout={(event) => setFootHeight(event.nativeEvent.layout.height)}
+      >
         {assistant.full ? (
           <View style={styles.notice} testID="assistant.full">
             <Text size={14.5} weight="semibold" style={[styles.small, styles.ink]}>
@@ -398,6 +421,7 @@ export function AssistantBody({
           <>
             {draft != null && <DraftChips draft={draft} />}
             {line != null && <Notice assistant={assistant} line={line} />}
+            {run != null && <RunChips run={run} />}
             <View style={styles.form}>
               <TextField
                 ref={input}
@@ -414,7 +438,7 @@ export function AssistantBody({
                 kind={assistant.canSend ? 'primary' : 'off'}
                 full={false}
                 height={tokens.sizeHit}
-                onPress={assistant.send}
+                onPress={send}
                 testID="assistant.ask"
               />
             </View>

@@ -102,6 +102,7 @@ import { TY_WORDS, cardOf, cardShown, endFieldOf, isEndState, opened } from './T
 import { EndNowAsk, ThankYouCard, ThankYouScreen } from './ThankYouParts.tsx';
 import { replyByOf } from '../guests/GuestsSample.ts';
 import { useShell } from '../../components/settingsShell.ts';
+import { RunSchedule, useRun } from '../assistant/RunningOrder.tsx';
 import { LoadingBlock, Row, Section, TextAction } from '../../components/Summary.tsx';
 import { type MessagesState, startOf } from '../messages/MessagesModel.ts';
 import { reduceReach } from '../messages/Reach.ts';
@@ -308,6 +309,7 @@ export function EventScreen({
   went?: TonightRow | undefined;
 }) {
   const shell = useShell();
+  const run = useRun();
   const top = useBehind(openedOver);
   const locale = formattingLocale('en', getLocales()[0]?.languageTag);
   const now = useMemo(
@@ -952,6 +954,12 @@ export function EventScreen({
     page = (
       <AreaPage area={at} event={shown} locale={dateLocale()}>
         <StaffRoster state={staff ?? 'populated'} briefing={briefing} shift={shift} />
+      </AreaPage>
+    );
+  else if (at === 'schedule' && run != null)
+    page = (
+      <AreaPage area={at} event={shown} locale={dateLocale()}>
+        <RunSchedule run={run} />
       </AreaPage>
     );
   else if (at !== 'overview') page = <AreaPage area={at} event={shown} locale={dateLocale()} />;

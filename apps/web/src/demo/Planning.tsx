@@ -65,7 +65,7 @@ export function PlanningPage({ event, state }: { event: SampleEvent; state: stri
                   }
                 />
                 <Figure>{read.range}</Figure>
-                <OnCard>{BUDGET_WORDS.rangeLine}</OnCard>
+                <OnCard>{read.line}</OnCard>
                 <CardPairs pairs={read.pairs} />
               </BudgetCard>
             </div>
@@ -122,7 +122,7 @@ function PlanningSheet({ event, state }: { event: SampleEvent; state: string }) 
           <BudgetRow
             title={W.planningTitle}
             lines={[
-              BUDGET_WORDS.rangeLine,
+              read.line,
               ...(read.notPriced === 0 ? [] : [BUDGET_WORDS.notPricedCount(read.notPriced)]),
             ]}
             end={<Amount value={read.range} />}

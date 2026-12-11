@@ -71,9 +71,15 @@ export function countdownLeft(until: string, now: number, lowest = 0): number {
 
 /** Read from the clock itself, so a caller's earlier `now` never meets a newer offset: a countdown already showing runs on the device's seconds from the offset it showed with (sc-134137). */
 export function countdownReads(message: Counting, { lowest = 0 } = {}): number {
-  const held = countdownHeld(message);
-  if (held != null) return held;
+  return countdownHeld(message) ?? countdownUnheld(message, lowest);
+}
 
+/** Its ten seconds have run out, whether or not a Cancel on its way still holds the second it shows (sc-151896). */
+export function countdownRunOut(message: Counting): boolean {
+  return countdownUnheld(message, 0) <= 0;
+}
+
+function countdownUnheld(message: Counting, lowest: number): number {
   const shown = shownOf(message);
   if (shown != null)
     return countdownLeft(

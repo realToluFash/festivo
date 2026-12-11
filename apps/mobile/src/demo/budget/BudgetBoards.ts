@@ -17,6 +17,7 @@ const BOARDS: Record<BudgetState, readonly [string, string]> = {
   ],
   no_lines: ['no costs yet', 'Costs are added on a computer; Who is paying opens'],
   nothing_due: ['nothing due, near the end', 'The card says the ceiling, no step; Nothing is due.'],
+  one_figure: ['one figure', 'No Per head cost: one figure, Replies do not change this.'],
   mark_paid_open: ['Mark paid', 'sc-88’s form, £840.00 filled in'],
   mark_paid_earlier: ['Mark paid, an earlier date', 'Date paid Mon, Nov 2, from the calendar'],
   marked_paid: ['marked paid', 'The row stays with Undo; the card moves on'],
