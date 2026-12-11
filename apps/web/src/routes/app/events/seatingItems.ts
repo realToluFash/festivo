@@ -1,4 +1,5 @@
 import {
+  ApiError,
   type SeatingArrangement,
   type SeatingPlan,
   type SeatingTable,
@@ -69,6 +70,17 @@ export function pressedHandle(
 
 export function itemName(t: TFunction, item: FloorItem): string {
   return item.kind === 'row' ? t('seating.rowName', { label: item.one.label }) : item.one.name;
+}
+
+/** A refused Seat here or Swap: where a colleague has seated the guest, else still without a seat (sc-145506). */
+export function raceWords(t: TFunction, error: unknown, name: string): string {
+  const at = error instanceof ApiError ? error.problem.nowAt : undefined;
+
+  if (at == null) return t('seating.race', { name });
+  return t('seating.raceSeated', {
+    name,
+    place: at.kind === 'row' ? t('seating.rowName', { label: at.name }) : at.name,
+  });
 }
 
 /** The plan as it shows while a step is being dragged or saved: the change stays on screen until it is saved or refused. */

@@ -5639,6 +5639,51 @@ describe('Seating a guest at a desk (sc-4013)', () => {
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
   });
 
+  it.each([
+    [{ kind: 'table', id: 't9', seat: 2, name: 'Table 9' }, 'Table 9'],
+    [{ kind: 'row', id: 'r1', seat: 3, name: 'B' }, 'Row B'],
+  ])('says where a colleague has seated the picked guest (sc-145506)', async (nowAt, place) => {
+    signedIn();
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withGuests([guest()], table())),
+      'POST /api/events/ev_1/seating-plan/guests/seat': () =>
+        problem('seating_seat_taken', 409, { nowAt }),
+    });
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    fireEvent.click(screen.getByRole('button', { name: /Ada Obi/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Table 1, (?!Seat)/ }));
+    expect(
+      await screen.findByText(`Someone just took that seat. Ada Obi is now at ${place}.`),
+    ).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
+
+  it('says on a refused Swap with where a colleague has seated the picked guest (sc-145506)', async () => {
+    signedIn();
+    const funmi = guest({ id: 'g_funmi', fullName: 'Funmi Adeyemi', position: 2 });
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(
+          withGuests([guest({ seat: { kind: 'table', id: 't1', seat: 3 } }), funmi], table()),
+        ),
+      'POST /api/events/ev_1/seating-plan/guests/swap': () =>
+        problem('seating_seat_taken', 409, {
+          nowAt: { kind: 'row', id: 'r1', seat: 3, name: 'B' },
+        }),
+    });
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    fireEvent.click(screen.getByRole('button', { name: /Funmi Adeyemi/ }));
+    press('Zoom in', 6);
+    fireEvent.click(screen.getByRole('button', { name: 'Table 1, Seat 3, Ada Obi, Coming' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Swap with Ada Obi' }));
+    expect(
+      await screen.findByText('Someone just took that seat. Funmi Adeyemi is now at Row B.'),
+    ).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
+
   it('drops the pick on Esc and on Cancel', async () => {
     signedIn();
     await onSeating({
