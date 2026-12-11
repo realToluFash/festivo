@@ -131,6 +131,15 @@ ROLES = {
              "heartbeat": 30, "sweeps": True, "sweepEvery": 120},
     "cd": {"skill": "soirely-creative", "queue": [], "filter": everything, "heartbeat": 1440,
            "sweeps": True},
+    # Counsel and marketing answer what they are tagged on, and sweep once a day for what
+    # nobody asked: a story about to ship something the law or the launch plan touches.
+    "legal": {"skill": "soirely-legal", "queue": [], "filter": everything, "heartbeat": 1440,
+              "sweeps": True},
+    "mkt": {"skill": "soirely-marketing", "queue": [], "filter": everything,
+            "heartbeat": 1440, "sweeps": True},
+    # The studio renders in a headless browser and cuts video, so it gets a tester's memory.
+    "studio": {"skill": "soirely-studio", "queue": [], "filter": everything,
+               "heartbeat": 1440, "sweeps": True, "memoryMax": "8G"},
 }
 
 QUEUE_STATES = sorted({state for role in ROLES.values() for state in role["queue"]}
@@ -253,7 +262,7 @@ MAY = {
     "claim": DEVS + TESTERS,
     "move": DEVS + TESTERS + LINGUISTS + ("lead", "pm", "ux", "ops"),
     "label": DEVS + TESTERS + LINGUISTS + ("pm", "cd", "ops"),
-    "edit": LINGUISTS + ("pm", "ux", "cd", "bm"),
+    "edit": LINGUISTS + ("pm", "ux", "cd", "bm", "legal", "mkt"),
     "new-story": DEVS + LINGUISTS + ("pm", "cd", "ops"),
     # Whoever files a story makes the epic it needs; a new epic waits for the owner.
     "new-epic": DEVS + LINGUISTS + ("pm", "cd", "ops"),
@@ -276,6 +285,9 @@ MAY = {
     "to-qa": DEVS + ("ops",),
     "rerun": DEVS + LINGUISTS + ("ops", "ux"),
 }
+
+# Counsel and marketing record a decision as a dated section, and rewrite nothing.
+DATED_ONLY = ("legal", "mkt")
 
 # The states each role may move a story into, and from. The product manager moves any
 # story anywhere.

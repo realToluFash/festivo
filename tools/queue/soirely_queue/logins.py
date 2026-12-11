@@ -62,15 +62,18 @@ def found(home=None):
 
 def folders(config, home=None):
     """`{folder: [roles]}` for each Claude config folder on this machine: the ones its roles
-    run under, then the rest of the home folder's, with no roles."""
+    run under, then the rest of the home folder's, with no roles. A folder in
+    `ignoredClaudeDirs` is in neither, so nothing here reads its login or its usage."""
     held, seen = {}, {}
+    alone = machine.left_alone(config)
     for role in config.get("roles") or {}:
         folder = machine.claude_dir(config, role)
-        if folder and machine.settings(config, role).get("runtime") != runtimes.CODEX:
+        if folder and folder.resolve() not in alone \
+                and machine.settings(config, role).get("runtime") != runtimes.CODEX:
             folder = seen.setdefault(folder.resolve(), folder)
             held.setdefault(folder, []).append(role)
     for folder in found(home):
-        if folder.resolve() not in seen:
+        if folder.resolve() not in seen and folder.resolve() not in alone:
             seen[folder.resolve()] = folder
             held[folder] = []
     return held

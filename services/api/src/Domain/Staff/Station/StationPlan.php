@@ -224,7 +224,7 @@ final readonly class StationPlan
 
             if ($instead || null === $own) {
                 foreach ($left as $station) {
-                    if ($station->getLead() === $person) {
+                    if ($station !== $to && $station->getLead() === $person) {
                         $station->setLead(null);
                     }
                 }

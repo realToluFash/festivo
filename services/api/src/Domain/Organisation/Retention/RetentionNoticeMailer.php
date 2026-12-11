@@ -49,7 +49,7 @@ final readonly class RetentionNoticeMailer
                     : $this->userMailer->line('retentionNotice.eventsMany', $locale, ['count' => $count]),
                 ...Vec\map($events, fn (RunEvent $event): string => $this->userMailer->line('retentionNotice.event', $locale, [
                     '{event}' => $event->name,
-                    '{day}' => $this->userMailer->day($event->endedAt, $administrator, $locale),
+                    '{day}' => $this->userMailer->day($event->endedAt, $administrator, $locale, year: true),
                 ])),
                 $this->userMailer->line('retentionNotice.what', $locale),
                 $this->userMailer->line('retentionNotice.hold', $locale, $instant),

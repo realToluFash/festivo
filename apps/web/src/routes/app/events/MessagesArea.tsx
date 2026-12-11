@@ -79,6 +79,7 @@ import {
   sortedGroups,
   untoldKeys,
   whatsAppFailed,
+  readFewAtATime,
 } from '@soirely/domain';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useMatch, useNavigate } from 'react-router';
@@ -3125,7 +3126,7 @@ function going(message: GuestMessageDetails, ended: string | null): boolean {
   return message.state === 'countdown' && ended != null && countdownDeadline(message) === ended;
 }
 
-/** A conversation's messages, each as it loads, in the order given. */
+/** A conversation's messages, each as it loads, in the order given. They are read a few at a time, those not yet shown first and then the newest first, so a long conversation read again leaves room for a countdown's start and its Cancel, and the message counting down is read before the old ones (sc-134137). */
 function useMessages(
   eventId: string,
   ids: readonly string[],
@@ -3138,22 +3139,35 @@ function useMessages(
   );
   const key = ids.join(' ');
   const gone = useEffectEvent(onGone);
+  const shown = useRef(new Set<string>());
 
   useEffect(() => {
     let current = true;
+    const all = key.split(' ');
+    const order = [
+      ...all.filter((id) => !shown.current.has(id)),
+      ...all.filter((id) => shown.current.has(id)).reverse(),
+    ];
 
-    for (const id of key.split(' ')) {
-      api.guestMessage(eventId, id).then(
-        (found) => current && setLoaded((was) => ({ ...was, [id]: found })),
-        (error: unknown) => {
-          if (!current) return;
-          if (error instanceof ApiError && error.status === 404) gone(id);
-          setLoaded((was) =>
-            was[id] == null || was[id] === 'failed' ? { ...was, [id]: 'failed' } : was,
-          );
-        },
-      );
-    }
+    void readFewAtATime(
+      order,
+      (id) =>
+        api.guestMessage(eventId, id).then(
+          (found) => {
+            if (!current) return;
+            shown.current.add(id);
+            setLoaded((was) => ({ ...was, [id]: found }));
+          },
+          (error: unknown) => {
+            if (!current) return;
+            if (error instanceof ApiError && error.status === 404) gone(id);
+            setLoaded((was) =>
+              was[id] == null || was[id] === 'failed' ? { ...was, [id]: 'failed' } : was,
+            );
+          },
+        ),
+      () => !current,
+    );
 
     return () => {
       current = false;

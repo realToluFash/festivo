@@ -26,3 +26,12 @@
   margin-top: var(--spaceHair);
   color: var(--colorAttentionText);
 }
+
+.desk-card .data-refusal,
+.desk-card .data-refusal > svg {
+  color: var(--colorInkOnDark);
+}
+
+.desk-card .data-refusal .desk-line {
+  color: var(--deskOnCard);
+}

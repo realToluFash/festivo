@@ -7,6 +7,7 @@ namespace App\Domain\Service;
 use App\Domain\Guest\Model\GuestNeeds;
 use App\Entity\ServicePlate;
 use App\Enum\HeldChoice;
+use App\Enum\ItemMark;
 use App\Enum\ItemState;
 use App\Enum\NeedKind;
 use App\Enum\PlateStage;
@@ -37,6 +38,38 @@ final class ServiceRules
         );
     }
 
+    /**
+     * @param array<string, ItemState> $states
+     *
+     * @return list<string> the items run out on a plate not yet served and not marked On, on which its guest waits for a choice (sc-59384)
+     */
+    public static function runOut(ServicePlate $plate, array $states): array
+    {
+        if (PlateStage::Served === $plate->getStage()) {
+            return [];
+        }
+
+        $marks = $plate->getMarks();
+
+        return Vec\map(
+            Vec\filter($plate->getItems(), static fn (array $item): bool => ItemState::RunOut === ($states[$item['key']] ?? ItemState::Ready) && ItemMark::On !== ($marks[$item['key']] ?? null)),
+            static fn (array $item): string => $item['key'],
+        );
+    }
+
+    /**
+     * @param array<string, ItemState> $states
+     *
+     * @return list<string> what holds a plate: its items Preparing or run out
+     */
+    public static function holding(ServicePlate $plate, array $states): array
+    {
+        return Vec\map(
+            Vec\filter($plate->getItems(), static fn (array $item): bool => ItemState::Ready !== ($states[$item['key']] ?? ItemState::Ready)),
+            static fn (array $item): string => $item['key'],
+        );
+    }
+
     /** @param array<string, ItemState> $states */
     public static function isHeld(ServicePlate $plate, array $states): bool
     {
@@ -44,13 +77,13 @@ final class ServiceRules
             return false;
         }
 
-        $preparing = self::preparing($plate, $states);
+        $holding = self::holding($plate, $states);
 
-        if ([] === $preparing) {
+        if ([] === $holding) {
             return false;
         }
 
-        return !(HeldChoice::WhatsReadyNow === $plate->getChoice() && Iter\count($preparing) < Iter\count($plate->getItems()));
+        return !(HeldChoice::WhatsReadyNow === $plate->getChoice() && Iter\count($holding) < Iter\count($plate->getItems()));
     }
 
     /** @param array<string, ItemState> $states */
@@ -60,7 +93,7 @@ final class ServiceRules
             return false;
         }
 
-        return $plate->isOwed() ? [] === self::preparing($plate, $states) : !self::isHeld($plate, $states);
+        return $plate->isOwed() ? [] === self::holding($plate, $states) : !self::isHeld($plate, $states);
     }
 
     /** A guest with an allergen or a diet, codes or Other text: All served leaves them to be ticked by name. */

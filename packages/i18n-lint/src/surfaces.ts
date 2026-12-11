@@ -102,6 +102,15 @@ export const NUMBER_CATALOGUES: readonly NumberCatalogue[] = [
   ]),
 ];
 
+/** The API's SMS bodies keep a plain space: U+00A0 is not GSM-7 and costs a segment. */
+export const SMS_BODIES: readonly string[] = [
+  'sms.*',
+  '*.sms*',
+  '*_text.*',
+  'cue_texts.text*',
+  'verification.text',
+];
+
 export interface WordCopy extends Pick<Surface, 'name' | 'catalogues' | 'file'> {
   /** The dotted key the words sit under. */
   under: string;

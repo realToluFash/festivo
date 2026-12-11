@@ -37,7 +37,7 @@ import {
   type ViewInstance,
   type ViewStyle,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { useTranslation } from 'react-i18next';
 
@@ -71,7 +71,7 @@ import {
 import { leaveThen } from '../leaveHeld.ts';
 import { frameTitleSize } from '../layout/textSize.ts';
 import { backScale } from '../layout/focusedHeader.ts';
-import { statusFits } from '../layout/titleFit.ts';
+import { statusFits, statusMeasured } from '../layout/titleFit.ts';
 import {
   type LayoutKind,
   useAccessibilitySizes,
@@ -651,6 +651,8 @@ export function AppFrame({
   const sideCard = framed && kind === 'tabletLandscape';
   const sidebar = sideCard && !openedFromNone;
   const ownTop = framed && top != null && standIn == null;
+  // A body that draws its own top, as Today's cover, starts under the band, and the band under the status bar (sc-93).
+  const bandOnTop = !framed && offline != null;
   const underTabs =
     floatingTabs && listUnderTabs && standIn == null ? phoneTabBarClearance(insets.bottom) : 0;
   // A top that stays sits outside any Screen, so it and the body under it clear the side bars here, as a Screen does for Events (sc-52423).
@@ -770,7 +772,9 @@ export function AppFrame({
                     <ScreenTop {...header} stays />
                   </View>
                 )}
-                <OfflineBand stale={standIn == null ? offline : null} inFront={inFront} />
+                <View style={bandOnTop && { paddingTop: insets.top }}>
+                  <OfflineBand stale={standIn == null ? offline : null} inFront={inFront} />
+                </View>
                 <View
                   style={[
                     styles.body,
@@ -781,59 +785,63 @@ export function AppFrame({
                   ]}
                   onLayout={(event) => setBodyTop(event.nativeEvent.layout.y)}
                 >
-                  <BodyTop.Provider value={bodyTop}>
-                    <PageTitleDrawn.Provider value={titleCap.onDrawn}>
-                      <TitleCap.Provider value={cap}>
-                        {!ownTop && switchedNotice}
-                        <OpenSwitcher.Provider value={openSwitcher}>
-                          <StartOrganisation.Provider
-                            value={{ open: startOrganisation, managed: offer.managed }}
-                          >
-                            <OpenJoined.Provider value={openJoined}>
-                              <HideBack.Provider value={backRow.hide}>
-                                <EdgeSwipeStrip.Provider value={setEdgeSwipe}>
-                                  <FrameOverlay.Provider value={overlay}>
-                                    {standIn === 'paused' ? (
-                                      pausedCard
-                                    ) : standIn === 'overdue' && signedIn.organisation != null ? (
-                                      <TwoFactorOverdue
-                                        organisation={signedIn.organisation.name}
-                                        others={signedIn.organisations.filter(
-                                          (other) => other.id !== signedIn.organisation?.id,
-                                        )}
-                                        answer={switchAnswer ?? lapsed}
-                                        headingRef={overdueHeading}
-                                        onTurnOn={() => router.navigate(SECTION_HREF.security)}
-                                        onSignOut={signOutHere}
-                                      />
-                                    ) : (
-                                      <FrameSwitch.Provider value={switchAnswer}>
-                                        <ScrolledTop.Provider
-                                          value={ownTop && top === 'scrolls' ? header : null}
-                                        >
-                                          <BodySwitched.Provider value={bodySwitched}>
-                                            <UnderTabsProvider value={underTabs}>
-                                              <BellInPane.Provider
-                                                value={sidebar && untitled && !bareList}
-                                              >
-                                                <PausedCard.Provider value={pausedCard}>
-                                                  {children}
-                                                </PausedCard.Provider>
-                                              </BellInPane.Provider>
-                                            </UnderTabsProvider>
-                                          </BodySwitched.Provider>
-                                        </ScrolledTop.Provider>
-                                      </FrameSwitch.Provider>
-                                    )}
-                                  </FrameOverlay.Provider>
-                                </EdgeSwipeStrip.Provider>
-                              </HideBack.Provider>
-                            </OpenJoined.Provider>
-                          </StartOrganisation.Provider>
-                        </OpenSwitcher.Provider>
-                      </TitleCap.Provider>
-                    </PageTitleDrawn.Provider>
-                  </BodyTop.Provider>
+                  <SafeAreaInsetsContext.Provider
+                    value={bandOnTop ? { ...insets, top: 0 } : insets}
+                  >
+                    <BodyTop.Provider value={bodyTop}>
+                      <PageTitleDrawn.Provider value={titleCap.onDrawn}>
+                        <TitleCap.Provider value={cap}>
+                          {!ownTop && switchedNotice}
+                          <OpenSwitcher.Provider value={openSwitcher}>
+                            <StartOrganisation.Provider
+                              value={{ open: startOrganisation, managed: offer.managed }}
+                            >
+                              <OpenJoined.Provider value={openJoined}>
+                                <HideBack.Provider value={backRow.hide}>
+                                  <EdgeSwipeStrip.Provider value={setEdgeSwipe}>
+                                    <FrameOverlay.Provider value={overlay}>
+                                      {standIn === 'paused' ? (
+                                        pausedCard
+                                      ) : standIn === 'overdue' && signedIn.organisation != null ? (
+                                        <TwoFactorOverdue
+                                          organisation={signedIn.organisation.name}
+                                          others={signedIn.organisations.filter(
+                                            (other) => other.id !== signedIn.organisation?.id,
+                                          )}
+                                          answer={switchAnswer ?? lapsed}
+                                          headingRef={overdueHeading}
+                                          onTurnOn={() => router.navigate(SECTION_HREF.security)}
+                                          onSignOut={signOutHere}
+                                        />
+                                      ) : (
+                                        <FrameSwitch.Provider value={switchAnswer}>
+                                          <ScrolledTop.Provider
+                                            value={ownTop && top === 'scrolls' ? header : null}
+                                          >
+                                            <BodySwitched.Provider value={bodySwitched}>
+                                              <UnderTabsProvider value={underTabs}>
+                                                <BellInPane.Provider
+                                                  value={sidebar && untitled && !bareList}
+                                                >
+                                                  <PausedCard.Provider value={pausedCard}>
+                                                    {children}
+                                                  </PausedCard.Provider>
+                                                </BellInPane.Provider>
+                                              </UnderTabsProvider>
+                                            </BodySwitched.Provider>
+                                          </ScrolledTop.Provider>
+                                        </FrameSwitch.Provider>
+                                      )}
+                                    </FrameOverlay.Provider>
+                                  </EdgeSwipeStrip.Provider>
+                                </HideBack.Provider>
+                              </OpenJoined.Provider>
+                            </StartOrganisation.Provider>
+                          </OpenSwitcher.Provider>
+                        </TitleCap.Provider>
+                      </PageTitleDrawn.Provider>
+                    </BodyTop.Provider>
+                  </SafeAreaInsetsContext.Provider>
                 </View>
                 {floatingTabs && (
                   <FrameTabBar current={current} organisation={signedIn.organisation} />
@@ -1632,7 +1640,8 @@ export function BackButton({
 /** A status beside Back that gives way to the pill: drawn there only where the pill stays whole beside it, and told where it went, so its screen draws it elsewhere when it does not fit (sc-71821). */
 export interface GivesWay {
   status: ReactNode;
-  onPlaced: (beside: boolean) => void;
+  /** Null until Back's row has measured it, so the screen draws it nowhere else in the frames before (sc-57731). */
+  onPlaced: (beside: boolean | null) => void;
 }
 
 type BesideBackNode = ReactNode | GivesWay;
@@ -1663,10 +1672,15 @@ function GivingWay({ beside, children }: { beside: GivesWay; children: ReactNode
   const [slot, setSlot] = useState(0);
   const [back, setBack] = useState(0);
   const [status, setStatus] = useState(0);
-  const fits = statusFits({ room: slot, lead: back, ends: [], status, gap: tokens.spaceMd });
+  const row = { room: slot, lead: back, ends: [], status, gap: tokens.spaceMd };
+  const fits = statusFits(row);
+  const measured = statusMeasured(row);
   const { onPlaced } = beside;
 
-  useEffect(() => onPlaced(fits), [fits, onPlaced]);
+  useEffect(() => {
+    if (measured) onPlaced(fits);
+  }, [measured, fits, onPlaced]);
+  useEffect(() => () => onPlaced(null), [onPlaced]);
 
   const widthOf = (set: (width: number) => void) => (event: LayoutChangeEvent) =>
     set(Math.ceil(event.nativeEvent.layout.width));

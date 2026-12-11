@@ -104,6 +104,7 @@ import { useSidebarCard } from './sidebarCard.ts';
 import { backToEvents, eventTop } from '../kit/eventTop.ts';
 import { overviewGivesWay } from '../kit/eventBack.ts';
 import { toastOverPage } from '../kit/savedRowFocus.ts';
+import { LIST_EDGES } from './listFrame.ts';
 import { EdgeSwipeBack } from './useEdgeSwipeBack.ts';
 import { useLeaveEvent } from './useLeaveEvent.ts';
 import { useSystemBack } from './useSystemBack.ts';
@@ -202,7 +203,7 @@ export function EventScreen({
       >,
   );
   const [guestsOffline, setGuestsOffline] = useState<ScreenOffline>(NOT_OFFLINE);
-  const [refreshingBesideBack, setRefreshingBesideBack] = useState(false);
+  const [refreshingBesideBack, setRefreshingBesideBack] = useState<boolean | null>(null);
   const [guestsTop, setGuestsTop] = useState<GuestsTop>({
     add: null,
     exports: null,
@@ -570,7 +571,7 @@ export function EventScreen({
     overview: overviewGivesWay(kind, overviewBack),
   });
   const ownLine =
-    besideBackRow === 'givingWay' && area === 'overview' && !refreshingBesideBack
+    besideBackRow === 'givingWay' && area === 'overview' && refreshingBesideBack === false
       ? refreshing
       : null;
   const titledInList = areaTitled || guests || menu || messages || seating || budget;
@@ -686,7 +687,9 @@ export function EventScreen({
                 kind={kind}
                 titleRef={title}
                 refreshing={
-                  besideBackRow === 'givingWay' && refreshingBesideBack ? null : refreshing
+                  besideBackRow === 'givingWay' && refreshingBesideBack !== false
+                    ? null
+                    : refreshing
                 }
                 exports={exportGuests}
                 exportsWidest={exportWidest}
@@ -761,6 +764,7 @@ export function EventScreen({
                   : styles.tabletLandscape),
             ...(area === 'people' ? PEOPLE_UNDER_NAME[kind] : null),
             ...(comingArea ? COMING_UNDER_TITLE[kind] : null),
+            ...(phone && !top.inEvent ? LIST_EDGES.phone : null),
           }}
         >
           {kind === 'tabletLandscape' && cardNamed && refreshing}

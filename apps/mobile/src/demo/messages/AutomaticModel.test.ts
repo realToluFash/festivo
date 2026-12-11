@@ -5,20 +5,24 @@ import {
   AW,
   type AutoState,
   type Plan,
+  beforeSms,
   confirmOff,
   confirmWords,
   draftLine,
   entryLine,
   keepOn,
   nextLine,
+  paidCredits,
   planned,
   press,
+  pressPaid,
   publish,
   rowOf,
   seed,
   unavailable,
   waiting,
 } from './AutomaticModel.ts';
+import { smsParts } from '../events/MakeLive.ts';
 
 const live = seed('live');
 
@@ -46,9 +50,7 @@ describe('Automatic messages (sc-3974)', () => {
     expect(rowOf(live, 'reminders').next).toBe(
       'Next on Friday, Dec 4, to 63 guests as things stand.',
     );
-    expect(rowOf(live, 'before').next).toBe(
-      'Next on Friday, Dec 18, to 12 guests as things stand.',
-    );
+    expect(rowOf(live, 'before').next).toBe('Next on Friday, Dec 18, to 9 guests as things stand.');
     expect(rowOf(seed('nextOne'), 'reminders').next).toBe(
       'Next on Friday, Dec 4, to 1 guest as things stand.',
     );
@@ -148,7 +150,7 @@ describe('Automatic messages (sc-3974)', () => {
       'The message waiting to go is cancelled.',
     );
     expect(confirmWords(seed('confirmBefore'))?.body).toBe(
-      '12 guests who are coming will not get it.',
+      '9 guests who are coming will not get it.',
     );
     expect(confirmWords(seed('confirmBeforeOne'))?.body).toBe(
       '1 guest who is coming will not get it.',
@@ -208,5 +210,81 @@ describe('The Automatic messages row in Messages (sc-3974, #107681)', () => {
   it('follows a switch as it is pressed', () => {
     const off = confirmOff(press(seed('live'), 'before'));
     expect(entryLine(off)).toBe('Reminders to answer · On · Before you come · Off');
+  });
+});
+
+describe('Before you come (sc-4329)', () => {
+  it('counts only the Coming guests it can reach: by email while its SMS and WhatsApp are off', () => {
+    expect(rowOf(seed('bycEmailOnly'), 'before').next).toBe(
+      'Next on Friday, Dec 18, to 9 guests as things stand.',
+    );
+    expect(rowOf(seed('bycPaidOn'), 'before').next).toBe(
+      'Next on Friday, Dec 18, to 12 guests as things stand.',
+    );
+    expect(confirmWords(press(seed('bycPaidOn'), 'before'))?.body).toBe(
+      '12 guests who are coming will not get it.',
+    );
+  });
+
+  it('shows the second switch only while Before you come is on, off by default', () => {
+    expect(rowOf(seed('live'), 'before').paid?.on).toBe(false);
+    expect(rowOf(seed('draft'), 'before').paid).toBeNull();
+    expect(rowOf(confirmOff(press(seed('live'), 'before')), 'before').paid).toBeNull();
+    expect(rowOf(seed('live'), 'reminders').paid).toBeNull();
+  });
+
+  it('shows the figure whether the switch is on or off: off, what turning it on would add', () => {
+    expect(rowOf(seed('bycEmailOnly'), 'before').paid?.credits).toBe('About 56 credits');
+    expect(rowOf(seed('bycPaidOn'), 'before').paid?.credits).toBe('About 56 credits');
+    expect(rowOf(seed('beforeNobody'), 'before').paid?.credits).toBe('About 12 credits');
+    expect(rowOf(seed('alreadyGone'), 'before').paid?.credits).toBe('About 34 credits');
+    expect(rowOf(seed('alreadyGonePaid'), 'before').paid?.credits).toBeNull();
+    expect(rowOf(seed('alreadyGonePaid'), 'before').gone).toBe(
+      'Sent on Friday, Dec 18, to 13 guests.',
+    );
+    const started = seed('alreadyGone');
+    expect(
+      rowOf({ ...started, plan: { ...started.plan, today: '2026-12-20' } }, 'before').paid?.credits,
+    ).toBeNull();
+  });
+
+  it('counts each SMS’s own parts at its country’s rate, and each WhatsApp message at its country’s', () => {
+    const plan = seed('live').plan;
+    expect(beforeSms(plan)).toBe(
+      "Adaeze and Tobi: Adaeze and Tobi's wedding is on December 19, 2026, 16:00 at The Landmark. Your details and check-in code: https://soirely.com/g/k3Vq9TzX2mLp8RwY4nB7cA",
+    );
+    expect(smsParts(beforeSms(plan))).toBe(2);
+    expect(smsParts(beforeSms(plan).replace("'", '’'))).toBe(3);
+    expect(paidCredits(plan)).toBe(2 * 9 + 4 + 2 * 14 + 2 + 2 * 2);
+  });
+
+  it('never says tomorrow, and states the date', () => {
+    expect(beforeSms(seed('live').plan)).not.toMatch(/tomorrow/iu);
+  });
+
+  it('asks nothing either way, and says only that it is on or off', () => {
+    const on = pressPaid(seed('live'));
+    expect(on.paid).toBe(true);
+    expect(on.confirm).toBeNull();
+    expect(on.said).toBe('Also by SMS and WhatsApp is on.');
+    expect(pressPaid(on).said).toBe('Also by SMS and WhatsApp is off.');
+    const draft = seed('draft');
+    expect(pressPaid(draft)).toBe(draft);
+  });
+
+  it('reads Sent on once the day’s send has gone, late Coming counted, and keeps the switch on', () => {
+    const gone = rowOf(seed('alreadyGone'), 'before');
+    expect(gone.shownOn).toBe(true);
+    expect(gone.next).toBeNull();
+    expect(gone.gone).toBe('Sent on Friday, Dec 18, to 10 guests.');
+  });
+
+  it('turns off at once when nobody it can reach is waiting', () => {
+    const nobody = seed('beforeNobody');
+    expect(rowOf(nobody, 'before').next).toBe('Next on Friday, Dec 18, to nobody as things stand.');
+    const off = press(nobody, 'before');
+    expect(off.confirm).toBeNull();
+    expect(off.on.before).toBe(false);
+    expect(press(seed('alreadyGone'), 'before').confirm).toBeNull();
   });
 });

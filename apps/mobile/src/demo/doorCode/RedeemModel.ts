@@ -38,6 +38,8 @@ export const REDEEM_STATES = [
   'code-expired',
   'code-exhausted',
   'code-failed',
+  'code-text-fails',
+  'code-text-failed',
   'used-up',
   'event-keys',
   'event-keys-number',
@@ -97,6 +99,10 @@ export interface Flow {
   /** The field the keys come up on as the event step opens, for a link to show the keys up (sc-97734); null leaves it to the step. */
   keys: EventField | null;
   texted: boolean;
+  /** "Text it to me instead" did not get through: its note under the buttons, until the next tap (sc-146027). */
+  textFailed: boolean;
+  /** The first "Text it to me instead" does not get through; the next one does. */
+  textFails: boolean;
   digits: string;
   phone: PhoneStatus;
   who: string;
@@ -159,6 +165,8 @@ export function freshFlow(step: RedeemStep = 'welcome'): Flow {
     failed: false,
     keys: null,
     texted: false,
+    textFailed: false,
+    textFails: false,
     digits: '',
     phone: 'entering',
     who: JOAO.name,
@@ -245,6 +253,10 @@ export function flowAt(state: RedeemState): Flow {
       return { ...joao, step: 'code', phone: 'exhausted' };
     case 'code-failed':
       return { ...joao, step: 'code', digits: '713908', phone: 'failed' };
+    case 'code-text-fails':
+      return { ...joao, step: 'code', textFails: true };
+    case 'code-text-failed':
+      return { ...joao, step: 'code', textFails: true, textFailed: true };
     case 'used-up':
       return {
         ...plain,

@@ -31,6 +31,7 @@ import {
   resultOf,
   tellNowBy,
   tellingBy,
+  draftChip,
   toChip,
 } from './MessagesModel.ts';
 import { resendOf } from './Reach.ts';
@@ -645,7 +646,7 @@ function ownParts(talk: Talk, followUp: string): Own {
   if (draft == null || thread == null)
     return { stream: null, align: 'end', foot: null, writing: false };
   const locked = thread.base != null || thread.earlier.length > 0;
-  const toWord = say.toGroup(toChip(draft.to));
+  const toWord = say.toGroup(draftChip(draft));
   const earlier = [
     ...thread.earlier.map((one, index) => (
       <SentMessage key={index} talk={talk} draft={one} last={false} />
@@ -775,7 +776,7 @@ function ownParts(talk: Talk, followUp: string): Own {
     align: 'end',
     foot: talk.m.resending ? null : (
       <MiniComposer
-        to={toChip(draft.to)}
+        to={draftChip(draft)}
         placeholder={followUp}
         locked
         off={draft.step !== 'sent' && draft.step !== 'sending'}
@@ -970,8 +971,8 @@ function scheduledParts(talk: Talk, draft: Draft): Parts {
     titleLines: 1,
     line:
       draft.outcome === 'nobody'
-        ? say.toGroup(toChip(draft.to))
-        : `${say.toGroup(toChip(draft.to))} · ${scheduledWord(draft, talk.locale)}`,
+        ? say.toGroup(draftChip(draft))
+        : `${say.toGroup(draftChip(draft))} · ${scheduledWord(draft, talk.locale)}`,
     lead: <GroupTile side={44} />,
     stream: (
       <>
@@ -1167,7 +1168,11 @@ export function partsOf(talk: Talk, open: Exclude<Open, null | { kind: 'reached'
   if (open.kind === 'guest') return guestParts(talk, open.key);
   if (open.kind === 'draft') return draftParts(talk);
   if (open.key === 'auto')
-    return autoSentParts(talk.m.autoSentLoading === true, talk.m.autoBoth === true);
+    return autoSentParts(
+      talk.m.autoSentLoading === true,
+      talk.m.autoBoth === true,
+      talk.m.autoBefore,
+    );
 
   return manyParts(talk, open.key);
 }

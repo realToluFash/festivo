@@ -11,6 +11,7 @@ use App\AI\Model\ToolDefinition;
 use App\Entity\AssistantInteraction;
 use App\Entity\User;
 use App\Enum\Actor;
+use App\Enum\AssistantContext;
 use App\Enum\ProposalOutcome;
 use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
@@ -26,6 +27,7 @@ final readonly class InteractionRecorder
     public const REFUSED = 'refused';
     public const UNAVAILABLE = 'unavailable';
     public const FAILED = 'failed';
+    public const OFF = 'off';
 
     private const RESPONSE_LIMIT = 2000;
 
@@ -71,6 +73,34 @@ final readonly class InteractionRecorder
             inputTokens: $answer?->inputTokens ?? $spent[0],
             outputTokens: $answer?->outputTokens ?? $spent[1],
             resources: $ask->resources,
+            promptVersion: $ask->context->promptVersion(),
+        );
+
+        $this->entityManager->persist($interaction);
+
+        return $interaction;
+    }
+
+    /** A turn refused because its organisation turned the assistant off (sc-3991): nothing was sent, so it keeps no question, no prompt and no model, and spent nothing. */
+    public function off(User $askedBy, Uuid $organisationId, ?Uuid $eventId, AssistantContext $context, string $locale): AssistantInteraction
+    {
+        $interaction = new AssistantInteraction(
+            actorType: Actor::User,
+            actorId: $askedBy->getId(),
+            actorLabel: null,
+            sessionId: null,
+            organisationId: $organisationId,
+            eventId: $eventId,
+            context: $context->value,
+            usageFeature: $context->usageFeature(),
+            provider: null,
+            model: null,
+            locale: $locale,
+            outcome: self::OFF,
+            systemPrompt: null,
+            userPrompt: null,
+            resourceContext: null,
+            toolsOffered: [],
         );
 
         $this->entityManager->persist($interaction);

@@ -412,6 +412,76 @@ describe('the offline band (sc-22586)', () => {
       expect(asked(fetched, '/api/notifications')).toBe(0);
       expect(feedBand()?.textContent).toMatch(/^Offline · as of /);
     });
+
+    it("an event's Try again whose dates answer after the event reloads no feed (sc-146314)", async () => {
+      signedIn();
+      const state = { soirely: 'answers' as Soirely, name: 'Adaeze and Tunde' };
+      let dates = 'Save the date sent';
+      let held: Promise<void> | null = null;
+      const fetched = servingWithFeed(state);
+      const answer = fetched.getMockImplementation()!;
+      fetched.mockImplementation(async (input, init) => {
+        const path = new URL(String(input)).pathname;
+
+        if (state.soirely !== 'answers') return answer(input, init);
+        if (path === '/api/events/ev_1')
+          return new Response(JSON.stringify({ event: draft(state.name) }), {
+            status: 200,
+            headers: { ETag: '"1"' },
+          });
+        if (path !== '/api/events/ev_1/timeline') return answer(input, init);
+
+        await held;
+        const at = '2027-10-10T12:00:00+02:00';
+        const milestones = [
+          {
+            at,
+            title: dates,
+            note: null,
+            owner: 'event',
+            area: 'events',
+            action: null,
+            done: false,
+          },
+        ];
+
+        return new Response(JSON.stringify({ timeZone: 'Europe/Madrid', milestones }), {
+          status: 200,
+        });
+      });
+      render(
+        <RouterProvider
+          router={createMemoryRouter(routes, { initialEntries: ['/app/events/ev_1'] })}
+        />,
+      );
+      const comingUp = await screen.findByRole('region', { name: 'Coming up' });
+      await within(comingUp).findByText('Save the date sent');
+      fireEvent.click(screen.getByRole('button', { name: /^Notifications, 1 unread/ }));
+      await within(panel()).findByText('Kemi replied');
+
+      await bothOffline(state);
+      state.soirely = 'answers';
+      dates = 'Balance due';
+      let release = () => {};
+      held = new Promise((resolve) => {
+        release = resolve;
+      });
+      fetched.mockClear();
+      act(() =>
+        within(eventsBand()! as HTMLElement)
+          .getByRole('button', { name: 'Try again' })
+          .click(),
+      );
+
+      await waitFor(() => expect(eventsBand()).toBeNull());
+      act(() => release());
+      await within(comingUp).findByText('Balance due');
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(asked(fetched, '/api/events/ev_1')).toBe(1);
+      expect(asked(fetched, '/api/events/ev_1/timeline')).toBe(1);
+      expect(asked(fetched, '/api/notifications')).toBe(0);
+      expect(feedBand()?.textContent).toMatch(/^Offline · as of /);
+    });
   });
 });
 

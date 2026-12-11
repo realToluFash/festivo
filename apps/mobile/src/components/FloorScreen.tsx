@@ -61,6 +61,7 @@ import {
 } from '../kit/floorRequestWords.ts';
 import { scrollInsets } from '../kit/keyboard.ts';
 import { type QuickWords } from '../kit/quickWords.ts';
+import { heldRunOutLine } from '../kit/runOutWords.ts';
 import { floorTitle } from '../kit/serviceTabs.ts';
 import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
 import { useQueueFollow } from '../kit/useQueueFollow.ts';
@@ -1431,6 +1432,7 @@ function Seat({
   const held = order?.held === true ? order : null;
   const anyReady = order != null && order.items.some((item) => item.state === 'ready');
   const readyIn = held?.holding.map((key) => ready(key)?.readyIn).find((n) => n != null) ?? null;
+  const runOut = held?.waitingForChoice ?? [];
   const sendable = (plate: ServicePlateRead) => table.mayWrite && plate.stage === 'served';
   const owedBack = owesSentBack(guest);
   const [room, setRoom] = useState(0);
@@ -1454,12 +1456,21 @@ function Seat({
         <GuestWords guest={guest} room={room} dishSize={15} waits={orderWaits(guest, keptOn)} />
         {held != null && (
           <View style={styles.held}>
-            <Text size={14} weight="medium" style={styles.secondary}>
-              {[
-                held.holding.map((key) => heldItem(t, ready(key), key)).join(', '),
-                ...(readyIn == null ? [] : [t('service.readyIn', { minutes: readyIn })]),
-              ].join(' · ')}
-            </Text>
+            {runOut.length > 0 ? (
+              <Text size={14} weight="semibold" style={styles.attention}>
+                {heldRunOutLine(
+                  t,
+                  runOut.map((key) => heldItem(t, ready(key), key)),
+                )}
+              </Text>
+            ) : (
+              <Text size={14} weight="medium" style={styles.secondary}>
+                {[
+                  held.holding.map((key) => heldItem(t, ready(key), key)).join(', '),
+                  ...(readyIn == null ? [] : [t('service.readyIn', { minutes: readyIn })]),
+                ].join(' · ')}
+              </Text>
+            )}
             {!table.mayWrite && held.choice != null && (
               <Text size={14} weight="semibold">
                 {t(`service.choice.${held.choice}`)}
@@ -1672,6 +1683,7 @@ const styles = StyleSheet.create({
   accent: { color: tokens.colorAccentText },
   movedUp: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   secondary: { color: tokens.colorInkSecondary },
+  attention: { color: tokens.colorAttentionText },
   docked: {
     width: 520,
     borderLeftWidth: 1,

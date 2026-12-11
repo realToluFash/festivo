@@ -25,6 +25,7 @@ export * from './guestChanges.ts';
 export * from './userAgent.ts';
 export * from './contacts.ts';
 export * from './connection.ts';
+export * from './readFewAtATime.ts';
 export * from './nowReads.ts';
 export * from './offlineWatch.ts';
 export * from './datetime.ts';

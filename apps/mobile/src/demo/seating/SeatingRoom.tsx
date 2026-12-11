@@ -1102,7 +1102,7 @@ export function RoomSurface({
   const [hover, setHover] = useState<string | null>(null);
   const [gestures] = useState(() => roomGestures(dispatch, setLive));
   useEffect(() => gestures.sync(m), [gestures, m]);
-  const measure = () => box.current?.measureInWindow((x, y) => gestures.place({ x, y }));
+  const measure = () => box.current?.measure((_x, _y, _w, _h, x, y) => gestures.place({ x, y }));
   const v = live?.view ?? m.shown;
 
   if (v == null) return <View ref={box} style={styles.fill} onLayout={measure} />;

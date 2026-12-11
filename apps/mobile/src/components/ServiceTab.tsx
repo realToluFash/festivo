@@ -522,7 +522,7 @@ function Room({
           {manage && room.phase === 'on' && (
             <ServiceGoing
               eventId={eventId}
-              online={online}
+              freshness={freshness}
               wide={false}
               onGoToTable={(alert) => onGoToTable(alert.table)}
               onTeam={onTeam}

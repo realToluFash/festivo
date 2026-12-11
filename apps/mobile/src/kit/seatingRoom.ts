@@ -1,4 +1,11 @@
-import { type FloorItem, chairsOf, footprintOf, isRoundShape, rowSeatsOf } from '@soirely/domain';
+import {
+  type FloorItem,
+  chairsOf,
+  footprintOf,
+  isRoundShape,
+  rowSeatsOf,
+  shiftWithin,
+} from '@soirely/domain';
 
 export interface RoomView {
   s: number;
@@ -224,6 +231,23 @@ export function resizedBy(
     widthCm: step[0] === 0 ? item.one.widthCm : Math.round(2 * Math.abs(lx)),
     lengthCm: step[1] === 0 ? item.one.lengthCm : Math.round(2 * Math.abs(ly)),
   };
+}
+
+/** Where a one-finger drag puts an item: snapped, and held at the wall where it still fits (the demo's heldInside). */
+export function draggedTo(
+  item: FloorItem,
+  [dx, dy]: [number, number],
+  s: number,
+  snap: (cm: number) => number,
+  room: { widthCm: number; lengthCm: number },
+): [number, number] {
+  const { xCm, yCm } = item.one;
+  const [x, y] = shiftWithin([footprintOf(item)], room, [
+    snap(xCm + dx / s) - xCm,
+    snap(yCm + dy / s) - yCm,
+  ]);
+
+  return [xCm + x, yCm + y];
 }
 
 /** A two-finger twist turns in 15° steps (pm and ux, 7 Nov), kept within 0 to 345. */

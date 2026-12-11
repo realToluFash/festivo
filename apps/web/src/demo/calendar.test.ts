@@ -1,4 +1,5 @@
 import {
+  type CalendarConsultation,
   calendarDays,
   firstDayOfWeek,
   isOverdue,
@@ -11,6 +12,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   type Bar,
+  type CalEvent,
   type Week,
   agendaOf,
   agendaStop,
@@ -20,6 +22,7 @@ import {
   eased,
   fitted,
   markLabel as markLabelIn,
+  meetingTitle,
   movedDay,
   pinnedOf,
   rowLine as rowLineIn,
@@ -538,5 +541,25 @@ describe('Only what needs you, the Calendar’s third Show (sc-32803)', () => {
     expect(needsLanding(before, TODAY)).toBe('2026-11-02');
     expect(needsLanding(new Map(), TODAY)).toBe('2026-11-01');
     expect(needsLanding(needs, '2026-12-01')).toBe('2026-12-01');
+  });
+});
+
+describe('a consultation on the Calendar (sc-31228)', () => {
+  it("is titled Erased enquiry once its enquiry's client is erased", () => {
+    const erased = {
+      id: 'con_1',
+      enquiryId: 'enq_1',
+      clientName: null,
+      startsAt: '2026-11-19T13:30:00Z',
+      endsAt: '2026-11-19T14:30:00Z',
+      timeZone: 'Europe/Madrid',
+    };
+    const item = calendarDays<CalEvent, CalendarConsultation>([], 'all', new Date(TODAY), [erased])
+      .get('2026-11-19')
+      ?.at(0);
+
+    if (item?.kind !== 'consultation') throw new Error('no consultation on Nov 19');
+
+    expect(meetingTitle(t, item)).toBe('Consultation · Erased enquiry');
   });
 });
