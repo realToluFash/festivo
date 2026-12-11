@@ -5,13 +5,12 @@ export const CARD_NAME_PT = [99, 72, 64, 56, 48] as const;
 
 export type CardNamePt = (typeof CARD_NAME_PT)[number];
 
-/** The paper in pt, as SeatingPaper's `@page` sets it. */
 const PAPER: Record<CardPaper, { width: number; height: number }> = {
   A4: { width: 595.28, height: 841.89 },
   Letter: { width: 612, height: 792 },
 };
 
-/** The face's 10 mm each side, the made line 16 pt above the paper's edge in 12 pt lines on 1.3, and the fold word 18 pt above the fold, all from CARDS_STYLE. */
+/** The paper, the face's 10 mm sides, the made line 16 pt up in 12 pt lines on 1.3 and the fold word 18 pt above the fold, in pt, from SeatingPaper's CARDS_STYLE. */
 const SIDE_PT = (10 / 25.4) * 72;
 const MADE_BOTTOM_PT = 16;
 const MADE_LINE_PT = 12 * 1.3;
@@ -87,7 +86,5 @@ export function cardNamePt(name: string, paper: CardPaper, madeLines = 1): CardN
   const own = letters(name).length > 14 ? 1 : 0;
   const sizes = CARD_NAME_PT.slice(own);
 
-  return (
-    sizes.find((pt) => nameHeight(name, pt, paper) <= room) ?? CARD_NAME_PT[CARD_NAME_PT.length - 1]
-  );
+  return sizes.find((pt) => nameHeight(name, pt, paper) <= room) ?? 48;
 }
