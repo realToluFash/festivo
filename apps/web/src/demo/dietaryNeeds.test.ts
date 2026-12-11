@@ -22,7 +22,6 @@ import { dietaryCourses } from './menuCourses.ts';
 import type { EvCourse, EvDish } from './menuCourses.ts';
 import { draftChoice, choice, option } from './dishChoices.ts';
 import { variant } from './dishVariants.ts';
-import { suitableFor } from './courseDefault.ts';
 
 function person(name: string, more: Partial<Person> = {}): Person {
   return {
@@ -178,7 +177,7 @@ describe('what suits', () => {
     expect(lineFor([person('A', { diets: ['vegetarian'] })], [one])).toMatchObject({
       kind: 'warn',
     });
-    expect(suits(one, plain, VEGETARIAN)).toBe(suitableFor(one, plain).includes('vegetarian'));
+    expect(suits(one, plain, VEGETARIAN)).toBe(false);
   });
 
   it('counts a dish a draft choice hides for nothing', () => {

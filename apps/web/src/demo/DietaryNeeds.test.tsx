@@ -96,6 +96,15 @@ describe('Dietary needs on the Menu (sc-3916)', () => {
     expect(within(section()).getByText(DW.none)).toBeTruthy();
   });
 
+  it('waits to warn until the section has loaded', SLOW, async () => {
+    await menu('dietaryLoading');
+
+    expect(within(section()).getByRole('heading', { name: DW.title })).toBeTruthy();
+    expect(within(section()).getByText(DW.loading)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: DW.see })).toBeNull();
+    expect(within(card('Dessert')).queryByText(/has nothing for/u)).toBeNull();
+  });
+
   it('counts a reply that comes in without reloading', SLOW, async () => {
     await menu('dietary');
 
