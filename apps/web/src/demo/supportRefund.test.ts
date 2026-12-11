@@ -14,6 +14,7 @@ import {
   paymentOf,
   refundAuditLine,
   refundStateOf,
+  refusalAt,
   statusWords,
   waitsForApproval,
 } from './supportRefund.ts';
@@ -126,5 +127,21 @@ describe('refunds in the support console (sc-147456)', () => {
     expect(refundAuditLine('withdrawn', asked, '')).toBe(
       'Withdrew a refund of $60 of invoice 2026-10-0291 · Soirely support',
     );
+  });
+
+  it('refuses at one place per state: saving for a refund in flight, Paddle on asking or on approving', () => {
+    const number = '2026-10-0291';
+    expect(refusalAt('refundInFlight', 'saving', number)).toBe(
+      'A refund of invoice 2026-10-0291 is already asked for and not yet settled, so this one was not saved. Reload the page to see where it stands.',
+    );
+    expect(refusalAt('refundInFlight', 'asking', number)).toBeNull();
+    expect(refusalAt('refundRefused', 'saving', number)).toBeNull();
+    expect(refusalAt('refundRefused', 'asking', number)).toContain('Nothing changed.');
+    expect(refusalAt('refundRefused', 'approving', number)).toBeNull();
+    expect(refusalAt('refundApproveRefused', 'approving', number)).toContain(
+      'Nothing changed, and it is still awaiting approval.',
+    );
+    expect(refusalAt('refundApproveRefused', 'asking', number)).toBeNull();
+    expect(refusalAt(null, 'saving', number)).toBeNull();
   });
 });

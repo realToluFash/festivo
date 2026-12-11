@@ -71,6 +71,25 @@ describe('Refunds on Billing in the support console (sc-147456)', () => {
     expect(payments().getAllByText('Paid').length).toBe(2);
   });
 
+  it('refuses a second refund with one already in flight, with the API’s 409, and saves nothing', async () => {
+    await open('refundInFlight');
+
+    const card = payments();
+    expect(card.getByRole('button', { name: 'Refund invoice 2026-10-0291…' })).toBeDefined();
+    const dialog = await screen.findByRole('dialog', { name: 'Refund invoice 2026-10-0291' });
+    expect(within(dialog).queryByRole('alert')).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Refund' }));
+
+    const still = screen.getByRole('dialog', { name: 'Refund invoice 2026-10-0291' });
+    expect(within(still).getByRole('alert').textContent).toContain(
+      'A refund of invoice 2026-10-0291 is already asked for and not yet settled, so this one was not saved.',
+    );
+    expect(payments().queryByText('Refund requested · $60')).toBeNull();
+    expect(payments().queryByText(/^Asked Paddle for/u)).toBeNull();
+    fireEvent.click(within(still).getByRole('button', { name: 'Cancel' }));
+    expect(payments().getAllByText('Paid').length).toBe(2);
+  });
+
   it('offers Refund again after Paddle declines one by webhook', async () => {
     await open('refundDeclined');
 
@@ -94,6 +113,31 @@ describe('Refunds on Billing in the support console (sc-147456)', () => {
     expect(
       payments().getByText('Approved. Paddle was asked to refund $249 of invoice 2026-10-0291.'),
     ).toBeDefined();
+  });
+
+  it('keeps an approved refund Paddle refuses awaiting approval, with its reason and no audit line', async () => {
+    await open('refundApproveRefused');
+
+    const ask = await screen.findByRole('alertdialog', { name: 'Approve a refund of $249?' });
+    const refused =
+      'Paddle refused this refund: “The refund amount exceeds the amount available to refund on this transaction.” Nothing changed, and it is still awaiting approval.';
+    expect(within(ask).getByRole('alert').textContent).toContain(refused);
+    fireEvent.click(within(ask).getByRole('button', { name: 'Approve it' }));
+
+    const again = screen.getByRole('alertdialog', { name: 'Approve a refund of $249?' });
+    expect(within(again).getByRole('alert').textContent).toContain(refused);
+    fireEvent.click(within(again).getByRole('button', { name: 'Keep it waiting' }));
+
+    const card = payments();
+    expect(card.getByRole('heading', { level: 3, name: 'Awaiting approval' })).toBeDefined();
+    expect(card.getByText('Awaiting approval · $249')).toBeDefined();
+    expect(
+      card.getByRole('button', { name: 'Approve: Refund · $249 · invoice 2026-10-0291…' }),
+    ).toBeDefined();
+    expect(
+      card.getByRole('button', { name: 'Decline: Refund · $249 · invoice 2026-10-0291…' }),
+    ).toBeDefined();
+    expect(card.queryByText(/Soirely support/u)).toBeNull();
   });
 
   it('gives the asker Withdraw and no Approve on their own request', async () => {

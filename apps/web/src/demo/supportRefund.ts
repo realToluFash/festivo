@@ -12,8 +12,10 @@ export const SUPPORT_REFUND_STATES = [
   'refundRequested',
   'refunded',
   'refundRefused',
+  'refundInFlight',
   'refundDeclined',
   'refundAwaiting',
+  'refundApproveRefused',
   'refundOwn',
   'refundEur',
   'refundNoBilling',
@@ -229,6 +231,10 @@ export function refundAuditLine(
 export const PADDLE_REFUSAL =
   'This transaction has a chargeback in progress and cannot be refunded.';
 
+/** Paddle's words when it refuses an approved refund, after one made in its dashboard left less than asked. A sample. */
+export const PADDLE_APPROVE_REFUSAL =
+  'The refund amount exceeds the amount available to refund on this transaction.';
+
 const CURRENCY_WORDS: Readonly<Record<Currency, string>> = {
   USD: 'US dollars',
   EUR: 'euros',
@@ -262,6 +268,10 @@ export const REFUND_WORDS = {
   paddleHelp:
     'Paddle refunds it. The payment shows Refund requested until Paddle confirms it; nothing changes on the plan, the balance or the invoice before then.',
   refused: (reason: string) => `Paddle refused this refund: “${reason}” Nothing changed.`,
+  inFlight: (number: string) =>
+    `A refund of invoice ${number} is already asked for and not yet settled, so this one was not saved. Reload the page to see where it stands.`,
+  approveRefused: (reason: string) =>
+    `Paddle refused this refund: “${reason}” Nothing changed, and it is still awaiting approval.`,
   asked: (amount: string, number: string) =>
     `Paddle was asked to refund ${amount} of invoice ${number}. It shows as refunded once Paddle confirms it.`,
   saved: (amount: string, upTo: string) =>
@@ -300,6 +310,23 @@ export const REFUND_WORDS = {
   webhookDecline: 'Paddle declines it',
 };
 
+/** Where a refund can be refused: saving it (the API's 409 while another is in flight), asking Paddle at once, and asking Paddle on approval. */
+export type Asking = 'saving' | 'asking' | 'approving';
+
+/** The demo's one switch for every refusal, read where each is asked: the state picks which one refuses. */
+export function refusalAt(
+  state: SupportRefundState | null,
+  at: Asking,
+  number: string,
+): string | null {
+  if (state === 'refundInFlight' && at === 'saving') return REFUND_WORDS.inFlight(number);
+  if (state === 'refundRefused' && at === 'asking') return REFUND_WORDS.refused(PADDLE_REFUSAL);
+  if (state === 'refundApproveRefused' && at === 'approving')
+    return REFUND_WORDS.approveRefused(PADDLE_APPROVE_REFUSAL);
+
+  return null;
+}
+
 export const REFUND_REASONS = {
   part: 'Charged twice when the card was updated on 14 Oct, ticket 4262',
   big: 'October billed after they had asked to pause, ticket 4255',
@@ -309,6 +336,7 @@ export const REFUND_REASONS = {
 export function formFor(state: SupportRefundState): RefundForm {
   switch (state) {
     case 'refund':
+    case 'refundInFlight':
       return { how: 'part', amount: '60', reason: REFUND_REASONS.part };
     case 'refundInvalid':
       return { how: 'part', amount: '300', reason: '' };
@@ -327,6 +355,7 @@ export function openingOn(state: SupportRefundState | null): string | null {
   switch (state) {
     case 'refund':
     case 'refundInvalid':
+    case 'refundInFlight':
       return OCTOBER;
     case 'refundRefused':
       return PACK;
@@ -350,7 +379,7 @@ export function samplePayments(
       if (state === 'refunded') return { ...payment, refunded: 6000 };
       if (state === 'refundDeclined')
         return { ...payment, open: { look: 'declined', cents: 6000 } };
-      if (state === 'refundAwaiting' || state === 'refundOwn')
+      if (state === 'refundAwaiting' || state === 'refundApproveRefused' || state === 'refundOwn')
         return { ...payment, open: { look: 'awaiting', cents: payment.taken } };
     }
     if (invoice.id === PACK && state === 'refunded') return { ...payment, refunded: payment.taken };
@@ -360,7 +389,8 @@ export function samplePayments(
 }
 
 export function sampleRefundAsked(state: SupportRefundState | null): RefundAsked[] {
-  if (state !== 'refundAwaiting' && state !== 'refundOwn') return [];
+  if (state !== 'refundAwaiting' && state !== 'refundApproveRefused' && state !== 'refundOwn')
+    return [];
 
   return [
     {
@@ -382,8 +412,12 @@ const NAMES: Record<SupportRefundState, string> = {
   refundRequested: 'Refund requested · $60: no Refund until Paddle’s webhook answers',
   refunded: 'Refunded (the $40 payment) and Partly refunded · $60, Refund still offered',
   refundRefused: 'Paddle refuses on asking: its reason in the dialog, nothing changed',
+  refundInFlight:
+    'Refund already asked for by another agent: the API’s 409 in the dialog, nothing saved',
   refundDeclined: 'Refund declined · $60 by Paddle’s webhook, Refund offered again',
   refundAwaiting: 'Awaiting approval · $249, another agent’s: Approve, Decline with a reason',
+  refundApproveRefused:
+    'Paddle refuses an approved refund: its reason in Approve’s confirm, still awaiting approval',
   refundOwn: 'Your own refund awaiting approval: no Approve, Withdraw',
   refundEur: 'In euros: Casa Lumen’s €20 payment; above €92.23 waits (USD 100 at the ECB rate)',
   refundNoBilling: 'Staff without the billing permission: the web’s not-found page',

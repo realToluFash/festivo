@@ -8,7 +8,6 @@ import { AGENT, NOW, atLine } from './supportCredits.ts';
 import {
   BLANK_REFUND,
   type Look,
-  PADDLE_REFUSAL,
   type Payment,
   type RefundAsked,
   type RefundErrors,
@@ -30,6 +29,7 @@ import {
   lookOf,
   openingOn,
   refundAuditLine,
+  refusalAt,
   sampleRefundAsked,
   samplePayments,
   statusWords,
@@ -46,7 +46,11 @@ interface Told {
   emailed: boolean;
 }
 
-type Deciding = { asked: RefundAsked; how: 'approve' | 'decline' | 'withdraw' };
+type Deciding = {
+  asked: RefundAsked;
+  how: 'approve' | 'decline' | 'withdraw';
+  refused: string | null;
+};
 
 const LOOK_GLYPHS: Readonly<Record<Look, GlyphName | null>> = {
   paid: 'tick',
@@ -77,7 +81,12 @@ export function PaymentsCard({
   );
   const [asked, setAsked] = useState<readonly RefundAsked[]>(() => sampleRefundAsked(start));
   const [acting, setActing] = useState<string | null>(() => openingOn(start));
-  const [deciding, setDeciding] = useState<Deciding | null>(null);
+  const [deciding, setDeciding] = useState<Deciding | null>(() => {
+    const first = asked[0];
+    if (start !== 'refundApproveRefused' || first == null) return null;
+
+    return { asked: first, how: 'approve', refused: refusalAt(start, 'approving', first.number) };
+  });
   const [told, setTold] = useState<Told | null>(() => {
     if (start === 'refundRequested')
       return {
@@ -105,10 +114,13 @@ export function PaymentsCard({
   const change = (id: string, next: (one: Payment) => Payment) =>
     setPayments((now) => now.map((one) => (one.invoice.id === id ? next(one) : one)));
 
-  const send = (payment: Payment, cents: number, reason: string) => {
-    setActing(null);
+  const send = (payment: Payment, cents: number, reason: string): string | null => {
     const what = { cents, currency: payment.currency, number: payment.invoice.number };
+    const sample = payment.invoice.id === openingOn(start) ? start : null;
+    const conflict = refusalAt(sample, 'saving', what.number);
+    if (conflict != null) return conflict;
     if (waitsForApproval(cents, payment.currency, SAMPLE_ECB)) {
+      setActing(null);
       change(payment.invoice.id, (one) => ({ ...one, open: { look: 'awaiting', cents } }));
       setAsked((now) => [
         {
@@ -126,19 +138,30 @@ export function PaymentsCard({
         audit: refundAuditLine('waits', what, reason),
         emailed: true,
       });
-      return;
+      return null;
     }
+    const refused = refusalAt(sample, 'asking', what.number);
+    if (refused != null) return refused;
+    setActing(null);
     change(payment.invoice.id, (one) => ({ ...one, open: { look: 'requested', cents } }));
     setTold({
       words: W.asked(cash(cents, payment.currency), payment.invoice.number),
       audit: refundAuditLine('asked', what, reason),
       emailed: false,
     });
+    return null;
   };
 
   const decide = (reason: string) => {
     if (deciding == null) return;
     const { asked: one, how } = deciding;
+    if (how === 'approve') {
+      const refused = refusalAt(start, 'approving', one.number);
+      if (refused != null) {
+        setDeciding({ ...deciding, refused });
+        return;
+      }
+    }
     setAsked((now) => now.filter((each) => each.id !== one.id));
     setDeciding(null);
     if (how === 'approve') {
@@ -193,7 +216,7 @@ export function PaymentsCard({
                   <AskedRow
                     key={one.id}
                     asked={one}
-                    onDecide={(how) => setDeciding({ asked: one, how })}
+                    onDecide={(how) => setDeciding({ asked: one, how, refused: null })}
                   />
                 ))}
               </ul>
@@ -382,7 +405,7 @@ function RefundDialog({
   start: SupportRefundState | null;
   upTo: string;
   onDismiss: () => void;
-  onSend: (cents: number, reason: string) => void;
+  onSend: (cents: number, reason: string) => string | null;
 }) {
   const left = leftOf(payment);
   const currency = payment.currency;
@@ -393,7 +416,9 @@ function RefundDialog({
       ? checkRefund(formFor(start), left, currency)
       : {},
   );
-  const [refused, setRefused] = useState(start === 'refundRefused');
+  const [refused, setRefused] = useState<string | null>(() =>
+    start === 'refundRefused' ? refusalAt(start, 'asking', payment.invoice.number) : null,
+  );
   const [focusFirst, setFocusFirst] = useState(0);
   const first = useRef<HTMLInputElement>(null);
   const reasonRef = useRef<HTMLInputElement>(null);
@@ -405,7 +430,7 @@ function RefundDialog({
 
   const change = (next: RefundForm) => {
     setForm(next);
-    setRefused(false);
+    setRefused(null);
     if (!pressed) return;
     const now = checkRefund(next, left, currency);
     setErrors((shown) => {
@@ -427,11 +452,7 @@ function RefundDialog({
       setFocusFirst((n) => n + 1);
       return;
     }
-    if (start === 'refundRefused') {
-      setRefused(true);
-      return;
-    }
-    onSend(centsOf(form, left), form.reason.trim());
+    setRefused(onSend(centsOf(form, left), form.reason.trim()));
   };
 
   const whole = payment.refunded === 0;
@@ -445,7 +466,7 @@ function RefundDialog({
       onDismiss={onDismiss}
       onConfirm={save}
     >
-      {refused && <AskAlert>{W.refused(PADDLE_REFUSAL)}</AskAlert>}
+      {refused != null && <AskAlert>{refused}</AskAlert>}
       <dl className="ct-facts sc-facts">
         <div className="ct-fact">
           <dt>{W.paid}</dt>
@@ -510,7 +531,7 @@ function DecideAsk({
   const [error, setError] = useState<string | null>(null);
   const [pressed, setPressed] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-  const { asked, how } = deciding;
+  const { asked, how, refused } = deciding;
   const needsReason = how === 'decline';
   const amount = cash(asked.cents, asked.currency);
 
@@ -543,6 +564,7 @@ function DecideAsk({
       keep={W.keepWaiting}
       go={how === 'approve' ? W.approveGo : how === 'decline' ? W.declineGo : W.withdrawGo}
       red={false}
+      failed={refused ?? undefined}
       first={needsReason ? input : undefined}
       onKeep={onKeep}
       onGo={go}
