@@ -2079,72 +2079,77 @@ export function EventMessages({
         : { line: sentLine(one, event.timeZone), onPage: true };
     const followStream = (
       <>
-        {followUps.map(asShown).map((one, index) => (
-          <Fragment key={one.id}>
-            {dayOf(one) !== dayOf(followUps[index - 1] ?? shown ?? one) && (
-              <DayRule message={one} now={now} timeZone={event.timeZone} />
-            )}
-            <FollowLine count={one.people ?? followPeople} />
-            {unsent(one.state) ? (
-              <UnsentHere message={one} kit={unsentKit} />
-            ) : (
+        {[
+          ...followUps.map(asShown).map((one, index) => (
+            <Fragment key={one.id}>
+              {dayOf(one) !== dayOf(followUps[index - 1] ?? shown ?? one) && (
+                <DayRule message={one} now={now} timeZone={event.timeZone} />
+              )}
+              <FollowLine count={one.people ?? followPeople} />
+              {unsent(one.state) ? (
+                <UnsentHere message={one} kit={unsentKit} />
+              ) : (
+                <HostMessage
+                  id={one.id}
+                  subject={one.subject}
+                  message={one.message}
+                  {...linesOf(one)}
+                >
+                  {countingDown(one) ? (
+                    <CountingOn
+                      message={one}
+                      missed={missed}
+                      eventId={event.id}
+                      cancelRef={cancelRef}
+                      onCancel={() => stopCountdown(one, one.id)}
+                      onOver={() => overAfterMissed(one, one.id)}
+                    />
+                  ) : (
+                    <SentMessage
+                      message={one}
+                      notCancelled={wentLine(one.id)}
+                      onWho={() => toWho(one.id)}
+                    />
+                  )}
+                </HostMessage>
+              )}
+            </Fragment>
+          )),
+          followsFailed && (
+            <Failed
+              key="followsFailed"
+              onRetry={() => {
+                setFollowFailed(null);
+                again();
+              }}
+            />
+          ),
+          pendingFollow != null && (
+            <Fragment key={pendingFollow.id}>
+              {/* The day rule's slot, so the bubble is the same view once the follow-ups read has it (sc-147622). */}
+              {null}
+              <FollowLine count={followPeople} />
               <HostMessage
-                id={one.id}
-                subject={one.subject}
-                message={one.message}
-                {...linesOf(one)}
+                id={pendingFollow.id}
+                subject={pendingFollow.written.subject}
+                message={pendingFollow.written.message}
               >
-                {countingDown(one) ? (
+                {pendingFollow.sendsAt == null ? (
+                  <SendingLine words={t('eventMessages.sending')} />
+                ) : (
                   <CountingOn
-                    message={one}
+                    message={pendingFollow}
                     missed={missed}
                     eventId={event.id}
                     cancelRef={cancelRef}
-                    onCancel={() => stopCountdown(one, one.id)}
-                    onOver={() => overAfterMissed(one, one.id)}
-                  />
-                ) : (
-                  <SentMessage
-                    message={one}
-                    notCancelled={wentLine(one.id)}
-                    onWho={() => toWho(one.id)}
+                    onCancel={() => stopCountdown(null, pendingFollow.id)}
+                    onOver={() => overAfterMissed(null, pendingFollow.id)}
                   />
                 )}
               </HostMessage>
-            )}
-          </Fragment>
-        ))}
-        {followsFailed && (
-          <Failed
-            onRetry={() => {
-              setFollowFailed(null);
-              again();
-            }}
-          />
-        )}
-        {pendingFollow != null && (
-          <>
-            <FollowLine count={followPeople} />
-            <HostMessage
-              id={pendingFollow.id}
-              subject={pendingFollow.written.subject}
-              message={pendingFollow.written.message}
-            >
-              {pendingFollow.sendsAt == null ? (
-                <SendingLine words={t('eventMessages.sending')} />
-              ) : (
-                <CountingOn
-                  message={pendingFollow}
-                  missed={missed}
-                  eventId={event.id}
-                  cancelRef={cancelRef}
-                  onCancel={() => stopCountdown(null, pendingFollow.id)}
-                  onOver={() => overAfterMissed(null, pendingFollow.id)}
-                />
-              )}
-            </HostMessage>
-          </>
-        )}
+            </Fragment>
+          ),
+        ]}
         {followingOpen && draft != null && (
           <>
             <FollowLine count={draft.follows?.people ?? followPeople} />

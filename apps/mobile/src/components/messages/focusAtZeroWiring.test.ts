@@ -57,6 +57,15 @@ describe('at 0, the screen reader’s focus on Cancel goes to the message, in th
     expect(page).toMatch(/open\.kind === 'message' \? \(\s*<>\s*<HostMessage\s+id=\{shown\.id\}/);
   });
 
+  it('keys the follow-up waiting on the list as the list’s will be, in the same list, so its bubble stays', () => {
+    expect(page).toMatch(
+      /\{\[\s*\.\.\.followUps\.map\(asShown\)\.map\(\(one, index\) => \(\s*<Fragment key=\{one\.id\}>/,
+    );
+    expect(page).toMatch(
+      /pendingFollow != null && \(\s*<Fragment key=\{pendingFollow\.id\}>[\s\S]*?\{null\}\s*<FollowLine count=\{followPeople\} \/>\s*<HostMessage/,
+    );
+  });
+
   it('settles it once the message reads as sent', () => {
     const parts = thread.slice(thread.indexOf('export function SentMessage'));
     expect(parts).toMatch(/if \(!sending\) focusSettled\(id\);/);
