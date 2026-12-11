@@ -55,7 +55,7 @@ describe('a guest waiting for a choice on Next', () => {
 
   it('sends the rest now and leaves the run-out item to follow', () => {
     expect(heldRunOutResult(t, femi(['beef', 'rice', 'plantain'], 'whatsReadyNow'), list)).toBe(
-      'Jollof rice and Plantain goes first on your next tray here. Beef follows once the floor lead chooses.',
+      'First on your next tray here: Jollof rice and Plantain. What replaces Beef follows once the floor lead chooses.',
     );
   });
 
@@ -64,7 +64,7 @@ describe('a guest waiting for a choice on Next', () => {
 
     expect(runOutNow(held)).toEqual(['Plantain']);
     expect(heldRunOutResult(t, held, list)).toBe(
-      'Plantain goes first on your next tray here. Beef follows once the floor lead chooses.',
+      'First on your next tray here: Plantain. What replaces Beef follows once the floor lead chooses.',
     );
   });
 

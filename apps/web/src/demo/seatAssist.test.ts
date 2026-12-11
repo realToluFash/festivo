@@ -1,0 +1,221 @@
+import { describe, expect, it } from 'vitest';
+
+import { PROPOSED_AT } from './autoSeat.ts';
+import { PRIYA, type Party } from './seating.ts';
+import {
+  acceptSeats,
+  assistPending,
+  chipsOf,
+  discardSeats,
+  endedByAuto,
+  groupChip,
+  lookedAtSeats,
+  namesOf,
+  offerOf,
+  planLine,
+  proposedOn,
+  tableProposedWords,
+} from './seatAssist.ts';
+import { changedEight, seatSeedOf } from './seatAssistSeed.ts';
+import { type Ui, freshUi, proposedUi } from './seatingSeed.ts';
+
+const party = (id: string, group: string | null, companions: string[] = []): Party => ({
+  id,
+  name: `${id} Person`,
+  companions,
+  group,
+  reply: 'coming',
+});
+
+const proposed = () => proposedOn({ ...freshUi(), tab: 'seat' }, 'everyone');
+
+function oneLeftFour(ui: Ui): Ui {
+  let cut = false;
+
+  return {
+    ...ui,
+    plan: {
+      ...ui.plan,
+      items: ui.plan.items.map((item) =>
+        item.id !== 't4'
+          ? item
+          : {
+              ...item,
+              chairs: item.chairs.map((chair) => {
+                if (cut || chair.state !== 'empty' || chair.proposed == null) return chair;
+                cut = true;
+                const { proposed: _who, proposedParty: _party, ...rest } = chair;
+
+                return rest;
+              }),
+            },
+      ),
+    },
+  };
+}
+
+describe('what the panel offers', () => {
+  it('offers chips only to seating.manage, with drafting on, somebody to seat and no Auto-seat proposal', () => {
+    const base = { manage: true, draftingOn: true, without: 12, autoProposal: false };
+
+    expect(offerOf(base)).toBe('chips');
+    expect(offerOf({ ...base, manage: false })).toBe('explainsOnly');
+    expect(offerOf({ ...base, draftingOn: false })).toBe('questionsOnly');
+    expect(offerOf({ ...base, without: 0 })).toBe('nobody');
+    expect(offerOf({ ...base, autoProposal: true })).toBe('autoHas');
+  });
+
+  it('names the group with most coming without a seat, a tie by name in the locale', () => {
+    expect(groupChip(freshUi().tray, 'en-GB')).toBe('Friends');
+    expect(groupChip([party('a', 'Zeta', ['x']), party('b', 'Émile', ['y'])], 'fr')).toBe('Émile');
+  });
+
+  it('hides Seat the {group} when no group has anyone without a seat', () => {
+    const tray = [party('a', null)];
+
+    expect(groupChip(tray, 'en-GB')).toBeNull();
+    expect(chipsOf(tray, 'en-GB')).toEqual(['everyone', 'fill']);
+  });
+});
+
+describe('the proposal', () => {
+  it('marks dashed seats and stamps each table, seating nobody', () => {
+    const ui = proposed();
+    const t8 = ui.plan.items.find((item) => item.id === 't8');
+
+    expect(t8?.chairs.filter((chair) => chair.proposed != null)).toHaveLength(3);
+    expect(t8?.chairs.filter((chair) => chair.state === 'taken')).toHaveLength(5);
+    expect(Object.keys(ui.auto.stamps).sort()).toEqual(['t10', 't4', 't8']);
+    expect(ui.auto.by).toBeNull();
+    expect(ui.tray).toHaveLength(freshUi().tray.length);
+    expect(assistPending(ui)).toBe(true);
+  });
+
+  it('says what it planned, of everyone sent', () => {
+    const ui = proposed();
+
+    expect(ui.assist == null ? '' : planLine(ui.assist)).toBe(
+      'A plan for 9 of 12 guests without a seat.',
+    );
+    expect(lookedAtSeats(ui.plan, ui.tray, null)).toEqual([
+      'the seating plan: 13 tables',
+      '12 guests without a seat',
+    ]);
+  });
+
+  it('over 500 without a seat, says 500 were sent', () => {
+    const ui = proposedOn(freshUi(), 'everyone', { sent: 500, total: 640 });
+
+    expect(lookedAtSeats(ui.plan, ui.tray, ui.assist?.over ?? null)[1]).toBe(
+      '500 of 640 guests without a seat',
+    );
+    expect(ui.assist == null ? '' : planLine(ui.assist)).toBe(
+      'A plan for 9 of 500 guests without a seat.',
+    );
+  });
+
+  it('names people by first name, counting a companion with no name', () => {
+    expect(namesOf([party('Amaka', null, ['Guest of Amaka', 'Guest of Amaka'])])).toBe('Amaka + 2');
+    expect(namesOf([party('Sophie', null, ['Marc Laurent'])])).toBe('Sophie and Marc');
+  });
+});
+
+describe('accepting', () => {
+  it('seats exactly one table, with the lasting message and Undo', () => {
+    const ui = acceptSeats(proposed(), ['t8']);
+    const t8 = ui.plan.items.find((item) => item.id === 't8');
+
+    expect(t8?.chairs.filter((chair) => chair.state === 'taken')).toHaveLength(8);
+    expect(ui.bar).toEqual({
+      kind: 'undo',
+      does: 'undo',
+      words: '3 seated at Table 8. Guests aren’t told until you message them.',
+    });
+    expect(ui.undo?.assist?.rows.every((row) => row.at === 'pending')).toBe(true);
+    expect(ui.assist?.rows.find((row) => row.table === 't8')?.at).toBe('accepted');
+    expect(ui.tray.some((one) => one.id === 'amaka')).toBe(false);
+  });
+
+  it('refuses a changed table whole, seating nobody at it', () => {
+    const before = changedEight(proposed());
+    const ui = acceptSeats(before, ['t8']);
+
+    expect(ui.plan).toBe(before.plan);
+    expect(ui.bar).toBeNull();
+    expect(ui.assist?.rows.find((row) => row.table === 't8')?.at).toBe('stale');
+    expect(ui.spoken).toBe('Table 8 changed since this was proposed. Ask again for Table 8.');
+  });
+
+  it('Accept all seats the unchanged tables and refuses the changed one', () => {
+    const ui = acceptSeats(changedEight(proposed()), null);
+
+    expect(ui.bar?.words).toBe(
+      '6 guests seated at 2 tables. Table 8 changed since this was proposed. Ask again for Table 8.',
+    );
+    expect(ui.assist?.rows.map((row) => row.at)).toEqual(['accepted', 'stale', 'accepted']);
+  });
+
+  it('Undo after Accept all keeps the refused table refused', () => {
+    const ui = acceptSeats(changedEight(proposed()), null);
+
+    expect(ui.undo?.assist?.rows.map((row) => row.at)).toEqual(['pending', 'stale', 'pending']);
+  });
+});
+
+describe('discarding and ending', () => {
+  it('a row discarded clears its dashed seats, with no Undo', () => {
+    const ui = discardSeats(proposed(), 't4');
+
+    expect(ui.spoken).toBe('Table 4’s proposal discarded. Those 2 are back under Without a seat.');
+    expect(ui.undo).toBeNull();
+    expect(
+      ui.plan.items.find((item) => item.id === 't4')?.chairs.some((chair) => chair.proposed),
+    ).toBe(false);
+    expect(ui.auto.stamps.t4).toBeUndefined();
+  });
+
+  it('counts a row’s guests as the plan has them now', () => {
+    const ui = discardSeats(oneLeftFour(proposed()), 't4');
+
+    expect(ui.spoken).toBe('Table 4’s proposal discarded. That 1 is back under Without a seat.');
+    expect(ui.assist?.rows.find((row) => row.table === 't4')?.people).toBe(1);
+  });
+
+  it('the card’s Discard with nothing handled says the whole proposal, in one line', () => {
+    const ui = discardSeats(proposed(), null);
+
+    expect(ui.spoken).toBe('This proposal is discarded. Those 9 are back under Without a seat.');
+    expect(ui.assist?.said).toBe(ui.spoken);
+    expect(ui.assist?.rows.map((row) => row.at)).toEqual(['cleared', 'cleared', 'cleared']);
+    expect(assistPending(ui)).toBe(false);
+  });
+
+  it('the card’s Discard after a table was seated says the rest', () => {
+    const ui = discardSeats(acceptSeats(proposed(), ['t8']), null);
+
+    expect(ui.spoken).toBe(
+      'The rest of this proposal is discarded. Those 6 are back under Without a seat.',
+    );
+    expect(ui.assist?.rows.map((row) => row.at)).toEqual(['cleared', 'accepted', 'cleared']);
+  });
+
+  it('says who proposed a table’s dashed seats', () => {
+    expect(tableProposedWords(proposed())).toBe(', seats proposed by the assistant');
+    expect(tableProposedWords(proposedUi(freshUi(), PRIYA, PROPOSED_AT))).toBe(
+      ', seats proposed by Auto-seat',
+    );
+  });
+
+  it('an Auto-seat proposal ends a card with rows pending', () => {
+    const ui = endedByAuto(proposedUi(proposed(), PRIYA, PROPOSED_AT));
+
+    expect(ui.assist?.phase).toBe('ended');
+    expect(assistPending(ui)).toBe(false);
+  });
+
+  it('every state seeds', () => {
+    expect(seatSeedOf('seatNobody').ui.tray.some((one) => one.reply === 'coming')).toBe(false);
+    expect(seatSeedOf('seatAutoHas').ui.auto.by).not.toBeNull();
+    expect(seatSeedOf('seatExplainsOnly').start.manage).toBe(false);
+  });
+});

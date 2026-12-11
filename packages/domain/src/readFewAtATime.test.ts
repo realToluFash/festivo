@@ -160,4 +160,78 @@ describe('createReadGate', () => {
     expect(aborted).toBe(true);
     expect(await after).toBe('next');
   });
+
+  it('lets a write go at once: the reads out are aborted, none starts until the write is answered, then each is asked again for its caller (qa4 #151533)', async () => {
+    const gate = createReadGate();
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+    const log: string[] = [];
+    const tries = new Map<string, number>();
+    const read = (name: string) =>
+      gate(
+        (signal) =>
+          new Promise<string>((resolve, reject) => {
+            const attempt = (tries.get(name) ?? 0) + 1;
+            tries.set(name, attempt);
+            log.push(`${name} ${attempt}`);
+            if (attempt > 1 || name === 'c') resolve(`${name} answered`);
+            signal.addEventListener('abort', () => {
+              log.push(`${name} aborted`);
+              reject(new Error('aborted'));
+            });
+          }),
+      );
+    const answers = [read('a'), read('b'), read('c')];
+    await settle();
+    expect(log).toEqual(['a 1', 'b 1']);
+
+    const cancel = later();
+    const written = gate.write(() => {
+      log.push('write');
+      return cancel.promise;
+    });
+    expect(log).toEqual(['a 1', 'b 1', 'a aborted', 'b aborted', 'write']);
+    await settle();
+    expect(log).toHaveLength(5);
+
+    cancel.done('cancelled');
+    expect(await written).toBe('cancelled');
+    expect(await Promise.all(answers)).toEqual(['a answered', 'b answered', 'c answered']);
+    expect(log.slice(5)).toEqual(['a 2', 'b 2', 'c 1']);
+  });
+
+  it('starts reads again once a write has gone unanswered for a turn, the write still out', async () => {
+    let run = () => {};
+    const timers: Timers = {
+      set: (fire) => {
+        run = fire;
+        return 1;
+      },
+      clear: () => {},
+    };
+    const gate = createReadGate(1, 20_000, timers);
+    let settled = false;
+    void gate
+      .write(() => new Promise<string>(() => {}))
+      .finally(() => {
+        settled = true;
+      });
+    let started = false;
+    const after = gate(() => {
+      started = true;
+      return Promise.resolve('read');
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(started).toBe(false);
+    run();
+    expect(await after).toBe('read');
+    expect(settled).toBe(false);
+  });
+
+  it('starts reads again after a write that fails', async () => {
+    const gate = createReadGate(1);
+
+    await expect(gate.write(() => Promise.reject(new Error('refused')))).rejects.toThrow('refused');
+    expect(await gate(() => Promise.resolve('next'))).toBe('next');
+  });
 });

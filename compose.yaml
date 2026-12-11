@@ -339,7 +339,7 @@ services:
   render:
     build:
       context: ./services/render
-    mem_limit: 512m
+    mem_limit: 1g
     cpus: 1
     healthcheck:
       test:

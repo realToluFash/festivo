@@ -214,6 +214,12 @@ export function ServiceQueue({
       </Text>
     </>
   );
+  const titled = (
+    <View style={styles.stack}>
+      {heading}
+      {body}
+    </View>
+  );
   const sheet = (open: boolean, onClose: () => void, from: RefObject<ViewInstance | null>) => (
     <Sheet
       open={open}
@@ -242,10 +248,7 @@ export function ServiceQueue({
         {sheet(picked.sheet.open, picked.sheet.onClose, picked.sheet.opener)}
       </View>
     ) : (
-      <View style={styles.stack} testID="queue">
-        {heading}
-        {body}
-      </View>
+      <View testID="queue">{titled}</View>
     );
 
   const sections = (
@@ -268,14 +271,14 @@ export function ServiceQueue({
     return (
       <View style={styles.side} testID="queue">
         <View style={styles.sideList}>{sections}</View>
-        <View style={styles.sidePanel}>{body}</View>
+        <View style={styles.sidePanel}>{titled}</View>
       </View>
     );
   if (layout === 'portrait')
     return (
       <View style={styles.stack} testID="queue">
         {sections}
-        {body}
+        {titled}
       </View>
     );
 

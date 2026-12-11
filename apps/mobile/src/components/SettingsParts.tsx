@@ -63,12 +63,18 @@ export function Card({
   children,
   gap = 14,
   style,
+  testID,
 }: {
   children: ReactNode;
   gap?: number;
   style?: StyleProp<ViewStyle>;
+  testID?: string;
 }) {
-  return <View style={[styles.card, { gap }, style]}>{children}</View>;
+  return (
+    <View style={[styles.card, { gap }, style]} testID={testID}>
+      {children}
+    </View>
+  );
 }
 
 export function CardHead({

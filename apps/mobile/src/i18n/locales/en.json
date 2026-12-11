@@ -4518,7 +4518,7 @@
       "heldTitle_other": "Held · {{count, number}}",
       "heldNote": "On no tray until they have a choice",
       "heldOnly": "{{item}} is all that’s on the plate. It goes first on a tray here once the floor lead chooses and it’s ready.",
-      "heldNow": "{{items}} goes first on your next tray here. {{item}} follows once the floor lead chooses.",
+      "heldNow": "First on your next tray here: {{items}}. What replaces {{item}} follows once the floor lead chooses.",
       "heldWait": "The whole plate goes first on a tray here once the floor lead chooses and it’s ready.",
       "word": "Run out",
       "markNotOnSaid": "{{item}}, {{who}}, Run out. Mark Not on",
