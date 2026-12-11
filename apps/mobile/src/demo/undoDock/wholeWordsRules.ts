@@ -2,7 +2,7 @@ import type { PlatformOSType } from 'react-native';
 
 import en from '../../i18n/locales/en.json';
 import fr from '../../i18n/locales/fr.json';
-import { FLAG_GAP, FLAG_MARK, flagRoom as sheetFlagRoom } from '../../layout/sheetFlag.ts';
+import { flagRoom as sheetFlagRoom } from '../../layout/sheetFlag.ts';
 import { capInDisc, fitWidest, titleSize, wholePixelRoom } from '../../layout/textSize.ts';
 import type { TabLanguage } from './undoDockRules.ts';
 
@@ -80,7 +80,7 @@ export const FLAG_SIZE = 14;
 
 /** The product's room on iOS. On Android the product leaves the cut to `useWholeWords`, which the demo's words do not go through, so the demo cuts the same slot to whole pixels itself (sc-146172). */
 export function flagRoom(line: number, os: PlatformOSType, pixelRatio: number): number {
-  if (os !== 'android') return sheetFlagRoom(line, os, pixelRatio);
+  const room = sheetFlagRoom(line, os, pixelRatio);
 
-  return wholePixelRoom(Math.max(0, line - FLAG_MARK - FLAG_GAP), pixelRatio);
+  return os === 'android' ? wholePixelRoom(room, pixelRatio) : room;
 }
