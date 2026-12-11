@@ -5932,7 +5932,10 @@
     "loadingGuests": "Cargando invitados…",
     "countOffline": "Counting needs a connection.",
     "notSavedOffline": "Not saved. Check your connection and try again.",
-    "notDeletedOffline": "Not deleted. Check your connection and try again."
+    "notDeletedOffline": "Not deleted. Check your connection and try again.",
+    "savedNotLoaded": "Your saved audiences did not load.",
+    "guestsNotLoaded": "The guests did not load.",
+    "checkConnection": "Check your connection and try again."
   },
   "eventBudget": {
     "liveMark": "En directo",

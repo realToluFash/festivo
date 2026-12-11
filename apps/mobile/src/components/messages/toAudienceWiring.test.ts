@@ -41,4 +41,19 @@ describe('To in the app (sc-31556)', () => {
     );
     expect(later.indexOf('refusedTo(written.to)')).toBeLessThan(later.indexOf('sendKey('));
   });
+
+  it('says a list that did not load in its place, with Try again, online or off (#148975)', () => {
+    const openChoose = part(audience, 'const openChoose = () => {', 'const toggle = ');
+
+    expect(page).toContain("failed.saved && book == null ? (['saved'] as const) : []");
+    expect(page).toContain("failed.guests && guests == null ? (['guests'] as const) : []");
+    expect(page).toContain('onRetry: tryAgain,');
+    expect(audience).toContain("title={t('eventMessages.savedNotLoaded')}");
+    expect(audience).toContain("title={t('eventMessages.guestsNotLoaded')}");
+    expect(openChoose).toContain("if (guestsLoaded) onTo({ kind: 'chosen', ids: memory });");
+    expect(openChoose).toContain("first: guestsLoaded ? 'find' : 'retry',");
+    expect(audience).toContain(
+      'foot={guestsLoaded ? <ChooseFoot count={chosenOf(to).length} onDone={done} /> : null}',
+    );
+  });
 });

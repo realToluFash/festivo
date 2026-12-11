@@ -179,7 +179,7 @@ import {
   useTokenNames,
 } from './Composer.tsx';
 import { AutomaticCard, AutomaticTile } from './AutomaticCard.tsx';
-import { ToAudience } from './ToAudience.tsx';
+import { ToAudience, type Unloaded } from './ToAudience.tsx';
 import { chipWords, refusalLine } from '../../kit/whoWords.ts';
 import { useAudienceMatch } from './useAudienceMatch.ts';
 import { PhoneBar } from './PhoneBar.tsx';
@@ -442,6 +442,11 @@ export function EventMessages({
   const [nobodyLeft, setNobodyLeft] = useState<{ name: string; to: string } | null>(null);
   const [book, setBook] = useState<AudienceBook | null>(null);
   const [toRefused, setToRefused] = useState<string | null>(null);
+  const [failed, setFailed] = useState<Readonly<Record<Unloaded, boolean>>>({
+    saved: false,
+    guests: false,
+  });
+  const [trying, setTrying] = useState<Unloaded | null>(null);
   const [previewing, setPreviewing] = useState<Previewing | null>(null);
   const previewedLast = useRef<Previewing | null>(null);
 
@@ -691,19 +696,33 @@ export function EventMessages({
       if (current) setCounts((was) => ({ ...was, [choice]: count }));
     };
 
+    const settled = (list: Unloaded, ok: boolean) => {
+      if (current) setFailed((was) => ({ ...was, [list]: !ok }));
+    };
+
     api.audienceBook(event.id).then(
-      (found) => current && setBook(found),
-      () => undefined,
+      (found) => {
+        if (current) setBook(found);
+        settled('saved', true);
+      },
+      () => settled('saved', false),
     );
 
     for (const choice of TO_CHOICES) {
       const read =
         choice === 'all'
-          ? api.guestMessageGuests(event.id).then((found) => {
-              if (current) setGuests(found);
+          ? api.guestMessageGuests(event.id).then(
+              (found) => {
+                if (current) setGuests(found);
+                settled('guests', true);
 
-              return found.length;
-            })
+                return found.length;
+              },
+              (error: unknown) => {
+                settled('guests', false);
+                throw error;
+              },
+            )
           : api.audienceMatch(event.id, [{ type: choice }]).then((match) => {
               const ids = match.guests.map((guest) => guest.id);
               if (current) setReach((was) => ({ ...was, [choice]: ids }));
@@ -721,6 +740,28 @@ export function EventMessages({
       current = false;
     };
   }, [event.id, manages, writing, online]);
+
+  const unloaded: readonly Unloaded[] = [
+    ...(failed.saved && book == null ? (['saved'] as const) : []),
+    ...(failed.guests && guests == null ? (['guests'] as const) : []),
+  ];
+  const tryAgain = (list: Unloaded) => {
+    if (trying != null) return;
+    setTrying(list);
+    const read =
+      list === 'saved'
+        ? api.audienceBook(event.id).then(setBook)
+        : api.guestMessageGuests(event.id).then((found) => {
+            setGuests(found);
+            setCounts((was) => ({ ...was, all: found.length }));
+          });
+    read
+      .then(
+        () => setFailed((was) => ({ ...was, [list]: false })),
+        () => undefined,
+      )
+      .finally(() => setTrying(null));
+  };
 
   const editAgain = () => {
     previewedLast.current = previewing;
@@ -2096,9 +2137,12 @@ export function EventMessages({
             groups,
             guests,
             counted,
+            unloaded,
+            trying,
             addresses: roleHolds(event, 'guests.manage'),
             onBook: setBook,
             onChooseNone: chooseNone,
+            onRetry: tryAgain,
           },
         }}
       />

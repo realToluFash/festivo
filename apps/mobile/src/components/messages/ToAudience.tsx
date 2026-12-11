@@ -64,6 +64,7 @@ import {
   DeleteAsk,
   InlineToast,
   NameBody,
+  NotLoaded,
   OfflineLine,
   PanelHead,
 } from './ToPanels.tsx';
@@ -118,6 +119,9 @@ function chosenOf(to: Who): readonly string[] {
   return to.kind === 'chosen' ? to.ids : [];
 }
 
+/** A list To could not read (sc-31556, #148975): it says so in its place, with Try again. */
+export type Unloaded = 'saved' | 'guests';
+
 /** To, as the web's Who gets it (sc-31556): a sheet on the phone, a 360 popover under the chip on the iPad, with Choose guests, Save this audience and Rename as panels inside it. */
 export function ToAudience({
   open,
@@ -129,12 +133,15 @@ export function ToAudience({
   guests,
   counted,
   offline,
+  unloaded,
+  trying,
   addresses,
   phone,
   opener,
   onTo,
   onBook,
   onChooseNone,
+  onRetry,
   onClose,
 }: {
   open: boolean;
@@ -146,6 +153,9 @@ export function ToAudience({
   guests: readonly PickableGuest[] | null;
   counted: Counted;
   offline: Stale | null;
+  unloaded: readonly Unloaded[];
+  /** The list whose Try again is reading it again. */
+  trying: Unloaded | null;
   /** guests.manage: addresses show in Choose guests and Find a guest matches them. */
   addresses: boolean;
   phone: boolean;
@@ -154,6 +164,7 @@ export function ToAudience({
   onBook: (book: AudienceBook) => void;
   /** Done or closing with nobody chosen: the overlay closes, and the refusal is said beside To. */
   onChooseNone: () => void;
+  onRetry: (list: Unloaded) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -180,7 +191,10 @@ export function ToAudience({
   };
   const pick = pickOf(to, saved);
   const panel = view.panel;
-  const first = view.first ?? (panel.kind === 'list' ? `row:${pick}` : null);
+  const savedLoaded = !unloaded.includes('saved');
+  const guestsLoaded = !unloaded.includes('guests');
+  const first =
+    view.first ?? (panel.kind === 'list' ? (savedLoaded ? `row:${pick}` : 'retry') : null);
 
   useEffect(() => {
     if (!open || phone) return undefined;
@@ -225,9 +239,15 @@ export function ToAudience({
       pick: `saved:${one.id}`,
     });
   const pickWho = () => onTo({ kind: 'conditions', conditions, pick: 'who' });
+  // Guests that never loaded leave To as it was, so closing has no Choose at least one guest. to say.
   const openChoose = () => {
-    onTo({ kind: 'chosen', ids: memory });
-    change({ panel: { kind: 'choose', typed: '' }, first: 'find', menu: null, deleting: null });
+    if (guestsLoaded) onTo({ kind: 'chosen', ids: memory });
+    change({
+      panel: { kind: 'choose', typed: '' },
+      first: guestsLoaded ? 'find' : 'retry',
+      menu: null,
+      deleting: null,
+    });
   };
   const toggle = (id: string) => {
     const now = chosenOf(to);
@@ -352,7 +372,7 @@ export function ToAudience({
   };
 
   const close = () => {
-    if (panel.kind === 'choose' && chosenOf(to).length === 0) {
+    if (panel.kind === 'choose' && to.kind === 'chosen' && chosenOf(to).length === 0) {
       onChooseNone();
 
       return;
@@ -368,25 +388,38 @@ export function ToAudience({
         phone={phone}
         height={phone ? null : popHeight}
         head={
-          <PanelHead
-            title={t('eventMessages.chooseGuests')}
-            onBack={() => backToList('row:chosen')}
-            onClose={close}
-          />
+          <>
+            <PanelHead
+              title={t('eventMessages.chooseGuests')}
+              onBack={() => backToList('row:chosen')}
+              onClose={close}
+            />
+            {offline != null && asOf != null && <OfflineLine words={asOf} />}
+          </>
         }
         body={
-          <ChooseBody
-            guests={guests}
-            typed={panel.typed}
-            chosen={chosenOf(to)}
-            addresses={addresses}
-            phone={phone}
-            findRef={findRef}
-            onTyped={(typed) => change({ panel: { kind: 'choose', typed } })}
-            onToggle={toggle}
-          />
+          guestsLoaded ? (
+            <ChooseBody
+              guests={guests}
+              typed={panel.typed}
+              chosen={chosenOf(to)}
+              addresses={addresses}
+              phone={phone}
+              findRef={findRef}
+              onTyped={(typed) => change({ panel: { kind: 'choose', typed } })}
+              onToggle={toggle}
+            />
+          ) : (
+            <NotLoaded
+              title={t('eventMessages.guestsNotLoaded')}
+              trying={trying === 'guests'}
+              retryRef={refFor('retry')}
+              onRetry={() => onRetry('guests')}
+              testID="messages.choose.notLoaded"
+            />
+          )
         }
-        foot={<ChooseFoot count={chosenOf(to).length} onDone={done} />}
+        foot={guestsLoaded ? <ChooseFoot count={chosenOf(to).length} onDone={done} /> : null}
       />
     ) : panel.kind === 'save' || panel.kind === 'rename' ? (
       <View style={styles.panel}>
@@ -443,6 +476,15 @@ export function ToAudience({
         </View>
         {offline != null && asOf != null && <OfflineLine words={asOf} />}
         {view.said != null && <InlineToast words={view.said} />}
+        {!savedLoaded && (
+          <NotLoaded
+            title={t('eventMessages.savedNotLoaded')}
+            trying={trying === 'saved'}
+            retryRef={refFor('retry')}
+            onRetry={() => onRetry('saved')}
+            testID="messages.to.notLoaded"
+          />
+        )}
         <View accessibilityRole="radiogroup">
           {savedInOrder(saved, currentLocale()).map((one) => (
             <View key={one.id}>

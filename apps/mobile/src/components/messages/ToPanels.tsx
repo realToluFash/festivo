@@ -19,7 +19,7 @@ import { SearchField } from '../EventsSearch.tsx';
 import { Field, TextField } from '../Field.tsx';
 import { Glyph } from '../Glyph.tsx';
 import { DeliveryMark } from '../MessageMarks.tsx';
-import { ReadOut } from '../ReadOut.tsx';
+import { ReadOut, useReadOut } from '../ReadOut.tsx';
 import { CheckMark } from '../SecurityTwoFactor.tsx';
 import { Pill } from '../SettingsParts.tsx';
 import { SheetScrollView } from '../Sheet.tsx';
@@ -109,6 +109,45 @@ export function OfflineLine({ words }: { words: string }) {
       <Text size={14} weight="semibold">
         {words}
       </Text>
+    </View>
+  );
+}
+
+/** A list To could not read, in its own place: what did not load, what to do, and Try again, which turns while it tries (sc-31556, #148975). */
+export function NotLoaded({
+  title,
+  trying,
+  retryRef,
+  onRetry,
+  testID,
+}: {
+  title: string;
+  trying: boolean;
+  retryRef: Ref<ViewInstance>;
+  onRetry: () => void;
+  testID: string;
+}) {
+  const { t } = useTranslation();
+  const check = t('eventMessages.checkConnection');
+  useReadOut(trying ? null : `${title} ${check}`);
+
+  return (
+    <View style={styles.notLoaded} testID={testID}>
+      <View style={styles.notLoadedWords} accessible>
+        <Text size={16} weight="semibold">
+          {title}
+        </Text>
+        <Text size={15} weight="medium" style={styles.secondary}>
+          {check}
+        </Text>
+      </View>
+      <TextAction
+        ref={retryRef}
+        label={t('eventMessages.tryAgain')}
+        checking={trying ? t('pending.loading') : null}
+        onPress={onRetry}
+        testID={`${testID}.retry`}
+      />
     </View>
   );
 }
@@ -414,6 +453,8 @@ const styles = StyleSheet.create({
   shrink: { flexShrink: 1 },
   pressed: { opacity: tokens.opacityPressed },
   secondary: { color: tokens.colorInkSecondary },
+  notLoaded: { gap: tokens.spaceXs, paddingVertical: tokens.spaceXs },
+  notLoadedWords: { gap: tokens.spaceXxs },
   broken: { color: tokens.colorBroken },
   onDark: { color: tokens.colorInkOnDark, lineHeight: 14.5 * 1.4 },
   figures: { fontVariant: ['tabular-nums'] },
