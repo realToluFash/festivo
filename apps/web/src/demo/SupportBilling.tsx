@@ -6,6 +6,7 @@ import { LayersContext, useDeskLayers } from '../layers.ts';
 import { NotFound } from '../routes/public/NotFound.tsx';
 import { CreditsCard } from './SupportCredits.tsx';
 import { PaymentsCard } from './SupportRefund.tsx';
+import { SubscriptionCard } from './SupportTrial.tsx';
 import {
   CHANGE_NAMES,
   CHANNEL_NAMES,
@@ -34,6 +35,7 @@ import {
 } from './supportBilling.ts';
 import { type SupportCreditsState, creditsStateOf } from './supportCredits.ts';
 import { type SupportRefundState, refundStateOf } from './supportRefund.ts';
+import { type SupportTrialState, trialSampleFor, trialStateOf } from './supportTrial.ts';
 import './billing.css';
 import './contract.css';
 import './supportBilling.css';
@@ -47,19 +49,21 @@ const CURRENCY_NAMES: Record<Billing['currency'], string> = {
 /** sc-3952: an organisation's billing in the support console, beside sc-613's contract form (SupportBilling.dc.html). */
 export function SupportBilling() {
   const [params] = useSearchParams();
+  const trial = trialStateOf(params.get('state'));
   const credits = creditsStateOf(params.get('state'));
   const refund = refundStateOf(params.get('state'));
   const state =
     refund === 'refundEur'
       ? 'free'
-      : credits == null && refund == null
+      : trial == null && credits == null && refund == null
         ? supportBillingStateOf(params.get('state'))
         : 'filled';
   const org = params.get('org');
-  const billing = sampleFor(state, org);
+  const billing = trial == null ? sampleFor(state, org) : trialSampleFor(trial);
   const { layers, covered, setHost } = useDeskLayers();
 
-  if (credits === 'creditsNoBilling' || refund === 'refundNoBilling') return <NotFound />;
+  if (trial === 'trialNoBilling' || credits === 'creditsNoBilling' || refund === 'refundNoBilling')
+    return <NotFound />;
 
   return (
     <LayersContext value={layers}>
@@ -77,6 +81,7 @@ export function SupportBilling() {
             key={`${params.get('state') ?? ''}:${org ?? ''}`}
             billing={billing}
             state={state}
+            trial={trial}
             credits={credits}
             refund={refund}
             covered={covered}
@@ -92,6 +97,7 @@ export function SupportBilling() {
 function BillingPage({
   billing,
   state,
+  trial,
   credits,
   refund,
   covered,
@@ -99,6 +105,7 @@ function BillingPage({
 }: {
   billing: Billing;
   state: string;
+  trial: SupportTrialState | null;
   credits: SupportCreditsState | null;
   refund: SupportRefundState | null;
   covered: boolean;
@@ -121,7 +128,7 @@ function BillingPage({
   };
 
   const body: Record<Section, ReactNode> = {
-    subscription: <Subscription billing={billing} />,
+    subscription: null,
     account: <Account billing={billing} state={state} />,
     rail: <Rail billing={billing} />,
     invoices: null,
@@ -155,7 +162,16 @@ function BillingPage({
         <h1 className="ct-staff-title">{W.title}</h1>
       </div>
       {SECTION_ORDER.map((section) =>
-        section === 'credits' ? (
+        section === 'subscription' ? (
+          <SubscriptionCard
+            key={section}
+            billing={billing}
+            start={trial}
+            fallback={fallback(section)}
+          >
+            {(now, trialFact) => <Subscription billing={now} trial={trialFact} />}
+          </SubscriptionCard>
+        ) : section === 'credits' ? (
           <CreditsCard
             key={section}
             billing={billing}
@@ -208,7 +224,7 @@ const STATUS_GLYPHS: Record<Status, 'tick' | 'alert' | 'lock' | 'clear'> = {
   cancelled: 'clear',
 };
 
-function Subscription({ billing }: { billing: Billing }) {
+function Subscription({ billing, trial }: { billing: Billing; trial: ReactNode }) {
   const period =
     billing.periodEnd == null
       ? `From ${day(billing.periodStart)}, no end date`
@@ -232,6 +248,7 @@ function Subscription({ billing }: { billing: Billing }) {
         </Fact>
         <Fact name="Current period">{period}</Fact>
         <Fact name="Source">{SOURCE_NAMES[billing.source]}</Fact>
+        <Fact name="Trial">{trial}</Fact>
       </dl>
       <h3 className="sb-sub">History</h3>
       {billing.history.length === 0 ? (
@@ -357,6 +374,7 @@ function Usage({ billing }: { billing: Billing }) {
           ))}
         </tbody>
       </table>
+      <p className="ct-on">{W.storageLine}</p>
       <p className="ct-on">{W.noLimitLine}</p>
     </>
   );

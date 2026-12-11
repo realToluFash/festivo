@@ -379,6 +379,7 @@ export function NameBody({
       <Field label={label} error={wrong} help={hint ? [count, t('eventMessages.nameHint')] : count}>
         <TextField
           ref={fieldRef}
+          autoFocus
           wrong={wrong != null}
           value={name}
           onChangeText={onName}

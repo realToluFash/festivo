@@ -30,8 +30,11 @@ describe('Billing in the support console (sc-3952)', () => {
     expect(meterCell('free', 'storage_bytes', 210_000_000)).toBe('0.2 GB of 2 GB');
   });
 
-  it('shows storage, a gauge, for the current period only', () => {
-    expect(lastCell('free', { kind: 'storage_bytes', now: 1, last: 1 })).toBe('Measured now only');
+  it('shows storage’s last period as the last measurement taken in it', () => {
+    expect(lastCell('free', { kind: 'storage_bytes', now: 1, last: 2_140_000_000 })).toBe(
+      '2.1 GB of 2 GB',
+    );
+    expect(lastCell('free', { kind: 'storage_bytes', now: 1, last: null })).toBe('Not measured');
     expect(lastCell('free', { kind: 'email', now: 1, last: 1_212 })).toBe('1,212 of 2,500');
   });
 

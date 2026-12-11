@@ -17,6 +17,7 @@ export const GLYPH = {
   send: ['M12 19V5', 'm6 11 6-6 6 6'],
   info: ['M12 11v6', 'M12 7.5h.01'],
   ban: ['M5.6 5.6l12.8 12.8'],
+  arrow: ['M5 12h14', 'm12 5 7 7-7 7'],
   offline: ['M2 2l20 20', 'M8.5 16.5a5 5 0 0 1 7 0', 'M5 13a10 10 0 0 1 5.24-2.76', 'M12 20h.01'],
 } as const;
 
@@ -50,7 +51,16 @@ export function Quiet({
 }
 
 export type Status =
-  'on' | 'off' | 'ready' | 'preparing' | 'heldUp' | 'runOut' | 'runOutOnPlate' | 'paused' | 'kept';
+  | 'on'
+  | 'off'
+  | 'ready'
+  | 'preparing'
+  | 'heldUp'
+  | 'runOut'
+  | 'runOutOnPlate'
+  | 'instead'
+  | 'paused'
+  | 'kept';
 
 const STATUS_KEY: Record<Status, string> = {
   on: 'service.mark.on',
@@ -60,6 +70,7 @@ const STATUS_KEY: Record<Status, string> = {
   heldUp: 'station.heldUp',
   runOut: 'station.runOut.word',
   runOutOnPlate: 'station.runOut.word',
+  instead: 'service.runOut.instead',
   paused: 'station.paused',
   kept: 'service.waitingToSend',
 };
@@ -88,6 +99,11 @@ const STATUS: Record<Status, { ink: string; fill: string; edge: string }> = {
     fill: tokens.colorBrokenTint,
     edge: tokens.colorBrokenTint,
   },
+  instead: {
+    ink: tokens.colorAccentText,
+    fill: tokens.colorAccentTint,
+    edge: tokens.colorAccentTint,
+  },
   paused: {
     ink: tokens.colorPausedText,
     fill: tokens.colorPausedTint,
@@ -110,6 +126,8 @@ function Shape({ status, side }: { status: Status; side: number }) {
     case 'runOut':
     case 'runOutOnPlate':
       return <Glyph paths={GLYPH.ban} ink={ink} side={side} circle />;
+    case 'instead':
+      return <Glyph paths={GLYPH.arrow} ink={ink} side={side} />;
     case 'paused':
       return <Glyph paths={GLYPH.pause} ink={ink} side={side} />;
     case 'kept':

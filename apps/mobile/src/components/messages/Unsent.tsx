@@ -33,6 +33,7 @@ import { ShapeMark } from '../StatusMark.tsx';
 import { TextAction } from '../Summary.tsx';
 import { Text } from '../Text.tsx';
 import { Bubble, SendingLine } from './Thread.tsx';
+import { gate } from './messagesGate.ts';
 
 const INK2 = tokens.colorInkSecondary;
 const TICK_MS = 250;
@@ -88,7 +89,7 @@ export function CountdownLine({
   });
 
   useEffect(() => {
-    api.startGuestMessageCountdown(eventId, id).catch(() => undefined);
+    gate.write(() => api.startGuestMessageCountdown(eventId, id)).catch(() => undefined);
   }, [eventId, id]);
 
   // A Cancel that goes once the ten seconds are over hands the screen reader's focus to the message (sc-147622).
