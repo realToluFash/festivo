@@ -108,8 +108,11 @@ export function CountdownLine({
     };
   }, [reading, cancel]);
 
+  // Soirely's word that it went can come before this device's 0, and the Cancel goes with it (sc-147622).
   useEffect(
-    () => () => cancelWent(id, holds.current && countdownReads(counting.current) <= 0),
+    () => () => {
+      if (!wentOver.current) cancelWent(id, holds.current);
+    },
     [id],
   );
 
