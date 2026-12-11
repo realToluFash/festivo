@@ -45,10 +45,13 @@ Each credential has one job (sc-556, bullet 5, decided 10 Dec):
   the key's SID and secret (HTTP basic auth, `TwilioTextMessageSender`). The key may only
   create messages.
 - The **auth token** is full access to its subaccount, so the API uses it for one thing only:
-  checking that a delivery report at `/api/webhooks/sms/status` was signed by that subaccount
-  (`TwilioSignature`). It never sends and never leaves the API. Twilio signs those
-  reports with the subaccount's **primary** auth token, so the value in the secret store must
-  be the primary one once a rotation ends.
+  checking that a request from Twilio was signed by that subaccount (`TwilioSignature`), on
+  both webhook routes in `SmsWebhookController`. `/api/webhooks/sms/status` takes delivery
+  reports. `/api/webhooks/sms/inbound` takes the texts guests send back, where a STOP reaches
+  `SmsKeywordAnswerer` and suppresses that guest. A request signed by neither subaccount's
+  token is refused with **403** on either route. The token never sends and never leaves the
+  API. Twilio signs with the subaccount's **primary** auth token, so the value in the secret
+  store must be the primary one once a rotation ends.
 
 The parent account's auth token is in none of the API's settings.
 
@@ -106,15 +109,21 @@ touches either key, so sending carries on throughout.
    secret store.
 3. Deploy the api.
 4. At once, **promote** the secondary token to primary in the console. The old token stops
-   working. Between steps 3 and 4 Twilio still signs reports with the old token, so a
-   delivery report in that gap is refused with a 401 and that text keeps its last status.
-   Keep the gap to a minute.
+   working. Between steps 3 and 4 Twilio still signs with the old token, so in that gap both
+   webhook routes refuse that subaccount's requests with a **403**: a delivery report is lost
+   and that text keeps its last status, and a text a guest sends in, a STOP included, is
+   neither answered nor acted on, so that guest is not suppressed. Keep the gap to a minute.
 5. Send a test text from that subaccount as in the key rotation's step 4, and check its
    status in Soirely reaches Delivered: that proves the new token checks reports.
-6. Read the api's logs for refused reports at `/api/webhooks/sms/status` since step 3.
+6. Read the api's access log for 403s at `/api/webhooks/sms/status` and
+   `/api/webhooks/sms/inbound` since step 3. For each refused inbound text, find the sender
+   in that subaccount's **Messaging logs**. If any was STOP (or another opt-out word), that
+   guest is still being texted: there is no command to suppress a guest by hand, so tag
+   `[dev]` on sc-556 with how many, never the numbers, before the next event text goes out.
 
 **Revoking a leaked token**: do step 4 before checking anything else; a leaked token is worse
-than a minute of lost reports. Because the API never sends with the token, no text fails.
+than a minute of refused requests, and step 6 still finds any STOP refused in it. Because
+the API never sends with the token, no text sent from Soirely fails.
 
 The parent account's own token is never put in the secret store. If it leaks, the owner
 rotates it the same way in the parent account, and nothing in production needs a deploy. A
