@@ -276,6 +276,34 @@ export function partedHall(): Plan {
   };
 }
 
+/** sc-149337: two round tables of 2.4 m and 12 seats, one centred on the 2 × 2 hall's upright cut (in Part A) and one on its level cut (in Part B), placed before dev2's 200 tables of 40 cm. */
+export const ON_CUT: readonly Item[] = [
+  round10(201, 'Table 201', HALL.w / 2, 1000, 240, 12),
+  round10(202, 'Table 202', 4500, HALL.l / 2, 240, 12),
+];
+
+const CUT: { items: Item[] | null } = { items: null };
+
+export function cutHall(): Plan {
+  CUT.items ??= [
+    ...ON_CUT,
+    ...addAll(
+      HALL,
+      [],
+      Array.from({ length: 200 }, (_, index) =>
+        round10(index + 1, `Table ${index + 1}`, 0, 0, SMALL_TOP, 4),
+      ),
+      ON_CUT,
+    ),
+  ];
+  return {
+    room: { ...HALL },
+    items: CUT.items.map((item) => ({ ...item })),
+    sections: [],
+    features: [],
+  };
+}
+
 const ADDED = new Map<string, Item[]>();
 
 /** Tables of 40 cm and 4 seats, Table 1 to Table {count}, added one after another by Add table; each room and count is placed once. */

@@ -109,6 +109,7 @@ import {
   LONG_ROOM,
   SMALL_ROOM,
   addedTables,
+  cutHall,
   gridHall,
   middlePillarHall,
   partedHall,
@@ -1749,6 +1750,8 @@ export function seedOf(state: SeatingState | null): Ui {
       return { ...ui, plan: partedHall(), paper: 'parts' };
     case 'partsMiddleFeature':
       return { ...ui, plan: middlePillarHall(), paper: 'parts' };
+    case 'partsOnCut':
+      return { ...ui, plan: cutHall(), paper: 'parts' };
     case 'partsRefused':
       return {
         ...ui,

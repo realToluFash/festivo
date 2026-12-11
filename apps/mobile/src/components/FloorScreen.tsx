@@ -42,6 +42,8 @@ import { type TFunction } from 'i18next';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  PixelRatio,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -70,6 +72,7 @@ import { heldRunOutLine } from '../kit/runOutWords.ts';
 import { floorTitle } from '../kit/serviceTabs.ts';
 import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
 import { useQueueFollow } from '../kit/useQueueFollow.ts';
+import { FLAG_GAP, FLAG_MARK, flagRoom } from '../layout/sheetFlag.ts';
 import { capInDisc } from '../layout/textSize.ts';
 import { undoDocks } from '../layout/undoBand.ts';
 import { useLayout } from '../layout/useLayout.ts';
@@ -1403,10 +1406,7 @@ function GuestWords({
   );
 }
 
-const FLAG_MARK = 13;
-const FLAG_GAP = 4;
-
-/** One flag on a table's sheet: main's mark beside its first line, its words growing and stepping down alone as a seat's do, measured against the line less the mark and its gap (sc-142320). */
+/** One flag on a table's sheet: main's mark beside its first line, its words growing and stepping down alone as a seat's do, measured against the line less the mark and its gap, in whole pixels (sc-142320, sc-146172). */
 function GrownFlag({ room, testID, children }: { room: number; testID: string; children: string }) {
   const [first, setFirst] = useState<number | undefined>(undefined);
 
@@ -1420,7 +1420,7 @@ function GrownFlag({ room, testID, children }: { room: number; testID: string; c
           size={14}
           weight="semibold"
           style={styles.flagText}
-          room={Math.max(0, room - FLAG_MARK - FLAG_GAP)}
+          room={flagRoom(room, Platform.OS, PixelRatio.get())}
           onTextLayout={(event) => setFirst(event.nativeEvent.lines[0]?.height)}
         >
           {children}

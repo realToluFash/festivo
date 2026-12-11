@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const disk = vi.hoisted(() => ({ exists: false, writeFails: false, deleted: 0 }));
-const share = vi.hoisted(() => vi.fn<() => Promise<void>>());
+const share = vi.hoisted(() => vi.fn<(uri: string, options: object) => Promise<void>>());
 
 vi.mock('expo-file-system', () => ({
   Paths: { cache: 'cache' },
@@ -64,5 +64,29 @@ describe('writeToShare', () => {
     await expect(writeToShare(bytes, 'guests.csv', CSV)).rejects.toThrow('disk full');
     expect(disk).toMatchObject({ exists: false, deleted: 1 });
     expect(share).not.toHaveBeenCalled();
+  });
+
+  it('points the iPad popover at the control that asked for the file (sc-5034, qa6’s #151057)', async () => {
+    share.mockResolvedValue();
+    const print = { x: 900, y: 40, width: 88, height: 44 };
+
+    await (await writeToShare(bytes, 'guests.csv', CSV, () => Promise.resolve(print))).hand();
+
+    expect(share).toHaveBeenCalledWith('file:///cache/guests.csv', {
+      ...CSV,
+      dialogTitle: 'guests.csv',
+      anchor: print,
+    });
+  });
+
+  it('leaves the popover where the system puts it with nothing to point at', async () => {
+    share.mockResolvedValue();
+
+    await (await writeToShare(bytes, 'guests.csv', CSV)).hand();
+
+    expect(share).toHaveBeenCalledWith('file:///cache/guests.csv', {
+      ...CSV,
+      dialogTitle: 'guests.csv',
+    });
   });
 });

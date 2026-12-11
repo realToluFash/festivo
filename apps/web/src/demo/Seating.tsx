@@ -1705,7 +1705,7 @@ function Seating({
       },
       tip: {
         at: [item.x + (round ? (change.d ?? 0) / 2 : (width ?? 0) / 2), item.y],
-        words: say(SW.tipWidth, { n: width ?? 0 }),
+        words: say(round ? SW.tipDiameter : SW.tipWidth, { n: width ?? 0 }),
       },
     }));
   }

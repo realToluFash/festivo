@@ -6594,7 +6594,7 @@
     "tableSize": "{{width}} × {{tableLength}}",
     "dragWhere": "Horizontal {{across}} · Vertical {{down}}",
     "dragWidth": "Ancho {{size}}",
-    "dragDiameter": "Diameter {{size}}",
+    "dragDiameter": "Diámetro {{size}}",
     "tableSizeRange": "Indique una medida entre {{min}} y {{max}}.",
     "tryAgain": "Reintentar",
     "usHint": "Escriba 12′ 4″, 12 ft 4 in, 12,5 ft o 148 in.",

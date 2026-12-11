@@ -56,6 +56,12 @@ export interface Invoice {
   status: InvoiceStatus;
 }
 
+/** What the Subscription card says once one of its header actions has changed it: the notice, and the line the API adds to the Audit log. */
+export interface Told {
+  words: string;
+  audit: string;
+}
+
 export interface MeterRow {
   kind: MeterKind;
   now: number;
@@ -510,6 +516,7 @@ export const SUPPORT_BILLING_WORDS = {
   download: 'Download',
   creditsWord: CREDITS_WORDS.en.creditsWord,
   noLimitLine: 'SMS and WhatsApp have no plan limit: each is paid in credits.',
+  auditStandIn: 'Stand-in, in the demo only: the line this adds to the organisation’s Audit log.',
   storageLine: 'Storage is the last measurement taken in each period.',
 };
 

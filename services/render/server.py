@@ -12,6 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from weasyprint import CSS, HTML
 from weasyprint.formatting_structure.boxes import MarginBox
+from weasyprint.images import SVGImage
 from weasyprint.pdf import tags
 from weasyprint.pdf.stream import Stream
 from weasyprint.urls import URLFetcher
@@ -65,8 +66,25 @@ class Margins:
         return iter(())
 
 
+class Drawn:
+    """A Floor plan places one table's SVG hundreds of times on a page, and WeasyPrint 70 walks the SVG again for each: drawn once at each size, then placed by reference, its PDF takes half the work to write (sc-149889)."""
+
+    draw = SVGImage.draw
+
+    def draw_once(image, stream, width, height, style):
+        drawn = image.__dict__.setdefault("drawn", {})
+        key = (id(stream._resources), width, height)
+        if key not in drawn:
+            group = stream.add_group(-width, -height, 3 * width, 3 * height)
+            del group.extra["Group"]
+            Drawn.draw(image, group, width, height, style)
+            drawn[key] = (stream._resources, group.id)
+        stream.draw_x_object(drawn[key][1])
+
+
 Stream.marked = Margins.marked_unless_margin
 tags._build_box_tree = Margins.build_outside_margins
+SVGImage.draw = Drawn.draw_once
 
 
 def render(html, title, language):

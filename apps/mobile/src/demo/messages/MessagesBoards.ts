@@ -130,6 +130,18 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   invited: ['invitations sent', 'Soirely’s invitation; 140 now Invited'],
   scheduled: ['scheduled', 'On the day: where to find us, dashed until it goes'],
   bell: ['the bell', 'The batched replies item, and the push'],
+  invitedNote: [
+    'invitations sent, with a note',
+    'Sent from the web’s composer: A note from the hosts, under Soirely’s card',
+  ],
+  invitedPlain: [
+    'invitations sent, no words to fill in',
+    'The card reads Invitation alone, with no lines',
+  ],
+  invitedLoading: [
+    'invitations sent, the card loading',
+    'Soirely’s card keeps its mail mark and its place, quiet bars and no text',
+  ],
   invitedReached: ['who it reached, an invitation', 'Reached 140 of 142; the two not reached'],
   sentReached: ['who it reached, just sent', 'Reached 38 of 96 so far, filling in'],
   notMatched: ['a sender not matched', 'm.dubois@orange.fr, and Choose the guest'],
@@ -425,7 +437,7 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   ],
   reachedSmsFailed: [
     'who it reached, texts that failed',
-    'Six reached by email whose text failed, each with its reason',
+    'Seven reached by email whose text failed, each with its reason, one to a country with no SMS price',
   ],
   sendNowQuiet: [
     'send now at 09:41: texts wait',

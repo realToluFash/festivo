@@ -11,13 +11,19 @@ const stop = page.slice(page.indexOf('const stopCountdown ='), page.indexOf('con
 
 describe('a Cancel that did not stop it, in the app (sc-134174)', () => {
   it('keeps the countdown and its Cancel after a refused Cancel, with the line under it', () => {
-    expect(stop).toContain('const after = afterRefusal(was, id, error);');
+    expect(stop).toContain('const after = afterRefusal(was, counting, error);');
     expect(stop).toMatch(
       /if \(after\.stopped\) stopped\(message, id\);\s*else setMissed\(after\.missed\);/,
     );
     expect(page).toMatch(
       /<CountdownLine[\s\S]*?onCancel=\{onCancel\}[\s\S]*?\/>\s*\)\}\s*\{mine != null && <NotCancelledLine/,
     );
+  });
+
+  it('hands a refused Cancel the countdown it was pressed on, so its run out says It went (sc-151896)', () => {
+    expect(
+      page.match(/stopCountdown\((null|one|shown), (sent|one|pendingFollow|shown)\)/g),
+    ).toHaveLength(4);
   });
 
   it('puts every countdown on the screen through the one with the line', () => {

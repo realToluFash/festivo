@@ -76,6 +76,7 @@ import {
   type Seating,
   type Choice,
   accName,
+  addBarShown,
   cardMarks,
   chairChosenWords,
   chairMarks,
@@ -2106,6 +2107,15 @@ describe('on a tablet, a guest’s Seat card opens Seating with the guest picked
     for (const state of ['changePlanNear', 'changeTables'] as const) {
       const m = startOf(state, 'landscape');
       expect(run(m, { type: 'tapChair', id: 't8', chair: 5 })).toEqual({ ...m, held: false });
+    }
+  });
+
+  it('with him picked, the Floor plan shows the zoom and no Add bar, as the app does', () => {
+    for (const layout of tablets) {
+      for (const state of ['changePlan', 'changePlanNear'] as const)
+        expect(addBarShown(startOf(state, layout)), `${state} ${layout}`).toBe(false);
+      expect(addBarShown(startOf('plan', layout)), `plan ${layout}`).toBe(true);
+      expect(addBarShown(run(startOf('changePlan', layout), { type: 'cancelPick' }))).toBe(true);
     }
   });
 

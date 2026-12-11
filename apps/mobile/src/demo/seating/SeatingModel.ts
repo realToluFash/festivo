@@ -682,6 +682,10 @@ export function arrangeable(m: Seating): boolean {
   return editable(m) && m.view === 'Floor plan' && m.picked == null;
 }
 
+export function addBarShown(m: Seating): boolean {
+  return !m.readOnly && m.picked == null;
+}
+
 export function handlesLive(m: Seating): boolean {
   return arrangeable(m) && m.tab === 'Arrange';
 }
