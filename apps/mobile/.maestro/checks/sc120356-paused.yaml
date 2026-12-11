@@ -1,0 +1,29 @@
+# sc-120356: in an organisation where the member's access is paused, Today's top shows the bell alone, with no Search. Needs ORIENT and CHANGE (pause or suspend).
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow:
+    file: ../checks/sc28178/joined.yaml
+    env:
+      ORG: Alpha
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /membership?change=${CHANGE}&org=Alpha
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /reload
+- runFlow:
+    when:
+      true: ${!output.helper.reloaded}
+    file: ../batch/reopen.yaml
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 5000, optional: true }
+- openLink: ${METRO_URL}/--/
+- extendedWaitUntil:
+    visible: '^Notifications.*'
+    timeout: 30000
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- takeScreenshot: top
+- assertNotVisible:
+    id: 'today.search'
