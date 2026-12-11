@@ -1,0 +1,9 @@
+{
+  "closedAt": "Cerrado, hora de {{zone}}",
+  "closedAt_elided": "Cerrado, hora de {{zone}}",
+  "closedAt_le": "Cerrado, hora de {{zone}}",
+  "closedAt_la": "Cerrado, hora de {{zone}}",
+  "closedAt_l": "Cerrado, hora de {{zone}}",
+  "closedAt_los": "Cerrado, hora de {{zone}}",
+  "closedAt_las": "Cerrado, hora de {{zone}}"
+}

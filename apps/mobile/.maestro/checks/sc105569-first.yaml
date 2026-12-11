@@ -1,0 +1,29 @@
+# sc-105569: cannot run in a batch: a person pauses mercure outside the run before it starts, and nothing in the harness can.
+# sc-105569: as W1 with the live updates held (mercure paused outside), MGR closes More napkins on another device, then W1 presses Done: the 409 line names who closed it and when, in the card's place. L names the layout.
+appId: host.exp.Exponent
+---
+- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
+- runScript: { file: ../scripts/sc105569-prep.js }
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- scrollUntilVisible:
+    { element: { id: 'floor.row.${output.tbl}' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'floor.row.${output.tbl}' }
+- extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: first-${L}-before
+- runScript:
+    file: ../scripts/sc105569-act.js
+    env:
+      WHO_EMAIL: '${MGR_EMAIL}'
+      WHO_PASSWORD: '${MGR_PASSWORD}'
+      WORDS: 'More napkins'
+      ACT: done
+- tapOn: { id: 'floor\.request\.done\..*', index: 0 }
+- extendedWaitUntil:
+    { visible: { text: 'Not closed\. Ngozi Eze closed this request at .*' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: first-${L}-closedFirst
+- scrollUntilVisible: { element: { id: floor.requests.closed }, timeout: 15000 }
+- extendedWaitUntil: { visible: { id: floor.requests.closed }, timeout: 15000 }
+- takeScreenshot: first-${L}-closedFirstList

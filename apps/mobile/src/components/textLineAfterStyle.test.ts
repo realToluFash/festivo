@@ -1,0 +1,17 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+const text = readFileSync(join('src', 'components', 'Text.tsx'), 'utf8');
+
+describe('Text draws the line textLineHeight chooses, over its caller style (sc-145604)', () => {
+  it("chooses it from the caller's style and the text size", () => {
+    expect(text).toMatch(/const lineHeight = textLineHeight\(Platform\.OS, fontScale, \{/u);
+    expect(text).toMatch(/given: StyleSheet\.flatten\(style\),/u);
+  });
+
+  it('puts it after the style, so a style line height is drawn respaced', () => {
+    expect(text).toMatch(/\s+style,\s+lineHeight != null && \{ lineHeight \},\s+\],/u);
+  });
+});

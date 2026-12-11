@@ -1,0 +1,158 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit;
+
+use App\Enum\AssistantContext;
+use App\Enum\PromptSection;
+use FilesystemIterator;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\TestCase;
+use Psl\File;
+use Psl\Filesystem;
+use Psl\Hash;
+use Psl\Iter;
+use Psl\Regex;
+use Psl\Str;
+use Psl\Type;
+use Psl\Vec;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
+use SplFileInfo;
+
+/**
+ * The guard for every context added after this one.
+ *
+ * A context is a product decision arriving with the feature it assists, which
+ * means it will be added by somebody working on seating or on the run of show
+ * and not on this. These are the three ways that goes wrong quietly.
+ */
+final class AssistantContextTest extends TestCase
+{
+    /** A prompt file changed is a change to every organisation's cached prefix: pin the new hash in the same commit once it is meant (sc-3986). */
+    private const array PINNED = [
+        'organiser' => '6044fc97e165cef42d50cadc612b8a972397cfb669154c70382ca2f535c9a9d3',
+    ];
+
+    #[Test]
+    public function organiserIsTheOnlyContextUntilTheSecondWritesTheTestsOneCannot(): void
+    {
+        self::assertSame(
+            [AssistantContext::Organiser],
+            AssistantContext::cases(),
+            'A second context owes the two tests sc-77 could not write with one: a tool declared in one context only is neither listed, offered nor run in the other (its call there refused 400 assistant.tool_unknown), and a method naming the second context beside its class\'s is listed in both. Write them, aimed at the context filter in ToolRunner::available, and remove this test.',
+        );
+    }
+
+    #[Test]
+    public function everyContextsPromptVersionIsPinned(): void
+    {
+        foreach (AssistantContext::cases() as $context) {
+            self::assertSame(self::PINNED[$context->value], $context->promptVersion(), "{$context->value}'s prompt files changed");
+        }
+    }
+
+    #[Test]
+    public function theVersionIsTheSha256OfTheFilesAsTheySit(): void
+    {
+        $context = AssistantContext::Organiser;
+        $files = [$context->path(), ...Vec\map($context->sections(), static fn (PromptSection $section): string => $section->path())];
+
+        self::assertSame(Hash\hash(Str\join(Vec\map($files, static fn (string $file): string => File\read(Type\non_empty_string()->assert($file))), ''), Hash\Algorithm::Sha256), $context->promptVersion());
+        self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $context->promptVersion());
+    }
+
+    #[Test]
+    public function noPhpFileUnderSrcHoldsASentenceOfAPrompt(): void
+    {
+        $sentences = Vec\filter(
+            Vec\flat_map(
+                Filesystem\read_directory(AssistantContext::DIRECTORY),
+                static fn (string $file): array => Regex\split(self::flattened(File\read(Type\non_empty_string()->assert($file))), '/(?<=[.?!]) /'),
+            ),
+            static fn (string $sentence): bool => Iter\count(Str\split($sentence, ' ')) >= 4 && !Str\contains($sentence, '{'),
+        );
+
+        self::assertNotEmpty($sentences);
+        $php = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(Filesystem\get_directory(Filesystem\get_directory(AssistantContext::DIRECTORY)), FilesystemIterator::SKIP_DOTS));
+
+        foreach ($php as $path => $file) {
+            if (!$file instanceof SplFileInfo || 'php' !== $file->getExtension()) {
+                continue;
+            }
+
+            $source = Regex\replace(self::flattened(File\read(Type\non_empty_string()->assert($path))), '/[\'"] ?\. ?[\'"]/', '');
+
+            foreach ($sentences as $sentence) {
+                self::assertStringNotContainsString($sentence, $source, "{$path} holds prompt text");
+            }
+        }
+    }
+
+    #[Test]
+    public function everyContextHasASubstantialSystemPrompt(): void
+    {
+        foreach (AssistantContext::cases() as $context) {
+            // A placeholder prompt is worse than none: the assistant answers
+            // confidently with no idea what product it is in.
+            self::assertGreaterThan(
+                200,
+                \strlen(\trim($context->systemPrompt())),
+                "{$context->value} has no real system prompt",
+            );
+        }
+    }
+
+    /**
+     * Two contexts billed under one name is a meter that cannot separate them,
+     * and the previous build's version of this mistake double-charged every
+     * assisted action.
+     */
+    #[Test]
+    public function everyContextIsBilledUnderItsOwnName(): void
+    {
+        $features = Vec\map(
+            AssistantContext::cases(),
+            static fn (AssistantContext $c): string => $c->usageFeature(),
+        );
+
+        self::assertSame(Vec\unique($features), $features, 'Two contexts share a usage feature');
+    }
+
+    /**
+     * Namespaced, so the meter can report everything the assistant costs
+     * without listing each context by hand.
+     */
+    #[Test]
+    public function everyUsageFeatureIsNamespacedUnderTheAssistant(): void
+    {
+        foreach (AssistantContext::cases() as $context) {
+            self::assertStringStartsWith('assistant.', $context->usageFeature());
+        }
+    }
+
+    private static function flattened(string $text): string
+    {
+        return Str\trim(Regex\replace($text, '/\s+/', ' '));
+    }
+
+    /**
+     * The prompt is the cached prefix of every request in its context. A date,
+     * a name or a count in it changes the prefix and bills the whole prompt
+     * again — a cost regression with no symptom.
+     */
+    #[Test]
+    public function noSystemPromptCarriesSomethingThatVariesPerRequest(): void
+    {
+        foreach (AssistantContext::cases() as $context) {
+            $prompt = $context->systemPrompt();
+
+            self::assertDoesNotMatchRegularExpression(
+                '/\{\{|%[a-z_]+%|\$\{/',
+                $prompt,
+                "{$context->value} looks interpolated — per-request values belong in SystemPrompt",
+            );
+        }
+    }
+}

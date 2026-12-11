@@ -1,0 +1,497 @@
+import {
+  ApiError,
+  type KeptServiceTap,
+  keptServiceTap,
+  memoryServiceTapStore,
+} from '@soirely/api-client';
+import {
+  type ConnectionChange,
+  type FloorRead,
+  type Freshness,
+  NO_ANSWER_MS,
+  SERVICE_SILENCE_MS,
+  withAnsweredTaps,
+  withKeptTaps,
+} from '@soirely/domain';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { TopicFollower } from '../followTopic.ts';
+
+const held = vi.hoisted(() => ({
+  appState: null as ((next: string) => void) | null,
+  network: null as ((change: ConnectionChange) => void) | null,
+  follower: null as TopicFollower | null,
+  reconnects: 0,
+  cleanups: [] as (() => void)[],
+  store: null as unknown,
+  floor: (() => new Promise(() => undefined)) as (signal?: AbortSignal) => Promise<unknown>,
+  subscribed: [] as (AbortSignal | undefined)[],
+  sent: [] as string[],
+  answers: true as boolean | 'refused' | string[],
+  freshness: null as Freshness | null,
+  states: [] as unknown[],
+}));
+
+vi.mock('react', async (actual) => ({
+  ...(await actual<typeof import('react')>()),
+  useCallback: <T>(callback: T) => callback,
+  useEffect: (effect: () => void | (() => void)) => {
+    const cleanup = effect();
+    if (cleanup != null) held.cleanups.push(cleanup);
+  },
+  useMemo: <T>(make: () => T) => make(),
+  useState: <T>(initial: T) => {
+    const slot = held.states.push(initial) - 1;
+
+    return [
+      initial,
+      (next: T | ((was: T) => T)) => {
+        const now =
+          typeof next === 'function' ? (next as (was: T) => T)(held.states[slot] as T) : next;
+        held.states[slot] = now;
+        if (now != null && typeof now === 'object' && 'state' in now)
+          held.freshness = now as Freshness;
+      },
+    ];
+  },
+}));
+vi.mock('react-native', () => ({
+  AppState: {
+    currentState: 'active',
+    addEventListener: (_type: 'change', listener: (next: string) => void) => {
+      held.appState = listener;
+
+      return { remove: () => (held.appState = null) };
+    },
+  },
+}));
+vi.mock('@soirely/domain', async (actual) => ({
+  ...(await actual<typeof import('@soirely/domain')>()),
+  connection: {
+    subscribe: (listener: (change: ConnectionChange) => void) => {
+      held.network = listener;
+
+      return () => (held.network = null);
+    },
+  },
+}));
+vi.mock('expo-crypto', () => ({ randomUUID: () => 'uuid' }));
+vi.mock('../api.ts', () => ({
+  api: {
+    serviceFloor: (_id: string, init?: { signal?: AbortSignal }) => held.floor(init?.signal),
+    serviceSubscription: (_id: string, init?: { signal?: AbortSignal }) => {
+      held.subscribed.push(init?.signal);
+
+      return Promise.resolve({});
+    },
+    sendServiceTap: (tap: KeptServiceTap) => {
+      held.sent.push(tap.key);
+
+      if (
+        held.answers === 'refused' ||
+        (Array.isArray(held.answers) && held.answers.includes(tap.key))
+      )
+        return Promise.reject(
+          new ApiError({
+            type: 'https://soirely.com/errors/undo_expired',
+            title: 'undo_expired',
+            status: 409,
+          }),
+        );
+
+      return held.answers ? Promise.resolve({}) : Promise.reject(new TypeError('Network failed'));
+    },
+  },
+}));
+vi.mock('../followTopic.ts', () => ({
+  followTopic: (_topic: string, follower: TopicFollower) => {
+    held.follower = follower;
+
+    return {
+      stop: () => (held.follower = null),
+      reconnect: () => (held.reconnects += 1),
+    };
+  },
+}));
+vi.mock('./serviceTaps.ts', () => ({ storedServiceTaps: () => held.store }));
+
+const { useFloor } = await import('./useFloor.ts');
+
+function tap(key: string): KeptServiceTap {
+  return keptServiceTap(
+    'e1',
+    { kind: 'check', trayId: `t-${key}` },
+    { plates: { p1: 'dishing' } },
+    key,
+    new Date('2027-03-06T19:00:00Z'),
+  );
+}
+
+async function settled(): Promise<void> {
+  for (let turn = 0; turn < 20; turn += 1) await Promise.resolve();
+}
+
+describe('useFloor', () => {
+  beforeEach(async () => {
+    held.sent = [];
+    held.answers = true;
+    held.freshness = null;
+    held.cleanups = [];
+    held.floor = () => new Promise(() => undefined);
+    held.store = memoryServiceTapStore([tap('a')]);
+    useFloor('e1');
+    await settled();
+    held.sent = [];
+  });
+
+  afterEach(() => {
+    for (const cleanup of held.cleanups) cleanup();
+  });
+
+  it('sends the kept tap when the app comes back to the front', async () => {
+    held.appState?.('background');
+    held.appState?.('active');
+    await settled();
+
+    expect(held.sent).toEqual(['a']);
+  });
+
+  it("sends the kept tap when the device's network returns", async () => {
+    held.network?.('deviceBack');
+    await settled();
+
+    expect(held.sent).toEqual(['a']);
+  });
+
+  it('sends the kept tap at a heartbeat on the service topic', async () => {
+    held.follower?.onData(JSON.stringify({ type: 'heartbeat' }));
+    await settled();
+
+    expect(held.sent).toEqual(['a']);
+  });
+
+  it('sends the kept tap when the service line opens after a gap', async () => {
+    held.follower?.onGap();
+    await settled();
+
+    expect(held.sent).toEqual(['a']);
+  });
+
+  it(`lets go of Floor's read once it goes unanswered for ${NO_ANSWER_MS / 1000} s (sc-106642)`, async () => {
+    for (const cleanup of held.cleanups) cleanup();
+    held.cleanups = [];
+    vi.useFakeTimers();
+    let hung: AbortSignal | undefined;
+    held.floor = (signal) => {
+      hung = signal;
+
+      return new Promise(() => undefined);
+    };
+    useFloor('e1');
+
+    await vi.advanceTimersByTimeAsync(NO_ANSWER_MS - 1);
+    expect(hung?.aborted).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(hung?.aborted).toBe(true);
+    vi.useRealTimers();
+  });
+
+  it("hands its line's signal to the service topic's subscription (sc-106642)", async () => {
+    const line = new AbortController();
+    held.subscribed = [];
+    await held.follower?.subscribe(line.signal);
+
+    expect(held.subscribed).toEqual([line.signal]);
+  });
+
+  it("sends the kept tap when Floor's read answers", async () => {
+    for (const cleanup of held.cleanups) cleanup();
+    held.cleanups = [];
+    held.floor = () => Promise.resolve({ courses: [], requests: [] });
+    useFloor('e1');
+    await settled();
+
+    expect(held.sent).toEqual(['a']);
+  });
+
+  it("shows a refused tap's line on every Floor on the event, not only the one whose send ran", async () => {
+    for (const cleanup of held.cleanups) cleanup();
+    held.cleanups = [];
+    held.states = [];
+    useFloor('e1');
+    useFloor('e1');
+    await settled();
+    held.answers = 'refused';
+
+    held.follower?.onData(JSON.stringify({ type: 'heartbeat' }));
+    await settled();
+    await settled();
+
+    const shown = held.states.filter(
+      (state) => Array.isArray(state) && state.some((line) => line?.kind === 'undoExpired'),
+    );
+    expect(held.sent).toEqual(['a']);
+    expect(shown).toEqual([[{ kind: 'undoExpired' }], [{ kind: 'undoExpired' }]]);
+  });
+
+  it('names the kept taps refused, and those dropped with them, so their steps offer no Undo (sc-126043)', async () => {
+    for (const cleanup of held.cleanups) cleanup();
+    held.cleanups = [];
+    held.states = [];
+    const onPlate = (key: string, plate: string) =>
+      keptServiceTap(
+        'e1',
+        { kind: 'sendBack', plateId: plate, reason: 'dropped' },
+        { plates: { [plate]: 'served' } },
+        key,
+      );
+    held.store = memoryServiceTapStore([
+      onPlate('refused', 'p1'),
+      onPlate('dropped', 'p1'),
+      onPlate('elsewhere', 'p9'),
+    ]);
+    useFloor('e1');
+    await settled();
+    held.answers = ['refused'];
+
+    held.follower?.onGap();
+    await settled();
+    await settled();
+
+    const gone = held.states.filter((state) => state instanceof Set);
+    expect(held.sent).toEqual(['refused', 'elsewhere']);
+    expect(gone).toEqual([new Set(['refused', 'dropped'])]);
+  });
+
+  it("hands back a step's kept tap, so its Undo can go with it (sc-126043)", async () => {
+    held.answers = false;
+
+    const key = await useFloor('e1').tap(
+      { kind: 'sendBack', plateId: 'p1', reason: 'dropped' },
+      { plates: { p1: 'served' } },
+    );
+
+    expect(key).toBe('uuid');
+  });
+
+  it('stops sending at those moments once Floor is left', async () => {
+    for (const cleanup of held.cleanups) cleanup();
+    held.cleanups = [];
+
+    expect([held.appState, held.network, held.follower]).toEqual([null, null, null]);
+  });
+});
+
+describe("Floor's strip", () => {
+  const on = () => Promise.resolve({ courses: [], requests: [] });
+
+  beforeEach(() => {
+    held.sent = [];
+    held.cleanups = [];
+    held.answers = true;
+    held.freshness = null;
+    held.floor = on;
+  });
+
+  afterEach(() => {
+    for (const cleanup of held.cleanups) cleanup();
+  });
+
+  it('turns back to Connected on the first message after the stream reopens', async () => {
+    held.store = memoryServiceTapStore();
+    useFloor('e1');
+    await settled();
+    held.follower?.onData(JSON.stringify({ type: 'heartbeat' }));
+    expect(held.freshness?.state).toBe('connected');
+
+    held.follower?.onDrop?.();
+    expect(held.freshness?.state).toBe('noConnection');
+
+    held.follower?.onGap();
+    await settled();
+    held.follower?.onData(JSON.stringify({ type: 'heartbeat' }));
+
+    expect(held.freshness?.state).toBe('connected');
+  });
+
+  it('opens its line again when service is on and nothing comes on it for 20 seconds (sc-106642)', async () => {
+    vi.useFakeTimers();
+    held.reconnects = 0;
+    held.store = memoryServiceTapStore();
+    useFloor('e1');
+    await settled();
+    held.follower?.onData(JSON.stringify({ type: 'heartbeat' }));
+    expect(held.freshness?.state).toBe('connected');
+
+    await vi.advanceTimersByTimeAsync(SERVICE_SILENCE_MS - 1);
+    expect(held.reconnects).toBe(0);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(held.reconnects).toBe(1);
+    expect(held.freshness?.state).toBe('noConnection');
+    vi.useRealTimers();
+  });
+
+  it('reads No connection with its tap waiting while the API gives no answer, heartbeats or not, until a send is answered', async () => {
+    held.store = memoryServiceTapStore([tap('a')]);
+    held.answers = false;
+    held.floor = () => Promise.reject(new TypeError('Network failed'));
+    useFloor('e1');
+    await settled();
+
+    held.follower?.onData(JSON.stringify({ type: 'heartbeat' }));
+    await settled();
+    expect(held.freshness).toMatchObject({ state: 'noConnection', waiting: 1 });
+
+    held.follower?.onData(JSON.stringify({ type: 'heartbeat' }));
+    await settled();
+    expect(held.freshness).toMatchObject({ state: 'noConnection', waiting: 1 });
+
+    held.answers = true;
+    held.follower?.onData(JSON.stringify({ type: 'heartbeat' }));
+    await settled();
+
+    expect(held.sent.at(-1)).toBe('a');
+    expect(held.freshness?.state).toBe('connected');
+  });
+});
+
+describe('a tap the server accepted, with a read held open (sc-123009)', () => {
+  const back = keptServiceTap(
+    'e1',
+    { kind: 'sendBack', plateId: 'p1', reason: 'dropped' },
+    { plates: { p1: 'served' } },
+    'back',
+    new Date('2027-03-06T19:00:00Z'),
+  );
+  const read = (stage: string) => ({
+    courses: [
+      {
+        course: { id: 'c1' },
+        phase: 'on',
+        tables: [
+          {
+            guests: [
+              {
+                id: 'g1',
+                order: {
+                  id: 'p1',
+                  stage,
+                  owedReason: null,
+                  sentBack: [],
+                  choice: null,
+                  owed: [],
+                },
+              },
+            ],
+          },
+        ],
+      },
+    ],
+    requests: [],
+  });
+  let open: { land: (floor: unknown) => void; fail: () => void }[] = [];
+  const SEEN = 0;
+  const KEPT = 2;
+  const ANSWERED = 3;
+  const UNSAVED = 5;
+  const shown = () => {
+    const seen = held.states[SEEN] as { floor: FloorRead };
+    const floor = withKeptTaps(
+      withAnsweredTaps(seen.floor, held.states[ANSWERED] as KeptServiceTap[]),
+      held.states[KEPT] as KeptServiceTap[],
+    );
+
+    return floor.courses[0]!.tables[0]!.guests[0]!.order!;
+  };
+
+  beforeEach(async () => {
+    for (const cleanup of held.cleanups) cleanup();
+    held.cleanups = [];
+    held.states = [];
+    held.sent = [];
+    held.answers = false;
+    open = [];
+    held.floor = () =>
+      new Promise((land, fail) => open.push({ land, fail: () => fail(new TypeError('down')) }));
+    held.store = memoryServiceTapStore([back]);
+    useFloor('e1');
+    await settled();
+    open.shift()!.land(read('served'));
+    await settled();
+  });
+
+  afterEach(() => {
+    for (const cleanup of held.cleanups) cleanup();
+    held.cleanups = [];
+  });
+
+  async function readThenAnswer() {
+    held.follower?.onGap();
+    await settled();
+    const before = open.shift()!;
+    held.answers = true;
+    held.follower?.onData(JSON.stringify({ type: 'heartbeat' }));
+    await settled();
+
+    return before;
+  }
+
+  it('shows a kept Send back as made with Waiting to send until it is answered', () => {
+    expect(held.states[KEPT]).toEqual([back]);
+    expect(shown()).toMatchObject({ stage: 'toServe' });
+  });
+
+  it('shows it as made without Waiting to send once accepted, and drops the count at the answer', async () => {
+    await readThenAnswer();
+
+    expect(held.states[KEPT]).toEqual([]);
+    expect(held.states[ANSWERED]).toEqual([back]);
+    expect(held.freshness).not.toMatchObject({ waiting: 1 });
+    expect(shown()).toMatchObject({ stage: 'toServe', sentBack: [{ reason: 'dropped' }] });
+  });
+
+  it('keeps it through a read started before the answer, and through a failed read after it', async () => {
+    const before = await readThenAnswer();
+    before.land(read('served'));
+    await settled();
+    expect(shown()).toMatchObject({ stage: 'toServe' });
+
+    open.shift()!.fail();
+    await settled();
+    expect(shown()).toMatchObject({ stage: 'toServe' });
+  });
+
+  it('shows what the read after the answer says, even where it differs from the step', async () => {
+    await readThenAnswer();
+    open.shift()!.land(read('served'));
+    await settled();
+
+    expect(held.states[ANSWERED]).toEqual([]);
+    expect(shown()).toMatchObject({ stage: 'served' });
+  });
+
+  it('drops a refused tap at once with its Not sent line, and holds nothing for it', async () => {
+    held.follower?.onGap();
+    await settled();
+    held.answers = 'refused';
+    held.follower?.onData(JSON.stringify({ type: 'heartbeat' }));
+    await settled();
+
+    expect(held.states[KEPT]).toEqual([]);
+    expect(held.states[ANSWERED]).toEqual([]);
+    expect(held.states).toContainEqual([{ kind: 'undoExpired' }]);
+    expect(shown()).toMatchObject({ stage: 'served' });
+  });
+
+  it('names a refused tap as never made, so the Undo offered for it goes', async () => {
+    held.follower?.onGap();
+    await settled();
+    held.answers = 'refused';
+    held.follower?.onData(JSON.stringify({ type: 'heartbeat' }));
+    await settled();
+
+    expect(held.states[UNSAVED]).toEqual(new Set(['back']));
+  });
+});

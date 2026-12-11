@@ -1,0 +1,133 @@
+import { AW, EVENT, HOSTS, PAGE_LINK } from './automaticMessages.ts';
+import { demoWords } from './demoWords.ts';
+import { isGsm7, smsParts } from './inviteSms.ts';
+import { IW } from './messagesInviteWords.ts';
+import { MW, ORGANISATION } from './messages.ts';
+import { counterOf } from './messagesSms.ts';
+
+/** /demo/before-you-come (sc-4329): what the guest gets, by email at a mail client's 600 px column and by SMS or WhatsApp at a phone's width. Not app screens. */
+export const BYC_PREVIEWS = [
+  'emailFull',
+  'emailNoTable',
+  'emailPlain',
+  'smsLong',
+  'smsShort',
+  'whatsAppLong',
+  'whatsAppShort',
+] as const;
+
+export type BycPreview = (typeof BYC_PREVIEWS)[number];
+
+export const BYC_PREVIEW_WHAT: Record<BycPreview, string> = {
+  emailFull: 'The email with a table, a guest’s places and the programme',
+  emailNoTable: 'The email with no table shared, the programme shown',
+  emailPlain: 'The email with no table, no programme and no places',
+  smsLong: 'The SMS at long names: 237 characters, GSM-7, 2 parts',
+  smsShort: 'The SMS at short names: 148 characters, GSM-7, 1 part',
+  whatsAppLong: 'The WhatsApp message at long names, with My page',
+  whatsAppShort: 'The WhatsApp message at short names, with My page',
+};
+
+export function bycPreviewOf(raw: string | null): BycPreview {
+  return BYC_PREVIEWS.find((one) => one === raw) ?? 'emailFull';
+}
+
+export const BYC_AT = '/demo/before-you-come';
+
+export const BYC_EMAIL = {
+  subject: `${EVENT} on Saturday, Dec 19: before you come`,
+  preview: 'The time, the venue and your check-in code.',
+  dear: 'Dear Kwame,',
+  intro: `${EVENT} is on Saturday, Dec 19. Here is everything you need on the day.`,
+  when: 'When',
+  whenIs: 'Saturday, Dec 19 at 16:00',
+  where: 'Where',
+  venue: 'The Landmark',
+  address: '222 Marylebone Road, London NW1 6JQ',
+  maps: 'Open in maps',
+  table: 'Your table',
+  tableIs: 'Table 6',
+  with: 'Coming with you',
+  companions: ['Esi Mensah', '1 more, not yet named'],
+  code: 'Your check-in code',
+  codeLine: 'Have it ready on your phone at the door.',
+  showCode: 'Show my check-in code',
+  day: 'The day',
+  seeDay: 'See it on your page',
+  myPage: 'My page',
+  pageLine:
+    'Your page always shows the latest details. If you can no longer come, you can change your answer there.',
+  notForward: 'These links are yours alone, so please do not forward this email.',
+} as const;
+
+const iw = demoWords(IW);
+const mw = demoWords(MW);
+
+export const BYC_FROM = mw.filled(MW.emailFrom, { organisation: HOSTS });
+export const BYC_FOOTER = [
+  iw.filled(IW.whySent, { organisation: ORGANISATION, event: EVENT }),
+  mw.filled(MW.stopEmails, { organisation: ORGANISATION }),
+] as const;
+
+export type EmailShows = { table: boolean; places: boolean; programme: boolean };
+
+export function emailShows(preview: BycPreview): EmailShows {
+  return {
+    table: preview === 'emailFull',
+    places: preview === 'emailFull',
+    programme: preview === 'emailFull' || preview === 'emailNoTable',
+  };
+}
+
+/** [l10n]'s fixture: the longest and the shortest names, the date with no weekday (epic 36, Decided, 30 Nov). */
+const NAMES = {
+  long: {
+    hosts: 'Chief Olusegun Adebayo-Williams and Dr. Funmilayo Adebayo-Williams',
+    event: 'Golden Wedding Thanksgiving',
+    date: 'November 14, 2026',
+    time: '17:00',
+    venue: 'The Grand Ballroom, Eko Hotel',
+    link: PAGE_LINK,
+  },
+  short: {
+    hosts: 'Ada and Tunde',
+    event: 'Our wedding',
+    date: 'November 14, 2026',
+    time: '17:00',
+    venue: 'Eko Hotel',
+    link: PAGE_LINK,
+  },
+} as const;
+
+const WHATSAPP =
+  '{hosts}: {event} is on {date}, {time} at {venue}. Tap My page for your details and check-in code.';
+
+const fill = (words: string, values: Readonly<Record<string, string>>): string =>
+  words.replace(/\{(\w+)\}/gu, (whole, key: string) => values[key] ?? whole);
+
+const lengthOf = (preview: BycPreview): 'long' | 'short' =>
+  preview.endsWith('Long') ? 'long' : 'short';
+
+export const bycSms = (preview: BycPreview): string => fill(AW.sms, NAMES[lengthOf(preview)]);
+
+export const bycWhatsApp = (preview: BycPreview): string =>
+  fill(WHATSAPP, NAMES[lengthOf(preview)]);
+
+export function bycCounter(text: string): string {
+  return counterOf({
+    text,
+    chars: [...text].length,
+    parts: smsParts(text),
+    unicode: !isGsm7(text),
+  });
+}
+
+/** [l10n]'s parts per language (#8942): the counts only, as their words are [l10n]'s to write. */
+export const BYC_PARTS: readonly { language: string; long: string; short: string }[] = [
+  { language: 'English', long: 'GSM-7 · 2 parts', short: 'GSM-7 · 1 part' },
+  { language: 'French', long: 'GSM-7 · 2 parts', short: 'GSM-7 · 2 parts' },
+  { language: 'Spanish', long: 'UCS-2 · 4 parts', short: 'UCS-2 · 3 parts' },
+  { language: 'Portuguese', long: 'UCS-2 · 4 parts', short: 'UCS-2 · 3 parts' },
+];
+
+export const SENDER_ID = 'Soirely';

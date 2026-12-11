@@ -1,0 +1,304 @@
+#!/usr/bin/env bash
+# Checks deploy/.env and deploy/secrets before a deploy, one line per check, and
+# exits non-zero if any failed. deploy.sh runs it first; it changes nothing.
+set -uo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+env_file="${DEPLOY_ENV_FILE:-$here/.env}"
+backup_env_file="${BACKUP_ENV_FILE:-$here/backup.env}"
+secrets_dir="${DEPLOY_SECRETS_DIR:-$here/secrets}"
+failed=0
+
+ok() { printf 'ok    %s\n' "$1"; }
+fail() { printf 'FAIL  %s\n' "$1"; failed=1; }
+
+# Keys left empty on purpose: empty means off, no limit, or a documented fallback.
+optional=" EXPO_ACCESS_TOKEN MINIMUM_APP_VERSION_IOS MINIMUM_APP_VERSION_ANDROID SOIRELY_SCHEME CORS_EXPO_WEB_ORIGIN RP_HOST SOIRELY_ANDROID_CERT_SHA256 SOIRELY_APPLE_APP_ID DEPLOY_KIND INBOX_HOST INBOX_PASSWORD AXIOM_TOKEN OAUTH_GOOGLE_APP_CLIENT_ID "
+
+# The channels a QA deploy (DEPLOY_KIND=qa) may leave off, by leaving their keys empty (sc-127942).
+channels="mail webhook:MAIL_WEBHOOK_SECRET MAIL_WEBHOOK_ALLOWED_RANGES
+storage:STORAGE_ENDPOINT STORAGE_PUBLIC_ENDPOINT STORAGE_KEY STORAGE_SECRET STORAGE_BUCKET_PRIVATE STORAGE_BUCKET_PUBLIC STORAGE_REGION
+SMS:SMS_CODES_ACCOUNT_SID SMS_CODES_API_KEY_SID SMS_CODES_API_KEY_SECRET SMS_CODES_AUTH_TOKEN SMS_CODES_FROM SMS_EVENTS_ACCOUNT_SID SMS_EVENTS_API_KEY_SID SMS_EVENTS_API_KEY_SECRET SMS_EVENTS_AUTH_TOKEN SMS_EVENTS_FROM SMS_ALPHANUMERIC_SENDERS
+WhatsApp:WHATSAPP_PHONE_NUMBER_ID WHATSAPP_ACCESS_TOKEN WHATSAPP_APP_SECRET
+Google sign-in:@OAUTH_GOOGLE_
+Apple sign-in:@OAUTH_APPLE_
+assistant:ASSISTANT_API_KEY"
+
+# Values generated per environment, which must never come from the repository.
+secrets="APP_SECRET MERCURE_PUBLISHER_KEY MERCURE_SUBSCRIBER_KEY JWT_PASSPHRASE TWO_FACTOR_KEY GUEST_COMPLAINT_KEY
+POSTGRES_PASSWORD REDIS_PASSWORD INBOX_PASSWORD MAIL_WEBHOOK_SECRET STORAGE_SECRET SMS_CODES_API_KEY_SECRET SMS_CODES_AUTH_TOKEN SMS_EVENTS_API_KEY_SECRET SMS_EVENTS_AUTH_TOKEN
+WHATSAPP_ACCESS_TOKEN WHATSAPP_WEBHOOK_VERIFY_TOKEN WHATSAPP_APP_SECRET VAPID_PRIVATE_KEY
+OAUTH_GOOGLE_WEB_CLIENT_SECRET OAUTH_APPLE_WEB_PRIVATE_KEY ASSISTANT_API_KEY AXIOM_TOKEN"
+
+# The keys of one channel's entry in $channels: its names, and each @PREFIX expanded from env.example.
+keys_of_channel() {
+  local key
+  for key in ${1#*:}; do
+    if [[ "$key" == @* ]]; then
+      sed -nE "s/^(${key#@}[A-Z0-9_]*)=[[:space:]]*(#.*)?$/\1/p" "$here/env.example"
+    else
+      printf '%s\n' "$key"
+    fi
+  done
+}
+
+keys_of() { sed -nE 's/^([A-Z0-9_]+)=.*/\1/p' "$1"; }
+
+value_of() {
+  local line
+  line="$(grep -E "^$1=" "$env_file" | tail -n 1)"
+  line="${line#*=}"
+  case "$line" in
+    \"*\") line="${line#\"}"; line="${line%\"}" ;;
+    \'*\') line="${line#\'}"; line="${line%\'}" ;;
+    *) line="$(printf '%s' "$line" | sed -E 's/[[:space:]]+#.*$//; s/[[:space:]]+$//')" ;;
+  esac
+  printf '%s' "$line"
+}
+
+if [ "${1:-}" = --kind ]; then
+  value_of DEPLOY_KIND
+  exit 0
+fi
+if [ "${1:-}" = --axiom ]; then
+  value_of AXIOM_ENABLED
+  exit 0
+fi
+
+if [ ! -f "$env_file" ]; then
+  fail "deploy/.env exists (copy deploy/env.example)"
+  exit 1
+fi
+mode="$(stat -c %a "$env_file")"
+[ "$mode" = 600 ] && ok "deploy/.env is readable by its owner only" || fail "deploy/.env is mode $mode, not 600"
+
+# The keys a QA deploy may leave empty, from the channels above.
+qa_off=" "
+while IFS= read -r line; do
+  for key in $(keys_of_channel "$line"); do qa_off+="$key "; done
+done <<<"$channels"
+
+kind="$(value_of DEPLOY_KIND)"
+qa=0
+if [ -z "$kind" ]; then
+  ok "DEPLOY_KIND is empty: a production deploy"
+elif [ "$kind" = qa ]; then
+  qa=1
+  ok "DEPLOY_KIND is qa: the paid channels may be off, and mail is caught in the inbox"
+else
+  fail "DEPLOY_KIND is '$kind': it accepts only 'qa', or empty for production"
+fi
+
+missing=0
+for key in $(keys_of "$here/env.example"); do
+  if ! grep -qE "^$key=" "$env_file"; then
+    fail "$key is set"; missing=1
+  elif [ -z "$(value_of "$key")" ] && [[ "$optional" != *" $key "* ]] && { [ "$qa" = 0 ] || [[ "$qa_off" != *" $key "* ]]; }; then
+    fail "$key is not empty"; missing=1
+  fi
+done
+[ "$missing" = 0 ] && ok "every variable in env.example is set"
+
+if [ "$qa" = 1 ]; then
+  for key in INBOX_HOST INBOX_PASSWORD; do
+    [ -n "$(value_of "$key")" ] && ok "$key is set, for the inbox" || fail "$key is empty: a QA deploy catches its mail in the inbox"
+  done
+  while IFS= read -r line; do
+    off=1 name="${line%%:*}"
+    for key in $(keys_of_channel "$line"); do
+      [ -z "$(value_of "$key")" ] || off=0
+    done
+    [ "$off" = 1 ] && ok "$name is off (QA)"
+  done <<<"$channels"
+fi
+
+# No variable that nothing reads (sc-1612), MERCURE_JWT_SECRET among them.
+for key in $(keys_of "$env_file"); do
+  grep -qE "^$key=" "$here/env.example" || fail "$key is not in env.example: nothing reads it, so remove it"
+done
+
+if [ "$(git -C "$here" rev-parse --is-shallow-repository)" = true ]; then
+  fail "the checkout has its whole history, to check secrets against (git fetch --unshallow)"
+else
+  leaked=0
+  for key in $secrets; do
+    value="$(value_of "$key")"
+    [ -z "$value" ] && continue
+    if [ -n "$(git -C "$here" log --all -S"$value" --format=%h -1)" ]; then
+      fail "$key appears in the repository's history: generate a fresh one"; leaked=1
+    fi
+  done
+  [ "$leaked" = 0 ] && ok "no secret appears in the repository's history"
+fi
+
+[ "$(value_of MERCURE_PUBLISHER_KEY)" != "$(value_of MERCURE_SUBSCRIBER_KEY)" ] \
+  && ok "the Mercure publisher and subscriber keys differ" \
+  || fail "MERCURE_PUBLISHER_KEY and MERCURE_SUBSCRIBER_KEY are the same value"
+
+bytes="$(printf '%s' "$(value_of TWO_FACTOR_KEY)" | base64 -d 2>/dev/null | wc -c)"
+[ "$bytes" = 32 ] && ok "TWO_FACTOR_KEY is 32 bytes, base64" || fail "TWO_FACTOR_KEY decodes to $bytes bytes, not 32"
+
+[[ "$(value_of DATABASE_URL)" == *":$(value_of POSTGRES_PASSWORD)@"* ]] \
+  && ok "DATABASE_URL carries POSTGRES_PASSWORD" \
+  || fail "DATABASE_URL does not carry POSTGRES_PASSWORD"
+
+# Critical lines go to Sentry on its EU region (sc-86645), which an organisation cannot change once created.
+dsn="$(value_of SENTRY_DSN)"
+if [[ "$dsn" =~ ^https://[0-9a-f]+@o[0-9]+\.ingest\.de\.sentry\.io/[0-9]+$ ]]; then
+  ok "SENTRY_DSN is a project on Sentry's EU region"
+elif [ -n "$dsn" ]; then
+  fail "SENTRY_DSN is not a DSN on Sentry's EU region (https://<key>@o<n>.ingest.de.sentry.io/<project>)"
+fi
+
+# The whole log to Axiom, off until the owner turns it on (sc-86645).
+case "$(value_of AXIOM_ENABLED)" in
+  false) ok "AXIOM_ENABLED is false: the log is shipped nowhere" ;;
+  true)
+    if [ -z "$(value_of AXIOM_TOKEN)" ]; then
+      fail "AXIOM_TOKEN is empty: AXIOM_ENABLED is true, so the log shipper needs it"
+    elif [[ "$(value_of AXIOM_URL)" != http*://* ]]; then
+      fail "AXIOM_URL is not an address: AXIOM_ENABLED is true, so the log shipper needs it"
+    else
+      ok "AXIOM_ENABLED is true: every line is shipped to $(value_of AXIOM_URL)"
+    fi
+    ;;
+  *) fail "AXIOM_ENABLED is '$(value_of AXIOM_ENABLED)': it accepts only true or false" ;;
+esac
+
+# Prints a number's lowest $2 bits.
+to_bits() {
+  local i out=""
+  for (( i = $2 - 1; i >= 0; i-- )); do out+=$(( ($1 >> i) & 1 )); done
+  printf '%s' "$out"
+}
+
+# Prints an IPv4 or IPv6 address as its 32 or 128 bits, or nothing.
+bits_of() {
+  local ip="$1" out="" part head tail fill i v4 h=() t=() groups=()
+  if [[ "$ip" =~ ^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$ ]]; then
+    for part in "${BASH_REMATCH[@]:1}"; do
+      (( 10#$part <= 255 )) || return
+      out+="$(to_bits $(( 10#$part )) 8)"
+    done
+    printf '%s' "$out"
+    return
+  fi
+  [[ "$ip" == *:* && "$ip" != *::*::* ]] || return
+  if [[ "$ip" =~ ^(.*:)([0-9]+\.[0-9.]+)$ ]]; then
+    head="${BASH_REMATCH[1]}"
+    v4="$(bits_of "${BASH_REMATCH[2]}")"
+    [ -n "$v4" ] || return
+    ip="$head$(printf '%x:%x' $(( 2#${v4:0:16} )) $(( 2#${v4:16} )))"
+  fi
+  [[ "$ip" == :* && "$ip" != ::* ]] && return
+  [[ "$ip" == *: && "$ip" != *:: ]] && return
+  if [[ "$ip" == *::* ]]; then
+    head="${ip%%::*}" tail="${ip#*::}"
+    [ -n "$head" ] && IFS=: read -ra h <<<"$head"
+    [ -n "$tail" ] && IFS=: read -ra t <<<"$tail"
+    fill=$(( 8 - ${#h[@]} - ${#t[@]} ))
+    (( fill >= 1 )) || return
+  else
+    IFS=: read -ra h <<<"$ip"
+    fill=0
+    (( ${#h[@]} == 8 )) || return
+  fi
+  groups=("${h[@]}")
+  for (( i = 0; i < fill; i++ )); do groups+=(0); done
+  groups+=("${t[@]}")
+  for part in "${groups[@]}"; do
+    [[ "$part" =~ ^[0-9a-fA-F]{1,4}$ ]] || return
+    out+="$(to_bits $(( 16#$part )) 16)"
+  done
+  printf '%s' "$out"
+}
+
+# Not globally reachable, from IANA's special-purpose registries (RFC 6890, RFC 8190);
+# IPv6 must also lie in global unicast, 2000::/3 (RFC 4291).
+ipv4_unreachable="0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.0.0.0/24
+192.0.2.0/24 192.168.0.0/16 198.18.0.0/15 198.51.100.0/24 203.0.113.0/24 224.0.0.0/4 240.0.0.0/4"
+ipv6_unreachable="2001::/23 2001:db8::/32 2002::/16 3fff::/20"
+
+# Succeeds when the item is an address or range, every address of which an internet caller can come from.
+reachable_range() {
+  local bits len=32 blocked block prefix list="$ipv4_unreachable"
+  bits="$(bits_of "${1%%/*}")"
+  [ -n "$bits" ] || return 1
+  (( ${#bits} == 128 )) && len=128 list="$ipv6_unreachable"
+  if [[ "$1" == */* ]]; then
+    [[ "${1#*/}" =~ ^[0-9]{1,3}$ ]] && (( 10#${1#*/} <= len )) || return 1
+    len=$(( 10#${1#*/} ))
+  fi
+  (( ${#bits} == 128 )) && { (( len >= 3 )) && [ "${bits:0:3}" = 001 ] || return 1; }
+  for blocked in $list; do
+    block="$(bits_of "${blocked%/*}")" prefix="${blocked#*/}"
+    (( len < prefix )) && prefix=$len
+    [ "${bits:0:prefix}" = "${block:0:prefix}" ] && return 1
+  done
+  return 0
+}
+
+items=0 refused=()
+IFS=, read -ra ranges <<<"$(value_of MAIL_WEBHOOK_ALLOWED_RANGES)"
+for range in "${ranges[@]}"; do
+  range="${range#"${range%%[![:space:]]*}"}"
+  range="${range%"${range##*[![:space:]]}"}"
+  [ -z "$range" ] && continue
+  items=$(( items + 1 ))
+  reachable_range "$range" || refused+=("$range")
+done
+if [ "$items" = 0 ] && [ "$qa" = 1 ]; then
+  ok "MAIL_WEBHOOK_ALLOWED_RANGES is empty: no webhook is accepted (QA)"
+elif [ "$items" = 0 ]; then
+  fail "MAIL_WEBHOOK_ALLOWED_RANGES holds no range: set the provider's published ranges"
+elif [ "${#refused[@]}" != 0 ]; then
+  fail "MAIL_WEBHOOK_ALLOWED_RANGES holds ${refused[*]}: not an address or range, or not one an internet caller comes from, so the API would refuse every webhook; set the provider's published ranges"
+else
+  ok "MAIL_WEBHOOK_ALLOWED_RANGES holds only ranges an internet caller comes from"
+fi
+
+# The backup container's own file: the bucket's write-only credentials, and the
+# public half of the backup key (sc-30204).
+api_env_file="$env_file"
+env_file="$backup_env_file"
+if [ ! -f "$env_file" ]; then
+  fail "deploy/backup.env exists (copy deploy/backup.env.example)"
+else
+  mode="$(stat -c %a "$env_file")"
+  [ "$mode" = 600 ] && ok "deploy/backup.env is readable by its owner only" || fail "deploy/backup.env is mode $mode, not 600"
+  missing=0
+  for key in $(keys_of "$here/backup.env.example"); do
+    if ! grep -qE "^$key=" "$env_file"; then
+      fail "$key is set in backup.env"; missing=1
+    elif [ -z "$(value_of "$key")" ] && [ "$key" != BACKUP_ENDPOINT ]; then
+      fail "$key is not empty in backup.env"; missing=1
+    fi
+  done
+  [ "$missing" = 0 ] && ok "every variable in backup.env.example is set"
+  for key in $(keys_of "$env_file"); do
+    grep -qE "^$key=" "$here/backup.env.example" || fail "$key is not in backup.env.example: nothing reads it, so remove it"
+  done
+  [[ "$(value_of BACKUP_RECIPIENT)" == age1* ]] \
+    && ok "BACKUP_RECIPIENT is an age public key" \
+    || fail "BACKUP_RECIPIENT is not an age public key (age1…): the identity never goes on the server"
+  secret="$(value_of AWS_SECRET_ACCESS_KEY)"
+  if [ -n "$secret" ] && [ "$(git -C "$here" rev-parse --is-shallow-repository)" != true ] \
+    && [ -n "$(git -C "$here" log --all -S"$secret" --format=%h -1)" ]; then
+    fail "the backup job's AWS_SECRET_ACCESS_KEY appears in the repository's history: generate a fresh one"
+  fi
+fi
+env_file="$api_env_file"
+
+private="$secrets_dir/jwt/private.pem"
+public="$secrets_dir/jwt/public.pem"
+if [ ! -f "$private" ] || [ ! -f "$public" ]; then
+  fail "the session key pair is in deploy/secrets/jwt (private.pem, public.pem)"
+elif ! derived="$(openssl pkey -in "$private" -passin "pass:$(value_of JWT_PASSPHRASE)" -pubout 2>/dev/null)"; then
+  fail "JWT_PASSPHRASE opens deploy/secrets/jwt/private.pem"
+elif [ "$derived" != "$(openssl pkey -pubin -in "$public" 2>/dev/null)" ]; then
+  fail "deploy/secrets/jwt/public.pem belongs to private.pem"
+else
+  ok "the session key pair opens with JWT_PASSPHRASE and matches"
+fi
+
+exit "$failed"

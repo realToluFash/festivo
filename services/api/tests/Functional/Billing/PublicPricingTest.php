@@ -1,0 +1,262 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Functional\Billing;
+
+use App\Domain\Billing\Catalogue\Catalogue;
+use App\Domain\Billing\Catalogue\CatalogueKeeper;
+use App\Domain\Billing\Pricing\PublicPrices;
+use App\Domain\Billing\Tax\CountryTable;
+use App\Domain\Billing\Tax\PricesWithTax;
+use App\Enum\CataloguePart;
+use App\Integrations\Paddle\PaddleApi;
+use App\Integrations\Paddle\PaddleInvoices;
+use App\Integrations\Paddle\PaddleSubscriptions;
+use App\Repository\CatalogueVersionRepository;
+use App\Tests\ApiTestCase;
+use App\Tests\Double\RefusingRateLimiterFactory;
+use DateTimeImmutable;
+use PHPUnit\Framework\Attributes\Test;
+use Psl\Json;
+use Psl\Math;
+use Psl\Str;
+use Psl\Type;
+use Psl\Vec;
+use Psr\Cache\CacheItemPoolInterface;
+use Psr\Clock\ClockInterface;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
+
+/** sc-131639: anybody, signed out, reads what the plans cost in the country they chose, as Compare plans shows an owner billed there with no tax ID. */
+final class PublicPricingTest extends ApiTestCase
+{
+    use ClockSensitiveTrait;
+
+    /** @var list<string> each country Paddle was asked to preview tax for */
+    private array $previewed = [];
+
+    private bool $paddleFails = false;
+
+    private bool $paddleHangs = false;
+
+    /** @var list<mixed> the seconds each preview was given */
+    private array $budgets = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        self::mockTime(new DateTimeImmutable('2027-01-31T09:00:00Z'));
+        $this->client->disableReboot();
+        Type\instance_of(CacheItemPoolInterface::class)->coerce(self::getContainer()->get('cache.tax_previews'))->clear();
+        $http = new MockHttpClient(function (string $method, string $url, array $options): MockResponse {
+            self::assertSame('POST /transactions/preview', $method . ' ' . Str\strip_prefix($url, 'https://paddle.test'));
+            $body = Type\shape([
+                'address' => Type\shape(['country_code' => Type\string()]),
+                'items' => Type\vec(Type\shape(['price' => Type\shape(['unit_price' => Type\shape(['amount' => Type\numeric_string()], true)], true)], true)),
+            ], true)->coerce(Json\decode(Type\string()->coerce($options['body'] ?? '')));
+            $this->previewed[] = $body['address']['country_code'];
+            $this->budgets[] = $options['max_duration'] ?? null;
+
+            if ($this->paddleHangs) {
+                // An empty chunk is MockResponse's idle timeout: Paddle accepted the call and never answered.
+                return new MockResponse(['']);
+            }
+
+            if ($this->paddleFails) {
+                return new MockResponse('', ['http_code' => 503]);
+            }
+
+            // 20% tax on each price, as one line each.
+            return new MockResponse(Json\encode(['data' => ['details' => ['line_items' => Vec\map(
+                $body['items'],
+                static fn (array $item): array => ['totals' => ['total' => (string) Math\div((int) $item['price']['unit_price']['amount'] * 120, 100)]],
+            )]]]));
+        });
+        self::getContainer()->set(PaddleApi::class, new PaddleApi($http, self::em(), self::service(PaddleSubscriptions::class), self::service(PaddleInvoices::class), self::service(ClockInterface::class), 'https://paddle.test', 'test-key'));
+    }
+
+    #[Test]
+    public function inTheUnitedKingdomEnterpriseShowsWithVatAndTheFoundingOfferAt60PercentOfIt(): void
+    {
+        $gb = $this->pricing('GB');
+
+        self::assertSame(['GB', true, 'GBP', ['name' => 'vat', 'shown' => 'included']], [$gb['country'], $gb['sold'], $gb['currency'], $gb['tax']]);
+        self::assertSame(['discountBasisPoints' => 4000, 'months' => 12, 'lastStart' => '2027-03-31'], $gb['offer']);
+        self::assertSame(['free', 'enterprise'], Vec\map($gb['plans'], static fn (array $plan): mixed => $plan['plan']));
+        self::assertSame(['month' => 0, 'year' => 0], $gb['plans'][0]['price']);
+        self::assertNull($gb['plans'][0]['foundingPrice']);
+        self::assertSame(['month' => 23880, 'year' => 238800], $gb['plans'][1]['price']);
+        self::assertSame(['month' => 14328, 'year' => 143280], $gb['plans'][1]['foundingPrice']);
+        self::assertSame(['liveEvents', 'peoplePerEvent', 'teamSeats', 'email', 'assistantDrafts', 'storageBytes', 'credits'], Vec\keys(Type\dict(Type\string(), Type\mixed())->coerce($gb['plans'][1]['limits'])));
+    }
+
+    #[Test]
+    public function inTheUnitedStatesThePriceIsBeforeSalesTaxAndTheProviderIsNotAsked(): void
+    {
+        $us = $this->pricing('US');
+
+        self::assertSame(['USD', ['name' => 'sales_tax', 'shown' => 'plus'], null], [$us['currency'], $us['tax'], $us['offer']]);
+        self::assertSame(['month' => 24900, 'year' => 249000], $us['plans'][1]['price']);
+        self::assertSame([], $this->previewed);
+    }
+
+    #[Test]
+    public function whereThePlansAreNotSoldNoPriceShowsButTheRowsDo(): void
+    {
+        $ru = $this->pricing('RU');
+
+        self::assertSame([false, null, null, null], [$ru['sold'], $ru['offer'], $ru['plans'][0]['price'], $ru['plans'][1]['price']]);
+        self::assertNotSame([], $ru['plans'][1]['features']);
+        self::assertSame([], $this->previewed);
+    }
+
+    #[Test]
+    public function whenTheProviderCannotSayTheTaxThePriceIsBeforeItAndSaysSo(): void
+    {
+        $this->paddleFails = true;
+        $gb = $this->pricing('GB');
+
+        self::assertSame(['name' => 'vat', 'shown' => 'plus'], $gb['tax']);
+        self::assertSame(['month' => 19900, 'year' => 199000], $gb['plans'][1]['price']);
+        self::assertSame(['month' => 11940, 'year' => 119400], $gb['plans'][1]['foundingPrice']);
+    }
+
+    #[Test]
+    public function whenTheProviderDoesNotAnswerThePriceIsBeforeTaxWellInsideThePagesTenSeconds(): void
+    {
+        $this->paddleHangs = true;
+        $gb = $this->pricing('GB');
+
+        self::assertSame(['name' => 'vat', 'shown' => 'plus'], $gb['tax']);
+        self::assertSame(['month' => 19900, 'year' => 199000], $gb['plans'][1]['price']);
+        self::assertSame([3.0], $this->budgets);
+    }
+
+    #[Test]
+    public function aFailedPreviewIsAskedAgainAfterAMinuteNotByEveryVisitor(): void
+    {
+        $clock = self::service(ClockInterface::class);
+        self::getContainer()->set(PublicPrices::class, new PublicPrices(
+            self::service(Catalogue::class),
+            self::service(CountryTable::class),
+            self::service(PricesWithTax::class),
+            new ArrayAdapter(3600, false, clock: $clock),
+            $clock,
+        ));
+
+        $this->paddleFails = true;
+        $this->pricing('GB');
+        $this->paddleFails = false;
+        self::mockTime(new DateTimeImmutable('2027-01-31T09:00:59Z'));
+        self::assertSame(['name' => 'vat', 'shown' => 'plus'], $this->pricing('GB')['tax']);
+        self::assertSame(['GB'], $this->previewed);
+
+        self::mockTime(new DateTimeImmutable('2027-01-31T09:01:01Z'));
+        self::assertSame(['name' => 'vat', 'shown' => 'included'], $this->pricing('GB')['tax']);
+        self::assertSame(['GB', 'GB'], $this->previewed);
+    }
+
+    #[Test]
+    public function aSpentBudgetIsPausedBeforeTheProviderIsAsked(): void
+    {
+        self::getContainer()->set('limiter.pricing', new RefusingRateLimiterFactory(new DateTimeImmutable('2099-10-26 14:34:10 UTC')));
+        $this->client->request('GET', '/api/pricing?country=GB');
+
+        self::assertResponseStatusCodeSame(429);
+        self::assertGreaterThan(0, (int) $this->client->getResponse()->headers->get('Retry-After'));
+        self::assertSame([], $this->previewed);
+    }
+
+    #[Test]
+    public function oneNetworkHasSixtyAtOnce(): void
+    {
+        $limiter = self::serviceById('limiter.pricing', RateLimiterFactory::class)->create('one-network');
+        $accepted = 0;
+
+        while ($limiter->consume()->isAccepted() && $accepted < 500) {
+            ++$accepted;
+        }
+
+        self::assertSame(60, $accepted);
+    }
+
+    #[Test]
+    public function theProviderIsAskedOnceACountryForAVersionAndANewVersionShowsOnTheNextLoad(): void
+    {
+        $this->pricing('NG');
+        $ng = $this->pricing('NG');
+
+        self::assertSame(['NG'], $this->previewed);
+        self::assertSame(['USD', ['month' => 29880, 'year' => 298800]], [$ng['currency'], $ng['plans'][1]['price']]);
+
+        $this->publish('dearer', ['prices' => ['USD' => ['month' => 29900, 'year' => 299000], 'EUR' => ['month' => 27900, 'year' => 279000], 'GBP' => ['month' => 23900, 'year' => 239000]]]);
+
+        self::assertSame(['month' => 35880, 'year' => 358800], $this->pricing('NG')['plans'][1]['price']);
+        self::assertSame(['NG', 'NG'], $this->previewed);
+    }
+
+    #[Test]
+    public function aWithheldListPriceNeverReachesAVisitorAndTheOfferStillShows(): void
+    {
+        $this->publish('price hidden', ['list_price_published' => false]);
+        $gb = $this->pricing('GB');
+
+        self::assertSame([null, null], [$gb['plans'][1]['price'], $gb['plans'][1]['foundingPrice']]);
+        self::assertSame(['month' => 0, 'year' => 0], $gb['plans'][0]['price']);
+        self::assertNotNull($gb['offer']);
+    }
+
+    #[Test]
+    public function fromTheFirstOfAprilTheOfferShowsForNoCountry(): void
+    {
+        self::mockTime(new DateTimeImmutable('2027-03-31T23:59:59Z'));
+        self::assertNotNull($this->pricing('NG')['offer']);
+
+        self::mockTime(new DateTimeImmutable('2027-04-01T00:00:00Z'));
+        $gb = $this->pricing('GB');
+
+        self::assertSame([null, null], [$gb['offer'], $gb['plans'][1]['foundingPrice']]);
+        self::assertNull($this->pricing('FR')['offer']);
+    }
+
+    #[Test]
+    public function aCodeThatIsNoCountryIsRefused(): void
+    {
+        foreach (['XX', 'gb', ''] as $code) {
+            $this->client->request('GET', '/api/pricing?country=' . $code);
+            self::assertResponseStatusCodeSame(400, $code);
+        }
+
+        $this->client->request('GET', '/api/pricing');
+        self::assertResponseStatusCodeSame(422);
+    }
+
+    /** @return array{country: string, sold: bool, currency: string, tax: mixed, offer: mixed, plans: list<array<string, mixed>>, ...} */
+    private function pricing(string $country): array
+    {
+        $this->client->request('GET', '/api/pricing?country=' . $country);
+        self::assertResponseIsSuccessful();
+
+        return Json\typed((string) $this->client->getResponse()->getContent(), Type\shape([
+            'country' => Type\string(),
+            'sold' => Type\bool(),
+            'currency' => Type\string(),
+            'tax' => Type\mixed(),
+            'offer' => Type\mixed(),
+            'plans' => Type\vec(Type\dict(Type\string(), Type\mixed())),
+        ], true));
+    }
+
+    /** @param array<string, mixed> $enterprise */
+    private function publish(string $name, array $enterprise): void
+    {
+        $terms = self::service(CatalogueVersionRepository::class)->findOneByName(CataloguePart::Plans, '2026-10-19')?->getTerms() ?? self::fail('The first version is missing.');
+        $terms['enterprise'] = [...Type\dict(Type\string(), Type\mixed())->coerce($terms['enterprise']), ...$enterprise];
+        self::service(CatalogueKeeper::class)->publish(CataloguePart::Plans, $name, $terms, 'For this test', 'Ada at Soirely');
+    }
+}

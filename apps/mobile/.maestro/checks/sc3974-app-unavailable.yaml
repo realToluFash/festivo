@@ -1,0 +1,8 @@
+# sc-3974: the pinned Automatic messages row and its card on the unavailable event (${EV_UNAVAILABLE}), at ${ORIENT}; shots tagged ${LAYOUT}-unavailable.
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: sc3974-card.yaml
+    env:
+      EV: ${EV_UNAVAILABLE}
+      TAG: ${LAYOUT}-unavailable

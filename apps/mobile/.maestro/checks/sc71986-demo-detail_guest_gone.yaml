@@ -1,0 +1,10 @@
+# sc-71986: the demo's entry screen (detail_guest_gone), for the side-by-side pair.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/settings/data-and-control/audit-log?state=detail_guest_gone
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: 'Type and action: Guests · guest.needs_changed'
+    timeout: 30000
+- assertVisible: 'On: A guest · no longer exists'
+- takeScreenshot: demo
