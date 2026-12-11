@@ -408,6 +408,8 @@ export function StepScreen({
           ]}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
+          // Android makes a scrolling ScrollView focusable, so TalkBack stopped on it and read the hidden text under it (sc-35415).
+          importantForAccessibility={Platform.OS === 'android' ? 'no' : 'auto'}
         >
           <ScreenScroll.Provider value={screenScroll}>
             <View ref={columnRef} style={styles.column} onLayout={placeStep}>
