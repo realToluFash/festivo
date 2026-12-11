@@ -5,10 +5,15 @@ import { dropHeldScreen, sessionAccepted, sessionRefused, takeHeldScreen } from 
 import { holdLeaving, keptEditing } from './leaveHeld.ts';
 
 const router = vi.hoisted(() => ({ dismissTo: vi.fn() }));
-const session = vi.hoisted(() => ({ held: true }));
+const session = vi.hoisted(() => ({ held: true, access: null as string | null }));
+const checkSession = vi.hoisted(() => vi.fn());
 
 vi.mock('expo-router', () => ({ router }));
-vi.mock('./tokens.ts', () => ({ holdsSession: async () => session.held }));
+vi.mock('./api.ts', () => ({ checkSession }));
+vi.mock('./tokens.ts', () => ({
+  holdsSession: async () => session.held,
+  tokens: { access: () => session.access },
+}));
 
 const link = { path: 'soirely://events/e1?area=guests', initial: false };
 
@@ -108,7 +113,11 @@ describe('a link opened signed out (sc-149971)', () => {
 });
 
 describe('a link opened on a stored session (sc-150336)', () => {
-  afterEach(() => dropHeldScreen());
+  afterEach(() => {
+    dropHeldScreen();
+    session.access = null;
+    checkSession.mockClear();
+  });
 
   it.each([true, false])(
     'opens its screen, and holds the link when the API refuses the session (launching: %s)',
@@ -135,5 +144,19 @@ describe('a link opened on a stored session (sc-150336)', () => {
     sessionRefused();
 
     expect(takeHeldScreen()).toBeNull();
+  });
+
+  it('launching, leaves asking the API to launch', async () => {
+    await redirectSystemPath({ path: 'soirely://notifications', initial: true });
+
+    expect(checkSession).not.toHaveBeenCalled();
+  });
+
+  it('with the app open, asks the API about the session at once', async () => {
+    session.access = 'an-access-token';
+
+    await redirectSystemPath({ path: 'soirely://settings/personalisation', initial: false });
+
+    expect(checkSession).toHaveBeenCalledOnce();
   });
 });
