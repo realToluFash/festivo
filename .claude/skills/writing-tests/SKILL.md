@@ -224,6 +224,16 @@ to its README's rules. The web's version of the same control has a test beside i
 app's has no suite that walks the stack, so without the flow nothing checks it. Two pull
 requests in a row shipped an app back control with no step (#1108, #1110).
 
+## A screen's wiring of the keys is a pure function with its own test
+
+A decision a mobile screen makes from what the keys are doing — a padding, whether the
+avoiding view runs, whether a bar docks inline — goes in a pure function in
+`apps/mobile/src/kit/keyboard.ts`, takes every flag it reads, and returns what the screen
+sets. The screen only passes its hooks' values in. Two fixes in a row were in the wiring
+alone, a flag fed in wrong (`dockInline`, #5052) and a padding and avoider left untested
+(`stepFoot`, #6021): their hooks were proven and every suite stayed green with the fix
+undone.
+
 ## A web test reads a CSS rule through `cssRule`
 
 A web test that pins a style reads `apps/web/src/styles.css` through `cssRule(selector)` and

@@ -1,6 +1,7 @@
 """What a pick or a sweep starts from: one line per candidate, never whole stories. The role
 opens the one it chooses with `sq <role> story sc-<n>`."""
 
+import re
 import time
 
 from . import machine, store
@@ -215,6 +216,36 @@ def creative(p, db, stories):
                   + "; ".join(T.first_line(i, 90) for i in items[:3]))
 
 
+LEGAL_WORDS = ("terms", "privacy", "consent", "gdpr", "ndpa", "dpa", "dpia", "cookie",
+               "unsubscribe", "refund", "contract", "licence", "trade mark", "retention",
+               "data export", "delete their account", "minimum age", "wallet", "app store")
+MARKETING_WORDS = ("marketing", "pricing page", "front page", "landing", "launch", "listing",
+                   "app store", "play store", "founding", "seo", "social", "press")
+BEFORE_BUILD = ("To Do", "Needs Design", "Ready For Dev")
+
+
+def mentions(story, words):
+    text = f"{story['name']} {story['epic'] or ''}".lower()
+    return any(re.search(rf"\b{re.escape(word)}\b", text) for word in words)
+
+
+def counsel(p, db, stories):
+    owner = [s for s in ordered(stories) if s["state"] == R.WAITING]
+    p.add(f"{R.WAITING} ({len(owner)}): say on each what the law asks before the owner decides:",
+          *[line(s) for s in owner])
+    coming = [s for s in ordered(stories) if s["state"] in BEFORE_BUILD
+              and mentions(s, LEGAL_WORDS)]
+    if coming:
+        p.add("", "Not built yet, and the law may have a say:", *[line(s) for s in coming[:15]])
+
+
+def marketing(p, db, stories):
+    site = [s for s in ordered(stories) if s["state"] in BEFORE_BUILD + (R.WAITING,)
+            and mentions(s, MARKETING_WORDS)]
+    p.add(f"The marketing site, the listings and the launch ({len(site)}):",
+          *[line(s) for s in site[:15]])
+
+
 def linguist(p, db, stories, pick=False):
     merged = {pr["story_id"] for pr in store.prs(db) if pr["state"] == "merged"}
     if pick:
@@ -245,6 +276,7 @@ def ops(p, db, stories):
 
 
 DIGESTS = {"pm": product_manager, "ux": designer, "bm": business_manager, "cd": creative,
+           "legal": counsel, "mkt": marketing, "studio": marketing,
            "ops": ops, **{d: developer for d in R.DEVS}, **{t: tester for t in R.TESTERS},
            **{lang: linguist for lang in R.LINGUISTS}}
 

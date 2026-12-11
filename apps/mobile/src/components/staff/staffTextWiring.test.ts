@@ -177,3 +177,15 @@ describe('the briefing’s check and result beside the tablet demo (sc-95657, qa
     );
   });
 });
+
+describe('the briefing’s check beside the tablet demo (sc-95657, qa3’s #147420)', () => {
+  it('centres Ask an owner in the credits panel, as the staff link’s check does', () => {
+    expect(check).toContain('<AskOwner event={event} quiet testID={testID} />');
+  });
+
+  it('draws the send-failed line with no alert icon, as the demo does', () => {
+    expect(check).toContain(
+      '{!perChannel && <Glyph name="alert" size={18} ink={tokens.colorBrokenText} />}',
+    );
+  });
+});
