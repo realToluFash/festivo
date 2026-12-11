@@ -402,7 +402,6 @@ export function pendingRows(assist: SeatAssist | null | undefined): SeatRow[] {
     : assist.rows.filter((row) => row.at === 'pending' || row.at === 'stale');
 }
 
-/** Whether the assistant's proposal is on the plan: the tray then lists everyone in it as before, since they are still without a seat. */
 export function assistPending(ui: Pick<Ui, 'assist'>): boolean {
   return pendingRows(ui.assist).length > 0;
 }
