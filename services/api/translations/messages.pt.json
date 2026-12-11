@@ -657,6 +657,8 @@
     "guest_import.idempotency_key_required": "Envie o cabeçalho Idempotency-Key em cada importação. Ninguém foi criado.",
     "guest_import.idempotency_key_reused": "Esta Idempotency-Key já foi usada para importar outras linhas. Ninguém foi criado.",
     "guest_import.idempotency_key_in_use": "Já está a decorrer uma importação com esta Idempotency-Key. Ninguém mais foi criado.",
+    "guest_import.not_reversible": "Esta importação já não pode ser revertida: foi feita há mais de 30 dias, o evento já começou ou já não resta nada dela para remover. Nada foi removido.",
+    "guest_import.reversed": "Esta importação já foi revertida. Nada mais foi removido.",
     "contract.invoice_cancelled": "O contrato não foi guardado. A Paddle já tinha emitido a fatura, por isso foi anulada e não há nada a pagar por ela.",
     "timeline.give_final_numbers": "Entregar os números finais à cozinha",
     "timeline.give_kitchen_changes": "Entregar as alterações à cozinha",

@@ -46,6 +46,8 @@ import {
   batchCheck,
   bareScreenshots,
   refuseBareScreenshots,
+  englishMatchers,
+  refuseEnglishMatchers,
   batchFlow,
   batchRuns,
   afterRun,
@@ -749,10 +751,11 @@ describe('the stack a person tests on', () => {
 
 describe('the bundler command', () => {
   it("clears Metro's cache only when --clear asks", () => {
-    expect(bundlerArgs(18081, ['--tablet'])).toEqual(['expo', 'start', '--port', '18081']);
+    expect(bundlerArgs(18081, ['--tablet'])).toEqual(['expo', 'start', '--go', '--port', '18081']);
     expect(bundlerArgs(18081, ['--clear'])).toEqual([
       'expo',
       'start',
+      '--go',
       '--port',
       '18081',
       '--clear',
@@ -2690,6 +2693,85 @@ describe('the screenshot baseline', () => {
       return !existsSync(file) || bareScreenshots(readFileSync(file, 'utf8')).length === 0;
     });
     expect(stale).toEqual([]);
+  });
+});
+
+describe('englishMatchers', () => {
+  const catalogues = {
+    en: { a: { save: 'Save', sendingIn: 'Sending in {{count, number}}…', name: 'Soirely' } },
+    es: { a: { save: 'Guardar', sendingIn: 'Envío en {{count, number}}…', name: 'Soirely' } },
+  };
+  const flow = (...steps) => ['appId: x', '---', ...steps].join('\n');
+
+  it('finds a matcher that reads an English string and not its translation', () => {
+    expect(
+      englishMatchers(flow('- tapOn: Save', "- assertVisible: '.*Sending in 1….*'"), catalogues),
+    ).toEqual([
+      { line: 3, key: 'a.save' },
+      { line: 4, key: 'a.sendingIn' },
+    ]);
+    expect(
+      englishMatchers(
+        flow('- extendedWaitUntil:', '    visible:', "      text: 'Save'"),
+        catalogues,
+      ),
+    ).toEqual([{ line: 5, key: 'a.save' }]);
+  });
+
+  it('passes {{t:}} text, ids, values, every-language patterns and words no language changes', () => {
+    expect(
+      englishMatchers(
+        flow(
+          "- tapOn: '{{t:a.save}}'",
+          '- tapOn:',
+          '    id: messages.send',
+          '- inputText: Save',
+          "- assertVisible: '(?:Sending in 1|Envío en 1)…'",
+          '- assertVisible: Soirely',
+          '- assertVisible: ${TAG}',
+          "- assertVisible: '.*'",
+        ),
+        catalogues,
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe('the English baseline', () => {
+  const root = join(import.meta.dirname, '..');
+  const source = join(root, 'apps/mobile/.maestro');
+  const locales = join(root, 'apps/mobile/src/i18n/locales');
+  const catalogues = Object.fromEntries(
+    ['en', 'es', 'fr', 'pt'].map((code) => [
+      code,
+      JSON.parse(readFileSync(join(locales, `${code}.json`), 'utf8')),
+    ]),
+  );
+  const names = readFileSync(join(source, 'english-baseline.txt'), 'utf8')
+    .split('\n')
+    .filter(Boolean);
+
+  it('names only checks that exist and still break the rule', () => {
+    const stale = names.filter((name) => {
+      const file = join(source, 'checks', `${name}.yaml`);
+      return (
+        !existsSync(file) || englishMatchers(readFileSync(file, 'utf8'), catalogues).length === 0
+      );
+    });
+    expect(stale).toEqual([]);
+  }, 30_000);
+
+  it('refuses a new check written in English, naming the key', () => {
+    expect(() =>
+      refuseEnglishMatchers(
+        source,
+        'fresh',
+        "appId: x\n---\n- tapOn: 'Write a follow-up'\n",
+        catalogues,
+      ),
+    ).toThrow(
+      'fresh: text in English, which a batch in another language never shows: line 3 ({{t:eventMessages.writeFollowUp}})',
+    );
   });
 });
 

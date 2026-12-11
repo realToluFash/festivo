@@ -98,7 +98,7 @@ next run", "awaiting checks" or "waiting on qa3" leaves the pull request in limb
 push, comment or state change will make a new item. Before `done`, name what brings the PR
 back: your own push (a new head), a comment tagged `[ops]`, a role that runs on this machine
 and holds the next step, or a red check that `sq` reopens on its own. If it is none of
-those, do the step yourself (a tester's check on an `ops/` or `test/` branch is yours to fix
+those, do the step yourself (a tester's check on an `ops/` branch is yours to fix
 and push) or tag the owner on the story, saying what you are waiting for. A red check whose
 log you cannot read yet: `sq ops checks N --wait --head <sha>` as a background command,
 then act on what it prints, rather than `done`.

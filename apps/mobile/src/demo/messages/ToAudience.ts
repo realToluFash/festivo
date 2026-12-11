@@ -364,6 +364,21 @@ export function pickableLabel(guest: Pickable, addresses: boolean): string {
     .join(', ');
 }
 
+export interface ChooseOpening {
+  audience: Audience;
+  first: 'find' | 'retry';
+}
+
+export function chooseOpening(
+  audience: Audience,
+  memory: readonly string[],
+  guestsLoaded: boolean,
+): ChooseOpening {
+  return guestsLoaded
+    ? { audience: chosenAudience(memory), first: 'find' }
+    : { audience, first: 'retry' };
+}
+
 export type Reached = Pick<SampleGuest, 'name' | 'email' | 'mobile'>;
 
 export function resolvedOf(audience: Audience, book: Book): readonly Reached[] {
@@ -385,12 +400,14 @@ export const TO_STATES = [
   'toNoSaved',
   'toMenu',
   'toOffline',
+  'toNotLoaded',
   'choose',
   'chooseFind',
   'chooseNoMatch',
   'chooseFlags',
   'chooseNone',
   'chooseNoAddresses',
+  'chooseNotLoaded',
   'whoCount',
   'whoCounting',
   'whoNobody',
@@ -448,6 +465,9 @@ export const LIST_VIEW: ToView = {
   first: null,
 };
 
+/** A list To had not loaded when the connection went (sc-31556, #148975): it says so in its place, with Try again. */
+export type Unloaded = 'saved' | 'guests';
+
 export interface ToStart {
   audience: Audience;
   open: boolean;
@@ -455,6 +475,7 @@ export interface ToStart {
   view: ToView;
   refused: Refusal | null;
   offline: boolean;
+  unloaded: readonly Unloaded[];
   addresses: boolean;
 }
 
@@ -501,13 +522,21 @@ function bookOf(state: ToState): Book {
   }
 }
 
+function unloadedOf(state: ToState): readonly Unloaded[] {
+  if (state === 'toNotLoaded') return ['saved', 'guests'];
+  if (state === 'chooseNotLoaded') return ['guests'];
+
+  return [];
+}
+
 export function toStartOf(state: ToState): ToStart {
   const book = bookOf(state);
   const base = {
     open: true,
     book,
     refused: null,
-    offline: state === 'toOffline',
+    offline: state === 'toOffline' || state === 'toNotLoaded' || state === 'chooseNotLoaded',
+    unloaded: unloadedOf(state),
     addresses: state !== 'chooseNoAddresses',
   };
   const view = (change: Partial<ToView>): ToView => ({ ...LIST_VIEW, ...change });
@@ -541,6 +570,16 @@ export function toStartOf(state: ToState): ToStart {
       };
     case 'toOffline':
       return { ...base, audience: COMING_MOBILE, view: LIST_VIEW };
+    case 'toNotLoaded':
+      return { ...base, audience: COMING_PICK, view: view({ first: 'retry' }) };
+    case 'chooseNotLoaded': {
+      const opening = chooseOpening(COMING_PICK, [], !base.unloaded.includes('guests'));
+      return {
+        ...base,
+        audience: opening.audience,
+        view: view({ panel: { kind: 'choose', typed: '' }, first: opening.first }),
+      };
+    }
     case 'choose':
       return choosing('');
     case 'chooseFind':

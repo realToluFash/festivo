@@ -22,6 +22,19 @@ container takes `STORAGE_PUBLIC_ENDPOINT` for its content security policy
 them once, such as `soirely-files-private` and `soirely-files-public`, and never reuse
 them for the QA server.
 
+## Every key, and where it lives
+
+Every long-lived key on this account, and every copy of it. Someone handling a leak, or a
+person leaving, starts here.
+
+| Key                                                                                      | Where it lives                                                                     |
+| ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| the administrator's, which runs `deploy/storage/` and `deploy/backup/bucket.sh`          | the production secret store only, never on the server                              |
+| the API's, `STORAGE_KEY` and `STORAGE_SECRET`                                            | the secret store, and `deploy/.env` on the server (mode 600)                       |
+| the backup job's, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` in `deploy/backup.env` | the secret store, and `deploy/backup.env` on the server (mode 600)                 |
+| the restore's, `RESTORE_KEY` and `RESTORE_SECRET`                                        | the secret store only; brought to the server for a restore and taken away after it |
+| the backup identity that opens a backup (age), whose public half is `BACKUP_RECIPIENT`   | the secret store only; brought to the server for a restore and taken away after it |
+
 ## The owner's account
 
 The owner makes the AWS account, turns on MFA for its root user, and then makes one IAM

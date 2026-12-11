@@ -18,6 +18,7 @@ use App\Entity\Membership;
 use App\Entity\Organisation;
 use App\Entity\UsageRecord;
 use App\Enum\Actor;
+use App\Enum\AssistantContext;
 use App\Enum\ErrorCode;
 use App\Enum\EventType;
 use App\Integrations\Anthropic\AnthropicAssistant;
@@ -37,9 +38,11 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Json;
 use Psl\Str;
+use Psl\Type;
 use Psl\Vec;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
  * The endpoint, every branch, against the stand-in.
@@ -127,17 +130,12 @@ final class AssistantTest extends ApiTestCase
     {
         $body = $this->chat([
             'context' => 'organiser',
-            'messages' => [['role' => 'user', 'content' => '!tool count_replies']],
-            'tools' => [[
-                'name' => 'count_replies',
-                'description' => 'Count how many guests have replied',
-                'inputSchema' => ['properties' => ['eventId' => ['type' => 'string']], 'required' => ['eventId']],
-            ]],
+            'messages' => [['role' => 'user', 'content' => '!tool get_event']],
         ]);
 
         self::assertResponseIsSuccessful();
         self::assertNull($body['data']['text']);
-        self::assertSame('count_replies', $body['data']['toolCall']['name']);
+        self::assertSame('get_event', $body['data']['toolCall']['name']);
         self::assertSame('scripted_call_1', $body['data']['toolCall']['callId']);
         self::assertStringContainsString('"args":{}', (string) $this->client->getResponse()->getContent());
     }
@@ -228,14 +226,6 @@ final class AssistantTest extends ApiTestCase
                 'context' => 'organiser',
                 'messages' => \array_fill(0, 201, ['role' => 'user', 'content' => 'hello']),
             ],
-            'tools' => [
-                'context' => 'organiser',
-                'messages' => [['role' => 'user', 'content' => 'hello']],
-                'tools' => \array_map(
-                    static fn (int $i): array => ['name' => 'tool_' . $i, 'description' => 'x'],
-                    \range(1, 65),
-                ),
-            ],
         ];
 
         foreach ($cases as $field => $payload) {
@@ -252,6 +242,35 @@ final class AssistantTest extends ApiTestCase
         }
     }
 
+    /** The server chooses the tools (sc-77): a client that still sends a list, even an empty one, is told so, in its language, before anything reaches the model. */
+    #[Test]
+    #[DataProvider('locales')]
+    public function aChatThatSendsToolsIsRefusedNamingTheField(string $locale): void
+    {
+        foreach ([[['name' => 'get_event']], []] as $tools) {
+            $body = $this->chat([
+                'context' => 'organiser',
+                'messages' => [['role' => 'user', 'content' => 'hello']],
+                'tools' => $tools,
+            ], ['HTTP_ACCEPT_LANGUAGE' => $locale]);
+
+            self::assertResponseStatusCodeSame(400);
+            self::assertSame(self::service(TranslatorInterface::class)->trans('assistant.tools_removed', [], null, $locale), $body['detail'] ?? null);
+            self::assertNotSame('assistant.tools_removed', $body['detail']);
+            self::assertStringContainsString('tools', $body['detail']);
+        }
+
+        self::assertSame(0, $this->interactionCount());
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function locales(): iterable
+    {
+        foreach (['en', 'es', 'fr', 'pt'] as $locale) {
+            yield $locale => [$locale];
+        }
+    }
+
     /** At the ceiling, not over it, is accepted. */
     #[Test]
     public function aRequestExactlyAtTheCeilingIsAccepted(): void
@@ -259,7 +278,6 @@ final class AssistantTest extends ApiTestCase
         $this->chat([
             'context' => 'organiser',
             'messages' => Vec\fill(200, ['role' => 'user', 'content' => 'hello']),
-            'tools' => Vec\map(Vec\range(1, 64), static fn (int $i): array => ['name' => 'tool_' . $i, 'description' => 'x']),
         ]);
 
         self::assertResponseIsSuccessful();
@@ -327,7 +345,6 @@ final class AssistantTest extends ApiTestCase
         $this->chat([
             'context' => 'organiser',
             'messages' => [['role' => 'user', 'content' => 'how many have replied?']],
-            'tools' => [['name' => 'count_replies', 'description' => 'Count RSVPs']],
             'sessionId' => 'session-abc',
         ]);
 
@@ -339,10 +356,12 @@ final class AssistantTest extends ApiTestCase
         self::assertSame('scripted', $recorded->getProvider());
         self::assertSame('session-abc', $recorded->getSessionId());
         self::assertSame('how many have replied?', $recorded->getUserPrompt());
-        self::assertSame(['count_replies'], $recorded->getToolsOffered());
+        self::assertSame($this->listedTools(), $recorded->getToolsOffered());
+        self::assertContains('get_event', $recorded->getToolsOffered());
         self::assertNull($recorded->getToolCalled());
         // The prompt as sent, so a later prompt edit does not rewrite history.
         self::assertStringContainsString('You are the assistant inside Soirely', (string) $recorded->getSystemPrompt());
+        self::assertSame(AssistantContext::Organiser->promptVersion(), $recorded->getPromptVersion());
     }
 
     #[Test]
@@ -350,14 +369,13 @@ final class AssistantTest extends ApiTestCase
     {
         $this->chat([
             'context' => 'organiser',
-            'messages' => [['role' => 'user', 'content' => '!tool']],
-            'tools' => [['name' => 'move_guest', 'description' => 'Move a guest to another table']],
+            'messages' => [['role' => 'user', 'content' => '!tool get_event']],
         ]);
 
         $recorded = $this->lastInteraction();
 
         self::assertSame('tool_call', $recorded->getOutcome());
-        self::assertSame('move_guest', $recorded->getToolCalled());
+        self::assertSame('get_event', $recorded->getToolCalled());
     }
 
     /**
@@ -609,8 +627,7 @@ final class AssistantTest extends ApiTestCase
         $this->chat([
             'context' => 'organiser',
             'sessionId' => 'session-79',
-            'messages' => [['role' => 'user', 'content' => '!tool count_replies']],
-            'tools' => [['name' => 'count_replies']],
+            'messages' => [['role' => 'user', 'content' => '!tool get_event']],
         ]);
 
         self::assertResponseIsSuccessful();
@@ -721,6 +738,16 @@ final class AssistantTest extends ApiTestCase
                 throw new LogicException('The organisation turned the assistant off, so nothing may reach the provider.');
             }
         });
+    }
+
+    /** @return list<string> what the organisation's tools list answers this person in the organiser context */
+    private function listedTools(): array
+    {
+        $this->client->request('GET', '/api/assistant/organisations/' . $this->organisation->getId()->toRfc4122() . '/tools?context=organiser');
+        self::assertResponseIsSuccessful();
+        $tools = Json\typed((string) $this->client->getResponse()->getContent(), Type\shape(['data' => Type\shape(['tools' => Type\vec(Type\shape(['name' => Type\string()], true))], true)], true))['data']['tools'];
+
+        return Vec\map($tools, static fn (array $tool): string => $tool['name']);
     }
 
     private function organisationChat(): string

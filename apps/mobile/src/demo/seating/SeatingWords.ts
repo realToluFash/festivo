@@ -125,7 +125,7 @@ export const W = {
   paperSize: 'Paper size',
   tableListsLine: 'Guests in chair order',
   tableCardsLine: 'Folded once',
-  floorPlanLine: 'The room on one page',
+  floorPlanLine: 'The room on one page, or in several parts',
   whoSitsWhereLine: 'For the door',
   a4: 'A4',
   letter: 'US Letter',

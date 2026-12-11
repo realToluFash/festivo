@@ -2,25 +2,18 @@ import type { EdgeInsets } from 'react-native-safe-area-context';
 import { tokens } from '../theme/tokens.ts';
 import { keysOver } from './keyboard.ts';
 
-/** Only an iPhone's sheet is lifted by the avoiding view. An Android phone's card runs on under the keys, and a tablet's is padded clear of them by the sheet itself: the view's layout animation could leave it undrawn (sc-103134). */
-export function sheetAvoidsKeys(os: string, phone: boolean): boolean {
-  return phone && os === 'ios';
-}
-
-/** How far the keys reach up into the sheet's window: null while they are down, 0 where the avoiding view lifts it. */
+/** How far the keys reach up into the sheet's window, or null while they are down. Every sheet, an iPhone's too, pads itself clear of them: the avoiding view's layout animation could leave an iPad card undrawn (sc-103134) and an iPhone's scroll stopped at the keys' top with nothing left to drag (sc-138190). */
 export function sheetKeysCover({
-  avoids,
   keysUp,
   windowHeight,
   keysTop,
 }: {
-  avoids: boolean;
   keysUp: boolean;
   windowHeight: number | null;
   keysTop: number | null;
 }): number | null {
   if (!keysUp) return null;
-  if (avoids || windowHeight == null) return 0;
+  if (windowHeight == null) return 0;
 
   return keysOver({ y: 0, height: windowHeight }, keysTop);
 }

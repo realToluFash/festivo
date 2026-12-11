@@ -55,7 +55,7 @@ logs service="api":
 #
 # Rebuild the API image and restart it.
 rebuild-api:
-    {{COMPOSE}} build api notification-worker service-heartbeat
+    {{COMPOSE}} build api
     {{COMPOSE}} up -d api notification-worker service-heartbeat
 
 # A shell in the API container.
@@ -137,6 +137,13 @@ test-api filter="":
 
 test-packages:
     npm run test:packages
+
+# A context's evaluation set against Anthropic, with the owner's test key from
+# ~/.config/soirely/assistant-test.key, and nowhere else (sc-3986). Never in CI.
+#
+# Run the context's evaluation set and write its report: `just assistant-eval organiser`
+assistant-eval context="":
+    node scripts/assistant-eval.mjs "{{context}}"
 
 test-scripts:
     npm run test:scripts

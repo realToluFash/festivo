@@ -1,10 +1,15 @@
 # sc-19104, iPad on its side: each Settings section chosen shows beside the Settings list, its row lit there.
 # Members is the exception: its own list takes the Settings list's place (SummaryColumn), and its back returns to Settings.
 # Upright, Settings is its own screen (sc-30412).
+# ${ORIENT} turns it on its side: LANDSCAPE_LEFT, or PORTRAIT on an Android tablet whose natural orientation is landscape (sc-67067).
 appId: host.exp.Exponent
 ---
-- setOrientation: LANDSCAPE_LEFT
+- setOrientation: ${ORIENT}
 - runFlow: ../open-settings.yaml
+- extendedWaitUntil:
+    visible:
+      id: 'settings.account'
+    timeout: 15000
 - takeScreenshot: choose-section
 - scrollUntilVisible:
     element:

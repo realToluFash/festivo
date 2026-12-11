@@ -183,7 +183,14 @@ export type Paper =
   | 'cardLongWord'
   | 'cardLongWordLetter'
   | 'cardLongWordName'
-  | 'cardLongWordNameLetter';
+  | 'cardLongWordNameLetter'
+  | 'cardTopLetter'
+  | 'cardWords'
+  | 'cardWordsLetter'
+  | 'cardCjk'
+  | 'cardCjkLetter'
+  | 'cardHangul'
+  | 'cardHangulLetter';
 
 export interface Bar {
   kind: 'tint' | 'amber' | 'undo';
@@ -1814,6 +1821,20 @@ export function seedOf(state: SeatingState | null): Ui {
       return { ...ui, paper: 'cardLongWordName' };
     case 'paperCardLongWordNameLetter':
       return { ...ui, paper: 'cardLongWordNameLetter' };
+    case 'paperCardTopLetter':
+      return { ...ui, paper: 'cardTopLetter' };
+    case 'paperCardWords':
+      return { ...ui, paper: 'cardWords' };
+    case 'paperCardWordsLetter':
+      return { ...ui, paper: 'cardWordsLetter' };
+    case 'paperCardCjk':
+      return { ...ui, paper: 'cardCjk' };
+    case 'paperCardCjkLetter':
+      return { ...ui, paper: 'cardCjkLetter' };
+    case 'paperCardHangul':
+      return { ...ui, paper: 'cardHangul' };
+    case 'paperCardHangulLetter':
+      return { ...ui, paper: 'cardHangulLetter' };
     default:
       return choosingSeed(state, ui);
   }

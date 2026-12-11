@@ -1409,7 +1409,7 @@
 }
 
 .st-top-right {
-  top: var(--spaceLg);
+  top: var(--stPrintTop);
   right: var(--spaceLg);
   display: flex;
   align-items: center;
@@ -2332,10 +2332,6 @@
 }
 
 /* sc-91971: when the switch and the save line, as drawn in the page's language, would come within 12 px, the save line steps down a line at the room's right, and what stood on that line steps down with it (sc-57282). */
-.is-row-down > .st-top-right {
-  top: 72px;
-}
-
 .is-row-down {
   --stPrintTop: 72px;
 }
@@ -2746,8 +2742,8 @@
 }
 
 .st-print {
-  top: calc(var(--sizeHit) + 8px);
-  right: 0;
+  top: calc(var(--stPrintTop) + var(--sizeHit) + 8px);
+  right: var(--spaceLg);
   z-index: 8;
   display: flex;
   flex-direction: column;

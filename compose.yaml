@@ -82,6 +82,9 @@ services:
     build: &api-build
       context: ./services/api
       target: dev
+    # One tag for every service built from this Dockerfile. Left to compose, each gets a tag of
+    # its own, and a build that misses the cache stores the same 1.8 GB again under each.
+    image: &api-image ${COMPOSE_PROJECT_NAME:-soirely}-api
     # Shared with the notification worker by anchor, so the two cannot drift.
     environment: &api-environment
       APP_ENV: ${APP_ENV:-dev}
@@ -203,6 +206,8 @@ services:
       - ./guest-language.json:/guest-language.json:ro
       # Whether each row of a guest import is refused, whose cases the web tests against too (sc-3781).
       - ./guest-import-rows.json:/guest-import-rows.json:ro
+      # The assistant's architecture doc, whose table of each context's tools the suite holds to the server (sc-77).
+      - ./docs/architecture/assistant.md:/docs/architecture/assistant.md:ro
     ports:
       - '${API_PORT:-8080}:80'
     depends_on:
@@ -219,6 +224,7 @@ services:
   # scripts wait on it only after migrating, by its label.
   notification-worker:
     build: *api-build
+    image: *api-image
     environment: *api-environment
     volumes: *api-volumes
     command:
@@ -251,6 +257,7 @@ services:
   # Beats on each service topic while service is on (sc-4028), so a station's strip knows it is connected.
   service-heartbeat:
     build: *api-build
+    image: *api-image
     environment: *api-environment
     volumes: *api-volumes
     command:
@@ -290,6 +297,7 @@ services:
   # the crontab made as the container starts.
   scheduler:
     build: *api-build
+    image: *api-image
     environment: *api-environment
     volumes: *api-volumes
     profiles: [scheduler]
@@ -557,6 +565,9 @@ services:
       # The container reads its config from this variable, not from a file.
       JSON_CONFIG_PATH: /config/${OIDC_CONFIG:-oidc.json}
       PORT: 8080
+      # Unbounded, the JVM sizes itself for the whole Docker VM, and this is the heaviest
+      # container in an idle stack.
+      JAVA_TOOL_OPTIONS: -XX:+UseSerialGC -Xmx64m -Xss512k -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=32m
     volumes:
       - ./infra/oidc:/config:ro
     ports:

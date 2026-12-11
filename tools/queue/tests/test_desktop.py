@@ -37,7 +37,9 @@ class Watched(unittest.TestCase):
     def setUp(self):
         self.db = store.connect(":memory:")
         self.engine = Engine()
-        self.building, self.busy, self.cache_exited = False, False, False
+        self.building, self.cache_exited = False, False
+        self.vm = True
+        self.pressure, self.load = None, None
         self.started, self.restarted, self.mended, self.said = [], [], [], []
 
     def wake(self, now=DAY, system="linux", installed=True):
@@ -46,13 +48,15 @@ class Watched(unittest.TestCase):
                                    answers=lambda: self.engine.answers,
                                    start=lambda: self.started.append(now),
                                    restart=lambda: self.restarted.append(now),
-                                   mend=lambda: self.mended.append(now) or self.cache_exited)
+                                   mend=lambda: self.mended.append(now) or self.cache_exited,
+                                   no_vm=lambda: not self.vm)
 
     def probe(self, now=DAY):
         desktop.probe_docker(self.db, now, self.said.append, system="linux", app=APP,
                              answers=lambda: self.engine.answers, run=self.engine.run,
                              restart=lambda: self.restarted.append(now),
-                             building=lambda: self.building, busy=lambda: self.busy)
+                             building=lambda: self.building,
+                             pressure=lambda: self.pressure, cores=lambda: self.load)
 
     def ticks(self, first, last):
         for now in range(first, last + 1, MINUTE):
@@ -121,7 +125,7 @@ class Probe(Watched):
         self.assertEqual((self.restarted, len(self.items(DAY + 6 * FIVE))), ([DAY + FIVE], 1))
 
     def test_a_busy_machine_holds_the_restart_for_twenty_minutes_and_no_longer(self):
-        self.engine.probe, self.busy = None, True
+        self.engine.probe, self.load = None, (20.0, 16)
         self.ticks(DAY, DAY + 4 * FIVE - MINUTE)
         self.assertEqual(self.restarted, [])
         self.assertRegex(self.said[-1], r"nothing restarted while the machine is busy: .*; "
@@ -130,9 +134,26 @@ class Probe(Watched):
         self.assertEqual(self.restarted, [DAY + 4 * FIVE])
 
     def test_a_machine_is_busy_with_more_waiting_than_it_has_cores(self):
-        self.assertTrue(desktop.machine_busy(lambda: (16.5, 9, 9), lambda: 16))
-        self.assertFalse(desktop.machine_busy(lambda: (16.0, 30, 30), lambda: 16))
-        self.assertFalse(desktop.machine_busy(mock.Mock(side_effect=OSError), lambda: 16))
+        self.assertTrue(desktop.machine_busy((16.5, 16)))
+        self.assertFalse(desktop.machine_busy((16.0, 16)))
+        self.assertFalse(desktop.machine_busy(None))
+
+    def test_a_load_average_the_host_cannot_give_reads_as_no_reading(self):
+        with mock.patch("os.getloadavg", side_effect=OSError):
+            self.assertIsNone(desktop.load_and_cores())
+
+    def test_the_busy_hold_and_its_figures_come_from_one_reading(self):
+        readings = iter([(16.5, 16), (16.5, 16)])
+        self.engine.probe = None
+        for now in (DAY, DAY + 5 * MINUTE):
+            desktop.probe_docker(self.db, now, self.said.append, system="linux", app=APP,
+                                 answers=lambda: self.engine.answers, run=self.engine.run,
+                                 restart=lambda: self.restarted.append(now),
+                                 building=lambda: False, pressure=lambda: None,
+                                 cores=lambda: next(readings))
+        self.assertEqual(self.restarted, [])
+        self.assertIn("nothing restarted while the machine is busy", self.said[-1])
+        self.assertIn("one-minute load 16.50 on 16 cores", self.said[-1])
 
     def test_only_a_docker_build_counts_as_one(self):
         for command in ("docker compose up -d --build --remove-orphans",
@@ -314,6 +335,154 @@ class Probe(Watched):
         self.assertEqual(command[:2], ["docker", "--host"])
         self.assertTrue(command[2].endswith("/.docker/desktop/docker.sock"), command[2])
         self.assertEqual(run.call_args_list[0].kwargs["timeout"], 60)
+
+
+class NoVm(Watched):
+    def setUp(self):
+        super().setUp()
+        self.engine.answers = False
+        self.vm = False
+
+    def journal(self):
+        return [line for line in self.said if "no VM" in line]
+
+    def test_running_with_no_vm_is_restarted_not_started(self):
+        self.wake(DAY)
+        self.assertEqual((self.started, self.restarted), ([], [DAY]))
+        self.assertIn("unit active, socket silent, no VM process (1 of 3)", self.said[0])
+
+    def test_an_item_open_does_not_stop_the_restart_or_file_a_second_item(self):
+        self.wake(DAY)
+        self.wake(DAY + FIVE + MINUTE)
+        self.assertEqual(len(self.items(DAY + 6 * MINUTE)), 1)
+        self.wake(DAY + 15 * MINUTE)
+        self.assertEqual(self.restarted, [DAY, DAY + 15 * MINUTE])
+        self.assertEqual(len(self.items(DAY + 16 * MINUTE)), 1)
+        self.assertEqual(self.started, [])
+        self.assertIn("(2 of 3)", self.said[-1])
+
+    def test_never_sooner_than_fifteen_minutes_after_the_last_restart(self):
+        self.wake(DAY)
+        self.wake(DAY + 14 * MINUTE)
+        self.assertEqual(self.restarted, [DAY])
+
+    def test_after_three_restarts_nothing_more_and_one_line(self):
+        for step in range(8):
+            self.wake(DAY + step * 15 * MINUTE)
+        self.assertEqual(len(self.restarted), 3)
+        self.assertEqual(self.started, [])
+        self.assertEqual(len([line for line in self.said if "3 of 3 restarts" in line]), 1)
+        self.assertIn("(3 of 3)", self.journal()[2])
+
+    def test_an_item_closed_by_ops_starts_the_count_again(self):
+        for step in range(5):
+            self.wake(DAY + step * 15 * MINUTE)
+        self.close(DAY + 80 * MINUTE)
+        self.wake(DAY + 90 * MINUTE)
+        self.assertEqual(len(self.restarted), 4)
+        self.assertIn("(1 of 3)", self.said[-1])
+
+    def test_a_silent_socket_while_a_vm_runs_is_started_as_before(self):
+        self.vm = True
+        self.wake(DAY)
+        self.assertEqual((self.started, self.restarted), ([DAY], []))
+
+    def test_a_mac_never_counts_as_running_with_no_vm(self):
+        desktop_mac = desktop.DOCKER_DESKTOP["darwin"]
+        self.assertFalse(desktop_mac.no_vm())
+
+    def test_the_unit_and_the_qemu_process_decide_it(self):
+        def process(unit, comm):
+            def run(command, **kwargs):
+                out = unit if command[0] == "systemctl" else comm
+                return subprocess.CompletedProcess(command, 0, out, "")
+            return run
+        self.assertTrue(desktop.no_vm_linux(process("active\n", "bash\nsshd\n"), uid=1))
+        self.assertFalse(desktop.no_vm_linux(process("inactive\n", "bash\n"), uid=1))
+        self.assertFalse(desktop.no_vm_linux(process("active\n", "bash\nqemu-system-x86\n"),
+                                             uid=1))
+
+
+class Load(Watched):
+    def hang(self, start, minutes):
+        self.engine.probe = None
+        self.probe(start)
+        self.probe(start + minutes * MINUTE)
+
+    def test_io_at_the_threshold_holds_two_timeouts(self):
+        self.pressure = {"cpu": 1.0, "io": 25.0}
+        self.hang(DAY, 5)
+        self.assertEqual(self.restarted, [])
+        self.assertEqual(self.items(DAY + 6 * MINUTE), [])
+        self.assertIn("the host is loaded", self.said[-1])
+        self.assertIn("timing out since", self.said[-1])
+        self.assertIn("cpu some avg60 1.00, io some avg60 25.00", self.said[-1])
+
+    def test_still_timing_out_twenty_minutes_on_restarts(self):
+        self.pressure = {"cpu": 1.0, "io": 25.0}
+        self.hang(DAY, 5)
+        self.probe(DAY + 20 * MINUTE)
+        self.assertEqual(self.restarted, [DAY + 20 * MINUTE])
+
+    def test_cpu_at_the_threshold_holds_too(self):
+        self.pressure = {"cpu": 25.0, "io": 0.0}
+        self.hang(DAY, 5)
+        self.assertEqual(self.restarted, [])
+        self.probe(DAY + 20 * MINUTE)
+        self.assertEqual(self.restarted, [DAY + 20 * MINUTE])
+
+    def test_just_under_the_threshold_with_the_load_at_the_cores_restarts_as_before(self):
+        self.pressure, self.load = {"cpu": 24.99, "io": 24.99}, (16.0, 16)
+        self.hang(DAY, 5)
+        self.assertEqual(self.restarted, [DAY + 5 * MINUTE])
+        self.assertIn("cpu some avg60 24.99, io some avg60 24.99; one-minute load 16.00 on 16 "
+                      "cores", self.said[-1])
+
+    def test_just_under_the_threshold_with_the_load_over_the_cores_is_held_as_busy(self):
+        self.pressure, self.load = {"cpu": 24.99, "io": 24.99}, (16.5, 16)
+        self.hang(DAY, 5)
+        self.assertEqual(self.restarted, [])
+        self.assertIn("nothing restarted while the machine is busy", self.said[-1])
+        self.assertIn("one-minute load 16.50 on 16 cores", self.said[-1])
+
+    def test_loaded_and_busy_at_once_names_the_load(self):
+        self.pressure, self.load = {"cpu": 1.0, "io": 25.0}, (16.5, 16)
+        self.hang(DAY, 5)
+        self.assertEqual(self.restarted, [])
+        self.assertIn("nothing restarted while the host is loaded", self.said[-1])
+
+    def test_a_build_is_named_before_the_load(self):
+        self.pressure, self.building = {"cpu": 30.0, "io": 30.0}, True
+        self.hang(DAY, 5)
+        self.assertIn("nothing restarted while a build runs", self.said[-1])
+
+    def test_the_first_timeout_gives_the_figures_too(self):
+        self.pressure = {"cpu": 3.0, "io": 4.5}
+        self.engine.probe = None
+        self.probe(DAY)
+        self.assertIn("cpu some avg60 3.00, io some avg60 4.50", self.said[-1])
+
+    def test_no_pressure_file_acts_as_today(self):
+        self.pressure, self.load = None, (2.0, 16)
+        self.hang(DAY, 5)
+        self.assertEqual(self.restarted, [DAY + 5 * MINUTE])
+        self.assertNotIn("avg60", self.said[-1])
+        self.assertIn("one-minute load 2.00 on 16 cores", self.said[-1])
+
+    def test_no_pressure_file_still_holds_a_busy_machine(self):
+        self.pressure, self.load = None, (20.0, 16)
+        self.hang(DAY, 5)
+        self.assertEqual(self.restarted, [])
+        self.assertIn("nothing restarted while the machine is busy", self.said[-1])
+
+    def test_pressure_is_read_from_the_some_line(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for kind, line in (("cpu", "some avg10=1.00 avg60=26.50 avg300=3.00 total=9"),
+                               ("io", "some avg10=0.00 avg60=2.25 avg300=0.00 total=1")):
+                pathlib.Path(directory, kind).write_text(line + "\nfull avg10=0 avg60=9 avg300=0 "
+                                                         "total=0\n")
+            self.assertEqual(desktop.read_pressure(directory), {"cpu": 26.5, "io": 2.25})
+            self.assertIsNone(desktop.read_pressure(directory + "/missing"))
 
 
 class Socket(Watched):

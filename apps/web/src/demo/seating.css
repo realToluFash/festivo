@@ -3083,6 +3083,19 @@
   font-size: 72px;
 }
 
+/* sc-134110: a name that cannot print whole at its size steps down until it does. */
+.sp-card-name.is-64 {
+  font-size: 64px;
+}
+
+.sp-card-name.is-56 {
+  font-size: 56px;
+}
+
+.sp-card-name.is-48 {
+  font-size: 48px;
+}
+
 .sp-fold {
   position: absolute;
   top: 50%;

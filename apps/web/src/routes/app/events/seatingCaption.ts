@@ -5,6 +5,7 @@ const CAPTION_HALF = 8;
 const BANNER_GAP = 12;
 
 export const CAPTION_FONT = '600 12.5px "Instrument Sans", sans-serif';
+export const NAME_FONT = '600 12px "Instrument Sans", sans-serif';
 
 let pen: CanvasRenderingContext2D | null | undefined;
 
@@ -19,8 +20,11 @@ export function textWidth(text: string, font: string, estimate: (text: string) =
   return pen.measureText(text).width;
 }
 
-const captionWidth = (text: string) =>
+export const captionWidth = (text: string) =>
   textWidth(text, CAPTION_FONT, (shown) => Array.from(shown).length * 6.6);
+
+export const nameWidth = (text: string) =>
+  textWidth(text, NAME_FONT, (shown) => Array.from(shown).length * 6.2);
 
 /** Draws once more as each font arrives, so text measured in the fallback is measured again. */
 export function useFontsArrived(fonts: readonly string[]): void {

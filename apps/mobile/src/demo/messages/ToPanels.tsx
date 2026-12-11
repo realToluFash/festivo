@@ -15,12 +15,13 @@ import { Field, TextField } from '../../components/Field.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { DeliveryMark } from '../../components/MessageMarks.tsx';
 import { CheckMark } from '../../components/SecurityTwoFactor.tsx';
-import { ReadOut } from '../../components/ReadOut.tsx';
+import { ReadOut, useReadOut } from '../../components/ReadOut.tsx';
 import { Pill } from '../../components/SettingsParts.tsx';
 import { SheetScrollView } from '../../components/Sheet.tsx';
 import { TextAction } from '../../components/Summary.tsx';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
+import { W } from './MessagesWords.ts';
 import { type Pickable, flagWord, matching, nameCount, pickableLabel } from './ToAudience.ts';
 import { PICKABLE } from './ToSample.ts';
 import { CHW, TW, filled } from './ToWords.ts';
@@ -106,6 +107,43 @@ export function OfflineLine({ words }: { words: string }) {
       <Text size={14} weight="semibold">
         {words}
       </Text>
+    </View>
+  );
+}
+
+/** A list that had not loaded when the connection went, in its own place: what did not load, what to do, and Try again, which turns while it tries (sc-31556, #148975). */
+export function NotLoaded({
+  title,
+  trying,
+  refFor,
+  onRetry,
+  testID,
+}: {
+  title: string;
+  trying: boolean;
+  refFor: (key: string) => (node: ViewInstance | null) => void;
+  onRetry: () => void;
+  testID: string;
+}) {
+  useReadOut(trying ? null : `${title} ${TW.checkConnection}`);
+
+  return (
+    <View style={styles.notLoaded} testID={testID}>
+      <View style={styles.notLoadedWords} accessible>
+        <Text size={16} weight="semibold">
+          {title}
+        </Text>
+        <Text size={15} weight="medium" style={styles.secondary}>
+          {TW.checkConnection}
+        </Text>
+      </View>
+      <TextAction
+        ref={refFor('retry')}
+        label={W.tryAgain}
+        checking={trying ? TW.loading : null}
+        onPress={onRetry}
+        testID={`${testID}.retry`}
+      />
     </View>
   );
 }
@@ -392,6 +430,8 @@ const styles = StyleSheet.create({
   shrink: { flexShrink: 1 },
   pressed: { opacity: tokens.opacityPressed },
   secondary: { color: tokens.colorInkSecondary },
+  notLoaded: { gap: tokens.spaceXs, paddingVertical: tokens.spaceXs },
+  notLoadedWords: { gap: tokens.spaceXxs },
   broken: { color: tokens.colorBroken },
   onDark: { color: tokens.colorInkOnDark, lineHeight: 14.5 * 1.4 },
   figures: { fontVariant: ['tabular-nums'] },

@@ -1,9 +1,11 @@
 import { type Href, router } from 'expo-router';
 
+import { holdScreen, linkKind } from '../src/heldScreen.ts';
 import { linkedPath } from '../src/linkedPath.ts';
 import { openFromOutside } from '../src/openSheets.ts';
+import { holdsSession } from '../src/tokens.ts';
 
-/** A link that opens a screen while a form holds a change asks that form's discard ask first (sc-82245). */
+/** Signed out, a link to a screen that needs an account is held until sign-in and Welcome opens instead; a screen already open stays (sc-149971). */
 export function redirectSystemPath({
   path,
   initial,
@@ -11,6 +13,22 @@ export function redirectSystemPath({
   path: string;
   initial: boolean;
 }): string | null | Promise<string | null> {
+  const kind = linkKind(path);
+  if (kind === 'open') return opened(path, initial);
+
+  return holdsSession().then(
+    (signedIn) => {
+      if (signedIn) return opened(path, initial);
+      if (kind === 'account') holdScreen(path);
+
+      return initial ? '/' : null;
+    },
+    () => (initial ? '/' : null),
+  );
+}
+
+/** A link that opens a screen while a form holds a change asks that form's discard ask first (sc-82245). */
+function opened(path: string, initial: boolean): string | null | Promise<string | null> {
   if (initial) return path;
 
   let now: string | null | undefined;

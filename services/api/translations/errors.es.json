@@ -44,6 +44,8 @@
     "seating_section_limit": "Un plano puede tener hasta 30 zonas. Elimine una para añadir otra.",
     "guest_already_listed": "Ese nombre ya está en la lista.",
     "guest_arrived": "Ya ha llegado, así que sigue en la lista.",
+    "import_not_reversible": "Esta importación ya no se puede revertir.",
+    "import_reversed": "Esta importación ya se ha revertido.",
     "check_in_closed": "Ahora no se pueden registrar llegadas.",
     "staff_number_shared": "Ese número ya está en la lista del personal.",
     "staff_job_staffed": "Hay personas en los turnos de este puesto.",
