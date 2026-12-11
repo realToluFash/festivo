@@ -1,6 +1,7 @@
 import { MENU_COURSE_NAME_MAXIMUM } from '@soirely/api-client';
 import { describe, expect, it } from 'vitest';
 
+import { type Change, choose, placeWords, placesFor } from './runMove.ts';
 import {
   NIGHT_PAGES,
   at,
@@ -8,12 +9,16 @@ import {
   elapsedOf,
   endNowShows,
   expectedStarts,
+  fitsDay,
   nightAt,
   pickerTracks,
   pressDone,
+  pressMove,
   pressSkip,
   pressStart,
+  pressUndoMove,
   queuedWords,
+  slotsOf,
   timeIn,
   trackView,
   tryNow,
@@ -252,5 +257,86 @@ describe('the long course names (sc-3898)', () => {
     expect(names).toHaveLength(2);
     for (const name of names)
       expect([...name].length).toBeLessThanOrEqual(MENU_COURSE_NAME_MAXIMUM);
+  });
+});
+
+describe('Move on the night (sc-3894)', () => {
+  const track = (state: string, id = 'hall') => {
+    const found = nightAt(state).night.tracks.find((one) => one.id === id);
+
+    if (found == null) throw new Error(`no ${id}`);
+
+    return found;
+  };
+  const words = (changes: readonly Change[]) =>
+    changes.map((one) => `${one.title} ${timeIn('en-GB', one.from)} → ${timeIn('en-GB', one.to)}`);
+
+  it('offers places from the running item on, with no To the start', () => {
+    expect(placesFor(slotsOf(track('move_places')), 'cake').map(placeWords)).toEqual([
+      'After Speeches',
+      'After The band’s first set',
+      'After Bouquet toss',
+      'After Dancing',
+      'To the end',
+    ]);
+  });
+
+  it('gives done, running and skipped items no place to go', () => {
+    const slots = slotsOf(track('move_places'));
+
+    expect(placesFor(slots, 'dinner')).toEqual([]);
+    expect(placesFor(slots, 'speeches')).toEqual([]);
+  });
+
+  it('lists every changed planned time for Cake cutting After Speeches', () => {
+    const step = choose(
+      slotsOf(track('move_changes')),
+      'cake',
+      { kind: 'after', id: 'speeches', title: 'Speeches' },
+      fitsDay(0),
+    );
+
+    expect(step.kind === 'changes' && words(step.changes)).toEqual([
+      'Cake cutting 20:45 → 20:25',
+      'First dance 20:30 → 20:50',
+    ]);
+  });
+
+  it('shows the 412’s list with Cake cutting as it now stands', () => {
+    const start = nightAt('move_stale');
+    const step = choose(
+      slotsOf(track('move_stale')),
+      'cake',
+      { kind: 'after', id: 'speeches', title: 'Speeches' },
+      fitsDay(0),
+      start.moving?.stale,
+    );
+
+    expect(step).toMatchObject({ kind: 'changes', stale: true });
+    expect(step.kind === 'changes' && words(step.changes)).toContain('First dance 20:30 → 21:00');
+  });
+
+  it('refuses a move that pushes an item past 05:00, naming it', () => {
+    const step = choose(
+      slotsOf(track('move_outside', 'terrace')),
+      'sunrise',
+      { kind: 'start' },
+      fitsDay(0),
+    );
+
+    expect(step.kind === 'outside' && words(step.outside)).toEqual([
+      'Breakfast rolls 04:15 → 05:15',
+    ]);
+  });
+
+  it('applies the move in one press, and Undo restores it', () => {
+    const start = nightAt('move_moved');
+    const moved = start.moved ?? [];
+    const after = pressUndoMove(start.night, 'hall', moved);
+
+    expect(moved).toHaveLength(2);
+    expect(after.said).toBe('Move undone. Every time is back as it was.');
+    expect(after.tracks).toEqual(nightAt('move_places').night.tracks);
+    expect(pressMove(after, 'hall', moved).tracks).toEqual(start.night.tracks);
   });
 });
