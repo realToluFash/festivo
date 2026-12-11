@@ -1,3 +1,4 @@
+import type { FloorBox as Box } from '@soirely/domain';
 import type { KeyboardEvent, MouseEvent, PointerEvent, ReactNode } from 'react';
 
 import { WheelchairGlyph } from './RoomFeatures.tsx';
@@ -32,14 +33,13 @@ import {
 } from './seating.ts';
 import {
   type Anchor,
-  type Box,
   PILL_STEP,
   clearStack,
   pillBox,
   roundPlaces,
   squarePlaces,
   stackPlaces,
-} from './pillStacks.ts';
+} from '../routes/app/events/seatingPills.ts';
 import {
   type Banner,
   CAPTION_FONT,
@@ -951,7 +951,7 @@ function wordsWide(words: string): number {
   return words.length * 7;
 }
 
-export type { Box } from './pillStacks.ts';
+export type { Box };
 
 /** An item's outline on screen, chairs included, as its rotation leaves it. */
 function footprint(item: Item, s: number, ox: number, oy: number): Box {

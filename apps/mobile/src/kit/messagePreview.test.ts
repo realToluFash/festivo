@@ -2,6 +2,7 @@ import type { GuestMessagePreview, PickableGuest } from '@soirely/api-client';
 import { TOKEN_CLOSE, TOKEN_OPEN } from '@soirely/domain';
 import { describe, expect, it } from 'vitest';
 
+import { ALL_GUESTS, quickWho, whoKey } from './guestMessages.ts';
 import {
   type PreviewPerson,
   type Previewing,
@@ -26,7 +27,7 @@ const GUESTS = [
   guest('g1', 'Camille Dubois', 'fr'),
   guest('g2', 'Amaka Obi'),
 ];
-const PEOPLE = peopleInTo(GUESTS, {}, 'all', [], 'en') ?? [];
+const PEOPLE = peopleInTo(GUESTS, {}, ALL_GUESTS, [], 'en') ?? [];
 const PREVIEW: GuestMessagePreview = {
   guest: {
     id: 'g2',
@@ -51,14 +52,14 @@ describe('Preview as', () => {
   });
 
   it('lists only the guests a choice matches, without those found gone', () => {
-    const people = peopleInTo(GUESTS, { coming: ['g1', 'g3'] }, 'coming', ['g3'], 'en');
+    const people = peopleInTo(GUESTS, { coming: ['g1', 'g3'] }, quickWho('coming'), ['g3'], 'en');
 
     expect(people?.map((one) => one.id)).toEqual(['g1']);
   });
 
   it('waits for both lists', () => {
-    expect(peopleInTo(null, {}, 'all', [], 'en')).toBeNull();
-    expect(peopleInTo(GUESTS, {}, 'coming', [], 'en')).toBeNull();
+    expect(peopleInTo(null, {}, ALL_GUESTS, [], 'en')).toBeNull();
+    expect(peopleInTo(GUESTS, {}, quickWho('coming'), [], 'en')).toBeNull();
   });
 
   it('opens on the first person, and on whoever was last previewed while they are still in To', () => {
@@ -237,5 +238,23 @@ describe('the lines under the preview', () => {
       'typedBraces',
       'nothingToFill',
     ]);
+  });
+});
+
+describe('peopleInTo, for chosen guests and Guests who…', () => {
+  it('reads chosen guests from their ids and conditions from the match kept under their key', () => {
+    const who = {
+      kind: 'conditions' as const,
+      pick: 'who' as const,
+      conditions: [{ type: 'coming' as const }, { type: 'hasMobile' as const }],
+    };
+
+    expect(
+      peopleInTo(GUESTS, {}, { kind: 'chosen', ids: ['g1'] }, [], 'en')?.map((one) => one.id),
+    ).toEqual(['g1']);
+    expect(peopleInTo(GUESTS, {}, who, [], 'en')).toBeNull();
+    expect(
+      peopleInTo(GUESTS, { [whoKey(who)]: ['g3'] }, who, [], 'en')?.map((one) => one.id),
+    ).toEqual(['g3']);
   });
 });

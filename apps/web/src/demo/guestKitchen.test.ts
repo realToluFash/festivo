@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
+import es from '../i18n/locales/es.json';
+import fr from '../i18n/locales/fr.json';
+import pt from '../i18n/locales/pt.json';
+
 import { startOf } from './guest.ts';
 import {
   GUEST_KITCHEN_PAGES,
@@ -149,19 +153,25 @@ describe('who each card is for (pm and ux, 8 Nov; lead, 4506198443)', () => {
 describe('the samples in every language (lead, 4506198441 and 4506242145)', () => {
   const languages = ['fr', 'es', 'pt'] as const;
   const english = Object.keys(GUEST_KITCHEN_ENGLISH).filter((key) => key !== 'notBuilt');
+  const catalogues: Record<(typeof languages)[number], Record<string, unknown>> = {
+    fr: fr.guestKitchen,
+    es: es.guestKitchen,
+    pt: pt.guestKitchen,
+  };
 
   it.each(languages)(
-    '%s has every English line, each in [brackets] but the quote marks',
+    '%s has every English line, each in [brackets] or as l10n wrote it, but the quote marks',
     (lang) => {
       const sample: Record<string, string> = GUEST_KITCHEN_SAMPLES[lang];
+      const written = (key: string) => sample[key] === catalogues[lang][key];
+      const bracketed = (key: string) =>
+        sample[key]?.startsWith('[') === true && sample[key]?.endsWith(']') === true;
 
       expect(Object.keys(sample).sort()).toEqual([...english].sort());
       for (const key of english.filter((one) => one !== 'quote')) {
-        expect([key, sample[key]?.startsWith('[') && sample[key]?.endsWith(']')]).toEqual([
-          key,
-          true,
-        ]);
+        expect([key, written(key) || bracketed(key)]).toEqual([key, true]);
       }
+      expect([lang, written('consent')]).toEqual([lang, true]);
     },
   );
 

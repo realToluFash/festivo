@@ -438,7 +438,7 @@ function ItemRow({
             </Text>
             <Waiting on={waiting} />
           </View>
-          <Chip status="runOut" />
+          <Chip status="runOutOnPlate" />
         </Pressable>
       </View>
     );

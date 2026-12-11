@@ -1,5 +1,6 @@
 {
   "ios": {
-    "NSCameraUsageDescription": "Soirely utilise l’appareil photo pour scanner les codes que les invités présentent à l’entrée."
+    "NSCameraUsageDescription": "Soirely utilise l’appareil photo pour scanner les codes que les invités présentent à l’entrée.",
+    "NSLocalNetworkUsageDescription": "Soirely vérifie votre imprimante sur le réseau local, pour qu’un ticket non imprimé soit signalé par « Échec de l’impression »."
   }
 }

@@ -1,0 +1,48 @@
+# sc-59384: the floor lead on ${EVENT_ID}: the panel's Already changed, Serve without, and Mark available again, scrolling inside the panel. L names the layout. Needs ${METRO_URL}, ${EVENT_ID}, ${L}, ${ORIENT}, ${PX} (a point inside the panel, e.g. 80%).
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor?tab=service
+- extendedWaitUntil: { visible: { id: 'going.course' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'going.choose.*' }, timeout: 45000 }
+- tapOn: { id: 'going.choose.*' }
+- extendedWaitUntil: { visible: { id: runOut.panel }, timeout: 20000 }
+- repeat:
+    while:
+      notVisible: { id: runOut.available }
+    times: 12
+    commands:
+      - swipe:
+          start: '${PX}, 80%'
+          end: '${PX}, 25%'
+- extendedWaitUntil: { visible: { id: runOut.available }, timeout: 5000 }
+- takeScreenshot: how-its-going-${L}-runOutChanged-product
+- repeat:
+    while:
+      notVisible: { id: runOut.bulk.without }
+    times: 12
+    commands:
+      - swipe:
+          start: '${PX}, 25%'
+          end: '${PX}, 80%'
+- tapOn: { id: 'runOut.bulk.without' }
+- extendedWaitUntil: { visible: { id: runOut.confirm }, timeout: 10000 }
+- takeScreenshot: how-its-going-${L}-runOutWithout-confirm-product
+- tapOn: { id: 'runOut.confirm.go' }
+- extendedWaitUntil: { notVisible: { id: runOut.confirm }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: runOut.panel }, timeout: 5000 }
+- takeScreenshot: how-its-going-${L}-runOutWithout-product
+- repeat:
+    while:
+      notVisible: { id: runOut.available }
+    times: 12
+    commands:
+      - swipe:
+          start: '${PX}, 80%'
+          end: '${PX}, 25%'
+- tapOn: { id: 'runOut.available' }
+- extendedWaitUntil: { notVisible: { id: runOut.panel }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'going.course' }, timeout: 10000 }
+- takeScreenshot: how-its-going-${L}-runOutAvailable-product

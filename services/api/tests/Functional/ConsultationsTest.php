@@ -545,6 +545,9 @@ final class ConsultationsTest extends ApiTestCase
         self::assertSame('booked', $this->changeTo($enquiry, $id, [...$video, 'link' => 'https://meet.example.com/abc'])['told'], 'a link where there was none confirms it again');
         self::assertSame('booked', $this->changeTo($enquiry, $id, [...$video, 'link' => 'https://meet.example.com/abc', 'ledBy' => $this->membershipOf($member)->getId()->toRfc4122()])['told'], 'Led by alone is no change');
         self::assertSame('changed', $this->changeTo($enquiry, $id, [...$video, 'link' => 'https://meet.example.com/xyz'])['told'], 'a link changed afterwards is');
+        self::service(EntityManagerInterface::class)->clear();
+        $reloaded = $this->only($this->send($this->owner, 'GET', $this->path($enquiry)));
+        self::assertSame(['https://meet.example.com/xyz', 'changed'], [$reloaded['link'], $reloaded['told']], 'a link changed for another is saved');
         self::assertSame('booked', $this->changeTo($enquiry, $id, [...$video, 'link' => 'https://meet.example.com/abc'])['told'], 'put back as it was told, it is as booked');
         self::assertSame('changed', $this->changeTo($enquiry, $id, [...$video, 'time' => '16:00', 'link' => 'https://meet.example.com/abc'])['told']);
         self::assertSame('changed', $this->changeTo($enquiry, $id, [...$video, 'timeZone' => 'Europe/London', 'time' => '14:00', 'link' => 'https://meet.example.com/abc'])['told'], 'the same instant in another zone is a change');
@@ -554,6 +557,14 @@ final class ConsultationsTest extends ApiTestCase
         $tripId = $this->only($this->book($this->owner, $roundTrip, $inPerson))['id'];
         self::assertSame('changed', $this->changeTo($roundTrip, $tripId, [...$inPerson, 'how' => 'video_call', 'link' => 'https://meet.example.com/abc'])['told'], 'a link on another How is a change');
         self::assertSame('booked', $this->changeTo($roundTrip, $tripId, $inPerson)['told'], 'back to In person with no Where, it is as booked');
+
+        $moved = $this->enquiry($this->owner, $this->owner, 'Amaka Eze');
+        $placed = [...$inPerson, 'where' => '12 Marylebone Lane'];
+        $movedId = $this->only($this->book($this->owner, $moved, $placed))['id'];
+        self::assertSame('changed', $this->changeTo($moved, $movedId, [...$placed, 'where' => '4 Admiralty Way'])['told'], 'a Where changed afterwards is');
+        self::service(EntityManagerInterface::class)->clear();
+        $reloaded = $this->only($this->send($this->owner, 'GET', $this->path($moved)));
+        self::assertSame(['4 Admiralty Way', 'changed'], [$reloaded['where'], $reloaded['told']], 'a Where changed for another is saved');
 
         $page = $this->send($this->owner, 'POST', $this->path($enquiry) . '/consultations/' . $id . '/cancel');
         self::assertSame('cancelled', $this->only($page)['told']);

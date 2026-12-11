@@ -9,18 +9,18 @@ import {
   type EnquiryPerson,
 } from '@soirely/api-client';
 import { readerZoneOf } from '@soirely/domain';
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
 import { ActionPair } from '../../../components/ActionPair.tsx';
 import { Broken } from '../../../components/EventPageParts.tsx';
 import { Glyph, type GlyphName } from '../../../components/Glyph.tsx';
-import { Ask, Head } from '../../../components/SettingsParts.tsx';
-import { ZoneField } from '../../../components/ZonePicker.tsx';
+import { Ask } from '../../../components/SettingsParts.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
 import { useServerNow } from '../../../serverNow.ts';
 import { useSession } from '../../../session.ts';
+import { timeZoneChoices } from '../../../zoneAndCurrencyChoices.ts';
 import {
   CONSULTATION_FIELDS,
   CONSULTATION_WHERE_MOST,
@@ -62,8 +62,8 @@ export function ConsultationsCard({
   onOpen,
 }: {
   enquiry: Enquiry;
-  /** The consultation a move or cancel notification opened the page at (sc-37133). */
-  arrived: string | null;
+  /** The consultation a move or cancel notification opened the page at (sc-37133), and that navigation's key. */
+  arrived: { id: string; key: string } | null;
   onOpen: (panel: ConsultationPanel) => void;
 }) {
   const { t } = useTranslation();
@@ -71,15 +71,11 @@ export function ConsultationsCard({
   const list = enquiry.consultations;
 
   return (
-    <section className="desk-block enq-card con-card" aria-labelledby={id}>
-      <Head
-        title={
-          <span id={id} className="con-card-title">
-            {t('enquiries.consultations.title')}
-            {list.length > 0 && <span className="con-count">{list.length}</span>}
-          </span>
-        }
-      />
+    <section className="con-card" aria-labelledby={id}>
+      <div className="con-card-head">
+        <h2 id={id}>{t('enquiries.consultations.title')}</h2>
+        {list.length > 0 && <span className="con-count">{list.length}</span>}
+      </div>
       {list.length === 0 ? (
         <div className="con-none">
           <p className="con-none-title">{t('enquiries.consultations.none')}</p>
@@ -95,7 +91,7 @@ export function ConsultationsCard({
               consultation={one}
               manages={enquiry.may.chooseLeader}
               client={enquiry.clientName ?? ''}
-              lit={arrived === one.id}
+              lit={arrived?.id === one.id ? arrived.key : null}
               onChange={() => onOpen({ kind: 'book', change: one })}
               onCancel={() => onOpen({ kind: 'cancel', consultation: one })}
               onTell={() => onOpen({ kind: 'tell', id: one.id })}
@@ -131,7 +127,7 @@ function ConsultationRow({
   consultation: Consultation;
   manages: boolean;
   client: string;
-  lit: boolean;
+  lit: string | null;
   onChange: () => void;
   onCancel: () => void;
   onTell: () => void;
@@ -143,13 +139,13 @@ function ConsultationRow({
   const { status, ledBy } = consultation;
 
   useEffect(() => {
-    if (!lit) return;
+    if (lit == null) return;
     tell.current?.scrollIntoView?.({ block: 'center' });
     tell.current?.focus();
   }, [lit]);
 
   return (
-    <li className={lit ? `con-row is-${status} is-lit` : `con-row is-${status}`}>
+    <li className={lit != null ? `con-row is-${status} is-lit` : `con-row is-${status}`}>
       <div className="con-row-top">
         <p className="con-when">
           <span className="con-day">{dayWords(consultation, locale)}</span>
@@ -168,13 +164,7 @@ function ConsultationRow({
         </a>
       )}
       {ledBy != null ? (
-        <p className="con-led">
-          {t('enquiries.consultations.ledBy', {
-            name: ledBy.you
-              ? t('enquiries.consultations.ledByYou', { name: ledBy.name })
-              : ledBy.name,
-          })}
-        </p>
+        <p className="con-led">{t('enquiries.consultations.ledBy', { name: ledBy.name })}</p>
       ) : (
         manages && (
           <p className="con-nobody">
@@ -255,12 +245,11 @@ function violationsOf(error: unknown): Problems | null {
   return found;
 }
 
-/** Book a consultation and Change: docked at the desk, a sheet when narrow, as Close as lost is. */
+/** Book a consultation and Change: docked at the desk, and under the page when narrow, as the demo draws it. */
 export function BookConsultation({
   organisationId,
   enquiry,
   change,
-  docked,
   onClose,
   onDone,
   onNotOpen,
@@ -268,7 +257,6 @@ export function BookConsultation({
   organisationId: string;
   enquiry: Enquiry;
   change: Consultation | null;
-  docked: boolean;
   onClose: () => void;
   onDone: (next: Enquiry) => void;
   onNotOpen: () => void;
@@ -293,9 +281,7 @@ export function BookConsultation({
   const problems: Problems = { ...refused, ...local };
   const skip = skipLine(draft, locale, t);
 
-  useEffect(() => {
-    if (docked) heading.current?.focus();
-  }, [docked]);
+  useEffect(() => heading.current?.focus(), []);
 
   useEffect(() => {
     if (!chooses) return undefined;
@@ -374,8 +360,9 @@ export function BookConsultation({
     problems[field] == null
       ? {}
       : { 'aria-invalid': true as const, 'aria-describedby': `${id}-${field}-error` };
-  const box = (field: ConsultationField) =>
-    problems[field] == null ? 'desk-box' : 'desk-box is-wrong';
+  const input = (field: ConsultationField) =>
+    problems[field] == null ? 'input' : 'input input-wrong';
+  const zones = useMemo(() => timeZoneChoices([draft.timeZone]), [draft.timeZone]);
   const leader = change?.ledBy ?? null;
 
   const fields = (
@@ -394,34 +381,28 @@ export function BookConsultation({
         </Broken>
       )}
       <div className="con-pair">
-        <div className="desk-field">
-          <label htmlFor={`${id}-date`} className="desk-label">
-            {t('enquiries.consultations.date')}
-          </label>
-          <div className={box('date')}>
-            <input
-              id={`${id}-date`}
-              type="date"
-              value={draft.date}
-              {...told('date')}
-              onChange={(event) => set({ date: event.target.value }, true)}
-            />
-          </div>
+        <div className="field">
+          <label htmlFor={`${id}-date`}>{t('enquiries.consultations.date')}</label>
+          <input
+            id={`${id}-date`}
+            className={input('date')}
+            type="date"
+            value={draft.date}
+            {...told('date')}
+            onChange={(event) => set({ date: event.target.value }, true)}
+          />
           {fieldError('date')}
         </div>
-        <div className="desk-field">
-          <label htmlFor={`${id}-time`} className="desk-label">
-            {t('enquiries.consultations.startTime')}
-          </label>
-          <div className={box('time')}>
-            <input
-              id={`${id}-time`}
-              type="time"
-              value={draft.time}
-              {...told('time')}
-              onChange={(event) => set({ time: event.target.value }, true)}
-            />
-          </div>
+        <div className="field">
+          <label htmlFor={`${id}-time`}>{t('enquiries.consultations.startTime')}</label>
+          <input
+            id={`${id}-time`}
+            className={input('time')}
+            type="time"
+            value={draft.time}
+            {...told('time')}
+            onChange={(event) => set({ time: event.target.value }, true)}
+          />
           {fieldError('time')}
         </div>
       </div>
@@ -432,31 +413,36 @@ export function BookConsultation({
         </p>
       )}
       <div className="con-pair">
-        <div className="desk-field">
-          <label htmlFor={`${id}-length`} className="desk-label">
-            {t('enquiries.consultations.length')}
-          </label>
-          <div className="desk-box ev-select">
-            <select
-              id={`${id}-length`}
-              value={draft.minutes}
-              onChange={(event) => set({ minutes: Number(event.target.value) })}
-            >
-              {CONSULTATION_LENGTHS.map((one) => (
-                <option key={one} value={one}>
-                  {t(`enquiries.consultations.lengths.${one}`)}
-                </option>
-              ))}
-            </select>
-          </div>
+        <div className="field">
+          <label htmlFor={`${id}-length`}>{t('enquiries.consultations.length')}</label>
+          <select
+            id={`${id}-length`}
+            className="input"
+            value={draft.minutes}
+            onChange={(event) => set({ minutes: Number(event.target.value) })}
+          >
+            {CONSULTATION_LENGTHS.map((one) => (
+              <option key={one} value={one}>
+                {t(`enquiries.consultations.lengths.${one}`)}
+              </option>
+            ))}
+          </select>
         </div>
-        <ZoneField
-          id={`${id}-zone`}
-          label={t('enquiries.consultations.timeZone')}
-          held={draft.timeZone}
-          value={draft.timeZone}
-          onChange={(timeZone) => set({ timeZone }, true)}
-        />
+        <div className="field">
+          <label htmlFor={`${id}-zone`}>{t('enquiries.consultations.timeZone')}</label>
+          <select
+            id={`${id}-zone`}
+            className="input"
+            value={draft.timeZone}
+            onChange={(event) => set({ timeZone: event.target.value }, true)}
+          >
+            {zones.map((one) => (
+              <option key={one.value} value={one.value}>
+                {one.label}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
       <fieldset className="con-how-pick">
         <legend className="desk-label">{t('enquiries.consultations.howLabel')}</legend>
@@ -480,28 +466,25 @@ export function BookConsultation({
         </div>
       </fieldset>
       {draft.how === 'in_person' && (
-        <div className="desk-field">
-          <div className="con-field-heading">
-            <label htmlFor={`${id}-where`} className="desk-label">
-              {t('enquiries.consultations.where')}
-            </label>
+        <div className="field">
+          <div className="field-heading con-field-heading">
+            <label htmlFor={`${id}-where`}>{t('enquiries.consultations.where')}</label>
             <span className="con-optional">{t('enquiries.consultations.optional')}</span>
           </div>
-          <p id={`${id}-where-help`} className="desk-help">
-            {t('enquiries.consultations.whereHint')}
-          </p>
-          <div className={box('where')}>
-            <textarea
-              id={`${id}-where`}
-              rows={2}
-              value={draft.where}
-              {...told('where')}
-              onChange={(event) => set({ where: event.target.value })}
-            />
-          </div>
+          <p className="desk-help">{t('enquiries.consultations.whereHint')}</p>
+          <textarea
+            id={`${id}-where`}
+            className={`${input('where')} con-where-field`}
+            rows={2}
+            value={draft.where}
+            {...told('where')}
+            onChange={(event) => set({ where: event.target.value })}
+          />
           <p
             className={
-              [...draft.where].length > CONSULTATION_WHERE_MOST ? 'desk-help is-over' : 'desk-help'
+              [...draft.where].length > CONSULTATION_WHERE_MOST
+                ? 'con-counter is-over'
+                : 'con-counter'
             }
           >
             {t('enquiries.consultations.count', {
@@ -513,25 +496,22 @@ export function BookConsultation({
         </div>
       )}
       {draft.how === 'video_call' && (
-        <div className="desk-field">
-          <div className="con-field-heading">
-            <label htmlFor={`${id}-link`} className="desk-label">
-              {t('enquiries.consultations.link')}
-            </label>
+        <div className="field">
+          <div className="field-heading con-field-heading">
+            <label htmlFor={`${id}-link`}>{t('enquiries.consultations.link')}</label>
             <span className="con-optional">{t('enquiries.consultations.optional')}</span>
           </div>
           <p className="desk-help">{t('enquiries.consultations.linkHint')}</p>
-          <div className={box('link')}>
-            <input
-              id={`${id}-link`}
-              type="url"
-              inputMode="url"
-              placeholder={t('enquiries.consultations.linkPlaceholder')}
-              value={draft.link}
-              {...told('link')}
-              onChange={(event) => set({ link: event.target.value })}
-            />
-          </div>
+          <input
+            id={`${id}-link`}
+            className={input('link')}
+            type="url"
+            inputMode="url"
+            placeholder={t('enquiries.consultations.linkPlaceholder')}
+            value={draft.link}
+            {...told('link')}
+            onChange={(event) => set({ link: event.target.value })}
+          />
           {fieldError('link')}
         </div>
       )}
@@ -539,36 +519,32 @@ export function BookConsultation({
         <p className="desk-line con-phone">{t('enquiries.consultations.phoneNothing')}</p>
       )}
       {chooses ? (
-        <div className="desk-field">
-          <label htmlFor={`${id}-ledBy`} className="desk-label">
-            {t('enquiries.consultations.ledByLabel')}
-          </label>
-          <div className={box('ledBy')}>
-            <select
-              id={`${id}-ledBy`}
-              value={draft.ledBy ?? ''}
-              className={draft.ledBy == null ? 'is-empty' : undefined}
-              aria-disabled={people == null || undefined}
-              {...told('ledBy')}
-              onChange={(event) =>
-                set({ ledBy: event.target.value === '' ? null : event.target.value })
-              }
-            >
-              <option value="" disabled>
-                {t('enquiries.consultations.chooseLeader')}
+        <div className="field">
+          <label htmlFor={`${id}-ledBy`}>{t('enquiries.consultations.ledByLabel')}</label>
+          <select
+            id={`${id}-ledBy`}
+            value={draft.ledBy ?? ''}
+            className={draft.ledBy == null ? `${input('ledBy')} input-unchosen` : input('ledBy')}
+            aria-disabled={people == null || undefined}
+            {...told('ledBy')}
+            onChange={(event) =>
+              set({ ledBy: event.target.value === '' ? null : event.target.value })
+            }
+          >
+            <option value="" disabled>
+              {t('enquiries.consultations.chooseLeader')}
+            </option>
+            {leaderChoices(people, leader, enquiry.assignedTo).map((one) => (
+              <option key={one.membershipId} value={one.membershipId}>
+                {one.you ? t('enquiries.consultations.ledByYou', { name: one.name }) : one.name}
               </option>
-              {leaderChoices(people, leader, enquiry.assignedTo).map((one) => (
-                <option key={one.membershipId} value={one.membershipId}>
-                  {one.you ? t('enquiries.consultations.ledByYou', { name: one.name }) : one.name}
-                </option>
-              ))}
-            </select>
-          </div>
+            ))}
+          </select>
           {fieldError('ledBy')}
         </div>
       ) : (
-        <div className="desk-field">
-          <p className="desk-label">{t('enquiries.consultations.ledByLabel')}</p>
+        <div className="field">
+          <p className="con-label">{t('enquiries.consultations.ledByLabel')}</p>
           <p className="con-fixed">
             {change == null
               ? t('enquiries.consultations.ledByYou', { name: viewerName })
@@ -598,20 +574,6 @@ export function BookConsultation({
     : change == null
       ? t('enquiries.consultations.bookIt')
       : t('enquiries.consultations.saveChanges');
-
-  if (!docked)
-    return (
-      <Ask
-        title={title}
-        keep={t('enquiries.consultations.cancel')}
-        go={go}
-        red={false}
-        onKeep={onClose}
-        onGo={press}
-      >
-        {fields}
-      </Ask>
-    );
 
   return (
     <aside className="con-panel" aria-labelledby={`${id}-title`}>
