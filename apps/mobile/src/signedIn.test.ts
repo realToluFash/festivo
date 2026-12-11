@@ -55,6 +55,7 @@ const { HOME_TAPPED } = await import('./kit/appNav.ts');
 const { useInvitationAnswers, useWaitingInvitations } = await import('./invitations.ts');
 const { waitingInvitations } = await import('@soirely/domain');
 const { default: i18next } = await import('i18next');
+const { holdScreen, takeHeldScreen } = await import('./heldScreen.ts');
 
 const account = {
   id: 'usr_1',
@@ -218,9 +219,11 @@ describe('opening the signed-in home at launch', () => {
     const doorCode = { ...account, verified: false };
     api.me.mockResolvedValue(doorCode);
     api.organisationsWithPaused.mockRejectedValue(new Error('account_unverified'));
+    holdScreen('/calendar');
 
     await expect(launchSignedIn()).resolves.toBe(true);
     expect(useSignedIn()).toMatchObject({ account: doorCode, organisation: null });
+    expect(takeHeldScreen()).toBeNull();
     expect(router.replace).not.toHaveBeenCalled();
 
     api.organisationsWithPaused.mockClear();
