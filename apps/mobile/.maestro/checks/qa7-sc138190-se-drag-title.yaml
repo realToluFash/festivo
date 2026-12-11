@@ -1,0 +1,59 @@
+# sc-138190: on the iPhone SE with the keys up in Edit the rules, one slow upward drag from y 55 to y 10 (title). Run `keys on --se` first.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=staff
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.card'
+    timeout: 30000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'briefing\.rules'
+    direction: DOWN
+    centerElement: true
+    timeout: 10000
+- tapOn:
+    id: 'briefing\.rules'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.rules\.box|briefing\.rules\.edit|briefing\.rules\.view'
+    timeout: 15000
+- runFlow:
+    when:
+      notVisible:
+        id: 'briefing\.rules\.box'
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: 'briefing\.rules\.edit'
+          direction: DOWN
+          timeout: 10000
+      - tapOn:
+          id: 'briefing\.rules\.edit'
+      - waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.rules\.editing'
+    timeout: 5000
+- takeScreenshot: se-rules-keys-down
+- tapOn:
+    id: 'briefing\.rules\.box'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.rules\.editing'
+    timeout: 5000
+- takeScreenshot: se-drag-title-before
+- swipe:
+    start: 187, 55
+    end: 187, 10
+    duration: 900
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.rules\.editing|briefing\.card'
+    timeout: 5000
+- takeScreenshot: se-drag-title-after
