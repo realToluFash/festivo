@@ -2127,15 +2127,16 @@ describe('a notice answering a send comes into view (sc-24496)', () => {
     expect(text).toMatch(/:\s*Math\.max\(insets\.bottom, tokens\.spaceLg\)/u);
   });
 
-  it('leaves the seating bar on the event body, which already clears the phone tab bar (sc-4027)', () => {
+  it('floats the seating bar over the phone tab bar and its fade, at the demo’s height (sc-4027, sc-145506)', () => {
     const frame = readFileSync(join('src', 'components', 'AppFrame.tsx'), 'utf8');
     const seating = readFileSync(join('src', 'components', 'seating', 'EventSeating.tsx'), 'utf8');
 
     expect(frame).toMatch(
-      /eventTabs[\s\S]{0,120}?paddingBottom:\s*phoneTabBarClearance\(insets\.bottom\)/u,
+      /<TabBar inEvent=\{inEvent\} \/>\}\s*<FrameOverlayHost store=\{float\} \/>/u,
     );
-    expect(seating).not.toContain('phoneTabBarClearance');
-    expect(seating).toMatch(/bar:\s*\{\s*position:\s*'absolute',\s*bottom:\s*tokens\.spaceSm,/u);
+    expect(seating).toMatch(
+      /<OverTabs>\s*<View\s*style=\{\[\s*styles\.bar,[\s\S]{0,80}?bottom:\s*phoneTabBarClearance\(insets\.bottom\)\s*\+\s*tokens\.spaceSm/u,
+    );
   });
 
   it('lifts the budget Send bar clear of the phone tab bar, as it sits outside the event body (sc-1300)', () => {
