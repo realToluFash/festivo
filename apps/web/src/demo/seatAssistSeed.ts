@@ -87,6 +87,10 @@ export function seatSeedOf(state: SeatState): { ui: Ui; start: SeatStart } {
       return { ui: acceptSeats(changedEight(proposed), null), start: asked };
     case 'seatRowDiscarded':
       return { ui: discardSeats(proposed, 't4'), start: asked };
+    case 'seatCardDiscarded':
+      return { ui: discardSeats(proposed, null), start: asked };
+    case 'seatCardDiscardedRest':
+      return { ui: discardSeats(acceptSeats(proposed, ['t8']), null), start: asked };
     case 'seatNobody':
       return { ui: seatUi(seedOf('everyoneSeated')), start: ASKER };
     case 'seatAutoHas':

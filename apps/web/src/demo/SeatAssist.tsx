@@ -7,7 +7,7 @@ import { Sparkle, useAssistantShared } from './AssistantPanel.tsx';
 import { DemoOnly } from './SingleSignOnParts.tsx';
 import { costLine } from './assistantDraft.ts';
 import { AW, DRAFTS_BACK, SAMPLE_TODAY, untilWords, workingLine } from './assistantPanel.ts';
-import { AUTO_WORDS, PROPOSED_AT, proposedParties, withoutProposal } from './autoSeat.ts';
+import { AUTO_WORDS, PROPOSED_AT, withoutProposal } from './autoSeat.ts';
 import { type Party, PRIYA, partyTitle } from './seating.ts';
 import {
   type Chip,
@@ -24,6 +24,7 @@ import {
   discardSeats,
   endedByAuto,
   groupChip,
+  liveRow,
   lookedAtSeats,
   namesOf,
   offerOf,
@@ -44,19 +45,6 @@ const SEAT_ASK = /\b(seat|seats|table|tables|place)\b/iu;
 
 function partyOf(ui: Ui, id: string): Party | undefined {
   return ui.tray.find((party) => party.id === id);
-}
-
-/** A pending row as the plan has it now: a guest seated by hand or no longer coming has left it (AC, A guest who leaves the proposal). */
-function liveRow(ui: Ui, row: SeatRow): SeatRow {
-  if (row.at !== 'pending' && row.at !== 'stale') return row;
-  const item = ui.plan.items.find((one) => one.id === row.table);
-  const parties = item == null ? [] : proposedParties(item);
-
-  return {
-    ...row,
-    parties,
-    people: item == null ? 0 : item.chairs.filter((chair) => chair.proposed != null).length,
-  };
 }
 
 function ProposedMark() {
@@ -150,8 +138,11 @@ function SeatCard({ assist, fr }: { assist: SeatAssist; fr: boolean }) {
   const { ui, set } = useSeating();
   const titleId = useId();
   const rows = assist.rows
-    .map((row) => liveRow(ui, row))
-    .filter((row) => !((row.at === 'pending' || row.at === 'stale') && row.people === 0));
+    .map((row) => liveRow(ui.plan, row))
+    .filter(
+      (row) =>
+        row.at !== 'cleared' && !((row.at === 'pending' || row.at === 'stale') && row.people === 0),
+    );
   const pending = rows.filter((row) => row.at === 'pending');
   const open = rows.filter((row) => row.at === 'pending' || row.at === 'stale');
   const guests = pending.reduce((sum, row) => sum + row.people, 0);
@@ -189,6 +180,14 @@ function SeatCard({ assist, fr }: { assist: SeatAssist; fr: boolean }) {
             onDiscard={() => set((now) => discardSeats(now, row.table))}
           />
         ))}
+        {assist.said != null && (
+          <li className="sa-row is-gone">
+            <p className="sa-said">
+              <Glyph name="info" size={16} weight={2.2} />
+              <span>{assist.said}</span>
+            </p>
+          </li>
+        )}
       </ul>
       {assist.notPlaced.length > 0 && (
         <section className="sa-out" aria-label={SA.notPlaced}>
@@ -228,12 +227,6 @@ function SeatCard({ assist, fr }: { assist: SeatAssist; fr: boolean }) {
             ))}
           </ul>
         </section>
-      )}
-      {assist.said != null && (
-        <p className="sa-said">
-          <Glyph name="info" size={16} weight={2.2} />
-          <span>{assist.said}</span>
-        </p>
       )}
       {open.length > 0 && (
         <div className="sa-card-acts">

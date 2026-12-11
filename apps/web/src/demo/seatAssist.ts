@@ -1,4 +1,11 @@
-import { NO_PROPOSAL, accepted, isChanged, stampOf, withoutProposal } from './autoSeat.ts';
+import {
+  NO_PROPOSAL,
+  accepted,
+  isChanged,
+  proposedParties,
+  stampOf,
+  withoutProposal,
+} from './autoSeat.ts';
 import { demoWords } from './demoWords.ts';
 import {
   type Item,
@@ -43,6 +50,7 @@ export const SEAT_WORDS = {
   tables_other: '{{count}} tables',
   changed: '{{table}} changed since this was proposed. Ask again for {{table}}.',
   discardedRow: '{{table}}’s proposal discarded. Those {{n}} are back under Without a seat.',
+  discardedCard: 'This proposal is discarded. Those {{n}} are back under Without a seat.',
   discardedAll:
     'The rest of this proposal is discarded. Those {{n}} are back under Without a seat.',
   nobody: 'Everyone who is coming has a seat.',
@@ -96,6 +104,8 @@ export const SEAT_STATES = [
   'seatStale',
   'seatAllOneRefused',
   'seatRowDiscarded',
+  'seatCardDiscarded',
+  'seatCardDiscardedRest',
   'seatNobody',
   'seatAutoHas',
   'seatAutoEnded',
@@ -122,6 +132,8 @@ export const SEAT_STATE_NAMES: Record<SeatState, string> = {
   seatStale: 'Table 8’s Accept refused: it changed since the proposal',
   seatAllOneRefused: 'Accept all with Table 8 changed: two tables seated, one refused, Undo',
   seatRowDiscarded: 'Table 4’s row discarded, its two back under Without a seat',
+  seatCardDiscarded: 'The card’s Discard with nothing handled: This proposal is discarded',
+  seatCardDiscardedRest: 'The card’s Discard after Table 8 was accepted: The rest of this proposal',
   seatNobody: 'Nobody to seat: no chips, the line',
   seatAutoHas: 'Auto-seat by group has a proposal: no chips, the line',
   seatAutoEnded: 'The card ended by an Auto-seat proposal',
@@ -269,7 +281,8 @@ export const PROPOSALS: Readonly<Record<Chip, Proposal>> = {
   },
 };
 
-export type RowAt = 'pending' | 'accepted' | 'stale' | 'discarded';
+/** `cleared` is a row the card's Discard cleared: it leaves the card, and the card's one line takes its place. */
+export type RowAt = 'pending' | 'accepted' | 'stale' | 'discarded' | 'cleared';
 
 export interface SeatRow {
   table: string;
@@ -371,6 +384,18 @@ export function proposedOn(ui: Ui, asked: Chip, over: SeatAssist['over'] = null)
   };
 }
 
+/** A pending or refused row as the plan has it now: a guest seated by hand or no longer coming has left it (AC, A guest who leaves the proposal). */
+export function liveRow(plan: Plan, row: SeatRow): SeatRow {
+  if (row.at !== 'pending' && row.at !== 'stale') return row;
+  const item = plan.items.find((one) => one.id === row.table);
+
+  return {
+    ...row,
+    parties: item == null ? [] : proposedParties(item),
+    people: item == null ? 0 : item.chairs.filter((chair) => chair.proposed != null).length,
+  };
+}
+
 export function pendingRows(assist: SeatAssist | null | undefined): SeatRow[] {
   return assist?.phase !== 'card'
     ? []
@@ -451,7 +476,12 @@ export function acceptSeats(now: Ui, ids: readonly string[] | null): Ui {
       ),
     },
     assist: next,
-    undo: { plan: now.plan, tray: now.tray, auto: now.auto, assist },
+    undo: {
+      plan: now.plan,
+      tray: now.tray,
+      auto: now.auto,
+      assist: withRows(assist, (row) => (changed.includes(row) ? { ...row, at: 'stale' } : row)),
+    },
     bar: { kind: 'undo', words, does: 'undo' },
     save: 'saving',
     spoken: words,
@@ -462,11 +492,13 @@ export function discardSeats(now: Ui, id: string | null): Ui {
   const assist = now.assist;
   if (assist?.phase !== 'card') return now;
   const gone = pendingRows(assist).filter((row) => id == null || row.table === id);
-  const people = gone.reduce((sum, row) => sum + row.people, 0);
+  const live = new Map(gone.map((row) => [row, liveRow(now.plan, row).people]));
+  const people = [...live.values()].reduce((sum, n) => sum + n, 0);
+  const handled = assist.rows.some((row) => row.at === 'accepted' || row.at === 'discarded');
   const words =
-    id == null
-      ? say(SA.discardedAll, { n: people })
-      : say(SA.discardedRow, { table: gone[0]?.name ?? '', n: people });
+    id != null
+      ? say(SA.discardedRow, { table: gone[0]?.name ?? '', n: people })
+      : say(handled ? SA.discardedAll : SA.discardedCard, { n: people });
   let plan = now.plan;
 
   for (const row of gone) plan = withoutProposal(plan, row.table);
@@ -481,7 +513,11 @@ export function discardSeats(now: Ui, id: string | null): Ui {
       ),
     },
     assist: {
-      ...withRows(assist, (row) => (gone.includes(row) ? { ...row, at: 'discarded' } : row)),
+      ...withRows(assist, (row) =>
+        gone.includes(row)
+          ? { ...row, at: id == null ? 'cleared' : 'discarded', people: live.get(row) ?? 0 }
+          : row,
+      ),
       said: id == null ? words : assist.said,
     },
     bar: null,

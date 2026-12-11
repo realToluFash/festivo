@@ -17,7 +17,7 @@ import {
   tableProposedWords,
 } from './seatAssist.ts';
 import { changedEight, seatSeedOf } from './seatAssistSeed.ts';
-import { freshUi, proposedUi } from './seatingSeed.ts';
+import { type Ui, freshUi, proposedUi } from './seatingSeed.ts';
 
 const party = (id: string, group: string | null, companions: string[] = []): Party => ({
   id,
@@ -28,6 +28,31 @@ const party = (id: string, group: string | null, companions: string[] = []): Par
 });
 
 const proposed = () => proposedOn({ ...freshUi(), tab: 'seat' }, 'everyone');
+
+function oneLeftFour(ui: Ui): Ui {
+  let cut = false;
+
+  return {
+    ...ui,
+    plan: {
+      ...ui.plan,
+      items: ui.plan.items.map((item) =>
+        item.id !== 't4'
+          ? item
+          : {
+              ...item,
+              chairs: item.chairs.map((chair) => {
+                if (cut || chair.state !== 'empty' || chair.proposed == null) return chair;
+                cut = true;
+                const { proposed: _who, proposedParty: _party, ...rest } = chair;
+
+                return rest;
+              }),
+            },
+      ),
+    },
+  };
+}
 
 describe('what the panel offers', () => {
   it('offers chips only to seating.manage, with drafting on, somebody to seat and no Auto-seat proposal', () => {
@@ -129,6 +154,12 @@ describe('accepting', () => {
     );
     expect(ui.assist?.rows.map((row) => row.at)).toEqual(['accepted', 'stale', 'accepted']);
   });
+
+  it('Undo after Accept all keeps the refused table refused', () => {
+    const ui = acceptSeats(changedEight(proposed()), null);
+
+    expect(ui.undo?.assist?.rows.map((row) => row.at)).toEqual(['pending', 'stale', 'pending']);
+  });
 });
 
 describe('discarding and ending', () => {
@@ -141,6 +172,31 @@ describe('discarding and ending', () => {
       ui.plan.items.find((item) => item.id === 't4')?.chairs.some((chair) => chair.proposed),
     ).toBe(false);
     expect(ui.auto.stamps.t4).toBeUndefined();
+  });
+
+  it('counts a row’s guests as the plan has them now', () => {
+    const ui = discardSeats(oneLeftFour(proposed()), 't4');
+
+    expect(ui.spoken).toBe('Table 4’s proposal discarded. Those 1 are back under Without a seat.');
+    expect(ui.assist?.rows.find((row) => row.table === 't4')?.people).toBe(1);
+  });
+
+  it('the card’s Discard with nothing handled says the whole proposal, in one line', () => {
+    const ui = discardSeats(proposed(), null);
+
+    expect(ui.spoken).toBe('This proposal is discarded. Those 9 are back under Without a seat.');
+    expect(ui.assist?.said).toBe(ui.spoken);
+    expect(ui.assist?.rows.map((row) => row.at)).toEqual(['cleared', 'cleared', 'cleared']);
+    expect(assistPending(ui)).toBe(false);
+  });
+
+  it('the card’s Discard after a table was seated says the rest', () => {
+    const ui = discardSeats(acceptSeats(proposed(), ['t8']), null);
+
+    expect(ui.spoken).toBe(
+      'The rest of this proposal is discarded. Those 6 are back under Without a seat.',
+    );
+    expect(ui.assist?.rows.map((row) => row.at)).toEqual(['cleared', 'accepted', 'cleared']);
   });
 
   it('says who proposed a table’s dashed seats', () => {
