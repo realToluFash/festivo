@@ -16,7 +16,7 @@ appId: host.exp.Exponent
 - takeScreenshot: card-center-lost-demo
 - openLink: ${METRO_URL}/--/demo/lock-screen-card?state=earlier_day&surface=center
 - waitForAnimationToEnd: { timeout: 6000 }
-- extendedWaitUntil: { visible: '.*Foyer · Friday.*', timeout: 20000 }
+- extendedWaitUntil: { visible: '.*Late bar · since 23:30.*', timeout: 20000 }
 - takeScreenshot: card-center-earlier_day-demo
 - openLink: ${METRO_URL}/--/demo/lock-screen-card?state=push_off&surface=center
 - waitForAnimationToEnd: { timeout: 6000 }
