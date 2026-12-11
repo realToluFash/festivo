@@ -1,0 +1,169 @@
+import { ApiError } from '@soirely/api-client';
+import {
+  type NextAsk,
+  type ServiceAskRead,
+  type ServiceCourseRead,
+  type ServiceGuestRead,
+  tapNow,
+} from '@soirely/domain';
+import { init, t } from 'i18next';
+import { beforeAll, describe, expect, it } from 'vitest';
+
+import en from '../i18n/locales/en.json';
+
+import { answerRefusal, askOptions, askTitle, ownAnswer } from './askWords.ts';
+
+beforeAll(() =>
+  init({
+    lng: 'en',
+    resources: { en: { translation: en } },
+    interpolation: { escapeValue: false },
+  }),
+);
+
+const NO_FLAGS = { allergens: [], allergenOther: null, diet: [], dietOther: null };
+
+const course: ServiceCourseRead = {
+  course: { id: 'main', name: 'Main' },
+  items: [
+    { key: 'chicken', name: 'Chicken', state: 'runOut', readyIn: null },
+    { key: 'fish', name: 'Grilled fish', state: 'ready', readyIn: null },
+    { key: 'beef', name: 'Beef', state: 'ready', readyIn: null },
+    { key: 'suya', name: 'Suya', state: 'runOut', readyIn: null },
+    { key: 'rice', name: 'Jollof rice', state: 'ready', readyIn: null },
+  ],
+  tables: [],
+  trays: [],
+};
+
+function ask(extra: Partial<ServiceAskRead> = {}): ServiceAskRead {
+  return {
+    guestId: 'tb',
+    at: '2027-03-06T19:12:00Z',
+    by: 'u-lead',
+    endedAt: null,
+    ended: null,
+    has: ['chicken', 'rice'],
+    refused: {},
+    emptied: false,
+    ...extra,
+  };
+}
+
+function guest(replacements: { with: string | null; byGuest: boolean }[] = []): ServiceGuestRead {
+  return {
+    id: 'tb',
+    seat: 3,
+    name: 'Tunde Bakare',
+    flags: { ...NO_FLAGS, allergens: ['fish'] },
+    noOrder: null,
+    order: {
+      id: 'p1',
+      guestId: 'tb',
+      courseId: 'main',
+      isOrder: true,
+      stage: 'toServe',
+      items: [],
+      trayId: null,
+      owedReason: null,
+      sentBack: [],
+      held: false,
+      holding: [],
+      choice: null,
+      owed: [],
+      replacements: replacements.map((one) => ({
+        item: 'chicken',
+        withName: null,
+        at: '2027-03-06T19:15:00Z',
+        by: 'u-bisi',
+        ...one,
+      })),
+    },
+  };
+}
+
+describe('what an asked guest may have (sc-59426)', () => {
+  it('offers what Choose for offers: the items not run out and not on the plate, then without', () => {
+    const options = askOptions(t, course, guest(), 'chicken', ask(), 'Tunde Bakare');
+
+    expect(options.map((one) => [one.label, one.now])).toEqual([
+      ['Serve Grilled fish', false],
+      ['Serve Beef', false],
+      ['Serve without Chicken', false],
+    ]);
+  });
+
+  it('makes a conflicting item a line naming the guest and the flag, and says when allergens aren’t stated', () => {
+    const refused = askOptions(
+      t,
+      course,
+      guest(),
+      'chicken',
+      ask({ refused: { fish: { why: 'allergen', flag: 'fish' }, beef: { why: 'notStated' } } }),
+      'Tunde Bakare',
+    );
+
+    expect(refused[0]?.refused).toEqual({ line: 'Not for Tunde Bakare · Fish allergy', note: '' });
+    expect(refused[1]?.refused).toEqual({
+      line: 'Not for Tunde Bakare · Fish allergy',
+      note: 'Beef’s allergens aren’t stated',
+    });
+    expect(refused[2]?.refused).toBeNull();
+  });
+
+  it('leaves out without when it would empty the order', () => {
+    const options = askOptions(t, course, guest(), 'chicken', ask({ emptied: true }), 'Tunde');
+
+    expect(options.map((one) => one.with)).toEqual(['fish', 'beef']);
+  });
+
+  it('marks the guest’s own answer when it is changed, though it is on the plate', () => {
+    const changed = guest([{ with: 'beef', byGuest: true }]);
+    const options = askOptions(
+      t,
+      course,
+      changed,
+      'chicken',
+      ask({ has: ['beef', 'rice'], ended: 'answered' }),
+      'Tunde Bakare',
+    );
+
+    expect(options.map((one) => [one.with, one.now])).toEqual([
+      ['fish', false],
+      ['beef', true],
+      [null, false],
+    ]);
+    expect(ownAnswer(changed.order, 'chicken')).toEqual({ with: 'beef' });
+    expect(ownAnswer(guest([{ with: 'beef', byGuest: false }]).order, 'chicken')).toBeNull();
+  });
+
+  it('titles an ask by table, item and the guests still to answer', () => {
+    const one = {
+      item: { key: 'chicken', name: 'Chicken' },
+      guests: [{}, {}],
+    } as unknown as NextAsk;
+
+    expect(askTitle(t, one, 'Table 14')).toBe('Table 14 · Chicken has run out · ask 2 guests');
+  });
+
+  it('refuses a change from Dishing on, an answer after the item is back, and no connection', () => {
+    const problem = (type: string, status: number) =>
+      new ApiError({ type: `https://soirely.com/errors/${type}`, title: '', status });
+
+    expect(
+      answerRefusal(t, problem('plate_stage_invalid', 409), {
+        item: 'Chicken',
+        who: 'Tunde Bakare',
+      }),
+    ).toBe('Tunde Bakare’s plate is Dishing now, so it can’t change. Nothing changed.');
+    expect(
+      answerRefusal(t, problem('item_not_run_out', 409), { item: 'Chicken', who: 'Tunde Bakare' }),
+    ).toBe('Chicken is available again.');
+    expect(tapNow('answer', { state: 'noConnection', asOf: null, waiting: 0 })).toEqual({
+      refused: 'service.needsConnection.answer',
+    });
+    expect(t('service.needsConnection.answer')).toBe(
+      'Needs a connection to record an answer. Nothing is kept to send later.',
+    );
+  });
+});

@@ -14,12 +14,15 @@ import {
   type PlateStage,
   type QueueMoved,
   type SentBackReason,
+  type ServiceAskRead,
+  type ServiceCourseRead,
   type ServiceGuestRead,
   type ServiceOrderRead,
   type ServicePlateRead,
   type TapRefusal,
   HELD_CHOICES,
   SENT_BACK_REASONS,
+  askedAbout,
   UNDO_MINUTES,
   floorGroups,
   floorTables,
@@ -61,6 +64,8 @@ import {
 } from '../kit/floorRequestWords.ts';
 import { scrollInsets } from '../kit/keyboard.ts';
 import { type QuickWords } from '../kit/quickWords.ts';
+import { ownAnswer } from '../kit/askWords.ts';
+import { itemName } from '../kit/goingWords.ts';
 import { heldRunOutLine } from '../kit/runOutWords.ts';
 import { floorTitle } from '../kit/serviceTabs.ts';
 import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
@@ -68,6 +73,7 @@ import { useQueueFollow } from '../kit/useQueueFollow.ts';
 import { capInDisc } from '../layout/textSize.ts';
 import { undoDocks } from '../layout/undoBand.ts';
 import { useLayout } from '../layout/useLayout.ts';
+import { type AnswerPress, AskChoices, AskingLine, Refused, useAnswer } from './AskAtTable.tsx';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
 import { AddRequestForm, RequestsPart } from './FloorRequests.tsx';
@@ -241,6 +247,7 @@ export function FloorScreen({
   const [room, setRoom] = useState(0);
   const foot = useBandFoot();
   const floor = useFloor(eventId);
+  const answering = useAnswer(eventId, floor.freshness, floor.retry);
   const movedUp = useQueueFollow(eventId).follow.moved;
   const [open, setOpen] = useState<string | null>(null);
   const [opened, setOpened] = useState<number | null>(null);
@@ -269,6 +276,7 @@ export function FloorScreen({
   const headingRef = useRef<ViewInstance | null>(null);
 
   useReadOut(heard);
+  useReadOut(answering.heard);
 
   function showTable(key: string | null): void {
     setOpen(key);
@@ -585,6 +593,8 @@ export function FloorScreen({
                   <NotSent refusals={floor.notSent} read={read} onDismiss={floor.dismissNotSent} />
                 }
                 undoLine={undoLine}
+                answerRefused={answering.refused}
+                onAnswer={answering.answer}
                 onClose={() => showTable(null)}
                 onChoose={(order, guest, choice) =>
                   made(
@@ -1194,7 +1204,11 @@ function TableView({
   onDeclineRequest,
   onRequestRefused,
   undoLine,
+  answerRefused,
+  onAnswer,
 }: {
+  answerRefused: string | null;
+  onAnswer: (press: AnswerPress) => void;
   requestLines: Readonly<Record<string, RequestLine>>;
   addRef: React.RefObject<ViewInstance | null>;
   onAddRequest: () => void;
@@ -1293,6 +1307,7 @@ function TableView({
         </Part>
       )}
       <Part title={t('service.floor.seats')}>
+        <Refused line={answerRefused} />
         <View style={styles.seats}>
           {table.guests.map((guest) => (
             <Seat
@@ -1301,6 +1316,8 @@ function TableView({
               table={table}
               phone={phone}
               keptOn={keptOn}
+              course={course}
+              onAnswer={onAnswer}
               courseOf={courseOf}
               ready={(key) => course?.items.find((item) => item.key === key)}
               onChoose={onChoose}
@@ -1411,6 +1428,8 @@ function Seat({
   table,
   phone,
   keptOn,
+  course,
+  onAnswer,
   courseOf,
   ready,
   onChoose,
@@ -1420,6 +1439,8 @@ function Seat({
   table: FloorTable;
   phone: boolean;
   keptOn: Set<string | undefined>;
+  course: ServiceCourseRead | undefined;
+  onAnswer: (press: AnswerPress) => void;
   courseOf: (id: string) => string;
   ready: (key: string) => { readyIn: number | null; name: string | null } | undefined;
   onChoose: (order: ServiceOrderRead, guest: string, choice: HeldChoice) => void;
@@ -1432,7 +1453,10 @@ function Seat({
   const held = order?.held === true ? order : null;
   const anyReady = order != null && order.items.some((item) => item.state === 'ready');
   const readyIn = held?.holding.map((key) => ready(key)?.readyIn).find((n) => n != null) ?? null;
-  const runOut = held?.waitingForChoice ?? [];
+  const asked = askedOn(course, guest);
+  const runOut = (held?.waitingForChoice ?? []).filter(
+    (key) => !asked.some((one) => one.key === key),
+  );
   const sendable = (plate: ServicePlateRead) => table.mayWrite && plate.stage === 'served';
   const owedBack = owesSentBack(guest);
   const [room, setRoom] = useState(0);
@@ -1454,6 +1478,14 @@ function Seat({
         onLayout={(event) => setRoom(event.nativeEvent.layout.width)}
       >
         <GuestWords guest={guest} room={room} dishSize={15} waits={orderWaits(guest, keptOn)} />
+        <AskedAt
+          guest={guest}
+          course={course}
+          asked={asked}
+          mayWrite={table.mayWrite}
+          side={phone ? tokens.sizeHitPhonePrimary : tokens.sizeHit}
+          onAnswer={onAnswer}
+        />
         {held != null && (
           <View style={styles.held}>
             {runOut.length > 0 ? (
@@ -1463,7 +1495,7 @@ function Seat({
                   runOut.map((key) => heldItem(t, ready(key), key)),
                 )}
               </Text>
-            ) : (
+            ) : asked.length > 0 ? null : (
               <Text size={14} weight="medium" style={styles.secondary}>
                 {[
                   held.holding.map((key) => heldItem(t, ready(key), key)).join(', '),
@@ -1553,6 +1585,117 @@ function Seat({
         ))}
       </View>
     </View>
+  );
+}
+
+type Asked = { key: string; name: string; ask: ServiceAskRead }[];
+
+function askedOn(course: ServiceCourseRead | undefined, guest: ServiceGuestRead): Asked {
+  if (course == null) return [];
+
+  return (guest.order?.waitingForChoice ?? []).flatMap((key) => {
+    const ask = askedAbout(course, guest, key);
+    const name = course.items.find((one) => one.key === key)?.name ?? null;
+
+    return ask == null ? [] : [{ key, name: name ?? key, ask }];
+  });
+}
+
+/** An asked guest's choices at their seat, and an answer that stands with Change while it is theirs and the plate is at To serve (sc-59426). */
+function AskedAt({
+  guest,
+  course,
+  asked,
+  mayWrite,
+  side,
+  onAnswer,
+}: {
+  guest: ServiceGuestRead;
+  course: ServiceCourseRead | undefined;
+  asked: Asked;
+  mayWrite: boolean;
+  side: number;
+  onAnswer: (press: AnswerPress) => void;
+}) {
+  const { t } = useTranslation();
+  const [changing, setChanging] = useState<string | null>(null);
+  if (course == null) return null;
+  const order = guest.order;
+  const who = guest.name ?? t('service.floor.seat', { seat: guest.seat });
+  const answered = course.items.flatMap((item) => {
+    const own = item.state === 'runOut' ? ownAnswer(order, item.key) : null;
+    const ask = item.asks?.find((one) => one.guestId === guest.id && one.ended === 'answered');
+
+    return own == null || ask == null ? [] : [{ item, own, ask }];
+  });
+  const changeable = mayWrite && order != null && order.stage === 'toServe' && order.trayId == null;
+  const press = (one: AnswerPress) => {
+    setChanging(null);
+    onAnswer(one);
+  };
+
+  return (
+    <>
+      {asked.length > 0 && <AskingLine items={asked.map((one) => itemName(t, one.name))} />}
+      {mayWrite &&
+        asked.map((one) => (
+          <AskChoices
+            key={one.key}
+            course={course}
+            guest={guest}
+            item={one.key}
+            ask={one.ask}
+            side={side}
+            onAnswer={press}
+          />
+        ))}
+      {answered.map(({ item, own, ask }) => {
+        const now =
+          own.with == null
+            ? t('service.runOut.without', { item: itemName(t, item.name) })
+            : t('service.runOut.now', {
+                item: itemName(t, course.items.find((one) => one.key === own.with)?.name ?? null),
+              });
+
+        return (
+          <View key={item.key} style={styles.held}>
+            <View style={styles.nowChip}>
+              <Glyph name="tick" size={16} ink={tokens.colorAccentText} />
+              <Text size={14} weight="bold" style={styles.accent}>
+                {now}
+              </Text>
+            </View>
+            {changing === item.key ? (
+              <>
+                <AskChoices
+                  course={course}
+                  guest={guest}
+                  item={item.key}
+                  ask={ask}
+                  side={side}
+                  onAnswer={press}
+                />
+                <SecondaryButton
+                  label={t('service.ask.cancel')}
+                  onPress={() => setChanging(null)}
+                  accessibilityLabel={t('service.ask.cancelSaid', { name: who })}
+                  testID={`floor.ask.cancel.${guest.id}.${item.key}`}
+                />
+              </>
+            ) : (
+              changeable && (
+                <SecondaryButton
+                  label={t('service.ask.change')}
+                  onPress={() => setChanging(item.key)}
+                  accessibilityLabel={t('service.ask.changeSaid', { name: who })}
+                  testID={`floor.ask.change.${guest.id}.${item.key}`}
+                />
+              )
+            )}
+          </View>
+        );
+      })}
+    </>
   );
 }
 
@@ -1831,6 +1974,15 @@ const styles = StyleSheet.create({
   seatText: { gap: tokens.spaceXs },
   shrinks: { flexShrink: 1, minWidth: 0 },
   held: { gap: tokens.spaceSm, alignItems: 'flex-start' },
+  nowChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceXs,
+    paddingHorizontal: tokens.spaceSm,
+    paddingVertical: tokens.spaceXxs,
+    borderRadius: tokens.radiusPill,
+    backgroundColor: tokens.colorAccentTint,
+  },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
   choice: {
     flexDirection: 'row',

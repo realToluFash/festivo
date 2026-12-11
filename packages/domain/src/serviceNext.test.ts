@@ -607,3 +607,139 @@ describe('an item run out, on Next (sc-59384)', () => {
     expect(view.landed).toEqual([{ plateId: 'b1', seat: 4, item: 'Chicken', with: 'Beef' }]);
   });
 });
+
+describe('asked at the table, on Next (sc-59426)', () => {
+  const RICE = { key: 'rice', name: 'Jollof rice', state: 'ready' as const };
+  const CHICKEN = { key: 'chicken', name: 'Chicken', state: 'runOut' as const };
+  const FISHY = { key: 'fish', name: 'Grilled fish', state: 'runOut' as const };
+  const ask = (guestId: string, at: string, ended: 'answered' | null = null) => ({
+    guestId,
+    at,
+    by: 'u-lead',
+    endedAt: ended == null ? null : at,
+    ended,
+    has: ['rice', 'chicken'],
+    refused: {},
+    emptied: false,
+  });
+  const waits = (id: string, items: string[]) =>
+    order(id, 'toServe', {
+      items: [RICE, CHICKEN, FISHY],
+      held: true,
+      holding: items,
+      waitingForChoice: items,
+    });
+  const asked = (
+    tables: ServiceTableRead[],
+    asks: { chicken?: ReturnType<typeof ask>[]; fish?: ReturnType<typeof ask>[] },
+  ): ServiceCourseRead => ({
+    ...course(tables),
+    items: [
+      { ...RICE, readyIn: null },
+      { ...CHICKEN, readyIn: null, asks: asks.chicken ?? [] },
+      { ...FISHY, readyIn: null, asks: asks.fish ?? [] },
+    ],
+  });
+
+  it('is one ask per table and item, its guests still to answer in seat order, aged from the earliest', () => {
+    const two = table('Table 2', [
+      guest('b', 2, waits('b1', ['chicken', 'fish'])),
+      guest('a', 1, waits('a1', ['chicken'])),
+      guest('c', 3, waits('c1', [])),
+    ]);
+    const read = floor([
+      asked([two], {
+        chicken: [
+          ask('b', '2027-03-06T19:12:00Z'),
+          ask('a', '2027-03-06T19:14:00Z'),
+          ask('c', '2027-03-06T19:01:00Z', 'answered'),
+        ],
+        fish: [ask('b', '2027-03-06T19:20:00Z')],
+      }),
+    ]);
+    const asks = nextView(read, 'en').asks;
+
+    expect(asks.map((one) => [one.table.key, one.item.key, one.since])).toEqual([
+      ['Table 2', 'chicken', '2027-03-06T19:12:00Z'],
+      ['Table 2', 'fish', '2027-03-06T19:20:00Z'],
+    ]);
+    expect(asks[0]?.guests.map((one) => one.guest.id)).toEqual(['b', 'a']);
+  });
+
+  it('is listed with the requests by age, and never as a request', () => {
+    const two = table('Table 2', [guest('a', 1, waits('a1', ['chicken']))]);
+    const view = nextView(
+      floor([asked([two], { chicken: [ask('a', '2027-03-06T19:12:00Z')] })], {
+        requests: [
+          request('older', 'Table 2', { openedAt: '2027-03-06T19:05:00Z' }),
+          request('newer', 'Table 2', { openedAt: '2027-03-06T19:30:00Z' }),
+        ],
+      }),
+      'en',
+    );
+
+    expect(view.open.map((one) => (one.kind === 'ask' ? 'ask' : one.request.id))).toEqual([
+      'older',
+      'ask',
+      'newer',
+    ]);
+    expect(view.requests.map((one) => one.id)).toEqual(['older', 'newer']);
+  });
+
+  it('goes to the people on the section, or the floor lead when nobody is on it', () => {
+    const theirs = table('Table 9', [guest('a', 1, waits('a1', ['chicken']))], {
+      section: { id: 'C', name: 'Section C' },
+    });
+    const nobody = table('Table 7', [guest('d', 1, waits('d1', ['chicken']))], {
+      section: { id: 'D', name: 'Section D' },
+      people: [],
+    });
+    const read = floor([
+      asked([theirs, nobody], {
+        chicken: [ask('a', '2027-03-06T19:12:00Z'), ask('d', '2027-03-06T19:13:00Z')],
+      }),
+    ]);
+
+    expect(nextView(read, 'en').asks).toEqual([]);
+    expect(nextView({ ...read, leadsFloor: true }, 'en').asks.map((one) => one.table.key)).toEqual([
+      'Table 7',
+    ]);
+  });
+
+  it('reads an asked guest as asked among the held, and leaves once nobody in it is asked', () => {
+    const two = table('Table 2', [guest('a', 1, waits('a1', ['chicken', 'fish']))]);
+    const view = nextView(
+      floor([asked([two], { chicken: [ask('a', '2027-03-06T19:12:00Z')] })]),
+      'en',
+    );
+
+    expect(view.waiting[0]?.runOut).toEqual(['Chicken', 'Grilled fish']);
+    expect(view.waiting[0]?.asked).toEqual([true, false]);
+
+    const answered = table('Table 2', [guest('a', 1, waits('a1', []))]);
+    expect(
+      nextView(floor([asked([answered], { chicken: [ask('a', '2027-03-06T19:12:00Z')] })]), 'en')
+        .asks,
+    ).toEqual([]);
+  });
+
+  it('says an item is available again to each person an ask on it was on', () => {
+    const two = table('Table 2', [guest('a', 1, order('a1', 'toServe'))]);
+    const ended = {
+      ...ask('a', '2027-03-06T19:12:00Z'),
+      ended: 'available' as const,
+      endedAt: '2027-03-06T19:20:00Z',
+    };
+    const read = floor([
+      {
+        ...course([two]),
+        items: [{ ...CHICKEN, state: 'ready' as const, readyIn: null, asks: [ended] }],
+      },
+    ]);
+
+    expect(nextView(read, 'en').available).toEqual([
+      { courseId: 'main', key: 'chicken', name: 'Chicken' },
+    ]);
+    expect(nextView({ ...read, yours: [] }, 'en').available).toEqual([]);
+  });
+});

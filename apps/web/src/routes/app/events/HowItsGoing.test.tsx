@@ -306,4 +306,24 @@ describe('How it’s going (sc-34107)', () => {
     fireEvent.click(c);
     expect(onSelect).toHaveBeenCalledWith('c');
   });
+
+  it('reads how many asked guests have chosen under a run-out alert (sc-59426)', () => {
+    const now = going();
+    now.alerts = [
+      {
+        kind: 'runOut',
+        id: 'runOut:chicken',
+        item: { key: 'chicken', name: 'Chicken' },
+        course: { id: 'main', name: 'Mains' },
+        station: { id: 'g', name: 'Grill' },
+        waiting: 8,
+        asking: { chosen: 1, asked: 9 },
+        since: SINCE,
+      },
+    ];
+    read.now = now;
+    show();
+
+    expect(screen.getByText('1 of 9 guests have chosen at the table')).toBeTruthy();
+  });
 });

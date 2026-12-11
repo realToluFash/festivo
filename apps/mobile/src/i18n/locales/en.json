@@ -3877,7 +3877,9 @@
       "flaggedTick": "Needs a connection: check {{name}} at the table.",
       "replace": "Needs a connection to choose. Nothing is kept to send later.",
       "markAvailable": "Needs a connection to mark {{item}} available again. Nothing is kept to send later.",
-      "runOut": "Needs a connection to mark {{item}} run out. Nothing is kept to send later."
+      "runOut": "Needs a connection to mark {{item}} run out. Nothing is kept to send later.",
+      "ask": "Needs a connection to ask. Nothing is kept to send later.",
+      "answer": "Needs a connection to record an answer. Nothing is kept to send later."
     },
     "next": {
       "title": "Next",
@@ -4392,7 +4394,17 @@
         "saidWithout": "{{name}}: without {{item}}.",
         "saidAvailable": "{{item}} is available again.",
         "dishing": "{{name}}’s plate is already being dished, so their choice stays as it is.",
-        "noManage": "Only the floor lead chooses what guests get instead. Nothing changed."
+        "noManage": "Only the floor lead chooses what guests get instead. Nothing changed.",
+        "askEach": "Ask each guest",
+        "askOne": "Ask {{name}}",
+        "asking": "Asking at the table",
+        "confirmAsk_one": "Ask {{count, number}} guest at their table?",
+        "confirmAsk_other": "Ask {{count, number}} guests at their tables?",
+        "confirmAskLater": "Ask guests still to come at their tables?",
+        "stayAsked": "Guests already asked at their tables stay asked",
+        "askCount_one": "{{chosen, number}} of {{count, number}} guest has chosen at the table",
+        "askCount_other": "{{chosen, number}} of {{count, number}} guests have chosen at the table",
+        "saidAsking": "{{name}}: asking at the table."
       }
     },
     "queue": {
@@ -4529,7 +4541,25 @@
       "owedChoice": "Owed. {{name}} gets whatever the floor lead chooses, first on your next tray.",
       "owedInstead": "Owed: {{substitute}} instead of {{item}}, first on your next tray.",
       "now": "Now {{item}}",
-      "without": "Without {{item}}"
+      "without": "Without {{item}}",
+      "heldAsking": "{{item}} has run out · asking at the table"
+    },
+    "ask": {
+      "kicker": "Ask at the table",
+      "title_one": "{{table}} · {{item}} has run out · ask {{count, number}} guest",
+      "title_other": "{{table}} · {{item}} has run out · ask {{count, number}} guests",
+      "openTitle": "Ask at {{table}}",
+      "ranOut": "{{item}} has run out",
+      "intro": "Seat order. One tap records the guest’s answer.",
+      "now": "Now",
+      "none": "No asks open.",
+      "available": "{{item}} is available again",
+      "dishing": "{{name}}’s plate is Dishing now, so it can’t change. Nothing changed.",
+      "said": "{{name}}: {{choice}}",
+      "change": "Change",
+      "changeSaid": "Change {{name}}’s answer",
+      "cancel": "Cancel",
+      "cancelSaid": "Cancel, keep {{name}}’s answer"
     }
   },
   "myNight": {

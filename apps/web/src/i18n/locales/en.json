@@ -7984,7 +7984,9 @@
       "flaggedTick": "Needs a connection: check {{name}} at the table.",
       "runOut": "Needs a connection to mark {{item}} run out. Nothing is kept to send later.",
       "markAvailable": "Needs a connection to mark {{item}} available again. Nothing is kept to send later.",
-      "replace": "Needs a connection to choose. Nothing is kept to send later."
+      "replace": "Needs a connection to choose. Nothing is kept to send later.",
+      "ask": "Needs a connection to ask. Nothing is kept to send later.",
+      "answer": "Needs a connection to record an answer. Nothing is kept to send later."
     },
     "floor": {
       "title": "Floor",
@@ -8358,7 +8360,19 @@
         "saidBulk_other": "{{choice}}: {{count, number}} guests changed. Applies to guests still to come.",
         "saidNow": "{{name}}: now {{item}}.",
         "saidWithout": "{{name}}: without {{item}}.",
-        "saidAvailable": "{{item}} is available again."
+        "saidAvailable": "{{item}} is available again.",
+        "askEach": "Ask each guest",
+        "askName": "Ask {{name}}",
+        "asking": "Asking at the table",
+        "confirmAsk_one": "Ask {{count, number}} guest at their table?",
+        "confirmAsk_other": "Ask {{count, number}} guests at their tables?",
+        "confirmAskLater": "Ask guests still to come at their tables?",
+        "askCount_one": "{{chosen, number}} of {{count, number}} guest has chosen at the table",
+        "askCount_other": "{{chosen, number}} of {{count, number}} guests have chosen at the table",
+        "staysAsked": "Guests already asked at their tables stay asked",
+        "saidAsk_one": "Ask each guest: {{count, number}} guest asked. Applies to guests still to come.",
+        "saidAsk_other": "Ask each guest: {{count, number}} guests asked. Applies to guests still to come.",
+        "saidAskOne": "Asking {{name}} at the table."
       }
     },
     "queue": {

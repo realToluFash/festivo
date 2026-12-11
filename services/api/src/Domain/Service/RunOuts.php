@@ -573,22 +573,46 @@ final readonly class RunOuts
         return ['chosen' => Iter\count(Vec\filter($counted, static fn (ServiceAsk $ask): bool => AskEnd::Answered === $ask->getEnded())), 'asked' => Iter\count($counted)];
     }
 
-    /** @return list<array{guestId: string, at: string, by: ?string, endedAt: ?string, ended: ?string}> the item's asks since it last ran out, or in its last run out once it is available again */
+    /** @return list<array<string, mixed>> the item's asks since it last ran out, or in its last run out once it is available again, each with what Choose for {name} would offer the guest */
     public function asksRead(ServiceItem $item): array
     {
         $last = $item->getRunOuts()[Iter\count($item->getRunOuts()) - 1] ?? null;
+        $asks = null === $last ? [] : $this->serviceAskRepository->findOfRunOut($item, new DateTimeImmutable($last['at']));
 
-        if (null === $last) {
+        if ([] === $asks) {
             return [];
         }
 
-        return Vec\map($this->serviceAskRepository->findOfRunOut($item, new DateTimeImmutable($last['at'])), static fn (ServiceAsk $ask): array => [
-            'guestId' => $ask->getGuest()->getId()->toRfc4122(),
-            'at' => $ask->getAskedAt()->format(\DATE_RFC3339_EXTENDED),
-            'by' => $ask->getAskedBy()?->getId()->toRfc4122(),
-            'endedAt' => $ask->getEndedAt()?->format(\DATE_RFC3339_EXTENDED),
-            'ended' => $ask->getEnded()?->value,
-        ]);
+        $course = $item->getCourse();
+        $itemKey = $item->getItemKey();
+        $states = Dict\from_entries(Vec\map($this->serviceItemRepository->findOfCourse($course), static fn (ServiceItem $one): array => [$one->getItemKey(), $one->getState()]));
+        $entry = Iter\search($this->servingStations->of($course->getEvent())['courses'], static fn (array $one): bool => $one['course']->getId()->equals($course->getId()));
+        $choices = Vec\filter(Vec\map($entry['items'] ?? [], static fn (array $one): string => $one['key']), static fn (string $key): bool => $key !== $itemKey && ItemState::RunOut !== ($states[$key] ?? ItemState::Ready));
+        $platesOf = Dict\group_by(
+            Vec\filter($this->servicePlateRepository->findOfCourse($course), static fn (ServicePlate $plate): bool => PlateStage::Served !== $plate->getStage()),
+            static fn (ServicePlate $plate): string => $plate->getGuest()->getId()->toRfc4122(),
+        );
+        $needs = $this->guestNeedsRecord->of(Vec\map($asks, static fn (ServiceAsk $ask): Guest => $ask->getGuest()));
+        $contains = $this->itemContains->of($course);
+
+        return Vec\map($asks, static function (ServiceAsk $ask) use ($itemKey, $choices, $platesOf, $needs, $contains): array {
+            $id = $ask->getGuest()->getId()->toRfc4122();
+            $theirs = $platesOf[$id] ?? [];
+            $order = Iter\search($theirs, static fn (ServicePlate $plate): bool => $plate->isOrder());
+            $guestNeeds = $needs[$id] ?? GuestNeeds::none();
+            $orderKeys = null === $order ? [] : Vec\map($order->getItems(), static fn (array $one): string => $one['key']);
+
+            return [
+                'guestId' => $id,
+                'at' => $ask->getAskedAt()->format(\DATE_RFC3339_EXTENDED),
+                'by' => $ask->getAskedBy()?->getId()->toRfc4122(),
+                'endedAt' => $ask->getEndedAt()?->format(\DATE_RFC3339_EXTENDED),
+                'ended' => $ask->getEnded()?->value,
+                'has' => Vec\unique(Vec\flat_map($theirs, static fn (ServicePlate $plate): array => Vec\map($plate->getItems(), static fn (array $one): string => $one['key']))),
+                'refused' => Dict\filter_nulls(Dict\from_entries(Vec\map($choices, static fn (string $key): array => [$key, self::refusedBy($guestNeeds, $contains[$key] ?? null)]))),
+                'emptied' => [$itemKey] === $orderKeys,
+            ];
+        });
     }
 
     /** @param array<string, list<ServicePlate>> $waiting

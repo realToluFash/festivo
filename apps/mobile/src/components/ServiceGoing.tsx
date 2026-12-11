@@ -20,7 +20,7 @@ import { api } from '../api.ts';
 import { blockName } from '../kit/blockName.ts';
 import { flagWords } from '../kit/flagWords.ts';
 import { alertWords, givenLine, itemName } from '../kit/goingWords.ts';
-import { type CountKey, shownCounts } from '../kit/runOutWords.ts';
+import { type CountKey, askCountLine, shownCounts } from '../kit/runOutWords.ts';
 import { useHowItsGoing } from '../kit/useHowItsGoing.ts';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
@@ -758,6 +758,7 @@ export function AlertRow({
   const teamPlace = alertTeamPlace(alert, '');
   const words = alertWords(t, alert, nameOf);
   const flags = alert.kind === 'leftBehind' ? flagWords(t, alert.guest.flags, 'meal') : [];
+  const asking = alert.kind === 'runOut' ? askCountLine(t, alert.asking) : '';
 
   return (
     <View style={[styles.alert, !first && styles.sep]} testID={`going.alert.${alert.id}`}>
@@ -772,6 +773,11 @@ export function AlertRow({
           <Text size={14} style={styles.secondary}>
             {words.line}
           </Text>
+          {asking !== '' && (
+            <Text size={14} weight="semibold" testID={`going.alert.${alert.id}.asking`}>
+              {asking}
+            </Text>
+          )}
           {flags.map((word) => (
             <View key={word} style={styles.flag}>
               <Glyph name="flag" size={13} ink={tokens.colorBrokenText} />
