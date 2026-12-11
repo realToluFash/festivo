@@ -320,6 +320,9 @@ export function PhoneCodeStep<Signed>({
             ) : (
               <p className="rd-quiet is-off">{check.resending.label}</p>
             )}
+            <Says id="rd-text-failed" alert>
+              {check.textingFailed ? t('verifyPhone.textInsteadFailed') : null}
+            </Says>
           </div>
         </>
       )}
