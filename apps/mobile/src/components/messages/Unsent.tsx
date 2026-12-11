@@ -1,6 +1,7 @@
 import { ApiError, CANCEL_ANSWER_MS, type GuestMessageDetails } from '@soirely/api-client';
 import {
   type Counting,
+  countdownNow,
   countdownReads,
   countdownShows,
   formatEventClock,
@@ -31,7 +32,7 @@ import { Pill } from '../SettingsParts.tsx';
 import { ShapeMark } from '../StatusMark.tsx';
 import { TextAction } from '../Summary.tsx';
 import { Text } from '../Text.tsx';
-import { Bubble } from './Thread.tsx';
+import { Bubble, SendingLine } from './Thread.tsx';
 
 const INK2 = tokens.colorInkSecondary;
 const TICK_MS = 250;
@@ -46,7 +47,7 @@ export function laterParts(at: string, timeZone: string): { date: string; time: 
   };
 }
 
-/** The ten seconds on the message: a ring that sweeps (it steps with Reduce Motion), the second, and Cancel. They run from when it shows, which tells Soirely so, and a Cancel holds it until Soirely answers (sc-134137). Leaving the page does not stop it; the API sends it when they end. */
+/** The ten seconds on the message: a ring that sweeps (it steps with Reduce Motion), the second, and Cancel. They run from when it shows, which tells Soirely so, a Cancel holds it until Soirely answers, and at 0 it reads Sending… with no Cancel (sc-134137). Leaving the page does not stop it; the API sends it when they end. */
 export function CountdownLine({
   eventId,
   message,
@@ -78,6 +79,8 @@ export function CountdownLine({
   const reading = useScreenReaderOn();
   const { id } = message;
   const shown = Math.min(seconds, countdownReads(message, { lowest: 1 }));
+  const [counted, setCounted] = useState(false);
+  const wentOver = useRef(false);
 
   useEffect(() => {
     counting.current = message;
@@ -93,8 +96,9 @@ export function CountdownLine({
     if (!reading) return undefined;
     let gone = false;
     const timer = setInterval(() => {
+      if (wentOver.current) return;
       void screenReaderHolds(cancel.current).then((now) => {
-        if (!gone) holds.current = now;
+        if (!gone && !wentOver.current) holds.current = now;
       });
     }, TICK_MS);
 
@@ -104,15 +108,24 @@ export function CountdownLine({
     };
   }, [reading, cancel]);
 
+  // Soirely's word that it went can come before this device's 0, and the Cancel goes with it (sc-147622).
   useEffect(
-    () => () => cancelWent(id, holds.current && countdownReads(counting.current) <= 0),
+    () => () => {
+      if (!wentOver.current) cancelWent(id, holds.current);
+    },
     [id],
   );
 
   useEffect(() => {
     let ended = false;
     const timer = setInterval(() => {
-      setSeconds(countdownReads(counting.current, { lowest: 1 }));
+      const now = countdownNow(counting.current);
+      if (!now.sending) setSeconds(now.count);
+      if (!wentOver.current && now.sending) {
+        wentOver.current = true;
+        cancelWent(counting.current.id, holds.current);
+        setCounted(true);
+      }
       if (ended || over.current == null || countdownReads(counting.current) > 0) return;
       ended = true;
       over.current?.();
@@ -145,6 +158,8 @@ export function CountdownLine({
 
     return () => run.stop();
   }, [seconds, reduced, left]);
+
+  if (counted) return <SendingLine words={t('eventMessages.sending')} />;
 
   return (
     <View style={styles.countdown} testID="messages.countdown">

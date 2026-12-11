@@ -80,6 +80,17 @@ import {
   untoldKeys,
   whatsAppFailed,
   readFewAtATime,
+  type Picked,
+  type Quick,
+  type Who,
+  QUICKS,
+  asCondition,
+  audienceRefusal,
+  audienceRefusalOf,
+  matching,
+  type Groups,
+  deletedGroups,
+  groupsOf,
 } from '@soirely/domain';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useMatch, useNavigate } from 'react-router';
@@ -91,6 +102,7 @@ import { SearchField } from '../../../components/SearchField.tsx';
 import { Tag } from '../../../components/SettingsParts.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
 import { meshFor } from '../../../mesh.ts';
+import { newestMarkedInView } from '../../../newestInView.ts';
 import { offButton } from '../../../offButton.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { ONE_PANE, useMatches } from '../../../phoneWidth.ts';
@@ -104,21 +116,13 @@ import { AskOwner } from './MessagesWaysPast.tsx';
 import { type CardLoad, automaticLine, remindersOf, shownOn } from './automaticMessages.ts';
 import {
   type Field,
-  type Picked,
-  type Quick,
   type Refusals,
-  type Who,
   NOT_REPLIED,
-  QUICKS,
-  asCondition,
-  audienceRefusal,
-  audienceRefusalOf,
   fieldOfPath,
   firstRefused,
   invitationTo,
   writesToGuests,
   listSection,
-  matching,
   newestFirst,
   noteTooLong,
   refusalsOf,
@@ -128,13 +132,10 @@ import {
 import { opensMessage } from './makeLiveOffer.ts';
 import {
   type Counted,
-  type Groups,
   SavedRow,
   WhoBlock,
   conditionsChip,
   conditionsWords,
-  deletedGroups,
-  groupsOf,
   refusalLine,
   useAudienceMatch,
   useFocusLater,
@@ -1735,7 +1736,11 @@ function ComposePane({
             createPortal(
               <>
                 {said}
-                {check !== false && <div className="mg-said is-host">{check}</div>}
+                {check !== false && (
+                  <div className="mg-said is-host" data-newest="check">
+                    {check}
+                  </div>
+                )}
               </>,
               end,
             )}
@@ -3268,6 +3273,7 @@ function MessagePane({
   const counting = loaded.at(-1) ?? null;
   const last = counting != null && counting !== 'failed' ? counting : null;
   const stopping = useRef(false);
+  const goneWithFocus = useRef<string | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [checking, setChecking] = useState<string | null>(null);
 
@@ -3350,9 +3356,21 @@ function MessagePane({
           setEnded(until);
           if (hadFocus) desk.focus(saidKey(last.id));
         }}
+        onGoneWithFocus={(id) => {
+          goneWithFocus.current = id;
+        }}
       />
     ) : null;
   const counted = countdown == null ? null : last?.id;
+
+  // Soirely's word that it went came before this device's 0: focus on its Cancel goes to it all the same (sc-147622).
+  useLayoutEffect(() => {
+    const id = goneWithFocus.current;
+    if (id == null) return;
+    goneWithFocus.current = null;
+    const one = loaded.find((it) => it != null && it !== 'failed' && it.id === id);
+    if (one != null && one !== 'failed' && one.state === 'sent') desk.focus(saidKey(id));
+  });
   const missed = desk.missed;
   const missedOne = loaded.find(
     (one) => one != null && one !== 'failed' && one.id === missed?.id,
@@ -3434,7 +3452,7 @@ function MessagePane({
         </header>
       )}
       {!covered && (
-        <ol className="mg-stream" role="log" aria-label={title}>
+        <ol className="mg-stream" role="log" aria-label={title} ref={newestMarkedInView}>
           {dayRule(message)}
           {message.kind === 'invitation' ? (
             <InvitationSaid
@@ -3568,7 +3586,7 @@ function FollowUp({
   return (
     <>
       {dayRule}
-      <li className="mg-system">
+      <li className="mg-system" data-newest={message.id}>
         <Glyph name="group" size={15} weight={2.1} />
         <p>{t('eventMessages.followLine', { count: message.people ?? count })}</p>
       </li>

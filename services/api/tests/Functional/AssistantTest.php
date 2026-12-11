@@ -463,6 +463,32 @@ final class AssistantTest extends ApiTestCase
         self::assertSame(ErrorCode::AssistantUnavailable->type(), $body['type']);
     }
 
+    /** sc-80924: Anthropic bills the cached part of a prompt apart from `input_tokens`, so the row keeps both counts and leaves `input_tokens` as it came. */
+    #[Test]
+    #[DataProvider('cachedPrompts')]
+    public function theCachedPartOfThePromptIsLoggedBesideTheTokensBilledAsInput(string $fixture, int $written, int $read): void
+    {
+        $this->anthropicAnswering($fixture);
+
+        $body = $this->chat(['context' => 'organiser', 'messages' => [['role' => 'user', 'content' => 'How many guests said yes?']]]);
+
+        self::assertResponseIsSuccessful();
+        $recorded = $this->lastInteraction();
+        self::assertSame(
+            [42, 84, $written, $read],
+            [$recorded->getInputTokens(), $recorded->getOutputTokens(), $recorded->getCacheCreationInputTokens(), $recorded->getCacheReadInputTokens()],
+        );
+        self::assertSame(['inputTokens' => 42, 'outputTokens' => 84], $body['data']['usage'], 'the cache counts stay on the server');
+    }
+
+    /** @return iterable<string, array{string, int, int}> */
+    public static function cachedPrompts(): iterable
+    {
+        yield 'written to the cache' => ['cache_written', 1200, 0];
+        yield 'read from the cache' => ['cache_read', 0, 1200];
+        yield 'neither reported' => ['no_cache', 0, 0];
+    }
+
     /** sc-3991: the organisation's own switch, off, refuses both routes before anything reaches the provider, keeps the turn with no text or model, and charges nothing. */
     #[Test]
     #[DataProvider('chatRoutes')]

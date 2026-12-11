@@ -50,8 +50,8 @@ final readonly class Evaluator
                 resourceContext: [] === $fixture->resources ? null : ResourceReader::section($fixture->resources, $names),
                 resources: Vec\keys($fixture->resources),
             ));
-            $in += $answer->inputTokens;
-            $out += $answer->outputTokens;
+            $in += $answer->tokens->input;
+            $out += $answer->tokens->output;
             $call = $answer->toolCall;
 
             if (null === $call) {

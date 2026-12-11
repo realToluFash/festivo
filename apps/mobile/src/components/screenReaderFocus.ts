@@ -61,6 +61,14 @@ export function moveFocusBack(view: ScreenReaderTarget | null): void {
   if (Platform.OS === 'android' && view != null && view.isConnected) view.focus();
 }
 
+/** Puts the keys and the screen reader in a field whose words came back, on every platform: a field is typed in, so unlike `moveFocusBack` it takes the keyboard's focus on iOS too. */
+export function focusField(view: TextInputInstance | null): void {
+  if (view == null || !view.isConnected) return;
+
+  moveScreenReaderFocus(view);
+  view.focus();
+}
+
 /** Whether a screen reader is on, false until the answer comes. */
 export function useScreenReaderOn(): boolean {
   return useScreenReader() === true;

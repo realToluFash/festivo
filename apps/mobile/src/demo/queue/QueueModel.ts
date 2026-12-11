@@ -9,6 +9,7 @@ export interface Place {
   kind: PlaceKind;
   served: number;
   total: number;
+  choice: number;
   toServe: number;
   onTray: number;
   kitchen: number;
@@ -65,6 +66,7 @@ function place(
     kind,
     served,
     total,
+    choice: 0,
     toServe: 0,
     onTray: 0,
     kitchen: 0,
@@ -447,16 +449,19 @@ export function tagsFor(s: QueueState, id: SectionId, name: string): Tag[] {
   return tags;
 }
 
+/** A table's line of counts. Each count keeps its words together, so a narrow line wraps only between counts. */
 export function placeLine(p: Place): string {
   return [
     `${p.served} of ${p.total} served`,
+    p.choice > 0 ? `${p.choice} waiting for a choice` : '',
     p.toServe > 0 ? `${p.toServe} to serve` : '',
     p.onTray > 0 ? `${p.onTray} on a tray` : '',
     p.kitchen > 0 ? `${p.kitchen} waiting on the kitchen` : '',
     p.owed > 0 ? `${p.owed} owed` : '',
   ]
     .filter(Boolean)
-    .join(' · ');
+    .map((count) => count.replaceAll(' ', '\u00A0'))
+    .join('\u00A0· ');
 }
 
 export function andList(xs: readonly string[]): string {
@@ -493,6 +498,10 @@ export const QUEUE_STATES = [
   'waiterSame',
   'asWell',
   'asWellTie',
+  'choice',
+  'choiceOwed',
+  'choiceMade',
+  'choiceOwedMade',
 ] as const;
 export type QueueStateName = (typeof QUEUE_STATES)[number];
 
@@ -513,12 +522,14 @@ export function seed(name: QueueStateName): QueueState {
       for (const p of Object.values(s.places))
         Object.assign(p, {
           served: 0,
-          toServe: p.total,
+          total: 0,
+          toServe: 0,
           onTray: 0,
           kitchen: 0,
           owed: 0,
           owedAt: '',
           trayOf: '',
+          flag: '',
         });
       return s;
     case 'moved':
@@ -567,5 +578,41 @@ export function seed(name: QueueStateName): QueueState {
       Object.assign(s.places['Table 10'] ?? {}, { owed: 0, owedAt: '' });
       s.queues.A = ['Table 5', 'Table 2', 'Table 4', 'Table 10', 'Row C', 'Seats 1 to 10'];
       return { ...s, on: ['A', 'B'] };
+    case 'choice':
+      return waitingForAChoice(s);
+    case 'choiceOwed':
+      return owedHeldForAChoice(s);
+    case 'choiceOwedMade': {
+      const w = owedHeldForAChoice(s);
+      Object.assign(w.places['Table 10'] ?? {}, { choice: 0, owed: 1 });
+      return w;
+    }
+    case 'choiceMade': {
+      const w = waitingForAChoice(s);
+      Object.assign(w.places['Table 5'] ?? {}, { choice: 0, toServe: 8 });
+      Object.assign(w.places['Seats 1 to 10'] ?? {}, { choice: 0, kitchen: 5 });
+      return w;
+    }
   }
+}
+
+function waitingForAChoice(s: QueueState): QueueState {
+  Object.assign(s.places['Table 5'] ?? {}, { choice: 1, toServe: 7 });
+  Object.assign(s.places['Table 4'] ?? {}, { choice: 1, onTray: 2 });
+  Object.assign(s.places['Seats 1 to 10'] ?? {}, { choice: 2, toServe: 5 });
+  Object.assign(s.places['Row C'] ?? {}, { choice: 1, toServe: 9 });
+  return s;
+}
+
+/** Table 10's only owed plate is held, first owed at 20:31; Row C owes one plate as well as one held. */
+function owedHeldForAChoice(s: QueueState): QueueState {
+  Object.assign(s.places['Table 10'] ?? {}, { choice: 1, owed: 0 });
+  Object.assign(s.places['Row C'] ?? {}, {
+    served: 2,
+    choice: 1,
+    toServe: 6,
+    owed: 1,
+    owedAt: '20:34',
+  });
+  return s;
 }

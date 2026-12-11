@@ -22,6 +22,12 @@ RUN install-php-extensions \
 # stacks and production cannot differ on it.
 RUN echo 'expose_php = Off' > "$PHP_INI_DIR/conf.d/zz-soirely.ini"
 
+# Caddy stamps each request with the millisecond it read it, before the request
+# waits for a PHP thread, replacing any value the client sent. A print counts its
+# 25 seconds from there (App\Pdf\Deadline, sc-144347): a container short of CPU
+# kept requests waiting a second or more before PHP's own clock started.
+ENV CADDY_SERVER_EXTRA_DIRECTIVES="request_header X-Request-Start {time.now.unix_ms}"
+
 # WeasyPrint makes the kitchen sheet's PDF (sc-3911, sc-5821). trixie packages
 # 62.3 and the sheet needs at least 63, so it comes from PyPI at the versions in
 # the lock, every file checked against its hash. Pango and HarfBuzz are what it

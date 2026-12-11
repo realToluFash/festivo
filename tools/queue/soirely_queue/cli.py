@@ -495,7 +495,8 @@ TAKES_BODY = {actions.comment, actions.note, actions.to_draw, actions.report, ac
 
 def write(fn):
     def run(s, a):
-        if fn in TAKES_BODY and a.text is None and getattr(a, "replace", None) is None:
+        if fn in TAKES_BODY and a.text is None and getattr(a, "replace", None) is None \
+                and getattr(a, "summary", None) is None:
             a.text = sys.stdin.read()
             if not a.text.strip():
                 sys.exit("nothing to send: pass --text or pipe the body in")
@@ -653,12 +654,13 @@ WRITES = [
     ("pr-create", actions.pr_create, "open a pull request from a pushed branch",
      lambda p: (p.add_argument("--head", required=True), p.add_argument("--title", required=True),
                 p.add_argument("--draft", action="store_true"), body(p))),
-    ("review", actions.review, "post the review: summary on stdin, inline --findings file",
+    ("review", actions.review, "post the review: a --summary file, inline --findings file",
      lambda p: (p.add_argument("pr", type=int),
                 p.add_argument("--pass", dest="verdict", action="store_const", const="pass"),
                 p.add_argument("--back", dest="verdict", action="store_const", const="back"),
                 p.add_argument("--findings", help="`## path:line blocking|should|nit` blocks"),
                 p.add_argument("--qa", help="on a pass, what QA should look at hard"),
+                p.add_argument("--summary", help="the summary's file, in place of stdin"),
                 body(p))),
     ("pr-reply", actions.pr_reply, "reply in the review thread holding a comment",
      lambda p: (p.add_argument("pr", type=int), p.add_argument("comment", type=int), body(p))),
