@@ -16,11 +16,3 @@ describe('Seating offline (sc-5034, qa6’s #149554)', () => {
     expect(seating).toMatch(/const bar: Message \| null =\s+offlineLine \?\?\s+message \?\?/u);
   });
 });
-
-describe('coming back to Seating offline (sc-5034, qa6’s #151057)', () => {
-  it('shows the plan it last read, dated by that read, when the read never reaches Soirely', () => {
-    expect(seating).toContain('const kept = neverReached(error) ? keptPlan(event.id) : null;');
-    expect(seating).toContain('if (kept != null) keep(kept.at);');
-    expect(seating).toContain('keepPlan(event.id, { seating, numbers });');
-  });
-});

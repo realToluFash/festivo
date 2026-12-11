@@ -8,7 +8,7 @@ import type {
   SeatingPlan,
 } from '@soirely/api-client';
 import { ApiError } from '@soirely/api-client';
-import { type TrayFilter, neverReached, pickedParty, seatedAt } from '@soirely/domain';
+import { type TrayFilter, pickedParty, seatedAt } from '@soirely/domain';
 import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, RefreshControl, StyleSheet, View, type ViewInstance } from 'react-native';
@@ -43,7 +43,7 @@ import {
 } from '../../kit/seatingWords.ts';
 import { useAccessibilitySizes, useLayout } from '../../layout/useLayout.ts';
 import { type PlanHeard, withHeard } from '../../kit/seatingLive.ts';
-import { keepPlan, keptPlan, rekeepPlan } from '../../kit/seatingKept.ts';
+import { afterFailedRead, keepPlan, rekeepPlan } from '../../kit/seatingKept.ts';
 import { seatingSend } from '../../kit/seatingSend.ts';
 import { useOffline, usePullToRefresh } from '../../offline.ts';
 import { useSignedIn } from '../../signedIn.ts';
@@ -192,7 +192,7 @@ export function EventSeating({
       },
       (error: unknown) => {
         if (!live) return;
-        const kept = neverReached(error) ? keptPlan(event.id) : null;
+        const kept = afterFailedRead(error, event.id);
 
         if (kept != null) keep(kept.at);
         setLoad((was) =>
