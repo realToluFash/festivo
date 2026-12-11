@@ -92,12 +92,12 @@ Verify it, do not assume it:
 
 ```bash
 git checkout <commit>
-# run the suites covering that commit's outcome
+# run the tests covering that commit's outcome
 git checkout <branch>
 ```
 
-Run the narrowest suites that actually cover the change rather than everything, and say
-which ones you ran.
+Run the test files or classes that cover the change, never a whole suite, and say which
+ones you ran. The whole suite is CI's to run on the pushed head.
 
 ## Resolving review comments: fold, do not append
 
