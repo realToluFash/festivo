@@ -1,6 +1,7 @@
 import {
   ApiError,
   type GuestCondition,
+  type AudienceBook,
   type PickableGuest,
   type SavedAudience,
   type ShownCondition,
@@ -154,3 +155,59 @@ export function matching(
       (addresses && guest.email != null && guest.email.toLowerCase().includes(sought)),
   );
 }
+
+export type Groups = ReadonlyMap<string, { name: string; deleted: boolean }>;
+
+/** Conditions as one string, for a count asked again only when they change. */
+export function conditionsKey(conditions: readonly GuestCondition[]): string {
+  return conditions.map(conditionKey).join('|');
+}
+
+export function conditionsOfKey(key: string): GuestCondition[] {
+  return key
+    .split('|')
+    .map((one) =>
+      one.startsWith('inGroup:')
+        ? { type: 'inGroup', groupId: one.slice('inGroup:'.length) || null }
+        : ({ type: one } as GuestCondition),
+    );
+}
+
+/** Each group a condition may name: the live ones from the book, and a deleted one by the name the API reads back. */
+export function groupsOf(book: AudienceBook | null, read: readonly ShownCondition[]): Groups {
+  const groups = new Map<string, { name: string; deleted: boolean }>();
+  const shown = [...(book?.audiences ?? []).flatMap((one) => one.conditions), ...read];
+
+  for (const one of shown)
+    if (one.type === 'inGroup' && one.groupId != null && one.group != null)
+      groups.set(one.groupId, one.group);
+  for (const one of book?.groups ?? []) groups.set(one.id, { name: one.name, deleted: false });
+
+  return groups;
+}
+
+export function deletedGroups(who: Who, groups: Groups): string[] {
+  if (who.kind !== 'conditions') return [];
+
+  return who.conditions.flatMap((one) => {
+    const group = one.type === 'inGroup' && one.groupId != null ? groups.get(one.groupId) : null;
+
+    return group?.deleted === true ? [group.name] : [];
+  });
+}
+
+/** Each condition's word and its line under Add a condition, as eventMessages keys. */
+export const CONDITION_WORDS: Record<
+  Exclude<Addable, 'inGroup'>,
+  { word: string; line: string }
+> = {
+  replied: { word: 'hasReplied', line: 'hasRepliedLine' },
+  notReplied: { word: 'hasntReplied', line: 'hasntRepliedLine' },
+  coming: { word: 'isComing', line: 'isComingLine' },
+  notComing: { word: 'isntComing', line: 'isntComingLine' },
+  notSure: { word: 'notSureYet', line: 'notSureYetLine' },
+  invited: { word: 'invited', line: 'invitedLine' },
+  notInvited: { word: 'notYetInvited', line: 'notYetInvitedLine' },
+  hasEmail: { word: 'hasEmail', line: 'hasEmailLine' },
+  hasMobile: { word: 'hasMobile', line: 'hasMobileLine' },
+};

@@ -88,6 +88,9 @@ import {
   audienceRefusal,
   audienceRefusalOf,
   matching,
+  type Groups,
+  deletedGroups,
+  groupsOf,
 } from '@soirely/domain';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useMatch, useNavigate } from 'react-router';
@@ -128,13 +131,10 @@ import {
 import { opensMessage } from './makeLiveOffer.ts';
 import {
   type Counted,
-  type Groups,
   SavedRow,
   WhoBlock,
   conditionsChip,
   conditionsWords,
-  deletedGroups,
-  groupsOf,
   refusalLine,
   useAudienceMatch,
   useFocusLater,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { matching } from './whoGetsIt.ts';
+import { conditionsKey, conditionsOfKey, deletedGroups, groupsOf, matching } from './whoGetsIt.ts';
 
 describe('matching', () => {
   const guests = [
@@ -14,5 +14,36 @@ describe('matching', () => {
     expect(matching(guests, 'example.test', true).map((guest) => guest.id)).toEqual(['1']);
     expect(matching(guests, 'example.test', false)).toEqual([]);
     expect(matching(guests, '  ', false)).toHaveLength(2);
+  });
+});
+
+describe('conditionsKey', () => {
+  it('reads back the conditions it was made from, No group included', () => {
+    const conditions = [
+      { type: 'coming' as const },
+      { type: 'inGroup' as const, groupId: 'g1' },
+      { type: 'inGroup' as const, groupId: null },
+    ];
+
+    expect(conditionsOfKey(conditionsKey(conditions))).toEqual(conditions);
+  });
+});
+
+describe('deletedGroups', () => {
+  it('names a group the book no longer has by the name the API read back', () => {
+    const groups = groupsOf({ audiences: [], groups: [{ id: 'g2', name: 'Work' }] }, [
+      { type: 'inGroup', groupId: 'g1', group: { name: 'Family', deleted: true } },
+    ]);
+    const who = {
+      kind: 'conditions' as const,
+      pick: 'who' as const,
+      conditions: [
+        { type: 'inGroup' as const, groupId: 'g1' },
+        { type: 'inGroup' as const, groupId: 'g2' },
+      ],
+    };
+
+    expect(deletedGroups(who, groups)).toEqual(['Family']);
+    expect(deletedGroups({ kind: 'all' }, groups)).toEqual([]);
   });
 });
