@@ -6,7 +6,6 @@ import { type Answer, type Moved, headline, whatIf } from './decide.ts';
 import { DECIDE_WORDS } from './decideWords.ts';
 import type { Category } from './vendors.ts';
 
-/** sc-108: the assistant drafts a budget in the Budget area and costs a question through sc-86's what-if. The board's English, for [en]. */
 export const BD = {
   draftChip: 'Draft a budget',
   draftAsked: 'Draft a budget for this event.',
@@ -361,7 +360,6 @@ export function asCostLine(line: Proposed): CostLine {
   };
 }
 
-/** The budget's own figures: only accepted lines count, pending ones never do. */
 export function countedTotals(budget: readonly CostLine[], draft: Draft | null) {
   return totals([...budget, ...acceptedOf(draft).map(asCostLine)]);
 }
@@ -519,7 +517,6 @@ export function costAnswer(kind: CostKind, added: number, lines: readonly CostLi
   };
 }
 
-/** True when the change moves no line and leaves none unknown: sc-86's No change. */
 export function movesNothing(cost: CostAnswer): boolean {
   return cost.answer.moved.length === 0 && cost.answer.unknown.length === 0;
 }
@@ -543,7 +540,6 @@ export function movedWords(cost: CostAnswer, one: Moved, currency: string): stri
   return `${counts} · ${withUnit(rateFigure(one.rate, currency), cost.kind === 'guests' ? 'perHead' : 'perDay')}`;
 }
 
-/** Each line's change, as sc-86's own answer gives it. */
 export function changeOf(one: Moved, currency: string): string {
   return `+${money(one.delta, currency)}`;
 }
