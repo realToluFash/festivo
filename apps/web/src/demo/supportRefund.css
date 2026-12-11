@@ -10,7 +10,11 @@
   min-width: 0;
 }
 
-.sr-status .sb-status {
+.sr-look {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  font: var(--typeBodyStrong);
   overflow-wrap: anywhere;
 }
 
@@ -26,14 +30,24 @@
   gap: 0 var(--spaceLg);
 }
 
-.sb-status.is-partly {
-  color: var(--colorInkSecondary);
+.sr-look.is-paid {
+  color: var(--colorAccentText);
 }
 
-.sb-status.is-requested,
-.sb-status.is-awaiting,
-.sb-status.is-declined {
+.sr-look.is-due,
+.sr-look.is-requested,
+.sr-look.is-awaiting,
+.sr-look.is-declined {
   color: var(--colorAttentionText);
+}
+
+.sr-look.is-failed {
+  color: var(--colorBrokenText);
+}
+
+.sr-look.is-refunded,
+.sr-look.is-partly {
+  color: var(--colorInkSecondary);
 }
 
 .sr-webhook {

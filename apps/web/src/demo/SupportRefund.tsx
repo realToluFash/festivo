@@ -280,7 +280,7 @@ function PaymentRow({
       <span className="sb-when">{day(payment.invoice.issued)}</span>
       <span className="ct-amount">{cash(payment.taken, payment.currency)}</span>
       <span className="sr-status">
-        <span className={`sb-status is-${look}`}>
+        <span className={`sr-look is-${look}`}>
           {glyph == null ? (
             <span className="ct-ring" aria-hidden="true" />
           ) : (
