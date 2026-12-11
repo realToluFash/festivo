@@ -250,7 +250,17 @@ describe('Print new trays (sc-4018)', () => {
       auto: true,
       autoSince: at(30),
     });
-    expect(switchedOn(NO_SETTINGS, printer, 'unknown', at(30)).auto).toBe(true);
+  });
+
+  it('goes On when the probe says nothing either way about local network access', () => {
+    const printer = { url: 'ipps://Roll._ipps._tcp.local./ipp/print', name: 'Roll' };
+
+    expect(switchedOn(NO_SETTINGS, printer, 'unknown', at(30))).toEqual({
+      ...NO_SETTINGS,
+      printer,
+      auto: true,
+      autoSince: at(30),
+    });
   });
 
   it('keeps its settings on this device, Off with no printer', async () => {
