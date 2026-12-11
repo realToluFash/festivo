@@ -59,6 +59,7 @@ import {
   planStops,
   roomViews,
   strayed,
+  topStops,
   viewStop,
 } from '../kit/planFocus.ts';
 import {
@@ -198,15 +199,15 @@ export function ServiceWholeRoom({
   phase,
   shape,
   top,
-  backRef,
+  topRefs,
   contentStyle,
   onTeam,
 }: {
   eventId: string;
   phase: ServicePhase;
   shape: Exclude<RoomShape, 'phone'>;
-  /** The page's first stop above the plan, where Tab goes on to from the plan's last stop. */
-  backRef?: RefObject<ViewInstance | null>;
+  /** Back and the bar's buttons above the plan, in the page's order: Tab goes on to Back from the plan's last stop, and through them. */
+  topRefs?: readonly RefObject<ViewInstance | null>[];
   /** Service's header and what sc-4009 shows under it, above the room. */
   top: ReactNode;
   contentStyle: StyleProp<ViewStyle>;
@@ -255,7 +256,7 @@ export function ServiceWholeRoom({
       phase={phase}
       shape={shape}
       page={{ top, contentStyle }}
-      backRef={backRef}
+      topRefs={topRefs ?? []}
       onTeam={onTeam}
     />
   );
@@ -349,7 +350,7 @@ function Room({
   phase,
   shape,
   page,
-  backRef,
+  topRefs,
   onTeam,
 }: {
   eventId: string;
@@ -358,7 +359,7 @@ function Room({
   phase: ServicePhase;
   shape: Exclude<RoomShape, 'phone'>;
   page: Omit<PageProps, 'body' | 'docked'>;
-  backRef: RefObject<ViewInstance | null> | undefined;
+  topRefs: readonly RefObject<ViewInstance | null>[];
   onTeam?: ((place: string) => void) | undefined;
 }) {
   const { t } = useTranslation();
@@ -494,9 +495,13 @@ function Room({
     view === 'plan' && hasPlan
       ? planStops(roomViews(read.manage), order, afterPlan, docked ? PANEL_CLOSE : PAGE_TOP)
       : [];
-  const stopNode = (stop: string) =>
-    stop === PAGE_TOP ? (backRef?.current ?? null) : (tiles.current.get(stop) ?? null);
-  useFocusChain(stops, stopNode);
+  const pageTop = stops.length > 0 ? topStops(topRefs.length) : [];
+  const stopNode = (stop: string) => {
+    const at = pageTop.indexOf(stop);
+
+    return at >= 0 ? (topRefs[at]?.current ?? null) : (tiles.current.get(stop) ?? null);
+  };
+  useFocusChain([stops, pageTop], stopNode);
   const left = useRef<{ stop: string; at: number } | null>(null);
 
   function tileBlurred(key: string): void {
@@ -864,7 +869,7 @@ const tileId = (key: string) => `room.plan.${key}`;
 
 /** Android's Tab goes by where views sit on screen, so each stop names the next by its native tag (sc-146603). */
 function useFocusChain(
-  stops: readonly string[],
+  runs: readonly (readonly string[])[],
   nodeOf: (stop: string) => ViewInstance | null,
 ): void {
   const named = useRef(new Map<ViewInstance, number>());
@@ -874,14 +879,14 @@ function useFocusChain(
     if (Platform.OS !== 'android') return;
     const drawn = new Map<string, ViewInstance>();
     const tags = new Map<string, number>();
-    for (const stop of stops) {
+    for (const stop of runs.flat()) {
       const node = nodeOf(stop);
       const tag = node == null || !node.isConnected ? null : findNodeHandle(node);
       if (node == null || tag == null) continue;
       drawn.set(stop, node);
       tags.set(stop, tag);
     }
-    const chain = focusChain(stops, tags);
+    const chain = new Map(runs.flatMap((run) => [...focusChain(run, tags)]));
     const now = new Map<ViewInstance, number>();
     for (const [stop, node] of drawn) now.set(node, chain.get(stop) ?? NO_ID);
     for (const [node] of named.current)

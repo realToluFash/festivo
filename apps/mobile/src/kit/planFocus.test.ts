@@ -1,7 +1,15 @@
 import { type FloorRead, type ServiceTableRead, planOrder, roomSections } from '@soirely/domain';
 import { describe, expect, it } from 'vitest';
 
-import { PAGE_TOP, PANEL_CLOSE, focusChain, planStops, roomViews, strayed } from './planFocus.ts';
+import {
+  PAGE_TOP,
+  PANEL_CLOSE,
+  focusChain,
+  planStops,
+  roomViews,
+  strayed,
+  topStops,
+} from './planFocus.ts';
 
 function table(
   name: string,
@@ -86,12 +94,15 @@ function walk(
   presses: number,
   back = false,
   sendOn = true,
+  top: readonly string[] = [],
 ): string[] {
   const outside = screen.outside ?? [];
   const tags = new Map([...screen.page, ...outside].map((stop, at) => [stop, at + 1]));
   const byTag = new Map([...tags].map(([stop, tag]) => [tag, stop]));
   const next = new Map(
-    [...focusChain(stops, tags)].map(([stop, tag]) => [stop, byTag.get(tag)!] as const),
+    [stops, top].flatMap((run) =>
+      [...focusChain(run, tags)].map(([stop, tag]) => [stop, byTag.get(tag)!] as const),
+    ),
   );
   const seen = [from];
   for (let at = 0; at < presses; at += 1) {
@@ -172,6 +183,10 @@ const PLAN = planStops(roomViews(true), ORDER, GO, PAGE_TOP).map((stop) =>
   stop === PAGE_TOP ? 'header.back' : stop,
 );
 const DOCKED_PLAN = planStops(roomViews(true), ORDER, [], PANEL_CLOSE);
+const TOP = topStops(3).map((stop, at) => ['header.back', 'bar.fire', 'bar.end'][at]!);
+
+/** As the tablet sorted it on Plan: Fire starter before the plan's chain, End service after it (qa8, #151847). */
+const BAR_SPLIT = { page: [...UPRIGHT.page, 'bar.end'] };
 
 describe('Tab on Plan with a hardware keyboard (sc-146603)', () => {
   it('orders the plan as its tiles show it: tables by number, then rows, a section at a time, No section last', () => {
@@ -226,6 +241,19 @@ describe('Tab on Plan with a hardware keyboard (sc-146603)', () => {
       'panel.take',
       'tab.bar',
     ]);
+  });
+
+  it('goes on from Back to Fire starter and End service, however Android sorted the bar against the plan', () => {
+    expect(walk(BAR_SPLIT, PLAN, 'go.3', 3, false, true, TOP)).toEqual([
+      'go.3',
+      'header.back',
+      'bar.fire',
+      'bar.end',
+    ]);
+  });
+
+  it('without Back naming its next, goes from Back to End service and passes Fire starter, as QA found', () => {
+    expect(walk(BAR_SPLIT, PLAN, 'go.3', 2)).toEqual(['go.3', 'header.back', 'bar.end']);
   });
 
   it('without the plan run ending on a stop it names, leaves the page’s ScrollView back into the plan, as QA found', () => {

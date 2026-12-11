@@ -515,7 +515,7 @@ function Room({
           phase={room.phase}
           shape={shape}
           top={top}
-          backRef={backRef}
+          topRefs={[backRef, startRef, fireRef, nextRef, endRef]}
           contentStyle={contentStyle}
           onTeam={onTeam}
         />
