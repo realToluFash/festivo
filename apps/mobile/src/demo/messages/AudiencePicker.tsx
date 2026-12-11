@@ -131,8 +131,8 @@ export function AudiencePicker({
   const findRef = useRef<TextInputInstance>(null);
   const nameRef = useRef<TextInputInstance>(null);
   const counted = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [trying, setTrying] = useState<Unloaded | null>(null);
-  const retried = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [trying, setTrying] = useState<readonly Unloaded[]>([]);
+  const retried = useRef<Partial<Record<Unloaded, ReturnType<typeof setTimeout>>>>({});
   const { height } = useWindowDimensions();
 
   if (picking !== wasPicking) {
@@ -172,14 +172,17 @@ export function AudiencePicker({
   useEffect(
     () => () => {
       if (counted.current != null) clearTimeout(counted.current);
-      if (retried.current != null) clearTimeout(retried.current);
+      Object.values(retried.current).forEach(clearTimeout);
     },
     [],
   );
   const retry = (list: Unloaded) => {
-    if (trying != null) return;
-    setTrying(list);
-    retried.current = setTimeout(() => setTrying(null), COUNTING_MS);
+    if (trying.includes(list)) return;
+    setTrying((now) => [...now, list]);
+    retried.current[list] = setTimeout(() => {
+      delete retried.current[list];
+      setTrying((now) => now.filter((one) => one !== list));
+    }, COUNTING_MS);
   };
   const guestsLoaded = !unloaded.includes('guests');
 
@@ -328,7 +331,7 @@ export function AudiencePicker({
           ) : (
             <NotLoaded
               title={CHW.notLoaded}
-              trying={trying === 'guests'}
+              trying={trying.includes('guests')}
               refFor={refFor}
               onRetry={() => retry('guests')}
               testID="messages.choose.notLoaded"
@@ -371,7 +374,7 @@ export function AudiencePicker({
       <ToList
         {...{ audience, book, view, offline, refFor, onClose: close }}
         savedLoaded={!unloaded.includes('saved')}
-        trying={trying === 'saved'}
+        trying={trying.includes('saved')}
         onRetry={() => retry('saved')}
         onSaved={pickSaved}
         onAll={pickAll}
