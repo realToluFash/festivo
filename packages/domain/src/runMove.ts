@@ -67,7 +67,6 @@ export function movePlaces(items: readonly ScheduleItem[], id: string): MovePlac
   return places.filter((place) => moveChanges(items, id, place).length > 0);
 }
 
-/** The chosen place while Move still offers it on the schedule as it stands, null once it does not. */
 export function offeredPlace(
   items: readonly ScheduleItem[],
   id: string,
@@ -154,7 +153,6 @@ export function movedOutside(
   );
 }
 
-/** The schedule as it would stand after the changes, for the collision flag (sc-1404) on the result. */
 export function withChanges(
   items: readonly ScheduleItem[],
   changes: readonly MoveChange[],
