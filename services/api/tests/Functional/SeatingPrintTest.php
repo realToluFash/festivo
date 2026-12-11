@@ -530,8 +530,8 @@ final class SeatingPrintTest extends ApiTestCase
         self::assertStringContainsString('<h1>Floor plan</h1>', $html);
         self::assertStringContainsString('Table 7', $html);
         self::assertStringContainsString('1/3', $html);
-        self::assertSame(4, \substr_count($html, 'class="chair '));
-        self::assertSame(1, \substr_count($html, 'class="chair taken'));
+        self::assertSame(4, \substr_count(self::readable($html), 'class="chair '));
+        self::assertSame(1, \substr_count(self::readable($html), 'class="chair taken'));
         self::assertSame(1, \substr_count($html, 'class="chair unusable'));
         self::assertStringContainsString('class="key taken"', $html);
         self::assertStringContainsString('class="key unusable"', $html);
@@ -551,8 +551,8 @@ final class SeatingPrintTest extends ApiTestCase
 
         $html = $this->print('floor-plan');
 
-        self::assertSame(1, \substr_count($html, 'class="chair taken'));
-        self::assertSame(1, \substr_count($html, 'class="chair held'));
+        self::assertSame(1, \substr_count(self::readable($html), 'class="chair taken'));
+        self::assertSame(1, \substr_count(self::readable($html), 'class="chair held'));
         self::assertStringContainsString('class="key held"', $html);
         self::assertStringContainsString('Held for a companion', $html);
         self::assertStringContainsString('2/4', $html);
@@ -599,7 +599,7 @@ final class SeatingPrintTest extends ApiTestCase
 
         $html = $this->print('floor-plan');
 
-        self::assertSame(4 + 6 + 4 + 3 + 5 + 1, \substr_count($html, 'class="chair '));
+        self::assertSame(4 + 6 + 4 + 3 + 5 + 1, \substr_count(self::readable($html), 'class="chair '));
         self::assertSame(1, \substr_count($html, 'class="chair unusable'));
         self::assertSame(1, \substr_count($html, 'class="chair unusable" style="'), 'one unusable chair');
         self::assertSame(2, \substr_count($html, 'class="cross"'), 'drawn crossed in the plan and in the legend, not as a dashed rim');
@@ -683,8 +683,7 @@ final class SeatingPrintTest extends ApiTestCase
         foreach ($tables as $table) {
             [$drawn, $label] = Str\split($table, '<div class="label"', 2);
             [$top] = $this->verticals($drawn);
-            $chairs = Str\split($drawn, '<span class="chair ');
-            $lowest = Math\max(Vec\map(Vec\slice($chairs, 1), fn (string $chair): float => Math\sum_floats($this->verticals($chair))));
+            $lowest = Math\max(Vec\map($this->seatMarks($drawn), static fn (array $chair): float => $chair[2] + $chair[3]));
 
             self::assertGreaterThan($top + $lowest, $this->verticals($label)[0]);
         }
@@ -702,9 +701,9 @@ final class SeatingPrintTest extends ApiTestCase
 
         $html = $this->print('floor-plan');
 
-        self::assertStringContainsString('stroke-dasharray="1.8 1"', $html);
+        self::assertStringContainsString('stroke-dasharray="1.8 1"', self::readable($html));
         self::assertStringContainsString('<li><svg class="dash"', $html);
-        self::assertStringNotContainsString('data:', $html, 'the renderer refuses every URL, so a mark drawn from one never prints');
+        self::assertSame(\substr_count($html, 'data:'), \substr_count($html, 'data:image/svg+xml,'), 'the renderer refuses every URL but an svg drawn into the page, so a mark drawn from one never prints');
         self::assertStringContainsString('Garden side</li>', $html);
         self::assertStringContainsString('5 m</p>', $html);
         self::assertStringContainsString('Seats proposed by Auto-seat and not yet accepted print as Empty.', $html);
@@ -1224,6 +1223,24 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
+    public function tablesDrawnAlikeShareOneImageForTheRenderServiceAndEachIsReadByItsName(): void
+    {
+        $this->startPlan(6000, 4000);
+        $this->tablesOnAGrid(180);
+
+        $html = $this->print('floor-plan', '?paper=a4');
+
+        $tables = Regex\every_match($html, '~<img class="outline" alt="([^"]*)" style="[^"]*" src="(data:image/svg\+xml,[^"]*)">~', Type\shape([1 => Type\string(), 2 => Type\string()], true)) ?? [];
+        $grey = Regex\every_match($html, '~<span class="outline" style="[^"]*background-image: url\(\'(data:image/svg\+xml,[^\']*)\'\)~', Type\shape([1 => Type\string()], true)) ?? [];
+        self::assertCount(726 + 726, $tables, 'every table on the overview and on its own part page, each as one image read by its name');
+        self::assertCount(162, $grey, 'and its neighbours\' tables greyed past a part\'s edge, drawn from the same image');
+        self::assertSame(2, Iter\count(Vec\unique([...Vec\map($tables, static fn (array $table): string => $table[2]), ...Vec\map($grey, static fn (array $table): string => $table[1])])), 'the tables alike are one image at the overview\'s scale and one at the parts\'');
+        self::assertSame(['Table 1', 'Table 2'], Vec\map(Vec\slice($tables, 0, 2), static fn (array $table): string => $table[1]));
+        self::assertSame(0, \substr_count($html, '<span class="chair '), 'no chair drawn as a box of its own');
+        self::assertSame(4 * (726 + 726 + 162), \substr_count(self::readable($html), '<circle class="chair empty"'));
+    }
+
+    #[Test]
     public function aPillarInTheMiddlePartOfNineIsNamedBelowItsPlanAsTheDesignDrawsIt(): void
     {
         $this->startPlan(6000, 4000);
@@ -1607,7 +1624,7 @@ final class SeatingPrintTest extends ApiTestCase
         self::assertSame(1, \substr_count($html, '<span class="space" '), 'seat 2, free');
         self::assertSame(1, \substr_count($html, '<span class="space taken" '), 'seat 5, taken');
         self::assertSame(2, \substr_count($html, '<img alt="Wheelchair space"'));
-        self::assertSame(6, \substr_count($html, 'class="chair '), 'the other six chairs');
+        self::assertSame(6, \substr_count(self::readable($html), 'class="chair '), 'the other six chairs');
         self::assertStringContainsString('Wheelchair space</li>', $html);
         self::assertLessThan(Str\search($html, 'Wheelchair space</li>') ?? 0, Str\search($html, 'Unusable</li>') ?? \PHP_INT_MAX, 'after Unusable');
         self::assertStringContainsString('.key.space { position: static;', $html, 'the legend\'s symbol sits beside its words, not over them');
@@ -2322,6 +2339,30 @@ final class SeatingPrintTest extends ApiTestCase
         return new Box($f($chip[1]), $f($chip[2]), $f($chip[1]) + $f($chip[3]), $f($chip[2]) + $f($chip[4]));
     }
 
+    /** The page with each svg drawn from a data URL written out, so what it draws can be read. */
+    private static function readable(string $html): string
+    {
+        return Regex\replace_with($html, '~data:image/svg\+xml,([^"\')]*)~', static fn (array $url): string => 'data:image/svg+xml,' . \rawurldecode($url[1]));
+    }
+
+    /** @return list<array{string, float, float, float}> each chair and wheelchair space of a table's markup, by class, with its left, top and width in millimetres from the table's top-left: those drawn in its image, then those beside it */
+    private function seatMarks(string $markup): array
+    {
+        $f = static fn (string $v): float => Type\float()->coerce($v);
+        $marks = [];
+        foreach (Regex\every_match($markup, '~src="data:image/svg\+xml,([^"]*)"~', Type\shape([1 => Type\string()], true)) ?? [] as $image) {
+            foreach (Regex\every_match(\rawurldecode($image[1]), '~<circle class="([^"]+)" cx="([-0-9.]+)" cy="([-0-9.]+)" r="([0-9.]+)"~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string()], true)) ?? [] as $circle) {
+                $width = 2 * $f($circle[4]) + 0.3;
+                $marks[] = [$circle[1], $f($circle[2]) - $width / 2, $f($circle[3]) - $width / 2, $width];
+            }
+        }
+        foreach (Regex\every_match($markup, '~<span class="((?:chair|space)[^"]*)" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm;~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string()], true)) ?? [] as $span) {
+            $marks[] = [$span[1], $f($span[2]), $f($span[3]), $f($span[4])];
+        }
+
+        return $marks;
+    }
+
     /** The table's nth chair as drawn, in millimetres from the room's inside top-left. */
     private function chairOf(string $html, string $table, int $nth): Box
     {
@@ -2342,14 +2383,14 @@ final class SeatingPrintTest extends ApiTestCase
     {
         $f = static fn (string $v): float => Type\float()->coerce($v);
         $seats = [];
-        foreach (Regex\every_match($html, '~<div class="item table round" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm;[^"]*"><svg class="outline"[^>]*><title>([^<]*)</title>.*?</svg>(.*?)</div>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string()], true)) ?? [] as $one) {
+        foreach (Regex\every_match($html, '~<div class="item table round" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm;[^"]*"><img class="outline" alt="([^"]*)"(.*?)</div>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string()], true)) ?? [] as $one) {
             if (null !== $table && \html_entity_decode($one[3], \ENT_QUOTES) !== $table) {
                 continue;
             }
-            foreach (Regex\every_match($one[4], '~<span class="' . $class . '" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm;~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string()], true)) ?? [] as $seat) {
-                $x = $f($one[1]) + $f($seat[1]);
-                $y = $f($one[2]) + $f($seat[2]);
-                $seats[] = new Box($x, $y, $x + $f($seat[3]), $y + $f($seat[3]));
+            foreach (Vec\filter($this->seatMarks($one[4]), static fn (array $seat): bool => Regex\matches($seat[0], '~^' . $class . '$~')) as [, $left, $top, $width]) {
+                $x = $f($one[1]) + $left;
+                $y = $f($one[2]) + $top;
+                $seats[] = new Box($x, $y, $x + $width, $y + $width);
             }
         }
 
@@ -3225,12 +3266,12 @@ final class SeatingPrintTest extends ApiTestCase
         $pt = 72 / 25.4;
         $f = static fn (string $v): float => Type\float()->coerce($v);
         $tables = [];
-        foreach (Regex\every_match($html, '~<div class="item table round" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;"><svg class="outline"[^>]*><title>([^<]*)</title>.*?</svg>(.*?)</div>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string(), 5 => Type\string(), 6 => Type\string()], true)) ?? [] as $table) {
+        foreach (Regex\every_match($html, '~<div class="item table round" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;"><img class="outline" alt="([^"]*)"(.*?)</div>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string(), 5 => Type\string(), 6 => Type\string()], true)) ?? [] as $table) {
             $x = $f($table[1]) * $pt;
             $y = $f($table[2]) * $pt;
             $chairs = Vec\map(
-                Regex\every_match($table[6], '~<span class="(?:chair|space)[^"]*" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm;~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string()], true)) ?? [],
-                static fn (array $chair): array => [new Point($x + ($f($chair[1]) + $f($chair[3]) / 2) * $pt, $y + ($f($chair[2]) + $f($chair[3]) / 2) * $pt), $f($chair[3]) / 2 * $pt],
+                $this->seatMarks($table[6]),
+                static fn (array $chair): array => [new Point($x + ($chair[1] + $chair[3] / 2) * $pt, $y + ($chair[2] + $chair[3] / 2) * $pt), $chair[3] / 2 * $pt],
             );
             $tables[] = [\html_entity_decode($table[5], \ENT_QUOTES), new Point($x + $f($table[3]) / 2 * $pt, $y + $f($table[4]) / 2 * $pt), $f($table[3]) / 2 * $pt, $chairs];
         }
@@ -3384,7 +3425,7 @@ final class SeatingPrintTest extends ApiTestCase
         self::assertStringContainsString('.room { position: absolute; border: 3pt solid #000;', $html, $paper . ': the wall at 3 pt');
         self::assertStringContainsString('<footer class="legend" style="bottom: 24.00pt;', $html, $paper . ': the legend 24 pt above a one-line foot');
         self::assertStringContainsString('<span class="number">Page 1 of 1</span></div>', $html, $paper);
-        foreach (Regex\every_match($html, '~<svg class="outline"[^>]*>.*?stroke-width="([0-9.]+)"~', Type\shape([1 => Type\string()], true)) ?? [] as $outline) {
+        foreach (Regex\every_match(self::readable($html), '~<img class="outline"[^>]*? src="data:image/svg\+xml,<svg[^>]*><(?:ellipse|rect)[^>]*? stroke-width="([0-9.]+)"~', Type\shape([1 => Type\string()], true)) ?? [] as $outline) {
             self::assertLessThan(3.0, Type\float()->coerce($outline[1]) * 72 / 25.4, $paper . ': a table\'s outline is lighter than the wall');
         }
         $room = Str\split($html, '<div class="room', 2)[1];
@@ -3674,7 +3715,7 @@ final class SeatingPrintTest extends ApiTestCase
     {
         $found = false;
         foreach (Regex\every_match($html, '~<div class="item table long" style="[^"]*">(.*?)</div>~s') ?? [] as $table) {
-            $tops = Vec\map(Regex\every_match($table[1], '~class="chair [a-z]+" style="left: [-0-9.]+mm; top: ([-0-9.]+)mm~') ?? [], static fn (array $match): string => $match[1]);
+            $tops = Vec\map(Vec\filter($this->seatMarks($table[1]), static fn (array $seat): bool => Str\starts_with($seat[0], 'chair ')), static fn (array $seat): string => Str\format_number($seat[2], 2));
 
             if (4 === Iter\count($tops) && 1 === Iter\count(Vec\unique($tops))) {
                 $found = true;
@@ -3915,7 +3956,7 @@ final class SeatingPrintTest extends ApiTestCase
         $pt = 72 / 25.4;
         $f = static fn (string $v): float => Type\float()->coerce($v);
         $clear = static fn (Box $box, Point $c, float $r): bool => Math\sqrt(Math\maxva($box->x0 - $c->x, 0.0, $c->x - $box->x1) ** 2 + Math\maxva($box->y0 - $c->y, 0.0, $c->y - $box->y1) ** 2) >= $r;
-        $tables = Regex\every_match($html, '~<div class="item table round" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;"><svg class="outline"[^>]*><title>([^<]*)</title>.*?</svg>(.*?)</div>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string(), 5 => Type\string(), 6 => Type\string()], true)) ?? [];
+        $tables = Regex\every_match($html, '~<div class="item table round" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;"><img class="outline" alt="([^"]*)"(.*?)</div>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string(), 5 => Type\string(), 6 => Type\string()], true)) ?? [];
         self::assertNotSame([], $tables, $what . ': no table');
         $chips = Regex\every_match($html, '~<div class="chip[^"]*" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;">(.*?)</div>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string(), 5 => Type\string()], true)) ?? [];
         self::assertNotSame([], $chips, $what . ': no feature\'s name');
@@ -3928,9 +3969,9 @@ final class SeatingPrintTest extends ApiTestCase
                 $y = $f($table[2]) * $pt;
                 $name = \html_entity_decode($table[5], \ENT_QUOTES);
                 self::assertTrue($clear($box, new Point($x + $f($table[3]) / 2 * $pt, $y + $f($table[4]) / 2 * $pt), $f($table[3]) / 2 * $pt), Str\format('%s: %s covers %s\'s top', $what, $text, $name));
-                foreach (Regex\every_match($table[6], '~<span class="(?:chair|space)[^"]*" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm;~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string()], true)) ?? [] as $chair) {
-                    $centre = new Point($x + ($f($chair[1]) + $f($chair[3]) / 2) * $pt, $y + ($f($chair[2]) + $f($chair[3]) / 2) * $pt);
-                    self::assertTrue($clear($box, $centre, $f($chair[3]) / 2 * $pt), Str\format('%s: %s covers a chair of %s', $what, $text, $name));
+                foreach ($this->seatMarks($table[6]) as [, $left, $top, $width]) {
+                    $centre = new Point($x + ($left + $width / 2) * $pt, $y + ($top + $width / 2) * $pt);
+                    self::assertTrue($clear($box, $centre, $width / 2 * $pt), Str\format('%s: %s covers a chair of %s', $what, $text, $name));
                 }
             }
         }

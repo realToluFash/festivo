@@ -10,6 +10,7 @@ import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
+import { Kicker } from '../nextTray/TrayInHand.tsx';
 import { FlagLine, Glyph } from '../queue/QueueParts.tsx';
 import {
   Chip,
@@ -197,9 +198,7 @@ function Next({ s, setS, z, open }: { s: RunOutState; setS: SetS; z: Z; open: bo
           style={({ pressed }) => [shared.card, styles.trayCard, pressed && styles.pressed]}
           testID="runOut.trayCard"
         >
-          <Text size={12} weight="bold" style={styles.kicker}>
-            TRAY IN HAND
-          </Text>
+          <Kicker>Tray in hand</Kicker>
           <Text size={20} weight="bold">
             {trayTitle(s)}
           </Text>
@@ -351,9 +350,7 @@ function TrayPane({ s, setS, z }: { s: RunOutState; setS: SetS; z: Z }) {
   return (
     <View style={styles.list}>
       <NotSent s={s} setS={setS} />
-      <Text size={13} weight="bold" style={styles.kicker}>
-        {trayLine(s).toUpperCase()}
-      </Text>
+      <Kicker>{trayLine(s)}</Kicker>
       {t.check ? <Check s={s} setS={setS} z={z} /> : <Stop s={s} setS={setS} z={z} />}
       {inline !== '' && (
         <View accessibilityRole="alert" style={styles.refused}>
@@ -639,7 +636,6 @@ const styles = StyleSheet.create({
   list: { gap: tokens.spaceLg },
   section: { gap: tokens.spaceSm },
   heldHead: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
-  kicker: { color: tokens.colorInkSecondary, letterSpacing: 0.6 },
   trayCard: { borderWidth: 2, borderColor: tokens.colorAccent },
   landed: { flexDirection: 'row', alignItems: 'center', backgroundColor: tokens.colorAccentTint },
   pressed: { opacity: tokens.opacityPressed },

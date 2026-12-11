@@ -24,6 +24,7 @@ import {
   wordsBox,
   PAD_UNDER_TOOLS,
   chairPoints,
+  chairTarget,
   chairSides,
   handlePoints,
   handleReach,
@@ -2106,6 +2107,23 @@ describe('on a tablet, a guest’s Seat card opens Seating with the guest picked
       const m = startOf(state, 'landscape');
       expect(run(m, { type: 'tapChair', id: 't8', chair: 5 })).toEqual({ ...m, held: false });
     }
+  });
+
+  it('his own chair on its Tables card is a target of its own, inside the Floor plan CHAIR_HIT and short of the next chair', () => {
+    const t8 = item(startOf('changeTables', 'landscape'), 't8');
+    const s = cardScale(t8);
+    const at = chairPoints(t8).map((p) => turn(p, t8.rot));
+    const own = chairTarget(t8, 5, s);
+    const next = Math.min(
+      ...at
+        .filter((_, i) => i !== 5)
+        .map((p) => Math.hypot(p.x - (at[5]?.x ?? 0), p.y - (at[5]?.y ?? 0)) * s),
+    );
+    expect(own.x).toBeCloseTo((at[5]?.x ?? 0) * s);
+    expect(own.y).toBeCloseTo((at[5]?.y ?? 0) * s);
+    expect(own.side).toBeLessThanOrEqual(CHAIR_HIT);
+    expect(own.side).toBeGreaterThanOrEqual(Math.min(2 * 22 * s, CHAIR_HIT));
+    expect(own.side).toBeLessThanOrEqual(Math.max(next, 2 * 22 * s));
   });
 
   it('a tap on his own table moves him alone to its first free chair, with Undo', () => {
