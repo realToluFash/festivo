@@ -25,7 +25,6 @@ use App\Http\Input;
 use App\Realtime\SubscriberTokenIssuer;
 use App\Repository\EventRepository;
 use App\Repository\MenuCourseRepository;
-use App\Repository\ScheduleItemRepository;
 use DateTimeImmutable;
 use Psl\Hash;
 use Psl\Iter;
@@ -50,7 +49,6 @@ final readonly class ScheduleController
         private ScheduleEditor $scheduleEditor,
         private MembershipDirectoryInterface $membershipDirectory,
         private MenuCourseRepository $menuCourseRepository,
-        private ScheduleItemRepository $scheduleItemRepository,
         private ScheduleSerialiser $scheduleSerialiser,
         private SubscriberTokenIssuer $subscriberTokenIssuer,
         private ClockInterface $clock,
@@ -131,7 +129,7 @@ final readonly class ScheduleController
         $place = match ($body['to']) {
             MovePlace::START => MovePlace::start(),
             MovePlace::END => MovePlace::end(),
-            default => MovePlace::after($this->itemOn($event, $body['after'] ?? null)),
+            default => MovePlace::after($body['after'] ?? ''),
         };
         $seen = [];
 
@@ -246,14 +244,6 @@ final readonly class ScheduleController
             'message' => $this->translator->trans($key),
             'code' => ErrorCode::ValidationFailed->value,
         ];
-    }
-
-    /** An item on this event, or a place Move cannot offer. */
-    private function itemOn(Event $event, ?string $id): ScheduleItem
-    {
-        $item = null !== $id && Uuid::isValid($id) ? $this->scheduleItemRepository->findOneInEvent($event->getId(), Uuid::fromString($id)) : null;
-
-        return $item ?? throw new ApiException(ErrorCode::PlaceNotOffered, 'run_of_show.place_not_offered');
     }
 
     private function schedule(Event $event, int $status = Response::HTTP_OK, ?ScheduleItem $item = null): JsonResponse

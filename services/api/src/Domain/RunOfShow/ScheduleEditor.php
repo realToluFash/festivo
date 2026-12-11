@@ -200,8 +200,20 @@ final readonly class ScheduleEditor
     {
         $menuMoved = false;
         $before = $this->locked($event, function () use ($event, $item, $place, $seen, $by, &$menuMoved): array {
-            $this->entityManager->refresh($item);
-            $track = $this->trackOf($event, $item);
+            $id = $item->getId()->toRfc4122();
+            $all = $this->scheduleItemRepository->findOnEvent($event);
+
+            foreach ($all as $one) {
+                $this->entityManager->refresh($one);
+            }
+
+            $item = Iter\search($all, static fn (ScheduleItem $one): bool => $one->getId()->toRfc4122() === $id);
+            $track = null === $item ? [] : Vec\filter($all, static fn (ScheduleItem $one): bool => EventDay::track($one) === EventDay::track($item));
+            $now = Dict\from_entries(Vec\map($track, static fn (ScheduleItem $one): array => [$one->getId()->toRfc4122(), $one->getVersion()]));
+
+            if (null === $item || Dict\sort_by_key($now) !== Dict\sort_by_key($seen)) {
+                throw new ApiException(ErrorCode::PreconditionFailed, 'run_of_show.move_changed_since', members: ['schedule' => $this->scheduleSerialiser->schedule($event)]);
+            }
 
             if (Ripple::started($item)) {
                 throw new ApiException(ErrorCode::ItemStarted, 'run_of_show.item_started');
@@ -209,12 +221,6 @@ final readonly class ScheduleEditor
 
             if (!Iter\any(Ripple::places($track, $item), $place->sameAs(...))) {
                 throw new ApiException(ErrorCode::PlaceNotOffered, 'run_of_show.place_not_offered');
-            }
-
-            $now = Dict\from_entries(Vec\map($track, static fn (ScheduleItem $one): array => [$one->getId()->toRfc4122(), $one->getVersion()]));
-
-            if (Dict\sort_by_key($now) !== Dict\sort_by_key($seen)) {
-                throw new ApiException(ErrorCode::PreconditionFailed, 'run_of_show.move_changed_since', members: ['schedule' => $this->scheduleSerialiser->schedule($event)]);
             }
 
             $changes = Ripple::changes($track, $item, $place);
@@ -258,13 +264,11 @@ final readonly class ScheduleEditor
                     $this->entityManager->refresh($item);
                 }
 
-                $start = DateTimeImmutable::createFromFormat('!Y-m-d\TH:i', $was['startsAt'], new DateTimeZone('UTC'));
-
-                if (null === $item || $item->getVersion() !== $was['version'] || Ripple::started($item) || false === $start) {
+                if (null === $item || $item->getVersion() !== $was['version'] || Ripple::started($item)) {
                     throw new ApiException(ErrorCode::MoveUndoStale, 'run_of_show.move_undo_stale', members: ['changedItem' => $was['id']]);
                 }
 
-                $back[] = [$item, $start];
+                $back[] = [$item, $this->scheduleRules->undone($event, $was['startsAt'], EventDay::of($item->getStartsAt()))];
             }
 
             foreach ($back as [$item, $start]) {
@@ -333,14 +337,6 @@ final readonly class ScheduleEditor
         $course?->setServedAt($item->getStartsAt()->format('H:i'));
 
         return $moved;
-    }
-
-    /** @return list<ScheduleItem> */
-    private function trackOf(Event $event, ScheduleItem $item): array
-    {
-        $track = EventDay::track($item);
-
-        return Vec\filter($this->scheduleItemRepository->findOnEvent($event), static fn (ScheduleItem $one): bool => EventDay::track($one) === $track);
     }
 
     private function fits(Event $event, string $day, DateTimeImmutable $start): bool

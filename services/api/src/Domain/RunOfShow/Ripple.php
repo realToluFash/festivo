@@ -8,6 +8,7 @@ use App\Domain\RunOfShow\Model\MovePlace;
 use App\Entity\ScheduleItem;
 use DateTimeImmutable;
 use Psl\Iter;
+use Psl\Vec;
 
 /** Move on one track (sc-3894): the places an item may go, and the planned starts a place changes. A track is in running order, as the schedule lists it. */
 final class Ripple
@@ -17,10 +18,10 @@ final class Ripple
         return null !== $item->getStartedAt() || $item->isSkipped();
     }
 
-    /** @param list<ScheduleItem> $track @return list<MovePlace> none for an item an out-of-order start passed over: every place would ripple through the started item */
+    /** @param list<ScheduleItem> $track @return list<MovePlace> none for an item an out-of-order start passed over: every place would ripple through the started item; never one where nothing would change */
     public static function places(array $track, ScheduleItem $moved): array
     {
-        $at = self::indexOf($track, $moved);
+        $at = self::indexOfId($track, self::id($moved));
 
         if (null === $at || self::started($moved)) {
             return [];
@@ -36,7 +37,7 @@ final class Ripple
 
             foreach ($track as $k => $item) {
                 if ($k >= $last && $k !== $at && $k !== $at - 1 && $k !== $final) {
-                    $places[] = MovePlace::after($item);
+                    $places[] = MovePlace::after(self::id($item));
                 }
             }
 
@@ -45,17 +46,17 @@ final class Ripple
             }
         }
 
-        return $places;
+        return Vec\filter($places, static fn (MovePlace $place): bool => [] !== self::changes($track, $moved, $place));
     }
 
     /** @param list<ScheduleItem> $track @return array<string, DateTimeImmutable> each changed planned start, by item id */
     public static function changes(array $track, ScheduleItem $moved, MovePlace $place): array
     {
-        $at = self::indexOf($track, $moved) ?? 0;
+        $at = self::indexOfId($track, self::id($moved)) ?? 0;
         $to = match ($place->to) {
             MovePlace::START => -1,
             MovePlace::END => Iter\count($track) - 1,
-            default => null === $place->after ? $at : self::indexOf($track, $place->after) ?? $at,
+            default => self::indexOfId($track, $place->after) ?? $at,
         };
         $by = $moved->getLengthMinutes() ?? 0;
         $next = [];
@@ -94,10 +95,10 @@ final class Ripple
     }
 
     /** @param list<ScheduleItem> $track */
-    private static function indexOf(array $track, ScheduleItem $item): ?int
+    private static function indexOfId(array $track, ?string $id): ?int
     {
         foreach ($track as $k => $one) {
-            if ($one === $item) {
+            if (self::id($one) === $id) {
                 return $k;
             }
         }

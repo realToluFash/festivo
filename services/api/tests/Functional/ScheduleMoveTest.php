@@ -113,8 +113,12 @@ final class ScheduleMoveTest extends ApiTestCase
         $answer = $this->move('Toast', 'after', 'Dinner');
 
         self::assertSame(1, $answer['moved'] ?? null);
-        self::assertSame('20:00', $this->starts()['Toast']);
-        self::assertSame(['20:00', '20:30', '20:45'], [$this->starts()['Speeches'], $this->starts()['First dance'], $this->starts()['Cake']]);
+        self::assertSame(['Dinner' => '19:00', 'Speeches' => '20:00', 'Toast' => '20:00', 'First dance' => '20:30', 'Cake' => '20:45'], $this->starts());
+
+        $again = $this->move('Toast', 'after', 'Dinner');
+
+        self::assertSame(409, $this->statusCode(), Json\encode($again));
+        self::assertSame('https://soirely.com/errors/place_not_offered', $again['type'] ?? null);
     }
 
     #[Test]
@@ -161,6 +165,31 @@ final class ScheduleMoveTest extends ApiTestCase
         self::assertSame(412, $this->statusCode());
         self::assertArrayHasKey('schedule', $refused);
         self::assertSame(['Dinner' => '19:00', 'Toasts' => '20:00', 'First dance' => '20:30', 'Cake' => '20:45'], $this->starts());
+    }
+
+    #[Test]
+    #[TestWith(['started'])]
+    #[TestWith(['deleted'])]
+    #[TestWith(['now last'])]
+    public function aChangeThatAlsoTookThePlaceAwayIs412NotARefusedPlace(string $change): void
+    {
+        $this->evening();
+        $seen = $this->seen();
+        $place = 'started' === $change ? 'Dinner' : 'Speeches';
+        $after = $this->idOf($place);
+
+        match ($change) {
+            'started' => $this->press($this->idOf('Speeches'), 'start'),
+            'deleted' => $this->as($this->owner, 'DELETE', $this->items($after)),
+            default => $this->as($this->owner, 'PUT', $this->items($after), ['title' => 'Speeches', 'startsAt' => '2027-03-06T21:30', 'lengthMinutes' => 30], ifMatch: '"1"'),
+        };
+        $before = $this->starts();
+
+        $refused = $this->as($this->owner, 'POST', $this->items($this->idOf('Cake')) . '/moves', ['to' => 'after', 'after' => $after, 'seen' => $seen]);
+
+        self::assertSame(412, $this->statusCode(), Json\encode($refused));
+        self::assertArrayHasKey('schedule', $refused);
+        self::assertSame($before, $this->starts());
     }
 
     #[Test]
@@ -287,6 +316,24 @@ final class ScheduleMoveTest extends ApiTestCase
         self::assertSame(409, $this->statusCode(), Json\encode($refused));
         self::assertSame('https://soirely.com/errors/move_undo_stale', $refused['type'] ?? null);
         self::assertSame($cake, $refused['changedItem'] ?? null);
+        self::assertSame($before, $this->starts());
+    }
+
+    #[Test]
+    #[TestWith(['2027-03-13T20:45'])]
+    #[TestWith(['2027-02-31T20:45'])]
+    #[TestWith(['not a date'])]
+    public function undoRefusesAStartTheFormWouldRefuse(string $startsAt): void
+    {
+        $this->evening();
+        $moved = $this->move('Cake', 'after', 'Dinner');
+        $undo = Vec\map(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($moved['undo'] ?? null), static fn (array $one): array => [...$one, 'startsAt' => $startsAt]);
+        $before = $this->starts();
+
+        $refused = $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/schedule/moves/undo', ['undo' => $undo]);
+
+        self::assertSame(422, $this->statusCode(), Json\encode($refused));
+        self::assertSame('https://soirely.com/errors/validation_failed', $refused['type'] ?? null);
         self::assertSame($before, $this->starts());
     }
 

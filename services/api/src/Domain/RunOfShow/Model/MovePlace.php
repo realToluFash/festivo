@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\RunOfShow\Model;
 
-use App\Entity\ScheduleItem;
-
-/** Where Move puts an item on its track (sc-3894): To the start, To the end, or After an item. */
+/** Where Move puts an item on its track (sc-3894): To the start, To the end, or After an item, named by its id. */
 final readonly class MovePlace
 {
     public const string START = 'start';
@@ -17,7 +15,7 @@ final readonly class MovePlace
 
     private function __construct(
         public string $to,
-        public ?ScheduleItem $after,
+        public ?string $after,
     ) {
     }
 
@@ -31,9 +29,9 @@ final readonly class MovePlace
         return new self(self::END, null);
     }
 
-    public static function after(ScheduleItem $item): self
+    public static function after(string $itemId): self
     {
-        return new self(self::AFTER, $item);
+        return new self(self::AFTER, $itemId);
     }
 
     public function sameAs(self $other): bool

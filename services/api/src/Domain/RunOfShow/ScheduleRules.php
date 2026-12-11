@@ -64,6 +64,19 @@ final readonly class ScheduleRules
         return new ItemDetails($title, $startsAt, $length, $place, $ownerName, $ownerRole, $note, $body['fixedTime'] ?? false, $body['showToGuests'] ?? false);
     }
 
+    /** A start Undo sends back (sc-3894): refused as the form refuses it, and off the item's own event day too. */
+    public function undone(Event $event, string $typed, string $day): DateTimeImmutable
+    {
+        $violations = [];
+        $start = $this->start($event, $typed, $violations);
+
+        if (null !== $start && EventDay::of($start) !== $day) {
+            $violations[] = $this->violation('startsAt', 'validation.schedule_start_outside', $this->window($event));
+        }
+
+        return [] === $violations && null !== $start ? $start : throw ApiException::validation($violations);
+    }
+
     /** The first moment an item may start: set-up, before the event's own start. */
     public static function earliest(Event $event): DateTimeImmutable
     {
