@@ -157,7 +157,7 @@ export function AskOpen({
       <View style={two ? styles.two : styles.list}>
         {ask.guests.map(({ guest, ask: one }) => (
           <View key={guest.id} style={[styles.card, two && styles.half]}>
-            <Text size={17} weight="semibold">
+            <Text size={17} weight="semibold" accessibilityRole="header">
               {guest.name ?? t('service.floor.seat', { seat: guest.seat })}
             </Text>
             <Text size={14} style={styles.secondary}>
@@ -212,7 +212,7 @@ function Flags({ guest }: { guest: ServiceGuestRead }) {
   );
 }
 
-/** One guest's choices, one group named by the guest: one tap records the answer; a conflicting item is a line, not a choice. */
+/** One guest's choices, under the heading that names the guest: one tap records the answer; a conflicting item is a line, not a choice. */
 export function AskChoices({
   course,
   guest,
@@ -285,7 +285,7 @@ export function AskChoices({
             }
             accessibilityRole="radio"
             accessibilityState={{ checked: option.now }}
-            accessibilityLabel={`${option.label}, ${who}`}
+            accessibilityLabel={option.said}
             style={({ pressed }) => [
               styles.choice,
               { minHeight: side },

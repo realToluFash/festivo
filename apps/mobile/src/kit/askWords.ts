@@ -14,6 +14,8 @@ import { itemName } from './goingWords.ts';
 export interface AskOption {
   with: string | null;
   label: string;
+  /** The choice's spoken name, ending with the guest so a choice reached on its own says whose it is. */
+  said: string;
   refused: { line: string; note: string } | null;
   /** The guest's answer that stands now, marked among the choices when it is changed. */
   now: boolean;
@@ -81,23 +83,36 @@ export function askOptions(
   );
   const options = others.map((one): AskOption => {
     const name = itemName(t, one.name);
+    const label = t('service.going.runOut.serve', { item: name });
 
     return {
       with: one.key,
-      label: t('service.going.runOut.serve', { item: name }),
+      label,
+      said: `${label}, ${who}`,
       refused: refusedWords(t, guest, name, ask.refused[one.key], who),
       now: now != null && now.with === one.key,
     };
   });
+  const without = t('service.going.runOut.without', { item: nameOf(t, course, item) });
   if (!ask.emptied || (now != null && now.with == null))
     options.push({
       with: null,
-      label: t('service.going.runOut.without', { item: nameOf(t, course, item) }),
+      label: without,
+      said: `${without}, ${who}`,
       refused: null,
       now: now != null && now.with == null,
     });
 
   return options;
+}
+
+/** Whether a seat on Floor shows an asked guest's choices, so its name line is the heading over them. */
+export function seatShowsChoices(
+  mayWrite: boolean,
+  asked: number,
+  changing: string | null,
+): boolean {
+  return mayWrite && (asked > 0 || changing != null);
 }
 
 /** "Table 14 · Chicken has run out · ask 3 guests" */

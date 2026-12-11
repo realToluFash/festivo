@@ -11,7 +11,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 import en from '../i18n/locales/en.json';
 
-import { answerRefusal, askOptions, askTitle, ownAnswer } from './askWords.ts';
+import { answerRefusal, askOptions, askTitle, ownAnswer, seatShowsChoices } from './askWords.ts';
 
 beforeAll(() =>
   init({
@@ -109,6 +109,23 @@ describe('what an asked guest may have (sc-59426)', () => {
       note: 'Beef’s allergens aren’t stated',
     });
     expect(refused[2]?.refused).toBeNull();
+  });
+
+  it('ends each choice’s spoken name with the guest, so a choice reached on its own says whose it is', () => {
+    const options = askOptions(t, course, guest(), 'chicken', ask(), 'Tunde Bakare');
+
+    expect(options.map((one) => one.said)).toEqual([
+      'Serve Grilled fish, Tunde Bakare',
+      'Serve Beef, Tunde Bakare',
+      'Serve without Chicken, Tunde Bakare',
+    ]);
+  });
+
+  it('makes a Floor seat’s name the heading while it shows the guest’s choices, and only then', () => {
+    expect(seatShowsChoices(true, 1, null)).toBe(true);
+    expect(seatShowsChoices(true, 0, 'chicken')).toBe(true);
+    expect(seatShowsChoices(true, 0, null)).toBe(false);
+    expect(seatShowsChoices(false, 2, null)).toBe(false);
   });
 
   it('leaves out without when it would empty the order', () => {

@@ -64,7 +64,7 @@ import {
 } from '../kit/floorRequestWords.ts';
 import { scrollInsets } from '../kit/keyboard.ts';
 import { type QuickWords } from '../kit/quickWords.ts';
-import { ownAnswer } from '../kit/askWords.ts';
+import { ownAnswer, seatShowsChoices } from '../kit/askWords.ts';
 import { itemName } from '../kit/goingWords.ts';
 import { heldRunOutLine } from '../kit/runOutWords.ts';
 import { floorTitle } from '../kit/serviceTabs.ts';
@@ -1357,18 +1357,25 @@ function GuestWords({
   room,
   dishSize,
   waits,
+  heads = false,
 }: {
   guest: FloorGuest;
   room: number;
   dishSize: number;
   waits: boolean;
+  heads?: boolean;
 }) {
   const { t } = useTranslation();
 
   return (
     <>
       <View style={styles.wrap}>
-        <GrownWords size={16} weight="bold" room={room}>
+        <GrownWords
+          size={16}
+          weight="bold"
+          room={room}
+          {...(heads && { accessibilityRole: 'header' as const })}
+        >
           {seatName(t, guest)}
         </GrownWords>
         {guest.name != null && (
@@ -1460,6 +1467,7 @@ function Seat({
   const sendable = (plate: ServicePlateRead) => table.mayWrite && plate.stage === 'served';
   const owedBack = owesSentBack(guest);
   const [room, setRoom] = useState(0);
+  const [changing, setChanging] = useState<string | null>(null);
 
   return (
     <View style={styles.seat} testID={`floor.seat.${String(guest.seat)}`}>
@@ -1477,13 +1485,25 @@ function Seat({
         style={[styles.grow, styles.seatText]}
         onLayout={(event) => setRoom(event.nativeEvent.layout.width)}
       >
-        <GuestWords guest={guest} room={room} dishSize={15} waits={orderWaits(guest, keptOn)} />
+        <GuestWords
+          guest={guest}
+          room={room}
+          dishSize={15}
+          waits={orderWaits(guest, keptOn)}
+          heads={seatShowsChoices(
+            table.mayWrite,
+            asked.length,
+            answeredOn(course, guest).some((one) => one.item.key === changing) ? changing : null,
+          )}
+        />
         <AskedAt
           guest={guest}
           course={course}
           asked={asked}
           mayWrite={table.mayWrite}
           side={phone ? tokens.sizeHitPhonePrimary : tokens.sizeHit}
+          changing={changing}
+          setChanging={setChanging}
           onAnswer={onAnswer}
         />
         {held != null && (
@@ -1601,6 +1621,15 @@ function askedOn(course: ServiceCourseRead | undefined, guest: ServiceGuestRead)
   });
 }
 
+function answeredOn(course: ServiceCourseRead | undefined, guest: ServiceGuestRead) {
+  return (course?.items ?? []).flatMap((item) => {
+    const own = item.state === 'runOut' ? ownAnswer(guest.order, item.key) : null;
+    const ask = item.asks?.find((one) => one.guestId === guest.id && one.ended === 'answered');
+
+    return own == null || ask == null ? [] : [{ item, own, ask }];
+  });
+}
+
 /** An asked guest's choices at their seat, and an answer that stands with Change while it is theirs and the plate is at To serve (sc-59426). */
 function AskedAt({
   guest,
@@ -1608,6 +1637,8 @@ function AskedAt({
   asked,
   mayWrite,
   side,
+  changing,
+  setChanging,
   onAnswer,
 }: {
   guest: ServiceGuestRead;
@@ -1615,19 +1646,15 @@ function AskedAt({
   asked: Asked;
   mayWrite: boolean;
   side: number;
+  changing: string | null;
+  setChanging: (item: string | null) => void;
   onAnswer: (press: AnswerPress) => void;
 }) {
   const { t } = useTranslation();
-  const [changing, setChanging] = useState<string | null>(null);
   if (course == null) return null;
   const order = guest.order;
   const who = guest.name ?? t('service.floor.seat', { seat: guest.seat });
-  const answered = course.items.flatMap((item) => {
-    const own = item.state === 'runOut' ? ownAnswer(order, item.key) : null;
-    const ask = item.asks?.find((one) => one.guestId === guest.id && one.ended === 'answered');
-
-    return own == null || ask == null ? [] : [{ item, own, ask }];
-  });
+  const answered = answeredOn(course, guest);
   const changeable = mayWrite && order != null && order.stage === 'toServe' && order.trayId == null;
   const press = (one: AnswerPress) => {
     setChanging(null);
