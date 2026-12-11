@@ -512,7 +512,7 @@ export function datesFault(from: string, to: string): string | null {
 export function matching(
   entries: readonly Entry[],
   filters: Filters,
-  zone: ReaderZone = 'Africa/Lagos',
+  zone: ReaderZone = 'Europe/London',
 ): Entry[] {
   return entries.filter(
     (entry) =>

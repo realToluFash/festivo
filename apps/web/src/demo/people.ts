@@ -157,7 +157,7 @@ export interface EventPlace {
 
 export const IRE_PLACE: EventPlace = {
   organisation: ORGANISATION,
-  country: 'NG',
+  country: 'GB',
   initials: 'IE',
   event: EVENT,
   eventId: 'evt-wed-4',

@@ -322,7 +322,7 @@ export function draftOf(entry: Entry | null): Draft {
 
   return {
     name: entry?.name ?? '',
-    country: fields?.country ?? 'NG',
+    country: fields?.country ?? 'GB',
     number: fields?.number ?? '',
     email: entry?.email ?? '',
     job: entry?.job ?? '',
@@ -844,17 +844,17 @@ const STATES = {
   mobileTooShort: () =>
     start({
       name: 'Add, the number too short',
-      note: 'Checked against sc-62’s length for Nigeria.',
+      note: 'Checked against sc-62’s length for the United Kingdom.',
       panel: { kind: 'add' },
-      draft: typed({ name: 'Kemi Ade', number: '0803 111' }),
+      draft: typed({ name: 'Kemi Ade', number: '07700 900' }),
       pressed: true,
     }),
   mobileTooLong: () =>
     start({
       name: 'Add, the number too long',
-      note: 'Checked against sc-62’s length for Nigeria.',
+      note: 'Checked against sc-62’s length for the United Kingdom.',
       panel: { kind: 'add' },
-      draft: typed({ name: 'Kemi Ade', number: '0803 111 0013 44556' }),
+      draft: typed({ name: 'Kemi Ade', number: '07700 900123 4567' }),
       pressed: true,
     }),
   emailShape: () =>

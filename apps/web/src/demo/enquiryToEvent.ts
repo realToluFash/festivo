@@ -94,7 +94,7 @@ export const LONG_CLIENT =
   'Oluwaseun Adebayo-Williams & Chiamaka Nwosu-Okonkwo, bride \u{1F470}\u{1F3FD}‍♀️ and groom, both families, Lagos & Enugu';
 
 export const LONG_WHERE =
-  'The Civic Centre, Ozumba Mbadiwe Avenue, Victoria Island, Lagos, the main hall and the garden behind it, with the marquee on the lawn by the water, parking on the north side, guests arrive by the gate';
+  'Fulham Palace, Bishop’s Avenue, Fulham, London SW6, the Great Hall and the walled garden behind it, with the marquee on the lawn by the river, parking on the north side, guests arrive by the east gate';
 
 export const SOURCES = {
   bisi: {
@@ -102,8 +102,8 @@ export const SOURCES = {
     client: 'Bisi Adebayo',
     type: 'anniversary',
     date: '2027-02-14',
-    where: 'Victoria Island, Lagos',
-    budget: { amount: 15_000_000, currency: 'NGN' },
+    where: 'Mayfair, London',
+    budget: { amount: 8_000, currency: 'GBP' },
     assignee: PEOPLE.tunde,
   },
   chinedu: {
@@ -129,7 +129,7 @@ export const SOURCES = {
     client: 'Kunle Adeyemi',
     type: 'birthday',
     date: '2026-11-14',
-    where: 'Ikoyi, Lagos',
+    where: 'Chelsea, London',
     budget: null,
     assignee: PEOPLE.tunde,
   },
@@ -147,7 +147,7 @@ export const SOURCES = {
     client: 'Kenji Sato',
     type: 'wedding',
     date: '2027-04-10',
-    where: 'Lekki, Lagos',
+    where: 'Greenwich, London',
     budget: { amount: 2_500_000, currency: 'JPY' },
     assignee: null,
   },
@@ -165,7 +165,7 @@ export const SOURCES = {
     client: 'Femi Ogunleye',
     type: 'birthday',
     date: '2027-04-24',
-    where: 'Ikeja, Lagos',
+    where: 'Islington, London',
     budget: null,
     assignee: { id: 'sade', name: 'Sade Bello', role: 'member', left: true },
   },
@@ -243,7 +243,7 @@ const SOURCE_OF: Record<FilledState, SourceKey> = {
   'lead-removed': 'bisi',
   'lead-none': 'lucia',
   'lead-left': 'femi',
-  'currency-from-budget': 'ada',
+  'currency-from-budget': 'lucia',
   'currency-not-offered': 'kenji',
   refused: 'bisi',
   saving: 'bisi',
@@ -318,7 +318,7 @@ export function madeEvent(draft: SampleEvent): SampleEvent {
     timeZone: typed.timeZone,
     venue: { name: typed.venueName, address: null, city: '' },
     hosts: typed.hosts,
-    currency: 'NGN',
+    currency: 'GBP',
   };
 }
 
@@ -392,8 +392,8 @@ export const ENQUIRY_EVENT_PAGES: readonly { name: string; states: readonly Demo
       link(FILLED('lead-removed'), 'New event with the Lead removed: No lead'),
       link(FILLED('lead-none'), 'New event from an Admin’s enquiry: no Lead'),
       link(FILLED('lead-left'), 'New event, assigned to a Member who has left: no Lead'),
-      link(FILLED('currency-from-budget'), 'New event in GBP, from the budget'),
-      link(FILLED('currency-not-offered'), 'New event with JPY not offered: NGN'),
+      link(FILLED('currency-from-budget'), 'New event in EUR, from the budget'),
+      link(FILLED('currency-not-offered'), 'New event with JPY not offered: GBP'),
       link(FILLED('refused'), 'New event, Create with the times empty'),
       link(FILLED('saving'), 'New event, Creating…'),
       link(FILLED('not-open'), 'New event, the enquiry was closed meanwhile: Create leaves'),

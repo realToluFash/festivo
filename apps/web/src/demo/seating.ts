@@ -2082,7 +2082,7 @@ export const SEATING_STATES = [
   },
   { key: 'listUndone', name: 'The List, Undone', group: 'Seating guests' },
   { key: 'print', name: 'Print', group: 'Print and paper' },
-  { key: 'printA4', name: 'Print, an organisation in Nigeria: A4', group: 'Print and paper' },
+  { key: 'printA4', name: 'Print, an organisation in the United Kingdom: A4', group: 'Print and paper' },
   {
     key: 'printLetter',
     name: 'Print, an organisation in the United States: US Letter',

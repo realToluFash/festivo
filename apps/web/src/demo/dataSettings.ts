@@ -81,7 +81,7 @@ export function eventsInRun(
 }
 
 /** The reader's own zone by sc-868's rule, named as CLDR names it (sc-138899), or labelled UTC for an account with none. */
-export type ReaderZone = 'Africa/Lagos' | 'Europe/London' | null;
+export type ReaderZone = 'Europe/London' | 'Europe/Paris' | null;
 
 export function zoneWord(at: string, zone: ReaderZone): string {
   if (zone == null) return 'UTC';
@@ -405,9 +405,9 @@ export function dataViewerKey(as: string | null, state: string): string | null {
   return AS_ADMIN.includes(state) ? VIEWERS.julien.key : as;
 }
 
-/** The reader's own zone (sc-868): Julien, an admin, reads in London; everyone else here in Lagos. */
+/** The reader's own zone (sc-868): Julien, an admin, reads in Paris; everyone else here in London. */
 export function zoneFor(viewer: Pick<Viewer, 'key'>): ReaderZone {
-  return viewer.key === VIEWERS.julien.key ? 'Europe/London' : 'Africa/Lagos';
+  return viewer.key === VIEWERS.julien.key ? 'Europe/Paris' : 'Europe/London';
 }
 
 export function zoneOf(viewer: Pick<Viewer, 'key'>, state: string): ReaderZone {

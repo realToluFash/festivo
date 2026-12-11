@@ -450,7 +450,7 @@ const REFUSED: Draft = {
 };
 
 export const LONGEST_EVENT_NAME =
-  'Adaeze & Tunde’s wedding weekend in Lagos: welcome drinks on Friday, the church and reception on Saturday, Sunday brunch';
+  'Adaeze & Tunde’s wedding weekend in London: welcome drinks on Friday, the church and reception on Saturday, Sunday brunch';
 
 export const ONE_WORD_EVENT_NAME = 'Oluwadamilareoluwaseunfunmilayoadebayoadeyemiakinwalebabatun';
 
