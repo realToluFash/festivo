@@ -44,6 +44,8 @@
     "seating_section_limit": "Un plan peut comporter jusqu’à 30 zones. Supprimez-en une pour en ajouter une autre.",
     "guest_already_listed": "Ce nom est déjà sur la liste.",
     "guest_arrived": "Cette personne est arrivée, elle reste donc sur la liste.",
+    "import_not_reversible": "Cette importation ne peut plus être retirée.",
+    "import_reversed": "Cette importation a déjà été retirée.",
     "check_in_closed": "Les arrivées ne peuvent pas être enregistrées maintenant.",
     "staff_number_shared": "Ce numéro figure déjà dans la liste du personnel.",
     "staff_job_staffed": "Des personnes sont affectées aux services de cette fonction.",

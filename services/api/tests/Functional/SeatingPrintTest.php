@@ -1226,6 +1226,22 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
+    public function aPillarInTheMiddlePartOfNineIsNamedBelowItsPlanAsTheDesignDrawsIt(): void
+    {
+        $this->startPlan(6000, 4000);
+        $this->tablesOnAGrid(180);
+        $this->feature(RoomFeatureKind::Pillar, null, FeatureShape::Rectangle, 60, 60, 3090, 2180);
+
+        foreach (['en' => 'Pillar', 'es' => 'Columna', 'fr' => 'Pilier', 'pt' => 'Pilar'] as $language => $pillar) {
+            $this->as($this->owner, 'POST', $this->path('floor-plan') . '?paper=a4', language: $language);
+            self::assertSame(200, $this->statusCode(), $language . ': the Pillar\'s name finds a place below Part E\'s plan, though es, fr and pt wrap the legend to more lines');
+            $html = self::service(ScriptedRenderMaker::class)->html ?? self::fail('no html');
+            $sections = Vec\map(Regex\every_match($html, '~<section class="sheet"[^>]*>(.*?)</section>~s', Type\shape([1 => Type\string()], true)) ?? [], static fn (array $one): string => $one[1]);
+            self::assertSame([[], [], [], [], [], [$pillar], [], [], [], []], Vec\map($sections, $this->partNames(...)), $language . ': the overview and Parts A to I, only Part E naming the Pillar');
+        }
+    }
+
+    #[Test]
     public function tenNamedExitsOnOneWallBesideFortyTablesPrintInPartsOnA4WithEveryExitsNameOnTheOverviewAndAreRefusedOnLetterWhereNoPartPageCanNameThemWithinTenSeconds(): void
     {
         $this->startPlan(3000, 2000);
@@ -2072,6 +2088,10 @@ final class SeatingPrintTest extends ApiTestCase
             'a usual head' => ['Owambe', 'Landmark Gardens'],
             'a one-word name and venue' => [Str\slice(Str\repeat('Adeyemiokonkwo', 9), 0, 120), Str\slice(Str\repeat('Landmarkgardens', 8), 0, 120)],
             'a name and venue with spaces' => [Str\slice(Str\repeat('Adeyemi Okonkwo ', 8), 0, 120), Str\slice(Str\repeat('Landmark Gardens ', 8), 0, 120)],
+            'a one-word name of 104' => [Str\slice(Str\repeat('Adeyemiokonkwo', 9), 0, 104), Str\slice(Str\repeat('Landmarkgardens', 8), 0, 120)],
+            'a one-word name of 108' => [Str\slice(Str\repeat('Adeyemiokonkwo', 9), 0, 108), Str\slice(Str\repeat('Landmarkgardens', 8), 0, 120)],
+            'a one-word name of 112' => [Str\slice(Str\repeat('Adeyemiokonkwo', 9), 0, 112), Str\slice(Str\repeat('Landmarkgardens', 8), 0, 120)],
+            'a one-word name of 116' => [Str\slice(Str\repeat('Adeyemiokonkwo', 9), 0, 116), Str\slice(Str\repeat('Landmarkgardens', 8), 0, 120)],
         ];
 
         foreach (['a4', 'letter'] as $paper) {
@@ -2913,6 +2933,24 @@ final class SeatingPrintTest extends ApiTestCase
         $top = Math\div($plan->getLengthCm() - 9 * $pitch, 2);
         foreach (Vec\range(0, 199) as $at) {
             $table = new SeatingTable($plan, 'Table ' . ($at + 1), NameNormaliser::key('Table ' . ($at + 1)), TableShape::Round, $left + ($at % 20) * $pitch, $top + Math\div($at, 20) * $pitch, null);
+            $table->lay(TableShape::Round, 4, SeatingTable::SIZE_MINIMUM_CM, SeatingTable::SIZE_MINIMUM_CM, 0, 0, []);
+            self::em()->persist($table);
+        }
+        self::em()->flush();
+        self::em()->clear();
+    }
+
+    /** The demo's gridHall: four-seat tables of 40 cm this far apart centre to centre, across the room 70 cm in from its walls and centred in it. */
+    private function tablesOnAGrid(int $pitchCm): void
+    {
+        $event = self::em()->find(Event::class, $this->eventId) ?? self::fail('no event');
+        $plan = self::service(SeatingPlanRepository::class)->findOneForEvent($event) ?? self::fail('no plan');
+        $cols = Math\div($plan->getWidthCm() - 140, $pitchCm) + 1;
+        $rows = Math\div($plan->getLengthCm() - 140, $pitchCm) + 1;
+        $left = Math\div($plan->getWidthCm() - ($cols - 1) * $pitchCm, 2);
+        $top = Math\div($plan->getLengthCm() - ($rows - 1) * $pitchCm, 2);
+        foreach (Vec\range(0, $cols * $rows - 1) as $at) {
+            $table = new SeatingTable($plan, 'Table ' . ($at + 1), NameNormaliser::key('Table ' . ($at + 1)), TableShape::Round, $left + ($at % $cols) * $pitchCm, $top + Math\div($at, $cols) * $pitchCm, null);
             $table->lay(TableShape::Round, 4, SeatingTable::SIZE_MINIMUM_CM, SeatingTable::SIZE_MINIMUM_CM, 0, 0, []);
             self::em()->persist($table);
         }

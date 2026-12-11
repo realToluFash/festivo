@@ -1,0 +1,448 @@
+import type { AreaKey } from '../events/EventsSample.ts';
+import { AREA_WORDS } from '../events/EventsWords.ts';
+
+export const AA = {
+  assistant: 'Assistant',
+  knows: (event: string, area: string) => `Knows: ${event} › ${area}`,
+  close: 'Close the assistant',
+  scrim: 'Close the assistant',
+  aiLine: 'This is AI and can be wrong. It suggests changes; you decide.',
+  explainsOnly: 'I can answer questions here, but I do not draft or change anything.',
+  input: 'Ask about this event',
+  ask: 'Ask',
+  you: 'You asked',
+  answer: 'The assistant answered',
+  lookedAt: 'Looked at:',
+  lookedAtNothing: 'nothing from this event',
+  unseen: 'a guest you can’t see',
+  working: (duration: string) => `Working… ${duration}`,
+  busy: 'The assistant is busy right now. Your question has been kept.',
+  refused: 'The assistant cannot answer that.',
+  failed: 'The assistant could not answer. Your question has been kept.',
+  tryAgain: 'Try again',
+  unavailable: 'The assistant is not available right now.',
+  offline: 'You are offline. Your question has been kept.',
+  full: 'This conversation is full. Start again to ask more.',
+  startAgain: 'Start again',
+  draftingOff: (date: string) => `Drafting is off until ${date}, or sooner if credits are added.`,
+  noCreditsHere: 'Credits cannot be added in the app.',
+  demoTitle: 'Demo only: the next answer',
+  demoOffline: 'Offline',
+  demoOnline: 'Back online',
+} as const;
+
+/** The API's limit on one conversation, its turns and tool turns counted (AssistantController MAX_MESSAGES). */
+export const MAX_MESSAGES = 200;
+
+export const WORKING_FROM_S = 3;
+
+export const PANEL_WIDTH = 372;
+
+export function canAsk(text: string): boolean {
+  return text.trim() !== '';
+}
+
+/** Whole seconds in the locale's own short unit and spacing (CLDR via Intl), never a hard-coded "s". */
+export function durationWords(seconds: number, locale: string): string {
+  return new Intl.NumberFormat(locale, {
+    style: 'unit',
+    unit: 'second',
+    unitDisplay: 'short',
+    maximumFractionDigits: 0,
+  }).format(Math.floor(seconds));
+}
+
+export function workingLine(seconds: number, locale: string): string | null {
+  return seconds < WORKING_FROM_S ? null : AA.working(durationWords(seconds, locale));
+}
+
+/** Exactly the list the server returned for the turn (sc-3984), never the model's words; an empty list still says so. */
+export function lookedAt(labels: readonly string[]): readonly string[] {
+  return labels.length === 0 ? [AA.lookedAtNothing] : labels;
+}
+
+export function untilWords(back: Date, today: Date, locale: string): string {
+  const otherYear = back.getUTCFullYear() !== today.getUTCFullYear();
+
+  return new Intl.DateTimeFormat(locale, {
+    day: 'numeric',
+    month: 'long',
+    ...(otherYear ? { year: 'numeric' } : {}),
+    timeZone: 'UTC',
+  }).format(back);
+}
+
+/** Plain text only (OWASP LLM05): a link elsewhere shows its words, an image its alt text. */
+export type Part =
+  | { kind: 'text'; text: string }
+  | { kind: 'guest'; ref: string }
+  | { kind: 'area'; area: AreaKey; text: string }
+  | { kind: 'outside'; text: string; href: string }
+  | { kind: 'image'; alt: string; src: string };
+
+export type Block =
+  { kind: 'para'; parts: readonly Part[] } | { kind: 'list'; items: readonly (readonly Part[])[] };
+
+export interface Turn {
+  question: string;
+  blocks: readonly Block[];
+  lookedAt: readonly string[];
+}
+
+/** A guest reference (sc-3984's g7) reads as the guest's name, or as "a guest you can't see" when it does not resolve for this person or this conversation never issued it. */
+export function guestWords(ref: string, issued: Readonly<Record<string, string>>): string {
+  return issued[ref] ?? AA.unseen;
+}
+
+export function partWords(part: Part, issued: Readonly<Record<string, string>>): string {
+  switch (part.kind) {
+    case 'text':
+    case 'area':
+    case 'outside':
+      return part.text;
+    case 'guest':
+      return guestWords(part.ref, issued);
+    case 'image':
+      return part.alt;
+  }
+}
+
+export interface AreaAction {
+  area: AreaKey;
+  label: string;
+}
+
+/** One action per area in a paragraph or list item, in the order first named, labelled as the navigation names it (never the model's words, OWASP LLM05); an area the person's navigation does not show stays plain words. */
+export function areaActions(parts: readonly Part[], shown: readonly AreaKey[]): AreaAction[] {
+  const areas = parts.flatMap((part) => (part.kind === 'area' ? [part.area] : []));
+
+  return [...new Set(areas)]
+    .filter((area) => shown.includes(area))
+    .map((area) => ({ area, label: AREA_WORDS[area] }));
+}
+
+export function spokenOf(turn: Turn, issued: Readonly<Record<string, string>>): string {
+  const line = (parts: readonly Part[]) => parts.map((part) => partWords(part, issued)).join('');
+  const lines = turn.blocks.flatMap((block) =>
+    block.kind === 'para' ? [line(block.parts)] : block.items.map(line),
+  );
+
+  return [...lines, `${AA.lookedAt} ${lookedAt(turn.lookedAt).join(', ')}`].join(' ');
+}
+
+export function messagesIn(turns: readonly Turn[], toolTurns = 0): number {
+  return turns.length * 2 + toolTurns;
+}
+
+export function isFull(messages: number): boolean {
+  return messages >= MAX_MESSAGES;
+}
+
+/** Retry-After in seconds (RFC 9110 §10.2.3): Try again stays disabled until it has passed, with no countdown shown. */
+export function retryLeft(retryAfterS: number, sinceS: number): number {
+  return Math.max(0, Math.ceil(retryAfterS - sinceS));
+}
+
+export const ISSUED: Readonly<Record<string, string>> = {
+  g3: 'Bimpe Adeyemi',
+  g7: 'Dr Kofi Asante',
+};
+
+const Q_NO_REPLY = 'Who hasn’t replied yet?';
+const Q_DRESS = 'What should guests wear?';
+const Q_ALLERGY = 'Who has a nut allergy?';
+const Q_PARKING = 'Where can guests park?';
+
+export const ANSWERED: Turn = {
+  question: Q_NO_REPLY,
+  blocks: [
+    {
+      kind: 'para',
+      parts: [{ kind: 'text', text: '14 guests have not replied yet. By invitation:' }],
+    },
+    {
+      kind: 'list',
+      items: [
+        [{ kind: 'text', text: '9 were invited more than two weeks ago' }],
+        [{ kind: 'text', text: '5 were invited this week' }],
+      ],
+    },
+    {
+      kind: 'para',
+      parts: [
+        { kind: 'text', text: 'You can remind them from ' },
+        { kind: 'area', area: 'messages', text: 'Messages' },
+        { kind: 'text', text: '.' },
+      ],
+    },
+  ],
+  lookedAt: ['14 guests with no reply', 'invitation dates'],
+};
+
+export const NOTHING: Turn = {
+  question: Q_DRESS,
+  blocks: [
+    {
+      kind: 'para',
+      parts: [
+        {
+          kind: 'text',
+          text: 'This event has no dress code written down, so I cannot say. A dress code can go in the invitation’s details, in ',
+        },
+        { kind: 'area', area: 'overview', text: 'Overview' },
+        { kind: 'text', text: '.' },
+      ],
+    },
+  ],
+  lookedAt: [],
+};
+
+export const GUESTS: Turn = {
+  question: Q_ALLERGY,
+  blocks: [
+    {
+      kind: 'para',
+      parts: [{ kind: 'text', text: 'Two guests have a nut allergy on their answer:' }],
+    },
+    {
+      kind: 'list',
+      items: [
+        [
+          { kind: 'guest', ref: 'g7' },
+          { kind: 'text', text: ', tree nuts' },
+        ],
+        [
+          { kind: 'guest', ref: 'g12' },
+          { kind: 'text', text: ', peanuts' },
+        ],
+      ],
+    },
+    {
+      kind: 'para',
+      parts: [
+        { kind: 'text', text: 'Their dishes are marked on the kitchen sheet, in ' },
+        { kind: 'area', area: 'menu', text: 'Menu' },
+        { kind: 'text', text: '.' },
+      ],
+    },
+  ],
+  lookedAt: ['2 guests with allergies', 'the kitchen sheet'],
+};
+
+export const PLAIN: Turn = {
+  question: Q_PARKING,
+  blocks: [
+    {
+      kind: 'para',
+      parts: [
+        { kind: 'text', text: 'The venue’s arrival note says parking is on Harewood Avenue. See ' },
+        { kind: 'outside', text: 'the venue’s parking page', href: 'https://example.com/parking' },
+        { kind: 'text', text: '.' },
+      ],
+    },
+    {
+      kind: 'para',
+      parts: [{ kind: 'image', alt: 'Map of the car park', src: 'https://example.com/map.png' }],
+    },
+    {
+      kind: 'para',
+      parts: [{ kind: 'text', text: '<b>Arrive by 17:30</b> to find a space.' }],
+    },
+  ],
+  lookedAt: ['the arrival note'],
+};
+
+export const OUTCOMES = [
+  'answered',
+  'nothing',
+  'guests',
+  'plain',
+  'busy',
+  'busy429',
+  'refused',
+  'failed',
+  'unavailable',
+] as const;
+export type Outcome = (typeof OUTCOMES)[number];
+
+export const OUTCOME_NAMES: Record<Outcome, string> = {
+  answered: 'An answer with Looked at',
+  nothing: 'An answer that looked at nothing',
+  guests: 'An answer naming two guests',
+  plain: 'An outside link, an image, HTML',
+  busy: 'assistant_busy',
+  busy429: '429, Retry-After 6 s',
+  refused: 'assistant_refused (422)',
+  failed: 'A 500, or an error the AC does not name',
+  unavailable: 'assistant_unavailable',
+};
+
+export const TURN_OF: Partial<Record<Outcome, Turn>> = {
+  answered: ANSWERED,
+  nothing: NOTHING,
+  guests: GUESTS,
+  plain: PLAIN,
+};
+
+export function nextOutcome(now: Outcome): Outcome {
+  const at = OUTCOMES.indexOf(now);
+  return OUTCOMES[(at + 1) % OUTCOMES.length] ?? 'answered';
+}
+
+export const RETRY_AFTER_S = 6;
+export const ANSWER_AFTER_S = 5;
+
+export const SAMPLE_OWNERS = 1;
+
+export const SAMPLE_TODAY = new Date(Date.UTC(2026, 10, 3));
+export const DRAFTS_BACK = new Date(Date.UTC(2026, 11, 1));
+
+export const ASSISTANT_STATES = [
+  'closed',
+  'empty',
+  'answered',
+  'nothing',
+  'guests',
+  'plain',
+  'working',
+  'busy',
+  'busy429',
+  'refused',
+  'failed',
+  'unavailable',
+  'offline',
+  'full',
+  'questionsOnly',
+  'questionsOnlyAsk',
+  'questionsOnlyAsked',
+  'off',
+] as const;
+export type AssistantState = (typeof ASSISTANT_STATES)[number];
+
+export function assistantStateOf(value: string | undefined | null): AssistantState {
+  return ASSISTANT_STATES.find((one) => one === value) ?? 'closed';
+}
+
+export const KEPT_QUESTION = Q_NO_REPLY;
+export const KEPT_QUESTION_2 = 'Which of them are bringing a guest?';
+
+export type Notice = 'busy' | 'busy429' | 'refused' | 'failed' | 'unavailable';
+
+export interface Start {
+  open: boolean;
+  turns: readonly Turn[];
+  typed: string;
+  pending: string | null;
+  working: number | null;
+  notice: Notice | null;
+  offline: boolean;
+  messages: number;
+  questionsOnly: null | { canBuy: boolean; asked: boolean };
+  off: boolean;
+  unavailable: boolean;
+}
+
+const CLOSED: Start = {
+  open: false,
+  turns: [],
+  typed: '',
+  pending: null,
+  working: null,
+  notice: null,
+  offline: false,
+  messages: 0,
+  questionsOnly: null,
+  off: false,
+  unavailable: false,
+};
+
+export function startOf(state: AssistantState): Start {
+  const open = { ...CLOSED, open: true };
+  const one = (turn: Turn): Start => ({ ...open, turns: [turn], messages: messagesIn([turn]) });
+
+  switch (state) {
+    case 'closed':
+      return CLOSED;
+    case 'empty':
+      return open;
+    case 'answered':
+      return one(ANSWERED);
+    case 'nothing':
+      return one(NOTHING);
+    case 'guests':
+      return one(GUESTS);
+    case 'plain':
+      return one(PLAIN);
+    case 'working':
+      return { ...open, pending: KEPT_QUESTION, working: 4, messages: 1 };
+    case 'busy':
+      return { ...open, typed: KEPT_QUESTION, notice: 'busy' };
+    case 'busy429':
+      return { ...open, typed: KEPT_QUESTION, notice: 'busy429' };
+    case 'refused':
+      return { ...one(ANSWERED), typed: KEPT_QUESTION_2, notice: 'refused' };
+    case 'failed':
+      return { ...one(ANSWERED), typed: KEPT_QUESTION_2, notice: 'failed' };
+    case 'unavailable':
+      return { ...CLOSED, unavailable: true };
+    case 'offline':
+      return { ...one(NOTHING), typed: KEPT_QUESTION, offline: true };
+    case 'full':
+      return { ...one(GUESTS), messages: MAX_MESSAGES };
+    case 'questionsOnly':
+      return { ...open, questionsOnly: { canBuy: true, asked: false } };
+    case 'questionsOnlyAsk':
+      return { ...open, questionsOnly: { canBuy: false, asked: false } };
+    case 'questionsOnlyAsked':
+      return { ...open, questionsOnly: { canBuy: false, asked: true } };
+    case 'off':
+      return { ...CLOSED, off: true };
+  }
+}
+
+export function noticeLine(notice: Notice | null, offline: boolean): string | null {
+  if (notice === 'unavailable') return AA.unavailable;
+  if (offline) return AA.offline;
+  if (notice === 'busy' || notice === 'busy429') return AA.busy;
+  if (notice === 'refused') return AA.refused;
+  if (notice === 'failed') return AA.failed;
+  return null;
+}
+
+export function offersTryAgain(notice: Notice | null, offline: boolean): boolean {
+  return !offline && (notice === 'busy' || notice === 'busy429' || notice === 'failed');
+}
+
+/** Ask sends only a question with words in it, with nothing pending, online, and no notice that holds the question for Try again. */
+export function askable({
+  typed,
+  offline,
+  pending,
+  notice,
+  full,
+}: {
+  typed: string;
+  offline: boolean;
+  pending: string | null;
+  notice: Notice | null;
+  full: boolean;
+}): boolean {
+  return (
+    canAsk(typed) &&
+    !offline &&
+    !full &&
+    pending == null &&
+    !offersTryAgain(notice, offline) &&
+    notice !== 'unavailable'
+  );
+}
+
+export function showsStartAgain(turns: readonly Turn[], pending: string | null): boolean {
+  return turns.length > 0 || pending != null;
+}
+
+export type AssistantForm = 'sheet' | 'panel';
+
+export function formOf(layout: 'phone' | 'portrait' | 'landscape'): AssistantForm {
+  return layout === 'landscape' ? 'panel' : 'sheet';
+}

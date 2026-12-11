@@ -30,6 +30,7 @@ QUERY = """
 query($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
     open: pullRequests(states: OPEN, first: 30, orderBy: {field: UPDATED_AT, direction: DESC}) {
+      pageInfo { hasNextPage endCursor }
       nodes { %s }
     }
     merged: pullRequests(states: MERGED, first: 15, orderBy: {field: UPDATED_AT, direction: DESC}) {
@@ -38,6 +39,22 @@ query($owner: String!, $name: String!) {
   }
 }
 """ % (OPEN_FIELDS, PR_FIELDS)
+
+# The open pull requests past the first 30, a page at a time: one nobody has touched for a
+# day is as much somebody's to finish as the newest.
+MORE_OPEN = """
+query($owner: String!, $name: String!, $after: String!) {
+  repository(owner: $owner, name: $name) {
+    open: pullRequests(states: OPEN, first: 30, after: $after,
+                       orderBy: {field: UPDATED_AT, direction: DESC}) {
+      pageInfo { hasNextPage endCursor }
+      nodes { %s }
+    }
+  }
+}
+""" % OPEN_FIELDS
+OPEN_PAGES = 10
+REST_PAGE = 100
 
 LEAD_HEADER = "## Review (from lead)"
 # The last line of the lead's review, written by `sq lead review` and read back here.
@@ -140,10 +157,18 @@ def pull_requests(owner, name, known=None):
     try:
         out = gh("api", "graphql", "-f", f"query={QUERY}", "-F", f"owner={owner}",
                  "-F", f"name={name}")
+        repo = json.loads(out)["data"]["repository"]
+        opened, page = list(repo["open"]["nodes"]), repo["open"].get("pageInfo") or {}
+        for _ in range(OPEN_PAGES - 1):
+            if not page.get("hasNextPage"):
+                break
+            out = gh("api", "graphql", "-f", f"query={MORE_OPEN}", "-F", f"owner={owner}",
+                     "-F", f"name={name}", "-f", f"after={page['endCursor']}")
+            more = json.loads(out)["data"]["repository"]["open"]
+            opened, page = opened + more["nodes"], more.get("pageInfo") or {}
     except RateLimited:
         return rest_pull_requests(owner, name, known or {})
-    repo = json.loads(out)["data"]["repository"]
-    return [slim(node) for node in repo["open"]["nodes"] + repo["merged"]["nodes"]]
+    return [slim(node) for node in opened + repo["merged"]["nodes"]]
 
 
 def checks(node):
@@ -309,7 +334,13 @@ def rest_checks(owner, name, sha):
 def rest_pull_requests(owner, name, known):
     base = f"repos/{owner}/{name}/pulls"
     main = api(f"repos/{owner}/{name}/git/ref/heads/main")["object"]["sha"]
-    opened = api(f"{base}?state=open&sort=updated&direction=desc&per_page=30")
+    opened, number = [], 1
+    while number <= OPEN_PAGES:
+        found = api(f"{base}?state=open&sort=updated&direction=desc&per_page={REST_PAGE}"
+                    + (f"&page={number}" if number > 1 else ""))
+        opened, number = opened + found, number + 1
+        if len(found) < REST_PAGE:
+            break
     closed = api(f"{base}?state=closed&sort=updated&direction=desc&per_page=30")
     out = []
     for pull, merged in [(p, False) for p in opened] + \

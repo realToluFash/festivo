@@ -16,7 +16,7 @@ import { api } from '../../../api.ts';
 import { ActionPair } from '../../../components/ActionPair.tsx';
 import { Broken } from '../../../components/EventPageParts.tsx';
 import { Glyph, type GlyphName } from '../../../components/Glyph.tsx';
-import { Ask, Head } from '../../../components/SettingsParts.tsx';
+import { Ask } from '../../../components/SettingsParts.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
 import { useServerNow } from '../../../serverNow.ts';
 import { useSession } from '../../../session.ts';
@@ -62,8 +62,8 @@ export function ConsultationsCard({
   onOpen,
 }: {
   enquiry: Enquiry;
-  /** The consultation a move or cancel notification opened the page at (sc-37133). */
-  arrived: string | null;
+  /** The consultation a move or cancel notification opened the page at (sc-37133), and that navigation's key. */
+  arrived: { id: string; key: string } | null;
   onOpen: (panel: ConsultationPanel) => void;
 }) {
   const { t } = useTranslation();
@@ -71,15 +71,11 @@ export function ConsultationsCard({
   const list = enquiry.consultations;
 
   return (
-    <section className="desk-block enq-card con-card" aria-labelledby={id}>
-      <Head
-        title={
-          <span id={id} className="con-card-title">
-            {t('enquiries.consultations.title')}
-            {list.length > 0 && <span className="con-count">{list.length}</span>}
-          </span>
-        }
-      />
+    <section className="con-card" aria-labelledby={id}>
+      <div className="con-card-head">
+        <h2 id={id}>{t('enquiries.consultations.title')}</h2>
+        {list.length > 0 && <span className="con-count">{list.length}</span>}
+      </div>
       {list.length === 0 ? (
         <div className="con-none">
           <p className="con-none-title">{t('enquiries.consultations.none')}</p>
@@ -95,7 +91,7 @@ export function ConsultationsCard({
               consultation={one}
               manages={enquiry.may.chooseLeader}
               client={enquiry.clientName ?? ''}
-              lit={arrived === one.id}
+              lit={arrived?.id === one.id ? arrived.key : null}
               onChange={() => onOpen({ kind: 'book', change: one })}
               onCancel={() => onOpen({ kind: 'cancel', consultation: one })}
               onTell={() => onOpen({ kind: 'tell', id: one.id })}
@@ -131,7 +127,7 @@ function ConsultationRow({
   consultation: Consultation;
   manages: boolean;
   client: string;
-  lit: boolean;
+  lit: string | null;
   onChange: () => void;
   onCancel: () => void;
   onTell: () => void;
@@ -143,13 +139,13 @@ function ConsultationRow({
   const { status, ledBy } = consultation;
 
   useEffect(() => {
-    if (!lit) return;
+    if (lit == null) return;
     tell.current?.scrollIntoView?.({ block: 'center' });
     tell.current?.focus();
   }, [lit]);
 
   return (
-    <li className={lit ? `con-row is-${status} is-lit` : `con-row is-${status}`}>
+    <li className={lit != null ? `con-row is-${status} is-lit` : `con-row is-${status}`}>
       <div className="con-row-top">
         <p className="con-when">
           <span className="con-day">{dayWords(consultation, locale)}</span>
@@ -249,12 +245,11 @@ function violationsOf(error: unknown): Problems | null {
   return found;
 }
 
-/** Book a consultation and Change: docked at the desk, a sheet when narrow, as Close as lost is. */
+/** Book a consultation and Change: docked at the desk, and under the page when narrow, as the demo draws it. */
 export function BookConsultation({
   organisationId,
   enquiry,
   change,
-  docked,
   onClose,
   onDone,
   onNotOpen,
@@ -262,7 +257,6 @@ export function BookConsultation({
   organisationId: string;
   enquiry: Enquiry;
   change: Consultation | null;
-  docked: boolean;
   onClose: () => void;
   onDone: (next: Enquiry) => void;
   onNotOpen: () => void;
@@ -287,9 +281,7 @@ export function BookConsultation({
   const problems: Problems = { ...refused, ...local };
   const skip = skipLine(draft, locale, t);
 
-  useEffect(() => {
-    if (docked) heading.current?.focus();
-  }, [docked]);
+  useEffect(() => heading.current?.focus(), []);
 
   useEffect(() => {
     if (!chooses) return undefined;
@@ -582,20 +574,6 @@ export function BookConsultation({
     : change == null
       ? t('enquiries.consultations.bookIt')
       : t('enquiries.consultations.saveChanges');
-
-  if (!docked)
-    return (
-      <Ask
-        title={title}
-        keep={t('enquiries.consultations.cancel')}
-        go={go}
-        red={false}
-        onKeep={onClose}
-        onGo={press}
-      >
-        {fields}
-      </Ask>
-    );
 
   return (
     <aside className="con-panel" aria-labelledby={`${id}-title`}>
