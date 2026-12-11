@@ -693,16 +693,15 @@ function BudgetAssistantBody({
   const pending = pendingOf(draft);
   const canDraft = start.manage && !out && pending.length === 0;
 
+  const answer = useRef<(question: string) => void>(() => undefined);
   useEffect(() => {
-    if (asking == null || frozen) return;
-    const tick = setInterval(() => setElapsed((now) => now + 1), 1000);
-    const done = setTimeout(() => {
+    answer.current = (question: string) => {
       setAsking(null);
       setElapsed(0);
-      const isDraft = /draft/iu.test(asking);
+      const isDraft = /draft/iu.test(question);
       if (isDraft ? draftFails : next === 'failed') {
-        setFailed(asking);
-        setTyped(asking);
+        setFailed(question);
+        setTyped(question);
         return;
       }
       if (isDraft) {
@@ -721,14 +720,20 @@ function BudgetAssistantBody({
         );
         return;
       }
-      setTurns((now) => [...now, costTurn(asking, next, budgetWithAccepted(), start.seesBudget)]);
-    }, ANSWER_MS);
+      setTurns((now) => [...now, costTurn(question, next, budgetWithAccepted(), start.seesBudget)]);
+    };
+  });
+
+  useEffect(() => {
+    if (asking == null || frozen) return;
+    const tick = setInterval(() => setElapsed((now) => now + 1), 1000);
+    const done = setTimeout(() => answer.current(asking), ANSWER_MS);
 
     return () => {
       clearInterval(tick);
       clearTimeout(done);
     };
-  });
+  }, [asking, frozen]);
 
   function budgetWithAccepted(): CostLine[] {
     return [...budget, ...acceptedOf(draft).map(asCostLine)];

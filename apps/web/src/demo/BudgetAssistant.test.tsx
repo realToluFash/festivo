@@ -1,11 +1,15 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 
 const tested = config();
+
+function wait(seconds: number) {
+  for (let second = 0; second < seconds; second += 1) act(() => vi.advanceTimersByTime(1000));
+}
 
 function open(state: string) {
   render(
@@ -21,6 +25,25 @@ const panel = () => screen.getByRole('complementary', { name: 'Assistant' });
 
 describe('the assistant drafts a budget (sc-108)', () => {
   beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
+  afterEach(() => vi.useRealTimers());
+
+  it('answers a question asked in the panel, and drafts when the Draft chip is pressed', async () => {
+    open('ready');
+    await screen.findByRole('heading', { name: 'Budget', level: 1 });
+    vi.useFakeTimers();
+
+    fireEvent.click(
+      within(panel()).getByRole('button', { name: 'What would 20 more guests cost?' }),
+    );
+    wait(3);
+    expect(
+      within(panel()).getByText('20 more guests invited, 142 to 162. Coming stays at 96.'),
+    ).toBeDefined();
+
+    fireEvent.click(within(panel()).getByRole('button', { name: /Draft a budget/u }));
+    wait(3);
+    expect(screen.getByText(/proposed costs are not counted until you accept them/u)).toBeDefined();
+  });
 
   it('counts no pending line until it is accepted, and Undo makes it pending again', async () => {
     open('mixed');
