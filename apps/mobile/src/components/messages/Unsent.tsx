@@ -7,12 +7,13 @@ import {
   formatEventDate,
   holdCountdown,
 } from '@soirely/domain';
-import { type Ref, useEffect, useRef, useState } from 'react';
+import { type Ref, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Animated, Easing, StyleSheet, View, type ViewInstance } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
 import { api } from '../../api.ts';
+import { cancelWent } from '../../kit/focusAtZero.ts';
 import { currentLocale } from '../../i18n/index.ts';
 import { REFUSAL_KEY, type SaveRefusal, laterWhen } from '../../kit/scheduledMessages.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
@@ -21,7 +22,11 @@ import { tokens } from '../../theme/tokens.ts';
 import { Glyph, type GlyphName } from '../Glyph.tsx';
 import { MessageGlyph } from '../MessageMarks.tsx';
 import { readOut } from '../ReadOut.tsx';
-import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
+import {
+  moveScreenReaderFocus,
+  screenReaderHolds,
+  useScreenReaderOn,
+} from '../screenReaderFocus.ts';
 import { Pill } from '../SettingsParts.tsx';
 import { ShapeMark } from '../StatusMark.tsx';
 import { TextAction } from '../Summary.tsx';
@@ -54,7 +59,7 @@ export function CountdownLine({
   onCancel: () => void;
   /** Its ten seconds are over on the host's clock (sc-134174). */
   onOver?: (() => void) | undefined;
-  cancelRef?: Ref<ViewInstance> | undefined;
+  cancelRef?: RefObject<ViewInstance | null> | undefined;
 }) {
   const { t } = useTranslation();
   const reduced = useReducedMotion();
@@ -67,6 +72,10 @@ export function CountdownLine({
   const round = 2 * Math.PI * 12;
   const counting = useRef(message);
   const over = useRef(onOver);
+  const own = useRef<ViewInstance>(null);
+  const cancel = cancelRef ?? own;
+  const holds = useRef(false);
+  const reading = useScreenReaderOn();
   const { id } = message;
   const shown = Math.min(seconds, countdownReads(message, { lowest: 1 }));
 
@@ -78,6 +87,27 @@ export function CountdownLine({
   useEffect(() => {
     api.startGuestMessageCountdown(eventId, id).catch(() => undefined);
   }, [eventId, id]);
+
+  // A Cancel that goes once the ten seconds are over hands the screen reader's focus to the message (sc-147622).
+  useEffect(() => {
+    if (!reading) return undefined;
+    let gone = false;
+    const timer = setInterval(() => {
+      void screenReaderHolds(cancel.current).then((now) => {
+        if (!gone) holds.current = now;
+      });
+    }, TICK_MS);
+
+    return () => {
+      gone = true;
+      clearInterval(timer);
+    };
+  }, [reading, cancel]);
+
+  useEffect(
+    () => () => cancelWent(id, holds.current && countdownReads(counting.current) <= 0),
+    [id],
+  );
 
   useEffect(() => {
     let ended = false;
@@ -159,7 +189,7 @@ export function CountdownLine({
         {t('eventMessages.sendingIn', { count: shown })}
       </Text>
       <TextAction
-        ref={cancelRef}
+        ref={cancel}
         label={t('eventMessages.cancel')}
         renderMark={(ink) => <MessageGlyph name="undo" size={17} ink={ink} weight={2.3} />}
         onPress={() => {

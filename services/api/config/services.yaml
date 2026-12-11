@@ -374,11 +374,14 @@ when@dev:
 
 when@test:
     services:
-        # Assistant tools only the suite has: a read tool that writes (sc-79), and propose tools (sc-3985).
+        # Assistant tools only the suite has: a read tool that writes (sc-79), propose tools (sc-3985), and read tools naming contexts (sc-77).
         App\Tests\Double\Assistant\WritingReadTool:
             autowire: true
             autoconfigure: true
         App\Tests\Double\Assistant\ProposingTool:
+            autowire: true
+            autoconfigure: true
+        App\Tests\Double\Assistant\ContextedTools:
             autowire: true
             autoconfigure: true
         App\Tests\Double\Assistant\ScriptedDraftMeter:

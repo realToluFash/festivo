@@ -21,6 +21,7 @@ import {
   erasedTitle,
   firstRefused,
   formOf,
+  ledByWords,
   markEnquiryDeleted,
   moneyWords,
   monthWords,
@@ -116,6 +117,13 @@ describe('a row', () => {
     expect(personWords(null, t, true)).toBe('enquiries.notAssigned');
     expect(personWords(ENQUIRY.assignedTo, t, false)).toBe('Folake Adeyemi');
     expect(personWords(ENQUIRY.assignedTo, t, true)).toContain('enquiries.you');
+  });
+
+  it("names a consultation's leader without marking the reader (sc-31228)", () => {
+    expect(ledByWords(null, t)).toBeNull();
+    expect(ledByWords({ membershipId: 'm9', name: 'Folake Adeyemi', you: true }, t)).toBe(
+      'enquiries.consultations.ledBy {"name":"Folake Adeyemi"}',
+    );
   });
 });
 

@@ -273,12 +273,14 @@ export function EventSeating({
       () =>
         api.seatGuest(event.id, lead.id, { kind: placeKind(row), id: row.id }, { seat, justGuest }),
       (moved) => {
+        const key = seatedKey(moved);
         const others = moved.moves.length - 1;
 
+        if (key == null) return;
         setPicked(null);
         setTrayOpen(false);
         done(
-          t(seatedKey(others, moved.apart), {
+          t(key, {
             name,
             count: others,
             table: placeName(t, row),
@@ -436,15 +438,15 @@ export function EventSeating({
 
   const tap = (row: ListRow, seat: number | null) => {
     const there = plan == null || seat == null ? null : seatedAt(plan, row.id, seat);
-
-    if (party != null && there?.id === party.lead.id) return;
     const outcome = tapOutcome({
       builds: false,
       picking: party != null,
       editable,
       taken: there != null,
+      own: party != null && there?.id === party.lead.id,
     });
 
+    if (outcome === 'none') return;
     if (outcome === 'seat') seatAt(row, seat);
     else if (outcome === 'swap' && seat != null) setOpen({ kind: 'swap', id: row.id, seat });
     else openPlace(row, seat);

@@ -3346,7 +3346,10 @@ function MessagePane({
         say={desk.say}
         onShown={desk.shown}
         onCancel={() => cancel(last)}
-        onOver={setEnded}
+        onOver={(until, hadFocus) => {
+          setEnded(until);
+          if (hadFocus) desk.focus(saidKey(last.id));
+        }}
       />
     ) : null;
   const counted = countdown == null ? null : last?.id;
@@ -3616,7 +3619,11 @@ function InvitationSaid({
       <InvitationCard eventId={eventId} guestId={guestId} />
       <li className="mg-said is-host">
         {note !== '' && (
-          <div className={`mg-bubble is-host ${counting ? 'is-arriving' : 'is-sent'}`}>
+          <div
+            className={`mg-bubble is-host ${counting ? 'is-arriving' : 'is-sent'}`}
+            tabIndex={-1}
+            data-focus={saidKey(message.id)}
+          >
             <p className="mg-subject-line">
               {t('eventMessages.invite.noteFrom', { hosts: hostsLine(hosts, currentLocale()) })}
             </p>
@@ -3662,6 +3669,11 @@ function InvitationSaid({
       )}
     </>
   );
+}
+
+/** A message's bubble, where focus goes when its countdown's Cancel had it at 0 (sc-147622). */
+function saidKey(id: string): string {
+  return `said:${id}`;
 }
 
 const NOT_CANCELLED_KEY = {
@@ -3746,7 +3758,11 @@ function Said({
   if (message.state === 'countdown')
     return (
       <li className="mg-said is-host">
-        <div className="mg-bubble is-host is-arriving">
+        <div
+          className="mg-bubble is-host is-arriving"
+          tabIndex={-1}
+          data-focus={saidKey(message.id)}
+        >
           {message.subject != null && message.subject.trim() !== '' && (
             <p className="mg-subject-line">{message.subject}</p>
           )}
@@ -3765,7 +3781,7 @@ function Said({
   return (
     <>
       <li className="mg-said is-host">
-        <div className="mg-bubble is-host is-sent">
+        <div className="mg-bubble is-host is-sent" tabIndex={-1} data-focus={saidKey(message.id)}>
           {message.subject != null && message.subject.trim() !== '' && (
             <p className="mg-subject-line">{message.subject}</p>
           )}

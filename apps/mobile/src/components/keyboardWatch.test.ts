@@ -8,6 +8,7 @@ const native = vi.hoisted(() => {
   return {
     listeners,
     commands: { blur: vi.fn(), focus: vi.fn() },
+    focused: vi.fn<() => object | null>(() => null),
     keyboard: {
       isVisible: vi.fn(() => false),
       metrics: vi.fn(() => undefined),
@@ -42,6 +43,7 @@ vi.mock('react', () => ({
 vi.mock('react-native', () => ({
   Platform: { OS: 'ios' },
   Keyboard: native.keyboard,
+  TextInput: { State: { currentlyFocusedInput: native.focused } },
   Dimensions: { get: () => ({ height: SCREEN }) },
   codegenNativeCommands: () => native.commands,
 }));
@@ -343,5 +345,87 @@ describe('useOnScreenKeysUp (sc-121298)', () => {
     send('keyboardWillHide');
 
     expect(react.values[0]).toBe(false);
+  });
+});
+
+describe('useBarOver (sc-121298)', () => {
+  const frame = (name: string, screenY: number, height: number) =>
+    native.listeners
+      .get(name)
+      ?.forEach((listener) => listener({ endCoordinates: { screenY, height } }));
+  let fresh: typeof import('./keyboardWatch.ts');
+
+  const mount = () => {
+    react.values.length = 0;
+    react.effects.length = 0;
+    fresh.useBarOver();
+    react.effects.forEach((effect) => effect());
+  };
+
+  beforeEach(async () => {
+    native.listeners.clear();
+    native.focused.mockReturnValue(null);
+    vi.resetModules();
+    fresh = await import('./keyboardWatch.ts');
+    mount();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('keeps the bar a hide leaves on screen as the keys go down to it', () => {
+    frame('keyboardWillShow', SCREEN - 260, 260);
+    expect(react.values[0]).toBe(0);
+
+    frame('keyboardWillHide', SCREEN - 48, 48);
+    expect(react.values[0]).toBe(48);
+  });
+
+  it('lets the bar go with the keys hidden off the screen and no field focused', () => {
+    vi.useFakeTimers();
+    frame('keyboardWillChangeFrame', SCREEN - 48, 48);
+    frame('keyboardWillHide', SCREEN, 48);
+    vi.advanceTimersByTime(fresh.BAR_GONE_MS);
+
+    expect(react.values[0]).toBe(0);
+  });
+
+  // qa7's #147922: a refusal blurs Mobile number and focuses it again, and iOS reports only the blur's hide.
+  it('keeps the bar over a field focused again as the keys are heard going off the screen', () => {
+    vi.useFakeTimers();
+    frame('keyboardWillHide', SCREEN - 48, 48);
+    native.focused.mockReturnValue({});
+    frame('keyboardWillHide', SCREEN, 48);
+    vi.advanceTimersByTime(fresh.BAR_GONE_MS);
+
+    expect(react.values[0]).toBe(48);
+  });
+
+  it('waits for a field focused again only once the hide has run', () => {
+    vi.useFakeTimers();
+    frame('keyboardWillHide', SCREEN - 48, 48);
+    frame('keyboardWillHide', SCREEN, 48);
+    vi.advanceTimersByTime(fresh.BAR_GONE_MS - 1);
+    native.focused.mockReturnValue({});
+    vi.advanceTimersByTime(1);
+
+    expect(react.values[0]).toBe(48);
+  });
+
+  it('drops the bar at once for on-screen keys', () => {
+    native.focused.mockReturnValue({});
+    frame('keyboardWillHide', SCREEN - 48, 48);
+    frame('keyboardWillShow', SCREEN - 260, 260);
+
+    expect(react.values[0]).toBe(0);
+  });
+
+  // A step that opens with the bar already up heard no event of its own (PR #6021).
+  it('starts a step opened under the bar above it', () => {
+    frame('keyboardWillHide', SCREEN - 48, 48);
+    mount();
+
+    expect(react.values[0]).toBe(48);
   });
 });

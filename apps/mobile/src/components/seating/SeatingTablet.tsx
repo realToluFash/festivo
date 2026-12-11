@@ -40,7 +40,7 @@ import {
   zoomStep,
 } from '../../kit/seatingRoom.ts';
 import { tabletChoiceOf } from '../../kit/seatingPresence.ts';
-import { building } from '../../kit/seatingTap.ts';
+import { type PanelTab, building, panelTab } from '../../kit/seatingTap.ts';
 import { type SeatingView, keepView, keptView } from '../../kit/seatingViewKept.ts';
 import { sideWords } from '../../kit/seatingWords.ts';
 import type { LayoutKind } from '../../layout/useLayout.ts';
@@ -68,8 +68,6 @@ import { SeatingTray } from './SeatingTray.tsx';
 import { PrintButton } from './SeatingPrintSheet.tsx';
 import { type PlanLive, usePlanPresence } from './usePlanPresence.ts';
 import { type Said, useSeatingArrange } from './useSeatingArrange.ts';
-
-type Tab = 'arrange' | 'seat';
 
 const PANEL_WIDTH = 300;
 const UPRIGHT_ROOM = 560;
@@ -158,8 +156,8 @@ export function SeatingTablet({
   const out = atAccessibilitySizes(useWindowDimensions().fontScale);
   const plan = seating.plan;
   const [view, setView] = useState<SeatingView>('plan');
-  const [chosenTab, setTab] = useState<Tab>(manages ? 'arrange' : 'seat');
-  const tab: Tab = party != null ? 'seat' : chosenTab;
+  const [chosenTab, setTab] = useState<PanelTab>(manages ? 'arrange' : 'seat');
+  const tab = panelTab(chosenTab, party != null);
   const [starting, setStarting] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const opener = useRef<ViewInstance>(null);
