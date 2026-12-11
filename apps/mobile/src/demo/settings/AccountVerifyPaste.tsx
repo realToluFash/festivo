@@ -1,6 +1,7 @@
 import { formatCountdown } from '@soirely/domain';
-import { type RefObject, useEffect, useRef, useState } from 'react';
+import { type RefObject, useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
+  Keyboard,
   type ScrollViewInstance,
   StyleSheet,
   type TextInputInstance,
@@ -18,11 +19,12 @@ import {
   focusRefused,
   keysStayDown,
 } from '../../components/Field.tsx';
-import { bringIntoView } from '../../components/intoView.ts';
+import { bringIntoView, SETTLED_MS } from '../../components/intoView.ts';
 import { useWindowOrigin } from '../../components/Screen.tsx';
 import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
 import { FocusedScreen, Line, TextAction } from '../../components/Summary.tsx';
 import type { CodeError } from '../../kit/accountPage.ts';
+import { settledAnswer } from '../../kit/keyboard.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { PasteCode, usePasteCode } from '../PasteCode.tsx';
@@ -182,7 +184,7 @@ export function VerifyPasteScreen({
   );
 }
 
-/** The note under the tap it answers, scrolled wholly into sight above the keys once for each answer, the keys and the code left as they are; already in sight, it stays put, and taller than the room, its first line rests at the top (sc-149434). */
+/** The note under the tap it answers, scrolled wholly into sight above the keys for each answer, and again as the keys and the sheet settle as followIntoView does, never after, the keys and the code left as they are; already in sight, it stays put, and taller than the room, its first line rests at the top (sc-149434). */
 function NoteAboveKeys({
   message,
   asked,
@@ -195,28 +197,48 @@ function NoteAboveKeys({
   const origin = useWindowOrigin();
   const reduced = useReducedMotion();
   const shown = useRef<ViewInstance>(null);
+  const bring = useEffectEvent(() => {
+    const view = scroll.current;
+    const content = view?.getInnerViewRef();
+    const host = view?.getNativeScrollRef();
+    if (view == null || content == null || host == null) return;
+    host.measureInWindow((_x, hostY) =>
+      content.measureInWindow((_cx, contentY) =>
+        bringIntoView(
+          { ref: scroll, offset: { current: hostY - contentY }, origin: { current: origin } },
+          shown.current,
+          !reduced,
+          { aboveKeys: true },
+        ),
+      ),
+    );
+  });
 
   useEffect(() => {
     if (asked === 0) return;
+    // As followIntoView: keys that rise, and Android's avoiding view shrinking after them, cover it afresh until it settles.
+    const keys = [
+      Keyboard.addListener('keyboardDidShow', () => bring()),
+      Keyboard.addListener('keyboardDidChangeFrame', () => bring()),
+    ];
+    const unwatch = () => keys.forEach((key) => key.remove());
+    let end = () => {};
     const timer = setTimeout(() => {
-      const view = scroll.current;
-      const content = view?.getInnerViewRef();
-      const host = view?.getNativeScrollRef();
-      if (view == null || content == null || host == null) return;
-      host.measureInWindow((_x, hostY) =>
-        content.measureInWindow((_cx, contentY) =>
-          bringIntoView(
-            { ref: scroll, offset: { current: hostY - contentY }, origin: { current: origin } },
-            shown.current,
-            !reduced,
-            { aboveKeys: true },
-          ),
-        ),
+      end = settledAnswer(
+        () => bring(),
+        SETTLED_MS,
+        (on) => {
+          if (!on) unwatch();
+        },
       );
     }, 0);
 
-    return () => clearTimeout(timer);
-  }, [asked, origin, reduced, scroll]);
+    return () => {
+      clearTimeout(timer);
+      end();
+      unwatch();
+    };
+  }, [asked]);
 
   return (
     <View ref={shown}>
