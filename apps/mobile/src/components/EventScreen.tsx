@@ -617,6 +617,8 @@ export function EventScreen({
 
   // New message on a phone draws its own one bar, and the as-of band goes under it rather than under the clock (sc-32077).
   const ownBar = phone && messages && messagesBack?.ownBar === true;
+  // Seating says offline in its own band or pill, with the time its plan was read (sc-5034).
+  const ownOffline = ownBar || (area === 'seating' && !noSeating);
 
   return (
     <AppFrame
@@ -626,7 +628,7 @@ export function EventScreen({
       untitled={cardNamed || titledInList}
       shownTitle={cardNamed ? null : t(`eventNav.${area}`)}
       bareList={!top.inEvent}
-      offline={guests ? (guestsOffline.stale ?? opened.stale) : ownBar ? null : opened.stale}
+      offline={guests ? (guestsOffline.stale ?? opened.stale) : ownOffline ? null : opened.stale}
       besideBack={
         besideBackRow === 'givingWay'
           ? { status: refreshing, onPlaced: setRefreshingBesideBack }
