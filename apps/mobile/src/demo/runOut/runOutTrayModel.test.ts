@@ -78,7 +78,7 @@ describe('who is held on Next', () => {
     const row = heldRows(s).find((r) => r.guest.name === 'Yemi Alabi');
     expect(row?.choice).toBe('now');
     expect(row?.result).toBe(
-      'Jollof rice goes first on your next tray here. Chicken follows once the floor lead chooses.',
+      'First on your next tray here: Jollof rice. What replaces Chicken follows once the floor lead chooses.',
     );
     expect(names(heldRows(reconnect(s)))).not.toContain('Yemi Alabi');
   });

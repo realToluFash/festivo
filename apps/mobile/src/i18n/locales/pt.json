@@ -356,7 +356,7 @@
     "authenticatorOn": "Ativa · cada início de sessão pede um código",
     "twoFactorFoot": "Pede um código de uma aplicação de autenticação sempre que inicia sessão, seja com a palavra-passe, a Google ou a Apple.",
     "turnOffTitle": "Desativar a autenticação de dois fatores?",
-    "turnOffNote": "Os inícios de sessão deixam de pedir um código. Vamos enviar um e-mail para {{email}} a avisar que foi desativada.",
+    "turnOffNote": "Iniciar sessão deixa de exigir um segundo passo. Vamos enviar um e-mail para {{email}} a avisar que foi desativada.",
     "thisDevice": "Este dispositivo · em uso agora",
     "expires": "Sessão válida até {{day}} se não voltar a ser usada",
     "signOutHereNote": "Sai da Soirely neste dispositivo. Nos seus outros dispositivos, a sessão mantém-se.",
