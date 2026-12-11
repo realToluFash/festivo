@@ -1,7 +1,9 @@
+import { formatTimeOfDay } from '@soirely/domain';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
+import { dateLocale } from '../../../i18n/index.ts';
 import { browser } from '../../../providerSignIn.ts';
 import { holdProof } from '../../../recentProof.ts';
 import { __setSessionState, type Session } from '../../../session.ts';
@@ -1923,5 +1925,129 @@ describe('the devices at a desk', () => {
     ).toBeDefined();
     expect(screen.queryByRole('heading', { name: 'Sign in' })).toBeNull();
     expect(tokens.access()).toBe('live');
+  });
+});
+
+describe('Sign out everywhere else refused for too many tries at a desk (sc-147763)', () => {
+  const NOW = new Date('2026-12-10T21:35:15Z');
+  const LIFTS = formatTimeOfDay(new Date('2026-12-10T21:36:00Z'), dateLocale());
+  const PROOF = () => json({ proof: 'p-1', expiresAt: '2026-12-10T21:40:00+00:00' });
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+  });
+
+  afterEach(() => vi.useRealTimers());
+
+  function limited(headers: Record<string, string> = { 'Retry-After': '45' }): Response {
+    return new Response(
+      JSON.stringify({
+        type: 'https://soirely.com/errors/too_many_attempts',
+        title: 'too_many_attempts',
+        status: 429,
+        detail: 'Too many tries. Try again at 21:36 UTC.',
+      }),
+      { status: 429, headers: { 'Content-Type': 'application/problem+json', ...headers } },
+    );
+  }
+
+  async function confirmed(): Promise<void> {
+    fireEvent.click(await screen.findByRole('button', { name: /Sign out everywhere else…/ }));
+    fireEvent.click(
+      asked('Sign out everywhere else?').getByRole('button', { name: 'Sign it out' }),
+    );
+    fireEvent.change(dialog('Confirm it’s you').getByLabelText('Your password'), {
+      target: { value: 'a decent passphrase' },
+    });
+    fireEvent.click(dialog('Confirm it’s you').getByRole('button', { name: 'Continue' }));
+  }
+
+  async function refusedLine(): Promise<HTMLElement> {
+    await waitFor(() =>
+      expect(document.getElementById('security-everywhere-error')).not.toBeNull(),
+    );
+    const line = document.getElementById('security-everywhere-error') as HTMLElement;
+    await waitFor(() => expect(document.activeElement).toBe(line));
+
+    return line;
+  }
+
+  it('says when to try again, and that nothing was signed out, after a password', async () => {
+    answering({ 'POST /api/auth/proof': PROOF, 'POST /api/auth/sessions/others': () => limited() });
+    openSecurity();
+
+    await confirmed();
+
+    expect((await refusedLine()).textContent).toContain(
+      `Try again at ${LIFTS}. Nothing was signed out.`,
+    );
+    expect(screen.queryByText(/reaching the API/)).toBeNull();
+    expect(section('Signed in on').getByText('Chrome on Windows')).toBeDefined();
+  });
+
+  it('says the same after a password and a two-factor code', async () => {
+    const sent = answering(
+      { 'POST /api/auth/proof': PROOF, 'POST /api/auth/sessions/others': () => limited() },
+      true,
+    );
+    openSecurity();
+
+    await confirmed();
+    fireEvent.change(await dialog('Confirm it’s you').findByLabelText('Code'), {
+      target: { value: '123456' },
+    });
+    fireEvent.click(dialog('Confirm it’s you').getByRole('button', { name: 'Continue' }));
+
+    expect((await refusedLine()).textContent).toContain(
+      `Try again at ${LIFTS}. Nothing was signed out.`,
+    );
+    expect(posts(sent)[0]).toEqual({
+      call: 'POST /api/auth/proof',
+      body: { password: 'a decent passphrase', code: '123456' },
+    });
+    expect(section('Signed in on').getByText('Chrome on Windows')).toBeDefined();
+  });
+
+  it('says the same back from Google', async () => {
+    signedInAs(GOOGLE_ONLY);
+    returnedFrom({ kind: 'signOutOthers' });
+    answering({ 'POST /api/auth/proof': PROOF, 'POST /api/auth/sessions/others': () => limited() });
+    openSecurity();
+
+    fireEvent.click(
+      (await screen.findByRole('dialog', { name: 'Confirm it’s you' })).querySelector(
+        '.desk-nav-verb',
+      ) as HTMLElement,
+    );
+
+    expect((await refusedLine()).textContent).toContain(
+      `Try again at ${LIFTS}. Nothing was signed out.`,
+    );
+  });
+
+  it('never invents a time when the refusal gives none', async () => {
+    answering({
+      'POST /api/auth/proof': PROOF,
+      'POST /api/auth/sessions/others': () => limited({}),
+    });
+    openSecurity();
+
+    await confirmed();
+
+    const line = await refusedLine();
+    expect(line.textContent).toContain('Wait a moment, then try again. Nothing was signed out.');
+    expect(line.textContent).not.toMatch(/Try again at|reaching the API/);
+  });
+
+  it('clears the line when Sign out everywhere else is pressed again', async () => {
+    answering({ 'POST /api/auth/proof': PROOF, 'POST /api/auth/sessions/others': () => limited() });
+    openSecurity();
+
+    await confirmed();
+    await refusedLine();
+    fireEvent.click(screen.getByRole('button', { name: /Sign out everywhere else…/ }));
+
+    expect(document.getElementById('security-everywhere-error')).toBeNull();
   });
 });
