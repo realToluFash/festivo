@@ -5932,12 +5932,12 @@
     "noCondition": "Ajoutez d’abord une condition. Sans condition, Invités qui… n’inclut personne : il n’y a donc rien à envoyer ni à enregistrer.",
     "nobodyLine": "Personne ne remplit ces conditions : il n’y a donc personne à qui l’envoyer.",
     "loadingGuests": "Chargement des invités…",
-    "countOffline": "Counting needs a connection.",
-    "notSavedOffline": "Not saved. Check your connection and try again.",
-    "notDeletedOffline": "Not deleted. Check your connection and try again.",
-    "savedNotLoaded": "Your saved audiences did not load.",
-    "guestsNotLoaded": "The guests did not load.",
-    "checkConnection": "Check your connection and try again."
+    "countOffline": "Une connexion est nécessaire pour le décompte.",
+    "notSavedOffline": "Rien n’a été enregistré. Vérifiez votre connexion et réessayez.",
+    "notDeletedOffline": "Rien n’a été supprimé. Vérifiez votre connexion et réessayez.",
+    "savedNotLoaded": "Vos audiences enregistrées n’ont pas pu être chargées.",
+    "guestsNotLoaded": "Les invités n’ont pas pu être chargés.",
+    "checkConnection": "Vérifiez votre connexion et réessayez."
   },
   "eventBudget": {
     "liveMark": "En direct",
