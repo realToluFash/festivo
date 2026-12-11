@@ -28,6 +28,7 @@ import {
   dueItemOf,
   dueNowSettled,
   eventsOf,
+  figureLine,
   ledgerFor,
   linkWords,
   money,
@@ -128,6 +129,24 @@ describe('the costs add up exactly to the total', () => {
     expect(money(head.ifAll)).toBe('£173.38');
     expect(whole(head.settled)).toBe('£206');
     expect(whole(head.ifAll)).toBe('£173');
+  });
+});
+
+describe('one figure, with no Per head cost (sc-149071)', () => {
+  it('prints settled and if everybody comes as the same amount', () => {
+    const totals = totalsOf(startOf('one_figure', REMOVED_PAYER).lines);
+
+    expect(whole(totals.settled)).toBe(whole(totals.ifAll));
+    expect(say.range(whole(totals.settled), whole(totals.ifAll))).toBe(whole(totals.settled));
+    expect(whole(totalsOf().settled)).not.toBe(whole(totalsOf().ifAll));
+  });
+
+  it('says replies do not change one figure, and which is which of two', () => {
+    const one = totalsOf(startOf('one_figure', REMOVED_PAYER).lines);
+    const two = totalsOf();
+
+    expect(figureLine(whole(one.settled), whole(one.ifAll))).toBe(W.fixedShare);
+    expect(figureLine(whole(two.settled), whole(two.ifAll))).toBe(W.rangeLine);
   });
 });
 
@@ -884,6 +903,8 @@ const SPEC_STATES = [
   // sc-93 #136134, 7 Dec: figures on screen, and Soirely answers a refresh with an error.
   'not_updated',
   'due_not_updated',
+  // sc-149071, 11 Dec: the two figures are one amount, so the card prints one.
+  'one_figure',
 ] as const;
 
 describe('every state the spec names has a link on the demo home', () => {
