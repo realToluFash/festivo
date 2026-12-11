@@ -16,7 +16,11 @@ appId: host.exp.Exponent
     visible:
       id: 'scan.screen'
     timeout: 30000
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'scan.count'
+    timeout: 15000
+    optional: true
 - assertNotVisible:
     id: 'scan.result.guest'
 - assertNotVisible:
