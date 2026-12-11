@@ -199,6 +199,35 @@ describe('createReadGate', () => {
     expect(log.slice(5)).toEqual(['a 2', 'b 2', 'c 1']);
   });
 
+  it('starts reads again once a write has gone unanswered for a turn, the write still out', async () => {
+    let run = () => {};
+    const timers: Timers = {
+      set: (fire) => {
+        run = fire;
+        return 1;
+      },
+      clear: () => {},
+    };
+    const gate = createReadGate(1, 20_000, timers);
+    let settled = false;
+    void gate
+      .write(() => new Promise<string>(() => {}))
+      .finally(() => {
+        settled = true;
+      });
+    let started = false;
+    const after = gate(() => {
+      started = true;
+      return Promise.resolve('read');
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(started).toBe(false);
+    run();
+    expect(await after).toBe('read');
+    expect(settled).toBe(false);
+  });
+
   it('starts reads again after a write that fails', async () => {
     const gate = createReadGate(1);
 

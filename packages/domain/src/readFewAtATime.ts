@@ -40,7 +40,7 @@ export type ReadGate = (<T>(
   read: (signal: AbortSignal) => Promise<T>,
   stopped?: () => boolean,
 ) => Promise<T>) & {
-  /** A write that cannot wait its turn (a countdown's start, its Cancel). Android counts a host's five requests by its name alone, so Soirely's live lines on another port hold some of them, and a read out could still leave the write queued behind it (qa4's #151533 on sc-134137). Every read out is aborted to free its connection, no read starts until the write is answered, and the aborted reads are asked again then, so their callers never see the abort. */
+  /** A write that cannot wait its turn (a countdown's start, its Cancel). Android counts a host's five requests by its name alone, so Soirely's live lines on another port hold some of them, and a read out could still leave the write queued behind it (qa4's #151533 on sc-134137). Every read out is aborted to free its connection, no read starts until the write is answered or has gone `ms` unanswered, and the aborted reads are asked again then, so their callers never see the abort. */
   write: <T>(write: () => Promise<T>) => Promise<T>;
 };
 
@@ -116,10 +116,18 @@ export function createReadGate(
       resolve(send());
     });
 
-    return going.finally(() => {
+    let held = true;
+    const release = () => {
+      if (!held) return;
+      held = false;
       writing -= 1;
       next();
-    });
+    };
+    answeredWithin(going, () => new Error('write unanswered'), ms, timers)
+      .catch(() => undefined)
+      .finally(release);
+
+    return going;
   };
 
   return Object.assign(read, { write });
