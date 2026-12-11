@@ -2226,8 +2226,9 @@ final class SeatingPrintTest extends ApiTestCase
                 }
                 if ($spaced === $name) {
                     $firstRow = (Iter\first(Vec\filter($pages[0], static fn (array $word): bool => 'Guest' === $word['text'])) ?? self::fail($on . ': no row'))['yMin'];
-                    $lines = Dict\unique(Vec\map(Vec\filter($pages[0], static fn (array $word): bool => 'Okonkwo' === $word['text'] && $word['yMin'] < $firstRow), static fn (array $word): float => Math\round($word['yMin'])));
-                    self::assertGreaterThan(1, Iter\count($lines), $on . ': the event\'s name wraps, so the head takes three lines');
+                    $headWords = ['Adeyemi', 'Okonkwo', 'Landmark', 'Gardens', 'Event', 'Centre', 'Lagos'];
+                    $lines = Dict\unique(Vec\map(Vec\filter($pages[0], static fn (array $word): bool => Iter\contains($headWords, Str\trim($word['text'], ',·')) && $word['yMin'] < $firstRow), static fn (array $word): float => Math\round($word['yMin'])));
+                    self::assertGreaterThanOrEqual(3, Iter\count($lines), $on . ': the event\'s name and venue take three lines or more in the head');
                 }
             }
         }
