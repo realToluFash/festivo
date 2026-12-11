@@ -119,7 +119,6 @@ function chosenOf(to: Who): readonly string[] {
   return to.kind === 'chosen' ? to.ids : [];
 }
 
-/** A list To could not read (sc-31556, #148975): it says so in its place, with Try again. */
 export type Unloaded = 'saved' | 'guests';
 
 /** To, as the web's Who gets it (sc-31556): a sheet on the phone, a 360 popover under the chip on the iPad, with Choose guests, Save this audience and Rename as panels inside it. */
@@ -154,7 +153,6 @@ export function ToAudience({
   counted: Counted;
   offline: Stale | null;
   unloaded: readonly Unloaded[];
-  /** The list whose Try again is reading it again. */
   trying: Unloaded | null;
   /** guests.manage: addresses show in Choose guests and Find a guest matches them. */
   addresses: boolean;
@@ -239,7 +237,6 @@ export function ToAudience({
       pick: `saved:${one.id}`,
     });
   const pickWho = () => onTo({ kind: 'conditions', conditions, pick: 'who' });
-  // Guests that never loaded leave To as it was, so closing has no Choose at least one guest. to say.
   const openChoose = () => {
     if (guestsLoaded) onTo({ kind: 'chosen', ids: memory });
     change({
