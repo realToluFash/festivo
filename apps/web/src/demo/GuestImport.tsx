@@ -42,6 +42,7 @@ import {
   forgetRow,
   importStart,
   importStateOf,
+  likeCounts,
   likeOffer,
   likeRows,
   limitRefusal,
@@ -712,6 +713,7 @@ function FixStep({
 }) {
   const open = summaryOf(on, decisions).open;
   const rows = shownHeld(on.problems, decisions, filter, held);
+  const likes = likeCounts(on.problems, decisions);
   const count = (one: Filter) => shown(on.problems, decisions, one).length;
 
   return (
@@ -755,7 +757,7 @@ function FixStep({
               key={problem.row}
               problem={problem}
               decisions={decisions}
-              like={likeOffer(on.problems, decisions, bulks, problem.row)}
+              like={likeOffer(problem, decisions, bulks, likes)}
               onDecide={onDecide}
               onUndo={onUndo}
               onLike={(like) =>

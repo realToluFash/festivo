@@ -12,6 +12,7 @@ import {
   forgetRow,
   importStart,
   keptImport,
+  likeCounts,
   likeImport,
   likeOffer,
   likeRows,
@@ -28,6 +29,7 @@ import {
   undoPress,
   undoRows,
 } from './guestImport.ts';
+import type { Bulks, Decisions } from './guestImport.ts';
 
 describe('the import’s rules (sc-3781)', () => {
   it('draws one row for each problem in the AC’s table', () => {
@@ -138,6 +140,12 @@ describe('one fix on every row like it (sc-147758)', () => {
   const on = likeImport();
   const rowOf = (inFile: string) =>
     on.problems.find((problem) => problem.inFile === inFile)?.row ?? 0;
+  const offer = (decisions: Decisions, bulks: Bulks, row: number) => {
+    const problem = on.problems.find((one) => one.row === row);
+    if (problem == null) throw new Error(`no row ${row}`);
+
+    return likeOffer(problem, decisions, bulks, likeCounts(on.problems, decisions));
+  };
 
   it('counts the open rows like it that offer the same fix, and none for Drop this row', () => {
     expect(likeRows(on.problems, decide({}, 3, 'code'), 3)).toHaveLength(28);
@@ -171,11 +179,11 @@ describe('one fix on every row like it (sc-147758)', () => {
     const after = undo(applyLike(before, rows, 'code'), 4);
     const bulk = { key: 'code', rows };
 
-    expect(likeOffer(on.problems, after, { 3: bulk }, 3)).toEqual({ kind: 'undoAll', count: 27 });
+    expect(offer(after, { 3: bulk }, 3)).toEqual({ kind: 'undoAll', count: 27 });
     const back = undoRows(after, stillBulk(bulk, after));
 
     expect(back).toEqual(before);
-    expect(likeOffer(on.problems, back, {}, 3)).toEqual({ kind: 'apply', count: 28 });
+    expect(offer(back, {}, 3)).toEqual({ kind: 'apply', count: 28 });
     expect(summaryOf(on, applyLike(before, rows, 'code')).open).toBe(35);
   });
 
@@ -185,7 +193,7 @@ describe('one fix on every row like it (sc-147758)', () => {
     const bulks = forgetRow({ 3: { key: 'code', rows } }, 4);
     const after = decide(undo(applyLike(before, rows, 'code'), 4), 4, 'code');
 
-    expect(likeOffer(on.problems, after, bulks, 3)).toEqual({ kind: 'undoAll', count: 27 });
+    expect(offer(after, bulks, 3)).toEqual({ kind: 'undoAll', count: 27 });
     expect(undoRows(after, stillBulk(bulks[3], after))[4]).toBe('code');
   });
 
@@ -196,12 +204,12 @@ describe('one fix on every row like it (sc-147758)', () => {
     const twice = applyLike(pressed, likeRows(on.problems, pressed, 4), 'code');
     const bulks = { 3: { key: 'code', rows }, 4: { key: 'code', rows: [31] } };
 
-    expect(likeOffer(on.problems, twice, bulks, 4)).toEqual({ kind: 'undoAll', count: 1 });
+    expect(offer(twice, bulks, 4)).toEqual({ kind: 'undoAll', count: 1 });
     const back = undoPress(twice, bulks, 3);
     const again = decide(back.decisions, 4, 'code');
 
     expect(back.bulks[4]).toBeUndefined();
-    expect(likeOffer(on.problems, again, back.bulks, 4)).toEqual({
+    expect(offer(again, back.bulks, 4)).toEqual({
       kind: 'apply',
       count: likeRows(on.problems, again, 4).length,
     });
@@ -222,5 +230,29 @@ describe('one fix on every row like it (sc-147758)', () => {
     const rows = likeRows(many, decide({}, 2, 'code'), 2);
 
     expect(rows).toHaveLength(4_999);
+  });
+
+  it('offers each row the count Apply would decide, from one count per render', () => {
+    const first = on.problems[0];
+    if (first == null) throw new Error('no row');
+    const many = Array.from({ length: 5_000 }, (_, at) => ({ ...first, row: at + 2 }));
+    const half = Object.fromEntries(
+      many.filter((_, at) => at % 2 === 0).map((p) => [p.row, 'code']),
+    );
+    const counts = likeCounts(many, half);
+
+    expect(likeOffer(many[0] ?? first, half, {}, counts)).toEqual({ kind: 'apply', count: 2_500 });
+    expect(likeOffer(many[1] ?? first, half, {}, counts)).toBeNull();
+    for (const [decisions, row] of [
+      [decide({}, 3, 'code'), 3],
+      [decide({}, 32, 'create'), 32],
+      [decide(decide({}, 4, 'empty'), 3, 'code'), 3],
+      [decide({}, 62, 'preference'), 62],
+      [decide({}, 3, 'drop'), 3],
+    ] as const) {
+      expect(offer(decisions, {}, row)?.count ?? 0).toBe(
+        likeRows(on.problems, decisions, row).length,
+      );
+    }
   });
 });

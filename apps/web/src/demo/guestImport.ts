@@ -592,15 +592,38 @@ export function undoPress(decisions: Decisions, bulks: Bulks, row: number): Undo
 
 export type Like = { kind: 'apply'; count: number } | { kind: 'undoAll'; count: number } | null;
 
+export type LikeCounts = ReadonlyMap<string, number>;
+
+function likeKey(like: string, fix: Fix): string {
+  return `${like}\n${fix.key}\n${fix.label}`;
+}
+
+/** One pass per render, so a 5,000-row list reads each row's count rather than walking every row again. */
+export function likeCounts(problems: readonly Problem[], decisions: Decisions): LikeCounts {
+  const counts = new Map<string, number>();
+  for (const problem of problems) {
+    const like = likeOf(problem);
+    if (like == null || decisions[problem.row] != null) continue;
+    for (const key of new Set(problem.fixes.map((fix) => likeKey(like, fix)))) {
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+  }
+
+  return counts;
+}
+
 export function likeOffer(
-  problems: readonly Problem[],
+  problem: Problem,
   decisions: Decisions,
   bulks: Bulks,
-  row: number,
+  counts: LikeCounts,
 ): Like {
-  const back = stillBulk(bulks[row], decisions);
+  const back = stillBulk(bulks[problem.row], decisions);
   if (back.length > 0) return { kind: 'undoAll', count: back.length };
-  const count = likeRows(problems, decisions, row).length;
+  const fix = decidedFix(problem, decisions);
+  const like = likeOf(problem);
+  if (fix == null || fix.outcome === 'drop' || like == null) return null;
+  const count = counts.get(likeKey(like, fix)) ?? 0;
 
   return count > 0 ? { kind: 'apply', count } : null;
 }
