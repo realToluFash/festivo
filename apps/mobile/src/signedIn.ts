@@ -20,6 +20,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 
 import { api } from './api.ts';
 import { registerAppPush } from './appPush.ts';
+import { dropHeldScreen } from './heldScreen.ts';
 import { currentLocale } from './i18n/index.ts';
 import { forgetAllFigures, pruneFigures } from './kit/budgetStore.ts';
 import { forgetDoor } from './kit/doorStore.ts';
@@ -204,6 +205,8 @@ function load(): Promise<boolean> {
     .then(([account, read, stored, invitations]) => {
       // A door code's account reaches only its events and itself (sc-72), so it has no organisations to read.
       const device = heldByDevice(account);
+      // A door code's account is refused everything but its event, so a link held for whoever signed in is not its to take (sc-149971).
+      if (device) dropHeldScreen();
       if (!device && 'error' in read) throw read.error;
       const { organisations, paused } = 'value' in read ? read.value : NO_ORGANISATIONS;
       const id = rememberedFor(stored, account.id);
