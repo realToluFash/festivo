@@ -183,10 +183,15 @@ const PLAN = planStops(roomViews(true), ORDER, GO, PAGE_TOP).map((stop) =>
   stop === PAGE_TOP ? 'header.back' : stop,
 );
 const DOCKED_PLAN = planStops(roomViews(true), ORDER, [], PANEL_CLOSE);
-const TOP = topStops(3).map((stop, at) => ['header.back', 'bar.fire', 'bar.end'][at]!);
+const TOP_STOPS = ['header.back', 'bar.fire', 'bar.end', 'bar.thresholds'];
 
 /** As the tablet sorted it on Plan: Fire starter before the plan's chain, End service after it (qa8, #151847). */
 const BAR_SPLIT = { page: [...UPRIGHT.page, 'bar.end'] };
+
+/** As the tablet sorted it on Plan, When to suggest the next course beside Fire starter (qa8, #152286). */
+const THRESHOLDS_BY_FIRE = {
+  page: [...UPRIGHT.page.slice(0, 2), 'bar.thresholds', ...UPRIGHT.page.slice(2), 'bar.end'],
+};
 
 describe('Tab on Plan with a hardware keyboard (sc-146603)', () => {
   it('orders the plan as its tiles show it: tables by number, then rows, a section at a time, No section last', () => {
@@ -243,12 +248,25 @@ describe('Tab on Plan with a hardware keyboard (sc-146603)', () => {
     ]);
   });
 
+  it('names each stop above the plan by its place, Back first', () => {
+    expect(topStops(3)).toEqual([PAGE_TOP, 'page.1', 'page.2']);
+  });
+
   it('goes on from Back to Fire starter and End service, however Android sorted the bar against the plan', () => {
-    expect(walk(BAR_SPLIT, PLAN, 'go.3', 3, false, true, TOP)).toEqual([
+    expect(walk(BAR_SPLIT, PLAN, 'go.3', 3, false, true, TOP_STOPS)).toEqual([
       'go.3',
       'header.back',
       'bar.fire',
       'bar.end',
+    ]);
+  });
+
+  it('goes back from When to suggest the next course to End service, then Fire starter and Back', () => {
+    expect(walk(THRESHOLDS_BY_FIRE, PLAN, 'bar.thresholds', 3, true, true, TOP_STOPS)).toEqual([
+      'bar.thresholds',
+      'bar.end',
+      'bar.fire',
+      'header.back',
     ]);
   });
 
