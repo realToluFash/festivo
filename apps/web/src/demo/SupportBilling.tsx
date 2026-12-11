@@ -1,10 +1,10 @@
-import { type ReactNode, useEffect, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
-import { LayersContext, useDeskLayers } from '../layers.ts';
+import { LayersContext, focusWhenFree, useDeskLayers } from '../layers.ts';
 import { NotFound } from '../routes/public/NotFound.tsx';
-import { PlansVersionCard } from './SupportPlansVersion.tsx';
+import { ChangePlansVersion } from './SupportPlansVersion.tsx';
 import {
   CHANGE_NAMES,
   CHANNEL_NAMES,
@@ -24,6 +24,7 @@ import {
   type Section,
   type Status,
   type SupportBilling as Billing,
+  type Told,
   changeValue,
   creditsWord,
   day,
@@ -41,6 +42,7 @@ import {
   type SupportVersionState,
   versionSampleFor,
   versionStateOf,
+  versionToldFor,
 } from './supportPlansVersion.ts';
 import './billing.css';
 import './contract.css';
@@ -130,6 +132,13 @@ function BillingPage({
     overrides: <p className="sb-none">{W.overridesNone}</p>,
   };
 
+  const actions: readonly SubscriptionAction[] = [
+    {
+      key: 'plans-version',
+      render: (now, done) => <ChangePlansVersion billing={now} start={version} onDone={done} />,
+    },
+  ];
+
   const fallback = (section: Section): ReactNode =>
     loading === section ? (
       <p className="sb-none" role="status">
@@ -155,14 +164,14 @@ function BillingPage({
       </div>
       {SECTION_ORDER.map((section) =>
         section === 'subscription' ? (
-          <PlansVersionCard
+          <SubscriptionCard
             key={section}
             billing={billing}
-            start={version}
+            actions={actions}
+            told={versionToldFor(version, billing)}
+            scroll={version != null}
             fallback={fallback(section)}
-          >
-            {(now) => <Subscription billing={now} />}
-          </PlansVersionCard>
+          />
         ) : (
           <section key={section} className="sb-card" aria-labelledby={`sb-${section}`}>
             <div className="sb-head">
@@ -182,6 +191,85 @@ function BillingPage({
         </div>
       )}
     </main>
+  );
+}
+
+/** One action in the Subscription card's header: its button and its dialog, on the card's billing as it now is. Each story that changes a subscription adds one. */
+interface SubscriptionAction {
+  key: string;
+  render: (billing: Billing, done: (next: Billing, told: Told) => void) => ReactNode;
+}
+
+/** The Subscription card, the one owner of the billing its actions change, of the notice they leave, and of the audit stand-in under it. */
+function SubscriptionCard({
+  billing: first,
+  actions,
+  told: toldFirst,
+  scroll,
+  fallback,
+}: {
+  billing: Billing;
+  actions: readonly SubscriptionAction[];
+  told: Told | null;
+  scroll: boolean;
+  fallback: ReactNode;
+}) {
+  const card = useRef<HTMLElement>(null);
+  const notice = useRef<HTMLDivElement>(null);
+  const [billing, setBilling] = useState(first);
+  const [told, setTold] = useState(toldFirst);
+  const [changes, setChanges] = useState(0);
+
+  useEffect(() => {
+    const here = card.current;
+    if (!scroll || here == null || !('scrollIntoView' in here)) return;
+    here.scrollIntoView({ block: 'start' });
+  }, [scroll]);
+
+  useEffect(() => {
+    if (changes > 0) focusWhenFree(() => notice.current);
+  }, [changes]);
+
+  const done = (next: Billing, words: Told) => {
+    setBilling(next);
+    setTold(words);
+    setChanges((n) => n + 1);
+  };
+
+  return (
+    <section ref={card} className="sb-card" aria-labelledby="sb-subscription">
+      <div className="sb-head">
+        <h2 id="sb-subscription" className="sb-title">
+          {SECTION_NAMES.subscription}
+        </h2>
+        {fallback == null && actions.length > 0 && (
+          <div className="sb-actions">
+            {actions.map((action) => (
+              <Fragment key={action.key}>{action.render(billing, done)}</Fragment>
+            ))}
+          </div>
+        )}
+      </div>
+      {fallback ?? (
+        <>
+          {told != null && (
+            <div ref={notice} className="sw-notice is-done" role="status" tabIndex={-1}>
+              <span className="sw-notice-mark" aria-hidden="true">
+                <Glyph name="tick" size={15} weight={3} />
+              </span>
+              <p className="sw-notice-words">{told.words}</p>
+            </div>
+          )}
+          <Subscription billing={billing} />
+          {told != null && (
+            <div className="bl-demo-only">
+              <p>{W.auditStandIn}</p>
+              <p>{told.audit}</p>
+            </div>
+          )}
+        </>
+      )}
+    </section>
   );
 }
 

@@ -1,5 +1,5 @@
 import type { DemoLink } from './settings.ts';
-import { type SupportBilling, day, sampleFor } from './supportBilling.ts';
+import { type SupportBilling, type Told, day, sampleFor } from './supportBilling.ts';
 
 /** sc-147458: Support moves one organisation's subscription to another plans version, on sc-3952's Billing page. */
 export const SUPPORT_VERSION_STATES = [
@@ -139,6 +139,20 @@ export function versionSampleFor(state: SupportVersionState): SupportBilling {
   return moved(filled, to, VERSION_FORMS.versionChange?.reason ?? '', NOW);
 }
 
+/** `?state=versionMoved` opens on the card as a move leaves it: the notice, and the audit line under it. */
+export function versionToldFor(
+  state: SupportVersionState | null,
+  billing: SupportBilling,
+): Told | null {
+  if (state !== 'versionMoved') return null;
+  const last = billing.history[0];
+
+  return {
+    words: VERSION_WORDS.movedNotice(billing.organisation.name, billing.plansVersion.name),
+    audit: auditLine(last?.from ?? '', billing.plansVersion.name, last?.agent?.reason ?? ''),
+  };
+}
+
 export const VERSION_WORDS = {
   action: 'Change plans version…',
   title: 'Change plans version',
@@ -161,7 +175,6 @@ export const VERSION_WORDS = {
   withdrawn: (name: string) =>
     `${name} has been withdrawn since this list loaded, so nothing changed. Choose another version.`,
   movedNotice: (org: string, to: string) => `${org} is now on plans version ${to}.`,
-  auditStandIn: 'Stand-in, in the demo only: the line this adds to the organisation’s Audit log.',
 };
 
 const NAMES: Record<SupportVersionState, string> = {

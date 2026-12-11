@@ -1,9 +1,9 @@
-import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react';
+import { type RefObject, useEffect, useId, useRef, useState } from 'react';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { AskAlert, Dialog, Field, RowWords, Tag } from '../components/SettingsParts.tsx';
 import { focusWhenFree } from '../layers.ts';
-import type { SupportBilling as Billing } from './supportBilling.ts';
+import type { SupportBilling as Billing, Told } from './supportBilling.ts';
 import {
   NOW,
   OPENS_DIALOG,
@@ -26,98 +26,49 @@ import '../components/SettingsParts.css';
 import '../components/desk.css';
 import './supportPlansVersion.css';
 
-interface Told {
-  words: string;
-  audit: string;
-}
-
-/** sc-147458: the Subscription card on sc-3952's Billing page, with Change plans version… in its header (SupportPlansVersion.dc.html). */
-export function PlansVersionCard({
-  billing: first,
+/** sc-147458: Change plans version… in the header of sc-3952's Subscription card, and its dialog (SupportPlansVersion.dc.html). */
+export function ChangePlansVersion({
+  billing,
   start,
-  fallback,
-  children,
+  onDone,
 }: {
   billing: Billing;
   start: SupportVersionState | null;
-  fallback: ReactNode;
-  children: (billing: Billing) => ReactNode;
+  onDone: (next: Billing, told: Told) => void;
 }) {
-  const card = useRef<HTMLElement>(null);
-  const notice = useRef<HTMLDivElement>(null);
-  const [billing, setBilling] = useState(first);
-  const [asking, setAsking] = useState(() => start != null && OPENS_DIALOG.includes(start));
-  const [told, setTold] = useState<Told | null>(() =>
-    start === 'versionMoved'
-      ? {
-          words: W.movedNotice(first.organisation.name, first.plansVersion.name),
-          audit: auditLine(
-            first.history[0]?.from ?? '',
-            first.plansVersion.name,
-            first.history[0]?.agent?.reason ?? '',
-          ),
-        }
-      : null,
+  const [opening, setOpening] = useState(() =>
+    start != null && OPENS_DIALOG.includes(start) ? start : null,
   );
+  const [asking, setAsking] = useState(opening != null);
 
-  useEffect(() => {
-    const here = card.current;
-    if (start == null || here == null || !('scrollIntoView' in here)) return;
-    here.scrollIntoView({ block: 'start' });
-  }, [start]);
+  const close = () => {
+    setAsking(false);
+    setOpening(null);
+  };
 
   const move = (to: PlansVersion, reason: string) => {
-    const from = billing.plansVersion.name;
-    setBilling(moved(billing, to, reason, NOW));
-    setAsking(false);
-    setTold({
+    close();
+    onDone(moved(billing, to, reason, NOW), {
       words: W.movedNotice(billing.organisation.name, to.name),
-      audit: auditLine(from, to.name, reason),
+      audit: auditLine(billing.plansVersion.name, to.name, reason),
     });
-    focusWhenFree(() => notice.current);
   };
 
   return (
-    <section ref={card} className="sb-card" aria-labelledby="sb-subscription">
-      <div className="sb-head">
-        <h2 id="sb-subscription" className="sb-title">
-          Subscription
-        </h2>
-        {fallback == null && (
-          <button type="button" className="button" onClick={() => setAsking(true)}>
-            {W.action}
-          </button>
-        )}
-      </div>
-      {fallback ?? (
-        <>
-          {told != null && (
-            <div ref={notice} className="sw-notice is-done" role="status" tabIndex={-1}>
-              <span className="sw-notice-mark" aria-hidden="true">
-                <Glyph name="tick" size={15} weight={3} />
-              </span>
-              <p className="sw-notice-words">{told.words}</p>
-            </div>
-          )}
-          {children(billing)}
-          {told != null && (
-            <div className="bl-demo-only">
-              <p>{W.auditStandIn}</p>
-              <p>{told.audit}</p>
-            </div>
-          )}
-        </>
-      )}
+    <>
+      <button type="button" className="button" onClick={() => setAsking(true)}>
+        {W.action}
+      </button>
       {asking && (
         <VersionDialog
           org={billing.organisation.name}
           on={billing.plansVersion.name}
-          start={start}
-          onDismiss={() => setAsking(false)}
+          start={opening}
+          onDismiss={close}
           onMove={move}
         />
       )}
-    </section>
+    </>
   );
 }
 

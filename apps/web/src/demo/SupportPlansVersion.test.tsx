@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
+import en from '../i18n/locales/en.json';
 import { routes } from '../routes/index.tsx';
 
 const tested = config();
@@ -82,6 +83,40 @@ describe('Change plans version on Billing in the support console (sc-147458)', (
     expect(dialog().getByText('Choose a plans version.')).toBeDefined();
   });
 
+  it('opens from the page state only once: again, it opens with nothing chosen', async () => {
+    for (const state of ['versionChange', 'versionRefused', 'versionWithdrawn']) {
+      await billing(state);
+
+      fireEvent.click(dialog().getByRole('button', { name: en.settings.dialogCancel }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      fireEvent.click(subscription().getByRole('button', { name: 'Change plans version…' }));
+
+      expect(dialog().queryByRole('alert')).toBeNull();
+      expect(dialog().queryByText(/already on|Enter a reason/u)).toBeNull();
+      expect(
+        dialog()
+          .getAllByRole('radio')
+          .filter((one) => (one as HTMLInputElement).checked),
+      ).toHaveLength(0);
+      expect(dialog().getByLabelText<HTMLInputElement>('Reason').value).toBe('');
+      cleanup();
+    }
+  });
+
+  it('opens with nothing chosen after a move', async () => {
+    await billing('versionChange');
+
+    fireEvent.click(dialog().getByRole('button', { name: 'Move' }));
+    fireEvent.click(subscription().getByRole('button', { name: 'Change plans version…' }));
+
+    expect(
+      dialog()
+        .getAllByRole('radio')
+        .filter((one) => (one as HTMLInputElement).checked),
+    ).toHaveLength(0);
+    expect(dialog().getByLabelText<HTMLInputElement>('Reason').value).toBe('');
+  });
+
   it('shows the move made, and both marks on the version it is now on', async () => {
     await billing('versionMoved');
 
@@ -100,7 +135,10 @@ describe('Change plans version on Billing in the support console (sc-147458)', (
     });
     render(<RouterProvider router={router} />);
 
-    expect(await screen.findByRole('heading', { level: 1 }, FIRST_LOAD)).toBeDefined();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: en.notFound.title }, FIRST_LOAD),
+    ).toBeDefined();
+    expect(screen.queryByText('Soirely Support')).toBeNull();
     expect(screen.queryByRole('region', { name: 'Subscription' })).toBeNull();
   });
 });
