@@ -1,0 +1,331 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Organisation\Retention;
+
+use App\Audit\Auditor;
+use App\Domain\Billing\Entitlements;
+use App\Domain\Guest\TheirData\GuestErasures;
+use App\Domain\Organisation\Interfaces\EnterpriseSettingInterface;
+use App\Domain\Organisation\Members\OwnerCheck;
+use App\Domain\Organisation\Retention\Model\RunEvent;
+use App\Entity\Event;
+use App\Entity\GuestDataHold;
+use App\Entity\GuestDataRetention;
+use App\Entity\Organisation;
+use App\Entity\User;
+use App\Enum\Actor;
+use App\Enum\ErrorCode;
+use App\Enum\PlanFeature;
+use App\Http\Exception\ApiException;
+use App\Locale\VisibleText;
+use App\Repository\GuestDataHoldRepository;
+use App\Repository\GuestDataRetentionRepository;
+use DateInterval;
+use DateTimeImmutable;
+use Doctrine\DBAL\LockMode;
+use Doctrine\ORM\EntityManagerInterface;
+use Psl\Iter;
+use Psl\Str;
+use Psl\Vec;
+use Psr\Clock\ClockInterface;
+use Symfony\Component\Uid\Uuid;
+use Symfony\Contracts\Translation\TranslatorInterface;
+
+/** Delete guest data after an event (sc-30194): each run erases exactly the events its notice named, less any held since. */
+final readonly class GuestDataRetentions implements EnterpriseSettingInterface
+{
+    public const string SUBJECT = 'Organisation';
+
+    public const string PERIOD_CHANGED = 'guest_data.period_changed';
+
+    public const string HELD = 'guest_data.held';
+
+    public const string RELEASED = 'guest_data.released';
+
+    public const string RAN = 'guest_data.ran';
+
+    public function __construct(
+        private GuestDataRetentionRepository $guestDataRetentionRepository,
+        private GuestDataHoldRepository $guestDataHoldRepository,
+        private RunEvents $runEvents,
+        private RetentionNoticeMailer $retentionNoticeMailer,
+        private GuestErasures $guestErasures,
+        private OwnerCheck $ownerCheck,
+        private Entitlements $entitlements,
+        private Auditor $auditor,
+        private EntityManagerInterface $entityManager,
+        private TranslatorInterface $translator,
+        private ClockInterface $clock,
+    ) {
+    }
+
+    public function feature(): PlanFeature
+    {
+        return PlanFeature::GuestDataDeletion;
+    }
+
+    /** A period, or an event held back: either is kept as configured when the organisation leaves Enterprise. */
+    public function isConfigured(Organisation $organisation): bool
+    {
+        return null !== $this->guestDataRetentionRepository->findFor($organisation)?->getPeriodDays()
+            || [] !== $this->guestDataHoldRepository->findIn($organisation);
+    }
+
+    public function unlocked(Organisation $organisation): bool
+    {
+        return $this->entitlements->of($organisation->getId())->unlocks(PlanFeature::GuestDataDeletion);
+    }
+
+    public function retentionOf(Organisation $organisation): ?GuestDataRetention
+    {
+        return $this->guestDataRetentionRepository->findFor($organisation);
+    }
+
+    /** The first run turning it on, or changing the period, now would make: its instant, and its events for each period. @return array{DateTimeImmutable, array<int, list<RunEvent>>} */
+    public function firstRuns(Organisation $organisation): array
+    {
+        $runAt = $this->runAfter($this->clock->now());
+        $events = [];
+
+        foreach (GuestDataRetention::PERIODS as $days) {
+            $events[$days] = $this->runEvents->of($organisation, $days, $runAt);
+        }
+
+        return [$runAt, $events];
+    }
+
+    /** @return list<RunEvent> the next run's events, less any held since its notice */
+    public function nextRunEvents(GuestDataRetention $retention): array
+    {
+        return null === $retention->getRunAt() ? [] : $this->runEvents->named($retention->getRunEventIds());
+    }
+
+    /** @return list<GuestDataHold> */
+    public function holds(Organisation $organisation): array
+    {
+        return $this->guestDataHoldRepository->findIn($organisation);
+    }
+
+    /** Refused `owner_required` to anyone but an Owner. Off cancels the next run; a period sends the first run's notice now when that run has events, and replaces any run already noticed. */
+    public function setPeriod(Organisation $organisation, User $by, ?int $days): void
+    {
+        $this->ownerCheck->require($organisation, $by, 'guest_data.owner_required');
+
+        if (null !== $days && !Iter\contains(GuestDataRetention::PERIODS, $days)) {
+            throw ApiException::validation([[
+                'propertyPath' => 'periodDays',
+                'message' => $this->translator->trans('guest_data.period_unknown'),
+                'code' => ErrorCode::ValidationFailed->value,
+            ]]);
+        }
+
+        $this->entityManager->wrapInTransaction(function () use ($organisation, $by, $days): void {
+            $this->entityManager->lock($organisation, LockMode::PESSIMISTIC_WRITE);
+            $retention = $this->retentionFor($organisation);
+            $was = $retention->getPeriodDays();
+
+            if ($was === $days) {
+                return;
+            }
+
+            $retention->setPeriod($days);
+            $noticed = null === $days ? null : $this->schedule($retention, $this->clock->now());
+            $this->auditor->record(self::PERIOD_CHANGED, self::SUBJECT, $organisation->getId(), Actor::User, $by->getId(), $by->getName(), ['periodDays' => [$was, $days]]);
+            $this->entityManager->flush();
+            $this->notice($organisation, $noticed);
+        });
+    }
+
+    /** An Owner or an Admin, from the next run's events: a blank reason, or one over 500 characters once trimmed, holds nothing (422 on `reason`). */
+    public function hold(Organisation $organisation, User $by, string $eventId, string $typed): void
+    {
+        $reason = Str\trim($typed);
+
+        if ('' === $reason || VisibleText::tooLong($reason, GuestDataHold::REASON_MOST)) {
+            throw ApiException::validation([[
+                'propertyPath' => 'reason',
+                'message' => '' === $reason
+                    ? $this->translator->trans('guest_data.reason_blank')
+                    : $this->translator->trans('guest_data.reason_long', ['{count}' => GuestDataHold::REASON_MOST]),
+                'code' => ErrorCode::ValidationFailed->value,
+            ]]);
+        }
+
+        $this->entityManager->wrapInTransaction(function () use ($organisation, $by, $eventId, $reason): void {
+            $this->entityManager->lock($organisation, LockMode::PESSIMISTIC_WRITE);
+            $retention = $this->guestDataRetentionRepository->findFor($organisation);
+            $named = null === $retention ? [] : Vec\map($this->nextRunEvents($retention), static fn (RunEvent $event): string => $event->id);
+
+            if (!Iter\contains($named, $eventId)) {
+                throw ApiException::notFound('guest_data.not_in_next_run');
+            }
+
+            $event = $this->event($eventId);
+            $this->entityManager->persist(new GuestDataHold($event, $by, $this->clock->now(), $reason));
+            $this->auditor->record(self::HELD, self::SUBJECT, $organisation->getId(), Actor::User, $by->getId(), $by->getName(), [
+                'eventId' => [null, $eventId],
+                'event' => [null, $event->getName()],
+                'reason' => [null, $reason],
+            ]);
+            $this->entityManager->flush();
+        });
+    }
+
+    /** An Owner or an Admin, also while it is Off: the event is named in the next notice and erased in that run. */
+    public function release(Organisation $organisation, User $by, string $eventId): void
+    {
+        $this->entityManager->wrapInTransaction(function () use ($organisation, $by, $eventId): void {
+            $this->entityManager->lock($organisation, LockMode::PESSIMISTIC_WRITE);
+            $hold = Uuid::isValid($eventId) ? $this->guestDataHoldRepository->findOf($this->event($eventId)) : null;
+
+            if (null === $hold || $hold->getEvent()->getOrganisation()->getId()->toRfc4122() !== $organisation->getId()->toRfc4122()) {
+                throw ApiException::notFound('guest_data.not_held');
+            }
+
+            $this->auditor->record(self::RELEASED, self::SUBJECT, $organisation->getId(), Actor::User, $by->getId(), $by->getName(), [
+                'eventId' => [$eventId, null],
+                'event' => [$hold->getEvent()->getName(), null],
+                'reason' => [$hold->getReason(), null],
+            ]);
+            $this->entityManager->remove($hold);
+            $this->entityManager->flush();
+        });
+    }
+
+    /** A plan change that switches it off (sc-581): the period and the holds are kept, the next run is cancelled, and the day is shown. */
+    public function leftEnterprise(Organisation $organisation, DateTimeImmutable $at): void
+    {
+        $this->retentionFor($organisation)->leftEnterprise($at);
+    }
+
+    /** Run every minute: each run whose instant has come erases what its notice named and notices the next; a period back on Enterprise with no run starts again as turning it on does. @return int how many runs ran */
+    public function runDue(): int
+    {
+        $ran = 0;
+
+        foreach ($this->guestDataRetentionRepository->findDueOrUnscheduled($this->clock->now()) as $retention) {
+            $organisation = $retention->getOrganisation();
+
+            if (!$this->unlocked($organisation)) {
+                continue;
+            }
+
+            $runAt = $retention->getRunAt();
+
+            if (null === $runAt) {
+                $this->restart($retention);
+                continue;
+            }
+
+            $this->runOn($retention, $runAt);
+            ++$ran;
+        }
+
+        return $ran;
+    }
+
+    private function runOn(GuestDataRetention $retention, DateTimeImmutable $runAt): void
+    {
+        $organisation = $retention->getOrganisation();
+        $erased = $this->entityManager->wrapInTransaction(function () use ($retention, $organisation, $runAt): ?array {
+            $this->entityManager->lock($organisation, LockMode::PESSIMISTIC_WRITE);
+            $this->entityManager->refresh($retention);
+
+            if ($retention->getRunAt()?->getTimestamp() !== $runAt->getTimestamp()) {
+                return null;
+            }
+
+            $eventIds = $this->runEvents->unheld($retention);
+            $erased = null;
+
+            if ([] !== $eventIds) {
+                $erased = $this->guestErasures->closeEvents($organisation, $eventIds, $runAt);
+                [, $guestCount] = $erased;
+                $this->auditor->record(self::RAN, self::SUBJECT, $organisation->getId(), changes: [
+                    'events' => [null, $eventIds],
+                    'eventCount' => [null, Iter\count($eventIds)],
+                    'guestCount' => [null, $guestCount],
+                ], occurredAt: $runAt);
+            }
+
+            $noticed = $this->schedule($retention, $runAt);
+            $this->entityManager->flush();
+            $this->notice($organisation, $noticed);
+
+            return $erased;
+        });
+
+        if (null !== $erased) {
+            [$erasure, , $ended] = $erased;
+            $this->guestErasures->finish($erasure, $ended);
+        }
+    }
+
+    private function restart(GuestDataRetention $retention): void
+    {
+        $organisation = $retention->getOrganisation();
+        $this->entityManager->wrapInTransaction(function () use ($retention, $organisation): void {
+            $this->entityManager->lock($organisation, LockMode::PESSIMISTIC_WRITE);
+            $this->entityManager->refresh($retention);
+
+            if (null !== $retention->getRunAt() || null === $retention->getPeriodDays()) {
+                return;
+            }
+
+            $noticed = $this->schedule($retention, $this->clock->now());
+            $this->entityManager->flush();
+            $this->notice($organisation, $noticed);
+        });
+    }
+
+    /** @param array{int, DateTimeImmutable, non-empty-list<RunEvent>}|null $noticed */
+    private function notice(Organisation $organisation, ?array $noticed): void
+    {
+        if (null !== $noticed) {
+            $this->retentionNoticeMailer->send($organisation, ...$noticed);
+        }
+    }
+
+    /** @return array{int, DateTimeImmutable, non-empty-list<RunEvent>}|null what the notice sent at `$noticeAt` names, or null for a run with no events, which sends none */
+    private function schedule(GuestDataRetention $retention, DateTimeImmutable $noticeAt): ?array
+    {
+        $days = $retention->getPeriodDays();
+
+        if (null === $days) {
+            $retention->cancelRun();
+
+            return null;
+        }
+
+        $runAt = $this->runAfter($noticeAt);
+        $events = $this->runEvents->of($retention->getOrganisation(), $days, $runAt);
+        $retention->schedule($runAt, Vec\map($events, static fn (RunEvent $event): string => $event->id));
+
+        return [] === $events ? null : [$days, $runAt, $events];
+    }
+
+    /** The run a notice sent at `$noticeAt` announces: a release is named in the next run's notice and erased in the one after. */
+    public function runAfter(DateTimeImmutable $noticeAt): DateTimeImmutable
+    {
+        return $noticeAt->add(new DateInterval(GuestDataRetention::NOTICE));
+    }
+
+    private function retentionFor(Organisation $organisation): GuestDataRetention
+    {
+        $retention = $this->guestDataRetentionRepository->findFor($organisation);
+
+        if (null === $retention) {
+            $retention = new GuestDataRetention($organisation);
+            $this->entityManager->persist($retention);
+        }
+
+        return $retention;
+    }
+
+    private function event(string $id): Event
+    {
+        return $this->entityManager->find(Event::class, $id) ?? throw ApiException::notFound('guest_data.not_in_next_run');
+    }
+}

@@ -1,0 +1,10 @@
+# sc-66580: leave the night open on TRACK. Takes EV, TRACK, ITEM (the Done expected), SHOT.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/night?track=${TRACK}
+- extendedWaitUntil:
+    visible: { id: 'night\.done\.${ITEM}' }
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- assertVisible: { id: 'night\.done\.${ITEM}' }
+- takeScreenshot: ${SHOT}
