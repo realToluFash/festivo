@@ -83,6 +83,7 @@ import {
   type Written,
   countOf,
   firstOver,
+  quickOf,
   whoKey,
   followChip,
   followFoot,
@@ -887,7 +888,9 @@ export function EventMessages({
 
       return true;
     }
-    const refusal = audienceRefusal(to, deletedGroups(to, groups), null);
+    // A quick pick matching nobody keeps its own answer, Nobody matches beside To.
+    const count = quickOf(to) == null ? countOf(to, counts) : null;
+    const refusal = audienceRefusal(to, deletedGroups(to, groups), count);
     if (refusal == null) return false;
     change((was) => ({ ...was, line: refusalLine(refusal, t) }));
 
