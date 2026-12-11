@@ -10678,7 +10678,7 @@
         "120": "2 heures"
       },
       "timeZone": "Fuseau horaire",
-      "howLabel": "Comment",
+      "howLabel": "Format",
       "where": "Lieu",
       "whereHint": "Un lieu ou une adresse.",
       "link": "Lien",
