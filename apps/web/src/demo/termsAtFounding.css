@@ -41,19 +41,26 @@
   gap: var(--spaceLg);
 }
 
-/* The walk at a phone's width: the panel fits the window and its card gives way (AC, not yet built in the product). */
+/* The walk at a phone's width: the panel fits the window and scrolls as one, its card stacked on top so nothing is lost (AC, not yet built in the product). */
 @media (width <= 40rem) {
   .cw-panel.tf-panel {
     inset: var(--spaceLg);
+    flex-direction: column;
     width: auto;
     max-height: calc(100vh - 2 * var(--spaceLg));
+    overflow-y: auto;
   }
 
   .cw-panel.tf-panel .cw-card {
-    display: none;
+    width: auto;
+    padding: var(--spaceXl);
+    border-right: 0;
+    border-bottom: 1px solid var(--colorBorder);
   }
 
   .cw-panel.tf-panel .cw-side {
+    flex: none;
     padding: var(--spaceXxl) var(--spaceXl);
+    overflow-y: visible;
   }
 }
