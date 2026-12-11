@@ -12,6 +12,7 @@ import {
   onIt,
   onWords,
   pick,
+  placeLine,
   placedOn,
   save,
   seed,
@@ -201,5 +202,52 @@ describe('on it', () => {
     expect(onIt(fresh(), 'C')).toEqual([
       { name: 'Nobody on Section C', initials: '–', line: 'Put someone on it from Team' },
     ]);
+  });
+});
+
+describe('a guest waiting for a choice', () => {
+  const at = (s: ReturnType<typeof seed>, name: string) => {
+    const p = s.places[name];
+    if (p == null) throw new Error(`No place ${name}`);
+    return p;
+  };
+  const line = (s: ReturnType<typeof seed>, name: string): string =>
+    placeLine(at(s, name)).replaceAll('\u00A0', ' ');
+  const sum = (p: ReturnType<typeof at>): number =>
+    p.served + p.choice + p.toServe + p.onTray + p.kitchen;
+
+  it('comes straight after served, one or two, and never at 0', () => {
+    const s = seed('choice');
+    expect(line(s, 'Table 5')).toBe('0 of 8 served · 1 waiting for a choice · 7 to serve');
+    expect(line(s, 'Seats 1 to 10')).toBe(
+      '0 of 10 served · 2 waiting for a choice · 5 to serve · 3 waiting on the kitchen',
+    );
+    expect(line(s, 'Row C')).toBe('0 of 10 served · 1 waiting for a choice · 9 to serve');
+    expect(line(fresh(), 'Table 5')).toBe('0 of 8 served · 8 to serve');
+  });
+
+  it('counts a guest from a started tray once, and the line adds up to due', () => {
+    const s = seed('choice');
+    expect(line(s, 'Table 4')).toBe(
+      '3 of 8 served · 1 waiting for a choice · 2 on a tray · 2 waiting on the kitchen',
+    );
+    for (const p of Object.values(s.places)) if (p.owed === 0) expect(sum(p)).toBe(p.total);
+  });
+
+  it('holds an owed run-out plate out of owed', () => {
+    const s = seed('choiceOwed');
+    expect(line(s, 'Table 10')).toBe('2 of 6 served · 1 waiting for a choice · 3 to serve');
+    expect(tagsFor(s, 'A', 'Table 10').map((t) => t.kind)).not.toContain('owed');
+  });
+
+  it('moves a guest to to serve, or to the kitchen when the replacement is Preparing', () => {
+    const s = seed('choiceMade');
+    expect(line(s, 'Table 5')).toBe('0 of 8 served · 8 to serve');
+    expect(line(s, 'Seats 1 to 10')).toBe('0 of 10 served · 5 to serve · 5 waiting on the kitchen');
+  });
+
+  it('wraps only between counts', () => {
+    const counts = placeLine(at(seed('choice'), 'Table 4')).split(' · ');
+    for (const c of counts) expect(c).not.toContain(' ');
   });
 });

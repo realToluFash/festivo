@@ -16,6 +16,9 @@ const LEAD: Record<QueueStateName, readonly [string, string]> = {
   waiterSame: ['After Move up on Row C', 'Kunle’s next table stays'],
   asWell: ['Two sections, owed first', 'Kunle on Section B as well'],
   asWellTie: ['Two sections, a tie', 'Table 5 and Table 6 both first'],
+  choice: ['Waiting for a choice', 'Table 5, Table 4’s started tray and two seats held by Run out'],
+  choiceOwed: ['An owed plate waiting for a choice', 'Table 10: waiting for a choice, not owed'],
+  choiceMade: ['After the choices', 'Table 5 to serve, the seats waiting on the kitchen'],
 };
 
 const WAITER: Partial<Record<QueueStateName, readonly [string, string]>> = {

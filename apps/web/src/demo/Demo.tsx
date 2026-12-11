@@ -973,6 +973,9 @@ const QUEUE_WHAT: Record<QueueStateName, string> = {
   waiterSame: 'Row C moved up: Kunle’s next table is still Table 5',
   asWell: 'Kunle is on Section B as well, Table 6 owed since 20:28',
   asWellTie: 'Kunle is on Section B as well, a tie for first',
+  choice: 'Run out holds guests for a choice: Table 5, Table 4’s started tray, two seats',
+  choiceOwed: 'Table 10’s owed plate is a run-out item: waiting for a choice, not owed',
+  choiceMade: 'After the choices: Table 5 to serve, the seats waiting on the kitchen',
 };
 
 const QUEUE_PAGES = [
