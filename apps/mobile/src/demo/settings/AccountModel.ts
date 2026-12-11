@@ -75,6 +75,8 @@ export const WRONG_CODE = '482170';
 export const ZONE_TYPED = 'San';
 export const COUNTDOWN_SECONDS = 42;
 export const ZONE_HELD_MS = 3000;
+/** How long the sample's add answer takes, long enough to see Add while it sends (sc-149967). */
+export const ADD_SENDING_MS = 1500;
 
 export function accountStateOf(name: string | undefined): AccountState {
   return ACCOUNT_STATES.find((state) => state === name) ?? 'rest';

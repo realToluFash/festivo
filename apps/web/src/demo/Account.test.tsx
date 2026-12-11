@@ -266,6 +266,35 @@ describe('Your account at a desk (sc-30209)', () => {
     expect(within(block('Email addresses')).getByText('folake@lumen.studio')).toBeDefined();
   });
 
+  it('says which list is loading, in each card (sc-149967)', async () => {
+    await account('/demo/settings/account?state=loading');
+
+    expect(
+      within(block('Email addresses')).getByRole('status', {
+        name: 'Loading your email addresses…',
+      }),
+    ).toBeDefined();
+    expect(
+      within(block('Phone numbers')).getByRole('status', { name: 'Loading your phone numbers…' }),
+    ).toBeDefined();
+    expect(screen.queryByRole('status', { name: 'Loading…' })).toBeNull();
+  });
+
+  it.each([
+    ['addEmailSending', 'Add an email address'],
+    ['addPhoneSending', 'Add a phone number'],
+  ])('holds %s on its sending moment, the step open and its verb off', async (state, title) => {
+    await account(`/demo/settings/account?state=${state}`);
+
+    expect(within(dialog()).getByRole('heading', { name: title })).toBeDefined();
+    await waitFor(() =>
+      expect(dialog().querySelector('.desk-nav-verb')?.getAttribute('aria-disabled')).toBe('true'),
+    );
+    expect(
+      screen.queryByText('Added. It is unverified until you enter the code we sent.'),
+    ).toBeNull();
+  });
+
   it('adds a number with its country, refusing one too short', async () => {
     await account('/demo/settings/account?state=addPhoneShort');
 
