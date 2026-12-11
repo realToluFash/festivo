@@ -3,17 +3,15 @@ import { useMemo, useState } from 'react';
 import { Glyph } from '../components/Glyph.tsx';
 import {
   type CourseLine,
-  type DietaryStart,
   type NeedRow,
   type Needs,
   type OtherRow,
-  ARRIVING,
   DW,
   hasNeeds,
   needsOf,
-  rowKey,
   warningsOf,
 } from './dietaryNeeds.ts';
+import { type DietaryStart, ARRIVING, rowKey } from './dietarySample.ts';
 import type { Lang } from './menuLibrary.ts';
 import type { EvCourse } from './menuCourses.ts';
 import './dietaryNeeds.css';
@@ -171,8 +169,8 @@ function NeedItem({ row, view }: { row: NeedRow; view: DietaryView }) {
       </div>
       {view.names && (
         <ul id={`dn-names-${domId(key)}`} className="dn-names" hidden={!view.open.has(key)}>
-          {row.names.map((name) => (
-            <li key={name}>{name}</li>
+          {row.names.map((name, index) => (
+            <li key={index}>{name}</li>
           ))}
         </ul>
       )}
@@ -224,8 +222,8 @@ function OtherItem({ other, view }: { other: OtherRow; view: DietaryView }) {
       <p className="dn-sub">{DW.notChecked}</p>
       {view.names && (
         <ul id="dn-names-other" className="dn-names" hidden={!view.open.has('other')}>
-          {other.people.map((one) => (
-            <li key={one.name}>
+          {other.people.map((one, index) => (
+            <li key={index}>
               <span className="dn-line-course">{one.name}</span>
               {one.words.join('; ')}
             </li>

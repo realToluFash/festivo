@@ -4,22 +4,25 @@ import {
   type CourseLine,
   type Need,
   type Person,
-  COMING,
   DW,
   counted,
   needsOf,
+  suits,
+  warningsOf,
+} from './dietaryNeeds.ts';
+import {
+  COMING,
+  allSuitPeople,
   noNeedsPeople,
   oneCoursePeople,
   otherPeople,
   samplePeople,
-  suits,
-  allSuitPeople,
-  warningsOf,
-} from './dietaryNeeds.ts';
+} from './dietarySample.ts';
 import { dietaryCourses } from './menuCourses.ts';
 import type { EvCourse, EvDish } from './menuCourses.ts';
 import { draftChoice, choice, option } from './dishChoices.ts';
 import { variant } from './dishVariants.ts';
+import { suitableFor } from './courseDefault.ts';
 
 function person(name: string, more: Partial<Person> = {}): Person {
   return {
@@ -51,6 +54,8 @@ function dish(id: string, more: Partial<EvDish> = {}): EvDish {
 function course(dishes: readonly EvDish[], more: Partial<EvCourse> = {}): EvCourse {
   return { id: 'c', name: 'Main', servedAt: null, answer: 'choose', skip: false, dishes, ...more };
 }
+
+const plate = (one: EvDish) => ({ dishId: one.id, variantId: null, optionIds: [] });
 
 const GLUTEN: Need = { kind: 'allergy', code: 'gluten' };
 const VEGETARIAN: Need = { kind: 'diet', code: 'vegetarian' };
@@ -115,14 +120,17 @@ describe('the order of needs', () => {
 
 describe('what suits', () => {
   it('never suits an allergy with Allergens not stated', () => {
-    expect(suits({ contains: null, diets: [], dish: dish('x') }, GLUTEN)).toBe(false);
+    const x = dish('x', { contains: null });
+
+    expect(suits(course([x]), plate(x), GLUTEN)).toBe(false);
   });
 
   it('suits a diet only when marked for it, inferring nothing from vegan', () => {
-    expect(suits({ contains: 'none', diets: ['vegan'], dish: dish('x') }, VEGETARIAN)).toBe(false);
-    expect(suits({ contains: 'none', diets: ['vegetarian'], dish: dish('x') }, VEGETARIAN)).toBe(
-      true,
-    );
+    const vegan = dish('x', { diets: ['vegan'] });
+    const vegetarian = dish('x', { diets: ['vegetarian'] });
+
+    expect(suits(course([vegan]), plate(vegan), VEGETARIAN)).toBe(false);
+    expect(suits(course([vegetarian]), plate(vegetarian), VEGETARIAN)).toBe(true);
   });
 
   it('rules a dish out when a required choice has too few safe options', () => {
@@ -135,8 +143,8 @@ describe('what suits', () => {
       ],
     });
 
-    expect(suits({ contains: 'none', diets: [], dish: asks }, GLUTEN)).toBe(false);
-    expect(suits({ contains: 'none', diets: [], dish: free }, GLUTEN)).toBe(true);
+    expect(suits(course([asks]), plate(asks), GLUTEN)).toBe(false);
+    expect(suits(course([free]), plate(free), GLUTEN)).toBe(true);
   });
 
   it('counts each Everyone variant as a dish instead of its dish, and a Children only variant for nothing', () => {
@@ -155,7 +163,7 @@ describe('what suits', () => {
     });
   });
 
-  it('reads a variant’s own diets, else its dish’s', () => {
+  it('reads a variant’s own diets, never its dish’s, as sc-1362’s default does', () => {
     const rice = dish('rice', {
       diets: ['vegetarian'],
       variants: [
@@ -164,10 +172,13 @@ describe('what suits', () => {
       ],
     });
 
-    expect(lineFor([person('A', { diets: ['vegetarian'] })], [course([rice])])).toMatchObject({
-      kind: 'suits',
-      dishes: 1,
+    const one = course([rice]);
+    const plain = { dishId: 'rice', variantId: 'a', optionIds: [] };
+
+    expect(lineFor([person('A', { diets: ['vegetarian'] })], [one])).toMatchObject({
+      kind: 'warn',
     });
+    expect(suits(one, plain, VEGETARIAN)).toBe(suitableFor(one, plain).includes('vegetarian'));
   });
 
   it('counts a dish a draft choice hides for nothing', () => {

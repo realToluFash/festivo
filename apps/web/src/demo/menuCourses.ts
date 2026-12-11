@@ -65,7 +65,7 @@ import {
   oneCoursePeople,
   otherPeople,
   rowKey,
-} from './dietaryNeeds.ts';
+} from './dietarySample.ts';
 
 /** sc-3902's event Menu at a desk and in a narrow web window (board Menu, page e32): courses in order, and the dishes on each. */
 export const COURSE_MAX = 10;

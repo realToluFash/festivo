@@ -1,7 +1,17 @@
 import type { Allergen, Diet } from './guestKitchenWords.ts';
-import type { Contains, Lang } from './menuLibrary.ts';
+import { type Contains, type Lang, DISH_ALLERGENS } from './menuLibrary.ts';
 import type { EvCourse, EvDish } from './menuCourses.ts';
-import { choicesOf, dishHidden } from './dishChoices.ts';
+import {
+  type CourseDefault,
+  everyoneVariants,
+  offeredDishes,
+  suitableFor,
+} from './courseDefault.ts';
+import { choicesOf } from './dishChoices.ts';
+import { hasVariants } from './dishVariants.ts';
+import { type MealContains, type MealDish, nothingSafe } from './mealStep.ts';
+import { containsOf } from './seePicks.ts';
+import { rowKey } from './dietarySample.ts';
 
 /** sc-3916: Dietary needs on the event's Menu, counted from the coming guests' records (sc-3777) and checked against the menu by the meal step's rule (sc-3907). */
 export type NamedAllergen = Exclude<Allergen, 'other'>;
@@ -121,60 +131,69 @@ export const needWords = (need: Need): string =>
 export const counted = (people: readonly Person[]): Person[] =>
   people.filter((one) => one.reply === 'coming' && !one.walkIn);
 
-/** What the meal step offers on a course guests choose: each finished dish, or each of its Everyone variants in its place. */
-interface Offered {
-  contains: Contains;
-  diets: readonly Diet[];
-  dish: EvDish;
-}
-
-function offeredOf(dish: EvDish): Offered[] {
-  if (dishHidden(dish)) return [];
-  const variants = dish.variants ?? [];
-  if (variants.length === 0) return [{ contains: dish.contains, diets: dish.diets, dish }];
-
-  return variants
-    .filter((one) => one.for === 'everyone')
-    .map((one) => ({
-      contains: one.contains,
-      diets: one.diets.length > 0 ? one.diets : dish.diets,
-      dish,
-    }));
-}
-
-const safeFrom = (contains: Contains, code: NamedAllergen): boolean =>
-  contains != null && (contains === 'none' || !contains.includes(code));
-
-/** The meal step's rule for a person with only this need: Allergens not stated never suits an allergy, and a required choice needs enough options left. */
-export function suits(one: Offered, need: Need): boolean {
-  if (need.kind === 'diet') return one.diets.includes(need.code);
-  if (!safeFrom(one.contains, need.code)) return false;
-
-  return choicesOf(one.dish).every(
-    (choice) =>
-      !choice.required ||
-      choice.options.filter((option) => safeFrom(option.contains, need.code)).length >= choice.pick,
+/** What the meal step offers, as sc-1362's default names a pick: each dish guests can see, or each of its Everyone variants in its place. */
+export function offeredOf(course: EvCourse): CourseDefault[] {
+  return offeredDishes(course).flatMap((dish) =>
+    hasVariants(dish)
+      ? everyoneVariants(dish).map((one) => ({ dishId: dish.id, variantId: one.id, optionIds: [] }))
+      : [{ dishId: dish.id, variantId: null, optionIds: [] }],
   );
 }
 
+/** A plate never stated holds any of the 14, as See picks reads it (sc-3907). */
+const stated = (contains: Contains): MealContains => contains ?? DISH_ALLERGENS;
+
+/** The pick as the guest's meal step shows it, so its own rule decides. */
+function mealDish(dish: EvDish, pick: CourseDefault): MealDish {
+  return {
+    id: dish.id,
+    name: dish.name,
+    desc: dish.desc,
+    contains: stated(containsOf(dish, pick.variantId, [])),
+    ways: [],
+    choices: choicesOf(dish).map((choice) => ({
+      id: choice.id,
+      question: choice.question,
+      pick: choice.pick,
+      required: choice.required,
+      options: choice.options.map((one) => ({
+        id: one.id,
+        name: one.name,
+        contains: stated(one.contains),
+      })),
+    })),
+  };
+}
+
+/** A diet by sc-1362's suitableFor; an allergy by the meal step's nothingSafe, for a person with only that allergy. */
+export function suits(course: EvCourse, pick: CourseDefault, need: Need): boolean {
+  if (need.kind === 'diet') return suitableFor(course, pick).includes(need.code);
+  const dish = course.dishes.find((one) => one.id === pick.dishId);
+
+  return dish != null && !nothingSafe(mealDish(dish, pick), [need.code]);
+}
+
 function lineOf(course: EvCourse, need: Need, count: number): CourseLine | null {
+  const offered = offeredOf(course);
+  const first = offered[0];
+  if (first == null) return null;
+
   if (course.answer === 'same') {
-    const dish = course.dishes.find((one) => offeredOf(one).length > 0);
-    if (dish == null) return null;
-    const ok = offeredOf(dish).some((one) => suits(one, need));
+    const ok = offered
+      .filter((one) => one.dishId === first.dishId)
+      .some((one) => suits(course, one, need));
+    const name = course.dishes.find((one) => one.id === first.dishId)?.name ?? '';
 
     return {
       kind: 'same',
       courseId: course.id,
       course: course.name,
-      words: ok ? DW.sameSuits(dish.name) : DW.sameNot(dish.name),
+      words: ok ? DW.sameSuits(name) : DW.sameNot(name),
       suits: ok,
     };
   }
 
-  const offered = course.dishes.flatMap(offeredOf);
-  if (offered.length === 0) return null;
-  const dishes = offered.filter((one) => suits(one, need)).length;
+  const dishes = offered.filter((one) => suits(course, one, need)).length;
   if (dishes > 0) return { kind: 'suits', courseId: course.id, course: course.name, dishes };
 
   return {
@@ -187,8 +206,6 @@ function lineOf(course: EvCourse, need: Need, count: number): CourseLine | null 
         : DW.dietWarn(course.name, count, DIET_DISH[need.code]),
   };
 }
-
-const keyOf = (need: Need) => `${need.kind}:${need.code}`;
 
 /** Biggest first; at equal counts allergies before diets, then alphabetically in the viewer's language. */
 export function ordered(rows: readonly NeedRow[], lang: Lang): NeedRow[] {
@@ -210,8 +227,8 @@ export function needsOf(
   const coming = counted(people);
   const byNeed = new Map<string, { need: Need; names: string[] }>();
   const add = (need: Need, name: string) => {
-    const known = byNeed.get(keyOf(need));
-    if (known == null) byNeed.set(keyOf(need), { need, names: [name] });
+    const known = byNeed.get(rowKey(need));
+    if (known == null) byNeed.set(rowKey(need), { need, names: [name] });
     else known.names.push(name);
   };
   for (const one of coming) {
@@ -262,98 +279,3 @@ export const warningsOf = (needs: Needs, courseId: string): string[] =>
   );
 
 export const hasNeeds = (needs: Needs): boolean => needs.rows.length > 0 || needs.other != null;
-
-function person(
-  name: string,
-  allergies: readonly NamedAllergen[] = [],
-  diets: readonly Diet[] = [],
-  more: Partial<Person> = {},
-): Person {
-  return {
-    name,
-    reply: 'coming',
-    companion: false,
-    walkIn: false,
-    allergies,
-    diets,
-    otherAllergy: null,
-    otherDiet: null,
-    ...more,
-  };
-}
-
-const fillers = (n: number): Person[] =>
-  Array.from({ length: n }, (_, index) => person(`Coming guest ${index + 1}`));
-
-const NOT_COUNTED: readonly Person[] = [
-  person('Yusuf Ibrahim', [], ['vegan'], { reply: 'notSure' }),
-  person('Ama Owusu', ['gluten'], [], { reply: 'notComing' }),
-  person('Ken Adams', ['milk'], [], { reply: 'none' }),
-  person('Paul Smith', ['peanuts'], [], { walkIn: true }),
-];
-
-const WITH_NEEDS: readonly Person[] = [
-  person('Adaeze Okafor', [], ['vegetarian']),
-  person('Tunde Bakare', [], ['vegetarian']),
-  person('Kemi Bakare', [], ['vegetarian'], { companion: true }),
-  person('Ifeoma Nwosu', [], ['vegetarian', 'vegan']),
-  person('Hannah Clarke', [], ['vegetarian']),
-  person('Rahul Mehta', [], ['vegetarian']),
-  person('Chiamaka Obi', ['gluten']),
-  person('Oliver Grant', ['gluten']),
-  person('Sade Adeyemi', ['gluten']),
-  person('Femi Johnson', ['milk']),
-  person('Grace Johnson', ['milk'], [], { companion: true }),
-  person('Daniel Mensah', ['peanuts']),
-  person('Zainab Bello', ['peanuts']),
-  person('Lucy Tan', [], ['vegan']),
-  person('Chidi Okonkwo-Williams', ['sesame']),
-  person('Miriam Levy', [], ['kosher']),
-];
-
-export const COMING = 48;
-
-const room = (people: readonly Person[]): Person[] => [
-  ...people,
-  ...fillers(COMING - people.length),
-  ...NOT_COUNTED,
-];
-
-export const samplePeople = (): Person[] => room(WITH_NEEDS);
-
-export const oneCoursePeople = (): Person[] =>
-  room(WITH_NEEDS.filter((one) => one.name !== 'Miriam Levy'));
-
-export const otherPeople = (): Person[] =>
-  room([
-    ...WITH_NEEDS,
-    person('Ngozi Eze', [], [], { otherAllergy: 'Kiwi', otherDiet: 'No mushrooms' }),
-    person('Bola Ajayi', [], [], { otherAllergy: 'Cinnamon' }),
-  ]);
-
-export const allSuitPeople = (): Person[] =>
-  room([
-    person('Zainab Bello', ['peanuts'], ['halal']),
-    person('Yemi Lawal', [], ['halal']),
-    person('Aisha Danjuma', [], ['halal']),
-    person('Daniel Mensah', ['peanuts']),
-    person('Chidi Okonkwo-Williams', ['sesame']),
-    person('Femi Johnson', ['milk']),
-  ]);
-
-export const noNeedsPeople = (): Person[] => room([]);
-
-export const ARRIVING: Person = person('Tolu Martins', [], ['vegan']);
-
-export interface DietaryStart {
-  people: readonly Person[];
-  names: boolean;
-  open: readonly string[];
-  loading: boolean;
-}
-
-export const rowKey = (need: Need): string => keyOf(need);
-
-export function dietaryStart(over: Partial<DietaryStart> = {}): DietaryStart {
-  return { people: samplePeople(), names: true, open: [], loading: false, ...over };
-}
