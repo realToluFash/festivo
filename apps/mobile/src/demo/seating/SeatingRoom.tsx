@@ -56,6 +56,7 @@ import {
   roomWords,
   platedNames,
   plateLabels,
+  tipPlace,
 } from './SeatingGeometry.ts';
 import {
   type Choice,
@@ -1208,25 +1209,40 @@ export function RoomSurface({
             }),
           )}
         {tip != null && (
-          <View
-            pointerEvents="none"
-            {...hidden}
-            style={[
-              styles.tip,
-              { left: v.ox + tip.at.x * v.s + 26, top: v.oy + tip.at.y * v.s + 30 },
-            ]}
-          >
-            <Text
-              size={13}
-              weight="semibold"
-              accessible={false}
-              style={[styles.tipText, styles.figures]}
-            >
-              {tip.words}
-            </Text>
-          </View>
+          <DragTip
+            words={tip.words}
+            at={{ x: v.ox + tip.at.x * v.s, y: v.oy + tip.at.y * v.s }}
+            area={{
+              x: 0,
+              y: bar == null ? 0 : bar.bottom,
+              w: width,
+              h: height - (bar?.bottom ?? 0),
+            }}
+          />
         )}
       </RoomDrawing>
+    </View>
+  );
+}
+
+function DragTip({ words, at, area }: { words: string; at: Point; area: Box }) {
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  const place = tipPlace(at, size?.w ?? 0, size?.h ?? 0, area);
+  return (
+    <View
+      pointerEvents="none"
+      {...hidden}
+      onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
+      style={[
+        styles.tip,
+        size == null && styles.unmeasured,
+        { transform: [{ translateX: place.x }, { translateY: place.y }] },
+      ]}
+      testID="seating.dragTip"
+    >
+      <Text size={13} weight="semibold" accessible={false} style={[styles.tipText, styles.figures]}>
+        {words}
+      </Text>
     </View>
   );
 }
@@ -1360,12 +1376,15 @@ const styles = StyleSheet.create({
   chair: { width: CHAIR_HIT, height: CHAIR_HIT, borderRadius: CHAIR_HIT / 2 },
   tip: {
     position: 'absolute',
+    left: 0,
+    top: 0,
     paddingHorizontal: tokens.spaceMd,
     paddingVertical: tokens.spaceXs,
     borderRadius: tokens.spaceMd,
     backgroundColor: tokens.colorInk,
   },
   tipText: { color: tokens.colorInkOnDark },
+  unmeasured: { opacity: 0 },
   minimap: {
     padding: tokens.spaceXs,
     borderRadius: 14,

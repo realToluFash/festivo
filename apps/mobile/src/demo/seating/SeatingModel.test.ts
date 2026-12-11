@@ -68,6 +68,7 @@ import {
   outWords,
   ringOut,
   stackOn,
+  tipPlace,
 } from './SeatingGeometry.ts';
 import {
   SEATING_STATES,
@@ -129,7 +130,7 @@ const item = (m: Seating, id: string) => {
 
 describe('the states', () => {
   it('are seating-a-spec §6’s, by the names both demos use', () => {
-    expect(SEATING_STATES).toHaveLength(142);
+    expect(SEATING_STATES).toHaveLength(146);
     expect(new Set(SEATING_STATES).size).toBe(SEATING_STATES.length);
     expect(SEATING_STATES.slice(0, 5)).toEqual([
       'plan',
@@ -2430,5 +2431,40 @@ describe('the tablet Floor plan’s stacked rings (sc-140932)', () => {
         expect(names(choicesOn(startOf(state, layout), 't4'))).toHaveLength(3);
     expect(detailOf(startOf('presenceStackOut', 'landscape').zoom?.s ?? 1)).toBe('out');
     expect(detailOf(startOf('presenceStackSeat', 'landscape').zoom?.s ?? 0)).toBe('fit');
+  });
+});
+
+describe('the drag label flips rather than be cut off (sc-150266)', () => {
+  const area = { x: 0, y: 0, w: 1000, h: 600 };
+
+  it('sits right of and below its point where it fits', () => {
+    expect(tipPlace({ x: 400, y: 200 }, 280, 30, area)).toEqual({ x: 426, y: 230 });
+  });
+
+  it('flips left by the right edge, above by the bottom, both in the corner, at the same distance', () => {
+    expect(tipPlace({ x: 900, y: 200 }, 280, 30, area)).toEqual({ x: 594, y: 230 });
+    expect(tipPlace({ x: 400, y: 580 }, 280, 30, area)).toEqual({ x: 426, y: 520 });
+    expect(tipPlace({ x: 900, y: 580 }, 280, 30, area)).toEqual({ x: 594, y: 520 });
+  });
+
+  it('flips back once its usual place is whole again', () => {
+    expect(tipPlace({ x: 694, y: 200 }, 280, 30, area).x).toBe(720);
+    expect(tipPlace({ x: 695, y: 200 }, 280, 30, area).x).toBe(389);
+  });
+
+  it('sits against the edge it would cross where neither side fits', () => {
+    expect(tipPlace({ x: 300, y: 200 }, 900, 30, area).x).toBe(100);
+    expect(tipPlace({ x: 300, y: 200 }, 1200, 30, area).x).toBe(0);
+  });
+
+  it('stays below a bar over the room', () => {
+    expect(tipPlace({ x: 400, y: 50 }, 280, 30, { x: 0, y: 60, w: 1000, h: 540 }).y).toBe(80);
+  });
+
+  it('the demo has the drag and resize by the walls', () => {
+    expect(startOf('dragRight', 'landscape').tip?.at).toEqual({ x: 2260, y: 620 });
+    expect(startOf('dragBottom', 'portrait').tip?.at).toEqual({ x: 1980, y: 1660 });
+    expect(startOf('dragCorner', 'landscape').tip?.at).toEqual({ x: 2260, y: 1660 });
+    expect(startOf('resizeRight', 'portrait').tip?.words).toBe('Width 400 cm');
   });
 });

@@ -492,6 +492,29 @@ function tablet(state: SeatingState, b: Seating): Seating {
         tip: { words: say.where('19.80 m', '13.80 m'), at: { x: 1980, y: 1380 } },
         save: 'saving',
       });
+    case 'dragRight':
+      return chosen(moved(b, 't5', { x: 2260 }), 't5', {
+        ghost: itemOf(b, 't5'),
+        tip: { words: say.where('22.60 m', '6.20 m'), at: { x: 2260, y: 620 } },
+        save: 'saving',
+      });
+    case 'dragBottom':
+      return chosen(moved(b, 't10', { y: 1660 }), 't10', {
+        ghost: itemOf(b, 't10'),
+        tip: { words: say.where('19.80 m', '16.60 m'), at: { x: 1980, y: 1660 } },
+        save: 'saving',
+      });
+    case 'dragCorner':
+      return chosen(moved(b, 't10', { x: 2260, y: 1660 }), 't10', {
+        ghost: itemOf(b, 't10'),
+        tip: { words: say.where('22.60 m', '16.60 m'), at: { x: 2260, y: 1660 } },
+        save: 'saving',
+      });
+    case 'resizeRight':
+      return chosen(moved(b, 't9', { x: 2180, y: 1380, w: 400 }), 't9', {
+        tip: { words: say.widthTip('400 cm'), at: { x: 2380, y: 1380 } },
+        save: 'saving',
+      });
     case 'resize':
       return chosen(moved(b, 't9', { w: 300 }), 't9', {
         zoom: at(0.5, 1590, 1020),

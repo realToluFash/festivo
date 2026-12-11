@@ -230,6 +230,23 @@ export function lettersBox(x: number, y: number, words: string, size: number, st
   return { ...b, y: y - size / 2 - 2, h: size + 4 };
 }
 
+export const TIP_RIGHT = 26;
+export const TIP_DOWN = 30;
+
+/** The drag label's top left: right of and below its point, on the other side where that would cut it, against the edge where neither side fits (sc-150266). */
+export function tipPlace(at: Point, w: number, h: number, area: Box): Point {
+  return {
+    x: tipSide(at.x, w, TIP_RIGHT, area.x, area.x + area.w),
+    y: tipSide(at.y, h, TIP_DOWN, area.y, area.y + area.h),
+  };
+}
+
+function tipSide(at: number, size: number, gap: number, start: number, end: number): number {
+  if (at + gap + size <= end) return Math.max(start, at + gap);
+  if (at - gap - size >= start) return at - gap - size;
+  return Math.max(start, end - size);
+}
+
 /** A colleague's ring as drawn: its centre, the outer edge's half-width and half-height (a round one's are its radius), and the stroke's width inward. */
 export interface Ring {
   cx: number;
