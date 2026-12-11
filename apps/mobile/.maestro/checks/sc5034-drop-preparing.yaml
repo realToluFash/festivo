@@ -1,0 +1,29 @@
+# sc-5034 qa6 (needs .qa/sc5034/ctl.py on 13497): the renderer paused so ${DOC} stays Preparing on ${ORIENT}; the connection drops mid-Preparing; then returns and the renderer resumes. Vars: METRO_URL, EV, ORIENT, DOC.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.print\.open' }, timeout: 40000 }
+- tapOn: { id: 'seating\.print\.open' }
+- extendedWaitUntil: { visible: { id: 'seating\.paper\.usual' }, timeout: 10000 }
+- evalScript: ${http.get('http://127.0.0.1:13497/pauserender').body}
+- scrollUntilVisible:
+    { element: { id: 'seating\.print\.${DOC}\.pdf' }, direction: DOWN, timeout: 10000 }
+- tapOn: { id: 'seating\.print\.${DOC}\.pdf' }
+- extendedWaitUntil: { visible: 'Preparing.*', timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: preparing
+- tapOn: { id: 'seating\.paper\.letter' }
+- assertVisible: 'Preparing.*'
+- takeScreenshot: preparing-paper-chosen
+- evalScript: ${http.get('http://127.0.0.1:13497/stop').body}
+- extendedWaitUntil: { visible: { id: 'seating\.print\.offline' }, timeout: 120000 }
+- waitForAnimationToEnd
+- takeScreenshot: preparing-dropped
+- extendedWaitUntil: { notVisible: 'Preparing.*', timeout: 60000, optional: true }
+- takeScreenshot: preparing-dropped-later
+- evalScript: ${http.get('http://127.0.0.1:13497/start').body}
+- evalScript: ${http.get('http://127.0.0.1:13497/unpauserender').body}
+- extendedWaitUntil: { notVisible: { id: 'seating\.print\.offline' }, timeout: 120000 }
+- waitForAnimationToEnd
+- takeScreenshot: preparing-returned

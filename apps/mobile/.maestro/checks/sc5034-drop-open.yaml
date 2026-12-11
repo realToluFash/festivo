@@ -1,0 +1,18 @@
+# sc-5034 qa6 (needs .qa/sc5034/ctl.py on 13497): Print's sheet open on ${ORIENT}, the connection drops (api, mercure, storage stopped): its line and documents follow; then it returns. Vars: METRO_URL, EV, ORIENT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.print\.open' }, timeout: 40000 }
+- tapOn: { id: 'seating\.print\.open' }
+- extendedWaitUntil: { visible: { id: 'seating\.paper\.usual' }, timeout: 10000 }
+- evalScript: ${http.get('http://127.0.0.1:13497/stop').body}
+- extendedWaitUntil: { visible: { id: 'seating\.print\.offline' }, timeout: 120000 }
+- assertVisible: { id: 'seating\.paper\.usual' }
+- waitForAnimationToEnd
+- takeScreenshot: dropped-open
+- evalScript: ${http.get('http://127.0.0.1:13497/start').body}
+- extendedWaitUntil: { notVisible: { id: 'seating\.print\.offline' }, timeout: 120000 }
+- assertVisible: { id: 'seating\.paper\.usual' }
+- waitForAnimationToEnd
+- takeScreenshot: returned-open
