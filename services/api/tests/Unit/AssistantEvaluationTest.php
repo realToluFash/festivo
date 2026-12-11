@@ -28,7 +28,7 @@ use App\AI\Model\ToolCall;
 use App\AI\Tool\ToolRegistry;
 use App\Enum\AssistantContext;
 use App\Enum\TurnRole;
-use App\Tests\Double\Assistant\DollarAnsweringAssistant;
+use App\Tests\Double\Assistant\RecordingAssistant;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -239,7 +239,7 @@ final class AssistantEvaluationTest extends TestCase
     #[DataProvider('ceilings')]
     public function nothingIsSentOnceTheTallyReachesTheCeiling(float $ceiling, int $sent, array $notRun): void
     {
-        $assistant = new DollarAnsweringAssistant('claude-haiku-5-5');
+        $assistant = self::aDollarAnAnswer('claude-haiku-5-5');
         $asked = self::setRunner()->run($assistant, AssistantContext::Organiser, self::questions(4), ['f' => self::fixture()], new Ceiling($ceiling), static function (string $line): void {});
 
         self::assertSame($sent, $assistant->sent);
@@ -258,7 +258,7 @@ final class AssistantEvaluationTest extends TestCase
     #[Test]
     public function theFirstFiveProjectedOverTheCeilingStopTheRun(): void
     {
-        $assistant = new DollarAnsweringAssistant('claude-haiku-5-5');
+        $assistant = self::aDollarAnAnswer('claude-haiku-5-5');
         $questions = self::questions(10);
 
         $asked = self::setRunner()->run($assistant, AssistantContext::Organiser, $questions, ['f' => self::fixture()], new Ceiling(30.0, 4.0), static function (string $line): void {});
@@ -271,7 +271,7 @@ final class AssistantEvaluationTest extends TestCase
     #[Test]
     public function theFirstFiveProjectedUnderTheCeilingLetTheRunFinish(): void
     {
-        $assistant = new DollarAnsweringAssistant('claude-haiku-5-5');
+        $assistant = self::aDollarAnAnswer('claude-haiku-5-5');
         $lines = [];
 
         $asked = self::setRunner()->run($assistant, AssistantContext::Organiser, self::questions(10), ['f' => self::fixture()], new Ceiling(30.0, 2.0), static function (string $line) use (&$lines): void {
@@ -287,7 +287,7 @@ final class AssistantEvaluationTest extends TestCase
     #[Test]
     public function aCeilingForAModelWithNoPriceIsRefusedBeforeAnythingIsSent(): void
     {
-        $assistant = new DollarAnsweringAssistant('stub-1');
+        $assistant = self::aDollarAnAnswer('stub-1');
 
         try {
             self::setRunner()->run($assistant, AssistantContext::Organiser, self::questions(1), ['f' => self::fixture()], new Ceiling(30.0), static function (string $line): void {});
@@ -307,6 +307,12 @@ final class AssistantEvaluationTest extends TestCase
         self::assertStringContainsString("\nRun with no ceiling.\n", $report(null));
         self::assertStringContainsString("\nRun under a ceiling of USD 29.52.\n", $report(new Ceiling(29.52)));
         self::assertStringContainsString("\nRun under a ceiling of USD 29.52, the first 5 questions projected × 4.\n", $report(new Ceiling(29.52, 4.0)));
+    }
+
+    /** Two million output tokens is USD 1.00 at Haiku's prices. */
+    private static function aDollarAnAnswer(string $model): RecordingAssistant
+    {
+        return new RecordingAssistant('In Lagos.', outputTokens: 2_000_000, model: $model);
     }
 
     private static function setRunner(): SetRunner
