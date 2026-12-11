@@ -1,7 +1,9 @@
-# sc-60684: Check-in with seats (${S}) and the demo's door state, on the tablet on its side.
+# Needs ${METRO_URL}, ${S} the event, ${ORIENT} (LANDSCAPE_LEFT, or PORTRAIT on a landscape-natural tablet), and a seed with a guest
+# at Table 4 · Main hall and the Williams guest on the row seat, Seat 12 · By the bar (Upper balcony east).
+# sc-60684: Check-in with seats and the demo's door state, on the tablet on its side.
 appId: host.exp.Exponent
 ---
-- setOrientation: LANDSCAPE_LEFT
+- setOrientation: ${ORIENT}
 - openLink: ${METRO_URL}/--/events/${S}/check-in
 - extendedWaitUntil: { visible: { id: 'checkIn.search' }, timeout: 30000 }
 - waitForAnimationToEnd: { timeout: 4000 }

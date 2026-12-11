@@ -34,8 +34,8 @@ node .qa/bin/qa-env.mjs talkback said            # what TalkBack spoke since the
 ## A scan on the Android emulator
 
 The emulator has no camera to hold a code up to, but its virtual scene has a poster on the
-wall. Put the guest's code on it and point the camera there (`checks/sc60684/scan-seat.yaml`
-runs after this):
+wall. Put the guest's code on it and point the camera there (`sc60684-scan-seat.yaml`, a standalone
+flow run with `qa-env.mjs maestro`, runs after this):
 
 1. In the AVD's `config.ini`, set `hw.camera.back = virtualscene` and restart the emulator.
    Set it back to `emulated` afterwards.
