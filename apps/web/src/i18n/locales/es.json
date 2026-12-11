@@ -8867,6 +8867,9 @@
       },
       "line": {
         "servedOf": "{{served, number}} de {{due, number}} servidos",
+        "choice_one": "{{count, number}} waiting for a choice",
+        "choice_other": "{{count, number}} waiting for a choice",
+        "choice_many": "{{count, number}} waiting for a choice",
         "toServe_one": "{{count, number}} por servir",
         "toServe_other": "{{count, number}} por servir",
         "toServe_many": "{{count, number}} por servir",

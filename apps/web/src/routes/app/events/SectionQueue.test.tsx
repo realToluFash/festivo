@@ -20,12 +20,13 @@ function place(n: number, more: Partial<QueuePlaceRead> = {}): QueuePlaceRead {
     name: `Table ${n}`,
     seats: [],
     seated: 8,
+    offered: (more.toServe ?? 0) > 0,
     toServe: 0,
     owed: 0,
     owedSince: null,
     served: false,
     trays: [],
-    course: { due: 8, served: 0, onTray: 0, kitchen: 0 },
+    course: { due: 8, served: 0, choice: 0, onTray: 0, kitchen: 0 },
     flags: [],
     ...more,
   };
@@ -33,10 +34,13 @@ function place(n: number, more: Partial<QueuePlaceRead> = {}): QueuePlaceRead {
 
 function board(order = [15, 16, 17, 18, 19]): QueueBoardRead {
   const d: Record<number, QueuePlaceRead> = {
-    15: place(15, { served: true, course: { due: 8, served: 8, onTray: 0, kitchen: 0 } }),
+    15: place(15, {
+      served: true,
+      course: { due: 8, served: 8, choice: 0, onTray: 0, kitchen: 0 },
+    }),
     16: place(16, {
       trays: [{ id: 'chidi', name: 'Chidi Okafor' }],
-      course: { due: 10, served: 3, onTray: 3, kitchen: 0 },
+      course: { due: 10, served: 3, choice: 0, onTray: 3, kitchen: 0 },
     }),
     17: place(17, {
       toServe: 8,
