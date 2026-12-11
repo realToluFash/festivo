@@ -223,7 +223,7 @@ final class OrganisationExportTest extends ApiTestCase
         'service_runs' => "the night's service as it ran: its working state, like the run of show's presses",
         'service_section_behinds' => "the night's service as it ran: its working state, like the run of show's presses",
         'service_steps' => "the night's service as it ran: its working state, like the run of show's presses",
-        'guest_imports' => "an import's key and first answer, kept 24 hours so a retried import creates nobody twice; the guests it made are in the archive (sc-127254)",
+        'guest_imports' => "an import's run: its file's name, counts and reverse, and its key for 24 hours so a retried import creates nobody twice; the guests it made are in the archive, and who imported what in the audit log (sc-127254, sc-3783)",
         'service_taps' => 'a write\'s key and first answer, kept 24 hours so a retried tap changes nothing',
         'service_trays' => "the night's service as it ran: its working state, like the run of show's presses",
         'scheduled_notifications' => "notifications: one person's, or deliveries",

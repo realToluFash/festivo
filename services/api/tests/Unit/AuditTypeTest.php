@@ -83,6 +83,8 @@ final class AuditTypeTest extends TestCase
         'guest.data_downloaded',
         'guest.erased',
         'guests.imported',
+        'guests.import_reversed',
+        'guests.import_reverse_undone',
         'guest.arrived',
         'guest.arrival_undone',
         'menu.course_changed',
