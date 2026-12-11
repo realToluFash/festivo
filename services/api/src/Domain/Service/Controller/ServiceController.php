@@ -223,6 +223,32 @@ final readonly class ServiceController
         });
     }
 
+    /** Guests asked at their tables what they have in place of an item run out (sc-59426): `guest` for one guest, or none for each guest waiting, and the ask stands. */
+    #[Route('/api/events/{eventId}/service/course/{courseId}/items/asks', name: 'service_item_ask', methods: ['POST'])]
+    #[InEvent(Permission::ServiceWork)]
+    public function ask(Request $request, #[InThisEvent('courseId')] MenuCourse $course): JsonResponse
+    {
+        return $this->tapped($request, $course->getEvent(), function () use ($request, $course): JsonResponse {
+            $body = Input::body($request, Type\shape(['item' => Type\string(), 'guest' => Type\optional(Type\nullable(Type\string())), 'expected' => self::expectedShape()]));
+            $asked = $this->serviceSteps->ask($course, $body['item'], $body['guest'] ?? null, $this->grants($course->getEvent()), $this->user());
+
+            return $this->answered($course, extra: ['asked' => $asked]);
+        });
+    }
+
+    /** A guest's answer at their table (sc-59426), or a change to it: `with` an item of the course, or null for without. */
+    #[Route('/api/events/{eventId}/service/course/{courseId}/items/answers', name: 'service_item_answer', methods: ['POST'])]
+    #[InEvent(Permission::ServiceWork)]
+    public function answer(Request $request, #[InThisEvent('courseId')] MenuCourse $course): JsonResponse
+    {
+        return $this->tapped($request, $course->getEvent(), function () use ($request, $course): JsonResponse {
+            $body = Input::body($request, Type\shape(['item' => Type\string(), 'guest' => Type\string(), 'with' => Type\nullable(Type\string()), 'expected' => self::expectedShape()]));
+            $this->serviceSteps->answer($course, $body['item'], $body['guest'], $body['with'], $this->grants($course->getEvent()), $this->user());
+
+            return $this->answered($course);
+        });
+    }
+
     #[Route('/api/events/{eventId}/service/plates/{plateId}/choice', name: 'service_choice', methods: ['PUT'])]
     #[InEvent(Permission::ServiceWork)]
     public function choice(Request $request, string $eventId, string $plateId): JsonResponse
