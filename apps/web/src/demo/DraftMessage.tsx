@@ -209,13 +209,14 @@ export function DraftAside({
   const open = shared?.open ?? false;
 
   const { manage, draftingOn, chip, allowance } = start;
-  const { chips, cost } = useMemo(() => {
+  const { chips, cost, drafting } = useMemo(() => {
     const said = chipsIn({ manage, draftingOn, chip });
-    const drafting = draftChips(said).length > 0;
+    const offered = draftChips(said).length > 0;
 
     return {
       chips: area === 'messages' ? draftChips(said) : overviewChips(said),
-      cost: drafting ? draftCostLine(allowance, LOCALE) : null,
+      cost: offered ? draftCostLine(allowance, LOCALE) : null,
+      drafting: offered,
     };
   }, [area, manage, draftingOn, chip, allowance]);
 
