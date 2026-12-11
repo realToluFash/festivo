@@ -2,6 +2,9 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
+import { LayersContext, useDeskLayers } from '../layers.ts';
+import { NotFound } from '../routes/public/NotFound.tsx';
+import { SubscriptionCard } from './SupportTrial.tsx';
 import {
   CHANGE_NAMES,
   CHANNEL_NAMES,
@@ -34,6 +37,7 @@ import {
   signedCredits,
   supportBillingStateOf,
 } from './supportBilling.ts';
+import { type SupportTrialState, trialSampleFor, trialStateOf } from './supportTrial.ts';
 import './billing.css';
 import './contract.css';
 import './supportBilling.css';
@@ -47,39 +51,52 @@ const CURRENCY_NAMES: Record<Billing['currency'], string> = {
 /** sc-3952: an organisation's billing in the support console, beside sc-613's contract form (SupportBilling.dc.html). */
 export function SupportBilling() {
   const [params] = useSearchParams();
-  const state = supportBillingStateOf(params.get('state'));
+  const trial = trialStateOf(params.get('state'));
+  const state = trial == null ? supportBillingStateOf(params.get('state')) : 'filled';
   const org = params.get('org');
-  const billing = sampleFor(state, org);
+  const billing = trial == null ? sampleFor(state, org) : trialSampleFor(trial);
+  const { layers, covered, setHost } = useDeskLayers();
+
+  if (trial === 'trialNoBilling') return <NotFound />;
 
   return (
-    <div className="ct-staff-page">
-      <header className="ct-staff-header">
-        <p className="ct-strong">{W.console}</p>
-        <p className="desk-line">{W.staff}</p>
-      </header>
-      {billing == null ? (
-        <main className="sb-page" id="content">
-          <h1 className="ct-staff-title">{W.notFound}</h1>
-        </main>
-      ) : (
-        <BillingPage
-          key={`${state}:${org ?? ''}`}
-          billing={billing}
-          state={state}
-          failed={state === 'sectionFailed' ? FAILED_SECTION : null}
-        />
-      )}
-    </div>
+    <LayersContext value={layers}>
+      <div className="ct-staff-page">
+        <header className="ct-staff-header" inert={covered}>
+          <p className="ct-strong">{W.console}</p>
+          <p className="desk-line">{W.staff}</p>
+        </header>
+        {billing == null ? (
+          <main className="sb-page" id="content">
+            <h1 className="ct-staff-title">{W.notFound}</h1>
+          </main>
+        ) : (
+          <BillingPage
+            key={`${params.get('state') ?? ''}:${org ?? ''}`}
+            billing={billing}
+            state={state}
+            trial={trial}
+            covered={covered}
+            failed={state === 'sectionFailed' ? FAILED_SECTION : null}
+          />
+        )}
+      </div>
+      <div ref={setHost} className="desk desk-layers" />
+    </LayersContext>
   );
 }
 
 function BillingPage({
   billing,
   state,
+  trial,
+  covered,
   failed,
 }: {
   billing: Billing;
   state: string;
+  trial: SupportTrialState | null;
+  covered: boolean;
   failed: Section | null;
 }) {
   const [down, setDown] = useState<Section | null>(failed);
@@ -99,7 +116,7 @@ function BillingPage({
   };
 
   const body: Record<Section, ReactNode> = {
-    subscription: <Subscription billing={billing} />,
+    subscription: null,
     account: <Account billing={billing} state={state} />,
     rail: <Rail billing={billing} />,
     invoices: <Invoices billing={billing} onDownload={setAsked} />,
@@ -109,38 +126,50 @@ function BillingPage({
     overrides: <p className="sb-none">{W.overridesNone}</p>,
   };
 
+  const fallback = (section: Section): ReactNode =>
+    loading === section ? (
+      <p className="sb-none" role="status">
+        {W.loading(SECTION_NAMES[section])}
+      </p>
+    ) : down === section ? (
+      <div className="sb-failed" role="alert">
+        <p className="sb-failed-line">
+          <Glyph name="alert" size={18} weight={2.2} />
+          {W.didNotLoad(SECTION_NAMES[section])}
+        </p>
+        <button type="button" className="button" onClick={() => retry(section)}>
+          {W.tryAgain}
+        </button>
+      </div>
+    ) : null;
+
   return (
-    <main className="sb-page" id="content">
+    <main className="sb-page" id="content" inert={covered}>
       <div className="sb-top">
         <p className="sb-org">{billing.organisation.name}</p>
         <h1 className="ct-staff-title">{W.title}</h1>
       </div>
-      {SECTION_ORDER.map((section) => (
-        <section key={section} className="sb-card" aria-labelledby={`sb-${section}`}>
-          <div className="sb-head">
-            <h2 id={`sb-${section}`} className="sb-title">
-              {SECTION_NAMES[section]}
-            </h2>
-          </div>
-          {loading === section ? (
-            <p className="sb-none" role="status">
-              {W.loading(SECTION_NAMES[section])}
-            </p>
-          ) : down === section ? (
-            <div className="sb-failed" role="alert">
-              <p className="sb-failed-line">
-                <Glyph name="alert" size={18} weight={2.2} />
-                {W.didNotLoad(SECTION_NAMES[section])}
-              </p>
-              <button type="button" className="button" onClick={() => retry(section)}>
-                {W.tryAgain}
-              </button>
+      {SECTION_ORDER.map((section) =>
+        section === 'subscription' ? (
+          <SubscriptionCard
+            key={section}
+            billing={billing}
+            start={trial}
+            fallback={fallback(section)}
+          >
+            {(now, trialFact) => <Subscription billing={now} trial={trialFact} />}
+          </SubscriptionCard>
+        ) : (
+          <section key={section} className="sb-card" aria-labelledby={`sb-${section}`}>
+            <div className="sb-head">
+              <h2 id={`sb-${section}`} className="sb-title">
+                {SECTION_NAMES[section]}
+              </h2>
             </div>
-          ) : (
-            body[section]
-          )}
-        </section>
-      ))}
+            {fallback(section) ?? body[section]}
+          </section>
+        ),
+      )}
       {asked != null && (
         <div className="bl-demo-only">
           <p>
@@ -168,7 +197,7 @@ const STATUS_GLYPHS: Record<Status, 'tick' | 'alert' | 'lock' | 'clear'> = {
   cancelled: 'clear',
 };
 
-function Subscription({ billing }: { billing: Billing }) {
+function Subscription({ billing, trial }: { billing: Billing; trial: ReactNode }) {
   const period =
     billing.periodEnd == null
       ? `From ${day(billing.periodStart)}, no end date`
@@ -192,6 +221,7 @@ function Subscription({ billing }: { billing: Billing }) {
         </Fact>
         <Fact name="Current period">{period}</Fact>
         <Fact name="Source">{SOURCE_NAMES[billing.source]}</Fact>
+        <Fact name="Trial">{trial}</Fact>
       </dl>
       <h3 className="sb-sub">History</h3>
       {billing.history.length === 0 ? (
