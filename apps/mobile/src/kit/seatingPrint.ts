@@ -84,11 +84,12 @@ export interface PrintSteps {
   started: (document: PrintDocument) => void;
   settled: () => void;
   close: () => void;
+  gone: () => Promise<void>;
   ready: () => void;
   refused: (key: ReturnType<typeof printRefusal>) => void;
 }
 
-/** One document from Print (sc-5034): nothing offline or while another is being made; otherwise made on the server, written for the share sheet, and handed to it once Print has closed, or discarded unshared when Print was closed while it was being made. */
+/** One document from Print (sc-5034): nothing offline or while another is being made; otherwise made on the server, written for the share sheet, and handed to it once Print's window has gone (iOS takes a share sheet down with a window still leaving), or discarded unshared when Print was closed while it was being made. */
 export async function printDocument(ask: PrintAsk, steps: PrintSteps): Promise<void> {
   if (ask.offline || ask.preparing != null) return;
   steps.started(ask.document);
@@ -103,6 +104,7 @@ export async function printDocument(ask: PrintAsk, steps: PrintSteps): Promise<v
     }
     steps.close();
     steps.ready();
+    await steps.gone();
     await written.hand();
   } catch (error) {
     steps.settled();
