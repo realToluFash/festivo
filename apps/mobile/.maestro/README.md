@@ -232,7 +232,8 @@ and wait out the unhealthy status a long pause leaves before `up --wait`, which 
 it. The `sc17675-*` checks and the `sc59333-*-tablet` ones turn the device with `${ORIENT}`:
 pass `ORIENT=PORTRAIT` (`LANDSCAPE_LEFT` on a landscape-natural tablet), or Maestro reports the
 unset value as a driver crash. `sc126365-automatic-receipts-tablet` turns the other way: it is
-landscape only, so pass `ORIENT=LANDSCAPE_LEFT` (`PORTRAIT` on a landscape-natural tablet, see below).
+landscape only, so pass `ORIENT=LANDSCAPE_LEFT` (`PORTRAIT` on a landscape-natural tablet, see below),
+and so is `sc19104-ios-pad-sections`.
 The `sc6476-*` checks also turn the tablet through the harness with `${ROT}`: the path `/portrait`
 or `/landscape`, never the bare word (the harness answers 404 and `helper.js` throws "the harness
 refused"), and the same way round as `ORIENT`.
@@ -415,7 +416,8 @@ link, which in Expo Go lands on Home (sc-22740): each starts from Home or from a
   landscape and `LANDSCAPE_LEFT` portrait. `batch/reset.yaml` asks the harness for `/portrait`, which reads
   `wm size` and turns such a display to real portrait, so every check there starts in
   portrait. A check's own `setOrientation` is still swapped: pass `ORIENT=LANDSCAPE_LEFT` for
-  portrait (`checks/sc3785-guest-back-landscape.yaml` takes `SIDE=PORTRAIT` there), and a
+  portrait (`checks/sc3785-guest-back-landscape.yaml` takes `SIDE=PORTRAIT` there,
+  `checks/sc19104-ios-pad-sections.yaml` `ORIENT=PORTRAIT`), and a
   hard-coded `setOrientation: PORTRAIT` (`checks/sc19212-regression-upright.yaml`,
   `checks/sc16389-upright.yaml`, the turn back at the end of the landscape checks) leaves the
   tablet in landscape until the next check's reset. A `--cold` run skips the reset, so its
