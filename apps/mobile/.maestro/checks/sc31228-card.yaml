@@ -18,10 +18,10 @@ appId: host.exp.Exponent
 - scroll
 - waitForAnimationToEnd
 - assertVisible:
-    id: 'enquiry\..*'
+    id: 'enquiry\.(erased\.)?consultations'
 - takeScreenshot: ${TAG}-card2
 - scroll
 - waitForAnimationToEnd
 - assertVisible:
-    id: 'enquiry\..*'
+    id: 'enquiry\.(erased\.)?consultations'
 - takeScreenshot: ${TAG}-card3
