@@ -1,4 +1,4 @@
-# sc-34107: the app's demo of How it's going, ${STATE}, each block in turn. Needs ${METRO_URL}, ${STATE}: any state but notStarted or firstCourse: notStarted draws none of these blocks, and firstCourse no Earlier courses, since no course has finished.
+# sc-34107: the app's demo of How it's going, ${STATE}, each block in turn. Needs ${METRO_URL}, ${STATE}: any state but notStarted, firstCourse, noManage or runOutNoManage: notStarted draws none of these blocks, firstCourse no Earlier courses, since no course has finished, and the two noManage states no How it's going at all, since Service opens on Plan.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/demo/how-its-going?state=${STATE}
