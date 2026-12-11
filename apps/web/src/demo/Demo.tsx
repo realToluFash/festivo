@@ -60,6 +60,7 @@ import { ENQUIRIES_PAGES } from './enquiries.ts';
 import { ENQUIRY_EVENT_PAGES } from './enquiryToEvent.ts';
 import { ASSIST_PAGES } from './assistantDraft.ts';
 import { ASSISTANT_PAGES, AssistantAreas } from './AssistantAreas.tsx';
+import { SEAT_PAGES } from './seatAssistSeed.ts';
 import { BUDGET_ASSIST_PAGES, BudgetAssistant } from './BudgetAssistant.tsx';
 import { RUNNING_ORDER_PAGES } from './runningOrder.ts';
 import { ERASE_PAGES } from './enquiryErase.ts';
@@ -163,6 +164,7 @@ import { StationsPage } from './Stations.tsx';
 import { STAFF_TAB_PAGES } from './staffTabs.ts';
 import { SUPPORT_BILLING_PAGES } from './supportBilling.ts';
 import { SUPPORT_CREDITS_PAGES } from './supportCredits.ts';
+import { SUPPORT_OVERRIDE_PAGES } from './supportOverride.ts';
 import { SUPPORT_REFUND_PAGES } from './supportRefund.ts';
 import { SUPPORT_TRIAL_PAGES } from './supportTrial.ts';
 import { STATIONS_PAGES } from './stations.ts';
@@ -872,6 +874,11 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           <h3>The assistant drafts a budget and costs a question (sc-108) · desktop, 1280 × 800</h3>
           <BoardPages pages={BUDGET_ASSIST_PAGES} />
           <h3>
+            The assistant proposes seats beside Seating, accepted a table at a time (sc-3993) ·
+            desktop, 1280 × 800
+          </h3>
+          <BoardPages pages={SEAT_PAGES} />
+          <h3>
             The assistant drafts a running order beside Schedule, accepted line by line (sc-3995) ·
             desktop, 1280 × 800
           </h3>
@@ -920,6 +927,11 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
             reflowed at 320
           </h3>
           <BoardPages pages={SUPPORT_REFUND_PAGES} />
+          <h3>
+            Overrides on Billing in the support console: Add override, its refusals, the list and
+            End now (sc-147454) · desktop, and the desk reflowed at 320
+          </h3>
+          <BoardPages pages={SUPPORT_OVERRIDE_PAGES} />
           <h3>
             One 30-day Enterprise trial, given by staff and extended once, on Billing in the support
             console, and the trial on Plan and billing (sc-147457) · desktop, and the desk reflowed

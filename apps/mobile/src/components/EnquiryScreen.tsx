@@ -615,7 +615,6 @@ function EnquiryLoaded({
       </PagePart>
 
       <ConsultationsPart
-        wide={wide}
         enquiry={enquiry}
         arrived={arrived?.id ?? null}
         onBook={() => {
