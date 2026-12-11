@@ -67,6 +67,9 @@ describe('who is held on Next', () => {
     expect(o?.follow).toEqual(['Chicken']);
     expect(o != null && isWaiting(o)).toBe(true);
     expect(heldRows(s).find((r) => r.guest.name === 'Yemi Alabi')?.choice).toBe('now');
+    expect(heldRows(s).find((r) => r.guest.name === 'Yemi Alabi')?.result).toBe(
+      'First on your next tray here: Jollof rice. What replaces Chicken follows once the floor lead chooses.',
+    );
   });
 
   it('puts Chicken back on the plate when the guest then waits for all', () => {
