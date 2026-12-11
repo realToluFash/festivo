@@ -1143,6 +1143,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
               title={m.inviteAs === 'plain' ? W.invitation : say.inviteTitle(EVENT, HOSTS)}
               lines={m.inviteAs === 'plain' ? [] : INVITATION.lines}
               bits={[{ word: W.soirelysOwn }]}
+              loading={m.inviteAs === 'loading'}
             />
             {m.inviteAs === 'note' && (
               <HostBubble

@@ -264,6 +264,7 @@ export const MESSAGES_STATES = [
   ...NOT_CANCELLED_STATES,
   'invitedNote',
   'invitedPlain',
+  'invitedLoading',
 ] as const;
 
 export type MessagesState = (typeof MESSAGES_STATES)[number];
@@ -489,8 +490,8 @@ export interface Messages {
   autoSentLoading?: boolean;
   /** sc-112821: the day's Reminders to answer went by email and by SMS, each guest on their invitation's channels. */
   autoBoth?: boolean;
-  /** sc-152467: the invitation sent from the web's composer with the hosts' note, or with no words to fill it in. */
-  inviteAs?: 'note' | 'plain';
+  /** sc-152467: the invitation sent from the web's composer with the hosts' note, with no words to fill it in, or while its words load. */
+  inviteAs?: 'note' | 'plain' | 'loading';
   /** sc-4329: the day's Before you come in its place, and how its SMS and WhatsApp went. */
   autoBefore?: BeforeCase;
   /** sc-3932: what waits for credits, and the WhatsApp messages the send just held. */
@@ -1036,6 +1037,8 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
       return { ...BASE, open: { kind: 'many', key: 'invite' }, inviteAs: 'note' };
     case 'invitedPlain':
       return { ...BASE, open: { kind: 'many', key: 'invite' }, inviteAs: 'plain' };
+    case 'invitedLoading':
+      return { ...BASE, open: { kind: 'many', key: 'invite' }, inviteAs: 'loading' };
     case 'bell':
     case 'bellPush':
     case 'bellLoading':

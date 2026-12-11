@@ -138,6 +138,10 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'invitations sent, no words to fill in',
     'The card reads Invitation alone, with no lines',
   ],
+  invitedLoading: [
+    'invitations sent, the card loading',
+    'Soirely’s card keeps its mail mark and its place, quiet bars and no text',
+  ],
   invitedReached: ['who it reached, an invitation', 'Reached 140 of 142; the two not reached'],
   sentReached: ['who it reached, just sent', 'Reached 38 of 96 so far, filling in'],
   notMatched: ['a sender not matched', 'm.dubois@orange.fr, and Choose the guest'],
