@@ -4710,7 +4710,7 @@
     "save": "Guardar",
     "saved": "Guardado. A cozinha vai ver isto.",
     "saveFailed": "Não foi guardado. Verifique a sua ligação e tente novamente.",
-    "consent": "Isto só é visto por {{hosts}} e por quem prepara e serve a sua refeição.",
+    "consent": "Isto ajuda {{hosts}} a planear a sua refeição, o seu lugar e a forma como vai entrar e circular no local. Só é partilhado com as pessoas e os serviços que ajudam a organizar o evento.",
     "you": "Eu",
     "yourGuest": "Acompanhante",
     "yourGuestN": "Acompanhante {{n}}",
