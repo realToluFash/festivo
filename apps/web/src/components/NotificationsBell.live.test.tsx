@@ -384,7 +384,9 @@ describe('the web bell when two counts reach it out of order (sc-21805)', () => 
     expect(screen.getByRole('button', { name: 'Notifications' })).toBeTruthy();
   });
 
-  function readHeld(): { answer: (response: Response) => void } {
+  function readHeld(path = 'POST /api/notifications/a/read'): {
+    answer: (response: Response) => void;
+  } {
     const held = { answer: (_response: Response): void => undefined };
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const asked = `${init?.method ?? 'GET'} ${new URL(String(input)).pathname}`;
@@ -394,7 +396,7 @@ describe('the web bell when two counts reach it out of order (sc-21805)', () => 
       if (asked === 'GET /api/notifications') {
         return json({ ...page([item('b'), item('a')]), unreadVersion: 10 });
       }
-      if (asked === 'POST /api/notifications/a/read') {
+      if (asked === path) {
         return new Promise<Response>((resolve) => (held.answer = resolve));
       }
       throw new TypeError('Failed to fetch');
@@ -439,6 +441,39 @@ describe('the web bell when two counts reach it out of order (sc-21805)', () => 
       held.answer(json({ item: { ...item('a'), read: true }, ...counted(2, 12) })),
     );
     expect(screen.getByRole('button', { name: 'Notifications, 2 unread' })).toBeTruthy();
+  });
+
+  it("holds the badge at none while the member's own Mark all read is unanswered, for an arrival worked out before it landed", async () => {
+    const held = readHeld('POST /api/notifications/read-all');
+    bell();
+    const source = await line();
+    source.open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Notifications, 2 unread' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Mark all read' }));
+    expect(await screen.findByRole('button', { name: 'Notifications' })).toBeTruthy();
+    source.publish({ ...item('c'), ...counted(3, 11) });
+    await screen.findByRole('button', { name: /^Item c / });
+
+    expect(screen.getByRole('button', { name: 'Notifications' })).toBeTruthy();
+    await act(async () => held.answer(json(counted(0, 12))));
+    expect(screen.getByRole('button', { name: 'Notifications' })).toBeTruthy();
+  });
+
+  it("counts an arrival worked out after the member's own Mark all read landed, once its answer comes", async () => {
+    const held = readHeld('POST /api/notifications/read-all');
+    bell();
+    const source = await line();
+    source.open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Notifications, 2 unread' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Mark all read' }));
+    source.publish({ ...item('c'), ...counted(1, 13) });
+    await screen.findByRole('button', { name: /^Item c / });
+    expect(screen.getByRole('button', { name: 'Notifications' })).toBeTruthy();
+
+    await act(async () => held.answer(json(counted(0, 12))));
+    expect(await screen.findByRole('button', { name: 'Notifications, 1 unread' })).toBeTruthy();
   });
 });
 

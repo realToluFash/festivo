@@ -11,6 +11,8 @@ import {
   feedWithMissed,
   feedWithPage,
   feedReading,
+  feedReadingAll,
+  feedWithAllReadCounted,
   feedWithRead,
   feedWithReadCounted,
   feedWithReadsUndone,
@@ -414,6 +416,59 @@ describe("the bell's count when two events reach it out of order (sc-21805)", ()
     expect(feedWithReadsUndone(opened, ['a'])).toMatchObject({ unread: 2, reading: [] });
     expect(feedAllRead(opened)).toMatchObject({ unread: 0, reading: [] });
     expect(feedReading(opened, 'a')).toBe(opened);
+  });
+
+  test("while the member's own Mark all read is unanswered no count moves the badge, and its answer keeps only those worked out after it", () => {
+    const pressed = feedReadingAll(loaded);
+    const before = feedWithArrival(pressed, { item: item('c'), unreadCount: 3, unreadVersion: 11 });
+
+    expect(before).toMatchObject({ unread: 0, unreadVersion: 10 });
+    expect(before.items.map((shown) => shown.id)).toEqual(['c', 'b', 'a']);
+    expect(feedWithAllReadCounted(before, { unreadCount: 0, unreadVersion: 12 })).toMatchObject({
+      unread: 0,
+      unreadVersion: 12,
+      readingAll: undefined,
+    });
+
+    const after = feedWithArrival(pressed, { item: item('c'), unreadCount: 1, unreadVersion: 13 });
+    expect(after.unread).toBe(0);
+    expect(feedWithAllReadCounted(after, { unreadCount: 0, unreadVersion: 12 })).toMatchObject({
+      unread: 1,
+      unreadVersion: 13,
+    });
+  });
+
+  test("a refused Mark all read takes the server's count set aside while it was unanswered", () => {
+    const pressed = feedReadingAll(loaded);
+    const arrived = feedWithArrival(pressed, {
+      item: item('c'),
+      unreadCount: 3,
+      unreadVersion: 11,
+    });
+
+    expect(feedWithAllReadRefused(arrived, loaded, true)).toMatchObject({
+      unread: 3,
+      unreadVersion: 11,
+      readingAll: undefined,
+    });
+  });
+
+  test("an older Mark all read from another session keeps the member's own read waiting on its answer", () => {
+    const opened = feedReading(loaded, 'a');
+    const arrived = feedWithArrival(opened, { item: item('c'), unreadCount: 2, unreadVersion: 12 });
+    expect(arrived.unread).toBe(1);
+
+    const echoed = feedWithLiveRead(arrived, { id: null, unreadCount: 0, unreadVersion: 9 });
+    expect(echoed).toMatchObject({ unread: 1, reading: ['a'] });
+
+    expect(feedWithReadCounted(echoed, 'a', { unreadCount: 1, unreadVersion: 11 })).toMatchObject({
+      unread: 2,
+      unreadVersion: 12,
+      reading: [],
+    });
+    expect(
+      feedWithLiveRead(arrived, { id: null, unreadCount: 0, unreadVersion: 13 }),
+    ).toMatchObject({ unread: 0, reading: [] });
   });
 
   test("a read the member made here moves the count at once, and a page read again after a gap takes the server's newer count", () => {

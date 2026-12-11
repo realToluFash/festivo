@@ -17,6 +17,8 @@ export interface LoadedFeed<Item extends FeedItem> {
   unreadVersion: number;
   /** The member's reads sent and not yet answered: a count the server worked out before one landed still counts it (sc-21805). */
   reading?: readonly string[];
+  /** The member's own Mark all read, sent and not yet answered: counts that come meanwhile wait here, the newest kept, until its answer says which of them came after it. */
+  readingAll?: { setAside: ServerCount | null } | undefined;
   next: string | null;
 }
 
@@ -36,6 +38,12 @@ export function feedCounted<Item extends FeedItem>(
   count: ServerCount,
 ): LoadedFeed<Item> {
   if (!isNewerCount(feed.unreadVersion, count)) return feed;
+  if (feed.readingAll != null) {
+    const held = feed.readingAll.setAside;
+    if (held != null && !isNewerCount(held.unreadVersion, count)) return feed;
+
+    return { ...feed, readingAll: { setAside: count } };
+  }
 
   return {
     ...feed,
@@ -130,8 +138,30 @@ export function feedWithAllReadRefused<Item extends FeedItem>(
   if (!arrivedSince) return before;
 
   const read = before.items.filter((shown) => !shown.read).map((shown) => shown.id);
+  const setAside = current.readingAll?.setAside ?? null;
+  const undone = {
+    ...feedWithReadsUndone(current, read),
+    unread: current.unread,
+    readingAll: undefined,
+  };
 
-  return { ...feedWithReadsUndone(current, read), unread: current.unread };
+  return setAside == null ? undone : feedCounted(undone, setAside);
+}
+
+/** The member presses Mark all read: every row reads at once, and no count moves the badge until the server answers. */
+export function feedReadingAll<Item extends FeedItem>(feed: LoadedFeed<Item>): LoadedFeed<Item> {
+  return { ...feedAllRead(feed), readingAll: { setAside: null } };
+}
+
+/** The server's answer to the member's Mark all read: its count, then any set aside meanwhile that it worked out later. */
+export function feedWithAllReadCounted<Item extends FeedItem>(
+  feed: LoadedFeed<Item>,
+  count: ServerCount,
+): LoadedFeed<Item> {
+  const setAside = feed.readingAll?.setAside ?? null;
+  const settled = feedCounted({ ...feed, readingAll: undefined }, count);
+
+  return setAside == null ? settled : feedCounted(settled, setAside);
 }
 
 export function feedAllRead<Item extends FeedItem>(feed: LoadedFeed<Item>): LoadedFeed<Item> {
@@ -189,7 +219,9 @@ export function feedWithLiveRead<Item extends FeedItem>(
 
   const followed =
     read.id == null
-      ? feedAllRead(feed)
+      ? isNewerCount(feed.unreadVersion, read)
+        ? feedAllRead(feed)
+        : { ...feedAllRead(feed), reading: feed.reading ?? [] }
       : read.removed === true
         ? { ...feed, items: feed.items.filter((item) => item.id !== read.id) }
         : read.updated != null

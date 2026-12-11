@@ -1,7 +1,7 @@
 import type { NotificationItem } from '@soirely/api-client';
 import {
-  feedAllRead,
-  feedCounted,
+  feedReadingAll,
+  feedWithAllReadCounted,
   feedWithAllReadRefused,
   feedWithArrival,
   feedWithLiveRead,
@@ -239,7 +239,7 @@ export function NotificationsFeed({ where }: { where: FeedWhere }) {
 
     const before = feed;
     nextAction();
-    setFeed({ ...feedAllRead(feed), status: 'loaded' });
+    setFeed({ ...feedReadingAll(feed), status: 'loaded' });
     const seen = arrivalsSeen();
     const outcome = await markAllRead(api);
     if (!('left' in outcome)) {
@@ -258,7 +258,9 @@ export function NotificationsFeed({ where }: { where: FeedWhere }) {
     setSaid({ words: t(outcome.said) });
     const { left } = outcome;
     setFeed((current) =>
-      current.status === 'loaded' ? { ...feedCounted(current, left), status: 'loaded' } : current,
+      current.status === 'loaded'
+        ? { ...feedWithAllReadCounted(current, left), status: 'loaded' }
+        : current,
     );
   }
 

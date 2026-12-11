@@ -1,19 +1,14 @@
-import type {
-  NotificationArrival,
-  NotificationItem,
-  NotificationRead,
-  UnreadCount,
-} from '@soirely/api-client';
+import type { NotificationArrival, NotificationItem, NotificationRead } from '@soirely/api-client';
 import {
   badgeOf,
-  feedAllRead,
-  feedCounted,
   feedWithAllReadRefused,
   feedWithArrival,
   feedWithLiveRead,
   feedWithMissed,
   feedWithPage,
   feedReading,
+  feedReadingAll,
+  feedWithAllReadCounted,
   feedWithReadCounted,
   feedWithReadsUndone,
   readSettled,
@@ -208,12 +203,6 @@ export function NotificationsBell({
     }, notLoaded);
   }
 
-  function counted(count: UnreadCount): void {
-    setFeed((current) =>
-      current.status === 'loaded' ? { ...feedCounted(current, count), status: 'loaded' } : current,
-    );
-  }
-
   useEffect(() => {
     void subscribeWebPush().catch(() => undefined);
   }, [userId]);
@@ -361,11 +350,16 @@ export function NotificationsBell({
     if (feed.status !== 'loaded' || feed.unread === 0) return;
 
     const before = feed;
-    setFeed({ ...feedAllRead(feed), status: 'loaded' });
+    setFeed({ ...feedReadingAll(feed), status: 'loaded' });
     setSaid('');
     const seen = arrivals.current;
     try {
-      counted(await whileMounted(api.readAllNotifications()));
+      const answer = await whileMounted(api.readAllNotifications());
+      setFeed((current) =>
+        current.status === 'loaded'
+          ? { ...feedWithAllReadCounted(current, answer), status: 'loaded' }
+          : current,
+      );
       setSaid(t('notifications.allRead'));
     } catch {
       if (bellOpen.current) setNotSaved(true);
