@@ -2117,6 +2117,43 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
+    public function theFloorPlansRoomStartsAsFarUnderALongHeadsRuleAsUnderAUsualOne(): void
+    {
+        $this->startPlan();
+        $this->addTable();
+        self::service(ScriptedRenderMaker::class)->real();
+        $venue = Str\slice(Str\repeat('Landmarkgardens', 8), 0, 120);
+        $events = [
+            'a usual head' => ['Owambe', 'Landmark Gardens'],
+            'a one-word name of 104' => [Str\slice(Str\repeat('Adeyemiokonkwo', 9), 0, 104), $venue],
+            'a one-word name of 108' => [Str\slice(Str\repeat('Adeyemiokonkwo', 9), 0, 108), $venue],
+            'a one-word name of 112' => [Str\slice(Str\repeat('Adeyemiokonkwo', 9), 0, 112), $venue],
+            'a one-word name of 116' => [Str\slice(Str\repeat('Adeyemiokonkwo', 9), 0, 116), $venue],
+            'a one-word name of 118' => [Str\slice(Str\repeat('Adeyemiokonkwo', 9), 0, 118), $venue],
+            'a one-word name of 119' => [Str\slice(Str\repeat('Adeyemiokonkwo', 9), 0, 119), $venue],
+        ];
+
+        foreach (['a4', 'letter'] as $paper) {
+            $usual = null;
+            foreach ($events as $what => [$name, $place]) {
+                $on = $what . ' on ' . $paper;
+                self::service(Connection::class)->executeStatement('UPDATE events SET name = :name, venue_name = :venue, venue_city = :city WHERE id = :id', ['name' => $name, 'venue' => $place, 'city' => 'Lagos', 'id' => $this->eventId]);
+                self::em()->clear();
+                $pages = $this->pageWords($this->pdf('floor-plan', '?paper=' . $paper));
+                self::assertCount(1, $pages, $on);
+                $asOf = Iter\first(Vec\filter($pages[0], static fn (array $word): bool => 'As' === $word['text'])) ?? self::fail($on . ': no As of');
+                $ruleBottom = $asOf['yMax'] + 10 + 1.5;
+                $wallTop = 30 + $this->topOf(self::service(ScriptedRenderMaker::class)->html ?? self::fail('no html'), '<div class="room"') * 72 / 25.4;
+                $gap = $wallTop - $ruleBottom;
+                $usual ??= $gap;
+
+                self::assertGreaterThan(0, $gap, $on . ': the wall starts under the head\'s rule');
+                self::assertEqualsWithDelta($usual, $gap, 1.0, $on . ': the wall starts as far under the head\'s rule as under a usual head\'s, not a line higher or lower');
+            }
+        }
+    }
+
+    #[Test]
     public function whoSitsWhereKeepsEveryRowOnThePageWhenItsFileNameWrapsAtSpaces(): void
     {
         $this->startPlan();
