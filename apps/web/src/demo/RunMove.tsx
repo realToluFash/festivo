@@ -123,11 +123,11 @@ export function MoveSteps({
         </p>
       ))}
       <div className="mv-actions">
-        <button type="button" className="gs-pill is-primary" onClick={onMove}>
-          {MW.confirm}
-        </button>
         <button type="button" className="mv-quiet" onClick={onCancel}>
           {MW.cancel}
+        </button>
+        <button type="button" className="gs-pill is-primary" onClick={onMove}>
+          {MW.confirm}
         </button>
       </div>
     </div>
