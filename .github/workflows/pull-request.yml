@@ -5,6 +5,10 @@
 # surface is a separate job with its own trigger and its own name. A failure
 # says which surface failed from the checks list, without opening a log.
 #
+# A job is also a wait for a runner, and at twenty jobs in flight that wait is
+# longer than the work. So a check of a few seconds is a named step of the
+# Repository job, not a job of its own.
+#
 # Drafts ARE checked. GitHub runs `pull_request` on a draft by default and that
 # default is kept deliberately: "no checks appeared" gets diagnosed as a broken
 # pipeline for an afternoon before anybody thinks to look at the draft flag.
@@ -20,12 +24,14 @@ on:
     branches: [main]
 
 concurrency:
-  # A new push to a pull request supersedes the run in flight. Without this a
-  # branch pushed three times holds three sets of runners and the newest result
-  # arrives last. Main's runs are never cancelled: each one is the only check of
-  # what its merge did to main.
-  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # A new push supersedes the run in flight. Without this a branch pushed three
+  # times holds three sets of runners and the newest result arrives last. Main
+  # is the same: its newest commit holds every merge before it, so the newest
+  # run is the check of all of them, and the runs it replaces only held runners
+  # the pull requests were waiting for. The cost is that a red main names the
+  # newest merge, not the one that broke it.
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -45,7 +51,6 @@ jobs:
       web: ${{ steps.filter.outputs.web }}
       mobile: ${{ steps.filter.outputs.mobile }}
       packages: ${{ steps.filter.outputs.packages }}
-      locales: ${{ steps.filter.outputs.locales }}
       everything: ${{ steps.filter.outputs.everything }}
     steps:
       - uses: actions/checkout@v4
@@ -88,16 +93,43 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The comments step compares the pull request's head with main, so
+          # both have to exist locally.
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run lint:js
+      - run: echo "LINT_CACHE=${RUNNER_TEMP}/lint-cache" >> "$GITHUB_ENV"
+
+      # eslint and prettier took six minutes between them to reread files the
+      # change never touched. A pull request starts from the results main's last
+      # run saved and checks only what differs, by content. Main restores
+      # nothing: it checks every file, and is the run that saves. A file that
+      # breaks only because another file changed is the typecheck's to find on
+      # a pull request, and main's uncached run finds it here.
+      - name: Restore main's lint results
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.LINT_CACHE }}
+          key: lint-results-${{ github.event.pull_request.base.sha }}
+          restore-keys: lint-results-
+
+      - run: npm run lint:js -- --cache --cache-strategy content --cache-location "$LINT_CACHE/eslint"
       # The web client's CSS, and the rule that keeps colour literals in the
       # generated token file rather than spreading through the stylesheet.
       - run: npm run lint:css
-      - run: npm run format:check
+      - run: npm run format:check -- --cache --cache-strategy content --cache-location "$LINT_CACHE/prettier"
+
+      - name: Save main's lint results
+        if: github.event_name == 'push'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.LINT_CACHE }}
+          key: lint-results-${{ github.sha }}
       # A Mercure topic written by hand in a client, rather than built from the generated copy.
       - run: npm run lint:topics
       # Lints this workflow, including shellcheck over every `run:` block.
@@ -111,31 +143,31 @@ jobs:
       - name: Work queue
         run: npm run test:queue
 
-  # ── Comments, because the hook that checks them can be skipped ──────────────
-  #
-  # The pre-commit hook runs the same script, and `--no-verify` turns it off.
-  # This is the copy that cannot be bypassed.
-  comments:
-    name: Comments
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          # Both sides of the comparison have to exist locally.
-          fetch-depth: 0
+      # The two below run whatever came before them: each is a check of its
+      # own, and a lint failure above must not hide its result.
+
+      # The pre-commit hook runs the same script, and `--no-verify` turns it
+      # off. This is the copy that cannot be bypassed.
+      - name: Comments added by this change
+        if: ${{ !cancelled() }}
+        env:
           # The pull request's own head, not the merge with main: compared
           # against the merge, main's newer comment lines count as its own.
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Comments added by this change
-        env:
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
           # base.sha can be older than main by the time the job runs.
           BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.event.pull_request.base.ref) || github.event.before }}
         # No commit to compare against means nothing to say, and the script
         # reports that rather than passing silently.
-        run: node scripts/check-comments.mjs --against "$BASE"
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/head" "$HEAD"
+          cd "$RUNNER_TEMP/head"
+          node scripts/check-comments.mjs --against "$BASE"
+
+      # Every failure this catches renders fluently in the wrong way. It runs
+      # on every change, since it costs seconds and a filter could miss one.
+      - name: Localisation
+        if: ${{ !cancelled() }}
+        run: npm run test --workspace @soirely/i18n-lint
 
   # ── The API, in the same container a developer runs ─────────────────────────
   #
@@ -470,26 +502,6 @@ jobs:
         if: failure()
         run: docker logs render
 
-  # ── Localisation, its own status ────────────────────────────────────────────
-  #
-  # Separate from `packages` even though it lives there, because this is the
-  # check whose failure needs to be unmistakable: every failure it catches
-  # renders fluently in the wrong way, and a status reading "Packages" would
-  # bury it.
-  locales:
-    name: Localisation
-    needs: changes
-    if: needs.changes.outputs.locales == 'true' || needs.changes.outputs.everything == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run test --workspace @soirely/i18n-lint
-
   # ── One status for branch protection to require ─────────────────────────────
   #
   # This job exists because of a trap. Requiring the per-surface statuses
@@ -504,7 +516,7 @@ jobs:
   required:
     name: All checks
     if: always()
-    needs: [changes, lint, comments, api, render, web, web-tests, mobile, packages, locales]
+    needs: [changes, lint, api, render, web, web-tests, mobile, packages]
     runs-on: ubuntu-latest
     steps:
       - name: Fail if any check that ran did not pass
