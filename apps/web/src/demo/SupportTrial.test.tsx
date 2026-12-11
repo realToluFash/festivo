@@ -91,6 +91,19 @@ describe('An Enterprise trial on Billing in the support console (sc-147457)', ()
     expect(subscription().queryByRole('button')).toBeNull();
   });
 
+  it('moves the period and adds the History row the extension made', async () => {
+    await billing('trialExtendedOnce');
+
+    const period = subscription().getByText('Current period').nextElementSibling;
+    expect(period?.textContent).toContain('14 Jan 2027');
+    expect(period?.textContent).not.toContain('31 Dec 2026');
+    expect(
+      subscription().getByText(
+        'By Ana Lima · Reason: Their board meets on 12 Jan to sign, ticket 4302',
+      ),
+    ).toBeDefined();
+  });
+
   it('refuses days outside 1 to 30 and a missing reason under each field', async () => {
     await billing('trialInvalid');
 
@@ -138,5 +151,38 @@ describe('The trial on the customer’s Plan and billing (sc-147457)', () => {
         FIRST_LOAD,
       ),
     ).toBeDefined();
+  });
+
+  it(
+    'gives an Owner Talk to us and no plan change, and answers it',
+    { timeout: 30000 },
+    async () => {
+      await open('trial', '/demo/settings/plan-and-billing');
+
+      expect(
+        await screen.findByText('To keep Enterprise after the trial, talk to us.', {}, FIRST_LOAD),
+      ).toBeDefined();
+      expect(screen.queryByRole('button', { name: /Change plan/u })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Switch to yearly' })).toBeNull();
+      const talk = screen.getByRole('button', { name: 'Talk to us' });
+
+      fireEvent.click(talk);
+      expect(screen.getByText('Thanks. We’ll reply within one working day.')).toBeDefined();
+      fireEvent.click(talk);
+      expect(
+        screen.getByText(/^Already sent today at .+, so nothing more was sent\./u),
+      ).toBeDefined();
+    },
+  );
+
+  it('gives an Administrator neither the line nor Talk to us', { timeout: 30000 }, async () => {
+    await open('trial&as=julien', '/demo/settings/plan-and-billing');
+
+    expect(
+      await screen.findByText(/^Your Enterprise trial ends on/u, {}, FIRST_LOAD),
+    ).toBeDefined();
+    expect(screen.queryByText('To keep Enterprise after the trial, talk to us.')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Talk to us' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Change plan/u })).toBeNull();
   });
 });

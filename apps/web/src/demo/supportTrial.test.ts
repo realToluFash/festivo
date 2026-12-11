@@ -71,6 +71,19 @@ describe('One Enterprise trial, extended once (sc-147457)', () => {
     });
   });
 
+  it('opens the extended-once trial with its period and History moved together', () => {
+    const billing = trialSampleFor('trialExtendedOnce');
+    const trial = trialFor('trialExtendedOnce', billing);
+
+    expect(billing.periodEnd).toBe('2027-01-14');
+    expect(trial).toMatchObject({ ends: '2027-01-14T09:30:00Z' });
+    expect(billing.history[0]).toMatchObject({
+      kind: 'period_end',
+      from: '2026-12-31',
+      to: '2027-01-14',
+    });
+  });
+
   it('names Soirely support in the Audit log, never the agent', () => {
     const start = auditLine('start', null, '2027-01-10T10:42:00Z', 'Sales call');
     const extend = auditLine('extend', '2026-12-31T09:30:00Z', '2027-01-14T09:30:00Z', 'Board', 14);

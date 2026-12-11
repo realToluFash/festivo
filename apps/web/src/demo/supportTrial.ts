@@ -124,23 +124,46 @@ export function trialSampleFor(state: SupportTrialState): SupportBilling {
       };
     case 'trialPaid':
       return filled();
+    case 'trialExtendedOnce':
+      return extendedOnce().billing;
     default:
-      return {
-        ...free(),
-        organisation: { id: 'org-brisa', name: 'Atelier Brisa' },
-        organisations: [{ id: 'org-brisa', name: 'Atelier Brisa' }],
-        contact: 'ola@atelierbrisa.pt',
-        customerRef: null,
-        plan: 'enterprise',
-        periodStart: ON_TRIAL_STARTED.slice(0, 10),
-        periodEnd: ON_TRIAL_ENDS.slice(0, 10),
-        lastPeriodStart: '2026-11-20',
-        history: ON_TRIAL_HISTORY,
-        ledger: [],
-        balance: 0,
-        invoices: [],
-      };
+      return onTrial();
   }
+}
+
+function onTrial(): SupportBilling {
+  return {
+    ...free(),
+    organisation: { id: 'org-brisa', name: 'Atelier Brisa' },
+    organisations: [{ id: 'org-brisa', name: 'Atelier Brisa' }],
+    contact: 'ola@atelierbrisa.pt',
+    customerRef: null,
+    plan: 'enterprise',
+    periodStart: ON_TRIAL_STARTED.slice(0, 10),
+    periodEnd: ON_TRIAL_ENDS.slice(0, 10),
+    lastPeriodStart: '2026-11-20',
+    history: ON_TRIAL_HISTORY,
+    ledger: [],
+    balance: 0,
+    invoices: [],
+  };
+}
+
+const NOT_EXTENDED: Extract<Trial, { kind: 'on' }> = {
+  kind: 'on',
+  ends: ON_TRIAL_ENDS,
+  extendedBy: null,
+};
+
+/** The same trial after Extend gave it 14 days on 9 Dec, so its period, History and Trial line agree. */
+function extendedOnce(): { billing: SupportBilling; trial: Trial } {
+  return extended(
+    onTrial(),
+    NOT_EXTENDED,
+    14,
+    'Their board meets on 12 Jan to sign, ticket 4302',
+    '2026-12-09T14:12:00Z',
+  );
 }
 
 /** Whether the organisation can start a trial, is on one, has had one, or pays: what the API knows from the subscription and its trial (AC, not yet built). */
@@ -151,9 +174,9 @@ export function trialFor(state: SupportTrialState | null, billing: SupportBillin
     case 'trialOn':
     case 'trialExtend':
     case 'trialInvalid':
-      return { kind: 'on', ends: ON_TRIAL_ENDS, extendedBy: null };
+      return NOT_EXTENDED;
     case 'trialExtendedOnce':
-      return { kind: 'on', ends: addDays(ON_TRIAL_ENDS, 14), extendedBy: 14 };
+      return extendedOnce().trial;
     default:
       return billing.plan === 'free' ? { kind: 'never' } : { kind: 'paid' };
   }

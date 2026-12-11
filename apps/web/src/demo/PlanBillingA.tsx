@@ -19,6 +19,8 @@ import { bannerWords, contractStart, standingOf } from './contract.ts';
 import { CREDITS_WORDS, type Lang } from './credits.ts';
 import { type AddPlace, BillingAccount } from './BillingAccount.tsx';
 import { BA_WORDS, baStartOf, orgOf, paidFor } from './billingAccount.ts';
+import type { Talk } from './ComparePlans.tsx';
+import { COMPARE_WORDS, answerTalk, sentWhen } from './comparePlans.ts';
 import { DemoBell } from './DemoBell.tsx';
 import {
   A_WORDS,
@@ -365,7 +367,21 @@ function PlanCard({
   const contract = sample.source === 'invoice';
   const trial = sample.trialEnds;
   const status = statusOf(sample, lang);
-  const talk = () => tell('Talk to us sends a request to Soirely (sc-3935).');
+  const [talked, setTalked] = useState<Talk>({ lastAt: null, say: null });
+  const talk = () => {
+    if (trial == null) {
+      tell('Talk to us sends a request to Soirely (sc-3935).');
+      return;
+    }
+    const at = Date.now();
+    const answer = answerTalk(talked.lastAt, at);
+    setTalked(
+      'sent' in answer
+        ? { lastAt: answer.sent, say: 'thanks' }
+        : { lastAt: talked.lastAt, say: { already: answer.already, at } },
+    );
+  };
+  const said = talked.say;
   const line =
     sample.plan === 'free'
       ? sample.sold
@@ -426,6 +442,17 @@ function PlanCard({
                 </button>
               )}
             </>
+          )}
+        </div>
+      )}
+      {trial != null && manages && (
+        <div role="status" aria-live="polite">
+          {said != null && (
+            <OnCard>
+              {said === 'thanks'
+                ? COMPARE_WORDS[lang].thanks
+                : COMPARE_WORDS[lang].already(sentWhen(said.already, said.at, locale, lang))}
+            </OnCard>
           )}
         </div>
       )}
