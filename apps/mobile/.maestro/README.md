@@ -31,6 +31,26 @@ node .qa/bin/qa-env.mjs talkback next            # swipe right; `prev` swipes le
 node .qa/bin/qa-env.mjs talkback said            # what TalkBack spoke since the last command
 ```
 
+## A scan on the Android emulator
+
+The emulator has no camera to hold a code up to, but its virtual scene has a poster on the
+wall. Put the guest's code on it and point the camera there (`sc60684-scan-seat.yaml`, a standalone
+flow run with `qa-env.mjs maestro`, runs after this):
+
+1. In the AVD's `config.ini`, set `hw.camera.back = virtualscene` and restart the emulator.
+   Set it back to `emulated` afterwards.
+2. Render the guest's `guests.check_in_code` as a PNG QR (BaconQrCode in the api container
+   gives an SVG; any renderer will do).
+3. `adb -s <serial> emu virtualscene-image wall <absolute path>.png`. A relative path, or
+   none, turns the camera black until the scanner is reopened. A blank white PNG clears it
+   between scans.
+4. Point the camera at the poster over gRPC (`adb emu grpc 8574`, token `grpc.token` in
+   `$XDG_RUNTIME_DIR/avd/running/pid_<pid>.ini`): `setPhysicalModel` POSITION
+   `-1.557 0.32 4.016` and ROTATION `0 -150 0`. The jump reads as a shake and opens Expo
+   Go's menu once; close it.
+5. TalkBack's read-out of the result shows as a `TYPE_ANNOUNCEMENT` in
+   `adb shell uiautomator events`.
+
 ## Shared flows
 
 The steps every QA pass repeats. Each finds its controls by `testID`, so it runs in any
