@@ -203,16 +203,17 @@ export function matchBox({ letter, label }: Match): Box {
       };
 }
 
-const ALONG = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.1, 0.9] as const;
+export const ALONG = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.1, 0.9] as const;
 
 /** sc-149337: a match line's name never covers a reference or a reference's line, and takes the first such spot along its edge clear of the part's own seats too; null when an edge has no spot clear of the references. */
-function matchesOf(
+export function matchesOf(
   cell: Cell,
   cols: number,
   rows: number,
   part: Box,
   solids: readonly Solid[],
   refs: readonly Ref[],
+  named: (letter: string) => string = partName,
 ): Match[] | null {
   const letter = (col: number, row: number) => String.fromCharCode(65 + row * cols + col);
   const off = BLEED / 2;
@@ -256,7 +257,7 @@ function matchesOf(
     .filter((one) => one.col >= 0 && one.col < cols && one.row >= 0 && one.row < rows)
     .map(({ side, col, row, from, to, turn }): Match | null => {
       const name = letter(col, row);
-      const half = (textWidth(partName(name), MATCH_PT) * 1.04) / 2 + 2;
+      const half = (textWidth(named(name), MATCH_PT) * 1.04) / 2 + 2;
       const level = side === 'top' ? -off : side === 'bottom' ? off : 0;
       const across = side === 'left' ? -off : side === 'right' ? off : 0;
       const spots = ALONG.map((t): Point => [

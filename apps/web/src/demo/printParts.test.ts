@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
-import { crosses, cuts, segmentsOf } from './printFeatures.ts';
-import { LEAST_PT, refused, sheetLayout } from './printKey.ts';
+import {
+  type Box,
+  type Solid,
+  crosses,
+  cuts,
+  furnitureOf,
+  grown,
+  hits,
+  segmentsOf,
+} from './printFeatures.ts';
+import { type Ref, LEAST_PT, refused, sheetLayout } from './printKey.ts';
 import {
   LONG_ROOM,
   SMALL_ROOM,
@@ -11,9 +20,13 @@ import {
   gridHall,
 } from './printKeyPlans.ts';
 import {
+  type Match,
+  type PartPage,
   type Parts,
+  ALONG,
   BLEED,
   matchBox,
+  matchesOf,
   partsLayout,
   pixelsOf,
   pngNames,
@@ -228,3 +241,116 @@ describe('a table on the cut between two parts (sc-149337)', () => {
     expect(parts.pages.flatMap((page) => page.key.rows.map((row) => row.id)).sort()).toEqual(ids);
   });
 });
+
+describe('where a match line’s name sits along its edge (sc-149337)', () => {
+  const cell = { letter: 'A', col: 0, row: 0, box: { x0: 0, y0: 0, x1: 3000, y1: 4000 } };
+  const part = { x0: 100, y0: 100, x1: 300, y1: 500 };
+  const at = (t: number) => part.y0 + (part.y1 - part.y0) * t;
+  const ref = (box: Box, leader: Ref['leader'] = null): Ref => ({
+    id: 'r',
+    text: '1',
+    x: box.x0,
+    y: box.y0,
+    px: 8,
+    box,
+    inside: false,
+    fits: true,
+    leader,
+  });
+  const lineAt = (t: number) =>
+    ref({ x0: 150, y0: at(t) - 4, x1: 160, y1: at(t) + 4 }, [
+      [160, at(t)],
+      [part.x1 + BLEED, at(t)],
+    ]);
+  const seatAt = (t: number): Solid => ({ round: true, x: part.x1 + BLEED / 2, y: at(t), r: 3 });
+  const spotOf = (refs: Ref[], solids: Solid[] = []) => {
+    const matches = matchesOf(cell, 2, 1, part, solids, refs);
+
+    return matches == null ? null : (matches[0]!.label.y - part.y0) / (part.y1 - part.y0);
+  };
+
+  it('sits at the edge’s middle when nothing is there', () => {
+    expect(spotOf([])).toBeCloseTo(0.5);
+  });
+
+  it('slides past a reference’s line, or a reference, to the next spot in ALONG’s order', () => {
+    expect(ALONG.slice(0, 3)).toEqual([0.5, 0.4, 0.6]);
+    expect(spotOf([lineAt(0.5)])).toBeCloseTo(0.4);
+    expect(spotOf([lineAt(0.5), lineAt(0.4)])).toBeCloseTo(0.6);
+    expect(spotOf([ref({ x0: 304, y0: at(0.5) - 4, x1: 312, y1: at(0.5) + 4 })])).toBeCloseTo(0.4);
+  });
+
+  it('prefers a spot clear of the part’s own seats too, among those clear of the labels', () => {
+    expect(spotOf([lineAt(0.5)], [seatAt(0.4)])).toBeCloseTo(0.6);
+  });
+
+  it('takes the first spot clear of the labels when every one of them has a seat under it', () => {
+    expect(spotOf([lineAt(0.5)], ALONG.map(seatAt))).toBeCloseTo(0.4);
+    expect(spotOf([], ALONG.map(seatAt))).toBeCloseTo(0.5);
+  });
+
+  it('passes the grid over only when no spot along the edge is clear of the labels', () => {
+    const along = ref({ x0: 150, y0: 296, x1: 160, y1: 304 }, [
+      [part.x1 + BLEED / 2, part.y0 - 10],
+      [part.x1 + BLEED / 2, part.y1 + 10],
+    ]);
+
+    expect(matchesOf(cell, 2, 1, part, ALONG.map(seatAt), [along])).toBeNull();
+  });
+});
+
+describe('a match line’s name over seats on the 1.9 m grid (sc-149337)', () => {
+  const plan = gridHall(190);
+
+  it(
+    'keeps main’s 3 × 2, each name at the first spot clear of the labels where every such spot has a seat',
+    { timeout: 60000 },
+    () => {
+      const parts = laid(partsLayout(plan, A4));
+      const seated: string[] = [];
+
+      expect(parts.grid).toEqual([3, 2]);
+      for (const page of parts.pages) {
+        const solids = furnitureOf({ ...plan, items: page.own }, page.fit);
+
+        for (const match of page.matches) {
+          const spots = spotsOf(page, match);
+          const clear = spots.filter((box) => !labelled(page, box));
+
+          expect(clear.length).toBeGreaterThan(0);
+          if (clear.every((box) => solids.some((solid) => hits(box, solid)))) {
+            seated.push(`${page.cell.letter} ${match.side}`);
+            expect(matchBox(match)).toEqual(clear[0]);
+          }
+        }
+      }
+      expect(seated).toEqual(['A bottom', 'B bottom', 'C bottom']);
+    },
+  );
+});
+
+function spotsOf(page: PartPage, match: Match): Box[] {
+  const off = BLEED / 2;
+  const level = match.side === 'top' ? -off : match.side === 'bottom' ? off : 0;
+  const across = match.side === 'left' ? -off : match.side === 'right' ? off : 0;
+
+  return ALONG.map((t) =>
+    matchBox({
+      ...match,
+      label: {
+        ...match.label,
+        x: match.from[0] + (match.to[0] - match.from[0]) * t + across,
+        y: match.from[1] + (match.to[1] - match.from[1]) * t + level,
+      },
+    }),
+  );
+}
+
+function labelled(page: PartPage, box: Box): boolean {
+  const wide = grown(box, 1);
+
+  return (
+    page.refs.some((ref) => crosses(wide, ref.box)) ||
+    page.refs.some((ref) => segmentsOf(ref.leader).some((line) => cuts(line, wide)))
+  );
+}
