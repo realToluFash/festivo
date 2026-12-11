@@ -1,0 +1,22 @@
+# Needs ${METRO_URL}, ${EV}, ${SECC}, ${L}; as a service.manage member on a tablet, service started; SECC has one table.
+# sc-36033 (tablet landscape): on a tablet, a one-table section's Queue shows its table with no Bring forward, Move up, Move down or Build the queue.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /landscape
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: service.tab.service }, timeout: 30000 }
+- tapOn: { id: service.tab.service }
+- extendedWaitUntil: { visible: { id: room.view.going }, timeout: 60000 }
+- tapOn: { id: room.view.going }
+- scrollUntilVisible:
+    { element: { id: 'going.select.${SECC}' }, timeout: 20000, centerElement: true }
+- tapOn: { id: 'going.select.${SECC}' }
+- scrollUntilVisible: { element: { id: queue.panel }, timeout: 15000, centerElement: true }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertNotVisible: { id: queue.build }
+- takeScreenshot: lead-${L}-oneTable

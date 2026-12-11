@@ -1,0 +1,17 @@
+# Needs ${METRO_URL}, ${EV}, ${SEC}, ${K2}, ${L}; as a service.manage member on a phone, with Table 2 second in SEC's queue.
+# sc-36033: opens the section sheet and leaves it on Table 2's row, for timing the lead's own Move up from outside Maestro.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: service.tab.service }, timeout: 30000 }
+- tapOn: { id: service.tab.service }
+- extendedWaitUntil: { visible: { id: going.sections }, timeout: 30000 }
+- scrollUntilVisible:
+    { element: { id: 'going.select.${SEC}' }, timeout: 15000, centerElement: true }
+- tapOn: { id: 'going.select.${SEC}' }
+- extendedWaitUntil: { visible: { id: queue.sheet }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: lead-${L}-sheet-top
+- scrollUntilVisible: { element: { id: 'queue.up.${K2}' }, timeout: 15000, centerElement: true }
+- assertVisible: { id: 'queue.up.${K2}' }
+- takeScreenshot: lead-${L}-sheet-queue

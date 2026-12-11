@@ -1,0 +1,8 @@
+# Needs ${METRO_URL}, ${EV}; as a waiter on a section, service started.
+# sc-36033: opens the waiter's Next and leaves it there, for timing a lead's change from outside Maestro.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: service.tab.next }, timeout: 30000 }
+- tapOn: { id: service.tab.next }
+- extendedWaitUntil: { visible: { id: next.offer }, timeout: 30000 }
