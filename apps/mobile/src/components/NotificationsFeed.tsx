@@ -7,8 +7,6 @@ import {
   feedWithLiveRead,
   feedWithMissed,
   feedWithPage,
-  feedWithRead,
-  feedWithReadsUndone,
   readSettled,
   readerZoneOf,
   whenShown,
@@ -22,7 +20,7 @@ import { api } from '../api.ts';
 import { markPushAsked, pushAskDue, turnOnAppPush } from '../appPush.ts';
 import { currentLocale } from '../i18n/index.ts';
 import { SECTION_HREF } from '../kit/appNav.ts';
-import { markAllRead } from '../kit/notificationFeed.ts';
+import { markAllRead, readOpened } from '../kit/notificationFeed.ts';
 import { appPlace, bellOpens, withNotice } from '../kit/notificationPlace.ts';
 import { type ScreenOffline, keepsWhatLoaded, useOffline } from '../offline.ts';
 import { arrivalsSeen, setUnread, useArrivals } from '../notificationsUnread.ts';
@@ -47,6 +45,7 @@ type Feed =
       items: NotificationItem[];
       unread: number;
       unreadVersion: number;
+      reading?: readonly string[];
       next: string | null;
     };
 
@@ -214,24 +213,10 @@ export function NotificationsFeed({ where }: { where: FeedWhere }) {
   function openItem(item: NotificationItem): void {
     nextAction();
     if (!item.read) {
-      setFeed((current) =>
-        current.status === 'loaded'
-          ? { ...feedWithRead(current, item.id), status: 'loaded' }
-          : current,
-      );
-      void api.readNotification(item.id).then(
-        (answer) =>
-          setFeed((current) =>
-            current.status === 'loaded'
-              ? { ...feedCounted(current, answer), status: 'loaded' }
-              : current,
-          ),
-        () =>
-          setFeed((current) =>
-            current.status === 'loaded'
-              ? { ...feedWithReadsUndone(current, [item.id]), status: 'loaded' }
-              : current,
-          ),
+      void readOpened<NotificationItem>(api, item.id, (next) =>
+        setFeed((current) =>
+          current.status === 'loaded' ? { ...next(current), status: 'loaded' } : current,
+        ),
       );
     }
 

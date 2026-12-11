@@ -384,8 +384,8 @@ describe('the web bell when two counts reach it out of order (sc-21805)', () => 
     expect(screen.getByRole('button', { name: 'Notifications' })).toBeTruthy();
   });
 
-  it("sets aside the answer to the member's own read when it was worked out before an arrival that reached the bell first", async () => {
-    let answer: (response: Response) => void = () => undefined;
+  function readHeld(): { answer: (response: Response) => void } {
+    const held = { answer: (_response: Response): void => undefined };
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const asked = `${init?.method ?? 'GET'} ${new URL(String(input)).pathname}`;
       if (asked === 'POST /api/realtime/subscriptions') {
@@ -395,10 +395,16 @@ describe('the web bell when two counts reach it out of order (sc-21805)', () => 
         return json({ ...page([item('b'), item('a')]), unreadVersion: 10 });
       }
       if (asked === 'POST /api/notifications/a/read') {
-        return new Promise<Response>((resolve) => (answer = resolve));
+        return new Promise<Response>((resolve) => (held.answer = resolve));
       }
       throw new TypeError('Failed to fetch');
     });
+
+    return held;
+  }
+
+  it("sets aside the answer to the member's own read when it was worked out before an arrival that reached the bell first", async () => {
+    const held = readHeld();
     bell();
     const source = await line();
     source.open();
@@ -407,10 +413,31 @@ describe('the web bell when two counts reach it out of order (sc-21805)', () => 
     fireEvent.click(await screen.findByRole('button', { name: /^Item a .* Unread$/ }));
     expect(await screen.findByRole('button', { name: 'Notifications, 1 unread' })).toBeTruthy();
     source.publish({ ...item('c'), ...counted(2, 12) });
-    expect(await screen.findByRole('button', { name: 'Notifications, 2 unread' })).toBeTruthy();
-    await act(async () => answer(json({ item: { ...item('a'), read: true }, ...counted(1, 11) })));
+    await screen.findByRole('button', { name: /^Item c / });
+    await act(async () =>
+      held.answer(json({ item: { ...item('a'), read: true }, ...counted(1, 11) })),
+    );
     source.publish({ readId: 'a', ...counted(1, 11) });
 
+    expect(await screen.findByRole('button', { name: 'Notifications, 2 unread' })).toBeTruthy();
+  });
+
+  it('does not count the item the member read again for an arrival worked out before the read landed', async () => {
+    const held = readHeld();
+    bell();
+    const source = await line();
+    source.open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Notifications, 2 unread' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Item a .* Unread$/ }));
+    expect(await screen.findByRole('button', { name: 'Notifications, 1 unread' })).toBeTruthy();
+    source.publish({ ...item('c'), ...counted(3, 11) });
+    await screen.findByRole('button', { name: /^Item c / });
+
+    expect(screen.getByRole('button', { name: 'Notifications, 2 unread' })).toBeTruthy();
+    await act(async () =>
+      held.answer(json({ item: { ...item('a'), read: true }, ...counted(2, 12) })),
+    );
     expect(screen.getByRole('button', { name: 'Notifications, 2 unread' })).toBeTruthy();
   });
 });

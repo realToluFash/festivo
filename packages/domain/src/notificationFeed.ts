@@ -15,6 +15,8 @@ export interface LoadedFeed<Item extends FeedItem> {
   unread: number;
   /** The version of the server's count `unread` last took; a count read here since only moved it. */
   unreadVersion: number;
+  /** The member's reads sent and not yet answered: a count the server worked out before one landed still counts it (sc-21805). */
+  reading?: readonly string[];
   next: string | null;
 }
 
@@ -35,7 +37,38 @@ export function feedCounted<Item extends FeedItem>(
 ): LoadedFeed<Item> {
   if (!isNewerCount(feed.unreadVersion, count)) return feed;
 
-  return { ...feed, unread: count.unreadCount, unreadVersion: count.unreadVersion };
+  return {
+    ...feed,
+    unread: Math.max(count.unreadCount - (feed.reading?.length ?? 0), 0),
+    unreadVersion: count.unreadVersion,
+  };
+}
+
+/** The member opens an unread item: it reads at once, and counts as read in every count until the server answers. */
+export function feedReading<Item extends FeedItem>(
+  feed: LoadedFeed<Item>,
+  id: string,
+): LoadedFeed<Item> {
+  const read = feedWithRead(feed, id);
+  if (read === feed) return feed;
+
+  return { ...read, reading: [...(feed.reading ?? []), id] };
+}
+
+/** The count the server worked out with the member's read, from its answer or its live echo, whichever comes first. One older than the count held is set aside, and that count, worked out after the read, already left the item out. */
+export function feedWithReadCounted<Item extends FeedItem>(
+  feed: LoadedFeed<Item>,
+  id: string,
+  count: ServerCount,
+): LoadedFeed<Item> {
+  const reading = feed.reading ?? [];
+  if (!reading.includes(id)) return feedCounted(feed, count);
+
+  const settled = { ...feed, reading: reading.filter((pending) => pending !== id) };
+
+  return isNewerCount(feed.unreadVersion, count)
+    ? feedCounted(settled, count)
+    : { ...settled, unread: feed.unread + 1 };
 }
 
 /** A live item joins the top, replacing the one it rewrites (sc-13214), and the page boundary does not move; the count is the one the server published with it, as the item it rewrote may not be loaded (sc-21785), unless a newer one has already arrived. */
@@ -73,10 +106,14 @@ export function feedWithReadsUndone<Item extends FeedItem>(
 ): LoadedFeed<Item> {
   const undo = new Set(ids);
   const undone = feed.items.filter((shown) => shown.read && undo.has(shown.id)).length;
-  if (undone === 0) return feed;
+  const settled =
+    feed.reading?.some((pending) => undo.has(pending)) === true
+      ? { ...feed, reading: feed.reading.filter((pending) => !undo.has(pending)) }
+      : feed;
+  if (undone === 0) return settled;
 
   return {
-    ...feed,
+    ...settled,
     items: feed.items.map((shown) =>
       shown.read && undo.has(shown.id) ? { ...shown, read: false } : shown,
     ),
@@ -98,7 +135,12 @@ export function feedWithAllReadRefused<Item extends FeedItem>(
 }
 
 export function feedAllRead<Item extends FeedItem>(feed: LoadedFeed<Item>): LoadedFeed<Item> {
-  return { ...feed, items: feed.items.map((item) => ({ ...item, read: true })), unread: 0 };
+  return {
+    ...feed,
+    items: feed.items.map((item) => ({ ...item, read: true })),
+    unread: 0,
+    reading: [],
+  };
 }
 
 /** The next page goes below the last item, leaving out any a live arrival already showed. */
@@ -141,6 +183,10 @@ export function feedWithLiveRead<Item extends FeedItem>(
   feed: LoadedFeed<Item>,
   read: ServerCount & { id: string | null; removed?: boolean; updated?: Item },
 ): LoadedFeed<Item> {
+  if (read.id != null && read.removed !== true && read.updated == null) {
+    if (feed.reading?.includes(read.id) === true) return feedWithReadCounted(feed, read.id, read);
+  }
+
   const followed =
     read.id == null
       ? feedAllRead(feed)

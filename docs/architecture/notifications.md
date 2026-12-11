@@ -228,8 +228,11 @@ worked out later has the higher version and saw every write the earlier one did.
 may deliver two events in the other order, so a bell keeps the highest version it has seen
 (`feedCounted` in `@soirely/domain`, `setUnread` in the app) and sets an older count aside;
 the rest of a late event (a row arriving, rising or going) still applies. A count the member
-moves here, by reading an item, keeps the version it had, so the next count from the server
-replaces it.
+moves here, by reading an item, keeps the version it had, and the item waits in the feed's
+`reading` until the server answers: every count taken meanwhile leaves it out, since a count
+worked out before the read landed still has it unread. The read's answer, or its live echo,
+settles it; one older than the count held means that count already left the item out, so it
+goes back in.
 
 Event changes (sc-13214, `Domain\Messaging\EventChanges`) are the first: one thread per
 event, `event-changes:{eventId}`. `EventChangeRecorder` writes each change told to members

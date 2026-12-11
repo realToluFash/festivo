@@ -13,7 +13,8 @@ import {
   feedWithLiveRead,
   feedWithMissed,
   feedWithPage,
-  feedWithRead,
+  feedReading,
+  feedWithReadCounted,
   feedWithReadsUndone,
   readSettled,
   readerZoneOf,
@@ -56,6 +57,7 @@ type Feed =
       items: NotificationItem[];
       unread: number;
       unreadVersion: number;
+      reading?: readonly string[];
       next: string | null;
     };
 
@@ -323,15 +325,22 @@ export function NotificationsBell({
     if (!item.read) {
       setFeed((current) =>
         current.status === 'loaded'
-          ? { ...feedWithRead(current, item.id), status: 'loaded' }
+          ? { ...feedReading(current, item.id), status: 'loaded' }
           : current,
       );
-      void whileMounted(api.readNotification(item.id)).then(counted, () =>
-        setFeed((current) =>
-          current.status === 'loaded'
-            ? { ...feedWithReadsUndone(current, [item.id]), status: 'loaded' }
-            : current,
-        ),
+      void whileMounted(api.readNotification(item.id)).then(
+        (answer) =>
+          setFeed((current) =>
+            current.status === 'loaded'
+              ? { ...feedWithReadCounted(current, item.id, answer), status: 'loaded' }
+              : current,
+          ),
+        () =>
+          setFeed((current) =>
+            current.status === 'loaded'
+              ? { ...feedWithReadsUndone(current, [item.id]), status: 'loaded' }
+              : current,
+          ),
       );
     }
 

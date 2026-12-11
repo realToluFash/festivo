@@ -5,13 +5,14 @@ import {
   type LoadedFeed,
   badgeOf,
   feedAllRead,
-  feedCounted,
   feedWithAllReadRefused,
   feedWithArrival,
   feedWithLiveRead,
   feedWithMissed,
   feedWithPage,
+  feedReading,
   feedWithRead,
+  feedWithReadCounted,
   feedWithReadsUndone,
   readSettled,
   whenShown,
@@ -366,14 +367,53 @@ describe("the bell's count when two events reach it out of order (sc-21805)", ()
   });
 
   test("the answer to the member's own read, worked out before a live arrival it reaches the bell after, is set aside", () => {
-    const opened = feedWithRead(loaded, 'a');
+    const opened = feedReading(loaded, 'a');
     expect(opened.unread).toBe(1);
     const arrived = feedWithArrival(opened, { item: item('c'), unreadCount: 2, unreadVersion: 12 });
 
-    const answered = feedCounted(arrived, { unreadCount: 1, unreadVersion: 11 });
+    const answered = feedWithReadCounted(arrived, 'a', { unreadCount: 1, unreadVersion: 11 });
 
-    expect(answered.unread).toBe(2);
-    expect(feedCounted(opened, { unreadCount: 1, unreadVersion: 11 }).unread).toBe(1);
+    expect(answered).toMatchObject({ unread: 2, unreadVersion: 12, reading: [] });
+    expect(feedWithReadCounted(opened, 'a', { unreadCount: 1, unreadVersion: 11 })).toMatchObject({
+      unread: 1,
+      unreadVersion: 11,
+      reading: [],
+    });
+  });
+
+  test("a live arrival worked out before the member's own read landed does not count the item read here again", () => {
+    const five = {
+      ...feed([item('e'), item('d'), item('c'), item('b'), item('a')]),
+      unreadVersion: 10,
+    };
+    const opened = feedReading(five, 'a');
+    expect(opened.unread).toBe(4);
+
+    const arrived = feedWithArrival(opened, { item: item('f'), unreadCount: 6, unreadVersion: 11 });
+    expect(arrived.unread).toBe(5);
+
+    expect(feedWithReadCounted(arrived, 'a', { unreadCount: 5, unreadVersion: 12 })).toMatchObject({
+      unread: 5,
+      unreadVersion: 12,
+      reading: [],
+    });
+  });
+
+  test("the live echo of the member's own read settles it as the answer does, and the answer after it changes nothing", () => {
+    const opened = feedReading(loaded, 'a');
+    const arrived = feedWithArrival(opened, { item: item('c'), unreadCount: 3, unreadVersion: 11 });
+
+    const echoed = feedWithLiveRead(arrived, { id: 'a', unreadCount: 2, unreadVersion: 12 });
+    expect(echoed).toMatchObject({ unread: 2, unreadVersion: 12, reading: [] });
+    expect(feedWithReadCounted(echoed, 'a', { unreadCount: 2, unreadVersion: 12 }).unread).toBe(2);
+  });
+
+  test('a read that did not save, or Mark all read, leaves nothing waiting on an answer', () => {
+    const opened = feedReading(loaded, 'a');
+
+    expect(feedWithReadsUndone(opened, ['a'])).toMatchObject({ unread: 2, reading: [] });
+    expect(feedAllRead(opened)).toMatchObject({ unread: 0, reading: [] });
+    expect(feedReading(opened, 'a')).toBe(opened);
   });
 
   test("a read the member made here moves the count at once, and a page read again after a gap takes the server's newer count", () => {
