@@ -1078,7 +1078,7 @@ final readonly class FloorPlanPaper
     }
 
     /**
-     * sc-149889: the top and its chairs as one image beside the name, so the 726 tables of a plan in nine parts are a few hundred boxes for the render service rather than thousands; tables drawn alike share one image, which it reads once. An unusable chair and a wheelchair space stay beside it, each with its own words.
+     * An unusable chair and a wheelchair space stay beside the image, each with its own words, so a reader still hears them.
      *
      * @param list<array{float, float, string}> $chairs each chair's left and top in millimetres from the table's, and whether it is empty, taken or held
      */
