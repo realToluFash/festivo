@@ -1,48 +1,5 @@
 /* sc-3993: the seating chips, the cost line under them, and the seating proposal card in sc-3982's panel beside Seating. Colours are tokens, so a scheme recolours it. */
 
-/* With the panel open, Seating takes the arrangement it has under 960 px: the room on top, Arrange and Seat under it, so the room keeps a usable width. */
-.today.desk:has(> .ap.sa) .st-main:not(.is-none) {
-  flex-direction: column;
-  overflow-y: auto;
-}
-
-.today.desk:has(> .ap.sa) .st-main:not(.is-none) .st-canvas {
-  flex: none;
-  height: 560px;
-}
-
-.today.desk:has(> .ap.sa) .st-main:not(.is-none) .st-panel {
-  width: auto;
-  border-top: 1px solid var(--colorBorder);
-  border-left: 0;
-}
-
-/* The header wraps too: the breadcrumb with Assistant and the bell on the first line, the summary and who is on the plan under it. */
-.today.desk:has(> .ap.sa) .st-top {
-  flex-wrap: wrap;
-  row-gap: var(--spaceXs);
-  height: auto;
-}
-
-.today.desk:has(> .ap.sa) .st-crumb {
-  flex: 1 1 0;
-}
-
-.today.desk:has(> .ap.sa) .st-summary {
-  flex: 0 1 auto;
-  order: 1;
-}
-
-.today.desk:has(> .ap.sa) .st-presence {
-  order: 2;
-}
-
-.today.desk:has(> .ap.sa) .st-top::after {
-  order: 0;
-  flex-basis: 100%;
-  content: '';
-}
-
 .sa-chips {
   display: flex;
   flex-direction: column;
@@ -264,7 +221,7 @@
   gap: 0 var(--spaceLg);
 }
 
-.sa-acts .desk-text {
+.sa-acts > button {
   margin-inline: 0;
 }
 

@@ -379,7 +379,7 @@ export function SeatAside({
   };
 
   return (
-    <aside className="ap sa" aria-labelledby={titleId} inert={inert}>
+    <aside className="ap sa is-docked" aria-labelledby={titleId} inert={inert}>
       <header className="ap-head">
         <span className="ap-mark" aria-hidden="true">
           <Sparkle size={20} />
