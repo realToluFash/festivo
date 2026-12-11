@@ -1,5 +1,5 @@
 # Needs ${METRO_URL}, ${EV}, ${SEC}, ${K2}, ${L}; as a service.manage member on a phone, with Table 2 second in SEC's queue.
-# sc-36033: the lead's own Move up of Table 2 redraws the queue with Table 2 first (no Move up left), and how long that takes, in the screenshot's name.
+# sc-36033: the lead's own Move up of Table 2 redraws the queue with Table 2 first (no Move up left). The ms in the screenshot's name is an upper bound that includes Maestro's tap settle and polling, not the redraw time; time the 1 s bullet from a raw screen capture.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${EV}/floor

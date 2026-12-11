@@ -1,5 +1,5 @@
-# Needs ${METRO_URL}, ${EV}, ${SEC}, ${SECC}, ${K2}, ${K10}, ${L}; as a service.manage member on a phone.
-# sc-36033: on the phone, a section's row opens the section sheet with On it and Queue; Move up moves a table and keeps focus; Build the queue places a table and Cancel leaves the queue as it was; a one-table section shows no controls.
+# Needs ${METRO_URL}, ${EV}, ${SEC}, ${K2}, ${K10}, ${L}; as a service.manage member on a phone.
+# sc-36033: on the phone, a section's row opens the section sheet with On it and Queue; Move up moves a table and keeps focus; Build the queue places a table and Cancel leaves the queue as it was.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${EV}/floor
