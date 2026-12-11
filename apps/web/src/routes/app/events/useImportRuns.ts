@@ -32,12 +32,6 @@ const REFUSALS: Record<string, RunsRefusal> = {
   import_reversed: 'reversed',
 };
 
-function focusRun(id: string): void {
-  window.setTimeout(() => {
-    document.querySelector<HTMLElement>(`[data-run="${id}"]`)?.focus();
-  }, 0);
-}
-
 /** Imports so far (sc-3783): read again whenever the first step shows, so a run just made is on it. A reverse still inside its Undo is erased when the page goes, as running out would. */
 export function useImportRuns(
   eventId: string,
@@ -52,6 +46,14 @@ export function useImportRuns(
   const [refused, setRefused] = useState<RunsRefusal | null>(null);
   const [undo, setUndo] = useState<RunsUndo | null>(null);
   const leaving = useRef<{ eventId: string; removal: string | null }>({ eventId, removal: null });
+  const backTo = useRef<string | null>(null);
+
+  useEffect(() => {
+    const id = backTo.current;
+    if (id == null) return;
+    backTo.current = null;
+    document.querySelector<HTMLElement>(`[data-run="${id}"]`)?.focus();
+  });
 
   const load = useCallback(() => {
     let current = true;
@@ -131,8 +133,8 @@ export function useImportRuns(
     api.undoImportReverse(eventId, was.run).then(
       (back) => {
         if (back.run != null) put(back.run);
+        backTo.current = was.run;
         tell(t('guestImport.runs.undone', { count: back.restored }));
-        focusRun(was.run);
       },
       () => {
         tell(t('guestImport.runs.undoFailed'));
@@ -154,7 +156,7 @@ export function useImportRuns(
       setAsking(id);
     },
     onKeep: () => {
-      if (asking != null) focusRun(asking);
+      backTo.current = asking;
       setAsking(null);
       setFailed(false);
     },

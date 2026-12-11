@@ -1510,6 +1510,21 @@ describe('Messages at a desk (sc-3942)', () => {
         expect((focused as HTMLElement).isConnected).toBe(true);
       });
 
+      it('puts focus on the message that went when Soirely sent it before this device’s 0', async () => {
+        const reads = { state: 'countdown', sendsAt: soon() } as {
+          state: 'countdown' | 'sent';
+          sendsAt: string;
+        };
+        const press = sendNew([offline], reads);
+        const cancel = await press();
+        cancel.focus();
+        reads.state = 'sent';
+        fireEvent.click(cancel);
+
+        await waitFor(() => expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull());
+        await waitFor(() => expect(document.activeElement).toBe(bubble('Dinner starts at seven')));
+      });
+
       it('leaves focus where the host put it when it was not on Cancel', async () => {
         const press = sendNew([], { state: 'countdown', sendsAt: soon() });
         await press();

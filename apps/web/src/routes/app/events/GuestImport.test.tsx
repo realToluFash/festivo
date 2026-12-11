@@ -1648,7 +1648,11 @@ describe('Imports so far (sc-3783)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
 
     await screen.findByText('Reverse undone. 10 guests are back, with their replies and seats.');
-    expect(screen.getByRole('button', { name: 'Reverse this import' })).toBeTruthy();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('button', { name: 'Reverse this import' }),
+      ),
+    );
     expect(sent.map((one) => one.line)).toContain(
       'DELETE /api/events/ev_1/guests/imports/run_1/reversal',
     );
@@ -1692,5 +1696,155 @@ describe('Imports so far (sc-3783)', () => {
     await waitFor(() => expect(document.activeElement).toBe(title));
     expect(await screen.findByText(/Reversed Dec 1, 11:00 by Tunde Bakare/u)).toBeTruthy();
     expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+});
+
+describe('Fix rows applies one fix to every row like it (sc-147758)', { timeout: 30_000 }, () => {
+  const GROUPS = [
+    ...Array<string>(12).fill('Family'),
+    ...Array<string>(10).fill('Friends'),
+    ...Array<string>(8).fill('Work'),
+  ];
+  const GIVEN = [
+    'Name,Mobile,Group,Dietary',
+    ...GROUPS.map((group, at) =>
+      [
+        `Guest ${at + 1}`,
+        at === 0 ? '+44 7400 200001' : `07400 2000${String(at + 1).padStart(2, '0')}`,
+        group,
+        at >= 25 ? 'no nuts!!' : '',
+      ].join(','),
+    ),
+  ].join('\n');
+
+  const NO_GROUPS: Record<string, Answer> = {
+    'GET /api/events/ev_1/guests': () => json({ ...LIST, groups: [] }),
+  };
+
+  async function toFix(): Promise<void> {
+    await choose('Guest list.csv', GIVEN);
+    fireEvent.click(await screen.findByRole('button', { name: /^Next · fix/u }));
+    await screen.findByRole('heading', { name: /rows need a look/u });
+  }
+
+  function problemOf(id: string): HTMLElement {
+    const found = document.querySelector<HTMLElement>(`[data-problem="${id}"]`);
+    if (found == null) throw new Error(`no ${id}`);
+
+    return found;
+  }
+
+  function named(id: string, name: string | RegExp): HTMLButtonElement | null {
+    const buttons = problemOf(id).querySelectorAll<HTMLButtonElement>('button');
+
+    return (
+      Array.from(buttons).find((one) => {
+        const label = one.getAttribute('aria-label') ?? one.textContent ?? '';
+        return typeof name === 'string' ? label === name : name.test(label);
+      }) ?? null
+    );
+  }
+
+  function button(id: string, name: string | RegExp): HTMLButtonElement {
+    const found = named(id, name);
+    if (found == null) throw new Error(`no ${String(name)} on ${id}`);
+
+    return found;
+  }
+
+  const status = () => document.querySelector('[role="status"]')?.textContent;
+  const openFilter = () =>
+    Array.from(document.querySelectorAll<HTMLButtonElement>('.gi-filter')).find((one) =>
+      one.textContent?.startsWith('Still to decide'),
+    ) ?? document.body;
+  const stillToDecide = () => openFilter().textContent?.replace(/\D/gu, '');
+
+  it('applies Add +44 to the other 28 rows, and Undo all returns them, focus kept on the button', async () => {
+    onImport(NO_GROUPS);
+    await toFix();
+    expect(stillToDecide()).toBe('64');
+
+    fireEvent.click(button('3:noCode', 'Add +44'));
+    const apply = button('3:noCode', 'Apply to 28 similar rows: Add +44');
+    apply.focus();
+    fireEvent.click(apply);
+
+    const undoAll = button('3:noCode', 'Undo all 28: Add +44');
+    expect(undoAll).toBe(apply);
+    expect(document.activeElement).toBe(undoAll);
+    expect(status()).toBe('Add +44 on 28 more rows. 35 still to decide.');
+    expect(stillToDecide()).toBe('35');
+    expect(button('31:noCode', 'Undo')).toBeTruthy();
+    expect(named('31:noCode', /^Apply|^Undo all/u)).toBeNull();
+
+    fireEvent.click(button('4:noCode', 'Undo'));
+    expect(button('3:noCode', 'Undo all 27: Add +44')).toBe(apply);
+
+    fireEvent.click(apply);
+    expect(document.activeElement).toBe(apply);
+    expect(apply.getAttribute('aria-label')).toBe('Apply to 28 similar rows: Add +44');
+    expect(status()).toBe('Undone on 27 rows. 63 still to decide.');
+    expect(within(problemOf('3:noCode')).getByText('Phone: +44 7400 200002')).toBeTruthy();
+  });
+
+  it('decides the Given in ten presses and creates 30 guests in three new groups', async () => {
+    const sent = onImport({
+      ...NO_GROUPS,
+      'POST /api/events/ev_1/guests/import': () =>
+        json({ created: Array.from({ length: 30 }, (_, at) => `g_${at}`), updated: 0 }, 201),
+    });
+    await toFix();
+    const twice = (id: string, fix: string) => {
+      fireEvent.click(button(id, fix));
+      fireEvent.click(button(id, /^Apply to/u));
+    };
+    twice('3:noCode', 'Add +44');
+    twice('2:group', 'Create a group “Family”');
+    twice('14:group', 'Create a group “Friends”');
+    twice('24:group', 'Create a group “Work”');
+    twice('27:dietary', 'Preference');
+    expect(stillToDecide()).toBe('0');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next · check and create' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Create 30 guests' }));
+    await screen.findByRole('heading', { name: '30 guests created' });
+    const posted = sent.find((one) => one.line === 'POST /api/events/ev_1/guests/import');
+    const rows = (posted?.body as { rows: { mobile: { countryCode: string }; group: unknown }[] })
+      .rows;
+    expect(rows).toHaveLength(30);
+    expect(rows.every((row) => row.mobile.countryCode === 'GB')).toBe(true);
+    expect(rows.filter((row) => JSON.stringify(row.group) === '{"name":"Family"}')).toHaveLength(
+      12,
+    );
+  });
+
+  it('keeps the row just decided under Still to decide until a filter is pressed', async () => {
+    onImport(NO_GROUPS);
+    await toFix();
+    fireEvent.click(openFilter());
+
+    fireEvent.click(button('3:noCode', 'Add +44'));
+    expect(stillToDecide()).toBe('63');
+    expect(button('3:noCode', 'Apply to 28 similar rows: Add +44')).toBeTruthy();
+
+    fireEvent.click(button('4:noCode', 'Add +44'));
+    expect(document.querySelector('[data-problem="3:noCode"]')).toBeNull();
+    expect(problemOf('4:noCode')).toBeTruthy();
+
+    fireEvent.click(openFilter());
+    expect(document.querySelector('[data-problem="4:noCode"]')).toBeNull();
+  });
+
+  it('offers nothing after Drop this row, nor with no other row like it', async () => {
+    onImport(NO_GROUPS);
+    await toFix();
+    fireEvent.click(button('3:noCode', 'Drop this row'));
+    expect(named('3:noCode', /^Apply to/u)).toBeNull();
+
+    fireEvent.click(button('14:group', 'Create a group “Friends”'));
+    fireEvent.click(button('14:group', /^Apply to/u));
+    fireEvent.click(button('14:group', /^Undo all/u));
+    fireEvent.click(button('15:group', 'Create a group “Friends”'));
+    expect(button('15:group', 'Apply to 8 similar rows: Create a group “Friends”')).toBeTruthy();
   });
 });

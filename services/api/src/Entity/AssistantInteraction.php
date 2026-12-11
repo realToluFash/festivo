@@ -103,6 +103,13 @@ class AssistantInteraction
     #[ORM\Column(type: Types::INTEGER)]
     private int $outputTokens;
 
+    /** Anthropic's names: the prompt written to its cache and read from it, billed apart from `inputTokens` (sc-80924). */
+    #[ORM\Column(type: Types::INTEGER, options: ['default' => 0])]
+    private int $cacheCreationInputTokens;
+
+    #[ORM\Column(type: Types::INTEGER, options: ['default' => 0])]
+    private int $cacheReadInputTokens;
+
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $textErasedAt = null;
 
@@ -147,6 +154,8 @@ class AssistantInteraction
         int $inputTokens = 0,
         int $outputTokens = 0,
         array $resources = [],
+        int $cacheCreationInputTokens = 0,
+        int $cacheReadInputTokens = 0,
         ?string $promptVersion = null,
     ) {
         $this->id = Uuid::v7();
@@ -174,6 +183,8 @@ class AssistantInteraction
         $this->response = $response;
         $this->inputTokens = $inputTokens;
         $this->outputTokens = $outputTokens;
+        $this->cacheCreationInputTokens = $cacheCreationInputTokens;
+        $this->cacheReadInputTokens = $cacheReadInputTokens;
     }
 
     public function getId(): Uuid
@@ -296,6 +307,16 @@ class AssistantInteraction
     public function getOutputTokens(): int
     {
         return $this->outputTokens;
+    }
+
+    public function getCacheCreationInputTokens(): int
+    {
+        return $this->cacheCreationInputTokens;
+    }
+
+    public function getCacheReadInputTokens(): int
+    {
+        return $this->cacheReadInputTokens;
     }
 
     public function getTextErasedAt(): ?DateTimeImmutable

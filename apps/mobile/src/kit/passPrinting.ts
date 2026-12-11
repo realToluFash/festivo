@@ -278,47 +278,45 @@ const escape = (words: string) =>
 const FLAG =
   '<svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h12l-2.5 4.5L17 13H5" fill="none" stroke="#000" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
-/** TrayTicket.dc.html: pure black on white, nothing under 10 pt, every line wrapping and none cut; one tray to a page. */
-export function ticketsHtml(tickets: readonly Ticket[], roll: Roll, dishFirst: string): string {
+/** TrayTicket.dc.html: pure black on white, nothing under 10 pt, every line wrapping and none cut. One tray is one document: iOS's formatter hangs paginating several in one. */
+export function ticketHtml(ticket: Ticket, roll: Roll, dishFirst: string): string {
   const wide = roll === '80';
   const line = (words: string, cls = 'line') => `<p class="${cls}">${escape(words)}</p>`;
   const flag = (words: string, cls: string) =>
     `<p class="${cls} flag">${FLAG}<span>${escape(words)}</span></p>`;
-  const one = (ticket: Ticket) =>
-    [
-      '<section class="ticket">',
-      ticket.asOf === '' ? '' : `<p class="as-of">${escape(ticket.asOf)}</p>`,
-      line(ticket.label, 'label'),
-      line(ticket.byline),
-      ticket.flagged === '' ? '' : flag(ticket.flagged, 'line bold'),
-      line(ticket.course),
-      line(ticket.started),
-      '<hr class="rule">',
-      ticket.plates
-        .map((plate) =>
-          [
-            '<div class="plate">',
-            line(plate.seat, 'seat'),
-            plate.flags.length === 0
-              ? ''
-              : `<div class="flags">${plate.flags.map((f) => flag(f, 'line bold')).join('')}${line(dishFirst, 'small')}</div>`,
-            ...plate.items.map((item) => line(item)),
-            plate.variant === '' ? '' : line(plate.variant),
-            '</div>',
-          ].join(''),
-        )
-        .join('<hr class="dash">'),
-      '<hr class="rule">',
-      '</section>',
-    ].join('');
+  const body = [
+    '<section class="ticket">',
+    ticket.asOf === '' ? '' : `<p class="as-of">${escape(ticket.asOf)}</p>`,
+    line(ticket.label, 'label'),
+    line(ticket.byline),
+    ticket.flagged === '' ? '' : flag(ticket.flagged, 'line bold'),
+    line(ticket.course),
+    line(ticket.started),
+    '<hr class="rule">',
+    ticket.plates
+      .map((plate) =>
+        [
+          '<div class="plate">',
+          line(plate.seat, 'seat'),
+          plate.flags.length === 0
+            ? ''
+            : `<div class="flags">${plate.flags.map((f) => flag(f, 'line bold')).join('')}${line(dishFirst, 'small')}</div>`,
+          ...plate.items.map((item) => line(item)),
+          plate.variant === '' ? '' : line(plate.variant),
+          '</div>',
+        ].join(''),
+      )
+      .join('<hr class="dash">'),
+    '<hr class="rule">',
+    '</section>',
+  ].join('');
 
   return [
     '<!doctype html><html><head><meta charset="utf-8"><style>',
     `@page{size:${rollWidth(roll)}mm auto;margin:0}`,
     'html,body{margin:0;padding:0;background:#fff;color:#000}',
     `body{width:${rollWidth(roll)}mm;font-family:-apple-system,Helvetica,Arial,sans-serif;font-size:11pt;line-height:1.3}`,
-    `.ticket{box-sizing:border-box;width:100%;padding:6mm ${wide ? 4 : 5}mm 8mm;page-break-after:always;break-after:page}`,
-    '.ticket:last-child{page-break-after:auto;break-after:auto}',
+    `.ticket{box-sizing:border-box;width:100%;padding:6mm ${wide ? 4 : 5}mm 8mm}`,
     'p{margin:0;overflow-wrap:anywhere;word-break:break-word;white-space:normal}',
     `.label{font-size:${wide ? 22 : 18}pt;font-weight:700;margin-bottom:1.6mm}`,
     '.seat{font-size:13pt;font-weight:700}',
@@ -332,7 +330,7 @@ export function ticketsHtml(tickets: readonly Ticket[], roll: Roll, dishFirst: s
     '.dash{border:0;border-top:0.3mm dashed #000;margin:0}',
     '.as-of{border:0.6mm solid #000;padding:1.4mm 2mm;margin-bottom:3mm;font-size:13pt;font-weight:700}',
     '</style></head><body>',
-    tickets.map(one).join(''),
+    body,
     '</body></html>',
   ].join('');
 }

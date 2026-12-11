@@ -7,7 +7,7 @@ import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { PASSKEY_WORDS as P, SAVE_WORDS } from './passkeys.ts';
 import { SAMPLE, TRIES } from './rules.ts';
-import { NEW_PASSWORD, SECURITY_STATES, WEB_MOMENTS } from './security.ts';
+import { DEVICES, NEW_PASSWORD, SECURITY_STATES, WEB_MOMENTS } from './security.ts';
 
 const tested = config();
 const WAIT = { timeout: 3000 };
@@ -534,6 +534,32 @@ describe('Security at a desk (sc-30223)', () => {
     type('Enter the 6-digit code the app shows', SAMPLE.authenticator);
     fireEvent.click(within(dialog()).getByRole('button', { name: P.addAppVerb }));
     expect(await screen.findByText(/^Authenticator app added\./, {}, WAIT)).toBeDefined();
+  });
+
+  describe('Sign out everywhere else refused (sc-147763)', () => {
+    const LINES = {
+      everywhereLimited: /^Try again at .*21.*36.*\. Nothing was signed out\.$/u,
+      everywhereLimitedSoon: /^Wait a moment, then try again\. Nothing was signed out\.$/u,
+      everywhereFailed:
+        /^This is about reaching the API rather than about your account\. Try again\.$/u,
+    };
+
+    for (const [state, line] of Object.entries(LINES)) {
+      it(`${state}: says it under the row, takes focus and signs nothing out`, async () => {
+        await security(`/demo/settings/security?state=${state}`);
+        const said = await screen.findByRole('alert', {}, WAIT);
+        expect(said.textContent?.replace('✕', '')).toMatch(line);
+        await waitFor(() => expect(document.activeElement).toBe(said), WAIT);
+        expect(within(block('Signed in on')).getAllByRole('button')).toHaveLength(DEVICES.length);
+      });
+    }
+
+    it('clears the line once Sign out everywhere else is pressed again', async () => {
+      await security('/demo/settings/security?state=everywhereLimited');
+      fireEvent.click(screen.getByRole('button', { name: 'Sign out everywhere else…' }));
+      expect(ask('Sign out everywhere else?')).toBeDefined();
+      expect(screen.queryByText(/Nothing was signed out/u)).toBeNull();
+    });
   });
 
   describe('Try again (sc-110203)', () => {
