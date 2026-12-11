@@ -56,6 +56,7 @@ export const api = new ApiClient({
   },
   // Held for getting back to a code with no session (sc-512); a session on this device means they went another way.
   onSignedIn: () => {
+    hold.onSignedIn();
     dropUncheckedScreen();
     return dropRegistration();
   },
@@ -107,6 +108,11 @@ void getNetworkStateAsync()
     if (!heardChange) reported(state);
   })
   .catch(() => {});
+
+/** The root navigator has mounted, so a redirect from here on lands (sc-151702). */
+export function navigatorReady(): void {
+  hold.ready();
+}
 
 /** Asks the API whether this device's session still stands, so a link held until it answers is settled now (sc-150336). */
 export function checkSession(): void {
