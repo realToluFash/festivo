@@ -2,7 +2,6 @@ import { CREDITS_WORDS, type LedgerEntry, orgDay } from './credits.ts';
 import type { DemoLink } from './settings.ts';
 import { CHANNEL_NAMES, type HeldChannel, creditsWord, day, whole } from './supportBilling.ts';
 
-/** sc-147455: Support grants credits or credits back failed messages on sc-3952's Billing page; above the catalogue's 10,000 a second agent approves. */
 export const SUPPORT_CREDITS_STATES = [
   'grant',
   'grantInvalid',
@@ -96,7 +95,6 @@ export interface Asked {
   at: string;
 }
 
-/** A line the card adds to the ledger, in the customer's words; a credit back names the line it corrects. */
 export interface Made {
   id: string;
   at: string;
