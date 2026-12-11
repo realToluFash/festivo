@@ -158,7 +158,6 @@ export function matching(
 
 export type Groups = ReadonlyMap<string, { name: string; deleted: boolean }>;
 
-/** Conditions as one string, for a count asked again only when they change. */
 export function conditionsKey(conditions: readonly GuestCondition[]): string {
   return conditions.map(conditionKey).join('|');
 }
@@ -196,7 +195,6 @@ export function deletedGroups(who: Who, groups: Groups): string[] {
   });
 }
 
-/** Each condition's word and its line under Add a condition, as eventMessages keys. */
 export const CONDITION_WORDS: Record<
   Exclude<Addable, 'inGroup'>,
   { word: string; line: string }
