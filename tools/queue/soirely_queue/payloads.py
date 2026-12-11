@@ -120,7 +120,7 @@ def review(p, db, row, story, pr, cache):
     n = pr["number"]
     next_lines(p, f"{SQ} lead diff {n} <path> [<path>…]   (one file's diff; --all for every file)",
                f"{SQ} lead story sc-{story['id']} --section <name>",
-               f"{SQ} lead review {n} --pass|--back --findings <file> < summary.md",
+               f"{SQ} lead review {n} --pass|--back --findings <file> --summary <file>",
                f"{SQ} lead resolve {n} <comment id> --text \"Resolved in <sha>.\"",
                f"{SQ} lead done {row['id']} --note \"<one line>\"")
 

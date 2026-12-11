@@ -845,7 +845,9 @@ def review(c, a):
         raise Refused(f"{blocking} findings are marked blocking: a pass has none")
     if a.verdict == "back" and not blocking:
         raise Refused("back needs at least one finding marked blocking")
-    summary = a.text.strip()
+    summary = (open(a.summary).read() if getattr(a, "summary", None) else a.text).strip()
+    if not summary:
+        raise Refused(f"{a.summary} is empty: the review needs its summary")
     if not summary.startswith("## Review (from lead)"):
         summary = "## Review (from lead)\n\n" + summary
     last = github.PASS_LINE.format(sha=head) if a.verdict == "pass" else \
