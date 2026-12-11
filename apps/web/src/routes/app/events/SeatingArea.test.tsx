@@ -8710,6 +8710,50 @@ describe('Print (sc-4024), as its demo draws it', () => {
     expect(document.activeElement).toBe(open);
   });
 
+  it.each([
+    ['in the middle', () => plan()],
+    [
+      'at the top right',
+      () => ({
+        ...plan(),
+        features: [
+          {
+            id: 'f_stage',
+            kind: 'stage',
+            name: null,
+            shape: 'rectangle',
+            widthCm: 600,
+            lengthCm: 300,
+            rotation: 0,
+            xCm: 1200,
+            yCm: 900,
+            version: 1,
+            changedBy: null,
+          },
+        ],
+      }),
+    ],
+  ])(
+    'draws the open panel above the empty room’s hint %s, the two side by side in the canvas (sc-146637)',
+    async (_, room) => {
+      const SHEET = stylesheet(import.meta.dirname, 'seating.css');
+      signedIn();
+      await onSeating({ 'GET /api/events/ev_1/seating-plan': () => seating(room()) });
+      const hint = (
+        await screen.findByText('Add your first table, row or seat from the bar below.')
+      ).parentElement!;
+
+      fireEvent.click(screen.getByRole('button', { name: 'Print' }));
+      const panel = screen.getByRole('dialog', { name: 'Print' });
+
+      expect(panel.parentElement).toBe(hint.parentElement);
+      expect(panel.parentElement!.classList.contains('st-canvas')).toBe(true);
+      expect(cssRule('.st-print', SHEET)).toContain('z-index: 8;');
+      expect(cssRule('.st-bar', SHEET)).toContain('z-index: 5;');
+      expect(hint.textContent).toBe('Add your first table, row or seat from the bar below.');
+    },
+  );
+
   it('has one Print button in each view', async () => {
     localStorage.clear();
     signedIn();

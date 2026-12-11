@@ -2746,8 +2746,8 @@
 }
 
 .st-print {
-  top: calc(var(--sizeHit) + 8px);
-  right: 0;
+  top: calc(var(--stPrintTop) + var(--sizeHit) + 8px);
+  right: var(--spaceLg);
   z-index: 8;
   display: flex;
   flex-direction: column;
