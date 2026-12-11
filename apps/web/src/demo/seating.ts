@@ -2363,6 +2363,41 @@ export const SEATING_STATES = [
     name: 'Paper: a table card, a 30-character one-word table name, US Letter, a 120-character one-word event name (sc-138040)',
     group: 'Print and paper',
   },
+  {
+    key: 'paperCardTopLetter',
+    name: 'Paper: the head table’s card, US Letter, 99 pt (sc-134110)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperCardWords',
+    name: 'Paper: a table card, “The bride’s university friends”, A4, 72 pt (sc-134110)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperCardWordsLetter',
+    name: 'Paper: a table card, “The bride’s university friends”, US Letter, 72 pt (sc-134110)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperCardCjk',
+    name: 'Paper: a table card, 30 Chinese characters, A4, shrunk to 64 pt (sc-134110)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperCardCjkLetter',
+    name: 'Paper: a table card, 30 Chinese characters, US Letter, shrunk to 64 pt (sc-134110)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperCardHangul',
+    name: 'Paper: a table card, 30 Korean characters, A4, shrunk to 64 pt (sc-134110)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperCardHangulLetter',
+    name: 'Paper: a table card, 30 Korean characters, US Letter, shrunk to 64 pt (sc-134110)',
+    group: 'Print and paper',
+  },
   { key: 'autoBefore', name: 'Auto-seat by group, before a run', group: AUTO_GROUP },
   { key: 'autoAsk', name: 'The confirmation: who it seats', group: AUTO_GROUP },
   { key: 'autoNobody', name: 'Nobody to seat: the button disabled', group: AUTO_GROUP },

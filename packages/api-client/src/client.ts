@@ -92,7 +92,12 @@ import {
   type ContactGuest,
   type ImportCounts,
   type ImportedGuests,
+  type ImportedFile,
+  type ImportReversed,
   type ImportRow,
+  type ImportRun,
+  asImportReversed,
+  asImportRun,
   type GuestRoom,
   type PageNeeds,
   type PlaceChoice,
@@ -522,24 +527,27 @@ export interface NotificationItem {
   createdAt: string;
 }
 
-export interface NotificationFeed {
-  items: NotificationItem[];
+/** The bell's count, and the order the server worked it out in: the higher version is the newer count (sc-21805). */
+export interface UnreadCount {
   unreadCount: number;
+  unreadVersion: number;
+}
+
+export interface NotificationFeed extends UnreadCount {
+  items: NotificationItem[];
   next: string | null;
 }
 
 /** A read made in one of the member's sessions, published to the others: one item, or every item when `id` is null. `removed` is an unread item taken away (sc-13214), `updated` one the member's own change rewrote (sc-21643). */
-export interface NotificationRead {
+export interface NotificationRead extends UnreadCount {
   id: string | null;
-  unreadCount: number;
   removed?: boolean;
   updated?: NotificationItem;
 }
 
 /** An item published to the member's bells, new or raised (sc-13214), with the count a reload would show (sc-21785). */
-export interface NotificationArrival {
+export interface NotificationArrival extends UnreadCount {
   item: NotificationItem;
-  unreadCount: number;
 }
 
 /** Mute this event's saved state. Items already delivered keep the Muted mark they were delivered with. */
@@ -2152,28 +2160,21 @@ export class ApiClient {
 
     return {
       items: notificationItems(body.items),
-      unreadCount: typeof body.unreadCount === 'number' ? body.unreadCount : 0,
+      ...unreadCountOf(body),
       next: optionalString(body.next),
     };
   }
 
-  async readNotification(
-    id: string,
-  ): Promise<{ item: NotificationItem | null; unreadCount: number }> {
+  async readNotification(id: string): Promise<UnreadCount & { item: NotificationItem | null }> {
     const body = await this.post<Record<string, unknown>>(
       `/api/notifications/${encodeURIComponent(id)}/read`,
     );
 
-    return {
-      item: asNotificationItem(body.item),
-      unreadCount: typeof body.unreadCount === 'number' ? body.unreadCount : 0,
-    };
+    return { item: asNotificationItem(body.item), ...unreadCountOf(body) };
   }
 
-  async readAllNotifications(): Promise<number> {
-    const body = await this.post<{ unreadCount?: unknown }>('/api/notifications/read-all');
-
-    return typeof body.unreadCount === 'number' ? body.unreadCount : 0;
+  async readAllNotifications(): Promise<UnreadCount> {
+    return unreadCountOf(await this.post<Record<string, unknown>>('/api/notifications/read-all'));
   }
 
   async notificationSettings(): Promise<NotificationSetting[]> {
@@ -2944,8 +2945,14 @@ export class ApiClient {
   }
 
   /** Waiting for credits (sc-3932): what waits on the event, in the order it was held. */
-  async waitingForCredits(eventId: string): Promise<HeldMessage[]> {
-    const body = await this.get<{ held?: HeldMessage[] }>(`${this.messagesPath(eventId)}/waiting`);
+  async waitingForCredits(
+    eventId: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<HeldMessage[]> {
+    const body = await this.get<{ held?: HeldMessage[] }>(
+      `${this.messagesPath(eventId)}/waiting`,
+      signal == null ? undefined : { signal },
+    );
 
     return body.held ?? [];
   }
@@ -5129,25 +5136,40 @@ export class ApiClient {
   }
 
   /** An event's messages to its guests and its automatic sends, each newest first (sc-3942, sc-3974): refused 403 without messages.read. */
-  async guestMessages(eventId: string): Promise<GuestMessageList> {
-    const body = await this.get<Partial<GuestMessageList>>(this.messagesPath(eventId));
+  async guestMessages(
+    eventId: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<GuestMessageList> {
+    const body = await this.get<Partial<GuestMessageList>>(
+      this.messagesPath(eventId),
+      signal == null ? undefined : { signal },
+    );
 
     return { messages: body.messages ?? [], automatic: body.automatic ?? [] };
   }
 
   /** A day's Reminders to answer and every guest in its audience (sc-3974); 404 when that day sent nothing. */
-  async automaticSend(eventId: string, day: string): Promise<AutomaticSendDetails> {
+  async automaticSend(
+    eventId: string,
+    day: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<AutomaticSendDetails> {
     const body = await this.get<{ send: AutomaticSendDetails }>(
       `${this.messagesPath(eventId)}/automatic/reminders/${encodeURIComponent(day)}`,
+      signal == null ? undefined : { signal },
     );
 
     return body.send;
   }
 
   /** The Automatic messages card (sc-3974): refused 403 without messages.read. */
-  async automaticMessages(eventId: string): Promise<AutomaticMessages> {
+  async automaticMessages(
+    eventId: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<AutomaticMessages> {
     return this.get<AutomaticMessages>(
       `/api/events/${encodeURIComponent(eventId)}/automatic-messages`,
+      signal == null ? undefined : { signal },
     );
   }
 
@@ -5160,9 +5182,14 @@ export class ApiClient {
   }
 
   /** One message and each delivery's state; the addresses only with guests.manage. */
-  async guestMessage(eventId: string, messageId: string): Promise<GuestMessageDetails> {
+  async guestMessage(
+    eventId: string,
+    messageId: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<GuestMessageDetails> {
     const body = await this.get<{ message: GuestMessageDetails }>(
       `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}`,
+      signal == null ? undefined : { signal },
     );
 
     return body.message;
@@ -6577,16 +6604,17 @@ export class ApiClient {
     return typeof body?.added === 'number' ? body.added : guests.length;
   }
 
-  /** Every row or none (sc-3781): `validation_failed` keyed by the file's row (`rows.12.email`), an existing match as `rows.12.listed`, then 403 `plan_limit_reached` or `event_capacity_reached` for the import as a whole. The same `key` after a lost answer answers as the import it created (sc-127254). */
+  /** Every row or none (sc-3781): `validation_failed` keyed by the file's row (`rows.12.email`), an existing match as `rows.12.listed`, then 403 `plan_limit_reached` or `event_capacity_reached` for the import as a whole. The same `key` after a lost answer answers as the import it created (sc-127254). `from` names the run in Imports so far (sc-3783). */
   async importGuests(
     eventId: string,
     rows: readonly ImportRow[],
     counts: ImportCounts,
+    from: ImportedFile,
     key: string,
   ): Promise<ImportedGuests> {
     const body = await this.post<Partial<ImportedGuests>>(
       `${this.guestsPath(eventId)}/import`,
-      { rows, ...counts },
+      { rows, ...counts, ...from },
       { headers: { 'Idempotency-Key': key } },
     );
 
@@ -6595,6 +6623,38 @@ export class ApiClient {
         ? body.created.filter((id): id is string => typeof id === 'string')
         : [],
       updated: typeof body?.updated === 'number' ? body.updated : 0,
+    };
+  }
+
+  /** Imports so far, newest first (sc-3783); 403 without guests.manage. */
+  async importRuns(eventId: string): Promise<ImportRun[]> {
+    const body = await this.get<{ runs?: unknown }>(`${this.guestsPath(eventId)}/imports`);
+
+    return Array.isArray(body?.runs) ? body.runs.map(asImportRun).filter((run) => run != null) : [];
+  }
+
+  /** Removes the guests the run created, as one removal whose erasure is eraseGuestsRemoval's; 409 `import_not_reversible` past its deadline or with nothing left, 409 `import_reversed` once reversed. */
+  async reverseImport(eventId: string, runId: string): Promise<ImportReversed> {
+    const body = await this.post<unknown>(
+      `${this.guestsPath(eventId)}/imports/${encodeURIComponent(runId)}/reversal`,
+      undefined,
+    );
+
+    return asImportReversed(body) ?? unknownReverse();
+  }
+
+  /** Every guest the reverse removed back, and the run as it was; refused 404 once they are erased. */
+  async undoImportReverse(
+    eventId: string,
+    runId: string,
+  ): Promise<{ restored: number; run: ImportRun | null }> {
+    const body = await this.delete<{ restored?: unknown; run?: unknown }>(
+      `${this.guestsPath(eventId)}/imports/${encodeURIComponent(runId)}/reversal`,
+    );
+
+    return {
+      restored: typeof body?.restored === 'number' ? body.restored : 0,
+      run: asImportRun(body?.run),
     };
   }
 
@@ -10745,25 +10805,33 @@ export function asNotificationRead(raw: unknown): NotificationRead | null {
 
   const candidate = raw as Record<string, unknown>;
   if (typeof candidate.unreadCount !== 'number') return null;
-  if (candidate.readAll === true) return { id: null, unreadCount: candidate.unreadCount };
-  if (typeof candidate.readId === 'string') {
-    return { id: candidate.readId, unreadCount: candidate.unreadCount };
-  }
+  const count = unreadCountOf(candidate);
+  if (candidate.readAll === true) return { id: null, ...count };
+  if (typeof candidate.readId === 'string') return { id: candidate.readId, ...count };
   if (typeof candidate.removedId === 'string') {
-    return { id: candidate.removedId, unreadCount: candidate.unreadCount, removed: true };
+    return { id: candidate.removedId, ...count, removed: true };
   }
   const updated = asNotificationItem(candidate.updated);
-  if (updated != null) return { id: updated.id, unreadCount: candidate.unreadCount, updated };
+  if (updated != null) return { id: updated.id, ...count, updated };
 
   return null;
 }
 
 export function asNotificationArrival(raw: unknown): NotificationArrival | null {
   const item = asNotificationItem(raw);
-  const unreadCount = (raw as { unreadCount?: unknown } | null)?.unreadCount;
-  if (item == null || typeof unreadCount !== 'number') return null;
+  if (item == null || typeof (raw as { unreadCount?: unknown }).unreadCount !== 'number') {
+    return null;
+  }
 
-  return { item, unreadCount };
+  return { item, ...unreadCountOf(raw as Record<string, unknown>) };
+}
+
+/** A count with no version predates every versioned one, so any versioned count replaces it. */
+function unreadCountOf(body: Record<string, unknown>): UnreadCount {
+  return {
+    unreadCount: typeof body.unreadCount === 'number' ? body.unreadCount : 0,
+    unreadVersion: typeof body.unreadVersion === 'number' ? body.unreadVersion : 0,
+  };
 }
 
 function notificationItems(raw: unknown): NotificationItem[] {
@@ -10834,6 +10902,12 @@ function linkedOrThrow<T>(linked: T | null): T {
   }
 
   return linked;
+}
+
+function unknownReverse(): never {
+  throw new Error(
+    'The API answered Reverse this import in a shape this client does not know. Check GuestImportController in services/api.',
+  );
 }
 
 function together(): never {

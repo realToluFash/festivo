@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Listener = (event: { endCoordinates: { screenY: number; height?: number } }) => void;
@@ -197,6 +200,25 @@ describe('useKeysCover (sc-32077)', () => {
     stop?.();
     send('keyboardDidShow', 451);
     expect(react.values).toEqual([0, null]);
+  });
+
+  it("keeps iOS's bar covered through the hide a refusal's blur sends, as the step hears it from useBarOver (sc-121298)", () => {
+    const bar = 44;
+    const barTop = SCREEN - bar;
+    useKeysCover(view as never, 0, { bar });
+    react.effects[0]!();
+
+    send('keyboardDidShow', barTop);
+    expect(react.values).toEqual([bar, barTop - 112]);
+
+    send('keyboardDidHide');
+    expect(react.values).toEqual([bar, barTop - 112]);
+  });
+
+  it("gives the step's cover the bar only while no keys are on the screen (sc-121298)", () => {
+    expect(readFileSync(join('src', 'steps', 'StepScreen.tsx'), 'utf8')).toMatch(
+      /useKeysCover\(page, origin, \{[^}]*bar: keysOnScreen \? 0 : barOver,[^}]*\}\)/u,
+    );
   });
 
   it('listens to nothing while off', () => {

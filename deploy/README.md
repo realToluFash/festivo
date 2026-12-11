@@ -249,8 +249,9 @@ one, and none is restored to the QA stack or a local stack.
   ```
 
 - **Named `<YYYY-MM-DD>.dump.age`**, written once: the upload refuses a key already there.
-- **Credentials.** The backup job's (`deploy/backup.env`) list the bucket and write a new
-  backup; they cannot read, overwrite or delete one. The API's cannot reach the bucket.
+- **Credentials.** The backup job's list the bucket and write a new backup; they cannot
+  read, overwrite or delete one. They are kept in the production secret store, and in
+  `deploy/backup.env` on the server (mode 600). The API's cannot reach the bucket.
   The restore credentials and the backup identity are in the production secret store,
   held by the owner and ops; they are brought to the server for a restore and taken away
   after it. sc-558 creates all three and shows the refusals in production.

@@ -55,7 +55,7 @@ logs service="api":
 #
 # Rebuild the API image and restart it.
 rebuild-api:
-    {{COMPOSE}} build api notification-worker service-heartbeat
+    {{COMPOSE}} build api
     {{COMPOSE}} up -d api notification-worker service-heartbeat
 
 # A shell in the API container.

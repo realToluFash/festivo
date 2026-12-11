@@ -41,7 +41,15 @@ import {
   useRef,
   useState,
 } from 'react';
-import { AppState, Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
+import {
+  AppState,
+  Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  type ViewInstance,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
@@ -878,11 +886,13 @@ export function KitchenStationView({
           settings={printing.settings}
           ios={printing.ios}
           pickerClosed={printing.pickerClosed}
+          networkRefused={printing.networkRefused}
           phone={phone}
           side={z.side}
           onRoll={printing.setRoll}
           onSwitch={printing.pressSwitch}
           onChange={printing.changePrinter}
+          onSettings={() => void Linking.openSettings()}
           onClose={printing.close}
         />
       </Sheet>

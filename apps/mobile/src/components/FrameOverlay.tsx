@@ -1,5 +1,6 @@
 import {
   type ReactNode,
+  Children,
   createContext,
   useContext,
   useEffect,
@@ -15,6 +16,11 @@ export interface FrameOverlayStore {
   subscribe(listener: () => void): () => void;
 }
 
+/** Whether what a page handed over draws anything: its `{open && <Sheet/>}` children arrive as an array of falses while every sheet is shut (sc-31226). */
+export function overlaysSomething(node: ReactNode): boolean {
+  return Children.toArray(node).length > 0;
+}
+
 function frameOverlayStore(): FrameOverlayStore {
   let held: ReactNode = null;
   const listeners = new Set<() => void>();
@@ -25,7 +31,7 @@ function frameOverlayStore(): FrameOverlayStore {
       listeners.forEach((listener) => listener());
     },
     node: () => held,
-    shown: () => held != null && held !== false,
+    shown: () => overlaysSomething(held),
     subscribe(listener) {
       listeners.add(listener);
 

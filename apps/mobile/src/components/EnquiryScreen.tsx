@@ -70,6 +70,7 @@ import { EnquiryFormScreen } from './EnquiryFormScreen.tsx';
 import { EventsFailed } from './Events.tsx';
 import { Choices, NoteBox, SelectBox } from './EventEdits.tsx';
 import { Field, FieldError, TextField } from './Field.tsx';
+import { OverFrame } from './FrameOverlay.tsx';
 import { SheetBody, SheetLayer } from './FormLayers.tsx';
 import { Glyph } from './Glyph.tsx';
 import { type ListAndPageSpacing, ListAndPage, useListAndPageLayout } from './ListAndPage.tsx';
@@ -186,6 +187,8 @@ export function EnquiryScreen({
         <LoadingBlock words={t('pending.loading')} />
       );
 
+    const alone = kind === 'phone' && (load.kind === 'failed' || load.kind === 'notFound');
+
     return (
       <AppFrame
         current="events"
@@ -193,7 +196,8 @@ export function EnquiryScreen({
         title={t('enquiries.title')}
         titleRef={title}
         offline={stale}
-        back={back}
+        back={alone ? { ...back, overTop: true, alone: true } : back}
+        untitled={alone}
         listUnderTabs
       >
         <ListAndPage
@@ -703,58 +707,61 @@ function EnquiryLoaded({
       ) : (
         body
       )}
-      {telling != null && told != null && booking == null && !docked && (
-        <SheetLayer onClose={() => setTelling(null)} label={t('enquiries.tell.close')}>
-          {panel}
-        </SheetLayer>
-      )}
-      {closing && booking == null && telling == null && !docked && (
-        <SheetLayer onClose={() => setClosing(false)} label={t('enquiries.page.keepOpen')}>
-          {panel}
-        </SheetLayer>
-      )}
-      {booking != null && !docked && (
-        <SheetLayer onClose={() => setBooking(null)} label={t('enquiries.consultations.cancel')}>
-          {panel}
-        </SheetLayer>
-      )}
-      {cancelling != null && (
-        <CancelConsultationAsk
-          organisationId={organisation.id}
-          enquiry={enquiry}
-          consultation={cancelling}
-          onKeep={() => setCancelling(null)}
-          onDone={(next) => {
-            setCancelling(null);
-            offer(next, cancelling.id, 'cancelled', t('enquiries.consultations.cancelledSaid'));
-          }}
-        />
-      )}
-      {assigning && (
-        <SheetLayer onClose={() => setAssigning(false)} label={t('enquiries.form.cancel')}>
-          <SheetBody
-            title={t('enquiries.form.assignedTo')}
-            close={t('enquiries.form.cancel')}
-            onClose={() => setAssigning(false)}
-            closeTestID="enquiry.assigned.close"
-          >
-            <Choices
-              items={assignees.map((person) => ({
-                key: person.membershipId,
-                title: personWords(person, t, true),
-              }))}
-              on={enquiry.assignedTo?.membershipId ?? null}
-              onPick={(assignedTo) => {
-                setAssigning(false);
-                void changed(api.editEnquiry(organisation.id, enquiry.id, { assignedTo })).catch(
-                  () => undefined,
-                );
-              }}
-              testID="enquiry.assigned"
-            />
-          </SheetBody>
-        </SheetLayer>
-      )}
+      <OverPhoneFrame phone={layout === 'phone'}>
+        {telling != null && told != null && booking == null && !docked && (
+          <SheetLayer onClose={() => setTelling(null)} label={t('enquiries.tell.close')}>
+            {panel}
+          </SheetLayer>
+        )}
+        {closing && booking == null && telling == null && !docked && (
+          <SheetLayer onClose={() => setClosing(false)} label={t('enquiries.page.keepOpen')}>
+            {panel}
+          </SheetLayer>
+        )}
+        {booking != null && !docked && (
+          <SheetLayer onClose={() => setBooking(null)} label={t('enquiries.consultations.cancel')}>
+            {panel}
+          </SheetLayer>
+        )}
+        {cancelling != null && (
+          <CancelConsultationAsk
+            organisationId={organisation.id}
+            enquiry={enquiry}
+            consultation={cancelling}
+            onKeep={() => setCancelling(null)}
+            onDone={(next) => {
+              setCancelling(null);
+              offer(next, cancelling.id, 'cancelled', t('enquiries.consultations.cancelledSaid'));
+            }}
+          />
+        )}
+        {assigning && (
+          <SheetLayer onClose={() => setAssigning(false)} label={t('enquiries.form.cancel')}>
+            <SheetBody
+              title={t('enquiries.form.assignedTo')}
+              close={t('enquiries.form.cancel')}
+              onClose={() => setAssigning(false)}
+              closeTestID="enquiry.assigned.close"
+            >
+              <Choices
+                items={assignees.map((person) => ({
+                  key: person.membershipId,
+                  title: personWords(person, t, true),
+                }))}
+                on={enquiry.assignedTo?.membershipId ?? null}
+                onPick={(assignedTo) => {
+                  setAssigning(false);
+                  void changed(api.editEnquiry(organisation.id, enquiry.id, { assignedTo })).catch(
+                    () => undefined,
+                  );
+                }}
+                testID="enquiry.assigned"
+              />
+            </SheetBody>
+          </SheetLayer>
+        )}
+        {deleteSheet}
+      </OverPhoneFrame>
       {edits > 0 && (
         <EnquiryFormScreen
           key={edits}
@@ -775,10 +782,14 @@ function EnquiryLoaded({
           }}
         />
       )}
-      {deleteSheet}
       {toast}
     </AppFrame>
   );
+}
+
+/** On a phone a sheet lies over the whole frame, tab bar included, as the demo's frame overlay has it. */
+function OverPhoneFrame({ phone, children }: { phone: boolean; children: ReactNode }) {
+  return phone ? <OverFrame>{children}</OverFrame> : <>{children}</>;
 }
 
 /** What the clock kept, read only: no way to reach them, no notes, no Edit, no Where, no Reopen. */
@@ -895,7 +906,7 @@ function ErasedEnquiry({
         back={{ label: back.label, onPress: back.onPress, testID: 'enquiry.back' }}
         spacing={SPACING}
       />
-      {overlay}
+      <OverPhoneFrame phone={kind === 'phone'}>{overlay}</OverPhoneFrame>
       {toast}
     </AppFrame>
   );

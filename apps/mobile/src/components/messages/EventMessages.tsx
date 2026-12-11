@@ -1,4 +1,5 @@
 import {
+  type AudienceBook,
   type AutomaticSendDetails,
   type AutomaticSendRow,
   type GuestMessageChannel,
@@ -34,8 +35,12 @@ import {
   serverClock,
   countdownDeadline,
   countdownEdges,
-  countdownReads,
+  countdownNow,
   readFewAtATime,
+  type Who,
+  audienceRefusal,
+  deletedGroups,
+  groupsOf,
 } from '@soirely/domain';
 import { randomUUID } from 'expo-crypto';
 import {
@@ -67,13 +72,18 @@ import { api } from '../../api.ts';
 import { followReadingAgain, readAgainAfterFailing } from '../../followTopic.ts';
 import { currentLocale } from '../../i18n/index.ts';
 import {
+  ALL_GUESTS,
   BLANK,
+  type Counts,
   type SendKey,
   type SendProblem,
   TO_CHOICES,
   type ToChoice,
   type Written,
+  countOf,
   firstOver,
+  quickOf,
+  whoKey,
   followChip,
   followFoot,
   checkLine,
@@ -93,6 +103,8 @@ import {
   WAITING,
   type Going,
   toWords,
+  type Unloaded,
+  unloadedOf,
 } from '../../kit/guestMessages.ts';
 import { forgetFocusAtZero } from '../../kit/focusAtZero.ts';
 import { afterRefusal, type Missed, overAfter, readAsStopped } from '../../kit/notCancelled.ts';
@@ -138,7 +150,7 @@ import { MessageGlyph } from '../MessageMarks.tsx';
 import { OfflineBand } from '../OfflineBand.tsx';
 import { readOut, ReadsAloud } from '../ReadOut.tsx';
 import { Screen, useWindowOrigin } from '../Screen.tsx';
-import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
+import { focusField, moveScreenReaderFocus } from '../screenReaderFocus.ts';
 import { Back, Pill } from '../SettingsParts.tsx';
 import {
   type Anchor,
@@ -157,7 +169,6 @@ import { pageTitle } from '../topTitle.ts';
 import { useEdgeSwipeBack } from '../useEdgeSwipeBack.ts';
 import { useSystemBack } from '../useSystemBack.ts';
 import {
-  type Counts,
   type FieldWords,
   MiniComposer,
   NewComposer,
@@ -165,13 +176,14 @@ import {
   RefusedLine,
   SendButton,
   ToHead,
-  ToPicker,
   WhyNot,
-  useChip,
   useLimitWords,
   useTokenNames,
 } from './Composer.tsx';
 import { AutomaticCard, AutomaticTile } from './AutomaticCard.tsx';
+import { ToAudience } from './ToAudience.tsx';
+import { chipWords, refusalLine } from '../../kit/whoWords.ts';
+import { useAudienceMatch } from './useAudienceMatch.ts';
 import { PhoneBar } from './PhoneBar.tsx';
 import { OverFrame } from '../FrameOverlay.tsx';
 import { Pushed } from './Pushed.tsx';
@@ -199,6 +211,7 @@ import {
   laterParts,
 } from './Unsent.tsx';
 import { showsFailedRead } from './failedRead.ts';
+import { gate } from './messagesGate.ts';
 import { WhenItGoes } from './WhenItGoes.tsx';
 import { InsertMenu, MessagePreview, PreviewBar } from './WriteItOnce.tsx';
 
@@ -269,7 +282,7 @@ const NEW_DRAFT: Draft = {
 /** The check greyed while Soirely answers its Send to {count} people. */
 const waits = (step: Step) => step.kind === 'check' && answering(step.going);
 
-const NO_COUNTS: Counts = { all: null, coming: null, notReplied: null };
+const NO_COUNTS: Counts = {};
 
 /** The countdown on a message, Sending… once it is over after a Cancel that failed, and that Cancel's line under it (sc-134174). */
 function CountingOn({
@@ -335,7 +348,6 @@ export function EventMessages({
 }) {
   const { t } = useTranslation();
   const { organisation } = useSignedIn();
-  const chip = useChip();
   const limits = useLimitWords();
   const now = useServerNow();
   const phone = kind === 'phone';
@@ -359,7 +371,7 @@ export function EventMessages({
   if (moved != null && showing !== landedOn && !movedOn) setMovedOn(true);
   const notice = moved == null || movedOn ? null : <SwitchedNotice said={moved} />;
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [counts, setCounts] = useState<Counts>(NO_COUNTS);
+  const [tallies, setCounts] = useState<Counts>(NO_COUNTS);
   const [detail, setDetail] = useState<GuestMessageDetails | null>(null);
   const [told, setTold] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
@@ -428,9 +440,16 @@ export function EventMessages({
   const [inserting, setInserting] = useState(false);
   const [insertAt, setInsertAt] = useState<Anchor | null>(null);
   const [guests, setGuests] = useState<PickableGuest[] | null>(null);
-  const [reach, setReach] = useState<Reach>({});
+  const [reached, setReach] = useState<Reach>({});
   const [gone, setGone] = useState<readonly string[]>([]);
-  const [nobodyLeft, setNobodyLeft] = useState<{ name: string; to: ToChoice } | null>(null);
+  const [nobodyLeft, setNobodyLeft] = useState<{ name: string; to: string } | null>(null);
+  const [book, setBook] = useState<AudienceBook | null>(null);
+  const [toRefused, setToRefused] = useState<string | null>(null);
+  const [failed, setFailed] = useState<Readonly<Record<Unloaded, boolean>>>({
+    saved: false,
+    guests: false,
+  });
+  const [trying, setTrying] = useState<Unloaded | null>(null);
   const [previewing, setPreviewing] = useState<Previewing | null>(null);
   const previewedLast = useRef<Previewing | null>(null);
 
@@ -442,11 +461,24 @@ export function EventMessages({
   useEffect(() => failing.stop, [failing]);
   const keysUp = useKeysUp();
   const [asks] = useState(latestAsks);
-  const textsReach = useTextsReach(
+  const writingTo = draft?.written.to ?? ALL_GUESTS;
+  const textsReach = useTextsReach(event.id, writingTo, draft != null && open?.kind === 'new');
+  const counted = useAudienceMatch(
     event.id,
-    draft?.written.to ?? 'all',
-    draft != null && open?.kind === 'new',
+    draft != null && open?.kind === 'new' && writingTo.kind === 'conditions'
+      ? writingTo.conditions
+      : null,
+    offline == null,
   );
+  const groups = groupsOf(book, counted.match?.conditions ?? []);
+  // Guests who…'s count is To's count: the chip, Preview as and Send read it as they read a quick pick's.
+  const counts: Counts =
+    counted.match == null ? tallies : { ...tallies, [whoKey(writingTo)]: counted.match.count };
+  const reach: Reach =
+    counted.match == null
+      ? reached
+      : { ...reached, [whoKey(writingTo)]: counted.match.guests.map((guest) => guest.id) };
+  const chip = (to: Who) => chipWords(to, counts, book?.audiences ?? [], t, currentLocale());
 
   useEffect(() => {
     if (!reads) {
@@ -455,7 +487,10 @@ export function EventMessages({
     }
     let current = true;
 
-    api.guestMessages(event.id).then(
+    gate(
+      (signal) => api.guestMessages(event.id, { signal }),
+      () => !current,
+    ).then(
       (found) => {
         if (!current) return;
         failing.answered('list');
@@ -484,7 +519,10 @@ export function EventMessages({
     if (!reads) return undefined;
     let current = true;
 
-    api.waitingForCredits(event.id).then(
+    gate(
+      (signal) => api.waitingForCredits(event.id, { signal }),
+      () => !current,
+    ).then(
       (found) => current && setHeld(found),
       () => undefined,
     );
@@ -501,7 +539,10 @@ export function EventMessages({
     if (!reads) return undefined;
     let current = true;
 
-    api.automaticMessages(event.id).then(
+    gate(
+      (signal) => api.automaticMessages(event.id, { signal }),
+      () => !current,
+    ).then(
       (card) => current && setAuto({ kind: 'loaded', card }),
       () => current && setAuto((was) => (was.kind === 'loaded' ? was : { kind: 'failed' })),
     );
@@ -544,7 +585,10 @@ export function EventMessages({
     if (sentDay == null) return undefined;
     let current = true;
 
-    api.automaticSend(event.id, sentDay).then(
+    gate(
+      (signal) => api.automaticSend(event.id, sentDay, { signal }),
+      () => !current,
+    ).then(
       (found) => {
         if (!current) return;
         setSentSend(found);
@@ -565,7 +609,10 @@ export function EventMessages({
     }
     let current = true;
 
-    api.guestMessage(event.id, openId).then(
+    gate(
+      (signal) => api.guestMessage(event.id, openId, { signal }),
+      () => !current,
+    ).then(
       (found) => {
         if (!current) return;
         failing.answered('open');
@@ -593,7 +640,11 @@ export function EventMessages({
 
     readFewAtATime(
       followIds.split(' '),
-      (id) => api.guestMessage(event.id, id),
+      (id) =>
+        gate(
+          (signal) => api.guestMessage(event.id, id, { signal }),
+          () => !current,
+        ),
       () => !current,
     ).then(
       (found) => {
@@ -657,6 +708,8 @@ export function EventMessages({
 
   // Counted again each time To is about to be used, so a guest added since is in the figure.
   const writing = open?.kind === 'new';
+  // Read again once the connection is back, so a read that failed while offline is not left failed.
+  const online = offline == null;
 
   useEffect(() => {
     if (!manages) return undefined;
@@ -665,14 +718,33 @@ export function EventMessages({
       if (current) setCounts((was) => ({ ...was, [choice]: count }));
     };
 
+    const settled = (list: Unloaded, ok: boolean) => {
+      if (current) setFailed((was) => ({ ...was, [list]: !ok }));
+    };
+
+    api.audienceBook(event.id).then(
+      (found) => {
+        if (current) setBook(found);
+        settled('saved', true);
+      },
+      () => settled('saved', false),
+    );
+
     for (const choice of TO_CHOICES) {
       const read =
         choice === 'all'
-          ? api.guestMessageGuests(event.id).then((found) => {
-              if (current) setGuests(found);
+          ? api.guestMessageGuests(event.id).then(
+              (found) => {
+                if (current) setGuests(found);
+                settled('guests', true);
 
-              return found.length;
-            })
+                return found.length;
+              },
+              (error: unknown) => {
+                settled('guests', false);
+                throw error;
+              },
+            )
           : api.audienceMatch(event.id, [{ type: choice }]).then((match) => {
               const ids = match.guests.map((guest) => guest.id);
               if (current) setReach((was) => ({ ...was, [choice]: ids }));
@@ -689,7 +761,26 @@ export function EventMessages({
     return () => {
       current = false;
     };
-  }, [event.id, manages, writing]);
+  }, [event.id, manages, writing, online]);
+
+  const unloaded = unloadedOf(failed, { saved: book, guests });
+  const tryAgain = (list: Unloaded) => {
+    if (trying != null) return;
+    setTrying(list);
+    const read =
+      list === 'saved'
+        ? api.audienceBook(event.id).then(setBook)
+        : api.guestMessageGuests(event.id).then((found) => {
+            setGuests(found);
+            setCounts((was) => ({ ...was, all: found.length }));
+          });
+    read
+      .then(
+        () => setFailed((was) => ({ ...was, [list]: false })),
+        () => undefined,
+      )
+      .finally(() => setTrying(null));
+  };
 
   const editAgain = () => {
     previewedLast.current = previewing;
@@ -805,7 +896,8 @@ export function EventMessages({
   const change = (next: (was: Draft) => Draft) =>
     setDraft((was) => (was == null ? was : next(was)));
 
-  const write = (next: Partial<Written>) =>
+  const write = (next: Partial<Written>) => {
+    if (next.to != null) setToRefused(null);
     change((was) => {
       if (waits(was.step)) return was;
       const written = { ...was.written, ...next };
@@ -825,9 +917,10 @@ export function EventMessages({
         cancelled: next.message == null && was.cancelled === true,
       };
     });
+  };
 
-  const nobody = (choice: ToChoice) => {
-    setCounts((was) => ({ ...was, [choice]: 0 }));
+  const nobody = (to: Who) => {
+    setCounts((was) => ({ ...was, [whoKey(to)]: 0 }));
     change((was) => ({ ...was, step: { kind: 'write' }, cancelled: false }));
     readOut(t('eventMessages.nobodyMatches'));
     moveScreenReaderFocus(chipRef.current);
@@ -844,6 +937,28 @@ export function EventMessages({
     const line = refusalWords(problem, t);
 
     change((was) => ({ ...was, step: { kind: 'write' }, line, cancelled: false }));
+  };
+
+  const chooseNone = () => {
+    setPicks(false);
+    setToRefused(t('eventMessages.chooseOne'));
+    setTimeout(() => moveScreenReaderFocus(chipRef.current), SETTLED_MS);
+  };
+
+  /** Send refused before asking Soirely (sc-31556): nobody chosen beside To; no condition, or a deleted group's, beside Send. */
+  const refusedTo = (to: Who): boolean => {
+    if (to.kind === 'chosen' && to.ids.length === 0) {
+      chooseNone();
+
+      return true;
+    }
+    // A quick pick matching nobody keeps its own answer, Nobody matches beside To.
+    const count = quickOf(to) == null ? countOf(to, counts) : null;
+    const refusal = audienceRefusal(to, deletedGroups(to, groups), count);
+    if (refusal == null) return false;
+    change((was) => ({ ...was, line: refusalLine(refusal, t) }));
+
+    return true;
   };
 
   const check = () => {
@@ -864,6 +979,7 @@ export function EventMessages({
 
       return;
     }
+    if (draft.follows == null && refusedTo(written.to)) return;
     change((was) => ({
       ...was,
       step: { kind: 'checking' },
@@ -1003,7 +1119,7 @@ export function EventMessages({
     const was = missed;
     setMissed(null);
 
-    cancelAnswered(api.stopGuestMessageCountdown(event.id, id))
+    cancelAnswered(gate.write(() => api.stopGuestMessageCountdown(event.id, id)))
       .then(
         () => stopped(message, id),
         (error: unknown) => {
@@ -1034,7 +1150,7 @@ export function EventMessages({
     } else if (follows != null) {
       park();
       setDraft({ ...NEW_DRAFT, written, follows: { id: follows, people: followPeople } });
-      setTimeout(() => bodyRef.current?.focus(), SETTLED_MS);
+      setTimeout(() => focusField(bodyRef.current), SETTLED_MS);
       readOut(t('eventMessages.cancelledBack'));
     } else {
       setDraft({ ...NEW_DRAFT, written, cancelled: !phone });
@@ -1189,6 +1305,11 @@ export function EventMessages({
     const { written } = draft;
     const follows = draft.follows?.id ?? null;
 
+    if (follows == null && refusedTo(written.to)) {
+      setLater(null);
+
+      return;
+    }
     key.current = sendKey(key.current, written, randomUUID, at, follows);
     setMissed(null);
     setLater((was) => (was == null ? was : { ...was, refused: null, busy: true }));
@@ -1362,7 +1483,7 @@ export function EventMessages({
           ? matched.ids
           : undefined;
 
-  const to = (editingOpen ? editing.written.to : draft?.written.to) ?? 'all';
+  const to = (editingOpen ? editing.written.to : draft?.written.to) ?? ALL_GUESTS;
   const people = editingOpen
     ? editedIds == null
       ? null
@@ -1378,9 +1499,9 @@ export function EventMessages({
           )
       : peopleInTo(guests, reach, to, gone, currentLocale());
   const previewOff =
-    !editingOpen && !followingOpen && counts[to] === 0
+    !editingOpen && !followingOpen && countOf(to, counts) === 0
       ? { quiet: true as const }
-      : nobodyLeft?.to === to
+      : nobodyLeft?.to === whoKey(to)
         ? { line: t('eventMessages.nobodyLeft', { name: nobodyLeft.name }) }
         : people == null || people.length === 0
           ? { quiet: true as const }
@@ -1415,7 +1536,7 @@ export function EventMessages({
 
         return;
       }
-      setNobodyLeft({ name: after.name, to });
+      setNobodyLeft({ name: after.name, to: whoKey(to) });
       previewedLast.current = null;
       setPreviewing(null);
       readOut(t('eventMessages.nobodyLeft', { name: after.name }));
@@ -1509,7 +1630,7 @@ export function EventMessages({
       : item({
           id: 'draft',
           title: t('eventMessages.newMessage'),
-          line: `${chip(newDraft.written.to, counts)} · ${t('eventMessages.notSentYet')}`,
+          line: `${chip(newDraft.written.to)} · ${t('eventMessages.notSentYet')}`,
           when: undefined,
           tag: undefined,
           selected: !phone && open?.kind === 'new',
@@ -1554,6 +1675,7 @@ export function EventMessages({
     const busy = followUp ? `${t('eventMessages.followUp')} · ` : '';
     const goes = row.goesAt == null ? '' : formatEventMoment(row.goesAt, zone, locale);
     const ended = row.endedAt == null ? '' : formatEventClock(row.endedAt, zone, locale);
+    const counting = row.state === 'countdown' ? countdownNow(row) : null;
     const shown =
       row.state === 'scheduled'
         ? {
@@ -1587,13 +1709,11 @@ export function EventMessages({
                 }
               : {
                   line: `${busy}${
-                    row.state === 'countdown'
-                      ? row.sendsAt == null
+                    counting == null
+                      ? rowLine(t, row, first)
+                      : counting.sending
                         ? `${audience} · ${t('eventMessages.sending')}`
-                        : t('eventMessages.sendingIn', {
-                            count: countdownReads(row, { lowest: 1 }),
-                          })
-                      : rowLine(t, row, first)
+                        : t('eventMessages.sendingIn', { count: counting.count })
                   }`,
                   when: rowWhen(row.sentAt, now, locale, event.timeZone),
                   tag:
@@ -1807,7 +1927,7 @@ export function EventMessages({
 
   const mini = manages ? (
     <MiniComposer
-      to={chip(draft?.written.to ?? 'all', counts)}
+      to={chip(draft?.written.to ?? ALL_GUESTS)}
       reason={closedWords}
       onOpen={startNew}
     />
@@ -2025,7 +2145,24 @@ export function EventMessages({
           change((was) => (waits(was.step) ? was : { ...was, step: { kind: 'write' } }));
           setTimeout(() => moveScreenReaderFocus(sendRef.current), 350);
         }}
-        miniTo={chip(draft.written.to, counts)}
+        miniTo={chip(draft.written.to)}
+        to={{
+          chip: chip(draft.written.to),
+          refused: toRefused,
+          picker: {
+            eventId: event.id,
+            book,
+            groups,
+            guests,
+            counted,
+            unloaded,
+            trying,
+            addresses: roleHolds(event, 'guests.manage'),
+            onBook: setBook,
+            onChooseNone: chooseNone,
+            onRetry: tryAgain,
+          },
+        }}
       />
     );
   else if (open != null && open.kind !== 'new') {
@@ -2044,7 +2181,7 @@ export function EventMessages({
       shown != null
         ? followChip(t, shown, followPeople, currentLocale())
         : justSent != null
-          ? chip(justSent.written.to, counts)
+          ? chip(justSent.written.to)
           : '';
     const toWho = (id: string) => setOpen({ kind: 'reached', id, of: openId ?? id });
     const dayOf = (one: GuestMessageDetails) =>
@@ -2228,8 +2365,8 @@ export function EventMessages({
     // While a follow-up is written, To in place of the line under the title: locked to whom the first message went.
     const lockedTo = followingOpen ? (
       <ToHead
-        to="all"
-        counts={counts}
+        chip=""
+        nobody={false}
         picking={false}
         chipRef={chipRef}
         onPicking={() => undefined}
@@ -2787,6 +2924,7 @@ function NewPage({
   onChangeIt,
   onLater,
   laterRef,
+  to,
 }: {
   phone: boolean;
   offline: Stale | null;
@@ -2823,6 +2961,15 @@ function NewPage({
   onChangeIt: () => void;
   onLater: () => void;
   laterRef: RefObject<ViewInstance | null>;
+  /** To's chip and its picker: saved audiences, Choose guests and Guests who… (sc-31556). */
+  to: {
+    chip: string;
+    refused: string | null;
+    picker: Omit<
+      Parameters<typeof ToAudience>[0],
+      'open' | 'to' | 'counts' | 'offline' | 'phone' | 'opener' | 'onTo' | 'onClose'
+    >;
+  };
 }) {
   const { t } = useTranslation();
   const keysUp = useKeysUp();
@@ -2841,9 +2988,10 @@ function NewPage({
 
   const toHead = (
     <ToHead
-      to={written.to}
+      chip={to.chip}
+      nobody={written.to.kind !== 'chosen' && countOf(written.to, counts) === 0}
+      refused={to.refused}
       picking={picks}
-      counts={counts}
       chipRef={chipRef}
       onPicking={onPicks}
       channels={written.channels}
@@ -3028,15 +3176,15 @@ function NewPage({
         {!toFixed && !toFolded && toHead}
       </ScrollView>
       {draft.line != null && <RefusedLine words={draft.line} />}
-      <ToPicker
+      <ToAudience
+        {...to.picker}
         open={picks}
         to={written.to}
         counts={counts}
+        offline={offline}
+        phone={phone}
         opener={chipRef}
-        onChoose={(to) => {
-          onWrite({ to });
-          onPicks(false);
-        }}
+        onTo={(next) => onWrite({ to: next })}
         onClose={() => onPicks(false)}
       />
       <View ref={composer} collapsable={false} onLayout={measureFoot}>

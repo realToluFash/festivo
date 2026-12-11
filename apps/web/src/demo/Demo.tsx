@@ -33,6 +33,7 @@ import { CONTRACT_PAGES } from './contract.ts';
 import { AllCredits } from './Credits.tsx';
 import { CREDITS_PAGES } from './credits.ts';
 import { StaffContract } from './StaffContract.tsx';
+import { SupportBilling } from './SupportBilling.tsx';
 import { UsageWarning } from './UsageWarning.tsx';
 import { USAGE_WARNING_PAGES } from './usageWarning.ts';
 import { LimitReached } from './LimitReached.tsx';
@@ -59,6 +60,8 @@ import { ENQUIRIES_PAGES } from './enquiries.ts';
 import { ENQUIRY_EVENT_PAGES } from './enquiryToEvent.ts';
 import { ASSIST_PAGES } from './assistantDraft.ts';
 import { ASSISTANT_PAGES, AssistantAreas } from './AssistantAreas.tsx';
+import { BUDGET_ASSIST_PAGES, BudgetAssistant } from './BudgetAssistant.tsx';
+import { RUNNING_ORDER_PAGES } from './runningOrder.ts';
 import { ERASE_PAGES } from './enquiryErase.ts';
 import { EnquiriesArea, EnquiriesList } from './Enquiries.tsx';
 import { EditEnquiry, NewEnquiry } from './EnquiryForm.tsx';
@@ -158,6 +161,8 @@ import { NightPage } from './Night.tsx';
 import { NIGHT_KEPT_PAGES, NIGHT_PAGES } from './night.ts';
 import { StationsPage } from './Stations.tsx';
 import { STAFF_TAB_PAGES } from './staffTabs.ts';
+import { SUPPORT_BILLING_PAGES } from './supportBilling.ts';
+import { SUPPORT_CREDITS_PAGES } from './supportCredits.ts';
 import { STATIONS_PAGES } from './stations.ts';
 import { TeamPage } from './Team.tsx';
 import { TEAM_STATES, type TeamStateName } from './team.ts';
@@ -378,6 +383,7 @@ export default function Demo() {
       <Route path="events/:id/run" element={<RunViewPage />} />
       <Route path="events/:id/night" element={<NightPage />} />
       <Route path="events/:id/assistant" element={<AssistantAreas />} />
+      <Route path="events/:id/assistant/budget" element={<BudgetAssistant />} />
       <Route path="screen/:place" element={<RoomScreenPage />} />
       <Route path="cue/:who" element={<CuePageRoute />} />
       <Route path="handoff" element={<HandoffPage />} />
@@ -427,6 +433,7 @@ export default function Demo() {
       <Route path="settings/plan-and-billing/credits" element={<AllCredits />} />
       <Route path="settings/plan-and-billing/contract" element={<ContractBilling />} />
       <Route path="support/contract" element={<StaffContract />} />
+      <Route path="support/billing" element={<SupportBilling />} />
       <Route path="contract-email" element={<ContractEmail />} />
       <Route path="usage-warning" element={<UsageWarning />} />
       <Route path="limit-reached" element={<LimitReached />} />
@@ -860,6 +867,13 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
         <DemoPage id="38" title="38 · AI assistance">
           <h3>The assistant beside any event area (sc-3982) · desktop, 1280 × 800</h3>
           <BoardPages pages={ASSISTANT_PAGES} />
+          <h3>The assistant drafts a budget and costs a question (sc-108) · desktop, 1280 × 800</h3>
+          <BoardPages pages={BUDGET_ASSIST_PAGES} />
+          <h3>
+            The assistant drafts a running order beside Schedule, accepted line by line (sc-3995) ·
+            desktop, 1280 × 800
+          </h3>
+          <BoardPages pages={RUNNING_ORDER_PAGES} />
         </DemoPage>
 
         <DemoPage id="37" title="37 · Billing">
@@ -888,6 +902,16 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
             and the emails (sc-613) · desktop, the emails at 600 px
           </h3>
           <BoardPages pages={CONTRACT_PAGES} />
+          <h3>
+            Billing in the support console: every section, empty, one failed to load, and
+            Organisation not found (sc-3952) · desktop, and the desk reflowed at 320
+          </h3>
+          <BoardPages pages={SUPPORT_BILLING_PAGES} />
+          <h3>
+            Credits on Billing in the support console: Grant credits, Credit back, their refusals,
+            and Awaiting approval above 10,000 (sc-147455) · desktop, and the desk reflowed at 320
+          </h3>
+          <BoardPages pages={SUPPORT_CREDITS_PAGES} />
           <h3>
             The Credits card’s ledger and All credit entries (sc-99054) · desktop, and 320 px in
             English and French
@@ -973,6 +997,10 @@ const QUEUE_WHAT: Record<QueueStateName, string> = {
   waiterSame: 'Row C moved up: Kunle’s next table is still Table 5',
   asWell: 'Kunle is on Section B as well, Table 6 owed since 20:28',
   asWellTie: 'Kunle is on Section B as well, a tie for first',
+  choice: 'Run out holds guests for a choice: Table 5, Table 4’s started tray, two seats',
+  choiceOwed: 'Table 10’s only owed plate waits for a choice: no tag; Row C keeps its tag',
+  choiceMade: 'After the choices: Table 5 to serve, the seats waiting on the kitchen',
+  choiceOwedMade: 'Table 10’s replacement chosen: owed since 20:31, it goes before Row C',
 };
 
 const QUEUE_PAGES = [

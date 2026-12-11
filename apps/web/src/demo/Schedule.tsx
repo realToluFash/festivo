@@ -1,10 +1,22 @@
-import { Fragment, type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import {
+  type Dispatch,
+  Fragment,
+  type KeyboardEvent,
+  type SetStateAction,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { Link, Navigate, useParams, useSearchParams } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { type Tell, TextAction } from '../components/SettingsParts.tsx';
 import { Toast } from '../components/Toast.tsx';
 import { DemoBell } from './DemoBell.tsx';
+import { AssistantButton, AssistantProvider } from './AssistantPanel.tsx';
+import { panelStateOf, startOf } from './assistantPanel.ts';
+import { RunAside } from './RunningOrder.tsx';
+import { runStart, runStateOf } from './runningOrder.ts';
 import { EventsShell } from './EventParts.tsx';
 import { EventSidebar } from './EventSidebar.tsx';
 import { EVENT_WORDS, type SampleEvent, sampleEvent } from './events.ts';
@@ -84,15 +96,17 @@ export function SchedulePage() {
   const raw = params.get('state');
   const locale = params.get('locale');
   const zone = params.get('zone');
+  const assistant = params.get('assistant');
   useSwitcherStart();
 
   return (
     <ScheduleAt
-      key={`${id ?? ''}|${raw ?? ''}|${locale ?? ''}|${zone ?? ''}`}
+      key={`${id ?? ''}|${raw ?? ''}|${locale ?? ''}|${zone ?? ''}|${assistant ?? ''}`}
       id={id}
       raw={raw}
       tab={params.get('tab')}
       reader={readerOf(locale, zone)}
+      assistant={assistant}
     />
   );
 }
@@ -102,14 +116,27 @@ function ScheduleAt({
   raw,
   tab,
   reader,
+  assistant,
 }: {
   id: string | undefined;
   raw: string | null;
   tab: string | null;
   reader: Reader;
+  /** sc-3995: ?assistant=<state> opens sc-3982's panel beside Schedule with the running-order draft. */
+  assistant: string | null;
 }) {
   const [event] = useState(() => sampleEvent(id));
-  const [first] = useState(() => scheduleStart(raw));
+  const [run] = useState(() => {
+    const one = runStateOf(assistant);
+
+    return one == null ? null : runStart(one);
+  });
+  const [first] = useState(() => {
+    const base = scheduleStart(raw);
+
+    return run == null ? base : { ...base, items: run.items, manage: run.manage };
+  });
+  const [items, setItems] = useState<Item[]>(first.items);
   const kept = useKept(
     id ?? '',
     'schedule',
@@ -123,7 +150,7 @@ function ScheduleAt({
   if (kept.offline && kept.asOf == null)
     return <EventNotLoaded id={event.id} onRetry={kept.retry} />;
 
-  return (
+  const page = (
     <EventsShell
       renderSide={(tell, covered) => (
         <EventSidebar
@@ -135,15 +162,43 @@ function ScheduleAt({
           waiting={waitingLine(keptInbox())}
         />
       )}
+      renderAside={
+        run == null
+          ? undefined
+          : (tell, covered) => (
+              <RunAside
+                start={run}
+                eventName={event.name}
+                reader={reader}
+                schedule={{ items, set: setItems }}
+                tell={tell}
+                inert={covered}
+              />
+            )
+      }
     >
       {(tell) =>
         kept.offline && !kept.areaKept ? (
           <ScheduleNotKept event={event} kept={kept} tell={tell} />
         ) : (
-          <ScheduleView first={first} event={event} reader={reader} tell={tell} kept={kept} />
+          <ScheduleView
+            first={first}
+            items={items}
+            setItems={setItems}
+            event={event}
+            reader={reader}
+            tell={tell}
+            kept={kept}
+          />
         )
       }
     </EventsShell>
+  );
+
+  return run == null ? (
+    page
+  ) : (
+    <AssistantProvider start={startOf(panelStateOf('empty'))}>{page}</AssistantProvider>
   );
 }
 
@@ -184,6 +239,7 @@ function ScheduleCrumbs({ event, tell }: { event: SampleEvent; tell: Tell }) {
           <Link to={nightAtUrl()}>{NW.title}</Link>
         </nav>
       )}
+      <AssistantButton />
       <DemoBell tell={tell} />
     </div>
   );
@@ -212,18 +268,22 @@ function ScheduleNotKept({ event, kept, tell }: { event: SampleEvent; kept: Kept
 
 function ScheduleView({
   first,
+  items,
+  setItems,
   event,
   reader,
   tell,
   kept,
 }: {
   first: ScheduleStart;
+  /** Held above the page, so sc-3995's panel beside it saves to the same list. */
+  items: Item[];
+  setItems: Dispatch<SetStateAction<Item[]>>;
   event: SampleEvent;
   reader: Reader;
   tell: Tell;
   kept: Kept;
 }) {
-  const [items, setItems] = useState<Item[]>(first.items);
   const [day, setDay] = useState(first.day);
   const [panel, setPanel] = useState<Panel>(first.panel);
   const [form, setForm] = useState<Form | null>(first.form);

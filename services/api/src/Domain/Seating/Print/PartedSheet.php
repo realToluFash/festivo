@@ -275,7 +275,7 @@ final readonly class PartedSheet
             $scale = new Box($frame->x0, $frame->y1 + 9, $frame->x0 + (null === $this->scaleAt ? 0.0 : ($this->scaleAt)($s)), $frame->y1 + 24);
             $furniture = Vec\map($drawn, fn (PlanItem $item): Solid => $this->solidOn($item, $fit));
             $spaces = Vec\flat_map($drawn, fn (PlanItem $item): array => Vec\map($this->spacesOf[$item->id] ?? [], static fn (Box $space): Box => $space->scaled($s)->moved($fit->ox, $fit->oy)));
-            $sheet = new Box(Sheet::PRINTABLE, $top, $fit->right(), $h - $under + 12);
+            $sheet = new Box(Sheet::PRINTABLE, $top, $fit->right(), Math\maxva($h - $under + 12, $scale->y1));
             $refs = [];
             $chips = [];
             $placedBy = [];

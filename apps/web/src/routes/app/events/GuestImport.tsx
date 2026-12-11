@@ -1,6 +1,7 @@
 import { ApiError, type OrganisationEvent } from '@soirely/api-client';
 import {
   type Analysis,
+  type Bulks,
   type Decisions,
   IMPORT_FILTERS,
   IMPORT_MEANINGS,
@@ -12,11 +13,13 @@ import {
   type ImportPlan,
   type ImportProblem,
   type ImportVerb,
+  type LikeOffer,
   type LimitRefusal,
   type ReadSheet,
   type Refusals,
   type SheetRefusal,
   analyse,
+  applyLike,
   chooseMeaning,
   columnCounts,
   columnsMissing,
@@ -27,19 +30,25 @@ import {
   firstColumnMissing,
   fixId,
   fixesOf,
+  forgetProblem,
   goneGuests,
   importCounts,
   importVerbOf,
+  likeCounts,
+  likeOffer,
+  likeProblems,
   limitRefusalOf,
   numberFormat,
   planOf,
   addRefusals,
   refusedRows,
   sheetRefusal,
+  shownHeld,
   shownPhase,
   shownProblems,
   undecide,
   undecideRefused,
+  undoPress,
   withRefusals,
 } from '@soirely/domain';
 import {
@@ -73,7 +82,9 @@ import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { useLoadedAt, useServerNow } from '../../../serverNow.ts';
 import { canOn } from '../../../session.ts';
 import { writingToGuests } from './messagesArea.ts';
+import { ImportRunsLayers, ImportsSoFar } from './ImportsSoFar.tsx';
 import { MovedHere } from './MovedHere.tsx';
+import { useImportRuns } from './useImportRuns.ts';
 import '../../../components/SettingsParts.css';
 import '../../../components/eventsDesk.css';
 import './guests.css';
@@ -137,6 +148,8 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
   );
   const [decisions, setDecisions] = useState<Decisions>(kept?.decisions ?? {});
   const [filter, setFilter] = useState<ImportFilter>('all');
+  const [held, setHeld] = useState<string | null>(null);
+  const [bulks, setBulks] = useState<Bulks>({});
   const [load, setLoad] = useState<ContextLoad>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [refused, setRefused] = useState<Refusals>(new Map());
@@ -154,6 +167,8 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
   const refusedRow = useRef<number | null>(null);
   const reopened = kept != null && step !== 'created';
   const readOnly = useReadOnlyRefusal('import', () => heading.current?.focus());
+  const runs = useImportRuns(event.id, step === 'file', setSaid);
+  const fixWords = useFixWords();
 
   usePageTitle(pageTitle(t, [t('guestImport.title'), event.name]));
 
@@ -254,6 +269,8 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
     setColumns(read);
     setMatched(byHeading(sheet.headings));
     setDecisions({});
+    setBulks({});
+    setHeld(null);
     setRefused(new Map());
     setGone(new Map());
     setFilter('all');
@@ -271,11 +288,58 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
   function openRows(to: ImportFilter, rows: readonly ImportProblem[]): void {
     setStep('fix');
     setFilter(to);
+    setHeld(null);
     const first = rows[0];
     if (first == null) return;
     window.setTimeout(() => {
       root.current?.querySelector<HTMLElement>(`[data-problem="${first.id}"] h3`)?.focus();
     }, 0);
+  }
+
+  function stillToDecide(next: Decisions): number {
+    return analysis == null ? 0 : shownProblems(analysis.problems, next, 'open').length;
+  }
+
+  function decideOne(id: string, key: string): void {
+    if (analysis == null) return;
+    const next = decide(decisions, id, key);
+    setDecisions(next);
+    setHeld(likeProblems(analysis.problems, next, id).length > 0 ? id : null);
+  }
+
+  function undoOne(problem: ImportProblem): void {
+    setDecisions((was) => undecide(was, problem.id));
+    setBulks((was) => forgetProblem(was, problem.id));
+    setSaid(t('guestImport.undone', { row: problem.row }));
+  }
+
+  function applyToLike(problem: ImportProblem): void {
+    const key = decisions[problem.id];
+    const fix = analysis == null ? null : decidedFix(problem, analysis.problems, decisions);
+    if (analysis == null || key == null || fix == null) return;
+    const ids = likeProblems(analysis.problems, decisions, problem.id);
+    const next = applyLike(decisions, ids, key);
+    setDecisions(next);
+    setBulks((was) => ({ ...was, [problem.id]: { key, ids } }));
+    setSaid(
+      t('guestImport.liked', {
+        fix: fixWords(fix, 'fix'),
+        count: ids.length,
+        open: stillToDecide(next),
+      }),
+    );
+  }
+
+  function undoLike(problem: ImportProblem): void {
+    const undone = undoPress(decisions, bulks, problem.id);
+    setDecisions(undone.decisions);
+    setBulks(undone.bulks);
+    setSaid(
+      t('guestImport.undoneAll', {
+        count: undone.back.length,
+        open: stillToDecide(undone.decisions),
+      }),
+    );
   }
 
   function addNothing(): void {
@@ -291,6 +355,8 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
     setSource(null);
     setColumns([]);
     setDecisions({});
+    setBulks({});
+    setHeld(null);
     setRefused(new Map());
     setGone(new Map());
     setFile({ kind: 'drop' });
@@ -315,7 +381,13 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
       const done =
         plan.rows.length === 0
           ? { created: [], updated: 0 }
-          : await api.importGuests(event.id, plan.rows, counts, key);
+          : await api.importGuests(
+              event.id,
+              plan.rows,
+              counts,
+              { file: source.file, read: source.sheet.rows.length },
+              key,
+            );
       const keptRows = keep ? plan.openRows : [];
       if (keptRows.length > 0) {
         const open = new Set(keptRows);
@@ -374,6 +446,7 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
         refusedRow.current = Math.min(...rows.keys());
         setStep('fix');
         setFilter('open');
+        setHeld(null);
         return;
       }
       setFailed(true);
@@ -453,7 +526,9 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
               onStop={stopReading}
               onOther={() => setFile({ kind: 'drop' })}
               onSheet={(named) => file.kind === 'sheets' && takeSheet(file.name, named.sheet)}
-            />
+            >
+              <ImportsSoFar runs={runs} now={now} timeZone={event.timeZone} />
+            </FileStep>
           )}
           {step === 'columns' && source != null && (
             <ColumnsStep
@@ -478,17 +553,27 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
               fine={plan.fates.size - new Set(analysis.problems.map((one) => one.row)).size}
               kept={reopened ? kept : null}
               decisions={decisions}
+              bulks={bulks}
+              held={held}
               filter={filter}
               heading={heading}
-              onFilter={setFilter}
-              onChooseAnother={() => setDiscarding(true)}
-              onDecide={(id, key) => setDecisions((was) => decide(was, id, key))}
-              onUndo={(problem) => {
-                setDecisions((was) => undecide(was, problem.id));
-                setSaid(t('guestImport.undone', { row: problem.row }));
+              onFilter={(to) => {
+                setFilter(to);
+                setHeld(null);
               }}
-              onBack={() => setStep('columns')}
-              onNext={() => setStep('create')}
+              onChooseAnother={() => setDiscarding(true)}
+              onDecide={decideOne}
+              onUndo={undoOne}
+              onApply={applyToLike}
+              onUndoAll={undoLike}
+              onBack={() => {
+                setHeld(null);
+                setStep('columns');
+              }}
+              onNext={() => {
+                setHeld(null);
+                setStep('create');
+              }}
             />
           )}
           {step === 'create' && analysis != null && plan != null && (
@@ -538,6 +623,7 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
             }}
           />
         )}
+        <ImportRunsLayers runs={runs} />
         {readOnly.dialog}
         <div ref={setHost} className="desk-layers" />
       </div>
@@ -615,6 +701,7 @@ function FileStep({
   onStop,
   onOther,
   onSheet,
+  children,
 }: {
   file: FileView;
   heading: HeadingRef;
@@ -622,6 +709,8 @@ function FileStep({
   onStop: () => void;
   onOther: () => void;
   onSheet: (sheet: NamedSheet) => void;
+  /** Imports so far, between the how-to and the drop area (sc-3783). */
+  children?: ReactNode;
 }) {
   const { t } = useTranslation();
   const [sheet, setSheet] = useState(0);
@@ -719,6 +808,7 @@ function FileStep({
           </div>
         </div>
       )}
+      {children}
       {file.kind === 'reading' ? (
         <div className="gi-drop is-reading" role="status">
           <span className="pending-spinner desk-turning" aria-hidden="true" />
@@ -908,11 +998,15 @@ function FixStep({
   fine,
   kept,
   decisions,
+  bulks,
+  held,
   filter,
   heading,
   onFilter,
   onDecide,
   onUndo,
+  onApply,
+  onUndoAll,
   onBack,
   onNext,
   onChooseAnother,
@@ -923,18 +1017,23 @@ function FixStep({
   fine: number;
   kept: KeptImport | null;
   decisions: Decisions;
+  bulks: Bulks;
+  held: string | null;
   filter: ImportFilter;
   heading: HeadingRef;
   onFilter: (filter: ImportFilter) => void;
   onDecide: (id: string, key: string) => void;
   onUndo: (problem: ImportProblem) => void;
+  onApply: (problem: ImportProblem) => void;
+  onUndoAll: (problem: ImportProblem) => void;
   onBack: () => void;
   onNext: () => void;
   onChooseAnother: () => void;
 }) {
   const { t } = useTranslation();
   const problems = analysis.problems;
-  const shown = shownProblems(problems, decisions, filter);
+  const shown = shownHeld(problems, decisions, filter, held);
+  const likes = likeCounts(problems, decisions);
   const count = (one: ImportFilter) => shownProblems(problems, decisions, one).length;
   const needing = new Set(problems.map((one) => one.row)).size;
   const day = (iso: string) =>
@@ -992,8 +1091,10 @@ function FixStep({
               problem={problem}
               done={decidedFix(problem, problems, decisions)}
               own={decisions[problem.id] != null}
+              like={likeOffer(problem, decisions, bulks, likes)}
               onDecide={onDecide}
               onUndo={onUndo}
+              onLike={(like) => (like.kind === 'apply' ? onApply(problem) : onUndoAll(problem))}
             />
           ))}
         </ul>
@@ -1145,14 +1246,18 @@ function ProblemRow({
   problem,
   done,
   own,
+  like,
   onDecide,
   onUndo,
+  onLike,
 }: {
   problem: ImportProblem;
   done: ImportFix | null;
   own: boolean;
+  like: LikeOffer;
   onDecide: (id: string, key: string) => void;
   onUndo: (problem: ImportProblem) => void;
+  onLike: (like: NonNullable<LikeOffer>) => void;
 }) {
   const { t } = useTranslation();
   const words = useFixWords();
@@ -1198,9 +1303,37 @@ function ProblemRow({
               {t('guestImport.undo')}
             </button>
           )}
+          {like != null && <LikeButton like={like} fix={words(done, 'fix')} onLike={onLike} />}
         </div>
       )}
     </li>
+  );
+}
+
+function LikeButton({
+  like,
+  fix,
+  onLike,
+}: {
+  like: NonNullable<LikeOffer>;
+  fix: string;
+  onLike: (like: NonNullable<LikeOffer>) => void;
+}) {
+  const { t } = useTranslation();
+  const words = t(like.kind === 'apply' ? 'guestImport.like' : 'guestImport.undoAll', {
+    count: like.count,
+  });
+
+  return (
+    <button
+      type="button"
+      className="desk-text gi-like"
+      aria-label={t('guestImport.likeName', { words, fix })}
+      onClick={() => onLike(like)}
+    >
+      <Glyph name={like.kind === 'apply' ? 'copy' : 'undo'} size={15} weight={2.4} />
+      {words}
+    </button>
   );
 }
 

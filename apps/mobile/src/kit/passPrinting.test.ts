@@ -21,8 +21,9 @@ import {
   saveRecord,
   saveSettings,
   sent,
+  switchedOn,
   ticketOf,
-  ticketsHtml,
+  ticketHtml,
   tried,
 } from './passPrinting.ts';
 
@@ -144,7 +145,7 @@ describe('a printed ticket is one tray (sc-4018)', () => {
   it.each(['80', '58'] as const)('renders at %s mm', async (roll) => {
     const { t, ticket: one } = await ticket();
 
-    const html = ticketsHtml([one], roll, t('station.dishFirst'));
+    const html = ticketHtml(one, roll, t('station.dishFirst'));
 
     expect(html).toContain(`<p class="line">${one.byline}</p>`);
     expect(html.replace(one.byline, 'BYLINE')).toMatchSnapshot();
@@ -153,14 +154,14 @@ describe('a printed ticket is one tray (sc-4018)', () => {
   it('renders As of in its box', async () => {
     const { t, ticket: one } = await ticket('19:40');
 
-    expect(ticketsHtml([one], '80', t('station.dishFirst'))).toContain(
+    expect(ticketHtml(one, '80', t('station.dishFirst'))).toContain(
       '<p class="as-of">As of 19:40</p>',
     );
   });
 
   it('cuts nothing at 58 mm: every line wraps', async () => {
     const { t, ticket: one } = await ticket();
-    const html = ticketsHtml([one], '58', t('station.dishFirst'));
+    const html = ticketHtml(one, '58', t('station.dishFirst'));
 
     expect(html).toContain('body{width:58mm;');
     expect(html).toContain('overflow-wrap:anywhere');
@@ -170,7 +171,7 @@ describe('a printed ticket is one tray (sc-4018)', () => {
 
   it('writes no line in capitals, no ALLERGY heading, and is pure black on white at 10 pt or more', async () => {
     const { t, ticket: one } = await ticket();
-    const html = ticketsHtml([one], '80', t('station.dishFirst'));
+    const html = ticketHtml(one, '80', t('station.dishFirst'));
     const words = html.replaceAll(/<[^>]+>/g, '\n').replaceAll(/\{[^}]*\}/g, '');
 
     expect(html).not.toMatch(/text-transform|uppercase/i);
@@ -183,12 +184,13 @@ describe('a printed ticket is one tray (sc-4018)', () => {
     expect([...html.matchAll(/font-size:(\d+)pt/g)].every((m) => Number(m[1]) >= 10)).toBe(true);
   });
 
-  it('prints each tray on its own page', async () => {
+  it('is one tray to a document, with no page break for a formatter to paginate', async () => {
     const { t, ticket: one } = await ticket();
-    const html = ticketsHtml([one, { ...one, label: 'Row B' }], '80', t('station.dishFirst'));
+    const html = ticketHtml(one, '80', t('station.dishFirst'));
 
-    expect(html.match(/<section class="ticket">/g)).toHaveLength(2);
-    expect(html).toContain('page-break-after:always');
+    expect(html.match(/<section class="ticket">/g)).toHaveLength(1);
+    expect(html.match(/<html>/g)).toHaveLength(1);
+    expect(html).not.toMatch(/page-break|break-after/);
   });
 });
 
@@ -232,6 +234,34 @@ describe('Print new trays (sc-4018)', () => {
 
     expect(dueToPrint(ON, [tray('t2', 38)], record)).toEqual([]);
     expect(failedAt(record, 't2')).toBe(at(40));
+  });
+
+  it('stays Off with the printer kept when local network access is refused, and goes On when it is not', () => {
+    const printer = { url: 'ipps://Roll._ipps._tcp.local./ipp/print', name: 'Roll' };
+
+    expect(switchedOn(NO_SETTINGS, printer, 'refused', at(30))).toEqual({
+      ...NO_SETTINGS,
+      printer,
+      auto: false,
+      autoSince: null,
+    });
+    expect(switchedOn(NO_SETTINGS, printer, 'allowed', at(30))).toEqual({
+      ...NO_SETTINGS,
+      printer,
+      auto: true,
+      autoSince: at(30),
+    });
+  });
+
+  it('goes On when the probe says nothing either way about local network access', () => {
+    const printer = { url: 'ipps://Roll._ipps._tcp.local./ipp/print', name: 'Roll' };
+
+    expect(switchedOn(NO_SETTINGS, printer, 'unknown', at(30))).toEqual({
+      ...NO_SETTINGS,
+      printer,
+      auto: true,
+      autoSince: at(30),
+    });
   });
 
   it('keeps its settings on this device, Off with no printer', async () => {

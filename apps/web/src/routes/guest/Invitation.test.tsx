@@ -1700,7 +1700,7 @@ describe('Anything the kitchen must know? (sc-3778)', () => {
     const consent = document.getElementById(head.getAttribute('aria-describedby') ?? '');
     const peanuts = screen.getByRole('button', { name: 'Peanuts' });
     expect(consent?.textContent).toBe(
-      'Only Amara and Tobi and the people who cook and serve your meal will see this.',
+      'This helps Amara and Tobi plan your meal, where you sit and how you get in and around. It goes only to the people and services that help run the event.',
     );
     expect(consent?.compareDocumentPosition(peanuts)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(screen.getByText('Choose anything that applies to you.')).toBeDefined();

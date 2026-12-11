@@ -1,7 +1,7 @@
 import { forgetCountdowns } from '@soirely/domain';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import i18next from 'i18next';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
 import { __setSessionState, type Session } from '../../../session.ts';
@@ -1508,6 +1508,21 @@ describe('Messages at a desk (sc-3942)', () => {
         await screen.findByRole('button', { name: 'Who it reached' }, { timeout: 4_000 });
         expect(document.activeElement).toBe(focused);
         expect((focused as HTMLElement).isConnected).toBe(true);
+      });
+
+      it('puts focus on the message that went when Soirely sent it before this device’s 0', async () => {
+        const reads = { state: 'countdown', sendsAt: soon() } as {
+          state: 'countdown' | 'sent';
+          sendsAt: string;
+        };
+        const press = sendNew([offline], reads);
+        const cancel = await press();
+        cancel.focus();
+        reads.state = 'sent';
+        fireEvent.click(cancel);
+
+        await waitFor(() => expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull());
+        await waitFor(() => expect(document.activeElement).toBe(bubble('Dinner starts at seven')));
       });
 
       it('leaves focus where the host put it when it was not on Cancel', async () => {
@@ -5139,5 +5154,221 @@ describe('One Messages pane from 641 to 1023 px (sc-131250)', () => {
 
     expect(document.querySelector('.mg.is-one')).toBeNull();
     expect(screen.getByRole('textbox', { name: 'Subject' })).toHaveProperty('value', 'Parking');
+  });
+});
+
+describe('A long conversation opens at its newest message, and brings what the host adds into view (sc-149332)', () => {
+  const PANE = 600;
+  const STEP = 1000;
+  const scrolled = new WeakMap<Element, number>();
+  const original = {
+    rect: Element.prototype.getBoundingClientRect,
+  };
+  const isStream = (list: Element | null): list is HTMLOListElement =>
+    list instanceof HTMLOListElement && list.classList.contains('mg-stream');
+  const heightOf = (item: Element) =>
+    item.classList.contains('mg-system') || item.classList.contains('mg-day') ? 40 : STEP;
+  const offsetOf = (list: Element, item: Element) => {
+    const items = Array.from(list.children);
+
+    return items.slice(0, items.indexOf(item)).reduce((at, one) => at + heightOf(one), 0);
+  };
+
+  beforeEach(() => {
+    Object.defineProperty(HTMLOListElement.prototype, 'clientHeight', {
+      configurable: true,
+      get: () => PANE,
+    });
+    Object.defineProperty(HTMLOListElement.prototype, 'scrollHeight', {
+      configurable: true,
+      get(this: HTMLOListElement) {
+        return Array.from(this.children).reduce((at, one) => at + heightOf(one), 0);
+      },
+    });
+    Object.defineProperty(HTMLOListElement.prototype, 'scrollTop', {
+      configurable: true,
+      get(this: HTMLOListElement) {
+        return scrolled.get(this) ?? 0;
+      },
+      set(this: HTMLOListElement, to: number) {
+        scrolled.set(this, Math.min(Math.max(0, to), this.scrollHeight - this.clientHeight));
+      },
+    });
+    Element.prototype.getBoundingClientRect = function rect(this: Element): DOMRect {
+      if (isStream(this)) return { top: 100 } as DOMRect;
+      const item = this.closest('.mg-stream > *');
+      const list = item?.parentElement;
+      if (item == null || list == null) return original.rect.call(this);
+
+      return { top: 100 + offsetOf(list, item) - list.scrollTop } as DOMRect;
+    };
+  });
+
+  afterEach(() => {
+    for (const key of ['clientHeight', 'scrollHeight', 'scrollTop']) {
+      Reflect.deleteProperty(HTMLOListElement.prototype, key);
+    }
+    Element.prototype.getBoundingClientRect = original.rect;
+  });
+
+  const FOLLOWS = ['m_2', 'm_3', 'm_4', 'm_5'];
+  const followUp = (id: string) => ({
+    ...SENT,
+    id,
+    firstLine: `Note ${id}`,
+    message: `Note ${id}`,
+    follows: 'm_1',
+  });
+  const row = ({ message: _body, deliveries, ...summary }: Record<string, unknown>) => ({
+    ...summary,
+    deliveries: Array.isArray(deliveries) ? deliveries.length : 0,
+  });
+
+  function longConversation(answers: Record<string, Answer> = {}) {
+    const details: Record<string, Answer> = {
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: { ...SENT, follows: null } }),
+    };
+    for (const id of FOLLOWS)
+      details[`GET /api/events/ev_1/messages/${id}`] = () => json({ message: followUp(id) });
+
+    return onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({
+          messages: [
+            ...FOLLOWS.map((id) => row(followUp(id))).reverse(),
+            row({ ...SENT, follows: null }),
+          ],
+        }),
+      'POST /api/events/ev_1/messages/check': () =>
+        json({ people: 3, toldByEmail: 2, cantBeTold: [] }),
+      ...details,
+      ...answers,
+    });
+  }
+
+  const stream = () => screen.getByRole('log', { name: 'Dinner starts at seven' });
+  const topOf = (item: Element) => {
+    const at = item.closest('.mg-stream > *');
+
+    return at == null ? -1 : offsetOf(stream(), at);
+  };
+  const inView = (item: Element) => {
+    const top = topOf(item);
+    const { scrollTop } = stream();
+
+    return top >= scrollTop && top < scrollTop + PANE;
+  };
+  const scrollUp = () => {
+    stream().scrollTop = 0;
+    fireEvent.scroll(stream());
+  };
+
+  async function opened(): Promise<void> {
+    fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+    await within(await screen.findByRole('log', { name: 'Dinner starts at seven' })).findByText(
+      'Note m_5',
+    );
+  }
+
+  async function checked(): Promise<HTMLElement> {
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Write a follow-up' }), {
+      target: { value: 'G' },
+    });
+    writeMessage(await screen.findByRole('textbox', { name: 'Message' }), 'Gates open at six');
+    scrollUp();
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    return screen.findByRole('alertdialog');
+  }
+
+  it('opens at the start of its newest message, never at its oldest', async () => {
+    longConversation();
+    await opened();
+
+    const newest = stream().querySelector('[data-newest="m_5"]');
+    await waitFor(() => expect(stream().scrollTop).toBe(topOf(newest!)));
+    expect(stream().scrollTop).toBeGreaterThan(0);
+  });
+
+  it('brings the check into view from a host scrolled up, and Change it back to the newest message', async () => {
+    longConversation();
+    await opened();
+
+    const check = await checked();
+    await waitFor(() => expect(inView(check)).toBe(true));
+    await waitFor(() => expect(stream().scrollTop).toBe(topOf(check)));
+
+    scrollUp();
+    fireEvent.click(within(check).getByRole('button', { name: 'Change it' }));
+    const newest = stream().querySelector('[data-newest="m_5"]');
+    await waitFor(() => expect(stream().scrollTop).toBe(topOf(newest!)));
+  });
+
+  it('keeps the check in view with its Not sent line when Send to 3 people fails', async () => {
+    longConversation({
+      'POST /api/events/ev_1/messages': () => Promise.reject(new TypeError('offline')),
+    });
+    await opened();
+
+    const check = await checked();
+    fireEvent.click(within(check).getByRole('button', { name: 'Send to 3 people' }));
+    const line = await screen.findByText('Not sent. Check your connection and try again.');
+
+    expect(inView(line)).toBe(true);
+    expect(inView(check)).toBe(true);
+  });
+
+  async function counting(): Promise<Record<string, unknown>> {
+    const sent: Record<string, unknown> = {
+      ...followUp('m_6'),
+      firstLine: 'Gates open at six',
+      message: 'Gates open at six',
+      state: 'countdown',
+      goes: 'countdown',
+      sendsAt: new Date(Date.now() + 10_000).toISOString(),
+      reached: 0,
+      deliveries: [],
+    };
+    longConversation({
+      'POST /api/events/ev_1/messages': () =>
+        json({ id: 'm_6', queued: {}, notSent: {}, goesAt: null }, 202),
+      'GET /api/events/ev_1/messages/m_6': () => json({ message: sent }),
+    });
+    await opened();
+
+    const check = await checked();
+    fireEvent.click(within(check).getByRole('button', { name: 'Send to 3 people' }));
+    const cancel = await within(stream()).findByRole('button', { name: 'Cancel' });
+    await waitFor(() => expect(inView(cancel)).toBe(true));
+
+    return sent;
+  }
+
+  it('brings the countdown and its Cancel into view, and leaves a host who scrolled up where they are as it ticks', async () => {
+    await counting();
+
+    scrollUp();
+    const was = document.querySelector('.mg-countdown-words')?.textContent;
+    await waitFor(
+      () => expect(document.querySelector('.mg-countdown-words')?.textContent).not.toBe(was),
+      { timeout: 2500 },
+    );
+    expect(stream().scrollTop).toBe(0);
+  });
+
+  it("leaves a host who scrolled up where they are when Sending… takes the countdown's place", async () => {
+    const sent = await counting();
+
+    scrollUp();
+    sent.state = 'sending';
+    vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+    vi.setSystemTime(Date.now() + 11_000);
+    await waitFor(() =>
+      expect(stream().querySelector('.mg-sending')?.textContent).toBe('Sending…'),
+    );
+    vi.useRealTimers();
+
+    expect(stream().querySelector('.mg-countdown')).toBeNull();
+    expect(stream().scrollTop).toBe(0);
   });
 });

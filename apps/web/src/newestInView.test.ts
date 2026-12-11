@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { TALL_BODY, seedOf } from './messages.ts';
-import { newestInView } from './newestInView.ts';
+import { TALL_BODY, seedOf } from './demo/messages.ts';
+import { newestInView, newestMarkedInView } from './newestInView.ts';
 
 const PANE = 600;
 
@@ -107,5 +107,57 @@ describe('A conversation opens at its newest message, and follows it (sc-3942, #
     expect(TALL_BODY.length).toBeLessThan(10000);
     expect(tall.outs).toHaveLength(1);
     expect(follow.outs.map((one) => one.stage)).toEqual(['sent', 'sending']);
+  });
+});
+
+describe('A stream that marks where each new item starts (sc-149332)', () => {
+  function marked(tops: readonly (number | string)[][], height: number) {
+    const pane = stream([], height);
+
+    for (const [top, name] of tops) {
+      pane.add(top as number);
+      if (name != null) (pane.list.lastElementChild as HTMLElement).dataset.newest = String(name);
+    }
+
+    return pane;
+  }
+
+  it('opens at the start of the last marked item, not at the stream’s last element', () => {
+    const { list } = marked([[0, 'm_1'], [1500, 'm_2'], [1520]], 3600);
+
+    newestMarkedInView(list);
+
+    expect(list.scrollTop).toBe(1500);
+  });
+
+  it('opens at the top when nothing is marked', () => {
+    const { list } = marked([[0], [2000]], 3600);
+
+    newestMarkedInView(list);
+
+    expect(list.scrollTop).toBe(0);
+  });
+
+  it('moves for a newly marked item, and not for a change under the one it shows', async () => {
+    const pane = marked([[0, 'm_1'], [1500, 'm_2'], [1520]], 3600);
+
+    newestMarkedInView(pane.list);
+    pane.list.scrollTop = 200;
+    pane.list.dispatchEvent(new Event('scroll'));
+    pane.add(2400);
+    await settle();
+
+    expect(pane.list.scrollTop).toBe(200);
+
+    pane.add(2800);
+    (pane.list.lastElementChild as HTMLElement).dataset.newest = 'check';
+    await settle();
+
+    expect(pane.list.scrollTop).toBe(2800);
+
+    pane.list.lastElementChild?.remove();
+    await settle();
+
+    expect(pane.list.scrollTop).toBe(1500);
   });
 });

@@ -227,7 +227,7 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
     ) : (
       <NoPlan onShow={() => apply({ ...r, view: 'list' })} />
     );
-  const alerts = <Alerts r={r} onGo={toAlert} target={target} />;
+  const alerts = <Alerts r={r} onGo={toAlert} target={target} upright={upright} />;
 
   function block(b: Block): React.ReactNode {
     switch (b) {
@@ -738,14 +738,16 @@ function Alerts({
   r,
   onGo,
   target,
+  upright,
 }: {
   r: Room;
   onGo: (id: string) => void;
   target: (key: string) => (node: ScreenReaderTarget | null) => void;
+  upright: boolean;
 }) {
   const alerts = r.started ? alertsOf(r.tables) : [];
   return (
-    <View style={[shared.card, styles.side]} testID="room.alerts">
+    <View style={[shared.card, !upright && styles.side]} testID="room.alerts">
       <Text size={20} weight="bold" accessibilityRole="header">
         Alerts
       </Text>

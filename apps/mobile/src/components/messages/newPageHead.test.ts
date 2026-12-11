@@ -36,7 +36,7 @@ describe('New message’s head (sc-32077, on ux’s #117841 on sc-93683)', () =>
     expect(page).toMatch(
       /\{bar\}\s*<OfflineBand stale=\{offline\} inFront=\{inFront\} \/>\s*\{page\}/,
     );
-    expect(screen).toContain('ownBar ? null : opened.stale');
+    expect(screen).toContain('ownOffline ? null : opened.stale');
     expect(screen).toContain('offline={opened.stale}');
   });
 

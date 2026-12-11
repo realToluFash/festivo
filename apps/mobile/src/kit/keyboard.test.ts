@@ -11,6 +11,7 @@ import {
   focusWaitsForArrival,
   hiddenAtFoot,
   keysOnScreen,
+  keysOrBarTop,
   keysReach,
   stepAvoidsKeys,
   stepFoot,
@@ -480,5 +481,25 @@ describe('a step and the keys (sc-82164)', () => {
     expect(stepAvoidsKeys('ios', false)).toBe(false);
     expect(stepAvoidsKeys('android', true)).toBe(false);
     expect(stepAvoidsKeys('android', false)).toBe(false);
+  });
+});
+
+describe('keysOrBarTop (sc-121298)', () => {
+  it('reads the keys where iOS reports them', () => {
+    expect(keysOrBarTop(900, 44, 1376, 0)).toBe(900);
+  });
+
+  it("takes the bar's top while iOS says the keys are down and the bar stays", () => {
+    expect(keysOrBarTop(null, 44, 1376, 0)).toBe(1332);
+    expect(keysOrBarTop(null, 44, 1376, -20)).toBe(1312);
+  });
+
+  // qa8's #151357: refused on the iPad, Send code fell 44 pt under the bar.
+  it("keeps the bar's top over keys last heard at the screen's foot", () => {
+    expect(keysOrBarTop(1376, 44, 1376, 0)).toBe(1332);
+  });
+
+  it('finds nothing with neither keys nor a bar', () => {
+    expect(keysOrBarTop(null, 0, 1376, 0)).toBeNull();
   });
 });

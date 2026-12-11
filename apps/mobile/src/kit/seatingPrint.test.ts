@@ -92,6 +92,10 @@ describe('a document from Print (sc-5034)', () => {
       started: (document) => said.push(`started ${document}`),
       settled: () => said.push('settled'),
       close: () => said.push('close'),
+      gone: () => {
+        said.push('gone');
+        return Promise.resolve();
+      },
       ready: () => said.push('ready'),
       refused: (key) => said.push(`refused ${key}`),
       ...over,
@@ -102,7 +106,7 @@ describe('a document from Print (sc-5034)', () => {
 
   const ask = { document: 'table-lists', format: 'pdf', offline: false, preparing: null } as const;
 
-  it('is made, closes Print, says it is ready, then opens in the share sheet', async () => {
+  it('is made, closes Print, says it is ready, then opens in the share sheet once Print has gone', async () => {
     const { said, all } = steps();
 
     await printDocument(ask, all);
@@ -114,6 +118,7 @@ describe('a document from Print (sc-5034)', () => {
       'settled',
       'close',
       'ready',
+      'gone',
       'hand',
     ]);
   });

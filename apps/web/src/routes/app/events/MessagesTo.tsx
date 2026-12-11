@@ -3,9 +3,29 @@ import type {
   AudienceMatch,
   GuestCondition,
   SavedAudience,
-  ShownCondition,
 } from '@soirely/api-client';
-import { numberFormat, sameGroup } from '@soirely/domain';
+import {
+  ADDABLE,
+  AUDIENCE_NAME_MAXIMUM,
+  AUDIENCES_MOST,
+  type Addable,
+  type AudienceRefusal,
+  type NameProblem,
+  type Picked,
+  type Who,
+  asCondition,
+  audienceNameProblem,
+  changedFrom,
+  conditionKey,
+  nameProblemOf,
+  type Groups,
+  CONDITION_WORDS,
+  conditionsKey,
+  conditionsOfKey,
+  numberFormat,
+  sameGroup,
+  savedOf,
+} from '@soirely/domain';
 import type { TFunction } from 'i18next';
 import {
   type KeyboardEvent,
@@ -21,27 +41,9 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
-import {
-  ADDABLE,
-  AUDIENCE_NAME_MAXIMUM,
-  AUDIENCES_MOST,
-  type Addable,
-  type AudienceRefusal,
-  type NameProblem,
-  type Picked,
-  type Who,
-  asCondition,
-  audienceNameProblem,
-  changedFrom,
-  conditionKey,
-  nameProblemOf,
-  savedOf,
-} from './messagesArea.ts';
 import '../../../components/SettingsParts.css';
 
 const COUNT_WAIT_MS = 300;
-
-export type Groups = ReadonlyMap<string, { name: string; deleted: boolean }>;
 
 export interface Counted {
   match: AudienceMatch | null;
@@ -84,65 +86,17 @@ export function useAudienceMatch(
     : { match: null, counting: true, last };
 }
 
-function conditionsKey(conditions: readonly GuestCondition[]): string {
-  return conditions.map(conditionKey).join('|');
-}
-
-function conditionsOfKey(key: string): GuestCondition[] {
-  return key
-    .split('|')
-    .map((one) =>
-      one.startsWith('inGroup:')
-        ? { type: 'inGroup', groupId: one.slice('inGroup:'.length) || null }
-        : ({ type: one } as GuestCondition),
-    );
-}
-
-/** Each group a condition may name: the live ones from the book, and a deleted one by the name the API reads back. */
-export function groupsOf(book: AudienceBook | null, read: readonly ShownCondition[]): Groups {
-  const groups = new Map<string, { name: string; deleted: boolean }>();
-  const shown = [...(book?.audiences ?? []).flatMap((one) => one.conditions), ...read];
-
-  for (const one of shown)
-    if (one.type === 'inGroup' && one.groupId != null && one.group != null)
-      groups.set(one.groupId, one.group);
-  for (const one of book?.groups ?? []) groups.set(one.id, { name: one.name, deleted: false });
-
-  return groups;
-}
-
-export function deletedGroups(who: Who, groups: Groups): string[] {
-  if (who.kind !== 'conditions') return [];
-
-  return who.conditions.flatMap((one) => {
-    const group = one.type === 'inGroup' && one.groupId != null ? groups.get(one.groupId) : null;
-
-    return group?.deleted === true ? [group.name] : [];
-  });
-}
-
-const PLAIN: Record<Exclude<Addable, 'inGroup'>, { word: string; line: string }> = {
-  replied: { word: 'hasReplied', line: 'hasRepliedLine' },
-  notReplied: { word: 'hasntReplied', line: 'hasntRepliedLine' },
-  coming: { word: 'isComing', line: 'isComingLine' },
-  notComing: { word: 'isntComing', line: 'isntComingLine' },
-  notSure: { word: 'notSureYet', line: 'notSureYetLine' },
-  invited: { word: 'invited', line: 'invitedLine' },
-  notInvited: { word: 'notYetInvited', line: 'notYetInvitedLine' },
-  hasEmail: { word: 'hasEmail', line: 'hasEmailLine' },
-  hasMobile: { word: 'hasMobile', line: 'hasMobileLine' },
-};
-
 function addWord(kind: Addable, t: TFunction): string {
-  return t(`eventMessages.${kind === 'inGroup' ? 'isInGroup' : PLAIN[kind].word}`);
+  return t(`eventMessages.${kind === 'inGroup' ? 'isInGroup' : CONDITION_WORDS[kind].word}`);
 }
 
 function addLine(kind: Addable, t: TFunction): string {
-  return t(`eventMessages.${kind === 'inGroup' ? 'isInGroupLine' : PLAIN[kind].line}`);
+  return t(`eventMessages.${kind === 'inGroup' ? 'isInGroupLine' : CONDITION_WORDS[kind].line}`);
 }
 
 export function conditionWords(condition: GuestCondition, groups: Groups, t: TFunction): string {
-  if (condition.type !== 'inGroup') return t(`eventMessages.${PLAIN[condition.type].word}`);
+  if (condition.type !== 'inGroup')
+    return t(`eventMessages.${CONDITION_WORDS[condition.type].word}`);
   if (condition.groupId == null)
     return t('eventMessages.inGroup', { group: t('eventMessages.noGroup') });
 

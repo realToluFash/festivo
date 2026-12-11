@@ -333,6 +333,15 @@ describe('a tablet planner on the seating plan (sc-60716)', () => {
     expect(shown.people.map((one) => one.name)).toEqual(['Kemi Adeyemi']);
   });
 
+  it('subscribes as the app comes back to the front, not a render later (sc-133063)', async () => {
+    await open([subscription('u_kemi', 'Kemi Adeyemi')]);
+    held.appState?.('background');
+
+    held.appState?.('active');
+
+    expect(held.lines).toBe(2);
+  });
+
   it('leaves the plan when Seating closes', async () => {
     await open();
 
@@ -427,6 +436,14 @@ describe('a phone planner on the seating plan (sc-5034)', () => {
     renderLive();
 
     expect(held.lines).toBe(0);
+  });
+
+  it('follows the topic again as the app comes back to the front, not a render later (sc-133063)', () => {
+    held.appState?.('background');
+
+    held.appState?.('active');
+
+    expect(held.lines).toBe(2);
   });
 
   it('leaves the topic in the background and follows it again in front', () => {

@@ -93,6 +93,7 @@ import {
   BOOK,
   type ToState,
   type ToView,
+  type Unloaded,
   type Refusal as ToRefusal,
   TO_STATES,
   baseOf as toBaseOf,
@@ -495,6 +496,7 @@ export interface Messages {
   book?: Book;
   toView?: ToView;
   toOffline?: boolean;
+  toUnloaded?: readonly Unloaded[];
   toAddresses?: boolean;
 }
 
@@ -789,6 +791,7 @@ function toMessagesStart(state: ToState): Messages {
     book: start.book,
     toView: start.view,
     toOffline: start.offline,
+    toUnloaded: start.unloaded,
     toAddresses: start.addresses,
   };
 }

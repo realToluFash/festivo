@@ -2386,6 +2386,19 @@ describe("TalkBack never lands on a field's label inside the box (sc-35415)", ()
   });
 });
 
+describe('a replacement that lands on a plate reads as the demo’s chip (sc-59384)', () => {
+  const tray = readFileSync(join(__dirname, 'components', 'NextTrayInHand.tsx'), 'utf8');
+  const parts = readFileSync(join(__dirname, 'components', 'station', 'StationParts.tsx'), 'utf8');
+
+  it('a tinted chip with an arrow, never plain text', () => {
+    expect(tray).toContain(
+      '<Chip status="instead" words={t(\'service.runOut.instead\', { item: item.instead })} />',
+    );
+    expect(parts).toContain("arrow: ['M5 12h14', 'm12 5 7 7-7 7'],");
+    expect(parts).toMatch(/case 'instead':\n\s+return <Glyph paths=\{GLYPH\.arrow\}/u);
+  });
+});
+
 describe('the Next tab draws each name through useNameColumn (sc-125245)', () => {
   const tray = readFileSync(join(__dirname, 'components', 'NextTrayInHand.tsx'), 'utf8');
   const body = (opening: string) => {

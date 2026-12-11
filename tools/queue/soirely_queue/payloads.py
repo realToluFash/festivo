@@ -120,7 +120,7 @@ def review(p, db, row, story, pr, cache):
     n = pr["number"]
     next_lines(p, f"{SQ} lead diff {n} <path> [<path>…]   (one file's diff; --all for every file)",
                f"{SQ} lead story sc-{story['id']} --section <name>",
-               f"{SQ} lead review {n} --pass|--back --findings <file> < summary.md",
+               f"{SQ} lead review {n} --pass|--back --findings <file> --summary <file>",
                f"{SQ} lead resolve {n} <comment id> --text \"Resolved in <sha>.\"",
                f"{SQ} lead done {row['id']} --note \"<one line>\"")
 
@@ -280,6 +280,14 @@ def render(p, db, row, cache):
     if kind == "checks-red":
         p.add(*V.header(story))
         return checks_red(p, pr, story, row)
+    if kind == "findings":
+        p.add(*V.header(story))
+        V.pr_status(p, pr, compact=True)
+        p.add("", "The lead's review failed this head. Fix each blocking finding in your "
+                  "checkout and push, and answer each thread with what changed. The push wakes "
+                  "the lead to review the new head.")
+        return next_lines(p, f"{SQ} {p.role} pr-reply {pr['number']} <comment id> --text \"…\"",
+                          f"{SQ} {p.role} done {row['id']} --note \"<one line>\"")
     if kind == "merge":
         p.add(*V.header(story))
         return merge(p, pr, story, row)

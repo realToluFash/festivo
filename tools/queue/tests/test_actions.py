@@ -3,6 +3,7 @@
 import argparse
 import datetime
 import io
+import tempfile
 import unittest
 from contextlib import redirect_stdout
 from unittest import mock
@@ -1385,6 +1386,29 @@ class Merging(Base):
         body = post.call_args.args[4]
         self.assertEqual(github.verdict({"body": body}), {"verdict": "pass", "sha": HEAD})
 
+    def test_the_summary_is_read_from_its_file(self):
+        self.fake.add(1, "In Review", ["dev2"])
+        store.put_pr(self.db, pr())
+        with tempfile.NamedTemporaryFile("w", suffix=".md") as summary, \
+                mock.patch("soirely_queue.github.live", return_value=self.live()), \
+                mock.patch("soirely_queue.github.post_review", return_value={}) as post, \
+                mock.patch("soirely_queue.sync.sync_github"), \
+                mock.patch("soirely_queue.actions.Context",
+                           lambda db, role, cache: self.as_(role)), \
+                mock.patch("sys.stdin", io.StringIO("")), redirect_stdout(io.StringIO()):
+            summary.write("| AC bullet | Code | Test | |\n")
+            summary.flush()
+            cli.write(actions.review)(
+                mock.Mock(db=self.db, role="lead"),
+                args(pr=9, verdict="pass", findings=None, qa=None, text=None,
+                     summary=summary.name))
+            self.assertIn("## Review (from lead)\n\n| AC bullet | Code | Test | |",
+                          post.call_args.args[4])
+            open(summary.name, "w").close()
+            with self.assertRaisesRegex(actions.Refused, "is empty"):
+                actions.review(self.as_("lead"), args(pr=9, verdict="pass", findings=None,
+                                                      qa=None, text=None, summary=summary.name))
+
     def test_a_pass_on_a_follow_up_leaves_the_story_and_wakes_no_tester(self):
         for state in ("Ready For QA", "In QA", "Failed QA", "Passsed QA", "Done"):
             self.fake.add(1, state, ["dev2"])
@@ -2012,6 +2036,24 @@ class OpsOwnsItsTickets(Base):
     def test_no_role_opens_a_draft(self):
         with self.assertRaisesRegex(actions.Refused, "ready for review"):
             actions.pr_create(self.as_("ops"), args(head="b", title="t", text="x", draft=True))
+
+    def test_ops_opens_another_roles_story_only_from_an_ops_branch(self):
+        self.fake.add(1, "Passsed QA", ["dev2"])
+        self.fake.add(2, "In Progress", ["ops"])
+        with mock.patch("soirely_queue.github.create_pr", return_value="u") as created:
+            with self.assertRaisesRegex(actions.Refused, "push the branch as ops/sc-1-<slug>"):
+                actions.pr_create(self.as_("ops"), args(
+                    head="test/sc-1-checks", title="test: qa4's checks (sc-1)", text=BODY,
+                    draft=False))
+            created.assert_not_called()
+            for head, title in (("ops/sc-1-checks", "test: qa4's checks (sc-1)"),
+                                ("chore/sc-2/stacks", "chore: stacks (sc-2)"),
+                                ("chore/stacks", "chore: stacks")):
+                actions.pr_create(self.as_("ops"), args(head=head, title=title, text=BODY,
+                                                        draft=False))
+            actions.pr_create(self.as_("dev2"), args(
+                head="test/sc-1-checks", title="test: a check (sc-1)", text=BODY, draft=False))
+        self.assertEqual(created.call_count, 4)
 
     def test_a_body_without_the_five_headings_does_not_open(self):
         fenced = BODY.replace("## Risks", "```\n## Risks\n```")

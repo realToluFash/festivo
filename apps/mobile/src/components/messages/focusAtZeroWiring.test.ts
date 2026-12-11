@@ -20,9 +20,21 @@ describe('at 0, the screen reader’s focus on Cancel goes to the message, in th
     );
   });
 
-  it('hands it to the message only when the Cancel goes with its ten seconds over', () => {
-    expect(countdown).toContain(
-      'cancelWent(id, holds.current && countdownReads(counting.current) <= 0)',
+  it('hands it to the message when the Cancel goes before this device’s 0 because the message went', () => {
+    expect(countdown).toMatch(
+      /\(\) => \(\) => \{\s*if \(!wentOver\.current\) cancelWent\(id, holds\.current\);\s*\}/,
+    );
+  });
+
+  it('hands it to the message once, at 0, not again when the countdown goes after it', () => {
+    expect(countdown).toMatch(
+      /if \(!wentOver\.current && now\.sending\) \{\s*wentOver\.current = true;\s*cancelWent\(counting\.current\.id, holds\.current\);/,
+    );
+  });
+
+  it('puts the keys and the screen reader’s focus in the field with the words when a Cancel stops a follow-up', () => {
+    expect(page).toMatch(
+      /setDraft\(\{ \.\.\.NEW_DRAFT, written, follows: [^;]*\);\s*setTimeout\(\(\) => focusField\(bodyRef\.current\), SETTLED_MS\);/,
     );
   });
 
