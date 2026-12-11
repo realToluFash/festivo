@@ -1,9 +1,10 @@
 import { type Href, router } from 'expo-router';
 
+import { checkSession } from '../src/api.ts';
 import { holdScreen, holdUntilChecked, linkKind } from '../src/heldScreen.ts';
 import { linkedPath } from '../src/linkedPath.ts';
 import { openFromOutside } from '../src/openSheets.ts';
-import { holdsSession } from '../src/tokens.ts';
+import { holdsSession, tokens } from '../src/tokens.ts';
 
 /** Signed out, a link to a screen that needs an account is held until sign-in and Welcome opens instead; a screen already open stays (sc-149971). On a stored session it opens, and is held if the API then refuses that session (sc-150336). */
 export function redirectSystemPath({
@@ -19,7 +20,11 @@ export function redirectSystemPath({
   return holdsSession().then(
     (signedIn) => {
       if (signedIn) {
-        if (kind === 'account') holdUntilChecked(path);
+        if (kind === 'account') {
+          holdUntilChecked(path);
+          // Launching asks the API itself; an app already open may ask nothing until long after the session ended.
+          if (tokens.access() != null) checkSession();
+        }
         return opened(path, initial);
       }
       if (kind === 'account') holdScreen(path);

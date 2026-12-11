@@ -108,6 +108,11 @@ void getNetworkStateAsync()
   })
   .catch(() => {});
 
+/** Asks the API whether this device's session still stands, so a link held until it answers is settled now (sc-150336). */
+export function checkSession(): void {
+  void api.me().catch(() => {});
+}
+
 /** Launch's own `me()`: an ended session is reported back rather than redirected (sc-927). */
 export async function meAtLaunch(): Promise<
   { account: Account } | { error: unknown; ended: boolean; why?: Problem }
