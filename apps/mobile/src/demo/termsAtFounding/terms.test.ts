@@ -10,6 +10,7 @@ import {
   termsNameOf,
   termsOf,
   termsSentence,
+  termsUnits,
 } from './terms.ts';
 
 const APP = join(__dirname, '..', '..', '..');
@@ -37,6 +38,23 @@ describe('the Terms line at founding (sc-150522)', () => {
     expect(termsSentence('', TERMS_WORDS_PT)).toBe(
       'Ao criar a sua organização, aceita os Termos da Soirely para ela, incluindo o seu Acordo de Tratamento de Dados.',
     );
+  });
+
+  it('sets the line as sibling units that keep the name’s comma on its line, and read as the sentence', () => {
+    const units = termsUnits('Lumen Feiras');
+
+    expect(units.map((unit) => unit.map((piece) => piece.text).join('')).join('')).toBe(
+      termsSentence('Lumen Feiras'),
+    );
+    expect(units[3]).toEqual([
+      { text: 'Feiras', ink: 'name' },
+      { text: ', ', ink: 'plain' },
+    ]);
+    expect(units.find((unit) => unit.some((piece) => piece.ink === 'terms'))).toEqual([
+      { text: 'Terms', ink: 'terms' },
+      { text: ' ', ink: 'plain' },
+    ]);
+    expect(termsUnits('').some((unit) => unit.some((piece) => piece.ink === 'name'))).toBe(false);
   });
 
   it('reads ?terms= as the line, the long name, or none while unpublished', () => {

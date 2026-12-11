@@ -53,3 +53,40 @@ export function termsSentence(
 ): string {
   return `${words.creating}${termsName(name) ?? words.yours}${words.accept}${words.terms}${words.after}`;
 }
+
+/** How a piece of the sentence is set: in secondary ink, the name in ink, or Terms underlined. */
+export type TermsInk = 'plain' | 'name' | 'terms';
+
+/** One word of the line with any punctuation that must stay on its line, as the sibling pieces the app sets it in (a Text never nests). */
+export type TermsUnit = readonly { text: string; ink: TermsInk }[];
+
+/** The sentence cut into the units a wrapping row lays out: a unit ends after a space, so "Feiras," never leaves its comma at the start of the next line. */
+export function termsUnits(
+  name: string,
+  words: typeof TERMS_WORDS | typeof TERMS_WORDS_PT = TERMS_WORDS,
+): TermsUnit[] {
+  const named = termsName(name);
+  const pieces: { text: string; ink: TermsInk }[] = [
+    { text: words.creating, ink: 'plain' },
+    named == null ? { text: words.yours, ink: 'plain' } : { text: named, ink: 'name' },
+    { text: words.accept, ink: 'plain' },
+    { text: words.terms, ink: 'terms' },
+    { text: words.after, ink: 'plain' },
+  ];
+  const units: { text: string; ink: TermsInk }[][] = [];
+  let open: { text: string; ink: TermsInk }[] = [];
+
+  for (const piece of pieces) {
+    for (const token of piece.text.match(/\S*\s*/gu) ?? []) {
+      if (token === '') continue;
+      open.push({ text: token, ink: piece.ink });
+      if (/\s$/u.test(token)) {
+        units.push(open);
+        open = [];
+      }
+    }
+  }
+  if (open.length > 0) units.push(open);
+
+  return units;
+}
