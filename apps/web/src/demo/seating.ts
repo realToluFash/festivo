@@ -2258,6 +2258,11 @@ export const SEATING_STATES = [
     group: PRINT_PARTS,
   },
   {
+    key: 'partsOnCut',
+    name: 'The 200 tables with Table 201 on the A|B cut and Table 202 on the B|D cut: references inside their part, items cut off at the strip (sc-149337)',
+    group: PRINT_PARTS,
+  },
+  {
     key: 'partsRefused',
     name: 'Tables 1.6 m apart: refused even on 9 parts',
     group: PRINT_PARTS,
