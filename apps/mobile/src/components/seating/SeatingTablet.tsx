@@ -276,7 +276,9 @@ export function SeatingTablet({
         lit={lit}
         top={viewsTop}
         rings={presence.rings}
+        held={party?.lead.seat ?? null}
         onTap={onTapPlace}
+        onTapChair={onTapChair}
       />
     ) : (
       list(presence.rings, viewsTop)
