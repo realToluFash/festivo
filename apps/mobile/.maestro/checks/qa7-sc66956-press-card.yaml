@@ -1,4 +1,4 @@
-# sc-66956: on the night of event ${E}, track ${TRACK} (day|place, URL-encoded), press ${ACT} (start, done or skip) on item ${ITEM}, then show the run-of-show card on the cover sheet. ${P} prefixes the screenshots.
+# sc-66956: on the night of event ${E} titled ${TITLE}, track ${TRACK} (day|place, URL-encoded), press ${ACT} (start, done or skip) on item ${ITEM}, then show the run-of-show card on the cover sheet. ${P} prefixes the screenshots.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${E}/night?track=${TRACK}
@@ -22,7 +22,7 @@ appId: host.exp.Exponent
     start: 50%, 2%
     end: 50%, 70%
 - extendedWaitUntil:
-    visible: '.*Ade & Bisi.*'
+    visible: '.*${TITLE}.*'
     timeout: 15000
 - takeScreenshot: ${P}-cover
 - swipe:

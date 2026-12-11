@@ -1,4 +1,4 @@
-# sc-66956: with the API and Mercure stopped, Done on ${ITEM1} then Start now on ${ITEM2} on track ${TRACK} of ${E}; the cover sheet's card counts 1, then 2 presses waiting. ${P} prefixes the screenshots.
+# sc-66956: with the API and Mercure stopped, Done on ${ITEM1} then Start now on ${ITEM2} on track ${TRACK} of ${E} (titled ${TITLE}); the cover sheet's card counts 1, then 2 presses waiting. ${P} prefixes the screenshots.
 appId: host.exp.Exponent
 onFlowComplete:
   - runScript:
@@ -30,7 +30,7 @@ onFlowComplete:
     start: 50%, 2%
     end: 50%, 70%
 - extendedWaitUntil:
-    visible: '.*Ade & Bisi.*'
+    visible: '.*${TITLE}.*'
     timeout: 15000
 - takeScreenshot: ${P}-cover-1
 - swipe:
@@ -55,7 +55,7 @@ onFlowComplete:
     start: 50%, 2%
     end: 50%, 70%
 - extendedWaitUntil:
-    visible: '.*Ade & Bisi.*'
+    visible: '.*${TITLE}.*'
     timeout: 15000
 - takeScreenshot: ${P}-cover-2
 - swipe:
