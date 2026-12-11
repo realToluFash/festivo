@@ -18,10 +18,19 @@ describe('a Cancel at Sending in 1… on a long conversation, in the app (qa4 #1
   });
 
   it('sends every read of Messages through one gate, with its signal, so the countdown’s start and its Cancel find a connection', () => {
-    expect(page).toContain('const gate = createReadGate();');
+    expect(read('messagesGate.ts')).toContain('export const gate = createReadGate();');
+    expect(page).toContain("import { gate } from './messagesGate.ts';");
     expect(page.match(/gate\(\s*\(signal\) => api\.\w+\([^)]*\{ signal \}\)/g)).toHaveLength(6);
     expect(page).not.toMatch(
       /^\s*api\.(guestMessages|waitingForCredits|automaticMessages|automaticSend)\(/m,
+    );
+  });
+
+  it('sends the countdown’s start and its Cancel through the same gate’s write, so the reads out make way (qa4 #151533)', () => {
+    expect(countdown).toContain("import { gate } from './messagesGate.ts';");
+    expect(countdown).toContain('gate.write(() => api.startGuestMessageCountdown(eventId, id))');
+    expect(page).toContain(
+      'cancelAnswered(gate.write(() => api.stopGuestMessageCountdown(event.id, id)))',
     );
   });
 });

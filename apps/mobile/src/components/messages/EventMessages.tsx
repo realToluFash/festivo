@@ -37,7 +37,6 @@ import {
   countdownEdges,
   countdownNow,
   readFewAtATime,
-  createReadGate,
   type Who,
   audienceRefusal,
   deletedGroups,
@@ -212,6 +211,7 @@ import {
   laterParts,
 } from './Unsent.tsx';
 import { showsFailedRead } from './failedRead.ts';
+import { gate } from './messagesGate.ts';
 import { WhenItGoes } from './WhenItGoes.tsx';
 import { InsertMenu, MessagePreview, PreviewBar } from './WriteItOnce.tsx';
 
@@ -222,9 +222,6 @@ const SAID_AFTER_FOCUS_MS = 1500;
 const SETTLED_MS = 400;
 /** After the ten seconds end, the worker has handed the message to the sender. */
 const COUNTDOWN_SETTLES_MS = 1500;
-
-/** Every read of Messages takes its turn here, so a countdown's start and its Cancel never wait behind them (sc-134137). */
-const gate = createReadGate();
 
 export interface PageBack {
   label: string;
@@ -1122,7 +1119,7 @@ export function EventMessages({
     const was = missed;
     setMissed(null);
 
-    cancelAnswered(api.stopGuestMessageCountdown(event.id, id))
+    cancelAnswered(gate.write(() => api.stopGuestMessageCountdown(event.id, id)))
       .then(
         () => stopped(message, id),
         (error: unknown) => {
