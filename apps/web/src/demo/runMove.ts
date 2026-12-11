@@ -71,8 +71,8 @@ export const MW = {
   undone: 'Move undone. Every time is back as it was.',
   undoRefused: (title: string) =>
     `Not undone. ${title} changed after the move, so the move stands.`,
-  placeAfter: 'Place after',
-  placeFirst: 'Place first',
+  placeAfter: 'Move after this',
+  placeFirst: 'To the start',
   status: { done: 'Done', running: 'Running', skipped: 'Skipped' },
 } as const;
 
