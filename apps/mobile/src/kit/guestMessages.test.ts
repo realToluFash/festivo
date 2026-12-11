@@ -10,7 +10,11 @@ import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
 
 import {
+  ALL_GUESTS,
   BLANK,
+  countOf,
+  quickWho,
+  whoKey,
   answerFor,
   cantBeTold,
   checkLine,
@@ -63,15 +67,58 @@ describe('what To sends (sc-32077)', () => {
       message: 'Hello',
       channels: ['email'],
     });
-    expect(inputOf({ ...written, to: 'coming' })).toMatchObject({
+    expect(inputOf({ ...written, to: quickWho('coming') })).toMatchObject({
       audience: 'conditions',
       conditions: [{ type: 'coming' }],
     });
-    expect(inputOf({ ...written, to: 'notReplied', subject: '  ' })).toMatchObject({
+    expect(inputOf({ ...written, to: quickWho('notReplied'), subject: '  ' })).toMatchObject({
       audience: 'conditions',
       conditions: [{ type: 'notReplied' }],
       subject: null,
     });
+    expect(inputOf({ ...written, to: { kind: 'chosen', ids: ['g1', 'g2'] } })).toMatchObject({
+      audience: 'chosen',
+      guestIds: ['g1', 'g2'],
+    });
+    expect(
+      inputOf({
+        ...written,
+        to: {
+          kind: 'conditions',
+          pick: 'saved:a1',
+          conditions: [{ type: 'coming' }, { type: 'inGroup', groupId: null }],
+        },
+      }),
+    ).toMatchObject({
+      audience: 'conditions',
+      conditions: [{ type: 'coming' }, { type: 'inGroup', groupId: null }],
+    });
+  });
+});
+
+describe('whoKey', () => {
+  it('keys All guests and the quick picks by their names, whatever they were picked from', () => {
+    expect(whoKey(ALL_GUESTS)).toBe('all');
+    expect(whoKey({ kind: 'conditions', pick: 'saved:a1', conditions: [{ type: 'coming' }] })).toBe(
+      'coming',
+    );
+  });
+
+  it('keys Guests who… by its conditions in any order, and chosen guests by their ids', () => {
+    const one = whoKey({
+      kind: 'conditions',
+      pick: 'who',
+      conditions: [{ type: 'coming' }, { type: 'hasMobile' }],
+    });
+    const other = whoKey({
+      kind: 'conditions',
+      pick: 'who',
+      conditions: [{ type: 'hasMobile' }, { type: 'coming' }],
+    });
+
+    expect(one).toBe(other);
+    expect(countOf({ kind: 'chosen', ids: ['g1', 'g2'] }, {})).toBe(2);
+    expect(countOf(quickWho('coming'), { coming: 96 })).toBe(96);
   });
 });
 
@@ -84,7 +131,7 @@ describe('Try again after a lost answer (sc-32077)', () => {
     const first = sendKey(null, written, mint);
 
     expect(sendKey(first, { ...written }, mint).key).toBe(first.key);
-    expect(sendKey(first, { ...written, to: 'coming' }, mint).key).not.toBe(first.key);
+    expect(sendKey(first, { ...written, to: quickWho('coming') }, mint).key).not.toBe(first.key);
     expect(sendKey(first, { ...written, message: 'Changed' }, mint).key).not.toBe(first.key);
   });
 
@@ -769,7 +816,12 @@ describe('a follow-up under a message sent to guests (sc-129290)', () => {
 
   it('names the message it follows and no audience of its own, so it goes to whom that one went and not to a guest added since', () => {
     const input = inputOf(
-      { to: 'coming', subject: '', message: 'The gate opens at six', channels: ['email'] },
+      {
+        to: quickWho('coming'),
+        subject: '',
+        message: 'The gate opens at six',
+        channels: ['email'],
+      },
       'm1',
     );
 
