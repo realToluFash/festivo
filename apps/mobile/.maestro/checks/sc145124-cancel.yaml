@@ -21,4 +21,5 @@ appId: host.exp.Exponent
 - tapOn: { id: 'seating\.bar\.cancel' }
 - waitForAnimationToEnd
 - assertNotVisible: '{{t:seating.pickOne}}'
+- assertNotVisible: { id: 'seating\.bar\.cancel' }
 - takeScreenshot: after

@@ -46,6 +46,7 @@ appId: host.exp.Exponent
 - hideKeyboard
 - extendedWaitUntil: { visible: { id: 'guests\.row\.${NOTCOMING}' }, timeout: 15000 }
 - tapOn: { id: 'guests\.row\.${NOTCOMING}' }
+- extendedWaitUntil: { visible: { id: 'guest\.${NOTCOMING}' }, timeout: 20000 }
 - waitForAnimationToEnd
 - scrollUntilVisible:
     { element: { id: 'guest\.seat' }, direction: DOWN, timeout: 8000, optional: true }
@@ -55,6 +56,7 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { id: 'guests\.search' }, timeout: 40000 }
 - scrollUntilVisible: { element: { id: 'guests\.row\.${NOPLANGUEST}' }, direction: DOWN }
 - tapOn: { id: 'guests\.row\.${NOPLANGUEST}' }
+- extendedWaitUntil: { visible: { id: 'guest\.${NOPLANGUEST}' }, timeout: 20000 }
 - waitForAnimationToEnd
 - scrollUntilVisible:
     { element: { id: 'guest\.seat' }, direction: DOWN, timeout: 8000, optional: true }

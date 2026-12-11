@@ -1,4 +1,4 @@
-# sc-145124: as a Can view member on a tablet in ${ORIENT}, ${SEATEDNAME}'s details show the Seat card with their seat and no Change, and ${UNSEATEDNAME}'s show No seat and no Seat. Vars: METRO_URL, ORIENT, EV, SEATED, SEATEDNAME, UNSEATED, UNSEATEDNAME.
+# sc-145124: as a Can view member on a tablet in ${ORIENT}, ${SEATEDNAME}'s details show the Seat card with ${TABLE}, seat ${SEAT} and no Change, and ${UNSEATEDNAME}'s show No seat and no Seat. Vars: METRO_URL, ORIENT, EV, SEATED, SEATEDNAME, TABLE (the table's name as shown), SEAT, UNSEATED, UNSEATEDNAME.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
@@ -14,7 +14,7 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { id: 'guests\.row\.${SEATED}' }, timeout: 15000 }
 - tapOn: { id: 'guests\.row\.${SEATED}' }
 - extendedWaitUntil: { visible: { id: 'guest\.seat' }, timeout: 20000 }
-- assertVisible: 'Table 1, (?:seat|asiento|place|lugar) 1'
+- assertVisible: '${TABLE}, (?:seat|asiento|place|lugar) ${SEAT}'
 - assertNotVisible: { id: 'guest\.seat\.change' }
 - takeScreenshot: seated
 - tapOn: '{{t:guestList.find}}|${SEATEDNAME}'
