@@ -224,6 +224,7 @@ function NightBody({
     }
     setMoved({ trackId: id, changes: moveStep.changes });
     setNotUndone(null);
+    setChangedSince(null);
     close();
     press(pressMove(night, id, moveStep.changes));
   };
@@ -236,10 +237,23 @@ function NightBody({
     }
     setNight(pressUndoMove(night, moved.trackId, moved.changes));
   };
+  const touch = (item: string) => {
+    const change = moved?.trackId === id ? moved.changes.find((one) => one.id === item) : undefined;
+    if (change != null) setChangedSince((was) => was ?? change.title);
+  };
   const acts: Acts = {
-    done: (item) => press(pressDone(night, id, item)),
-    skip: (item) => press(pressSkip(night, id, item)),
-    start: (item) => press(pressStart(night, id, item)),
+    done: (item) => {
+      touch(item);
+      press(pressDone(night, id, item));
+    },
+    skip: (item) => {
+      touch(item);
+      press(pressSkip(night, id, item));
+    },
+    start: (item) => {
+      touch(item);
+      press(pressStart(night, id, item));
+    },
     choose: (item) => {
       setChosen(item);
       setMoving(null);

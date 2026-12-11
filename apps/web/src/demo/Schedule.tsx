@@ -432,6 +432,7 @@ function ScheduleView({
     }
     setItems((was) => withChanges(was, moveStep.changes));
     setMoved(moveStep.changes);
+    setChangedSince(null);
     setSaid('');
     setMoving(null);
     focusAfter.current = `ro-grip-${moving.id}`;
@@ -501,7 +502,14 @@ function ScheduleView({
     focusAfter.current = back ?? (there ? `ro-open-${was.id}` : 'ro-add');
   }
 
+  /** A move's Undo restores nothing once one of its items has changed since (sc-3894). */
+  function touch(id: string) {
+    const change = moved?.find((one) => one.id === id);
+    if (change != null) setChangedSince((was) => was ?? change.title);
+  }
+
   function keep(saved: Item, words: string) {
+    touch(saved.id);
     setItems((was) => withCourseKept(was, saved));
     setDay(dayOf(saved.starts));
     setPicked(placeOf(saved));
@@ -543,6 +551,7 @@ function ScheduleView({
 
   function useTheirs() {
     if (conflict == null) return;
+    touch(conflict.id);
     setForm(formOf(conflict));
     setItems((was) => was.map((one) => (one.id === conflict.id ? conflict : one)));
     setConflict(null);
@@ -563,6 +572,7 @@ function ScheduleView({
 
   function remove() {
     if (editing == null) return;
+    touch(editing.id);
     setItems((was) => was.filter((one) => one.id !== editing.id));
     setDeleted(editing);
     setUnrestored(null);

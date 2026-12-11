@@ -176,6 +176,7 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
     }
     setMoved({ trackId: id, changes: moveStep.changes });
     setNotUndone(null);
+    setChangedSince(null);
     if (chosen != null) setBack({ id: chosen });
     press(pressMove(night, id, moveStep.changes));
   };
@@ -197,13 +198,24 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
     onMove: applyMove,
     onLeave: leaveMove,
   };
+  const touch = (item: string) => {
+    const change = moved?.trackId === id ? moved.changes.find((one) => one.id === item) : undefined;
+    if (change != null) setChangedSince((was) => was ?? change.title);
+  };
   const acts: Acts = {
-    done: (item) => press(pressDone(night, id, item)),
+    done: (item) => {
+      touch(item);
+      press(pressDone(night, id, item));
+    },
     skip: (item) => {
       if (item === chosen) setBack({ id: item });
+      touch(item);
       press(pressSkip(night, id, item));
     },
-    start: (item) => press(pressStart(night, id, item)),
+    start: (item) => {
+      touch(item);
+      press(pressStart(night, id, item));
+    },
     choose: (item) => {
       setChosen(item);
       setMoving(null);

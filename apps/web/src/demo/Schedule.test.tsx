@@ -529,6 +529,19 @@ describe('Move on a row (sc-3894)', () => {
     expect(rows('Ballroom')[1]).toContain('Dinner');
   });
 
+  it('refuses Undo once a moved item is edited, and the move stands', SLOW, async () => {
+    await open('moveChanges');
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Move' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Speeches' }));
+    fireEvent.change(screen.getByLabelText(/^Owner/), { target: { value: 'Tunde Bakare' } });
+    fireEvent.click(button('Save item') as HTMLElement);
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Not undone. Speeches changed after the move, so the move stands.',
+    );
+    expect(rows('Ballroom')[1]).toContain('Speeches');
+  });
+
   it('closes on Cancel · Esc and on Escape, changing nothing', SLOW, async () => {
     await open('moveChanges');
     fireEvent.keyDown(document, { key: 'Escape' });
