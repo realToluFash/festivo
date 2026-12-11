@@ -233,7 +233,6 @@ function subOf(sub: TodaySub<ListedEvent>, now: Date, reader: Reader, t: TFuncti
   }
 }
 
-/** Today from the events the API returns (sc-29090), in words: the domain's `todayView` decides what it shows. */
 const LONG_DAY: Intl.DateTimeFormatOptions = { weekday: 'long', month: 'long', day: 'numeric' };
 
 function helloOf(greeting: string, name: string, t: TFunction): string {
@@ -242,6 +241,7 @@ function helloOf(greeting: string, name: string, t: TFunction): string {
     : t(`todayScreen.helloName.${greeting}`, { name });
 }
 
+/** Today from the events the API returns (sc-29090), in words: the domain's `todayView` decides what it shows. */
 export function todayMoment(
   loaded: { events: readonly ListedEvent[]; at: Date },
   now: Date,
@@ -344,7 +344,7 @@ export function waitingCover(moment: Moment): Moment {
 
 /** Today's cover before its events have been read, or when they were not: the date and the greeting by time of day, and nothing the events would say. Not a first run, which would say "Your first event starts here." (sc-87600). */
 export function waitingMoment(now: Date, reader: Reader, name: string, t: TFunction): Moment {
-  return waitingCover({
+  return {
     name: 'planNow',
     kind: 'plan',
     full: false,
@@ -361,5 +361,7 @@ export function waitingMoment(now: Date, reader: Reader, name: string, t: TFunct
     nextUp: null,
     events: [],
     now: null,
-  });
+    run: null,
+    asOf: null,
+  };
 }

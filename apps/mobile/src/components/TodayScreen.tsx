@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Dimensions,
@@ -135,7 +135,7 @@ function Scrolled({
   const insets = useSafeAreaInsets();
   const layout = phone ? 'phone' : 'portrait';
   const [offset] = useState(() => new Animated.Value(0));
-  const [folded, setFolded] = useState(false);
+  const [scrolledPastFold, setScrolledPastFold] = useState(false);
   const scroller = useRef<ScrollViewInstance>(null);
   // The cover grows past the board's height when its words wrap, so the fold follows what it measures.
   const [body, setBody] = useState(() => coverBody(moment, layout));
@@ -169,7 +169,7 @@ function Scrolled({
       Animated.event([{ nativeEvent: { contentOffset: { y: offset } } }], {
         useNativeDriver: true,
         listener: (event: NativeSyntheticEvent<NativeScrollEvent>) =>
-          setFolded(event.nativeEvent.contentOffset.y >= foldAt - tokens.spaceLg),
+          setScrolledPastFold(event.nativeEvent.contentOffset.y >= foldAt - tokens.spaceLg),
       }),
     [offset, foldAt],
   );
@@ -180,6 +180,14 @@ function Scrolled({
     },
     [onTab],
   );
+  const isWaiting = waiting != null;
+  // A body that shrinks under the offset does not reliably scroll on iOS, so a Today that starts waiting is put back open itself.
+  useEffect(() => {
+    if (!isWaiting) return;
+    scroller.current?.scrollTo({ y: 0, animated: false });
+    offset.setValue(0);
+  }, [isWaiting, offset]);
+  const folded = scrolledPastFold && !isWaiting;
   const foot = tabBarFoot(insets.bottom);
   const [greeting, setGreeting] = useState<number | null>(null);
 
