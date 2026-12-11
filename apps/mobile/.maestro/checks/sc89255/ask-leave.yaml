@@ -1,7 +1,8 @@
 # sc-89255: answers Leave them out; the question closes and the sheet stays.
 appId: host.exp.Exponent
 ---
-- tapOn: 'Leave them out'
+- tapOn:
+    id: menu.override.another
 - extendedWaitUntil:
     notVisible:
       id: menu.override
