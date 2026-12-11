@@ -82,7 +82,7 @@ final readonly class SeatingPaper
         .head.over { position: absolute; top: 0; left: 0; right: 0; }
         .head.room { visibility: hidden; }
         .head .as-of strong { display: block; font-weight: 700; }
-        table.who { table-layout: fixed; line-height: 1.5; }
+        table.who { table-layout: fixed; line-height: 1.5; border-collapse: separate; border-spacing: 0; }
         .who th, .who td { padding: 1pt 8pt 1pt 0; border-bottom: 0.5pt solid #808080; font-weight: 500; overflow-wrap: anywhere; }
         .who tr { break-inside: avoid; }
         .who thead th { padding-bottom: 4pt; border-bottom: 1pt solid #000; font-weight: 700; }
