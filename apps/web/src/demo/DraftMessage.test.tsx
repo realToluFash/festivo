@@ -7,15 +7,12 @@ import { routes } from '../routes/index.tsx';
 
 const tested = config();
 
-function messages(state: string) {
-  render(
-    <RouterProvider
-      router={createMemoryRouter(routes, {
-        initialEntries: [`/demo/events/evt-wed-4/messages?assistant=${state}`],
-      })}
-    />,
-  );
+function at(path: string) {
+  render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />);
 }
+
+const messages = (state: string) => at(`/demo/events/evt-wed-4/messages?assistant=${state}`);
+const body = () => document.querySelector<HTMLElement>('[data-focus="body"]')?.textContent ?? '';
 
 const panel = () => screen.getByRole('complementary', { name: 'Assistant' });
 const REMINDER = 'Draft a reminder to those who haven’t replied';
@@ -67,11 +64,30 @@ describe('the assistant drafts a message (sc-3994)', () => {
     messages('beside');
     expect(await screen.findByDisplayValue('Parking on the day')).toBeDefined();
 
+    expect(body()).toContain('parking is on Marylebone Road');
+
     fireEvent.click(within(panel()).getByRole('button', { name: 'Use this draft' }));
     expect(screen.getByDisplayValue('Can you still make it?')).toBeDefined();
+    expect(body()).toContain('we’re looking forward to');
+    expect(body()).not.toContain('parking is on Marylebone Road');
 
     fireEvent.click(within(panel()).getByRole('button', { name: 'Undo' }));
     expect(screen.getByDisplayValue('Parking on the day')).toBeDefined();
+    expect(body()).toContain('parking is on Marylebone Road');
+    expect(body()).not.toContain('we’re looking forward to');
+  });
+
+  it('carries the thank-you drafted on Overview into Messages', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    at('/demo/events/evt-wed-4/assistant?area=overview&draft=chipsThanks');
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Draft a thank-you after the event' }),
+    );
+    await act(() => vi.advanceTimersByTimeAsync(4100));
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Use it in Messages' }));
+
+    expect(await screen.findByDisplayValue('Thank you for coming')).toBeDefined();
+    expect(screen.queryByDisplayValue('Can you still make it?')).toBeNull();
   });
 
   it('keeps the typed words with Keep mine, and removes the draft', async () => {
@@ -91,6 +107,11 @@ describe('the assistant drafts a message (sc-3994)', () => {
     messages('card');
     fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
 
+    expect(
+      within(panel())
+        .getAllByRole('status')
+        .filter((one) => one.textContent?.includes('Discarded. Nothing was sent.')),
+    ).toHaveLength(1);
     expect(
       within(panel()).getByText('Discarded. Nothing was sent.', {
         selector: 'p, span',

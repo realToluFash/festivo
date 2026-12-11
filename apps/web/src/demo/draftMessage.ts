@@ -287,7 +287,14 @@ export interface DraftStart {
 
 const ASKED = { asked: true, working: false } as const;
 
-export function draftStartOf(state: DraftState | null): DraftStart {
+export function usedChipOf(value: string | null): DraftStart['chip'] {
+  return value === 'thanks' ? 'thanks' : 'reminder';
+}
+
+export function draftStartOf(
+  state: DraftState | null,
+  chip: DraftStart['chip'] = 'reminder',
+): DraftStart {
   const base: DraftStart = {
     chip: 'reminder',
     allowance: ALLOWANCE.included,
@@ -300,7 +307,8 @@ export function draftStartOf(state: DraftState | null): DraftStart {
     composer: null,
     before: null,
   };
-  const used = composerDraft(REMINDER, 'new', 1);
+  const drafted = chip === 'thanks' ? THANKS : REMINDER;
+  const used = composerDraft(drafted, 'new', 1);
 
   switch (state) {
     case 'chipsReminderCredits':
@@ -324,7 +332,7 @@ export function draftStartOf(state: DraftState | null): DraftStart {
     case 'discarded':
       return { ...base, ...ASKED, card: 'discarded' };
     case 'used':
-      return { ...base, ...ASKED, card: 'opened', composer: used };
+      return { ...base, ...ASKED, chip, proposed: drafted, card: 'opened', composer: used };
     case 'beside':
       return { ...base, ...ASKED, card: 'card', composer: TYPED };
     case 'undo':

@@ -106,7 +106,7 @@ function DraftCard({
 
   if (at === 'discarded' || at === 'kept')
     return (
-      <p className="dm-gone" role="status">
+      <p className="dm-gone">
         <Glyph name="tick" size={18} weight={2.4} />
         <span>{at === 'discarded' ? DM.discarded : DM.kept}</span>
       </p>
@@ -281,7 +281,8 @@ export function DraftAside({
     const filled = composerDraft(proposed, 'new', (holding?.seed ?? 0) + 1);
     if (filled == null) return;
     if (composer == null) {
-      void navigate(`/demo/events/${eventId}/messages?assistant=used`);
+      const chip = proposed === THANKS ? '&chip=thanks' : '';
+      void navigate(`/demo/events/${eventId}/messages?assistant=used${chip}`);
       return;
     }
     composer.open(filled);

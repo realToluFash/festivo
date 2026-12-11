@@ -68,7 +68,7 @@ import { MessagesBell } from './MessagesBell.tsx';
 import { AssistantButton, AssistantProvider, useAssistantShared } from './AssistantPanel.tsx';
 import { DraftAside } from './DraftMessage.tsx';
 import { panelStateOf, startOf } from './assistantPanel.ts';
-import { draftStartOf, draftStateOf } from './draftMessage.ts';
+import { draftStartOf, draftStateOf, usedChipOf } from './draftMessage.ts';
 import { focusTarget } from './messagesFocus.ts';
 import { UntoldBanner } from './MessagesTell.tsx';
 import { MESSAGES_WORD } from './messagesWords.ts';
@@ -232,7 +232,9 @@ export function MessagesPage({
 }) {
   const [params] = useSearchParams();
   const drafting = draftStateOf(params.get('assistant'));
-  const [draftStart] = useState(() => (drafting == null ? null : draftStartOf(drafting)));
+  const [draftStart] = useState(() =>
+    drafting == null ? null : draftStartOf(drafting, usedChipOf(params.get('chip'))),
+  );
   const [inbox, act] = useReducer(changed, null, () => {
     const start = state != null ? seedOf(state) : keptInbox();
     if (isBellState(state)) resetLooked();
