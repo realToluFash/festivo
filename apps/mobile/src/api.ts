@@ -21,6 +21,12 @@ import { heardFrom, readsMe } from './colourScheme.ts';
 import { config } from './config.ts';
 import { dateLocale } from './i18n/index.ts';
 import { installId } from './installId.ts';
+import {
+  acceptsSession,
+  dropUncheckedScreen,
+  sessionAccepted,
+  sessionRefused,
+} from './heldScreen.ts';
 import { landingFor } from './landing.ts';
 import { leaveWithoutAsking } from './leaveHeld.ts';
 import { ruleRefusal, signInRoute } from './kit/signInRules.ts';
@@ -44,10 +50,14 @@ export const api = new ApiClient({
   tokens,
   // Stated rather than defaulted: the web client states the opposite deliberately.
   refreshTokenIn: 'body',
-  onSignedOut: (why) => hold.onSignedOut(why),
+  onSignedOut: (why) => {
+    sessionRefused();
+    hold.onSignedOut(why);
+  },
   // Held for getting back to a code with no session (sc-512); a session on this device means they went another way.
   onSignedIn: () => {
     hold.onSignedIn();
+    dropUncheckedScreen();
     return dropRegistration();
   },
   // A refusal names the gate but not whether the email or a phone is unproved, so ask the account.
@@ -64,6 +74,12 @@ export const api = new ApiClient({
   fetch: (input, init) => {
     const answer = fetch(input, init);
     connection.observe(answer, init);
+    // A link opened on a stored session is held only while the API has not yet accepted it (sc-150336).
+    void answer
+      .then((response) => {
+        if (acceptsSession(input, init, response.status)) sessionAccepted();
+      })
+      .catch(() => {});
 
     return readsMe(input, init) ? answer.then(heardFrom) : answer;
   },
@@ -96,6 +112,11 @@ void getNetworkStateAsync()
 /** The root navigator has mounted, so a redirect from here on lands (sc-151702). */
 export function navigatorReady(): void {
   hold.ready();
+}
+
+/** Asks the API whether this device's session still stands, so a link held until it answers is settled now (sc-150336). */
+export function checkSession(): void {
+  void api.me().catch(() => {});
 }
 
 /** Launch's own `me()`: an ended session is reported back rather than redirected (sc-927). */

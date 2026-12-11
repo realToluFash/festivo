@@ -1772,7 +1772,7 @@ describe('Fix rows applies one fix to every row like it (sc-147758)', { timeout:
     const undoAll = button('3:noCode', 'Undo all 28: Add +44');
     expect(undoAll).toBe(apply);
     expect(document.activeElement).toBe(undoAll);
-    expect(status()).toBe('Add +44 on 28 more rows. 35 still to decide.');
+    expect(status()).toBe('Add +44: applied to 28 more rows. 35 still to decide.');
     expect(stillToDecide()).toBe('35');
     expect(button('31:noCode', 'Undo')).toBeTruthy();
     expect(named('31:noCode', /^Apply|^Undo all/u)).toBeNull();
