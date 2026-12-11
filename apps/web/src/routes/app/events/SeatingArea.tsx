@@ -146,6 +146,7 @@ import {
   overlappingIds,
   placementOf,
   pressedHandle,
+  raceWords,
   withPlacements,
 } from './seatingItems.ts';
 import { CHOOSE_BOTTOM, fitOf, intoView, useCamera } from './seatingCamera.ts';
@@ -1855,7 +1856,7 @@ function Plan({
         stepDone(seatedWords(name, 0, false, place), () => undoMoves(moved.moves));
         focusAfterSeat(item, from);
       },
-      () => refuseStep(t('seating.race', { name })),
+      (error: unknown) => refuseStep(raceWords(t, error, name)),
     );
   };
   /** Frees this one chair: the guest's companions keep theirs (sc-108939). */
@@ -1990,7 +1991,7 @@ function Plan({
             }),
             { label: t('seating.seatJust', { name }), run: () => seatAt(item, seat, true) },
           );
-        else if (error.is('seating_seat_taken')) refuseStep(t('seating.race', { name }));
+        else if (error.is('seating_seat_taken')) refuseStep(raceWords(t, error, name));
         else refuseStep(t('seating.notSaved'));
       },
     );

@@ -3525,6 +3525,7 @@
     "swapLine": "Em {{table}}, o lugar {{n, number}} é de {{name}}.",
     "swapWith": "Trocar com {{name}}",
     "race": "Alguém acabou de ocupar esse lugar. {{name}} continua sem lugar.",
+    "raceSeated": "Alguém acabou de ocupar esse lugar. {{name}} tem agora lugar em {{place}}.",
     "undoRefused": "Estes lugares mudaram entretanto. Nada foi anulado.",
     "taken": "Ocupado",
     "held": "Reservado para um acompanhante",
