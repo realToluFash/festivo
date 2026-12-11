@@ -4747,6 +4747,7 @@
     "runOut": {
       "held": "{{item}}: esgotado · à espera do chefe de sala",
       "heldTitle_one": "Held · {{count, number}}",
+      "heldTitle_many": "Held · {{count, number}}",
       "heldTitle_other": "Held · {{count, number}}",
       "heldNote": "On no tray until they have a choice",
       "heldOnly": "{{item}} is all that’s on the plate. It goes first on a tray here once the floor lead chooses and it’s ready.",
