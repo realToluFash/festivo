@@ -5,14 +5,13 @@ import {
   type MovePlace,
   type RunCollision,
   moveChanges,
+  moveCollisions,
   movePlaces,
   moveTrack,
   movedOutside,
-  runItemOf,
-  runTrack,
+  offeredPlace,
   samePlace,
   wallOfZoned,
-  withChanges,
 } from '@soirely/domain';
 
 import type { RunItem } from './runArea.ts';
@@ -73,7 +72,7 @@ export function moveStepOf(schedule: Schedule, moving: Moving): MoveStep | null 
         to: wallOfZoned(one.startsAt),
       })),
     };
-  const place = chosen == null ? null : (places.find((one) => samePlace(one, chosen)) ?? null);
+  const place = offeredPlace(items, moving.id, chosen);
 
   if (place == null) return places.length === 0 ? null : { kind: 'places', places };
   const changes = moveChanges(items, moving.id, place);
@@ -85,20 +84,9 @@ export function moveStepOf(schedule: Schedule, moving: Moving): MoveStep | null 
     kind: 'changes',
     place,
     changes,
-    collisions: collisionsAfter(schedule, moving.id, changes),
+    collisions: moveCollisions(schedule, moving.id, changes),
     stale: moving.stale,
   };
-}
-
-/** sc-1404's flag on the planned times the move leaves, read from the event's earliest start so the clock plays no part. */
-function collisionsAfter(
-  schedule: Schedule,
-  id: string,
-  changes: readonly MoveChange[],
-): RunCollision<RunItem>[] {
-  const track = moveTrack(withChanges(schedule.items, changes), id).map(runItemOf);
-
-  return runTrack(track, schedule.earliest, schedule.timeZone).collisions;
 }
 
 /** A dragged row's place: After the row it is over, To the end over its track's last row, To the start over its table's head; only a place Move offers. */

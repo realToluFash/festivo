@@ -50,6 +50,10 @@ describe('Move on the night (sc-3894)', () => {
     expect(outside).not.toMatch(/night\.move\.confirm/u);
   });
 
+  it('flags a fixed-time item the move runs into, as the demo does', () => {
+    expect(sheet).toMatch(/step\.collisions\.map[\s\S]*collisionWords\(before, fixed, locale\)/u);
+  });
+
   it('stacks Move above the way out', () => {
     expect(sheet).toMatch(
       /<View style=\{styles\.actions\}>\s*<PrimaryButton[\s\S]*testID="night\.move\.confirm"[\s\S]*<SecondaryButton[\s\S]*testID="night\.move\.cancel"/u,
@@ -63,14 +67,17 @@ describe('Move on the night (sc-3894)', () => {
     expect(view).toMatch(/api\.undoScheduleMove\(eventId, done\.undo\)/u);
   });
 
-  it('says why Undo was refused, naming the item that changed', () => {
-    expect(view).toMatch(/undoRefusedTitle\(error, pressedOn\.current\)/u);
+  it('says why Undo was refused, naming the item that changed from the move’s own titles', () => {
+    expect(view).toMatch(/undoRefusedTitle\(error, done\.titles\)/u);
+    expect(view).toMatch(/titles: movedTitles\(shown, result\.undo\)/u);
     expect(view).toMatch(/<UndoRefusedAlert title=\{notUndone\}/u);
     expect(cards).toMatch(/t\('night\.moveUndoRefused', \{ title \}\)/u);
   });
 
-  it('moves screen-reader focus to each step, and reads out the undo', () => {
-    expect(sheet).toMatch(/moveScreenReaderFocus\(top\.current\), SETTLED_MS/u);
+  it('moves screen-reader focus to each step shown, not each render, and reads out the undo', () => {
+    expect(sheet).toMatch(
+      /moveScreenReaderFocus\(top\.current\), SETTLED_MS[\s\S]*\}, \[shown\]\);/u,
+    );
     expect(view).toMatch(/say\(t\('night\.moveUndone'\)\)/u);
   });
 });

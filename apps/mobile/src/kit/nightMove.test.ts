@@ -8,6 +8,7 @@ import en from '../i18n/locales/en.json';
 import {
   changeSaid,
   moveRefusalOf,
+  movedTitles,
   nightMovePlaces,
   nightMoveStep,
   placeWords,
@@ -121,8 +122,56 @@ describe('Move on a chosen Later item', () => {
         { id: 'cake', title: 'Cake cutting', from: '2030-11-15T20:40', to: '2030-11-15T20:25' },
         { id: 'dance', title: 'First dance', from: '2030-11-15T20:25', to: '2030-11-15T20:45' },
       ],
+      collisions: [],
     });
     expect(t('night.moves', { count: 2 })).toBe('Moves 2 items:');
+  });
+
+  it('flags a fixed-time item the move runs into', () => {
+    const fixed = schedule([
+      speeches({ startedAt: '2030-11-15T19:46' }),
+      { ...dance(), fixedTime: true },
+      cake(),
+      toast(),
+    ]);
+    const step = nightMoveStep(fixed, {
+      itemId: 'cake',
+      place: { kind: 'after', id: 'speeches', title: 'Speeches' },
+      stale: false,
+      refused: null,
+    });
+
+    expect(step?.kind === 'changes' && step.collisions.map((one) => one.fixed.id)).toEqual([
+      'dance',
+    ]);
+  });
+
+  it('goes back to the places once the chosen one is no longer offered, never listing another place’s times', () => {
+    const chosen = {
+      itemId: 'toast',
+      place: { kind: 'after', id: 'dance', title: 'First dance' } as const,
+      stale: false,
+      refused: null,
+    };
+
+    expect(nightMoveStep(night(), chosen)).toMatchObject({ kind: 'changes' });
+    expect(
+      nightMoveStep(
+        schedule([speeches({ startedAt: '2030-11-15T19:46' }), cake(), toast()]),
+        chosen,
+      ),
+    ).toEqual({ kind: 'places', places: [{ kind: 'after', id: 'speeches', title: 'Speeches' }] });
+    expect(
+      nightMoveStep(
+        schedule([
+          speeches({ startedAt: '2030-11-15T19:46' }),
+          dance(),
+          cake({ startedAt: '2030-11-15T20:41' }),
+          toast(),
+        ]),
+        chosen,
+      ),
+    ).toBeNull();
   });
 
   it('says each change as one line for a screen reader', () => {
@@ -228,11 +277,27 @@ describe('Undo', () => {
   it('names the item that changed after the move when the API refuses it', () => {
     const refused = problem(409, 'move_undo_stale', { changedItem: 'cake' });
 
-    expect(undoRefusedTitle(refused, night())).toBe('Cake cutting');
+    expect(
+      undoRefusedTitle(
+        refused,
+        movedTitles(night(), [{ id: 'cake', version: 4, startsAt: '2030-11-15T20:40' }]),
+      ),
+    ).toBe('Cake cutting');
     expect(t('night.moveUndoRefused', { title: 'Cake cutting' })).toBe(
       'Not undone. Cake cutting changed after the move, so the move stands.',
     );
-    expect(undoRefusedTitle(problem(409, 'item_started'), night())).toBeNull();
+    expect(undoRefusedTitle(problem(409, 'item_started'), { cake: 'Cake cutting' })).toBeNull();
+  });
+
+  it('still names an item deleted since the move, from the move’s own titles', () => {
+    const titles = movedTitles(night(), [
+      { id: 'cake', version: 4, startsAt: '2030-11-15T20:40' },
+      { id: 'dance', version: 2, startsAt: '2030-11-15T20:25' },
+    ]);
+
+    expect(
+      undoRefusedTitle(problem(409, 'move_undo_stale', { changedItem: 'dance' }), titles),
+    ).toBe('First dance');
   });
 
   it('says how many moved', () => {

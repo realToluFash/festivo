@@ -45,6 +45,7 @@ import {
   movedKey,
   moveRefusalOf,
   nightMovePlaces,
+  movedTitles,
   nightMoveStep,
   undoRefusedTitle,
 } from '../kit/nightMove.ts';
@@ -465,7 +466,12 @@ function Shown({
         setMoveBusy(false);
         night.took(result.schedule);
         setNotUndone(null);
-        setMoved({ undo: result.undo, count: result.moved, key: movedKey(result.undo) });
+        setMoved({
+          undo: result.undo,
+          count: result.moved,
+          key: movedKey(result.undo),
+          titles: movedTitles(shown, result.undo),
+        });
         setBack({ id: was.itemId });
         setChosen(null);
         setMoving(null);
@@ -490,7 +496,7 @@ function Shown({
         say(t('night.moveUndone'));
       },
       (error: unknown) => {
-        const changed = undoRefusedTitle(error, pressedOn.current);
+        const changed = undoRefusedTitle(error, done.titles);
 
         night.tryNow();
         if (changed == null) return;

@@ -1,7 +1,7 @@
 import type { Schedule, ScheduleItem } from '@soirely/api-client';
 import { describe, expect, it } from 'vitest';
 
-import { moveChanges, movePlaces, moveRequest, movedOutside } from './runMove.ts';
+import { moveChanges, movePlaces, moveRequest, movedOutside, offeredPlace } from './runMove.ts';
 
 function item(
   id: string,
@@ -102,6 +102,48 @@ describe('Move on the run of show (sc-3894)', () => {
       'after',
       'after',
     ]);
+  });
+
+  it('leaves out a place that would leave a 0-minute item where it is', () => {
+    const tied = [
+      item('Dinner', '19:00', 60),
+      item('Speeches', '20:00', 30),
+      item('Toast', '20:00', 0, { id: 'z-toast', title: 'Toast' }),
+      item('First dance', '20:30', 15),
+    ];
+    expect(moveChanges(tied, 'z-toast', { kind: 'after', id: 'Dinner', title: 'Dinner' })).toEqual(
+      [],
+    );
+    expect(movePlaces(tied, 'z-toast')).not.toContainEqual({
+      kind: 'after',
+      id: 'Dinner',
+      title: 'Dinner',
+    });
+  });
+
+  it('changes nothing for an item to follow that is no longer on the track', () => {
+    expect(moveChanges(evening(), 'Cake', { kind: 'after', id: 'Gone', title: 'Gone' })).toEqual(
+      [],
+    );
+  });
+
+  it('keeps a chosen place only while Move still offers it', () => {
+    const speeches = { kind: 'after', id: 'Speeches', title: 'Speeches' } as const;
+    expect(offeredPlace(evening(), 'Cake', speeches)).toEqual(speeches);
+    expect(
+      offeredPlace(
+        evening().filter((one) => one.id !== 'Speeches'),
+        'Cake',
+        speeches,
+      ),
+    ).toBeNull();
+    expect(
+      offeredPlace(
+        evening({ 'First dance': { startedAt: '2027-03-06T20:31:00+01:00' } }),
+        'Cake',
+        speeches,
+      ),
+    ).toBeNull();
   });
 
   it('offers places only from the last started item on, and none to an item it passed over', () => {

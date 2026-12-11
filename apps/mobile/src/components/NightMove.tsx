@@ -1,9 +1,15 @@
-import { type MoveChange, type MovePlace, formatWallClock } from '@soirely/domain';
+import { type MoveChange, type MovePlace, collisionWords, formatWallClock } from '@soirely/domain';
 import { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { type NightMoveStep, changeSaid, placeKey, placeWords } from '../kit/nightMove.ts';
+import {
+  type NightMoveStep,
+  changeSaid,
+  nightMoveShown,
+  placeKey,
+  placeWords,
+} from '../kit/nightMove.ts';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
 import { SETTLED_MS } from './Screen.tsx';
@@ -33,11 +39,12 @@ export function NightMoveSheet({
 }) {
   const { t } = useTranslation();
   const top = useRef<ViewInstance>(null);
+  const shown = nightMoveShown(step);
 
   useEffect(() => {
     const later = setTimeout(() => moveScreenReaderFocus(top.current), SETTLED_MS);
     return () => clearTimeout(later);
-  }, [step]);
+  }, [shown]);
 
   if (step.kind === 'places')
     return (
@@ -122,6 +129,21 @@ export function NightMoveSheet({
         </Text>
       </View>
       <Changes changes={step.changes} locale={locale} />
+      {step.collisions.map(({ before, fixed }) => {
+        const [key, values] = collisionWords(before, fixed, locale);
+
+        return (
+          <View
+            key={`${before.id}|${fixed.id}`}
+            style={styles.flag}
+            testID={`night.move.collision.${fixed.id}`}
+          >
+            <Text size={14} style={styles.attention}>
+              {values == null ? t(key) : t(key, values)}
+            </Text>
+          </View>
+        );
+      })}
       <View style={styles.actions}>
         <PrimaryButton
           label={t('night.move')}

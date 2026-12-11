@@ -1,6 +1,8 @@
 import type { MoveTo, Schedule, ScheduleItem } from '@soirely/api-client';
 
-import { eventDayOf, wallOfZoned, wallPlusMinutes } from './runOfShow.ts';
+import { eventDayOf, trackKeyOf, wallOfZoned, wallPlusMinutes } from './runOfShow.ts';
+import { type RunCollision, runTrack } from './runTimes.ts';
+import { runItemOf } from './runWords.ts';
 
 /** sc-3894's Move on one track: the places an item may go and the planned starts a place changes, worked out as the API works them out. */
 export type MovePlace =
@@ -40,7 +42,7 @@ export function moveTrack(items: readonly ScheduleItem[], id: string): ScheduleI
     );
 }
 
-/** After {item} from the last done, running or skipped item onwards, leaving out the item, the one before it and the track's last (To the end is that place); To the start while nothing has started; To the end unless already last. An item an out-of-order start passed over has none. */
+/** After {item} from the last done, running or skipped item onwards, leaving out the item, the one before it and the track's last (To the end is that place); To the start while nothing has started; To the end unless already last; never a place where nothing would change. An item an out-of-order start passed over has none. */
 export function movePlaces(items: readonly ScheduleItem[], id: string): MovePlace[] {
   const track = moveTrack(items, id);
   const at = track.findIndex((one) => one.id === id);
@@ -56,11 +58,24 @@ export function movePlaces(items: readonly ScheduleItem[], id: string): MovePlac
     .filter(({ k }) => k >= last && k !== at && k !== at - 1 && k !== final)
     .map(({ one }) => ({ kind: 'after', id: one.id, title: one.title }));
 
-  return [
+  const places: MovePlace[] = [
     ...(last === -1 && at !== 0 ? [{ kind: 'start' } as const] : []),
     ...after,
     ...(at !== final ? [{ kind: 'end' } as const] : []),
   ];
+
+  return places.filter((place) => moveChanges(items, id, place).length > 0);
+}
+
+/** The chosen place while Move still offers it on the schedule as it stands, null once it does not. */
+export function offeredPlace(
+  items: readonly ScheduleItem[],
+  id: string,
+  chosen: MovePlace | null,
+): MovePlace | null {
+  return chosen == null
+    ? null
+    : (movePlaces(items, id).find((place) => samePlace(place, chosen)) ?? null);
 }
 
 export function canMove(items: readonly ScheduleItem[], id: string): boolean {
@@ -88,6 +103,8 @@ export function moveChanges(
       : place.kind === 'end'
         ? track.length - 1
         : track.findIndex((one) => one.id === place.id);
+
+  if (to === -1 && place.kind === 'after') return [];
   const by = moved.lengthMinutes ?? 0;
   const next = new Map<string, string>();
   const startOf = (item: ScheduleItem): string => wallOfZoned(item.startsAt);
@@ -149,6 +166,17 @@ export function withChanges(
   });
 }
 
+/** sc-1404's flag on the planned times the move leaves, read from the event's earliest start so the clock plays no part. */
+export function moveCollisions(
+  schedule: Schedule,
+  id: string,
+  changes: readonly MoveChange[],
+): RunCollision<ScheduleItem & { planned: string }>[] {
+  const track = moveTrack(withChanges(schedule.items, changes), id).map(runItemOf);
+
+  return runTrack(track, schedule.earliest, schedule.timeZone).collisions;
+}
+
 /** What the API needs to apply a place: the place, and every item on the track with the version the list was worked out from. */
 export function moveRequest(
   items: readonly ScheduleItem[],
@@ -162,7 +190,7 @@ export function moveRequest(
 }
 
 function trackKey(item: ScheduleItem): string {
-  return `${eventDayOf(wallOfZoned(item.startsAt))}\u0000${item.place ?? ''}`;
+  return trackKeyOf(wallOfZoned(item.startsAt), item.place);
 }
 
 function lastStarted(track: readonly ScheduleItem[]): number {

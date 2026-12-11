@@ -1,4 +1,4 @@
-import { eventDayOf, wallOfZoned } from './runOfShow.ts';
+import { eventDayOf, trackKeyOf, wallOfZoned } from './runOfShow.ts';
 import { type RunTimesItem, inPlannedOrder, phaseOf, runTrack, zonedAt } from './runTimes.ts';
 
 /** One schedule item as the night screen reads it (sc-3895). */
@@ -67,7 +67,7 @@ export function tracksOf<I extends NightItem>(items: readonly I[]): NightTrack<I
 
   for (const item of inPlannedOrder(items)) {
     const day = eventDayOf(wallOfZoned(item.planned));
-    const key = `${day}\u0000${item.place ?? ''}`;
+    const key = trackKeyOf(wallOfZoned(item.planned), item.place);
     const track = tracks.get(key) ?? { key, day, place: item.place, items: [] };
 
     track.items.push(item);
