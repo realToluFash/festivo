@@ -196,15 +196,21 @@ export function SoirelyCard({
   mark,
   lines,
   bits,
+  loading,
 }: {
   title?: string;
   mark?: MarkName;
   lines: readonly string[];
   bits: readonly Bit[];
+  loading?: boolean;
 }) {
   return (
     <View style={styles.right}>
-      <View style={[styles.hostAt, styles.soirely]}>
+      <View
+        style={[styles.hostAt, styles.soirely, loading === true && styles.soirelyLoading]}
+        accessibilityState={loading === true ? { busy: true } : undefined}
+        testID={loading === true ? 'messages.soirelyCard.loading' : undefined}
+      >
         <View style={styles.markTop}>
           {mark == null ? (
             <Glyph name="mail" size={16} ink={INK2} />
@@ -212,18 +218,30 @@ export function SoirelyCard({
             <MessageGlyph name={mark} size={16} ink={INK2} />
           )}
         </View>
-        <View style={[styles.grow, styles.soirelyWords]}>
-          {title != null && title !== '' && (
-            <Text size={15} weight="semibold" style={styles.soirelyTitle}>
-              {title}
-            </Text>
-          )}
-          {lines.map((line) => (
-            <Text key={line} size={14} weight="medium" style={[styles.secondary, styles.body14]}>
-              {line}
-            </Text>
-          ))}
-        </View>
+        {loading === true ? (
+          <View
+            style={[styles.grow, styles.soirelyWords]}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
+            <View style={[styles.bone, styles.boneTitle]} />
+            <View style={[styles.bone, styles.boneLong]} />
+            <View style={[styles.bone, styles.boneShort]} />
+          </View>
+        ) : (
+          <View style={[styles.grow, styles.soirelyWords]}>
+            {title != null && title !== '' && (
+              <Text size={15} weight="semibold" style={styles.soirelyTitle}>
+                {title}
+              </Text>
+            )}
+            {lines.map((line) => (
+              <Text key={line} size={14} weight="medium" style={[styles.secondary, styles.body14]}>
+                {line}
+              </Text>
+            ))}
+          </View>
+        )}
       </View>
       <MetaLine bits={bits} end />
     </View>
@@ -617,6 +635,11 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   soirelyWords: { gap: 3 },
+  soirelyLoading: { width: '86%' },
+  bone: { height: 14, borderRadius: 7, backgroundColor: tokens.colorInset },
+  boneTitle: { width: '70%', marginBottom: tokens.spaceXs },
+  boneLong: { width: '86%' },
+  boneShort: { width: '45%' },
   soirelyTitle: { lineHeight: 15 * 1.35 },
   markTop: { paddingTop: tokens.spaceHair },
   body14: { lineHeight: 14 * 1.45 },
