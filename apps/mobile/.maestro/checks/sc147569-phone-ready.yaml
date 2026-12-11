@@ -1,0 +1,20 @@
+# sc-147569: Settings > Your account > Add a phone number, a number typed, leaving Add on screen for a TalkBack pass. Signed in, fewer than two phones.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/account
+- scrollUntilVisible:
+    element:
+      id: 'account.phone.add'
+    timeout: 30000
+    centerElement: true
+- tapOn:
+    id: 'account.phone.add'
+- extendedWaitUntil:
+    visible:
+      id: 'account.phone.add.screen'
+    timeout: 15000
+- inputText: '7400123461'
+- extendedWaitUntil:
+    visible: '7400123461'
+    timeout: 10000
+- takeScreenshot: ready
