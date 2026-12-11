@@ -142,8 +142,9 @@ test-packages:
 # ~/.config/soirely/assistant-test.key, and nowhere else (sc-3986). Never in CI.
 #
 # Run the context's evaluation set and write its report: `just assistant-eval organiser`
-assistant-eval context="":
-    node scripts/assistant-eval.mjs "{{context}}"
+# One setting, under a ceiling: `ASSISTANT_MODEL=claude-sonnet-5-5 ASSISTANT_EFFORT=low just assistant-eval organiser --ceiling=30`
+assistant-eval context="" *options:
+    node scripts/assistant-eval.mjs "{{context}}" {{options}}
 
 test-scripts:
     npm run test:scripts
