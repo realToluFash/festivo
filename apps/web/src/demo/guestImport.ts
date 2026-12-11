@@ -571,6 +571,25 @@ export function undoRows(decisions: Decisions, rows: readonly number[]): Decisio
   return Object.fromEntries(Object.entries(decisions).filter(([at]) => !gone.has(Number(at))));
 }
 
+export interface Undone {
+  decisions: Decisions;
+  bulks: Bulks;
+  back: number[];
+}
+
+export function undoPress(decisions: Decisions, bulks: Bulks, row: number): Undone {
+  const back = stillBulk(bulks[row], decisions);
+  const left: Bulks = Object.fromEntries(
+    Object.entries(bulks).filter(([at]) => Number(at) !== row),
+  );
+
+  return {
+    decisions: undoRows(decisions, back),
+    bulks: back.reduce(forgetRow, left),
+    back,
+  };
+}
+
 export type Like = { kind: 'apply'; count: number } | { kind: 'undoAll'; count: number } | null;
 
 export function likeOffer(

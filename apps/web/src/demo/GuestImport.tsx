@@ -52,11 +52,10 @@ import {
   sampleImport,
   shown,
   shownHeld,
-  stillBulk,
   summaryOf,
   verbOf,
   undo,
-  undoRows,
+  undoPress,
   type Will,
   willOf,
 } from './guestImport.ts';
@@ -197,11 +196,10 @@ function ImportPage({
   }
 
   function undoAll(row: number): void {
-    const back = stillBulk(bulks[row], decisions);
-    const next = undoRows(decisions, back);
-    setDecisions(next);
-    setBulks((was) => Object.fromEntries(Object.entries(was).filter(([at]) => Number(at) !== row)));
-    setSaid(IW.undoneAll(back.length, summaryOf(on, next).open));
+    const next = undoPress(decisions, bulks, row);
+    setDecisions(next.decisions);
+    setBulks(next.bulks);
+    setSaid(IW.undoneAll(next.back.length, summaryOf(on, next.decisions).open));
   }
 
   function discardKept(): void {

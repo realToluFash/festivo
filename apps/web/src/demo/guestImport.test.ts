@@ -25,6 +25,7 @@ import {
   stillBulk,
   summaryOf,
   undo,
+  undoPress,
   undoRows,
 } from './guestImport.ts';
 
@@ -186,6 +187,25 @@ describe('one fix on every row like it (sc-147758)', () => {
 
     expect(likeOffer(on.problems, after, bulks, 3)).toEqual({ kind: 'undoAll', count: 27 });
     expect(undoRows(after, stillBulk(bulks[3], after))[4]).toBe('code');
+  });
+
+  it('a row Undo all returns leaves its own press, so it offers Apply afresh', () => {
+    const before = decide({}, 3, 'code');
+    const rows = likeRows(on.problems, before, 3);
+    const pressed = undo(applyLike(before, rows, 'code'), 31);
+    const twice = applyLike(pressed, likeRows(on.problems, pressed, 4), 'code');
+    const bulks = { 3: { key: 'code', rows }, 4: { key: 'code', rows: [31] } };
+
+    expect(likeOffer(on.problems, twice, bulks, 4)).toEqual({ kind: 'undoAll', count: 1 });
+    const back = undoPress(twice, bulks, 3);
+    const again = decide(back.decisions, 4, 'code');
+
+    expect(back.bulks[4]).toBeUndefined();
+    expect(likeOffer(on.problems, again, back.bulks, 4)).toEqual({
+      kind: 'apply',
+      count: likeRows(on.problems, again, 4).length,
+    });
+    expect(likeRows(on.problems, again, 4).length).toBeGreaterThan(1);
   });
 
   it('keeps the row just decided under Still to decide while it is held', () => {
