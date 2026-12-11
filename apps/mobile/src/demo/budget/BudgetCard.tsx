@@ -8,7 +8,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { CardBackdrop } from '../../components/EventCard.tsx';
 import { Glass } from '../../components/TodayCover.tsx';
 import type { Shown } from '../events/EventsModel.ts';
-import type { CeilingState } from './BudgetModel.ts';
+import { figureLine, type CeilingState } from './BudgetModel.ts';
 import { CeilingMark, RingMark } from './BudgetParts.tsx';
 import { W, say } from './BudgetWords.ts';
 
@@ -93,7 +93,7 @@ export function BudgetCard({
         )}
       </View>
       <CardSays text={say.range(low, high)} size={FIGURE[layout]} heading />
-      <OnCard text={low === high ? W.fixedShare : W.rangeLine} />
+      <OnCard text={figureLine(low, high)} />
       {says != null && <OnCard text={says} strong />}
     </Card>
   );

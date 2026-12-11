@@ -28,6 +28,7 @@ import {
   dueItemOf,
   dueNowSettled,
   eventsOf,
+  figureLine,
   ledgerFor,
   linkWords,
   money,
@@ -138,6 +139,14 @@ describe('one figure, with no Per head cost (sc-149071)', () => {
     expect(whole(totals.settled)).toBe(whole(totals.ifAll));
     expect(say.range(whole(totals.settled), whole(totals.ifAll))).toBe(whole(totals.settled));
     expect(whole(totalsOf().settled)).not.toBe(whole(totalsOf().ifAll));
+  });
+
+  it('says replies do not change one figure, and which is which of two', () => {
+    const one = totalsOf(startOf('one_figure', REMOVED_PAYER).lines);
+    const two = totalsOf();
+
+    expect(figureLine(whole(one.settled), whole(one.ifAll))).toBe(W.fixedShare);
+    expect(figureLine(whole(two.settled), whole(two.ifAll))).toBe(W.rangeLine);
   });
 });
 

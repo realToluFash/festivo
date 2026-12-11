@@ -144,6 +144,11 @@ export function whole(pence: number, locale = 'en-US'): string {
   }).format(pence / 100);
 }
 
+/** Under the card's figure: one printed figure says replies do not change it, two say which is which (sc-149071). */
+export function figureLine(low: string, high: string): string {
+  return low === high ? W.fixedShare : W.rangeLine;
+}
+
 export function ceilingRowOf(limit: number, locale = 'en-US'): string {
   return say.ceilingRow(whole(limit, locale));
 }
