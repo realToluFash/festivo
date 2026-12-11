@@ -1,0 +1,11 @@
+# sc-1301: event ${E}'s scanner opened with the API down on a device that never downloaded its list says it needs a connection once, with nothing to press. Needs ${E}.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${E}/scan
+- extendedWaitUntil:
+    visible:
+      id: 'scan.result.noList'
+    timeout: 40000
+- waitForAnimationToEnd
+- takeScreenshot: nolist

@@ -1,0 +1,12 @@
+# sc-125903: Organisation General's Time zone list with "" in its search, for the pair beside /demo/settings/organisation?state=zone.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/organisation
+- extendedWaitUntil: { visible: { id: 'organisation.edit' }, timeout: 30000 }
+- tapOn: { id: 'organisation.edit' }
+- extendedWaitUntil: { visible: { id: 'organisation.timezone' }, timeout: 15000 }
+- tapOn: { id: 'organisation.timezone' }
+- extendedWaitUntil: { visible: { id: 'organisation.timezone.search' }, timeout: 15000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'organisation.timezone.search' }
+- takeScreenshot: zone-product

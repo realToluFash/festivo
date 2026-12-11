@@ -1,0 +1,26 @@
+# The fire sheet on a started service (sc-4009) with All tables, so its foot and the fire button are on screen: for sc-106397. Needs ${METRO_URL}, ${EVENT}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'service.tab.service'
+    timeout: 30000
+- tapOn:
+    id: 'service.tab.service'
+- extendedWaitUntil:
+    visible:
+      id: 'service.fire'
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'service.fire'
+    retryTapIfNoChange: true
+- extendedWaitUntil:
+    visible:
+      id: 'service.sheet'
+    timeout: 15000
+- tapOn:
+    id: 'service.scope.all'
+- waitForAnimationToEnd
+- takeScreenshot: sheet-all-foot

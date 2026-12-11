@@ -1,0 +1,108 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { redirectSystemPath } from '../app/+native-intent.tsx';
+import { takeHeldScreen } from './heldScreen.ts';
+import { holdLeaving, keptEditing } from './leaveHeld.ts';
+
+const router = vi.hoisted(() => ({ dismissTo: vi.fn() }));
+const session = vi.hoisted(() => ({ held: true }));
+
+vi.mock('expo-router', () => ({ router }));
+vi.mock('./tokens.ts', () => ({ holdsSession: async () => session.held }));
+
+const link = { path: 'soirely://events/e1?area=guests', initial: false };
+
+describe('a link while a form holds a change (sc-82245)', () => {
+  let release = () => {};
+
+  afterEach(() => {
+    release();
+    router.dismissTo.mockClear();
+  });
+
+  it('opens as it always has when nothing holds it', async () => {
+    await expect(redirectSystemPath(link)).resolves.toBe(link.path);
+    expect(router.dismissTo).not.toHaveBeenCalled();
+  });
+
+  it('opens the app’s first link without asking', async () => {
+    release = holdLeaving(() => {
+      throw new Error('asked');
+    });
+
+    await expect(redirectSystemPath({ ...link, initial: true })).resolves.toBe(link.path);
+  });
+
+  it('kept editing: the link opens nothing', async () => {
+    release = holdLeaving(() => keptEditing());
+
+    await expect(redirectSystemPath(link)).resolves.toBeNull();
+    expect(router.dismissTo).not.toHaveBeenCalled();
+  });
+
+  it('discarded: the form shuts, then the app goes where the link points', async () => {
+    const order: string[] = [];
+    router.dismissTo.mockImplementation((href: string) => order.push(`went ${href}`));
+    release = holdLeaving(
+      (go) => go(),
+      () => {},
+      () => order.push('closed'),
+    );
+
+    await expect(redirectSystemPath(link)).resolves.toBeNull();
+    expect(order).toEqual(['closed', 'went /events/e1?area=guests']);
+  });
+});
+
+describe('a link opened signed out (sc-149971)', () => {
+  afterEach(() => {
+    session.held = true;
+    takeHeldScreen();
+  });
+
+  it('launching, opens Welcome and holds a screen that needs an account', async () => {
+    session.held = false;
+
+    await expect(
+      redirectSystemPath({
+        path: 'soirely://events/e1/my-night?day=2026-12-11&ask=1',
+        initial: true,
+      }),
+    ).resolves.toBe('/');
+    expect(takeHeldScreen()).toBe('/events/e1/my-night?day=2026-12-11&ask=1');
+  });
+
+  it('with the app open, leaves the screen on show and holds the link behind it', async () => {
+    session.held = false;
+
+    await expect(
+      redirectSystemPath({ path: 'soirely://due/r1', initial: false }),
+    ).resolves.toBeNull();
+    expect(takeHeldScreen()).toBe('/due/r1');
+  });
+
+  it('holds nothing for a screen the app does not have', async () => {
+    session.held = false;
+
+    await expect(redirectSystemPath({ path: 'soirely://nowhere', initial: true })).resolves.toBe(
+      '/',
+    );
+    expect(takeHeldScreen()).toBeNull();
+  });
+
+  it('opens a screen a stranger may see as it is, without asking for a session', () => {
+    session.held = false;
+
+    expect(redirectSystemPath({ path: 'soirely://join/abc', initial: true })).toBe(
+      'soirely://join/abc',
+    );
+    expect(takeHeldScreen()).toBeNull();
+  });
+
+  it('signed in, holds nothing', async () => {
+    await expect(redirectSystemPath({ path: 'soirely://calendar', initial: true })).resolves.toBe(
+      'soirely://calendar',
+    );
+    expect(takeHeldScreen()).toBeNull();
+  });
+});

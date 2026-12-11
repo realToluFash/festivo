@@ -1,0 +1,19 @@
+# sc-111447 regression of sc-20208 (Android): Turn on two-factor, 000000 with keys down, Turn on: refused, and the keys stay down.
+appId: host.exp.Exponent
+---
+- runFlow: sc111447/open-setup.yaml
+- tapOn:
+    id: 'security.setup.code'
+- inputText: '000000'
+- pressKey: back
+- waitForAnimationToEnd
+- assertNotVisible: '(?i)(shift|delete)'
+- takeScreenshot: keys-down
+- tapOn:
+    id: 'security.setup.turnOn'
+- extendedWaitUntil:
+    visible: '{{t:twoFactorCard.setupWrong}}'
+    timeout: 45000
+- evalScript: ${(function(){var t=Date.now()+1500;while(Date.now()<t){}return 0})()}
+- assertNotVisible: '(?i)(shift|delete)'
+- takeScreenshot: refused-down

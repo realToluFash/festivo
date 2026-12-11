@@ -1,0 +1,267 @@
+import { type FloorRead, type ServiceTableRead, planOrder, roomSections } from '@soirely/domain';
+import { describe, expect, it } from 'vitest';
+
+import { PAGE_TOP, PANEL_CLOSE, focusChain, planStops, roomViews, strayed } from './planFocus.ts';
+
+function table(
+  name: string,
+  section: string | null,
+  kind: ServiceTableRead['kind'] = 'table',
+): ServiceTableRead {
+  return {
+    key: name,
+    kind,
+    name,
+    seats: [],
+    section: section == null ? null : { id: section, name: `Section ${section}` },
+    people: [],
+    firedAt: null,
+    guests: [],
+  };
+}
+
+const READ: FloorRead = {
+  event: 'Wedding',
+  courses: [
+    {
+      course: { id: 'c', name: 'Mains' },
+      items: [],
+      trays: [],
+      tables: [
+        table('Table 12', null),
+        table('Row A', 'A', 'row'),
+        table('Table 10', 'A'),
+        table('Table 7', 'B'),
+        table('Table 2', 'A'),
+        table('Table 6', 'B'),
+        table('Table 1', 'A'),
+        table('Table 8', 'B'),
+      ],
+    },
+  ],
+  yours: [],
+  floorLead: 'Ifeoma Nduka',
+  manage: true,
+};
+
+const ORDER = planOrder(roomSections(READ, 'en'));
+const GO = ['go.1', 'go.2', 'go.3'];
+
+/** A model of FocusFinder and React Native's ScrollView, not the platform: a device's Tab is QA's proof. */
+function press(
+  page: readonly string[],
+  outside: readonly string[],
+  next: ReadonlyMap<string, string>,
+  from: string,
+  back: boolean,
+): string {
+  const screen = [...page, ...outside];
+  const before = [...next].find(([, to]) => to === from)?.[0];
+  let answer: string;
+  if (!back && next.has(from)) answer = next.get(from)!;
+  else if (back && before != null) answer = before;
+  else {
+    const pointedAt = new Set(next.values());
+    const chained = (stop: string) => next.has(stop) || pointedAt.has(stop);
+    const sorted: string[] = [];
+    for (const stop of screen) {
+      if (!chained(stop)) sorted.push(stop);
+      else if (!pointedAt.has(stop)) {
+        for (let at: string | undefined = stop; at != null; at = next.get(at)) sorted.push(at);
+      }
+    }
+    const at = sorted.indexOf(from);
+    answer = sorted[(at + (back ? sorted.length - 1 : 1)) % sorted.length]!;
+  }
+  if (!page.includes(from) || page.includes(answer)) return answer;
+  const on = page.indexOf(from);
+
+  return (back ? page.slice(0, on).at(-1) : page[on + 1]) ?? answer;
+}
+
+function walk(
+  screen: { page: readonly string[]; outside?: readonly string[] },
+  stops: readonly string[],
+  from: string,
+  presses: number,
+  back = false,
+  sendOn = true,
+): string[] {
+  const outside = screen.outside ?? [];
+  const tags = new Map([...screen.page, ...outside].map((stop, at) => [stop, at + 1]));
+  const byTag = new Map([...tags].map(([stop, tag]) => [tag, stop]));
+  const next = new Map(
+    [...focusChain(stops, tags)].map(([stop, tag]) => [stop, byTag.get(tag)!] as const),
+  );
+  const seen = [from];
+  for (let at = 0; at < presses; at += 1) {
+    const was = seen.at(-1)!;
+    const landed = press(screen.page, outside, next, was, back);
+    seen.push(sendOn && strayed(stops, was, landed) ? stops.at(-1)! : landed);
+  }
+
+  return seen;
+}
+
+/** Sections A and B side by side, each wrapping onto rows, Alerts' buttons beside and below. */
+const UPRIGHT = {
+  page: [
+    'header.back',
+    'bar.fire',
+    'view.going',
+    'Table 1',
+    'Table 6',
+    'Table 2',
+    'go.1',
+    'go.2',
+    'view.plan',
+    'Table 7',
+    'Table 10',
+    'view.list',
+    'Table 8',
+    'Row A',
+    'Table 12',
+    'go.3',
+  ],
+};
+
+/** The page scrolls under the header; Alerts' last button sits above the plan's last rows. */
+const ON_ITS_SIDE = {
+  page: [
+    'header.back',
+    'bar.fire',
+    'Table 1',
+    'Table 2',
+    'Table 8',
+    'view.plan',
+    'Table 6',
+    'view.list',
+    'go.1',
+    'Table 10',
+    'view.going',
+    'go.2',
+    'go.3',
+    'Row A',
+    'Table 7',
+    'Table 12',
+  ],
+  outside: ['tab.bar'],
+};
+
+/** On its side with the panel docked beside the page: Alerts gives way to it, and the last table has tables to its right. */
+const DOCKED = {
+  page: [
+    'header.back',
+    'bar.fire',
+    'view.going',
+    'view.plan',
+    'view.list',
+    'Table 1',
+    'Table 2',
+    'Table 6',
+    'Table 10',
+    'Row A',
+    'Table 12',
+    'Table 7',
+    'Table 8',
+  ],
+  outside: [PANEL_CLOSE, 'panel.take', 'tab.bar'],
+};
+
+const PLAN = planStops(roomViews(true), ORDER, GO, PAGE_TOP).map((stop) =>
+  stop === PAGE_TOP ? 'header.back' : stop,
+);
+const DOCKED_PLAN = planStops(roomViews(true), ORDER, [], PANEL_CLOSE);
+
+describe('Tab on Plan with a hardware keyboard (sc-146603)', () => {
+  it('orders the plan as its tiles show it: tables by number, then rows, a section at a time, No section last', () => {
+    expect(ORDER).toEqual([
+      'Table 1',
+      'Table 2',
+      'Table 10',
+      'Row A',
+      'Table 6',
+      'Table 7',
+      'Table 8',
+      'Table 12',
+    ]);
+  });
+
+  it.each([
+    ['upright', UPRIGHT],
+    ['on its side', ON_ITS_SIDE],
+  ])(
+    'takes the views, every table in the plan’s order, Alerts, then leaves for the page’s top, %s',
+    (_, screen) => {
+      expect(walk(screen, PLAN, 'view.going', 16)).toEqual([
+        'view.going',
+        'view.plan',
+        'view.list',
+        ...ORDER,
+        ...GO,
+        'header.back',
+        'bar.fire',
+        'view.going',
+      ]);
+    },
+  );
+
+  it.each([
+    ['upright', UPRIGHT],
+    ['on its side', ON_ITS_SIDE],
+  ])('takes them back in the reverse order with Shift-Tab, %s', (_, screen) => {
+    expect(walk(screen, PLAN, 'Table 12', 10, true)).toEqual([
+      ...[...ORDER].reverse(),
+      'view.list',
+      'view.plan',
+      'view.going',
+    ]);
+  });
+
+  it('leaves the last table for the docked panel, and goes on through the panel and out', () => {
+    expect(walk(DOCKED, DOCKED_PLAN, 'Table 8', 4)).toEqual([
+      'Table 8',
+      'Table 12',
+      PANEL_CLOSE,
+      'panel.take',
+      'tab.bar',
+    ]);
+  });
+
+  it('without the plan run ending on a stop it names, leaves the page’s ScrollView back into the plan, as QA found', () => {
+    const bare = planStops(roomViews(true), ORDER, [], PANEL_CLOSE).slice(0, -1);
+
+    const inPlan = (stops: string[]) => stops.slice(1).some((stop) => ORDER.includes(stop));
+
+    expect(inPlan(walk(ON_ITS_SIDE, bare, 'Table 12', 6, false, false))).toBe(true);
+    expect(walk(DOCKED, bare, 'Table 12', 1, false, false)).toEqual(['Table 12', 'Table 7']);
+  });
+
+  it('goes on from a table to the next in the plan’s order, wherever focus came back to', () => {
+    expect(walk(UPRIGHT, PLAN, 'Row A', 1)).toEqual(['Row A', 'Table 6']);
+    expect(walk(ON_ITS_SIDE, PLAN, 'Table 10', 1)).toEqual(['Table 10', 'Row A']);
+  });
+
+  it('passes over a stop not yet drawn, so the chain still runs end to end', () => {
+    const chain = focusChain(
+      ['a', 'b', 'c'],
+      new Map([
+        ['a', 1],
+        ['c', 3],
+      ]),
+    );
+
+    expect([...chain]).toEqual([['a', 3]]);
+  });
+
+  it('counts a focus as strayed only when it comes from the stop before the exit and is neither that stop, one back nor the exit', () => {
+    const stops = ['a', 'b', 'c', 'exit'];
+
+    expect(strayed(stops, 'c', 'a')).toBe(true);
+    expect(strayed(stops, 'c', 'b')).toBe(false);
+    expect(strayed(stops, 'c', 'c')).toBe(false);
+    expect(strayed(stops, 'c', 'exit')).toBe(false);
+    expect(strayed(stops, 'b', 'a')).toBe(false);
+    expect(strayed(stops, null, 'a')).toBe(false);
+  });
+});

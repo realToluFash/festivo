@@ -1,0 +1,8 @@
+# sc-125903: the demo's event Dates Time zone list (datesZone), for the pair beside the product.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?state=datesZone
+- extendedWaitUntil: { visible: { id: 'event.edit.dates.zone.Africa/Accra' }, timeout: 30000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'event.edit.dates.zone.Africa/Accra' }
+- takeScreenshot: datesZone-demo

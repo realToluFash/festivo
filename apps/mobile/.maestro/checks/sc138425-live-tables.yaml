@@ -1,0 +1,19 @@
+# sc-138425 regression probe: on Tables, a colleague seats ${GUEST} at ${PLACE} seat ${SEAT}; does the screen show it? Then List, All. Vars: METRO_URL, EV, ORIENT, GUEST, GUESTNAME, PLACE, SEAT, API, ORIGIN, OTHER_EMAIL, OTHER_PASSWORD.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.view\.tables' }, timeout: 40000 }
+- tapOn: { id: 'seating\.view\.tables' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.view\.tables', selected: true }
+- takeScreenshot: tables-before
+- runScript:
+    { file: sc138425-live.js, env: { GUEST: '${GUEST}', PLACE: '${PLACE}', SEAT: '${SEAT}' } }
+- extendedWaitUntil: { visible: '.*${GUESTNAME}.*', timeout: 45000, optional: true }
+- takeScreenshot: tables-after
+- tapOn: { id: 'seating\.view\.list' }
+- tapOn: { id: 'seating\.tab\.all' }
+- tapOn: { id: 'seating\.row\.${PLACE}' }
+- extendedWaitUntil: { visible: { id: 'seating\.list\.chair\.${PLACE}\.1' }, timeout: 10000 }
+- takeScreenshot: list-after
