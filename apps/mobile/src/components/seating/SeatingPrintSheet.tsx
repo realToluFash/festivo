@@ -21,7 +21,7 @@ import { AlertLine } from '../AlertLine.tsx';
 import { Glyph } from '../Glyph.tsx';
 import { RadioMark } from '../RadioMark.tsx';
 import { ReadOut } from '../ReadOut.tsx';
-import { Sheet, SheetScrollView } from '../Sheet.tsx';
+import { Sheet, SheetScrollView, sheetsGone } from '../Sheet.tsx';
 import { TextAction, TurningMark } from '../SummaryRows.tsx';
 import { Text } from '../Text.tsx';
 import { SeatIcon } from './SeatingMarks.tsx';
@@ -88,6 +88,7 @@ export function SeatingPrintSheet({
         },
         settled: () => setPreparing(null),
         close: onClose,
+        gone: sheetsGone,
         ready: () => onReady(name(document)),
         refused: (key) => setFailed({ document, format, key }),
       },
@@ -172,7 +173,7 @@ export function SeatingPrintSheet({
                     style={styles.preparing}
                   >
                     <TurningMark side={15} />
-                    <Text size={13.5} weight="semibold" style={styles.secondary}>
+                    <Text size={13.5} weight="semibold" style={[styles.secondary, styles.shrinks]}>
                       {t('seatingPrint.preparing', { document: name(document) })}
                     </Text>
                   </ReadOut>
@@ -262,6 +263,7 @@ export function PrintButton({
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
+  shrinks: { flexShrink: 1 },
   secondary: { color: tokens.colorInkSecondary },
   off: { color: tokens.colorInkTertiary },
   pressed: { opacity: tokens.opacityPressed },

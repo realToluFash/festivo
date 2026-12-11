@@ -147,6 +147,20 @@ export function tried(record: PrintRecord, trayIds: readonly string[]): PrintRec
   };
 }
 
+export type NetworkAccess = 'allowed' | 'refused' | 'unknown';
+
+/** Print new trays goes On only once iOS has not refused local network access; refused, it stays Off and keeps the printer. */
+export function switchedOn(
+  settings: PrintSettings,
+  printer: ChosenPrinter,
+  access: NetworkAccess,
+  at: string,
+): PrintSettings {
+  return access === 'refused'
+    ? { ...settings, printer, auto: false, autoSince: null }
+    : { ...settings, printer, auto: true, autoSince: at };
+}
+
 /** Only the Pass prints (sc-4015: "this view prints nothing"). */
 export function printsHere(view: Pick<StationView, 'pass'> | null): boolean {
   return view?.pass === true;

@@ -161,8 +161,13 @@ of that test on this branch or on `main`, linked in the finding. Without one it 
 summary, posted together as a single review:
 
 ```sh
-sq lead review 61 --pass|--back --findings findings.md --qa "…" < summary.md
+sq lead review 61 --pass|--back --findings findings.md --summary summary.md --qa "…"
 ```
+
+Write the two files first, in a call of their own, and run `sq lead review` as a command by
+itself: nothing before it, no `&&`, no pipe, no redirect. Your permission rules allow that
+command as it stands. Joined to anything else it goes to the permission classifier, which
+refuses about one review in ten. If it is refused all the same, run it once more as it is.
 
 The findings file is one block per finding, a heading then the comment's text:
 
@@ -195,7 +200,7 @@ loaded through their event". Load it through the event, as the routes beside it 
 Do not post a nit without at least one finding worth more than it. Five nits and nothing
 else is a review that did not look hard enough.
 
-**The summary** (`summary.md`, on stdin) opens with the header `## Review (from lead)`, because every role posts as
+**The summary** (`summary.md`) opens with the header `## Review (from lead)`, because every role posts as
 the same GitHub user and the header is how the developer tells your review from its own
 comments. It follows the same order as section 4: the AC table (bullet, code, test, ✓ or
 ✗), then the blocking findings, then a count of the should and nit findings. `review` adds the

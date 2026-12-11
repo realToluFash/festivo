@@ -105,10 +105,15 @@ final readonly class ConsultationEditor
         }
 
         $before = self::audited($consultation);
+        $placeBefore = [$consultation->getWhere(), $consultation->getLink()];
         $consultation->moveTo($fields->startsAt, $fields->timeZone, $fields->minutes);
         $consultation->setHow($fields->how, $fields->where, $fields->link);
         $consultation->setLedBy($leader);
         $changes = Auditor::diff($before, self::audited($consultation));
+
+        if ([] === $changes && $placeBefore !== [$consultation->getWhere(), $consultation->getLink()]) {
+            $changes = ['placeOrLink' => [true, true]];
+        }
 
         if ([] === $changes) {
             return;
@@ -253,7 +258,7 @@ final readonly class ConsultationEditor
         return $consultation->getStartsAt()->format(DateTimeInterface::ATOM);
     }
 
-    /** @return array<string, mixed> the place and link left out, as the enquiry's own are (sc-31235) */
+    /** @return array<string, mixed> the place and link left out, as the enquiry's own are (sc-31235): one changed for another is recorded as `placeOrLink` [true, true] */
     private static function audited(Consultation $consultation): array
     {
         return [

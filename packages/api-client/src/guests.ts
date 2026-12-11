@@ -333,6 +333,109 @@ export interface ImportedGuests {
   updated: number;
 }
 
+/** The file a run of an import came from, and the rows read from it, for Imports so far (sc-3783). */
+export interface ImportedFile {
+  file: string;
+  read: number;
+}
+
+/** A run's reverse: `by` is null once its reverser's account is deleted, as a former member. */
+export interface ImportReversal {
+  at: string;
+  by: string | null;
+  removal: string | null;
+  removed: number;
+  kept: number;
+}
+
+/** One run in Imports so far (sc-3783): `left` is how many a reverse would remove now, `arrived` how many stay. */
+export interface ImportRun {
+  id: string;
+  importedAt: string;
+  file: string;
+  read: number;
+  created: number;
+  updated: number;
+  fixed: number;
+  leftOut: number;
+  importedBy: string | null;
+  reversibleUntil: string;
+  untilStart: boolean;
+  left: number;
+  arrived: number;
+  reversal: ImportReversal | null;
+}
+
+/** What Reverse it did: `removal` is what the erasure names once Undo has run out. */
+export interface ImportReversed {
+  removal: string;
+  removed: number;
+  kept: number;
+  run: ImportRun;
+}
+
+function asReversal(value: unknown): ImportReversal | null {
+  if (typeof value !== 'object' || value == null) return null;
+  const body = value as Record<string, unknown>;
+  const at = text(body.at);
+  const removed = whole(body.removed);
+  const kept = whole(body.kept);
+
+  return at == null || removed == null || kept == null
+    ? null
+    : { at, by: text(body.by), removal: text(body.removal), removed, kept };
+}
+
+export function asImportRun(value: unknown): ImportRun | null {
+  if (typeof value !== 'object' || value == null) return null;
+  const body = value as Record<string, unknown>;
+  const id = text(body.id);
+  const importedAt = text(body.importedAt);
+  const file = text(body.file);
+  const reversibleUntil = text(body.reversibleUntil);
+  const counts = {
+    read: whole(body.read),
+    created: whole(body.created),
+    updated: whole(body.updated),
+    fixed: whole(body.fixed),
+    leftOut: whole(body.leftOut),
+    left: whole(body.left),
+    arrived: whole(body.arrived),
+  };
+  if (id == null || importedAt == null || file == null || reversibleUntil == null) return null;
+  if (Object.values(counts).some((count) => count == null)) return null;
+
+  return {
+    id,
+    importedAt,
+    file,
+    read: counts.read ?? 0,
+    created: counts.created ?? 0,
+    updated: counts.updated ?? 0,
+    fixed: counts.fixed ?? 0,
+    leftOut: counts.leftOut ?? 0,
+    importedBy: text(body.importedBy),
+    reversibleUntil,
+    untilStart: body.untilStart === true,
+    left: counts.left ?? 0,
+    arrived: counts.arrived ?? 0,
+    reversal: asReversal(body.reversal),
+  };
+}
+
+export function asImportReversed(value: unknown): ImportReversed | null {
+  if (typeof value !== 'object' || value == null) return null;
+  const body = value as Record<string, unknown>;
+  const removal = text(body.removal);
+  const removed = whole(body.removed);
+  const kept = whole(body.kept);
+  const run = asImportRun(body.run);
+
+  return removal == null || removed == null || kept == null || run == null
+    ? null
+    : { removal, removed, kept, run };
+}
+
 /** The plan's people per event, null for no limit, beside the people on the list. */
 export interface GuestRoom {
   plan: string;
