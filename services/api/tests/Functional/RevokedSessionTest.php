@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\RevokedSessions;
 use App\Domain\User\TokenIssuer;
 use App\Domain\User\UserRegistrar;
+use App\Entity\PhoneNumber;
 use App\Entity\RefreshToken;
 use App\Entity\User;
 use App\Enum\IdentityProvider;
@@ -14,20 +16,28 @@ use App\Repository\RefreshTokenRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\RecordingLogger;
 use App\Tests\Traits\OnboardsAccounts;
+use App\Tests\Traits\ReadsSentPhoneCodes;
+use DateTimeImmutable;
 use Lexik\Bundle\JWTAuthenticationBundle\Encoder\JWTEncoderInterface;
+use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use Psl\Iter;
 use Psl\Json;
 use Psl\Regex;
+use Psl\Str;
 use Psl\Type;
 use Psr\Log\LogLevel;
 use Redis;
 use SensitiveParameter;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Uid\Uuid;
 
 final class RevokedSessionTest extends ApiTestCase
 {
+    use ClockSensitiveTrait;
     use OnboardsAccounts;
+    use ReadsSentPhoneCodes;
 
     /** @mago-expect lint:no-literal-password */
     private const string PASSWORD = 'a decent passphrase';
@@ -216,6 +226,115 @@ final class RevokedSessionTest extends ApiTestCase
 
         self::assertSame($status, $this->client->getResponse()->getStatusCode());
         self::assertSame([RevokedSessions::UNREACHABLE], \array_column($logger->records, 'message'));
+    }
+
+    #[Test]
+    public function aStaffMembersNightChecksTheListOnce(): void
+    {
+        $this->client->disableReboot();
+        self::mockTime(new DateTimeImmutable('2027-03-06T18:40:00Z'));
+        [$staff, $eventId] = $this->onTheRoster();
+        $this->client->getKernel()->shutdown();
+        $this->client->getKernel()->boot();
+        $logger = new RecordingLogger();
+        self::getContainer()->set(RevokedSessions::class, new RevokedSessions(new Redis(), $logger, 900));
+        $phone = self::service(TokenIssuer::class)->issueFor(self::em()->find(User::class, $staff->getId()) ?? self::fail('no account'));
+        self::em()->flush();
+
+        $this->client->request('GET', '/api/events/' . $eventId . '/my-night', server: [
+            'HTTP_AUTHORIZATION' => 'Bearer ' . $phone->accessToken,
+        ]);
+
+        self::assertSame(200, $this->client->getResponse()->getStatusCode(), (string) $this->client->getResponse()->getContent());
+        self::assertSame([RevokedSessions::UNREACHABLE], \array_column($logger->records, 'message'));
+    }
+
+    /** @return iterable<string, array{array<string, mixed>}> */
+    public static function claimsNamingNoSession(): iterable
+    {
+        yield 'no session claim' => [[]];
+        yield 'a claim that is not an id' => [[TokenIssuer::SESSION_CLAIM => 'not-a-session']];
+    }
+
+    /** @param array<string, mixed> $claims */
+    #[Test]
+    #[DataProvider('claimsNamingNoSession')]
+    public function aTokenNamingNoSessionIsNeitherLookedUpNorLogged(array $claims): void
+    {
+        $logger = new RecordingLogger();
+        self::getContainer()->set(RevokedSessions::class, new RevokedSessions(new Redis(), $logger, 900));
+        $user = $this->account('sessionless@example.com');
+
+        $token = self::service(JWTEncoderInterface::class)->encode([
+            'username' => $user->getUserIdentifier(),
+            'iat' => \time(),
+            'exp' => \time() + 600,
+        ] + $claims);
+
+        self::assertSame(200, $this->me($token));
+        self::assertSame([], $logger->records);
+    }
+
+    /** @return array{User, string} an account signed in through its staff link, on a shift of an event running now */
+    private function onTheRoster(): array
+    {
+        $owner = self::service(UserRegistrar::class)->register('owner@roster.example', 'Roster Owner', self::PASSWORD)->user;
+        self::onboard($owner, withOrganisation: false);
+        $organisation = self::service(OrganisationFounder::class)->found($owner, 'Roster Events', 'NG', 'Africa/Lagos');
+        self::em()->flush();
+
+        $event = $this->as($owner, 'POST', '/api/orgs/' . $organisation->getId()->toRfc4122() . '/events', [
+            'name' => 'Owambe',
+            'type' => 'wedding',
+            'startsAt' => '2027-03-06T16:00',
+            'endsAt' => '2027-03-07T02:00',
+        ]);
+        $eventId = Type\string()->coerce(Type\shape(['event' => Type\shape(['id' => Type\string()], true)], true)->coerce($event)['event']['id']);
+        $staffPath = '/api/events/' . $eventId . '/staff';
+
+        $this->as($owner, 'POST', $staffPath . '/jobs', ['name' => 'Waiter', 'access' => 'view']);
+        $jobs = Type\vec(Type\shape(['id' => Type\string(), 'name' => Type\string()], true))->coerce($this->as($owner, 'GET', $staffPath)['jobs'] ?? null);
+        $job = (Iter\search($jobs, static fn (array $one): bool => 'Waiter' === $one['name']) ?? self::fail('no job'))['id'];
+
+        $person = $this->as($owner, 'POST', $staffPath, ['fullName' => 'Grace Okon', 'job' => $job, 'mobile' => ['countryCode' => 'NG', 'number' => '0803 111 0009']]);
+        $staffId = Type\shape(['staff' => Type\shape(['id' => Type\string()], true)], true)->coerce($person)['staff']['id'];
+
+        $shifts = Type\shape(['shifts' => Type\vec(Type\shape(['id' => Type\string()], true))], true)->coerce(
+            $this->as($owner, 'POST', $staffPath . '/shifts', ['job' => $job, 'startsAt' => '2027-03-06T17:00', 'endsAt' => '2027-03-07T01:00', 'needed' => 2]),
+        )['shifts'];
+        $this->as($owner, 'PUT', $staffPath . '/shifts/' . (Iter\first($shifts) ?? self::fail('no shift'))['id'] . '/people/' . $staffId);
+        self::assertLessThan(300, $this->client->getResponse()->getStatusCode());
+
+        $link = Type\string()->coerce($this->as($owner, 'POST', $staffPath . '/' . $staffId . '/link')['url'] ?? null);
+        $token = Str\after_last($link, '/') ?? self::fail('no token');
+        $handle = Type\string()->coerce($this->as(null, 'POST', '/api/staff-links/sign-in/send', ['token' => $token])['handle'] ?? null);
+        $this->as(null, 'POST', '/api/staff-links/sign-in', ['token' => $token, 'handle' => $handle, 'code' => $this->codeTo('+2348031110009')]);
+        self::assertSame(200, $this->client->getResponse()->getStatusCode(), (string) $this->client->getResponse()->getContent());
+        self::em()->clear();
+
+        $staff = self::em()->getRepository(PhoneNumber::class)->findOneBy(['number' => '+2348031110009'])?->getUser() ?? self::fail('no account');
+
+        return [$staff, $eventId];
+    }
+
+    /**
+     * @param array<string, mixed>|null $body
+     *
+     * @return array<string, mixed>
+     */
+    private function as(?User $user, string $method, string $path, ?array $body = null): array
+    {
+        $server = ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT_LANGUAGE' => 'en'];
+
+        if (null !== $user) {
+            $who = self::em()->find(User::class, $user->getId()) ?? self::fail('no user');
+            $server['HTTP_AUTHORIZATION'] = 'Bearer ' . self::service(JWTTokenManagerInterface::class)->create($who);
+        }
+
+        $this->client->request($method, $path, server: $server, content: null === $body ? null : Json\encode($body));
+        $raw = (string) $this->client->getResponse()->getContent();
+
+        return '' === $raw ? [] : Type\dict(Type\string(), Type\mixed())->coerce(Json\decode($raw));
     }
 
     private function account(string $address): User
