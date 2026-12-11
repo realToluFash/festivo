@@ -527,24 +527,27 @@ export interface NotificationItem {
   createdAt: string;
 }
 
-export interface NotificationFeed {
-  items: NotificationItem[];
+/** The bell's count, and the order the server worked it out in: the higher version is the newer count (sc-21805). */
+export interface UnreadCount {
   unreadCount: number;
+  unreadVersion: number;
+}
+
+export interface NotificationFeed extends UnreadCount {
+  items: NotificationItem[];
   next: string | null;
 }
 
 /** A read made in one of the member's sessions, published to the others: one item, or every item when `id` is null. `removed` is an unread item taken away (sc-13214), `updated` one the member's own change rewrote (sc-21643). */
-export interface NotificationRead {
+export interface NotificationRead extends UnreadCount {
   id: string | null;
-  unreadCount: number;
   removed?: boolean;
   updated?: NotificationItem;
 }
 
 /** An item published to the member's bells, new or raised (sc-13214), with the count a reload would show (sc-21785). */
-export interface NotificationArrival {
+export interface NotificationArrival extends UnreadCount {
   item: NotificationItem;
-  unreadCount: number;
 }
 
 /** Mute this event's saved state. Items already delivered keep the Muted mark they were delivered with. */
@@ -2157,28 +2160,21 @@ export class ApiClient {
 
     return {
       items: notificationItems(body.items),
-      unreadCount: typeof body.unreadCount === 'number' ? body.unreadCount : 0,
+      ...unreadCountOf(body),
       next: optionalString(body.next),
     };
   }
 
-  async readNotification(
-    id: string,
-  ): Promise<{ item: NotificationItem | null; unreadCount: number }> {
+  async readNotification(id: string): Promise<UnreadCount & { item: NotificationItem | null }> {
     const body = await this.post<Record<string, unknown>>(
       `/api/notifications/${encodeURIComponent(id)}/read`,
     );
 
-    return {
-      item: asNotificationItem(body.item),
-      unreadCount: typeof body.unreadCount === 'number' ? body.unreadCount : 0,
-    };
+    return { item: asNotificationItem(body.item), ...unreadCountOf(body) };
   }
 
-  async readAllNotifications(): Promise<number> {
-    const body = await this.post<{ unreadCount?: unknown }>('/api/notifications/read-all');
-
-    return typeof body.unreadCount === 'number' ? body.unreadCount : 0;
+  async readAllNotifications(): Promise<UnreadCount> {
+    return unreadCountOf(await this.post<Record<string, unknown>>('/api/notifications/read-all'));
   }
 
   async notificationSettings(): Promise<NotificationSetting[]> {
@@ -10783,25 +10779,33 @@ export function asNotificationRead(raw: unknown): NotificationRead | null {
 
   const candidate = raw as Record<string, unknown>;
   if (typeof candidate.unreadCount !== 'number') return null;
-  if (candidate.readAll === true) return { id: null, unreadCount: candidate.unreadCount };
-  if (typeof candidate.readId === 'string') {
-    return { id: candidate.readId, unreadCount: candidate.unreadCount };
-  }
+  const count = unreadCountOf(candidate);
+  if (candidate.readAll === true) return { id: null, ...count };
+  if (typeof candidate.readId === 'string') return { id: candidate.readId, ...count };
   if (typeof candidate.removedId === 'string') {
-    return { id: candidate.removedId, unreadCount: candidate.unreadCount, removed: true };
+    return { id: candidate.removedId, ...count, removed: true };
   }
   const updated = asNotificationItem(candidate.updated);
-  if (updated != null) return { id: updated.id, unreadCount: candidate.unreadCount, updated };
+  if (updated != null) return { id: updated.id, ...count, updated };
 
   return null;
 }
 
 export function asNotificationArrival(raw: unknown): NotificationArrival | null {
   const item = asNotificationItem(raw);
-  const unreadCount = (raw as { unreadCount?: unknown } | null)?.unreadCount;
-  if (item == null || typeof unreadCount !== 'number') return null;
+  if (item == null || typeof (raw as { unreadCount?: unknown }).unreadCount !== 'number') {
+    return null;
+  }
 
-  return { item, unreadCount };
+  return { item, ...unreadCountOf(raw as Record<string, unknown>) };
+}
+
+/** A count with no version predates every versioned one, so any versioned count replaces it. */
+function unreadCountOf(body: Record<string, unknown>): UnreadCount {
+  return {
+    unreadCount: typeof body.unreadCount === 'number' ? body.unreadCount : 0,
+    unreadVersion: typeof body.unreadVersion === 'number' ? body.unreadVersion : 0,
+  };
 }
 
 function notificationItems(raw: unknown): NotificationItem[] {

@@ -91,6 +91,7 @@ import { SearchField } from '../../../components/SearchField.tsx';
 import { Tag } from '../../../components/SettingsParts.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
 import { meshFor } from '../../../mesh.ts';
+import { newestMarkedInView } from '../../../newestInView.ts';
 import { offButton } from '../../../offButton.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { ONE_PANE, useMatches } from '../../../phoneWidth.ts';
@@ -1735,7 +1736,11 @@ function ComposePane({
             createPortal(
               <>
                 {said}
-                {check !== false && <div className="mg-said is-host">{check}</div>}
+                {check !== false && (
+                  <div className="mg-said is-host" data-newest="check">
+                    {check}
+                  </div>
+                )}
               </>,
               end,
             )}
@@ -3434,7 +3439,7 @@ function MessagePane({
         </header>
       )}
       {!covered && (
-        <ol className="mg-stream" role="log" aria-label={title}>
+        <ol className="mg-stream" role="log" aria-label={title} ref={newestMarkedInView}>
           {dayRule(message)}
           {message.kind === 'invitation' ? (
             <InvitationSaid
@@ -3568,7 +3573,7 @@ function FollowUp({
   return (
     <>
       {dayRule}
-      <li className="mg-system">
+      <li className="mg-system" data-newest={message.id}>
         <Glyph name="group" size={15} weight={2.1} />
         <p>{t('eventMessages.followLine', { count: message.people ?? count })}</p>
       </li>
