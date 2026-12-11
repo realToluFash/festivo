@@ -4359,6 +4359,66 @@ describe('Who else is on the plan (sc-4719)', () => {
     expect(document.querySelector('.st-ring')).toBeNull();
   });
 
+  it('moves a colleague’s pill off a tool that comes over it, and back once the tool goes (sc-146691)', async () => {
+    let tool = { left: 0, top: 0, width: 0, height: 0 };
+    const measured = vi
+      .spyOn(Element.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: Element) {
+        const { left, top, width, height } = this.classList.contains('st-test-tool')
+          ? tool
+          : { left: 0, top: 0, width: 0, height: 0 };
+
+        return {
+          width,
+          height,
+          left,
+          top,
+          right: left + width,
+          bottom: top + height,
+          x: left,
+          y: top,
+        } as DOMRect;
+      });
+
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+    try {
+      const { source } = await onPlanWith([ME, PRIYA]);
+
+      source.publish({ userId: 'u_priya', chosen: { kind: 'table', id: 't1', chair: null } });
+      await screen.findByRole('button', { name: `${TABLE_1}, chosen by Priya Shah` });
+      const at = () => {
+        const pill = document.querySelector('[data-table="t1"] .st-pill rect')!;
+
+        return [Number(pill.getAttribute('x')), Number(pill.getAttribute('y'))] as const;
+      };
+      const [x, y] = at();
+      const float = document.createElement('div');
+
+      float.className = 'st-float st-test-tool';
+      tool = { left: x - 10, top: y - 10, width: 50, height: 42 };
+      act(() => document.querySelector('.st-canvas.is-plan')!.append(float));
+      await waitFor(() => expect(at()).not.toEqual([x, y]));
+      const [mx, my] = at();
+      const clear =
+        mx + 30 <= tool.left ||
+        mx >= tool.left + tool.width ||
+        my + 22 <= tool.top ||
+        my >= tool.top + tool.height;
+      expect(clear).toBe(true);
+
+      act(() => float.remove());
+      await waitFor(() => expect(at()).toEqual([x, y]));
+    } finally {
+      measured.mockRestore();
+    }
+  });
+
   it('rings two colleagues on one table in the order they chose it, and a chosen seat on its chair (#60871)', async () => {
     const KEMI = tab('urn:uuid:k1', 'u_kemi', 'Kemi Adeyemi');
     const JULIEN = tab('urn:uuid:j1', 'u_julien', 'Julien Moreau');

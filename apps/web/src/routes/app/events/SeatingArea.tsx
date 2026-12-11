@@ -525,11 +525,11 @@ function useCover(): [(node: HTMLDivElement | null) => void, FloorBox | null] {
   return [setNode, cover];
 }
 
-/** Every tool floating over the canvas, in the canvas's own pixels: what a colleague's pill keeps clear of, as the keyboard's focus does (sc-146691). */
-function floatBoxes(node: Element): FloorBox[] {
+/** Every tool floating over the canvas, in the canvas's own pixels: what a colleague's pill keeps clear of, and, of the canvas's own children only, what the keyboard's focus does (sc-146691, sc-61042). */
+function floatBoxes(node: Element, floats = '.st-float'): FloorBox[] {
   const room = node.getBoundingClientRect();
 
-  return [...node.querySelectorAll('.st-float')].flatMap((bar) => {
+  return [...node.querySelectorAll(floats)].flatMap((bar) => {
     const box = bar.getBoundingClientRect();
 
     return box.width === 0 || box.height === 0
@@ -1237,16 +1237,7 @@ function Plan({
         },
         view.current.size.w,
         view.current.size.h,
-        [...node.querySelectorAll(':scope > .st-float')].map((bar) => {
-          const at = bar.getBoundingClientRect();
-
-          return {
-            x0: at.left - box.left,
-            y0: at.top - box.top,
-            x1: at.right - box.left,
-            y1: at.bottom - box.top,
-          };
-        }),
+        floatBoxes(node, ':scope > .st-float'),
       );
 
       if (dx !== 0 || dy !== 0) panBy(-dx, -dy);
