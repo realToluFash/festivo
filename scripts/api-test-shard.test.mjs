@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { shardConfig, shardOf, testFiles } from './api-test-shard.mjs';
+import { APART, partOf, shardConfig, shardOf, testFiles } from './api-test-shard.mjs';
 
 describe('the API suite, split into shards, loses no test file', () => {
   const files = testFiles();
@@ -14,13 +14,22 @@ describe('the API suite, split into shards, loses no test file', () => {
     expect(files.filter((file) => !/^tests\/.+Test\.php$/.test(file))).toEqual([]);
   });
 
-  it.each([1, 2, 3, 4, 7])('%i shards hold every file exactly once', (total) => {
-    const shards = Array.from({ length: total }, (_unused, at) => shardOf(files, at + 1, total));
+  const apart = Object.values(APART).flat();
 
-    expect(shards.flat().sort()).toEqual([...files].sort());
-    expect(
-      Math.max(...shards.map((s) => s.length)) - Math.min(...shards.map((s) => s.length)),
-    ).toBeLessThanOrEqual(1);
+  it.each([1, 2, 3, 6, 7])(
+    '%i shards and the parts apart hold every file exactly once',
+    (total) => {
+      const shards = Array.from({ length: total }, (_unused, at) => shardOf(files, at + 1, total));
+      const sizes = shards.map((shard) => shard.length);
+
+      expect([...shards.flat(), ...apart].sort()).toEqual([...files].sort());
+      expect(Math.max(...sizes) - Math.min(...sizes)).toBeLessThanOrEqual(1);
+    },
+  );
+
+  it('a part that runs apart is its own files, and a file that is gone is refused', () => {
+    expect(partOf(files, 'seating print')).toEqual(APART['seating print']);
+    expect(() => partOf([], 'seating print')).toThrow('which is gone');
   });
 
   it('the order the files arrive in does not move a file to another shard', () => {
@@ -51,15 +60,13 @@ describe('the API suite, split into shards, loses no test file', () => {
     expect(() => shardConfig(dist, [])).toThrow('no test files');
   });
 
-  it('the workflow runs every shard it splits into', () => {
+  it('the workflow runs every shard it splits into, and every part apart', () => {
     const workflow = readFileSync('.github/workflows/pull-request.yml', 'utf8');
-    const total = Number(
-      workflow.match(/api-test-shard\.mjs --shard \$\{\{ matrix\.shard \}\}\/(\d+)/)[1],
-    );
     const api = workflow.slice(workflow.indexOf('\n  api:'), workflow.indexOf('\n  web:'));
+    const parts = api.match(/part: \[([^\]]+)\]/)[1].split(', ');
+    const total = Number(parts[0].split('/')[1]);
+    const shards = Array.from({ length: total }, (_unused, at) => `${at + 1}/${total}`);
 
-    expect(api).toContain(
-      `shard: [${Array.from({ length: total }, (_unused, at) => at + 1).join(', ')}]`,
-    );
+    expect(parts).toEqual([...shards, ...Object.keys(APART)]);
   });
 });
