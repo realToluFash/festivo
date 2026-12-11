@@ -22,7 +22,7 @@ vi.mock('react-native', () => ({
   findNodeHandle: () => 7,
 }));
 
-const { focusField, moveFocusBack, moveScreenReaderFocus, screenReaderHolds } =
+const { focusField, moveFocusBack, moveKeysBack, moveScreenReaderFocus, screenReaderHolds } =
   await import('./screenReaderFocus.ts');
 
 type Target = Parameters<typeof moveScreenReaderFocus>[0];
@@ -71,11 +71,18 @@ describe('focus handed back once a panel or card closes (sc-146603)', () => {
     vi.useFakeTimers();
     native.platform.OS = 'android';
     const setNativeProps = vi.fn();
-    moveFocusBack(view(true, vi.fn(), setNativeProps));
+    moveKeysBack(view(true, vi.fn(), setNativeProps));
     expect(setNativeProps).toHaveBeenCalledExactlyOnceWith({ hasTVPreferredFocus: true });
     vi.runAllTimers();
     expect(setNativeProps).toHaveBeenLastCalledWith({ hasTVPreferredFocus: false });
     vi.useRealTimers();
+  });
+
+  it('on android, a sheet’s opener is not given preferred focus, which would leave it focusable in touch mode', () => {
+    native.platform.OS = 'android';
+    const setNativeProps = vi.fn();
+    moveFocusBack(view(true, vi.fn(), setNativeProps));
+    expect(setNativeProps).not.toHaveBeenCalled();
   });
 
   it('on ios, only VoiceOver’s focus moves', () => {

@@ -59,9 +59,11 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
       /const pageTop = stops\.length > 0 \? topStops\(topRefs\.length\) : \[\];/u,
     );
     expect(source).toMatch(/at >= 0 \? \(topRefs\[at\]\?\.current \?\? null\)/u);
-    expect(tab).toMatch(/topRefs=\{\[backRef, startRef, fireRef, nextRef, endRef\]\}/u);
+    expect(tab).toMatch(
+      /topRefs=\{\[backRef, startRef, fireRef, nextRef, endRef, thresholdsRef\]\}/u,
+    );
     expect(source).toMatch(
-      /if \(strayed\(drawn, from, key\)\) moveFocusBack\(stopNode\(drawn\.at\(-1\)!\)\);/u,
+      /if \(strayed\(drawn, from, key\)\) moveKeysBack\(stopNode\(drawn\.at\(-1\)!\)\);/u,
     );
     expect(source).toMatch(
       /onFocus=\{\(\) => onFocus\(table\.key\)\}\s*onBlur=\{\(\) => onBlur\(table\.key\)\}/u,
@@ -75,7 +77,7 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
     );
 
     expect(close).toMatch(/if \(!column\) \{\s*focusTo\.current = key;/u);
-    expect(source).toMatch(/else moveFocusBack\(tiles\.current\.get\(to\) \?\? null\);/u);
+    expect(source).toMatch(/else moveKeysBack\(tiles\.current\.get\(to\) \?\? null\);/u);
     expect(sheet).toMatch(/setTimeout\(\(\) => moveFocusBack\(opener\.current\), SETTLED_MS\)/u);
   });
 

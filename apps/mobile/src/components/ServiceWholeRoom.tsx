@@ -93,7 +93,7 @@ import { Glyph, type GlyphName } from './Glyph.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { Sheet, SheetScrollView } from './Sheet.tsx';
 import { StatusChip } from './StatusChip.tsx';
-import { moveFocusBack, moveScreenReaderFocus } from './screenReaderFocus.ts';
+import { moveKeysBack, moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { Text } from './Text.tsx';
 import { MeasuredWords } from './Title.tsx';
 import { blockName } from '../kit/blockName.ts';
@@ -206,7 +206,7 @@ export function ServiceWholeRoom({
   eventId: string;
   phase: ServicePhase;
   shape: Exclude<RoomShape, 'phone'>;
-  /** Back and the bar's buttons above the plan, in the page's order: Tab goes on to Back from the plan's last stop, and through them. */
+  /** Back, the bar's buttons and When to suggest the next course above the plan, in the page's order: Tab goes on to Back from the plan's last stop, and through them. */
   topRefs?: readonly RefObject<ViewInstance | null>[];
   /** Service's header and what sc-4009 shows under it, above the room. */
   top: ReactNode;
@@ -412,7 +412,7 @@ function Room({
     if (to == null) return;
     focusTo.current = null;
     if (to === 'panel') moveScreenReaderFocus(heading.current);
-    else moveFocusBack(tiles.current.get(to) ?? null);
+    else moveKeysBack(tiles.current.get(to) ?? null);
   });
 
   const openKey = open?.key ?? null;
@@ -513,7 +513,7 @@ function Room({
       left.current != null && Date.now() - left.current.at < STRAY_MS ? left.current.stop : null;
     left.current = null;
     const drawn = stops.filter((stop) => stopNode(stop)?.isConnected === true);
-    if (strayed(drawn, from, key)) moveFocusBack(stopNode(drawn.at(-1)!));
+    if (strayed(drawn, from, key)) moveKeysBack(stopNode(drawn.at(-1)!));
   }
 
   const offlineAt = offlineLines(
