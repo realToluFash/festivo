@@ -4892,18 +4892,11 @@ export async function aloneHelper({
 }) {
   const { EMAIL: email, PASSWORD: password, TOTP_SECRET: secret } = vars;
   const signedIn = email && password ? session(email, password, secret) : null;
-  let before = null;
-  const setLocale =
-    signedIn &&
-    (async (locale) => {
-      await apiState.move('up');
-      before ??= (await signedIn('/api/auth/me', { method: 'GET' })).locale;
-      await signedIn('/api/auth/locale', { method: 'PUT', body: { locale } });
-    });
+  const locale = signedIn ? localeSetter({ apiState, signedIn }) : null;
   const server = await startHelper({
     email,
     secret,
-    setLocale,
+    setLocale: locale?.set,
     apiState,
     heard: { at: 0 },
     device,
@@ -4914,15 +4907,41 @@ export async function aloneHelper({
     server,
     close: async () => {
       server.close();
-      await apiState
-        .move('up')
-        .catch((error) => console.error(`\nThe API is still held: ${error.message}`));
+      await releaseApi(apiState);
+      await locale?.restore();
+    },
+  };
+}
+
+// Changes a signed-in account's language with the API up, and puts back the one it had before
+// the first change. The app follows the account's language when it next opens.
+export function localeSetter({ apiState, signedIn }) {
+  let before = null;
+  const put = async (locale) => {
+    await apiState.move('up');
+    await signedIn('/api/auth/locale', { method: 'PUT', body: { locale } });
+  };
+  return {
+    set: async (locale) => {
+      if (!before) {
+        await apiState.move('up');
+        before = (await signedIn('/api/auth/me', { method: 'GET' })).locale ?? 'en';
+      }
+      await put(locale);
+    },
+    restore: async () => {
       if (before)
-        await setLocale(before).catch((error) =>
+        await put(before).catch((error) =>
           console.error(`\nThe account is left in another language: ${error.message}`),
         );
     },
   };
+}
+
+export async function releaseApi(apiState) {
+  await apiState
+    .move('up')
+    .catch((error) => console.error(`\nThe API is still held: ${error.message}`));
 }
 
 // What a helper step is handed by the run that started it. A flow run alone has no check list,
@@ -5251,7 +5270,6 @@ async function batch(args) {
   await apiState.move('up');
   const named = languages[0] !== 'any';
   const signedIn = named ? apiSession(email, password, secret) : null;
-  const before = named ? (await signedIn('/api/auth/me', { method: 'GET' })).locale : null;
   const passed = new Set();
   const begun = [];
   const heard = { at: Date.now() };
@@ -5259,10 +5277,8 @@ async function batch(args) {
   const unstarted = new Map();
   const watchdog = { stopped: false };
   let resumed = {};
-  const setLocale = async (locale) => {
-    await apiState.move('up');
-    await signedIn('/api/auth/locale', { method: 'PUT', body: { locale } });
-  };
+  const locale = named ? localeSetter({ apiState, signedIn }) : null;
+  const setLocale = locale?.set;
   const member = apiSession(email, password, secret);
   const changeMembership = membershipChanges({
     email,
@@ -5397,17 +5413,14 @@ async function batch(args) {
     }
   } finally {
     helper.close();
-    await apiState
-      .move('up')
-      .catch((error) => console.error(`\nThe API is still held: ${error.message}`));
+    await releaseApi(apiState);
     await colleague
       .gone()
       .catch((error) => console.error(`\nA colleague is left on a plan: ${error.message}`));
     await changeMembership('clear').catch((error) =>
       console.error(`\nAn organisation this batch joined is left: ${error.message}`),
     );
-    // The app follows the account's language when it next opens, and later flows expect English.
-    if (named) await setLocale(before ?? 'en');
+    await locale?.restore();
   }
   const seconds = Math.round((Date.now() - started) / 1000);
 

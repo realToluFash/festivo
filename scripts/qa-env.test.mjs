@@ -3345,6 +3345,12 @@ describe('the helper of a flow run alone', () => {
     ]);
   });
 
+  it('leaves the language alone when its flow never changed it', async () => {
+    const { helper, asked } = await aloneFor({ EMAIL: 'a@soirely.test', PASSWORD: 'pw' });
+    await helper.close();
+    expect(asked).toEqual([]);
+  });
+
   it('names a step it cannot serve rather than failing inside the harness', async () => {
     const { helper, ask } = await aloneFor();
     try {
