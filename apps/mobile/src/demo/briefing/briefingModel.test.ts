@@ -13,6 +13,7 @@ import {
   checkOf,
   codePoints,
   countLine,
+  sidewaysRulesBox,
   dueAll,
   dueChanged,
   fitRules,
@@ -215,5 +216,15 @@ describe('stopped numbers and quiet hours on the tablet (sc-95657)', () => {
       '3 have stopped texts.',
       '1 waits until 09:00, their time.',
     ]);
+  });
+});
+
+describe('the rules box on a phone on its side with the keys up (sc-138190)', () => {
+  it('takes the room above the keys less the strip, the padding and its label', () => {
+    expect(sidewaysRulesBox(176, 21, 8)).toBe(111);
+  });
+
+  it('never goes below nothing', () => {
+    expect(sidewaysRulesBox(40, 21, 8)).toBe(0);
   });
 });

@@ -9,11 +9,18 @@ import { Field, TextField } from '../../components/Field.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { ListPicker } from '../../components/ListPicker.tsx';
 import { readOut } from '../../components/ReadOut.tsx';
-import { Sheet, SheetActions, SheetScrollView } from '../../components/Sheet.tsx';
+import {
+  SHEET_GRABBER_STRIP,
+  Sheet,
+  SheetActions,
+  SheetScrollView,
+} from '../../components/Sheet.tsx';
 import { Skeleton } from '../../components/Skeleton.tsx';
 import { ShapeMark } from '../../components/StatusMark.tsx';
 import { PageToast } from '../../components/Summary.tsx';
 import { Text } from '../../components/Text.tsx';
+import { useKeyboardTopAhead } from '../../components/keyboardWatch.ts';
+import { sheetRoomAboveKeys } from '../../kit/noteBox.ts';
 import { useLayout } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { NoticeLines, UnreachableMark, noticeWords } from '../shiftNotices/ShiftNotices.tsx';
@@ -45,6 +52,7 @@ import {
   QUIET_ENDS,
   resultLines,
   sendTo,
+  sidewaysRulesBox,
   stoppedFor,
 } from './briefingModel.ts';
 
@@ -114,8 +122,9 @@ export function useBriefing(
   const [clipFails, setClipFails] = useState(opening.copy === 'refused');
   const [toast, setToast] = useState<string | null>(null);
   const opener = useRef<ViewInstance | null>(null);
-  const { kind } = useLayout();
+  const { kind, width, height } = useLayout();
   const insets = useSafeAreaInsets();
+  const room = sheetRoomAboveKeys(useKeyboardTopAhead(), insets.top);
 
   useEffect(() => {
     if (side?.kind !== 'check' || checkAt !== 'loading' || stuck) return undefined;
@@ -133,6 +142,10 @@ export function useBriefing(
   const changed = dueChanged(people);
   const { tally, unreachable } = reachTallyOf(people);
   const shown = (id: string) => people.find((one) => one.id === id) as Person;
+  const sideways =
+    kind === 'phone' && width > height && room != null && side?.kind === 'rules' && side.editing
+      ? sidewaysRulesBox(room, SHEET_GRABBER_STRIP, tokens.spaceSm)
+      : null;
 
   function commit(next: Person[]) {
     setExtras(extrasOf(next));
@@ -484,7 +497,7 @@ export function useBriefing(
         docked
         testID="briefing.sheet"
       >
-        <Panels phone={kind === 'phone'}>
+        <Panels phone={kind === 'phone'} tight={sideways != null}>
           {side?.kind === 'copy' && (
             <CopyPanel
               people={people}
@@ -502,6 +515,7 @@ export function useBriefing(
             <RulesPanel
               rules={rules}
               draft={side.editing ? draft : null}
+              sideways={sideways}
               manage={acts}
               cut={cut}
               saved={saved}
@@ -572,14 +586,22 @@ export function useBriefing(
 }
 
 /** On a phone the panel scrolls under its grabber, so with the keys up every line of it, the count and Save changes among them, can be reached (sc-138190). */
-function Panels({ phone, children }: { phone: boolean; children: ReactNode }) {
+function Panels({
+  phone,
+  tight,
+  children,
+}: {
+  phone: boolean;
+  tight: boolean;
+  children: ReactNode;
+}) {
   if (!phone) return <View style={styles.sheet}>{children}</View>;
 
   return (
     <SheetScrollView
       holdsHeading
       style={styles.shrink}
-      contentContainerStyle={[styles.sheet, styles.sheetPhone]}
+      contentContainerStyle={[styles.sheet, styles.sheetPhone, tight && styles.sheetTight]}
     >
       {children}
     </SheetScrollView>
@@ -816,6 +838,7 @@ function CopyPanel({
 function RulesPanel({
   rules,
   draft,
+  sideways,
   manage,
   cut,
   saved,
@@ -827,6 +850,8 @@ function RulesPanel({
 }: {
   rules: string;
   draft: string | null;
+  /** The box's tallest on a phone on its side with the keys up, where the count and the buttons sit beside it; null elsewhere. */
+  sideways: number | null;
   manage: boolean;
   cut: boolean;
   saved: boolean;
@@ -841,6 +866,47 @@ function RulesPanel({
   const save = (
     <PrimaryButton label={BW.save} onPress={onSave} paired={!phone} testID="briefing.rules.save" />
   );
+
+  if (draft != null && sideways != null) {
+    return (
+      <View style={styles.sideways}>
+        <View style={styles.grow}>
+          <Field label={BW.rules}>
+            <NoteBox
+              value={draft}
+              onChangeText={onType}
+              accessibilityLabel={BW.rules}
+              tallest={sideways}
+              testID="briefing.rules.box"
+            />
+          </Field>
+        </View>
+        <View style={styles.sidewaysActs}>
+          {cut ? (
+            <View style={styles.inline}>
+              <Glyph name="warn" size={16} ink={tokens.colorAttentionText} />
+              <Text size={14} weight="semibold" style={[styles.attention, styles.shrink]}>
+                {BW.cut}
+              </Text>
+            </View>
+          ) : (
+            count != null && (
+              <View style={styles.inline} testID="briefing.rules.count">
+                {count.limit && <Glyph name="warn" size={16} ink={tokens.colorAttentionText} />}
+                <Text size={14} style={count.limit ? styles.attention : styles.secondary}>
+                  {count.words}
+                </Text>
+              </View>
+            )
+          )}
+          <SheetActions>
+            {save}
+            <QuietButton label={BW.cancel} onPress={onCancel} testID="briefing.rules.cancel" />
+          </SheetActions>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <>
@@ -1172,6 +1238,9 @@ const styles = StyleSheet.create({
   ringHeavy: { borderWidth: 4, borderColor: tokens.colorAttention },
   sheet: { flexShrink: 1, gap: tokens.spaceLg, padding: tokens.space3xl },
   sheetPhone: { flexShrink: 0, paddingHorizontal: tokens.spaceXl },
+  sheetTight: { paddingVertical: tokens.spaceSm },
+  sideways: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXl },
+  sidewaysActs: { flexBasis: 280, flexShrink: 1, gap: tokens.spaceSm },
   panelHead: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
   eyebrow: { color: tokens.colorInkSecondary, letterSpacing: 1 },
   copyRow: {
@@ -1225,4 +1294,5 @@ const styles = StyleSheet.create({
   accent: { color: tokens.colorAccentText },
   broken: { color: tokens.colorBrokenText },
   shrink: { flexShrink: 1 },
+  grow: { flex: 1, minWidth: 0 },
 });

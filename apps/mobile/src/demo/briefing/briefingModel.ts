@@ -146,6 +146,13 @@ export function countLine(text: string): { words: string; limit: boolean } | nul
   return null;
 }
 
+/** The rules box's tallest on a phone on its side with the keys up: the room above the keys less the grabber's strip, the panel's padding and the box's label, so the count, Save changes and Cancel sit beside it without a scroll (sc-138190). */
+export function sidewaysRulesBox(room: number, strip: number, pad: number): number {
+  return Math.max(0, room - strip - pad * 2 - SIDEWAYS_LABEL);
+}
+
+const SIDEWAYS_LABEL = 28;
+
 export function noteOf(one: Person): string | null {
   if (one.shift == null) return BW.noShift;
   if (one.mobile == null) return BW.noMobile;
