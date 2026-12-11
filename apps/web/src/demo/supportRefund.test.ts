@@ -124,8 +124,11 @@ describe('refunds in the support console (sc-147456)', () => {
     expect(line).toBe(
       'Asked Paddle for a refund of $60 of invoice 2026-10-0291 · Soirely support · Reason: Charged twice',
     );
-    expect(refundAuditLine('withdrawn', asked, '')).toBe(
-      'Withdrew a refund of $60 of invoice 2026-10-0291 · Soirely support',
+    expect(refundAuditLine('withdrawn', asked, 'Charged twice')).toBe(
+      'Withdrew a refund of $60 of invoice 2026-10-0291 · Soirely support · Reason: Charged twice',
+    );
+    expect(refundAuditLine('declined', asked, 'Charged twice', 'Paid by bank transfer')).toBe(
+      'Declined a refund of $60 of invoice 2026-10-0291 · Soirely support · Reason: Charged twice · Declined because: Paid by bank transfer',
     );
   });
 

@@ -176,7 +176,10 @@ export function PaymentsCard({
     change(one.invoiceId, (pay) => ({ ...pay, open: null }));
     setTold({
       words: how === 'decline' ? W.declined : W.withdrawn,
-      audit: refundAuditLine(how === 'decline' ? 'declined' : 'withdrawn', one, reason),
+      audit:
+        how === 'decline'
+          ? refundAuditLine('declined', one, one.reason, reason)
+          : refundAuditLine('withdrawn', one, one.reason),
       emailed: false,
     });
   };
@@ -565,6 +568,7 @@ function DecideAsk({
       go={how === 'approve' ? W.approveGo : how === 'decline' ? W.declineGo : W.withdrawGo}
       red={false}
       failed={refused ?? undefined}
+      keepFirst
       first={needsReason ? input : undefined}
       onKeep={onKeep}
       onGo={go}

@@ -203,11 +203,12 @@ export function inUsdLine(cents: number, currency: Currency, rates: EcbRates): s
 
 export type RefundHappened = 'asked' | 'waits' | 'approved' | 'declined' | 'withdrawn';
 
-/** How the organisation's Audit log reads each: its actor is Soirely support, never the agent. */
+/** How the organisation's Audit log reads each: its actor is Soirely support, never the agent. The reason is the asker's; a decline adds its own. */
 export function refundAuditLine(
   happened: RefundHappened,
   asked: Pick<RefundAsked, 'cents' | 'currency' | 'number'>,
   reason: string,
+  declinedBecause = '',
 ): string {
   const what = `a refund of ${cash(asked.cents, asked.currency)} of invoice ${asked.number}`;
   const said = reason === '' ? '' : ` · Reason: ${reason}`;
@@ -219,7 +220,7 @@ export function refundAuditLine(
     case 'approved':
       return `Approved ${what}, and asked Paddle for it · Soirely support${said}`;
     case 'declined':
-      return `Declined ${what} · Soirely support${said}`;
+      return `Declined ${what} · Soirely support${said} · Declined because: ${declinedBecause}`;
     case 'withdrawn':
       return `Withdrew ${what} · Soirely support${said}`;
   }

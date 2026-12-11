@@ -122,6 +122,9 @@ describe('Refunds on Billing in the support console (sc-147456)', () => {
     const refused =
       'Paddle refused this refund: “The refund amount exceeds the amount available to refund on this transaction.” Nothing changed, and it is still awaiting approval.';
     expect(within(ask).getByRole('alert').textContent).toContain(refused);
+    expect(document.activeElement).toBe(
+      within(ask).getByRole('button', { name: 'Keep it waiting' }),
+    );
     fireEvent.click(within(ask).getByRole('button', { name: 'Approve it' }));
 
     const again = screen.getByRole('alertdialog', { name: 'Approve a refund of $249?' });
