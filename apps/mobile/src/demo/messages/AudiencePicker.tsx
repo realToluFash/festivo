@@ -34,6 +34,7 @@ import {
   type Refusal,
   type Saved,
   type ToView,
+  type Unloaded,
   addLine,
   addWord,
   audienceWords,
@@ -70,6 +71,7 @@ import {
   DeleteAsk,
   InlineToast,
   NameBody,
+  NotLoaded,
   OfflineLine,
   PanelHead,
 } from './ToPanels.tsx';
@@ -94,6 +96,7 @@ export function AudiencePicker({
   book,
   start,
   offline,
+  unloaded,
   addresses,
   phone,
   at,
@@ -109,6 +112,7 @@ export function AudiencePicker({
   book: Book;
   start: ToView;
   offline: boolean;
+  unloaded: readonly Unloaded[];
   addresses: boolean;
   phone: boolean;
   at: Anchor | null;
@@ -126,6 +130,8 @@ export function AudiencePicker({
   const findRef = useRef<TextInputInstance>(null);
   const nameRef = useRef<TextInputInstance>(null);
   const counted = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [trying, setTrying] = useState<Unloaded | null>(null);
+  const retried = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { height } = useWindowDimensions();
 
   if (picking !== wasPicking) {
@@ -165,9 +171,16 @@ export function AudiencePicker({
   useEffect(
     () => () => {
       if (counted.current != null) clearTimeout(counted.current);
+      if (retried.current != null) clearTimeout(retried.current);
     },
     [],
   );
+  const retry = (list: Unloaded) => {
+    if (trying != null) return;
+    setTrying(list);
+    retried.current = setTimeout(() => setTrying(null), COUNTING_MS);
+  };
+  const guestsLoaded = !unloaded.includes('guests');
 
   const change = (next: Partial<ToView>) => setView((now) => ({ ...now, first: null, ...next }));
   const recount = (next: Audience) => {
@@ -194,7 +207,7 @@ export function AudiencePicker({
   const pickAll = () => onAudience({ kind: 'all' });
   const pickWho = () => recount({ kind: 'who', conditions, pick: 'who' });
   const openChoose = () => {
-    onAudience(chosenAudience(memory));
+    if (guestsLoaded) onAudience(chosenAudience(memory));
     change({ panel: { kind: 'choose', typed: '' }, first: 'find', menu: null, deleting: null });
   };
   const toggle = (id: string) => {
@@ -284,25 +297,38 @@ export function AudiencePicker({
         phone={phone}
         height={phone ? null : popHeight}
         head={
-          <PanelHead
-            title={TW.chooseGuests}
-            onBack={() => backToList('row:chosen')}
-            onClose={close}
-          />
+          <>
+            <PanelHead
+              title={TW.chooseGuests}
+              onBack={() => backToList('row:chosen')}
+              onClose={close}
+            />
+            {offline && <OfflineLine words={filled(TW.offline, { time: OFFLINE_AT })} />}
+          </>
         }
         body={
-          <ChooseBody
-            typed={panel.typed}
-            chosen={chosenOf(audience)}
-            addresses={addresses}
-            phone={phone}
-            findRef={findRef}
-            refFor={refFor}
-            onTyped={(typed) => change({ panel: { kind: 'choose', typed } })}
-            onToggle={toggle}
-          />
+          guestsLoaded ? (
+            <ChooseBody
+              typed={panel.typed}
+              chosen={chosenOf(audience)}
+              addresses={addresses}
+              phone={phone}
+              findRef={findRef}
+              refFor={refFor}
+              onTyped={(typed) => change({ panel: { kind: 'choose', typed } })}
+              onToggle={toggle}
+            />
+          ) : (
+            <NotLoaded
+              title={CHW.notLoaded}
+              trying={trying === 'guests'}
+              refFor={refFor}
+              onRetry={() => retry('guests')}
+              testID="messages.choose.notLoaded"
+            />
+          )
         }
-        foot={<ChooseFoot count={chosenOf(audience).length} onDone={done} />}
+        foot={guestsLoaded ? <ChooseFoot count={chosenOf(audience).length} onDone={done} /> : null}
       />
     ) : panel.kind === 'save' || panel.kind === 'rename' ? (
       <View style={styles.panel}>
@@ -337,6 +363,9 @@ export function AudiencePicker({
     ) : (
       <ToList
         {...{ audience, book, view, offline, refFor, onClose: close }}
+        savedLoaded={!unloaded.includes('saved')}
+        trying={trying === 'saved'}
+        onRetry={() => retry('saved')}
         onSaved={pickSaved}
         onAll={pickAll}
         onQuick={pickQuick}
@@ -406,6 +435,9 @@ function ToList({
   offline,
   refFor,
   onClose,
+  savedLoaded,
+  trying,
+  onRetry,
   onSaved,
   onAll,
   onQuick,
@@ -428,6 +460,9 @@ function ToList({
   offline: boolean;
   refFor: (key: string) => (node: ScreenReaderTarget | null) => void;
   onClose: () => void;
+  savedLoaded: boolean;
+  trying: boolean;
+  onRetry: () => void;
   onSaved: (saved: Saved) => void;
   onAll: () => void;
   onQuick: (quick: Quick) => void;
@@ -460,8 +495,17 @@ function ToList({
       </View>
       {offline && <OfflineLine words={filled(TW.offline, { time: OFFLINE_AT })} />}
       {view.said != null && <InlineToast words={view.said} />}
+      {!savedLoaded && (
+        <NotLoaded
+          title={TW.savedNotLoaded}
+          trying={trying}
+          refFor={refFor}
+          onRetry={onRetry}
+          testID="messages.to.notLoaded"
+        />
+      )}
       <View accessibilityRole="radiogroup">
-        {savedInOrder(book.saved).map((saved) => (
+        {(savedLoaded ? savedInOrder(book.saved) : []).map((saved) => (
           <View key={saved.id}>
             <PickRow
               rowRef={refFor(`row:saved:${saved.id}`)}

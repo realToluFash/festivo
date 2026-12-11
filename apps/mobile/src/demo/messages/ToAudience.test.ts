@@ -195,4 +195,15 @@ describe('each state', () => {
     expect(toStartOf('saveBlank').view.panel).toMatchObject({ wrong: TW.nameBlank });
     expect(toStartOf('saveFull').view.panel).toMatchObject({ wrong: TW.full });
   });
+
+  it('opens offline on a list that had not loaded, and keeps To as it was (#148975)', () => {
+    const to = toStartOf('toNotLoaded');
+    const choose = toStartOf('chooseNotLoaded');
+
+    expect(to).toMatchObject({ offline: true, unloaded: ['saved', 'guests'] });
+    expect(choose).toMatchObject({ offline: true, unloaded: ['guests'] });
+    expect(choose.view.panel.kind).toBe('choose');
+    expect(choose.audience).toMatchObject({ kind: 'who', pick: 'coming' });
+    expect(toStartOf('toOffline').unloaded).toEqual([]);
+  });
 });
