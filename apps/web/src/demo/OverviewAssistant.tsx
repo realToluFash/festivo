@@ -1,10 +1,9 @@
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
 import { Link } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
 import type { Tell } from '../components/SettingsParts.tsx';
-import { Sparkle, useAssistantShared } from './AssistantPanel.tsx';
+import { AssistantFrame, Sparkle } from './AssistantPanel.tsx';
 import { costLine } from './assistantDraft.ts';
 import { AW, DRAFTS_BACK, SAMPLE_TODAY, untilWords, workingLine } from './assistantPanel.ts';
 import { areaPath } from './handoff.ts';
@@ -80,7 +79,7 @@ function AnswerView({ answer, eventId }: { answer: Answer; eventId: string }) {
   );
 }
 
-/** sc-3992: sc-3982's panel beside Overview with its two questions. It proposes nothing: drafting on Overview is sc-3994's chip, drawn third. */
+/** sc-3992: Overview's two questions and their answers, in sc-3982's panel. It proposes nothing: drafting on Overview is sc-3994's chip, drawn third. */
 export function OverviewAside({
   start,
   eventId,
@@ -94,7 +93,6 @@ export function OverviewAside({
   tell: Tell;
   inert?: boolean;
 }) {
-  const shared = useAssistantShared();
   const [asked, setAsked] = useState<{ ask: Ask; words: string } | null>(
     start.asked == null ? null : { ask: start.asked, words: '' },
   );
@@ -106,9 +104,8 @@ export function OverviewAside({
   const [typed, setTyped] = useState('');
   const [spoken, setSpoken] = useState('');
   const [ownerAsked, setOwnerAsked] = useState(false);
-  const titleId = useId();
+  const costId = useId();
   const input = useRef<HTMLTextAreaElement>(null);
-  const open = shared?.open ?? false;
 
   const deliver = useEffectEvent(() => {
     if (asked == null) return;
@@ -130,22 +127,11 @@ export function OverviewAside({
     };
   }, [answering]);
 
-  useEffect(() => {
-    if (open) input.current?.focus();
-  }, [open]);
-
-  if (shared == null || !open) return null;
-
   const conversation = asked != null;
   const cost = start.draftChip == null ? null : costLine(start.draftChip, LOCALE);
   const working = answering ? workingLine(elapsed, LOCALE) : null;
   const shownAnswer = answering ? null : answer;
   const question = asked == null ? null : asked.words === '' ? questionOf(asked.ask) : asked.words;
-
-  const close = () => {
-    flushSync(() => shared.setOpen(false));
-    shared.returnTo?.focus();
-  };
 
   const ask = (one: Ask, words = '') => {
     setAsked({ ask: one, words });
@@ -173,137 +159,121 @@ export function OverviewAside({
   };
 
   return (
-    <aside id={shared.panelId} className="ap oa" aria-labelledby={titleId} inert={inert}>
-      <header className="ap-head">
-        <span className="ap-mark" aria-hidden="true">
-          <Sparkle size={20} />
-        </span>
-        <div className="ap-titles">
-          <h2 id={titleId} className="ap-title">
-            {AW.assistant}
-          </h2>
-          <p className="ap-knows">{AW.knows(eventName, 'Overview')}</p>
-        </div>
-        {conversation && (
-          <button type="button" className="ap-text" onClick={restart}>
-            {AW.startAgain}
-          </button>
-        )}
-        <button type="button" className="ap-close" aria-label={AW.close} onClick={close}>
-          <Glyph name="clear" size={20} weight={2.2} />
-        </button>
-      </header>
-      <div className="ap-body">
-        <p className="ap-ai">
-          <Glyph name="info" size={18} weight={2.2} />
-          <span>{AW.aiLine}</span>
-        </p>
-        {start.explainsOnly && <p className="ap-explains">{AW.explainsOnly}</p>}
-        {start.questionsOnly && (
-          <div className="ap-credits">
-            <p>{AW.draftingOff(untilWords(DRAFTS_BACK, SAMPLE_TODAY, LOCALE))}</p>
-            {ownerAsked ? (
-              <p className="ap-sent" role="status">
-                <Glyph name="tick" size={18} weight={2.4} />
-                <span>{AW.ownerSent(1)}</span>
-              </p>
-            ) : (
-              <button
-                type="button"
-                className="ap-pill is-secondary"
-                onClick={() => setOwnerAsked(true)}
-              >
-                {AW.askOwner}
-              </button>
-            )}
-          </div>
-        )}
-        {conversation && (
-          <ol className="ap-talk" aria-label={AW.assistant}>
-            <li className="ap-turn">
-              <p className="ap-question">
-                <span className="visually-hidden">{AW.you}: </span>
-                {question}
-              </p>
-              {working != null && (
-                <p className="ap-working">
-                  <span className="ap-dots" aria-hidden="true">
-                    <span />
-                    <span />
-                    <span />
-                  </span>
-                  {working}
+    <AssistantFrame
+      eventName={eventName}
+      areaName="Overview"
+      inert={inert}
+      restart={conversation ? restart : null}
+      focusOnOpen={() => input.current}
+      spoken={spoken}
+      body={
+        <>
+          {start.explainsOnly && <p className="ap-explains">{AW.explainsOnly}</p>}
+          {start.questionsOnly && (
+            <div className="ap-credits">
+              <p>{AW.draftingOff(untilWords(DRAFTS_BACK, SAMPLE_TODAY, LOCALE))}</p>
+              {ownerAsked ? (
+                <p className="ap-sent" role="status">
+                  <Glyph name="tick" size={18} weight={2.4} />
+                  <span>{AW.ownerSent(1)}</span>
                 </p>
-              )}
-              {shownAnswer != null && <AnswerView answer={shownAnswer} eventId={eventId} />}
-            </li>
-          </ol>
-        )}
-      </div>
-      <p className="visually-hidden" role="status" aria-live="polite">
-        {spoken}
-      </p>
-      <footer className="ap-foot">
-        {!conversation && (
-          <div className="oa-chips">
-            <div className="oa-chip-row">
-              {(['summarise', 'late'] as const).map((one) => (
-                <button key={one} type="button" className="oa-chip" onClick={() => ask(one)}>
-                  <Sparkle size={14} />
-                  {questionOf(one)}
-                </button>
-              ))}
-              {start.draftChip != null && !start.questionsOnly && (
+              ) : (
                 <button
                   type="button"
-                  className="oa-chip"
-                  aria-describedby={cost == null ? undefined : `${titleId}-cost`}
-                  onClick={() => tell(OA.reminderChip)}
+                  className="ap-pill is-secondary"
+                  onClick={() => setOwnerAsked(true)}
                 >
-                  <Sparkle size={14} />
-                  {OA.reminder}
+                  {AW.askOwner}
                 </button>
               )}
             </div>
-            {cost != null && !start.questionsOnly && (
-              <p id={`${titleId}-cost`} className="oa-cost">
-                {cost}
-              </p>
-            )}
-          </div>
-        )}
-        <form
-          className="ap-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            send();
-          }}
-        >
-          <textarea
-            ref={input}
-            className="ap-input"
-            aria-label={AW.input}
-            placeholder={AW.input}
-            rows={2}
-            value={typed}
-            onChange={(event) => setTyped(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && !event.shiftKey) {
-                event.preventDefault();
-                send();
-              }
+          )}
+          {conversation && (
+            <ol className="ap-talk" aria-label={AW.assistant}>
+              <li className="ap-turn">
+                <p className="ap-question">
+                  <span className="visually-hidden">{AW.you}: </span>
+                  {question}
+                </p>
+                {working != null && (
+                  <p className="ap-working">
+                    <span className="ap-dots" aria-hidden="true">
+                      <span />
+                      <span />
+                      <span />
+                    </span>
+                    {working}
+                  </p>
+                )}
+                {shownAnswer != null && <AnswerView answer={shownAnswer} eventId={eventId} />}
+              </li>
+            </ol>
+          )}
+        </>
+      }
+      foot={
+        <>
+          {!conversation && (
+            <div className="oa-chips">
+              <div className="oa-chip-row">
+                {(['summarise', 'late'] as const).map((one) => (
+                  <button key={one} type="button" className="oa-chip" onClick={() => ask(one)}>
+                    <Sparkle size={14} />
+                    {questionOf(one)}
+                  </button>
+                ))}
+                {start.draftChip != null && !start.questionsOnly && (
+                  <button
+                    type="button"
+                    className="oa-chip"
+                    aria-describedby={cost == null ? undefined : costId}
+                    onClick={() => tell(OA.reminderChip)}
+                  >
+                    <Sparkle size={14} />
+                    {OA.reminder}
+                  </button>
+                )}
+              </div>
+              {cost != null && !start.questionsOnly && (
+                <p id={costId} className="oa-cost">
+                  {cost}
+                </p>
+              )}
+            </div>
+          )}
+          <form
+            className="ap-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              send();
             }}
-          />
-          <button
-            type="submit"
-            className="ap-pill is-primary"
-            disabled={typed.trim() === '' || answering}
           >
-            {AW.ask}
-          </button>
-        </form>
-      </footer>
-    </aside>
+            <textarea
+              ref={input}
+              className="ap-input"
+              aria-label={AW.input}
+              placeholder={AW.input}
+              rows={2}
+              value={typed}
+              onChange={(event) => setTyped(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !event.shiftKey) {
+                  event.preventDefault();
+                  send();
+                }
+              }}
+            />
+            <button
+              type="submit"
+              className="ap-pill is-primary"
+              disabled={typed.trim() === '' || answering}
+            >
+              {AW.ask}
+            </button>
+          </form>
+        </>
+      }
+    />
   );
 }
 

@@ -75,6 +75,20 @@ describe('/demo/events/evt-wed-4?assistant= (sc-3992)', () => {
     expect(screen.queryByRole('link', { name: 'Budget' })).toBeNull();
   });
 
+  it(
+    'closes on Escape from its text box, focus back on the button, as on every area',
+    SLOW,
+    async () => {
+      const panel = await open('overviewEmpty');
+      const input = within(panel).getByRole('textbox', { name: 'Ask about this event' });
+      expect(document.activeElement).toBe(input);
+
+      fireEvent.keyDown(input, { key: 'Escape' });
+      expect(screen.queryByRole('complementary', { name: 'Assistant' })).toBeNull();
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Assistant' }));
+    },
+  );
+
   it('answers a chip after Working, and announces it once', SLOW, async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const panel = await open('overviewEmpty');

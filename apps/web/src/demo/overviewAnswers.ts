@@ -1,4 +1,5 @@
 import { type Allowance, ALLOWANCE } from './assistantDraft.ts';
+import { AREA_NAMES } from './assistantPanel.ts';
 import { whole } from './budget.ts';
 import { type Area, EVENT_WORDS } from './events.ts';
 
@@ -181,19 +182,7 @@ export interface Answer {
 }
 
 const text = (words: string): Bit => ({ kind: 'text', text: words });
-const AREA_WORDS: Record<Target, string> = {
-  overview: 'Overview',
-  guests: 'Guests',
-  menu: 'Menu',
-  seating: 'Seating',
-  messages: 'Messages',
-  schedule: 'Schedule',
-  staff: 'Staff',
-  people: 'People',
-  budget: 'Budget',
-  reports: 'Reports',
-  dates: OA.allDates,
-};
+const AREA_WORDS: Record<Target, string> = { ...AREA_NAMES, dates: OA.allDates };
 const link = (to: Target): Bit => ({ kind: 'link', to, text: AREA_WORDS[to] });
 
 const inArea = (words: string, to: Target): Bit[] => [text(words + OA.in), link(to), text('.')];
