@@ -489,8 +489,7 @@ function Room({
   };
   const order = planOrder(sections);
   const docked = !column && openTable != null;
-  const afterPlan =
-    read.manage && !docked ? alerts.flatMap((alert) => alertStop(alert, onTeam)) : [];
+  const afterPlan = read.manage && !docked ? alerts.flatMap(alertStops) : [];
   const stops =
     view === 'plan' && hasPlan
       ? planStops(roomViews(read.manage), order, afterPlan, docked ? PANEL_CLOSE : PAGE_TOP)
@@ -1159,19 +1158,9 @@ function List({
   );
 }
 
-/** The one button an alert in Alerts shows, as its Tab stop, chosen as Alerts chooses it. */
-function alertStop(alert: RoomAlertRead, onTeam: ((place: string) => void) | undefined): string[] {
-  if (alert.kind === 'paused') return [`give.${alert.id}`];
-  if (alert.kind === 'runOut') return [`choose.${alert.id}`];
-  if (
-    alertButton(alert, onTeam != null) === 'team' &&
-    onTeam != null &&
-    alertTeamPlace(alert, '') != null
-  )
-    return [`team.${alert.id}`];
-  if (alertButton(alert) === 'goToTable' && 'table' in alert) return [`go.${alert.id}`];
-
-  return [];
+/** Every button an alert in Alerts may show; the Tab chain keeps the one Alerts drew. */
+function alertStops(alert: RoomAlertRead): string[] {
+  return ['give', 'choose', 'team', 'go'].map((kind) => `${kind}.${alert.id}`);
 }
 
 function Alerts({

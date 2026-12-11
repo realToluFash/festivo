@@ -254,11 +254,12 @@ describe('Tab on Plan with a hardware keyboard (sc-146603)', () => {
     expect([...chain]).toEqual([['a', 3]]);
   });
 
-  it('counts a focus as strayed only when it comes from the stop before the exit and is neither one back nor the exit', () => {
+  it('counts a focus as strayed only when it comes from the stop before the exit and is neither that stop, one back nor the exit', () => {
     const stops = ['a', 'b', 'c', 'exit'];
 
     expect(strayed(stops, 'c', 'a')).toBe(true);
     expect(strayed(stops, 'c', 'b')).toBe(false);
+    expect(strayed(stops, 'c', 'c')).toBe(false);
     expect(strayed(stops, 'c', 'exit')).toBe(false);
     expect(strayed(stops, 'b', 'a')).toBe(false);
     expect(strayed(stops, null, 'a')).toBe(false);

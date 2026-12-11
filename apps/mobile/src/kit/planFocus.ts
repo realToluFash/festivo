@@ -36,9 +36,15 @@ export function focusChain(
   return next;
 }
 
-/** Focus that came straight from the stop before the exit to any stop but the one before it was sent back into the plan by the ScrollView. */
+/** Focus that came straight from the stop before the exit to any other stop but the one before it was sent back into the plan by the ScrollView. */
 export function strayed(stops: readonly string[], from: string | null, to: string): boolean {
   const exit = stops.length - 1;
 
-  return exit >= 1 && from === stops[exit - 1] && to !== stops[exit - 2] && to !== stops[exit];
+  return (
+    exit >= 1 &&
+    from === stops[exit - 1] &&
+    to !== from &&
+    to !== stops[exit - 2] &&
+    to !== stops[exit]
+  );
 }

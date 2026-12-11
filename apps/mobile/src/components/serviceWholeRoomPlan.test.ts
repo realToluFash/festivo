@@ -50,7 +50,7 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
       source.indexOf('function Panel('),
     );
 
-    expect(source).toMatch(/alerts\.flatMap\(\(alert\) => alertStop\(alert, onTeam\)\)/u);
+    expect(source).toMatch(/alerts\.flatMap\(alertStops\)/u);
     for (const stop of ['give', 'choose', 'team', 'go'])
       expect(alerts).toMatch(new RegExp(`tileRef\\(\`${stop}\\.\\$\\{alert\\.id\\}\`\\)`, 'u'));
     expect(source).toMatch(/closeRef=\{tileRef\(PANEL_CLOSE\)\}/u);
