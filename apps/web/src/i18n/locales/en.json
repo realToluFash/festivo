@@ -9578,7 +9578,7 @@
     "tryAgain": "Try again",
     "runs": {
       "title": "Imports so far",
-      "line": "Each import, newest first. One can be reversed for 30 days, or until the event starts.",
+      "line": "Each import, newest first. One can be reversed for 30 days or until the event starts, whichever comes first.",
       "when": "{{day}}, {{time}}",
       "runTitle": "{{when}} · “{{file}}”",
       "read_one": "{{count, number}} row read",
@@ -9623,7 +9623,7 @@
       "undoFailed": "Undo did not work. Try again in a moment.",
       "refused": {
         "notReversible": {
-          "title": "This import can’t be reversed any more",
+          "title": "This import cannot be reversed any more",
           "line": "Its line below says why. Nothing was removed."
         },
         "reversed": {
