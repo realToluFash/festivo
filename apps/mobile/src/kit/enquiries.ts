@@ -140,6 +140,10 @@ export function personWords(person: EnquiryPerson | null, t: TFunction, marksYou
   return marksYou && person.you ? t('enquiries.you', { name: person.name }) : person.name;
 }
 
+export function ledByWords(leader: EnquiryPerson | null, t: TFunction): string | null {
+  return leader == null ? null : t('enquiries.consultations.ledBy', { name: leader.name });
+}
+
 export function moneyWords(budget: { amount: string; currency: string }, locale: string): string {
   const amount = Number(budget.amount);
   const digits = Number.isInteger(amount) ? 0 : minorUnits(budget.currency);

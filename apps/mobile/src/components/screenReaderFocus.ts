@@ -9,6 +9,7 @@ import {
   type ViewInstance,
 } from 'react-native';
 
+import { screenReaderFocusModule } from '../../modules/screen-reader-focus/index.ts';
 import { screenReaderNow } from './screenReaderNow.ts';
 import { type TextHandle } from './Text.tsx';
 import { onceVoiceOverSaid } from './voiceOverSaying.ts';
@@ -44,6 +45,14 @@ export function moveScreenReaderFocus(view: ScreenReaderTarget | null): void {
     const node = findNodeHandle(view);
     if (node != null) AccessibilityInfo.setAccessibilityFocus(node);
   });
+}
+
+/** Whether the screen reader's focus is on `view`; false on a build without the native check. */
+export function screenReaderHolds(view: ScreenReaderTarget | null): Promise<boolean> {
+  const tag = view == null || !view.isConnected ? null : findNodeHandle(view);
+  if (tag == null || screenReaderFocusModule == null) return Promise.resolve(false);
+
+  return screenReaderFocusModule.holds(tag).catch(() => false);
 }
 
 /** Hands focus back to `view` once what covered it has gone. On Android a keyboard's focus goes to the window's first view when the focused one unmounts, so it is moved as well as TalkBack's. */

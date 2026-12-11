@@ -1605,6 +1605,11 @@ function Plan({
     if (step.ofUndo) barTakesFocus.current = true;
     arrange(step.items, step.tool, step.onSaved, step.ofUndo);
   };
+  const saveLine = (print: ReactNode) => (
+    <SaveLine state={save} onTryAgain={tryAgain} readOnly={readOnly}>
+      {print}
+    </SaveLine>
+  );
 
   const toggle = (id: string) => {
     const next = chosenIds.includes(id)
@@ -2783,9 +2788,11 @@ function Plan({
             />
           )}
         </div>
-        <SaveLine state={save} onTryAgain={tryAgain} readOnly={readOnly}>
-          {plan != null && <SeatingPrint eventId={event.id} readOnly={readOnly} />}
-        </SaveLine>
+        {plan != null ? (
+          <SeatingPrint eventId={event.id} readOnly={readOnly} around={saveLine} />
+        ) : (
+          saveLine(null)
+        )}
       </>
     );
 
@@ -3101,9 +3108,11 @@ function Plan({
             />
           )}
         </svg>
-        <SaveLine state={save} onTryAgain={tryAgain} readOnly={readOnly}>
-          {plan != null && <SeatingPrint eventId={event.id} readOnly={readOnly} />}
-        </SaveLine>
+        {plan != null ? (
+          <SeatingPrint eventId={event.id} readOnly={readOnly} around={saveLine} />
+        ) : (
+          saveLine(null)
+        )}
         {placing != null && (
           <PlacingBars
             placing={placing}

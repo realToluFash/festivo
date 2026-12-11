@@ -1475,6 +1475,106 @@ describe('Messages at a desk (sc-3942)', () => {
       expect(screen.queryByText(RETRY)).toBeNull();
       expect(screen.queryByText(CANCELLED)).toBeNull();
     });
+
+    describe('at 0, focus on Cancel goes to the message that went (sc-147622)', () => {
+      const bubble = (words: string) =>
+        screen
+          .getAllByText(words)
+          .map((one) => one.closest('.mg-bubble'))
+          .find((one) => one != null) as HTMLElement;
+
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+
+      it('puts focus on the message’s bubble, and keeps it there once it reads as sent', async () => {
+        const reads = { state: 'countdown', sendsAt: soon() } as {
+          state: 'countdown' | 'sent';
+          sendsAt: string;
+        };
+        const press = sendNew([], reads);
+        const cancel = await press();
+        cancel.focus();
+
+        vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+        vi.setSystemTime(Date.now() + 21_000);
+
+        await waitFor(() => expect(document.activeElement).toBe(bubble('Dinner starts at seven')));
+        const focused = document.activeElement;
+        expect(focused?.getAttribute('tabindex')).toBe('-1');
+        expect(focused?.textContent).toContain('Dinner starts at seven');
+
+        reads.state = 'sent';
+        await screen.findByRole('button', { name: 'Who it reached' }, { timeout: 4_000 });
+        expect(document.activeElement).toBe(focused);
+        expect((focused as HTMLElement).isConnected).toBe(true);
+      });
+
+      it('leaves focus where the host put it when it was not on Cancel', async () => {
+        const press = sendNew([], { state: 'countdown', sendsAt: soon() });
+        await press();
+        const elsewhere = screen.getByRole('button', { name: 'New' });
+        elsewhere.focus();
+
+        vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+        vi.setSystemTime(Date.now() + 21_000);
+
+        await waitFor(() => expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull());
+        await new Promise((done) => setTimeout(done, 100));
+        expect(document.activeElement).toBe(elsewhere);
+      });
+
+      it('still says It went after a failed Cancel, after the message takes focus', async () => {
+        const press = sendNew([offline], { state: 'countdown', sendsAt: soon() });
+        fireEvent.click(await press());
+        await screen.findByText(OFFLINE);
+        screen.getByRole('button', { name: 'Cancel' }).focus();
+
+        vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+        vi.setSystemTime(Date.now() + 21_000);
+
+        const went = await screen.findByText(WENT);
+        const focused = bubble('Dinner starts at seven');
+        expect(document.activeElement).toBe(focused);
+        expect(went.closest('[role="status"]')).toBeTruthy();
+        expect(
+          focused.compareDocumentPosition(went) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+      });
+
+      it('puts focus on a Send now’s message when its countdown reaches 0', async () => {
+        let message: Record<string, unknown> = { ...SCHEDULED, deliveries: [], follows: null };
+        onMessages({
+          'GET /api/events/ev_1/messages': () =>
+            json({
+              messages: [{ ...SCHEDULED, message: undefined, deliveries: 0, follows: null }],
+            }),
+          'GET /api/events/ev_1/messages/m_1': () => json({ message }),
+          'POST /api/events/ev_1/messages/m_1/check': () =>
+            json({ people: 1, toldByEmail: 1, cantBeTold: [] }),
+          'POST /api/events/ev_1/messages/m_1/send-now': () => {
+            const sendsAt = soon();
+            message = { ...message, state: 'countdown', sendsAt };
+
+            return json({ sendsAt });
+          },
+        });
+
+        fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Send now' }));
+        const check = await screen.findByRole('alertdialog', { name: 'Check it before it goes' });
+        fireEvent.click(await within(check).findByRole('button', { name: 'Send to 1 person' }));
+        (await screen.findByRole('button', { name: 'Cancel' })).focus();
+
+        vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+        vi.setSystemTime(Date.now() + 21_000);
+
+        await waitFor(() =>
+          expect(document.activeElement?.classList.contains('mg-bubble')).toBe(true),
+        );
+        expect(document.activeElement?.textContent).toContain(SCHEDULED.message);
+      });
+    });
   });
 
   it('counts down on its row, and the follow-up line under it counts the check, not the deliveries (sc-3963)', async () => {

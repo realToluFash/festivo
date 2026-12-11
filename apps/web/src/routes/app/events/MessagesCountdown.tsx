@@ -28,7 +28,7 @@ export function useNow(ticking: boolean): Date {
   return now;
 }
 
-/** The ten seconds on the message (sc-3963, the demo's Countdown): 5 and 0 are said by the page, 10 by Send. They run from when it shows, which tells Soirely so (sc-134137). */
+/** The ten seconds on the message (sc-3963, the demo's Countdown): 5 and 0 are said by the page, 10 by Send. They run from when it shows, which tells Soirely so (sc-134137). At 0 it tells the page whether its Cancel had focus, which goes with it (sc-147622). */
 export function Countdown({
   eventId,
   message,
@@ -42,7 +42,7 @@ export function Countdown({
   say: (words: string) => void;
   onShown: () => void;
   onCancel: () => void;
-  onOver: (until: string | null) => void;
+  onOver: (until: string | null, hadFocus: boolean) => void;
 }) {
   const { t } = useTranslation();
   const [left, setLeft] = useState(() => {
@@ -54,6 +54,7 @@ export function Countdown({
   const over = useRef(onOver);
   const cancel = useRef(onCancel);
   const counting = useRef(message);
+  const button = useRef<HTMLButtonElement>(null);
   const { id } = message;
 
   useEffect(() => {
@@ -88,7 +89,11 @@ export function Countdown({
   useEffect(() => {
     if (left <= 5 && said.current > 5) say(t('eventMessages.sendingIn', { count: 5 }));
     said.current = left;
-    if (left === 0) over.current(countdownDeadline(counting.current));
+    if (left === 0)
+      over.current(
+        countdownDeadline(counting.current),
+        button.current != null && document.activeElement === button.current,
+      );
   }, [left, say, t]);
 
   return (
@@ -112,6 +117,7 @@ export function Countdown({
         {t('eventMessages.sendingIn', { count: left })}
       </span>
       <button
+        ref={button}
         type="button"
         className="desk-text"
         data-focus="cancel"
