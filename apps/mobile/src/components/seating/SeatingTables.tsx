@@ -179,6 +179,7 @@ function TableCard({
   const section = plan.sections.find((one) => one.id === row.item.one.sectionId);
   const count = t('seating.listCount', { taken: row.taken, seats: row.seats });
   const said = t('seating.placeSaid', { name, taken: row.taken, seats: row.seats });
+  const [drawnAt, setDrawnAt] = useState<{ x: number; y: number } | null>(null);
   const target =
     heldSeat == null || s < CHAIRS_FROM_SCALE
       ? null
@@ -215,26 +216,31 @@ function TableCard({
             {sectionWords(t, plan, row)}
           </Text>
         </View>
-        <View style={styles.drawing} {...hidden}>
+        <View
+          style={styles.drawing}
+          {...hidden}
+          onLayout={(e) => setDrawnAt({ x: e.nativeEvent.layout.x, y: e.nativeEvent.layout.y })}
+        >
           <Svg width={DRAW_WIDTH} height={DRAW_HEIGHT}>
             {shape}
           </Svg>
           {s >= CHAIRS_FROM_SCALE && <SeatRings row={row} v={v} rings={rings} />}
-          {target != null && heldSeat != null && (
-            <Pressable
-              onPress={() => onChair(heldSeat)}
-              style={{
-                position: 'absolute',
-                left: target.x - target.side / 2,
-                top: target.y - target.side / 2,
-                width: target.side,
-                height: target.side,
-              }}
-              testID={`seating.card.${row.id}.chair.${heldSeat}`}
-            />
-          )}
         </View>
       </Pressable>
+      {target != null && heldSeat != null && drawnAt != null && (
+        <Pressable
+          {...hidden}
+          onPress={() => onChair(heldSeat)}
+          style={{
+            position: 'absolute',
+            left: drawnAt.x + target.x - target.side / 2,
+            top: drawnAt.y + target.y - target.side / 2,
+            width: target.side,
+            height: target.side,
+          }}
+          testID={`seating.card.${row.id}.chair.${heldSeat}`}
+        />
+      )}
       {cardRingsOf(rings).map((mark) => (
         <CardRing key={mark.ring.userId} mark={mark} />
       ))}
