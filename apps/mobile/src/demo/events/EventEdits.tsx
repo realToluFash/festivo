@@ -40,6 +40,7 @@ import {
   type Position,
   SelectBox,
   TypeChoices,
+  VenueFieldsView,
   pickerOver,
   useEditGap,
   useEditTitle,
@@ -57,7 +58,6 @@ import {
 import { ASK_WIDTH, type AskProps, TextAction } from '../../components/Summary.tsx';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { GoogleVenueFields } from './GoogleVenueFields.tsx';
 import { LONG_NOTE, ARRIVAL_NOTE, NOTE_WORDS, noteTooLong, savedNote } from './ArrivalNote.ts';
 import {
   CREDIT_TYPED,
@@ -578,7 +578,7 @@ export function VenueFields({
   const words = useCreditLanguage(credit);
 
   const fields = (
-    <GoogleVenueFields
+    <VenueFieldsView
       name={name}
       address={address}
       onName={onName}
