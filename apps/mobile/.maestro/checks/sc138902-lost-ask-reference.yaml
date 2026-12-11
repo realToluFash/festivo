@@ -1,4 +1,4 @@
-# sc-138902: Lost two-factor's Contact Soirely support after Ask to get back in is refused (recovery_nobody_to_approve), with Reference, Copy reference and Copied. Needs a two-factor EMAIL in ORG whose only other owner or admin holds APPROVER_TOKEN, and API_URL; that approver leaves once the code is sent.
+# sc-138902: Lost two-factor's Contact Soirely support after Ask to get back in is refused (recovery_nobody_to_approve), with Reference, Copy reference and Copied. Needs a two-factor EMAIL in ORG whose only other owner or admin holds APPROVER_TOKEN, and API_URL; that approver leaves once the code is sent. The eight-second wait on a string that never shows gives Mailpit time to receive the code mail.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}

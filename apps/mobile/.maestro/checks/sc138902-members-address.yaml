@@ -5,7 +5,7 @@ appId: host.exp.Exponent
 - openLink: ${METRO_URL}/--/settings/members
 - extendedWaitUntil: { visible: '{{t:ownerClaim.become}}', timeout: 30000 }
 - tapOn: '{{t:ownerClaim.become}}'
-- extendedWaitUntil: { visible: 'To become the owner.*|.*ire\.events.*', timeout: 30000 }
+- extendedWaitUntil: { visible: { id: 'ownerClaim.refused' }, timeout: 30000 }
 - waitForAnimationToEnd
 - assertNotVisible: { id: 'ownerClaim.reference' }
 - takeScreenshot: members-address
