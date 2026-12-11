@@ -80,6 +80,14 @@ import {
   untoldKeys,
   whatsAppFailed,
   readFewAtATime,
+  type Picked,
+  type Quick,
+  type Who,
+  QUICKS,
+  asCondition,
+  audienceRefusal,
+  audienceRefusalOf,
+  matching,
 } from '@soirely/domain';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useMatch, useNavigate } from 'react-router';
@@ -104,21 +112,13 @@ import { AskOwner } from './MessagesWaysPast.tsx';
 import { type CardLoad, automaticLine, remindersOf, shownOn } from './automaticMessages.ts';
 import {
   type Field,
-  type Picked,
-  type Quick,
   type Refusals,
-  type Who,
   NOT_REPLIED,
-  QUICKS,
-  asCondition,
-  audienceRefusal,
-  audienceRefusalOf,
   fieldOfPath,
   firstRefused,
   invitationTo,
   writesToGuests,
   listSection,
-  matching,
   newestFirst,
   noteTooLong,
   refusalsOf,

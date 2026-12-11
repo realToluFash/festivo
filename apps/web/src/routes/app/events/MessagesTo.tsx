@@ -5,7 +5,24 @@ import type {
   SavedAudience,
   ShownCondition,
 } from '@soirely/api-client';
-import { numberFormat, sameGroup } from '@soirely/domain';
+import {
+  ADDABLE,
+  AUDIENCE_NAME_MAXIMUM,
+  AUDIENCES_MOST,
+  type Addable,
+  type AudienceRefusal,
+  type NameProblem,
+  type Picked,
+  type Who,
+  asCondition,
+  audienceNameProblem,
+  changedFrom,
+  conditionKey,
+  nameProblemOf,
+  numberFormat,
+  sameGroup,
+  savedOf,
+} from '@soirely/domain';
 import type { TFunction } from 'i18next';
 import {
   type KeyboardEvent,
@@ -21,22 +38,6 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
-import {
-  ADDABLE,
-  AUDIENCE_NAME_MAXIMUM,
-  AUDIENCES_MOST,
-  type Addable,
-  type AudienceRefusal,
-  type NameProblem,
-  type Picked,
-  type Who,
-  asCondition,
-  audienceNameProblem,
-  changedFrom,
-  conditionKey,
-  nameProblemOf,
-  savedOf,
-} from './messagesArea.ts';
 import '../../../components/SettingsParts.css';
 
 const COUNT_WAIT_MS = 300;
