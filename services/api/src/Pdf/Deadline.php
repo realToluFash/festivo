@@ -30,7 +30,7 @@ final readonly class Deadline
         $now = \microtime(true);
         $started = $now;
         $arrived = Str\to_int($request->headers->get(self::ARRIVED) ?? '');
-        foreach ([$request->server->get('REQUEST_TIME_FLOAT'), null === $arrived ? null : $arrived / 1000] as $moment) {
+        foreach ([$request->server->get('REQUEST_TIME_FLOAT'), null === $arrived ? null : Duration::milliseconds($arrived)->getTotalSeconds()] as $moment) {
             if (\is_float($moment) && $moment < $started) {
                 $started = $moment;
             }
