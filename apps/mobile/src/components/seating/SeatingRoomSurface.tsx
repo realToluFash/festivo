@@ -98,7 +98,9 @@ type Gesture =
       turns: ListRow | null;
     };
 
-type Tip = { at: [number, number] } & ({ where: [number, number] } | { width: number });
+type Tip = { at: [number, number] } & (
+  { where: [number, number] } | { width: number; round: boolean }
+);
 
 interface Live {
   view?: RoomView;
@@ -237,7 +239,11 @@ function roomGestures(show: (live: Live | null) => void) {
       const { xCm, yCm } = cur.row.item.one;
       setLive({
         item: withOne(cur.row.item, { widthCm, lengthCm: now.snap(size.lengthCm) }),
-        tip: { at: [xCm + widthCm / 2, yCm], width: widthCm },
+        tip: {
+          at: [xCm + widthCm / 2, yCm],
+          width: widthCm,
+          round: cur.row.item.kind === 'table' && isRoundShape(cur.row.item.one.shape),
+        },
       });
     }
   };
@@ -461,7 +467,9 @@ export function SeatingRoomSurface({
             across: fieldText(t, locale, 'position', tip.where[0], system),
             down: fieldText(t, locale, 'position', tip.where[1], system),
           })
-        : t('seating.dragWidth', { size: sizeText(t, locale, tip.width, system) });
+        : t(tip.round ? 'seating.dragDiameter' : 'seating.dragWidth', {
+            size: sizeText(t, locale, tip.width, system),
+          });
   const shapes = shownRows.map((row) => {
     const on = rings[row.id] ?? NO_RING;
     const onChairs: Record<number, ReturnType<typeof markOf>[]> = {};

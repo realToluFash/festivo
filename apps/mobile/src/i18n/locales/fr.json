@@ -6561,6 +6561,7 @@
     "tableSize": "{{width}} × {{tableLength}}",
     "dragWhere": "Horizontal {{across}} · Vertical {{down}}",
     "dragWidth": "Largeur {{size}}",
+    "dragDiameter": "Diameter {{size}}",
     "tableSizeRange": "Indiquez une dimension comprise entre {{min}} et {{max}}.",
     "tryAgain": "Réessayer",
     "usHint": "Saisissez 12′ 4″, 12 pi 4 po, 12,5 pi ou 148 po.",

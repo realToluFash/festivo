@@ -6188,6 +6188,7 @@
     "tableSize": "{{width}} × {{tableLength}}",
     "dragWhere": "{{across}} across · {{down}} down",
     "dragWidth": "Width {{size}}",
+    "dragDiameter": "Diameter {{size}}",
     "tableSizeRange": "Enter a size from {{min}} to {{max}}.",
     "tryAgain": "Try again",
     "usHint": "Type 12′ 4″, 12 ft 4 in, 12.5 ft or 148 in.",
