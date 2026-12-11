@@ -1,5 +1,10 @@
-# sc-5034 qa6 (needs .qa/sc5034/ctl.py on 13497): iPad on ${ORIENT}: the plan, Print's card, Floor plan as an image toward the share popover; then the connection drops: the pill and the white bar's line, Print's card offline; then it returns. Vars: METRO_URL, EV, ORIENT.
+# sc-5034 qa6: iPad on ${ORIENT}: the plan, Print's card, Floor plan as an image toward the share popover; then the connection drops: the pill and the white bar's line, Print's card offline; then it returns. Holds the API offline through batch/helper.js and brings it back up when it ends. Vars: METRO_URL, EV, ORIENT.
 appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
 ---
 - setOrientation: ${ORIENT}
 - openLink: ${METRO_URL}/--/events/${EV}?area=seating
@@ -15,7 +20,10 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: '.*(Save to Files|Copy|AirDrop).*', timeout: 8000, optional: true }
 - waitForAnimationToEnd
 - takeScreenshot: share
-- evalScript: ${http.get('http://127.0.0.1:13497/stop').body}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=offline
 - extendedWaitUntil: { visible: 'Offline · as of.*', timeout: 120000 }
 - waitForAnimationToEnd
 - takeScreenshot: offline
@@ -23,7 +31,10 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { id: 'seating\.print\.offline' }, timeout: 10000 }
 - waitForAnimationToEnd
 - takeScreenshot: print-offline
-- evalScript: ${http.get('http://127.0.0.1:13497/start').body}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
 - extendedWaitUntil: { notVisible: { id: 'seating\.print\.offline' }, timeout: 120000 }
 - tapOn: { id: 'seating\.sheet\.close' }
 - extendedWaitUntil: { notVisible: 'Offline · as of.*', timeout: 60000 }
