@@ -505,14 +505,14 @@ final readonly class SeatingPaper
         return static fn (DateTimeImmutable $at): string => $day?->format($at) ?: $at->setTimezone($zone)->format('l j F');
     }
 
-    /** The height each half leaves a card's name, centred in it: clear of the made line, in as many 12 pt lines as it takes beside "Page n of m", at the foot of the bottom half, and so by as much at the fold, which also clears **Fold**. */
+    /** The height each half of the paper leaves a card's name, centred in it, as the design measures it rather than the card a millimetre shorter: clear of the made line, in as many 12 pt lines as it takes beside "Page n of m", at the foot of the bottom half, and so by as much at the fold, which also clears **Fold**. */
     private static function cardNameRoom(Paper $paper, string $foot, string $page): float
     {
         $width = static fn (string $run): float => InstrumentSans::regular($run, 12);
         $lines = LineBreaks::count($foot, self::across($paper) - $width($page) - self::GAP_PT, $width);
         $end = Math\maxva(self::CARD_FOLD_WORD_PT, self::CARD_MADE_BOTTOM_PT + self::FOOT_LINE_PT * $lines);
 
-        return $paper->cardMillimetres() / self::PT_MM / 2 - 2 * $end;
+        return $paper->millimetres()[1] / self::PT_MM / 2 - 2 * $end;
     }
 
     /** The first of the name's sizes at which its letters, from the top of the first line to the foot of the last, fit the room. */

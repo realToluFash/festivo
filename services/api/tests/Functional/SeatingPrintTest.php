@@ -311,6 +311,8 @@ final class SeatingPrintTest extends ApiTestCase
     #[TestWith(['신부의대학교동기들과멀리서찾아온가족과친구들이다함께앉는자리', '?paper=letter', 'pt64'])]
     #[TestWith(["The bride's university friends", '', 'long'])]
     #[TestWith(["The bride's university friends", '?paper=letter', 'long'])]
+    #[TestWith(['新娘大学时代的同窗好友', '?paper=letter', null])]
+    #[TestWith(['신부의대학교동기들과멀리서찾', '?paper=letter', null])]
     #[TestWith(['Top table', '', null])]
     #[TestWith(['Top table', '?paper=letter', null])]
     public function aNameTooTallForItsHalfAtItsOwnSizeShrinksUntilEveryCharacterFitsAndAnyOtherKeepsItsSize(string $name, string $paper, ?string $class): void
@@ -335,7 +337,8 @@ final class SeatingPrintTest extends ApiTestCase
         $this->rename($this->addTable(), $name);
         self::service(ScriptedRenderMaker::class)->real();
 
-        $boxes = $this->pageWords($this->pdf('table-cards', $paper))[0] ?? self::fail('no page');
+        $pdf = $this->pdf('table-cards', $paper);
+        $boxes = $this->pageWords($pdf)[0] ?? self::fail('no page');
         $height = Type\float()->coerce((Regex\first_match($this->print('table-cards', $paper), '~\.card \{[^}]*height: ([0-9.]+)mm~', Type\shape([1 => Type\string()], true)) ?? self::fail('no card height'))[1]);
         $fold = $height / 2 * 72 / 25.4;
         $page = Iter\first(Vec\filter($boxes, static fn (array $word): bool => 'Page' === $word['text'])) ?? self::fail('no made line');
@@ -346,7 +349,8 @@ final class SeatingPrintTest extends ApiTestCase
         $bottom = Vec\filter($words, static fn (array $word): bool => $word['yMin'] + $word['yMax'] >= 2 * $fold);
         $what = '' === $paper ? 'A4' : 'Letter';
 
-        self::assertSame(1, $this->pages($this->pdf('table-cards', $paper)), $what . ': one card');
+        self::assertSame(1, $this->pages($pdf), $what . ': one card');
+        $this->assertPdfUa($pdf, $what);
         $letters = static fn (string $text): array => Vec\sort(Str\split(Str\replace($text, ' ', ''), ''));
         self::assertSame($letters($name), $letters(Str\join(Vec\map($top, static fn (array $word): string => $word['text']), '')), $what . ': every character on the top half');
         self::assertSame($letters($name), $letters(Str\join(Vec\map($bottom, static fn (array $word): string => $word['text']), '')), $what . ': every character on the bottom half');
