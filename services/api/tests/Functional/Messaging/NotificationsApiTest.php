@@ -345,7 +345,6 @@ final class NotificationsApiTest extends ApiTestCase
         self::em()->flush();
     }
 
-    /** @return array<string, mixed> */
     /**
      * @param array<array-key, mixed> $counted
      *
@@ -358,6 +357,7 @@ final class NotificationsApiTest extends ApiTestCase
         return Dict\filter_keys($counted, static fn (int|string $key): bool => 'unreadVersion' !== $key);
     }
 
+    /** @return array<string, mixed> */
     private function lastPublished(): array
     {
         $update = Iter\last(self::service(RecordingHub::class)->published) ?? self::fail('nothing published');
