@@ -172,7 +172,9 @@ with one comparison row. To compare settings, run it once per setting with
 container. `--ceiling=<usd>` sends nothing more once the run's tally reaches it,
 `--project=<factor>` stops after five questions when their cost × the set × the factor is
 over the ceiling, and `--twice=<question>` sends one question twice to see whether the
-second reads the cache (sc-141594). It never runs in CI, and every stack and suite stays
+second reads the cache (sc-141594). A story's ceiling covers all its runs, reruns and cache
+probes included, so each run's `--ceiling` is what the earlier reports left of it; each
+report records the ceiling it ran under, so they add up. It never runs in CI, and every stack and suite stays
 `ASSISTANT_PROVIDER=scripted`. A change to a prompt file or a context's model ships with a
 report from before and after.
 

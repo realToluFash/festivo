@@ -33,6 +33,7 @@ final readonly class Report
         public array $notRun = [],
         public ?string $stopped = null,
         public bool $cacheProbe = false,
+        public ?Ceiling $ceiling = null,
     ) {
     }
 
@@ -58,6 +59,12 @@ final readonly class Report
             null === $this->price
                 ? 'No price is known for this model, so the run has no cost.'
                 : Str\format('Prices in USD per million tokens, from %s as read on %s: %s.', Price::PAGE, Price::READ_ON, $this->price->label()),
+            '',
+            match (true) {
+                null === $this->ceiling => 'Run with no ceiling.',
+                null === $this->ceiling->project => Str\format('Run under a ceiling of USD %.2f.', $this->ceiling->usd),
+                default => Str\format('Run under a ceiling of USD %.2f, the first %d questions projected × %s.', $this->ceiling->usd, SetRunner::PROJECTED_AFTER, (string) $this->ceiling->project),
+            },
         ];
 
         foreach ($this->runs as $i => $run) {
