@@ -911,6 +911,20 @@ def resolve(c, a):
     return f"resolved {found['path']}:{found['line'] or '-'} on PR #{a.pr}{resync(c)}"
 
 
+def ops_branch(c, head, title):
+    """Ops's pull request on a story another role builds is ops's only from an ops/ branch:
+    from any other, its merge, threads and findings go to the story's developer."""
+    number = github.story_of(head, title)
+    if c.role != "ops" or R.is_ops_branch(head) or not number:
+        return
+    story = c.story(number, fresh=False)
+    builder = R.builder_of(story["labels"])
+    if builder != "ops":
+        raise Refused(f"sc-{number} is {builder}'s to build, so a pull request from {head} "
+                      f"would be {builder}'s to answer and merge, not yours: push the branch as "
+                      f"{R.OPS_BRANCH}sc-{number}-<slug> and open it from there")
+
+
 PR_SECTIONS = ("Description", "Risks", "References", "Evidence of work", "Next Steps")
 
 
@@ -922,6 +936,7 @@ def pr_create(c, a):
     if design_only(c, "pr-create", a.head, "the pull request") and not github.STORY.search(a.head):
         raise Refused(f"{a.head} names no story: name it ux/sc-N-<slug>, so the lead reviews it "
                       "against the story")
+    ops_branch(c, a.head, a.title)
     headings = {h.lower() for h, _, _ in T.sections(a.text)}
     if missing := [h for h in PR_SECTIONS if h.lower() not in headings]:
         deeper = {h.lower(): level for h, level, _ in T.sections(a.text, T.DEEPER) if level}

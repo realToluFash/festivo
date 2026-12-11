@@ -702,6 +702,22 @@ class FinishingFirst(unittest.TestCase):
         first = min(items, key=lambda i: i["priority"])
         self.assertEqual((first["kind"], first["priority"]), ("review", work.FINISHING))
 
+    def test_a_roles_own_red_or_reviewed_pull_request_comes_before_its_comments(self):
+        asked = [comment(1, "[dev] (from pm)\nA question.")]
+        thread = {"id": "t", "resolved": False, "outdated": False, "path": "a.py", "line": 1,
+                  "comments": [{"id": 5, "text": "should: name it", "at": "2026-10-18T11:00:00Z"}]}
+        stories = [story(1, "Backlog", comments=asked),
+                   story(2, "In Progress", labels=["dev1"]),
+                   story(3, "In Progress", labels=["dev1"]),
+                   story(4, "Passed Code Review", labels=["dev1"])]
+        prs = [pr(8, 2, checks="red"), pr(9, 3),
+               pr(10, 4, lead=[verdict("pass", HEAD)], threads=[thread])]
+        items = {i["kind"]: i["priority"] for i in work.derive(stories, prs)
+                 if i["roles"] == ["dev"]}
+        for kind in ("checks-red", "to-review", "answer-threads"):
+            self.assertEqual(items[kind], work.FINISHING, kind)
+        self.assertLess(work.FINISHING, items["inbox"])
+
     def test_a_merged_story_moves_to_qa_first(self):
         merged = pr(9, 1, lead=[verdict("pass", HEAD)], state="merged")
         items = work.derive([story(1, "In Review", labels=["dev1"])], [merged])
@@ -1049,6 +1065,18 @@ class DesignPullRequests(unittest.TestCase):
             items = [i for i in work.review_items([self.on(state)], [pushed]) if i["pr"]]
             self.assertEqual(kinds(items), ["review"], state)
             self.assertIn("pushed after the pass", items[0]["reason"])
+
+    def test_a_failed_review_wakes_the_designer_in_any_state(self):
+        back = self.design(lead=[verdict("back", HEAD[:7])])
+        for state in self.STATES:
+            items = work.developer_items([self.on(state)], [back])
+            self.assertEqual([(i["kind"], i["roles"]) for i in items], [("findings", ["ux"])],
+                             state)
+        pushed = self.design(head=OLD, lead=[verdict("back", HEAD[:7])])
+        self.assertEqual(work.developer_items([self.on("Needs Design")], [pushed]), [])
+        [item] = [i for i in work.derive([self.on("Needs Design")], [back])
+                  if i["kind"] == "findings"]
+        self.assertEqual(item["priority"], work.FINISHING)
 
     def test_a_story_move_after_findings_is_no_hand_back_and_no_new_review(self):
         back = self.design(lead=[verdict("back", HEAD[:7])])
