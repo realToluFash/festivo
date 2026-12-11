@@ -6041,7 +6041,10 @@ describe('An item moved by keys stays clear of the keys strip (sc-61042)', () =>
       below = 520 - was;
       act(() => {
         for (const show of shows)
-          show([{ addedNodes: [strip] as unknown as NodeList } as MutationRecord], {} as never);
+          show(
+            [{ addedNodes: [strip], removedNodes: [] } as unknown as MutationRecord],
+            {} as never,
+          );
       });
       await nextFrame();
       expect(floorTop()).toBeCloseTo(was - 28, 0);
@@ -6063,7 +6066,10 @@ describe('An item moved by keys stays clear of the keys strip (sc-61042)', () =>
       below = 520 - was;
       act(() => {
         for (const show of shows)
-          show([{ addedNodes: [small] as unknown as NodeList } as MutationRecord], {} as never);
+          show(
+            [{ addedNodes: [small], removedNodes: [] } as unknown as MutationRecord],
+            {} as never,
+          );
       });
       await nextFrame();
       expect(floorTop()).toBe(was);
