@@ -4364,7 +4364,7 @@ describe('Who else is on the plan (sc-4719)', () => {
     const JULIEN = tab('urn:uuid:j1', 'u_julien', 'Julien Moreau');
     const { source } = await onPlanWith([ME, PRIYA, KEMI, JULIEN]);
     const pills = () =>
-      [...document.querySelectorAll('[data-table="t1"] .st-ring .st-initials')].map(
+      [...document.querySelectorAll('[data-table="t1"] .st-pill .st-initials')].map(
         (one) => one.textContent,
       );
 
@@ -4375,6 +4375,17 @@ describe('Who else is on the plan (sc-4719)', () => {
       name: `${TABLE_1}, chosen by Kemi Adeyemi and Priya Shah, seat 2 chosen by Julien Moreau`,
     });
     expect(pills()).toEqual(['KA', 'PS', 'JM']);
+    const drawn = [
+      ...document.querySelectorAll('[data-table="t1"] .st-ring, [data-table="t1"] .st-pill'),
+    ];
+    expect(drawn.map((one) => one.classList[0])).toEqual([
+      'st-ring',
+      'st-ring',
+      'st-ring',
+      'st-pill',
+      'st-pill',
+      'st-pill',
+    ]);
     const [inner, outer] = [...document.querySelectorAll('[data-table="t1"] .st-ring-gap')].map(
       (one) => Number(one.getAttribute('r')),
     );
@@ -4402,7 +4413,7 @@ describe('Who else is on the plan (sc-4719)', () => {
         seating(withTables(table(), table({ id: 't2', name: 'Table 2', xCm: 400 }))),
     });
     const pills = () =>
-      [...document.querySelectorAll('[data-table="t1"] .st-ring .st-initials')].map(
+      [...document.querySelectorAll('[data-table="t1"] .st-pill .st-initials')].map(
         (one) => one.textContent,
       );
 
