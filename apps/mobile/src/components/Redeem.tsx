@@ -565,6 +565,7 @@ function EventStep({
         return;
       }
       setJoining(false);
+      setTrouble(null);
       setNameSaid(said.name ?? null);
       setNumberSaid(said.number ?? null);
       focusChecked(said.name == null ? numberField : field);
