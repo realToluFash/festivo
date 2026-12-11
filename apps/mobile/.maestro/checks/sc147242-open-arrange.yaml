@@ -1,0 +1,35 @@
+# sc-147242: ${EV}'s Seating on a tablet in ${ORIENT}, Arrange open with ${TABLE} chosen, ready for a held drag or resize by adb motionevent. Vars: METRO_URL, EV, ORIENT, TABLE.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow:
+    when:
+      true: ${ORIENT == 'PORTRAIT'}
+    commands:
+      - runScript:
+          file: ../batch/helper.js
+          env:
+            ASK: /portrait
+      - waitForAnimationToEnd:
+          timeout: 3000
+- runFlow:
+    when:
+      true: ${ORIENT != 'PORTRAIT'}
+    commands:
+      - runScript:
+          file: ../batch/helper.js
+          env:
+            ASK: /landscape
+      - waitForAnimationToEnd:
+          timeout: 3000
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.view\..*' }, timeout: 40000 }
+- tapOn: { id: 'seating\.view\.plan' }
+- extendedWaitUntil: { visible: { id: 'seating\.roomSurface' }, timeout: 20000 }
+- tapOn: { id: 'seating\.tab\.arrange' }
+- tapOn: { id: 'seating\.fit' } # Fit, so the room is where the held drag expects it
+- waitForAnimationToEnd
+- tapOn: { id: 'seating\.item\.${TABLE}' }
+- extendedWaitUntil: { visible: { id: 'seating\.field\.across' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: arrange-chosen
