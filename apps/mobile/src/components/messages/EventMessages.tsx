@@ -131,7 +131,7 @@ import {
   unsent,
   writtenOf,
 } from '../../kit/scheduledMessages.ts';
-import { draggedAfter, settleTo } from '../../kit/checkSettle.ts';
+import { HOLD_STARTS, type Hold, holdAfter, settleTo } from '../../kit/checkSettle.ts';
 import { hiddenAtFoot } from '../../kit/keyboard.ts';
 import { meshFor } from '../../kit/today.ts';
 import { useServerNow, useServerNowAt } from '../../kit/serverNow.ts';
@@ -3010,14 +3010,13 @@ function NewPage({
   const heldAtTop = phone && checking;
   const notSent = step.kind === 'check' ? (step.going?.notSent ?? null) : null;
   // Once the check has been dragged it stays where it was left, as the keys go down or the figures land (sc-137714).
-  const dragged = useRef(false);
+  const hold = useRef<Hold>(HOLD_STARTS);
   const settle = useCallback(() => {
     const { content, height, checkAt } = view.current;
     const to = settleTo({
       heldAtTop,
-      dragged: dragged.current,
+      hold: hold.current,
       measured: checkAt != null && height > 0,
-      failed: notSent != null,
     });
     if (to === 'end') stream.current?.scrollToEnd({ animated: false });
     else if (to === 'checkTop' && checkAt != null)
@@ -3025,11 +3024,17 @@ function NewPage({
         y: Math.min(checkAt, Math.max(content - height, 0)),
         animated: false,
       });
-  }, [heldAtTop, notSent]);
+  }, [heldAtTop]);
 
   useLayoutEffect(() => {
-    dragged.current = draggedAfter({ kind: 'holdChanged' });
-  }, [heldAtTop, notSent]);
+    hold.current = holdAfter(hold.current, { kind: 'holdChanged' });
+  }, [heldAtTop]);
+
+  useLayoutEffect(() => {
+    hold.current = holdAfter(hold.current, {
+      kind: notSent != null ? 'pressFailed' : 'pressAgain',
+    });
+  }, [notSent]);
 
   // The check's last row scrolls whole above whatever reaches into the conversation from below, the keys as well as
   // the composer (ux, #137461 on sc-126757; sc-137714).
@@ -3133,7 +3138,7 @@ function NewPage({
         ]}
         keyboardShouldPersistTaps="handled"
         onScrollBeginDrag={() => {
-          dragged.current = draggedAfter({ kind: 'drag', heldAtTop });
+          hold.current = holdAfter(hold.current, { kind: 'drag', heldAtTop });
         }}
         onLayout={(event) => {
           view.current.height = event.nativeEvent.layout.height;

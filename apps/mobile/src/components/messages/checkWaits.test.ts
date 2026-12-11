@@ -67,8 +67,7 @@ describe('the check while Soirely answers Send to {count} people (sc-134695)', (
     expect(page).toContain(
       "const notSent = step.kind === 'check' ? (step.going?.notSent ?? null) : null;",
     );
-    expect(page).toContain('failed: notSent != null,');
-    expect(page.match(/\}, \[heldAtTop, notSent\]\);/g)).toHaveLength(2);
+    expect(page).toContain("kind: notSent != null ? 'pressFailed' : 'pressAgain',");
   });
 
   it('sends a press repeated after a failure with nothing changed under the same key, so it goes once', () => {
