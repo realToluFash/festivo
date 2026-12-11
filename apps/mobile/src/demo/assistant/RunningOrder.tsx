@@ -55,6 +55,7 @@ import {
   proposalFor,
   refusedWords,
   speechesMoved,
+  timeOf,
   undoLines,
   whenOf,
   whoOf,
@@ -587,6 +588,47 @@ export function RunToast({ run, bottom }: { run: Run; bottom: number }) {
   );
 }
 
+/** Read-only: the Schedule area while a running order is being drafted, so a save, an undo and a refusal show beside the panel. */
+export function RunSchedule({ run }: { run: Run }) {
+  const days = new Map<string, Item[]>();
+  for (const one of [...run.items].sort((a, b) => a.starts.localeCompare(b.starts))) {
+    const day = one.starts.slice(0, 10);
+    days.set(day, [...(days.get(day) ?? []), one]);
+  }
+
+  return (
+    <View style={styles.schedule} testID="run.schedule">
+      <Text size={15} weight="medium" style={styles.secondary} testID="run.schedule.count">
+        {RO.items(run.items.length, LOCALE)}
+      </Text>
+      {[...days].map(([day, items]) => (
+        <View key={day} style={styles.scheduleDay}>
+          <Text size={15} weight="semibold" accessibilityRole="header" style={styles.ink}>
+            {dayName(day, LOCALE)}
+          </Text>
+          <View style={styles.scheduleCard}>
+            {items.map((one, at) => (
+              <View
+                key={one.id}
+                accessible
+                style={[styles.scheduleRow, at > 0 && styles.scheduleRule]}
+                testID={`run.schedule.${one.id}`}
+              >
+                <Text size={15} weight="semibold" style={[styles.ink, styles.scheduleTime]}>
+                  {timeOf(one.starts, LOCALE)}
+                </Text>
+                <Text size={15} weight="medium" style={[styles.ink, styles.grow]}>
+                  {one.title}
+                </Text>
+              </View>
+            ))}
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 /** Tablet portrait with the sheet closed and lines still open: one line, and Review opens the sheet on the card. */
 export function RunBar({ open, onReview }: { open: boolean; onReview: () => void }) {
   const run = useRun();
@@ -692,6 +734,24 @@ const styles = StyleSheet.create({
   cardActsRow: { flexDirection: 'row', flexWrap: 'wrap' },
   cardActsStack: { flexDirection: 'column' },
   chips: { gap: tokens.spaceXxs, alignItems: 'flex-start' },
+  schedule: { gap: tokens.spaceLg },
+  scheduleDay: { gap: tokens.spaceSm },
+  scheduleCard: {
+    borderRadius: tokens.radiusRow,
+    borderWidth: 1,
+    borderColor: tokens.colorBorder,
+    backgroundColor: tokens.colorCard,
+  },
+  scheduleRow: {
+    minHeight: tokens.sizeHit,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceMd,
+    paddingHorizontal: tokens.spaceLg,
+    paddingVertical: tokens.spaceSm,
+  },
+  scheduleRule: { borderTopWidth: 1, borderTopColor: tokens.colorBorder },
+  scheduleTime: { minWidth: 48, fontVariant: ['tabular-nums'] },
   bar: {
     position: 'absolute',
     left: tokens.space5xl,
