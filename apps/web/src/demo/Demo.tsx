@@ -59,6 +59,7 @@ import { ENQUIRIES_PAGES } from './enquiries.ts';
 import { ENQUIRY_EVENT_PAGES } from './enquiryToEvent.ts';
 import { ASSIST_PAGES } from './assistantDraft.ts';
 import { ASSISTANT_PAGES, AssistantAreas } from './AssistantAreas.tsx';
+import { SEAT_PAGES } from './seatAssistSeed.ts';
 import { ERASE_PAGES } from './enquiryErase.ts';
 import { EnquiriesArea, EnquiriesList } from './Enquiries.tsx';
 import { EditEnquiry, NewEnquiry } from './EnquiryForm.tsx';
@@ -860,6 +861,11 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
         <DemoPage id="38" title="38 · AI assistance">
           <h3>The assistant beside any event area (sc-3982) · desktop, 1280 × 800</h3>
           <BoardPages pages={ASSISTANT_PAGES} />
+          <h3>
+            The assistant proposes seats beside Seating, accepted a table at a time (sc-3993) ·
+            desktop, 1280 × 800
+          </h3>
+          <BoardPages pages={SEAT_PAGES} />
         </DemoPage>
 
         <DemoPage id="37" title="37 · Billing">
