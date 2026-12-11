@@ -73,13 +73,20 @@ function Panel({
   const email = SAMPLE.email;
 
   const made = useRef(onCreated);
+  const live = useRef(false);
+  const sending = useRef(false);
 
   useLayoutEffect(() => {
     made.current = onCreated;
   });
 
   const send = useRef((from: Walk): void => {
+    if (sending.current) return;
+    sending.current = true;
+
     void sampleSend(from).then((answer) => {
+      sending.current = false;
+      if (!live.current) return;
       if (answer.kind === 'created') {
         made.current();
         return;
@@ -102,9 +109,14 @@ function Panel({
   const opened = useRef(start);
 
   useLayoutEffect(() => {
+    live.current = true;
     if (opened.current.creating) send.current(opened.current);
     else if (opened.current.answer != null) create.current?.focus();
     else question.current?.focus();
+
+    return () => {
+      live.current = false;
+    };
   }, []);
 
   useLayoutEffect(() => {

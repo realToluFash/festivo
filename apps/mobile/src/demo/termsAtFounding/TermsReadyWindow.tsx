@@ -1,9 +1,14 @@
+import { setStatusBarStyle } from 'expo-status-bar';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { NavAction, Progress, WalkButton } from '../../components/CreateWalkParts.tsx';
+import { SETTLED_MS } from '../../components/Screen.tsx';
+import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
+import type { TextHandle } from '../../components/Text.tsx';
+import { useSystemBack } from '../../components/useSystemBack.ts';
 import { type Look, ReadyStep, WideCard } from '../../components/CreateWalkSteps.tsx';
 import { currentLocale, dateLocale } from '../../i18n/index.ts';
 import {
@@ -23,12 +28,13 @@ import type { TermsMode } from './terms.ts';
 const PANEL = 760;
 const LINE_ID = 'createWalk.terms';
 
-/** Step 3 of the walk as the product draws it, with sc-150522's line over Create organisation: full screen on the phone, one panel over a scrim on the iPad. The product's window has no place for the line yet, so the demo draws this step alone; Back and Cancel close it. */
+/** Step 3 of the walk as the product draws it, with sc-150522's line over Create organisation: full screen on the phone, one panel over a scrim on the iPad. The product's window has no place for the line yet, so the demo draws this step alone; Back, Cancel and Android's Back close it, except while creating. */
 export function TermsReadyWindow({
   walk: opened,
   terms,
   email,
   currencies,
+  statusBar,
   create,
   onClose,
   onCreated,
@@ -37,6 +43,8 @@ export function TermsReadyWindow({
   terms: TermsMode;
   email: string;
   currencies: Currencies | null;
+  /** What the page under it sets on a phone, put back as this closes. */
+  statusBar: 'light' | 'dark';
   create: (walk: Walk) => Promise<WalkAnswer<Walk>>;
   onClose: () => void;
   onCreated: (made: Walk) => void;
@@ -54,6 +62,7 @@ export function TermsReadyWindow({
   const [answer, setAnswer] = useState<object | undefined>(undefined);
   const [scrolled, setScrolled] = useState(false);
   const live = useRef(true);
+  const question = useRef<TextHandle>(null);
   const creating = walk.sent === 'creating';
   const shown = terms === 'line';
   const stepWords = t('steps.stepOf', { step: 3, steps: STEPS });
@@ -96,9 +105,27 @@ export function TermsReadyWindow({
     };
   }, []);
 
+  useSystemBack(true, () => {
+    if (!creating) onClose();
+  });
+
+  useEffect(() => {
+    if (!phone) return undefined;
+    setStatusBarStyle('dark');
+
+    return () => setStatusBarStyle(statusBar);
+  }, [phone, statusBar]);
+
+  useEffect(() => {
+    const wait = setTimeout(() => moveScreenReaderFocus(question.current), SETTLED_MS);
+
+    return () => clearTimeout(wait);
+  }, []);
+
   const step = (
     <ReadyStep
       walk={walk}
+      question={question}
       look={look}
       naming={naming}
       stepWords={stepWords}

@@ -13,7 +13,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useWindowDimensions, type ViewInstance } from 'react-native';
+import { StyleSheet, useWindowDimensions, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { arrive } from '../components/OrgMark.tsx';
@@ -364,6 +364,7 @@ export function OrgSwitcherProvider({
     },
     [t],
   );
+  const termsUp = terms != null && walking?.walk.step === 3 && walkOpen;
   const switcher = useMemo<Switcher>(
     () => ({
       register,
@@ -381,7 +382,16 @@ export function OrgSwitcherProvider({
   return (
     <SwitcherContext.Provider value={switcher}>
       <SwitchedProvider slot={slot} switched={switched}>
-        {children}
+        {terms == null ? (
+          children
+        ) : (
+          <View
+            style={styles.fill}
+            importantForAccessibility={termsUp ? 'no-hide-descendants' : 'auto'}
+          >
+            {children}
+          </View>
+        )}
       </SwitchedProvider>
       {frame != null && (
         <OrgDropDown
@@ -409,19 +419,22 @@ export function OrgSwitcherProvider({
           onNotNow={() => setSession(notNow(store.session))}
         />
       )}
-      {walking != null && terms != null && walking.walk.step === 3 && walkOpen ? (
-        <TermsReadyWindow
-          key={`terms${walking.visit}`}
-          walk={{ ...walking.walk, name: terms.name }}
-          terms={terms.mode}
-          email={VIEWER.email}
-          currencies={SAMPLE_CURRENCIES}
-          create={sendWalk}
-          onClose={onCancelWalk}
-          onCreated={onCreated}
-        />
-      ) : (
-        walking != null && (
+      {walking != null &&
+        (terms != null && walking.walk.step === 3 ? (
+          walkOpen && (
+            <TermsReadyWindow
+              key={`terms${walking.visit}`}
+              walk={{ ...walking.walk, name: terms.name }}
+              terms={terms.mode}
+              email={VIEWER.email}
+              currencies={SAMPLE_CURRENCIES}
+              statusBar={statusBar}
+              create={sendWalk}
+              onClose={onCancelWalk}
+              onCreated={onCreated}
+            />
+          )
+        ) : (
           <CreateWalkWindow
             key={`walk${walking.visit}`}
             opening={walking}
@@ -442,11 +455,12 @@ export function OrgSwitcherProvider({
             onCancel={onCancelWalk}
             onCreated={onCreated}
           />
-        )
-      )}
+        ))}
     </SwitcherContext.Provider>
   );
 }
+
+const styles = StyleSheet.create({ fill: { flex: 1 } });
 
 /** True under the paused page (?held=paused), where the openers name the paused organisation with no role (sc-83881). */
 export const PausedHere = createContext(false);

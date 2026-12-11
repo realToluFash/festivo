@@ -38,9 +38,6 @@ export const TERMS_WORDS = {
   newTab: ' (opens in a new tab)',
 } as const;
 
-/** Where Terms goes in the demo: sc-28982's page, which stands in for /terms. */
-export const TERMS_HREF = '/demo/terms';
-
 const at = (create: string, terms: string) => `/demo/events?create=${create}&terms=${terms}`;
 
 export const TERMS_AT_FOUNDING_PAGES: readonly {
