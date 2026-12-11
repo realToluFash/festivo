@@ -55,6 +55,11 @@ export function queueIn(data: string | null): SectionQueueRead | null {
   }
 }
 
+/** A queue change carries its queue whole, and nothing but Floor and Queue reads the queue: no other read on the service topic is asked for again by one. */
+export function readAgainOn(data: string | null): boolean {
+  return !(data ?? '').includes('"heartbeat"') && queueIn(data) == null;
+}
+
 export function withQueue(board: QueueBoardRead, queue: SectionQueueRead): QueueBoardRead {
   return {
     ...board,

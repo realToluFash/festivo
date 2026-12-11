@@ -23,6 +23,7 @@ import {
   noticeWords,
   pickPlace,
   queueIn,
+  readAgainOn,
   queueControls,
   rowSaid,
   saveBuilt,
@@ -126,6 +127,14 @@ describe('a move', () => {
     expect(queueIn(JSON.stringify({ type: 'room', room: { queue: 1 } }))).toBeNull();
     expect(queueIn('{"type":"queue"')).toBeNull();
     expect(queueIn(null)).toBeNull();
+  });
+
+  it('asks no other read again for a queue change, which carries its queue', () => {
+    expect(readAgainOn(JSON.stringify({ type: 'queue', queue: queue(FIVE, 4) }))).toBe(false);
+    expect(readAgainOn(JSON.stringify({ type: 'heartbeat', at: 'now' }))).toBe(false);
+    expect(readAgainOn(JSON.stringify({ type: 'queue', queue: null }))).toBe(true);
+    expect(readAgainOn(JSON.stringify({ type: 'room', room: { queue: 1 } }))).toBe(true);
+    expect(readAgainOn(null)).toBe(true);
   });
 
   it('keeps a newer order when an older read lands after it', () => {
