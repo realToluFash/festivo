@@ -1,0 +1,175 @@
+import type { MoveTo, Schedule, ScheduleItem } from '@soirely/api-client';
+
+import { eventDayOf, wallOfZoned, wallPlusMinutes } from './runOfShow.ts';
+
+/** sc-3894's Move on one track: the places an item may go and the planned starts a place changes, worked out as the API works them out. */
+export type MovePlace =
+  { kind: 'after'; id: string; title: string } | { kind: 'start' } | { kind: 'end' };
+
+/** One planned start a move changes, wall-clock `YYYY-MM-DDTHH:mm` in the event's zone. */
+export interface MoveChange {
+  id: string;
+  title: string;
+  from: string;
+  to: string;
+}
+
+export function isStarted(item: ScheduleItem): boolean {
+  return item.startedAt != null || item.skipped;
+}
+
+/** The item's track (its place, on its event day) in the order the API keeps it: by planned start, then by id. */
+export function moveTrack(items: readonly ScheduleItem[], id: string): ScheduleItem[] {
+  const item = items.find((one) => one.id === id);
+
+  if (item == null) return [];
+  const key = trackKey(item);
+
+  return items
+    .filter((one) => trackKey(one) === key)
+    .sort((a, b) =>
+      wallOfZoned(a.startsAt) === wallOfZoned(b.startsAt)
+        ? a.id < b.id
+          ? -1
+          : a.id > b.id
+            ? 1
+            : 0
+        : wallOfZoned(a.startsAt) < wallOfZoned(b.startsAt)
+          ? -1
+          : 1,
+    );
+}
+
+/** After {item} from the last done, running or skipped item onwards, leaving out the item, the one before it and the track's last (To the end is that place); To the start while nothing has started; To the end unless already last. An item an out-of-order start passed over has none. */
+export function movePlaces(items: readonly ScheduleItem[], id: string): MovePlace[] {
+  const track = moveTrack(items, id);
+  const at = track.findIndex((one) => one.id === id);
+  const moved = track[at];
+
+  if (moved == null || isStarted(moved)) return [];
+  const last = lastStarted(track);
+
+  if (at < last) return [];
+  const final = track.length - 1;
+  const after: MovePlace[] = track
+    .map((one, k) => ({ one, k }))
+    .filter(({ k }) => k >= last && k !== at && k !== at - 1 && k !== final)
+    .map(({ one }) => ({ kind: 'after', id: one.id, title: one.title }));
+
+  return [
+    ...(last === -1 && at !== 0 ? [{ kind: 'start' } as const] : []),
+    ...after,
+    ...(at !== final ? [{ kind: 'end' } as const] : []),
+  ];
+}
+
+export function canMove(items: readonly ScheduleItem[], id: string): boolean {
+  return movePlaces(items, id).length > 0;
+}
+
+export function samePlace(a: MovePlace, b: MovePlace): boolean {
+  return a.kind === b.kind && (a.kind !== 'after' || (b.kind === 'after' && a.id === b.id));
+}
+
+/** The ripple: the item starts when the one it is placed after ends (To the start: at the first item's start), and every item between its old and new places moves by its length. Fixed-time items never move. Sorted by new start. */
+export function moveChanges(
+  items: readonly ScheduleItem[],
+  id: string,
+  place: MovePlace,
+): MoveChange[] {
+  const track = moveTrack(items, id);
+  const at = track.findIndex((one) => one.id === id);
+  const moved = track[at];
+
+  if (moved == null) return [];
+  const to =
+    place.kind === 'start'
+      ? -1
+      : place.kind === 'end'
+        ? track.length - 1
+        : track.findIndex((one) => one.id === place.id);
+  const by = moved.lengthMinutes ?? 0;
+  const next = new Map<string, string>();
+  const startOf = (item: ScheduleItem): string => wallOfZoned(item.startsAt);
+  const endOf = (item: ScheduleItem, start: string): string =>
+    wallPlusMinutes(start, item.lengthMinutes ?? 0);
+
+  if (to > at) {
+    track.forEach((one, k) => {
+      if (k > at && k <= to && !one.fixedTime) next.set(one.id, wallPlusMinutes(startOf(one), -by));
+    });
+    const before = track[to] as ScheduleItem;
+    next.set(moved.id, endOf(before, next.get(before.id) ?? startOf(before)));
+  } else {
+    track.forEach((one, k) => {
+      if (k > to && k < at && !one.fixedTime) next.set(one.id, wallPlusMinutes(startOf(one), by));
+    });
+    const before = track[to];
+    next.set(
+      moved.id,
+      before == null ? startOf(track[0] as ScheduleItem) : endOf(before, startOf(before)),
+    );
+  }
+
+  return track
+    .flatMap((one) => {
+      const start = next.get(one.id);
+
+      return start == null || start === startOf(one)
+        ? []
+        : [{ id: one.id, title: one.title, from: startOf(one), to: start }];
+    })
+    .sort((a, b) => (a.to < b.to ? -1 : a.to > b.to ? 1 : 0));
+}
+
+/** The changes that would start outside the event's times, or past 05:00 into the next event day: the API refuses a move with any. */
+export function movedOutside(
+  schedule: Schedule,
+  item: ScheduleItem,
+  changes: readonly MoveChange[],
+): MoveChange[] {
+  const day = eventDayOf(wallOfZoned(item.startsAt));
+  const earliest = wallOfZoned(schedule.earliest);
+  const latest = wallOfZoned(schedule.latest);
+
+  return changes.filter(
+    (change) => change.to < earliest || change.to > latest || eventDayOf(change.to) !== day,
+  );
+}
+
+/** The schedule as it would stand after the changes, for the collision flag (sc-1404) on the result. */
+export function withChanges(
+  items: readonly ScheduleItem[],
+  changes: readonly MoveChange[],
+): ScheduleItem[] {
+  return items.map((item) => {
+    const change = changes.find((one) => one.id === item.id);
+
+    return change == null ? item : { ...item, startsAt: `${change.to}${item.startsAt.slice(16)}` };
+  });
+}
+
+/** What the API needs to apply a place: the place, and every item on the track with the version the list was worked out from. */
+export function moveRequest(
+  items: readonly ScheduleItem[],
+  id: string,
+  place: MovePlace,
+): { place: MoveTo; seen: { id: string; version: number }[] } {
+  return {
+    place: place.kind === 'after' ? { to: 'after', after: place.id } : { to: place.kind },
+    seen: moveTrack(items, id).map((one) => ({ id: one.id, version: one.version })),
+  };
+}
+
+function trackKey(item: ScheduleItem): string {
+  return `${eventDayOf(wallOfZoned(item.startsAt))}\u0000${item.place ?? ''}`;
+}
+
+function lastStarted(track: readonly ScheduleItem[]): number {
+  let last = -1;
+  track.forEach((one, k) => {
+    if (isStarted(one)) last = k;
+  });
+
+  return last;
+}

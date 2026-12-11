@@ -51,6 +51,22 @@ export interface ScheduleItemDetails {
   courseId?: string | null;
 }
 
+/** Where Move puts an item on its track (sc-3894). */
+export type MoveTo = { to: 'start' } | { to: 'end' } | { to: 'after'; after: string };
+
+/** One item's start as Undo puts it back: its version after the move and its wall-clock start before it. */
+export interface MoveUndo {
+  id: string;
+  version: number;
+  startsAt: string;
+}
+
+export interface ScheduleMoved {
+  schedule: Schedule;
+  moved: number;
+  undo: MoveUndo[];
+}
+
 /** Done, Start now or Skip on the night screen (sc-3895). */
 export type ScheduleItemPress = 'start' | 'done' | 'skip';
 
@@ -173,4 +189,13 @@ export function asSchedule(raw: unknown): Schedule | null {
   return rows.every((row) => row != null)
     ? { timeZone, earliest, latest, itemsMaximum, items: rows as ScheduleItem[] }
     : null;
+}
+
+export function isMoveUndo(raw: unknown): raw is MoveUndo {
+  return (
+    isRecord(raw) &&
+    typeof raw.id === 'string' &&
+    typeof raw.version === 'number' &&
+    typeof raw.startsAt === 'string'
+  );
 }

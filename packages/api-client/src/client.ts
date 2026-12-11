@@ -277,7 +277,11 @@ import {
   type ScheduleWithItem,
   type ScheduleItemPress,
   type PressSent,
+  type MoveTo,
+  type MoveUndo,
+  type ScheduleMoved,
   asSchedule,
+  isMoveUndo,
 } from './schedule.ts';
 import type { KeptServiceTap } from './serviceTapQueue.ts';
 import { asFireResult, asServiceRoom } from './serviceRoom.ts';
@@ -5577,6 +5581,36 @@ export class ApiClient {
       await this.delete<unknown>(
         `${this.schedulePath(eventId)}/items/${encodeURIComponent(itemId)}`,
       ),
+    );
+  }
+
+  /** Move (sc-3894): `seen` is every item on the track with the version the list was worked out from. Refused 412 with the schedule as it stands, 409 `item_started` or `place_not_offered`, and 422 `move_outside` with `movedOutside`. */
+  async moveScheduleItem(
+    eventId: string,
+    itemId: string,
+    place: MoveTo,
+    seen: { id: string; version: number }[],
+  ): Promise<ScheduleMoved> {
+    const body = await this.post<unknown>(
+      `${this.schedulePath(eventId)}/items/${encodeURIComponent(itemId)}/moves`,
+      { ...place, seen },
+    );
+    const record =
+      typeof body === 'object' && body != null ? (body as Record<string, unknown>) : {};
+    const { moved, undo } = record;
+
+    if (typeof moved !== 'number' || !Array.isArray(undo) || !undo.every(isMoveUndo))
+      throw new Error(
+        'The API answered a move in a shape this client does not know. Check the schedule controller in services/api.',
+      );
+
+    return { schedule: this.scheduleOf(body), moved, undo };
+  }
+
+  /** Sends a move's `undo` back whole; 409 `move_undo_stale` with `changedItem` restores nothing. */
+  async undoScheduleMove(eventId: string, undo: MoveUndo[]): Promise<Schedule> {
+    return this.scheduleOf(
+      await this.post<unknown>(`${this.schedulePath(eventId)}/moves/undo`, { undo }),
     );
   }
 
