@@ -112,10 +112,11 @@ final class RunOutTest extends ServiceTestCase
         self::assertSame(['runOut', 2, null], [$line['state'], $line['waiting'], $line['course']]);
         self::assertSame(['kind' => 'runOut', 'waiting' => 2, 'item' => ['key' => 'chicken', 'name' => 'Chicken']], Dict\select_keys($this->runOutAlert() ?? self::fail('no alert'), ['kind', 'waiting', 'item']));
 
-        $queue = $this->as('GET', '/api/events/' . $this->event->getId()->toRfc4122() . '/service/queues');
-        $places = Vec\flat_map(Type\vec(Type\mixed_dict())->coerce($queue['sections']), static fn (array $section): array => Type\vec(Type\mixed_dict())->coerce($section['places']));
-        $place = Iter\search($places, fn (array $one): bool => $this->tableKey() === $one['key']) ?? self::fail('no queue row');
-        self::assertSame(0, Type\mixed_dict()->coerce($place['course'])['kitchen'], 'the queue counts a wait for a choice as How it\'s going does, not on the kitchen');
+        self::assertSame(0, $this->queueKitchen(), 'the queue counts a wait for a choice as How it\'s going does, not on the kitchen');
+
+        $this->replace('chicken', 'beef', 'Bola Ade');
+        $this->itemState('beef', 'preparing');
+        self::assertSame(1, $this->queueKitchen(), 'a guest held on a Preparing item still waits on the kitchen');
     }
 
     #[Test]
@@ -665,6 +666,15 @@ final class RunOutTest extends ServiceTestCase
     private function owed(string $name): array
     {
         return Type\vec(Type\mixed_dict())->coerce($this->orderOf($name)['owed']);
+    }
+
+    private function queueKitchen(): int
+    {
+        $queue = $this->as('GET', '/api/events/' . $this->event->getId()->toRfc4122() . '/service/queues');
+        $places = Vec\flat_map(Type\vec(Type\mixed_dict())->coerce($queue['sections']), static fn (array $section): array => Type\vec(Type\mixed_dict())->coerce($section['places']));
+        $place = Iter\search($places, fn (array $one): bool => $this->tableKey() === $one['key']) ?? self::fail('no queue row');
+
+        return Type\int()->coerce(Type\mixed_dict()->coerce($place['course'])['kitchen']);
     }
 
     /** @return array<array-key, mixed> */
