@@ -208,7 +208,7 @@ describe('a Scheduled follow-up in the app (pm, 7 Dec, on qa3’s #135881)', () 
   );
 
   it('draws under its follow line as a first message does, with its own lines and actions', () => {
-    expect(page).toContain('{followUps.map(asShown).map((one, index) => (');
+    expect(page).toContain('...followUps.map(asShown).map((one, index) => (');
     expect(page).toMatch(
       /<FollowLine count=\{one\.people \?\? followPeople\} \/>[\s\S]*?unsent\(one\.state\) \? \(\s*<UnsentHere message=\{one\} kit=\{unsentKit\} \/>/,
     );
