@@ -9,6 +9,8 @@ import {
   acceptOne,
   afterDraft,
   allLeftOut,
+  discardRest,
+  discardedWords,
   draftLines,
   everyReason,
   heldTo200,
@@ -168,12 +170,99 @@ describe('accepting (sc-3995)', () => {
     expect(back.notBack).toEqual(['Speeches']);
     expect(back.items.filter((one) => one.id.startsWith('n-'))).toHaveLength(0);
     expect(back.items.find((one) => one.id === 'photos')?.starts).toBe('2026-11-06T15:00');
+    const speeches = back.lines.find((one) => one.key === 'speeches');
+    expect(speeches).toMatchObject({ at: 'saved', notBack: true });
+  });
+
+  it('opens each line it undid again, with no saved item, and accepts a change again', () => {
+    const lines = proposalFor('draft', items)?.lines ?? [];
+    const done = acceptAll(items, lines, (line) => `n-${line.key}`);
+    const back = undoLines(
+      done.items,
+      done.lines,
+      done.lines.map((one) => one.key),
+    );
+    expect(back.lines.map((one) => one.at)).toEqual(['open', 'open', 'open', 'open', 'open']);
+    expect(back.lines.every((one) => one.saved == null && !one.notBack)).toBe(true);
+    expect(back.lines.find((one) => one.key === 'cake')?.itemId).toBeNull();
+    expect(back.opened).toEqual(['signing', 'photos', 'cake', 'speeches', 'sendoff']);
+    expect(back.items).toEqual(items);
+    const again = acceptOne(
+      back.items,
+      back.lines.find((one) => one.key === 'photos') ?? lineOf('photos'),
+      'x',
+    );
+    expect(again.line.at).toBe('saved');
+  });
+
+  it('refuses a change accepted again after Undo once someone changes it since (412)', () => {
+    const done = acceptOne(items, lineOf('photos'), 'x');
+    const back = undoLines(done.items, [done.line], ['photos']);
+    const moved = back.items.map((one) =>
+      one.id === 'photos' ? { ...one, starts: '2026-11-06T15:20' } : one,
+    );
+    expect(acceptOne(moved, back.lines[0] ?? lineOf('photos'), 'x').line.at).toBe('changed');
+  });
+});
+
+describe('the card’s Discard (sc-3995)', () => {
+  it('takes every open and refused line off and says nothing changed when nothing was saved', () => {
+    const proposal = proposalFor('draft', items);
+    if (proposal == null) throw new Error('draft');
+    const refused = {
+      ...proposal,
+      lines: proposal.lines.map((one) =>
+        one.key === 'photos' ? { ...one, at: 'changed' as const } : one,
+      ),
+    };
+    const after = discardRest(refused);
+    expect(after.lines).toHaveLength(0);
+    expect(discardedWords(after)).toBe('Every line was discarded. Nothing changed.');
+  });
+
+  it('keeps a line already Added and says the rest was discarded', () => {
+    const proposal = proposalFor('draft', items);
+    if (proposal == null) throw new Error('draft');
+    const done = acceptOne(items, lineOf('cake'), 'x');
+    const after = discardRest({
+      ...proposal,
+      lines: proposal.lines.map((one) => (one.key === 'cake' ? done.line : one)),
+    });
+    expect(after.lines.map((one) => [one.key, one.at])).toEqual([['cake', 'added']]);
+    expect(discardedWords(after)).toBe('The rest of this draft was discarded.');
   });
 });
 
 describe('the demo’s states (sc-3995)', () => {
   it('starts every state', () => {
     RUN_STATE_NAMES.forEach((state) => expect(runStart(state).name.startsWith(state)).toBe(true));
+  });
+
+  it('draws Undo with the other four open again and Signing still Added', () => {
+    const lines = runStart('runUndo').proposal?.lines ?? [];
+    expect(lines.map((one) => [one.key, one.at])).toEqual([
+      ['signing', 'added'],
+      ['photos', 'open'],
+      ['cake', 'open'],
+      ['speeches', 'open'],
+      ['sendoff', 'open'],
+    ]);
+  });
+
+  it('draws the undo refused with Speeches Saved and not put back, the rest open', () => {
+    const lines = runStart('runUndoRefused').proposal?.lines ?? [];
+    expect(lines.find((one) => one.key === 'speeches')).toMatchObject({
+      at: 'saved',
+      notBack: true,
+    });
+    expect(lines.filter((one) => one.at === 'open')).toHaveLength(4);
+  });
+
+  it('draws the card’s Discard in both forms', () => {
+    expect(runStart('runDiscarded').proposal?.discarded).toBe('all');
+    const after = runStart('runDiscardedAfterSave').proposal;
+    expect(after?.discarded).toBe('rest');
+    expect(after?.lines.map((one) => one.key)).toEqual(['cake']);
   });
 
   it('shows no chips and no card to a reader without manage', () => {

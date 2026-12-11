@@ -25,6 +25,7 @@ export const RO = {
   changes: (n: number) => `${n} ${n === 1 ? 'change' : 'changes'} for the schedule`,
   nothingToAccept: 'Nothing to accept',
   allDiscarded: 'Every line was discarded. Nothing changed.',
+  restDiscarded: 'The rest of this draft was discarded.',
   notCharged: 'Every line was left out, so this draft was not charged.',
   newItem: 'New item',
   change: 'Change',
@@ -38,7 +39,6 @@ export const RO = {
   discardAt: (title: string, time: string) => `Discard ${title}, ${time}`,
   added: 'Added',
   saved: 'Saved',
-  undone: 'Undone',
   changedSince: 'Changed since this was proposed',
   deletedSince: 'Deleted since this was proposed',
   limit: RW.limit,
@@ -75,8 +75,7 @@ export const LEFT_FR = {
 
 export type Chip = 'draft' | 'speech';
 
-export type LineAt =
-  'open' | 'added' | 'saved' | 'changed' | 'deleted' | 'limit' | 'undone' | 'notBack';
+export type LineAt = 'open' | 'added' | 'saved' | 'changed' | 'deleted' | 'limit';
 
 /** A line of the proposal. A change carries the item as the proposal read it, so Accept can tell whether it has moved on since (412) or gone (404). */
 export interface Line {
@@ -92,6 +91,8 @@ export interface Line {
   from: Item | null;
   at: LineAt;
   saved: Item | null;
+  /** An Undo the API refused: the line stays Added or Saved and says so. */
+  notBack: boolean;
 }
 
 export interface LeftLine {
@@ -106,6 +107,7 @@ export interface Proposal {
   lines: Line[];
   leftOut: LeftLine[];
   looked: number;
+  discarded: 'all' | 'rest' | null;
 }
 
 const byId = (items: readonly Item[], id: string): Item | undefined =>
@@ -133,6 +135,7 @@ function added(
     from: null,
     at: 'open',
     saved: null,
+    notBack: false,
   };
 }
 
@@ -153,6 +156,7 @@ function moved(key: string, from: Item | undefined, starts: string, lasts: numbe
       from,
       at: 'open',
       saved: null,
+      notBack: false,
     },
   ];
 }
@@ -245,7 +249,13 @@ export function checked(
     })),
   ].sort((a, b) => a.shown.starts.localeCompare(b.shown.starts));
 
-  return { chip, lines: kept, leftOut: [...ruledOut, ...extra], looked: items.length };
+  return {
+    chip,
+    lines: kept,
+    leftOut: [...ruledOut, ...extra],
+    looked: items.length,
+    discarded: null,
+  };
 }
 
 export function proposalFor(chip: Chip, items: readonly Item[]): Proposal | null {
@@ -362,30 +372,52 @@ export function acceptAll(
   return { items: now, lines: done };
 }
 
-/** Undo: an added item comes off, a changed one gets its before back, unless someone changed or deleted it since. */
+/** Undo: an added item comes off and a changed one gets its before back, and each line is open again; one someone changed or deleted since stays Added or Saved. */
 export function undoLines(
   items: readonly Item[],
   lines: readonly Line[],
   keys: readonly string[],
-): { items: Item[]; lines: Line[]; notBack: string[] } {
+): { items: Item[]; lines: Line[]; notBack: string[]; opened: string[] } {
   let now = [...items];
   const notBack: string[] = [];
+  const opened: string[] = [];
   const next = lines.map((line) => {
     if (!keys.includes(line.key) || line.saved == null) return line;
     const there = now.find((one) => one.id === line.saved?.id);
     if (!same(there, line.saved)) {
       notBack.push(line.title);
-      return { ...line, at: 'notBack' as const };
+      return { ...line, notBack: true };
     }
     now =
       line.kind === 'new'
         ? now.filter((one) => one.id !== line.saved?.id)
         : now.map((one) => (one.id === line.saved?.id ? (line.from as Item) : one));
+    opened.push(line.key);
 
-    return { ...line, at: 'undone' as const };
+    return {
+      ...line,
+      itemId: line.kind === 'new' ? null : line.itemId,
+      at: 'open' as const,
+      saved: null,
+      notBack: false,
+    };
   });
 
-  return { items: now, lines: next, notBack };
+  return { items: now, lines: next, notBack, opened };
+}
+
+/** The card's Discard: every open and refused line comes off, a line already Added or Saved stays, and nothing changes. */
+export function discardRest(proposal: Proposal): Proposal {
+  const kept = proposal.lines.filter((line) => line.saved != null);
+
+  return { ...proposal, lines: kept, discarded: kept.length === 0 ? 'all' : 'rest' };
+}
+
+export function discardedWords(proposal: Proposal): string | null {
+  if (proposal.discarded === 'all') return RO.allDiscarded;
+  if (proposal.discarded === 'rest') return RO.restDiscarded;
+
+  return null;
 }
 
 export function whenOf(line: { starts: string }, day: string, reader: Reader): string {
@@ -576,17 +608,25 @@ const RUN_STATES = {
   runUndo: () => {
     const base = sampleItems();
     const proposal = proposalFor('draft', base) as Proposal;
-    const line = proposal.lines.find((one) => one.key === 'speeches') as Line;
-    const done = acceptOne(base, line, ids(line));
+    const first = acceptAll(
+      base,
+      proposal.lines.filter((line) => line.key === 'signing'),
+      ids,
+    );
+    const lines = proposal.lines.map((one) => first.lines.find((d) => d.key === one.key) ?? one);
+    const rest = lines.filter((line) => line.at === 'open');
+    const done = acceptAll(first.items, rest, ids);
+    const all = lines.map((one) => done.lines.find((d) => d.key === one.key) ?? one);
+    const back = undoLines(
+      done.items,
+      all,
+      rest.map((line) => line.key),
+    );
 
-    return drafted('runUndo: Speeches accepted, Undo open for 10 seconds', {
-      items: done.items,
-      proposal: withLines(
-        proposal,
-        proposal.lines.map((one) => (one.key === line.key ? done.line : one)),
-      ),
-      toast: { words: RW.saved(line.title), keys: [line.key] },
-    });
+    return drafted(
+      'runUndo: Signing added first, then Accept all and Undo; the other four open again',
+      { items: back.items, proposal: withLines(proposal, back.lines) },
+    );
   },
   runUndoRefused: () => {
     const base = sampleItems();
@@ -602,12 +642,35 @@ const RUN_STATES = {
     );
 
     return drafted(
-      'runUndoRefused: Undo after Accept all, Speeches changed since and not put back',
+      'runUndoRefused: Undo after Accept all, Speeches changed since, Saved and not put back',
       {
         items: back.items,
         proposal: withLines(proposal, back.lines),
       },
     );
+  },
+  runDiscarded: () => {
+    const proposal = proposalFor('draft', sampleItems()) as Proposal;
+
+    return drafted('runDiscarded: the card’s Discard with nothing saved, nothing changed', {
+      proposal: discardRest(proposal),
+    });
+  },
+  runDiscardedAfterSave: () => {
+    const base = sampleItems();
+    const proposal = proposalFor('draft', base) as Proposal;
+    const line = proposal.lines.find((one) => one.key === 'cake') as Line;
+    const done = acceptOne(base, line, ids(line));
+
+    return drafted('runDiscardedAfterSave: Cake cutting added, then the card’s Discard', {
+      items: done.items,
+      proposal: discardRest(
+        withLines(
+          proposal,
+          proposal.lines.map((one) => (one.key === line.key ? done.line : one)),
+        ),
+      ),
+    });
   },
   runNothing: () =>
     begin({

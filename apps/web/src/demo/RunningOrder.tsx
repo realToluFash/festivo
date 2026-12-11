@@ -23,6 +23,8 @@ import {
   cardDay,
   dayLine,
   discardName,
+  discardRest,
+  discardedWords,
   inTimeOrder,
   isOpen,
   leftShown,
@@ -56,30 +58,29 @@ function Arrow() {
   );
 }
 
-function Status({ line }: { line: Line }) {
-  if (line.at === 'added' || line.at === 'saved' || line.at === 'undone')
-    return (
-      <p className={`ra-status is-${line.at}`}>
-        <Glyph name={line.at === 'undone' ? 'info' : 'tick'} size={16} weight={2.4} />
-        <span>{line.at === 'added' ? RO.added : line.at === 'saved' ? RO.saved : RO.undone}</span>
-      </p>
-    );
-  if (line.at === 'open') return null;
-  const words =
-    line.at === 'changed'
-      ? RO.changedSince
-      : line.at === 'deleted'
-        ? RO.deletedSince
-        : line.at === 'limit'
-          ? RO.limit
-          : RO.notBack(line.title);
-
+function Refused({ words }: { words: string }) {
   return (
     <p className="ra-status is-refused">
       <Glyph name="alert" size={16} weight={2.2} />
       <span>{words}</span>
     </p>
   );
+}
+
+function Status({ line }: { line: Line }) {
+  if (line.at === 'added' || line.at === 'saved')
+    return (
+      <>
+        <p className={`ra-status is-${line.at}`}>
+          <Glyph name="tick" size={16} weight={2.4} />
+          <span>{line.at === 'added' ? RO.added : RO.saved}</span>
+        </p>
+        {line.notBack && <Refused words={RO.notBack(line.title)} />}
+      </>
+    );
+  if (line.at === 'open') return null;
+
+  return <Refused words={refusedWords(line)} />;
 }
 
 function LineView({
@@ -102,7 +103,7 @@ function LineView({
 
   return (
     <li
-      className={`ra-line is-${line.at === 'notBack' ? 'not-back' : line.at}`}
+      className={`ra-line is-${line.at}${line.notBack ? ' is-not-back' : ''}`}
       data-line={line.key}
     >
       <p className="ra-kind">
@@ -177,6 +178,7 @@ function RunCard({
   onAccept,
   onDiscard,
   onAcceptAll,
+  onDiscardRest,
 }: {
   proposal: Proposal;
   reader: Reader;
@@ -184,12 +186,14 @@ function RunCard({
   onAccept: (line: Line) => void;
   onDiscard: (line: Line) => void;
   onAcceptAll: () => void;
+  onDiscardRest: () => void;
 }) {
   const titleId = useId();
   const day = cardDay(proposal);
   const lines = inTimeOrder(proposal.lines);
-  const empty = proposal.lines.length === 0 && proposal.leftOut.length === 0;
-  const none = proposal.lines.length === 0 && proposal.leftOut.length > 0;
+  const cleared = discardedWords(proposal);
+  const empty = cleared == null && proposal.lines.length === 0 && proposal.leftOut.length === 0;
+  const none = cleared == null && proposal.lines.length === 0 && proposal.leftOut.length > 0;
 
   return (
     <section className="ra-card" aria-labelledby={titleId}>
@@ -215,6 +219,7 @@ function RunCard({
         </ul>
       )}
       {empty && <p className="ra-day">{RO.allDiscarded}</p>}
+      {cleared != null && <p className="ra-day">{cleared}</p>}
       {proposal.leftOut.length > 0 && (
         <section className="ra-out" aria-label={RO.leftOut} lang={fr ? 'fr' : undefined}>
           {!fr && <h4 className="ra-sub">{RO.leftOut}</h4>}
@@ -244,6 +249,9 @@ function RunCard({
         <div className="ra-card-acts">
           <button type="button" className="ap-pill is-primary" onClick={onAcceptAll}>
             {RO.acceptAll}
+          </button>
+          <button type="button" className="ap-pill is-secondary" onClick={onDiscardRest}>
+            {RO.discard}
           </button>
         </div>
       )}
@@ -395,20 +403,39 @@ export function RunAside({
     focusAfter(line.key, proposal.lines);
   };
 
+  const discardEvery = () => {
+    if (proposal == null) return;
+    const next = discardRest(proposal);
+    flushSync(() => {
+      setProposal(next);
+      setSpoken(discardedWords(next) ?? '');
+    });
+    input.current?.focus();
+  };
+
+  /** Undo opens its lines again, and focus goes to the first of them, or the input when none opened. */
   const undo = () => {
     if (proposal == null || toast == null) return;
     const back = undoLines(items as Item[], proposal.lines, toast.keys);
-    set(() => back.items);
-    setProposal({ ...proposal, lines: back.lines });
-    setToast(null);
-    const undone = back.lines.filter(
-      (one) => toast.keys.includes(one.key) && one.at === 'undone',
-    ).length;
-    setSpoken(
-      [undone > 0 ? RO.undoneAll(undone) : null, ...back.notBack.map(RO.notBack)]
-        .filter(Boolean)
-        .join(' '),
-    );
+    flushSync(() => {
+      set(() => back.items);
+      setProposal({ ...proposal, lines: back.lines });
+      setToast(null);
+      setSpoken(
+        [
+          back.opened.length > 0 ? RO.undoneAll(back.opened.length) : null,
+          ...back.notBack.map(RO.notBack),
+        ]
+          .filter(Boolean)
+          .join(' '),
+      );
+    });
+    const first = inTimeOrder(back.lines).find((one) => back.opened.includes(one.key));
+    const there =
+      first == null
+        ? null
+        : card.current?.querySelector<HTMLElement>(`[data-accept="${first.key}"]`);
+    (there ?? input.current)?.focus();
   };
 
   const restart = () => {
@@ -515,6 +542,7 @@ export function RunAside({
                       onAccept={accept}
                       onDiscard={discard}
                       onAcceptAll={acceptEvery}
+                      onDiscardRest={discardEvery}
                     />
                   )}
                   <p className="ap-looked">

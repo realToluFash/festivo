@@ -95,8 +95,7 @@
 }
 
 .ra-line.is-added,
-.ra-line.is-saved,
-.ra-line.is-undone {
+.ra-line.is-saved {
   border: 1px solid var(--colorInsetBorder);
   background: var(--colorInset);
 }

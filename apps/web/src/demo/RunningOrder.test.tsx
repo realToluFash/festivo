@@ -86,6 +86,48 @@ describe('/demo/events/evt-wed-4/schedule?assistant= (sc-3995)', () => {
     expect(within(panel).queryByRole('button', { name: 'Accept all' })).toBeNull();
   });
 
+  it('opens each undone line again with Accept, and focuses the first', SLOW, async () => {
+    const panel = await open('runProposed');
+    fireEvent.click(within(panel).getByRole('button', { name: 'Accept all' }));
+    expect(within(panel).queryByRole('button', { name: 'Accept Photos, 15:05' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^Undo/u }));
+    const first = within(panel).getByRole('button', { name: 'Accept Signing the register, 14:45' });
+    expect(within(panel).getByRole('button', { name: 'Accept Photos, 15:05' })).toBeTruthy();
+    expect(document.activeElement).toBe(first);
+    expect(live(panel)?.textContent).toBe('5 changes undone.');
+  });
+
+  it('keeps a line Undo could not put back as Saved, and says so', SLOW, async () => {
+    const panel = await open('runUndoRefused');
+    expect(within(panel).getByText('Speeches was not put back.')).toBeTruthy();
+    expect(within(panel).getByText('Saved')).toBeTruthy();
+    expect(within(panel).getByRole('button', { name: 'Accept Photos, 15:05' })).toBeTruthy();
+  });
+
+  it('discards every line from the card and focuses the input', SLOW, async () => {
+    const panel = await open('runProposed');
+    const acts = panel.querySelector('.ra-card-acts') as HTMLElement;
+    fireEvent.click(within(acts).getByRole('button', { name: 'Discard' }));
+    const card = panel.querySelector('.ra-card') as HTMLElement;
+    expect(within(card).getByText('Every line was discarded. Nothing changed.')).toBeTruthy();
+    expect(live(panel)?.textContent).toBe('Every line was discarded. Nothing changed.');
+    expect(within(panel).queryByRole('button', { name: 'Accept all' })).toBeNull();
+    expect(document.activeElement).toBe(within(panel).getByRole('textbox'));
+  });
+
+  it('says the rest was discarded once a line was saved', SLOW, async () => {
+    const panel = await open('runDiscardedAfterSave');
+    expect(within(panel).getByText('The rest of this draft was discarded.')).toBeTruthy();
+    expect(within(panel).getByText('Added')).toBeTruthy();
+    expect(within(panel).queryByRole('button', { name: 'Accept all' })).toBeNull();
+  });
+
+  it('says every line was discarded when nothing was saved', SLOW, async () => {
+    const panel = await open('runDiscarded');
+    expect(within(panel).getByText('Every line was discarded. Nothing changed.')).toBeTruthy();
+    expect(within(panel).queryByText('Added')).toBeNull();
+  });
+
   it('drafts from a chip after Working', SLOW, async () => {
     const panel = await open('runEmpty');
     vi.useFakeTimers();
