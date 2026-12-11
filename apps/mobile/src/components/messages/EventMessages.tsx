@@ -30,13 +30,11 @@ import {
   numberFormat,
   overLimits,
   type Counting,
-  holdCountdown,
   roleHolds,
   serverClock,
   countdownDeadline,
   countdownEdges,
   countdownNow,
-  countdownRunOut,
   readFewAtATime,
   type Who,
   audienceRefusal,
@@ -1125,12 +1123,9 @@ export function EventMessages({
       .then(
         () => stopped(message, id),
         (error: unknown) => {
-          holdCountdown(counting, null);
-          const over = countdownRunOut(counting);
-          const after = afterRefusal(was, id, error, over);
-          if (after.stopped) return stopped(message, id);
-          setMissed(after.missed);
-          if (over) readWent(message, id);
+          const after = afterRefusal(was, counting, error);
+          if (after.stopped) stopped(message, id);
+          else setMissed(after.missed);
         },
       )
       .finally(() => {
