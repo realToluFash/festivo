@@ -496,3 +496,10 @@
     white-space: normal;
   }
 }
+
+.gi-done .gi-like {
+  flex: 0 1 auto;
+  max-width: 100%;
+  white-space: normal;
+  text-align: start;
+}
