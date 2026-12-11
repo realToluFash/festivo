@@ -265,6 +265,15 @@ Read it before you change it (`action: "read"`). Other sessions publish to it to
 board's live copy before you change it and fold in what differs, publish only your files in
 patch mode, and edit `canvas.json` with text edits rather than rewriting it.
 
+**No SVG as an image.** Sharing reviews every file, and an image that is not JPEG, PNG, GIF
+or WebP fails it: the share stops, and everyone the artifact is shared with gets
+"Forbidden". A board copied from the built web demo carries the logos as
+`data:image/svg+xml` in `src` and `srcset`, because Vite inlines an imported SVG under
+4 KB. Before you publish, search your boards for `data:image/svg` and for `.svg` in `src`,
+`srcset` and `url(`. Render each one as a PNG at least twice its drawn size, add the PNG
+to the artifact, and point the board at it. A drawing written as an
+`<svg>` element in the board is markup, not an image, and passes.
+
 Page `32 · Menu` of "Soirely Settings · Summary first" is the worked example:
 `SeePicks.dc.html`, `MenuPicksCard.dc.html` and `SeePicks-fd.dc.html`. Match its density and level of finish, and start your own drawing from your epic
 page's proposal boards.

@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router';
 import { Glyph } from '../components/Glyph.tsx';
 import { LayersContext, useDeskLayers } from '../layers.ts';
 import { NotFound } from '../routes/public/NotFound.tsx';
+import { CreditsCard } from './SupportCredits.tsx';
 import { SubscriptionCard } from './SupportTrial.tsx';
 import {
   CHANGE_NAMES,
@@ -25,18 +26,16 @@ import {
   type Status,
   type SupportBilling as Billing,
   changeValue,
-  creditsWord,
   day,
   heldCount,
   invoiceTotal,
   lastCell,
-  ledgerRows,
   meterCell,
   paddleLink,
   sampleFor,
-  signedCredits,
   supportBillingStateOf,
 } from './supportBilling.ts';
+import { type SupportCreditsState, creditsStateOf } from './supportCredits.ts';
 import { type SupportTrialState, trialSampleFor, trialStateOf } from './supportTrial.ts';
 import './billing.css';
 import './contract.css';
@@ -52,12 +51,14 @@ const CURRENCY_NAMES: Record<Billing['currency'], string> = {
 export function SupportBilling() {
   const [params] = useSearchParams();
   const trial = trialStateOf(params.get('state'));
-  const state = trial == null ? supportBillingStateOf(params.get('state')) : 'filled';
+  const credits = creditsStateOf(params.get('state'));
+  const state =
+    trial == null && credits == null ? supportBillingStateOf(params.get('state')) : 'filled';
   const org = params.get('org');
   const billing = trial == null ? sampleFor(state, org) : trialSampleFor(trial);
   const { layers, covered, setHost } = useDeskLayers();
 
-  if (trial === 'trialNoBilling') return <NotFound />;
+  if (trial === 'trialNoBilling' || credits === 'creditsNoBilling') return <NotFound />;
 
   return (
     <LayersContext value={layers}>
@@ -76,6 +77,7 @@ export function SupportBilling() {
             billing={billing}
             state={state}
             trial={trial}
+            credits={credits}
             covered={covered}
             failed={state === 'sectionFailed' ? FAILED_SECTION : null}
           />
@@ -90,12 +92,14 @@ function BillingPage({
   billing,
   state,
   trial,
+  credits,
   covered,
   failed,
 }: {
   billing: Billing;
   state: string;
   trial: SupportTrialState | null;
+  credits: SupportCreditsState | null;
   covered: boolean;
   failed: Section | null;
 }) {
@@ -121,7 +125,7 @@ function BillingPage({
     rail: <Rail billing={billing} />,
     invoices: <Invoices billing={billing} onDownload={setAsked} />,
     usage: <Usage billing={billing} />,
-    credits: <Credits billing={billing} />,
+    credits: null,
     held: <HeldList billing={billing} />,
     overrides: <p className="sb-none">{W.overridesNone}</p>,
   };
@@ -159,6 +163,13 @@ function BillingPage({
           >
             {(now, trialFact) => <Subscription billing={now} trial={trialFact} />}
           </SubscriptionCard>
+        ) : section === 'credits' ? (
+          <CreditsCard
+            key={section}
+            billing={billing}
+            start={credits}
+            fallback={fallback(section)}
+          />
         ) : (
           <section key={section} className="sb-card" aria-labelledby={`sb-${section}`}>
             <div className="sb-head">
@@ -392,32 +403,6 @@ function Usage({ billing }: { billing: Billing }) {
         </tbody>
       </table>
       <p className="ct-on">{W.noLimitLine}</p>
-    </>
-  );
-}
-
-function Credits({ billing }: { billing: Billing }) {
-  const rows = ledgerRows(billing.ledger);
-
-  return (
-    <>
-      <p className="sb-balance">
-        <span className="ct-on">Balance</span>
-        <span className="sb-balance-n">{creditsWord(billing.balance)}</span>
-      </p>
-      {rows.length === 0 ? (
-        <p className="sb-none">{NONE_YET.credits}</p>
-      ) : (
-        <ul className="sb-rows">
-          {rows.map((row) => (
-            <li key={row.id} className="sb-row sb-ledger">
-              <span className="sb-when">{day(row.at)}</span>
-              <span>{row.words}</span>
-              <span className="ct-amount sb-credits">{signedCredits(row.credits)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
     </>
   );
 }

@@ -19,7 +19,7 @@ import {
   stillToFire,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import { type ReactNode, type Ref, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 
@@ -156,9 +156,10 @@ export function ServiceTab({
   );
 }
 
-export function BackLink({ back }: { back: BackTo }) {
+export function BackLink({ back, ref }: { back: BackTo; ref?: Ref<ViewInstance> | undefined }) {
   return (
     <Pressable
+      ref={ref}
       onPress={back.onBack}
       accessibilityRole="button"
       accessibilityLabel={back.label}
@@ -220,6 +221,7 @@ function Room({
   const [thresholdsOpen, setThresholdsOpen] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const fireRef = useRef<ViewInstance | null>(null);
+  const backRef = useRef<ViewInstance | null>(null);
   const nextRef = useRef<ViewInstance | null>(null);
   const endRef = useRef<ViewInstance | null>(null);
   const startRef = useRef<ViewInstance | null>(null);
@@ -372,7 +374,7 @@ function Room({
 
   const top = (
     <>
-      <BackLink back={back} />
+      <BackLink back={back} ref={backRef} />
       <View style={styles.header}>
         <BodyTitle ref={titleRef} size={wide ? 28 : 30} accessibilityRole="header">
           {t('service.run.title')}
@@ -513,6 +515,7 @@ function Room({
           phase={room.phase}
           shape={shape}
           top={top}
+          backRef={backRef}
           contentStyle={contentStyle}
           onTeam={onTeam}
         />

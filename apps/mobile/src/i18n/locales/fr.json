@@ -4746,6 +4746,13 @@
     },
     "runOut": {
       "held": "{{item}} épuisé · en attente du maître d’hôtel",
+      "heldTitle_one": "Held · {{count, number}}",
+      "heldTitle_many": "Held · {{count, number}}",
+      "heldTitle_other": "Held · {{count, number}}",
+      "heldNote": "On no tray until they have a choice",
+      "heldOnly": "{{item}} is all that’s on the plate. It goes first on a tray here once the floor lead chooses and it’s ready.",
+      "heldNow": "{{items}} goes first on your next tray here. {{item}} follows once the floor lead chooses.",
+      "heldWait": "The whole plate goes first on a tray here once the floor lead chooses and it’s ready.",
       "word": "Épuisé",
       "markNotOnSaid": "{{item}}, {{who}}, Épuisé. Marquer « Pas posé »",
       "plateEmpty": "{{seat}} : il n’y a rien d’autre dans l’assiette, elle ne peut donc pas partir sans {{item}}. Retirez-la du plateau.",

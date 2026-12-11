@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\AI\Exception;
 
+use App\AI\Model\Tokens;
 use RuntimeException;
 use Throwable;
 
@@ -14,8 +15,7 @@ final class AssistantRefused extends RuntimeException
         string $message = '',
         int $code = 0,
         ?Throwable $previous = null,
-        public readonly int $inputTokens = 0,
-        public readonly int $outputTokens = 0,
+        public readonly Tokens $tokens = new Tokens(),
     ) {
         parent::__construct($message, $code, $previous);
     }
