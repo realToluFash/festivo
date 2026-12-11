@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Dimensions,
@@ -15,7 +15,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WORDS_GO, restingPlaces, wordsGoFrom } from '../layout/todayFold.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
-import type { Moment } from '../kit/today.ts';
+import type { Moment, ShownEvent } from '../kit/today.ts';
+import { SKELETON_AFTER_MS } from '../kit/skeleton.ts';
 import {
   Band,
   bandBody,
@@ -28,6 +29,8 @@ import {
   tabBarFoot,
 } from './TodayCover.tsx';
 import { sidePadding } from './bodyEdges.ts';
+import { EventsFailed } from './Events.tsx';
+import { Pending } from './Pending.tsx';
 import { TitleCap } from './Text.tsx';
 import { FirstRun, NeedsYou, ThisWeek, YourEvents } from './TodayParts.tsx';
 import { TodaySidebar } from './TodaySidebar.tsx';
@@ -35,23 +38,49 @@ import { TodaySidebar } from './TodaySidebar.tsx';
 export const TAB_BAR = 64;
 const BELOW_HEAD = 28;
 
+/** Today's events still on their way, or refused: only the body waits (sc-87600). On its side the sidebar lists what its own last read listed. */
+export interface TodayWaiting {
+  state: 'loading' | 'failed';
+  onRetry: () => void;
+  sidebar: readonly ShownEvent[];
+}
+
 /** Today, drawn for the device: a cover the sheet rises over on a phone and an upright iPad, a sidebar and a banner on its side. */
 export function TodayScreen({
   moment,
   onTab,
   notices,
+  waiting,
 }: {
   moment: Moment;
   onTab: (tab: Tab) => void;
   /** The account's and the organisation's notices, at the top of the page. */
   notices?: ReactNode;
+  /** In place of the body, under the same cover and tabs, so the notices above it stay mounted when the events land. */
+  waiting?: TodayWaiting | undefined;
 }) {
   const { kind } = useLayout();
 
   return kind === 'tabletLandscape' ? (
-    <Landscape moment={moment} onTab={onTab} notices={notices} />
+    <Landscape moment={moment} onTab={onTab} notices={notices} waiting={waiting} />
   ) : (
-    <Scrolled moment={moment} onTab={onTab} phone={kind === 'phone'} notices={notices} />
+    <Scrolled
+      moment={moment}
+      onTab={onTab}
+      phone={kind === 'phone'}
+      notices={notices}
+      waiting={waiting}
+    />
+  );
+}
+
+function Waiting({ waiting }: { waiting: TodayWaiting }) {
+  return waiting.state === 'loading' ? (
+    <View style={styles.loading}>
+      <Pending after={SKELETON_AFTER_MS} stacked />
+    </View>
+  ) : (
+    <EventsFailed onRetry={waiting.onRetry} testID="today.retry" />
   );
 }
 
@@ -95,16 +124,18 @@ function Scrolled({
   onTab,
   phone,
   notices,
+  waiting,
 }: {
   moment: Moment;
   onTab: (tab: Tab) => void;
   phone: boolean;
   notices: ReactNode;
+  waiting: TodayWaiting | undefined;
 }) {
   const insets = useSafeAreaInsets();
   const layout = phone ? 'phone' : 'portrait';
   const [offset] = useState(() => new Animated.Value(0));
-  const [folded, setFolded] = useState(false);
+  const [scrolledPastFold, setScrolledPastFold] = useState(false);
   const scroller = useRef<ScrollViewInstance>(null);
   // The cover grows past the board's height when its words wrap, so the fold follows what it measures.
   const [body, setBody] = useState(() => coverBody(moment, layout));
@@ -138,7 +169,7 @@ function Scrolled({
       Animated.event([{ nativeEvent: { contentOffset: { y: offset } } }], {
         useNativeDriver: true,
         listener: (event: NativeSyntheticEvent<NativeScrollEvent>) =>
-          setFolded(event.nativeEvent.contentOffset.y >= foldAt - tokens.spaceLg),
+          setScrolledPastFold(event.nativeEvent.contentOffset.y >= foldAt - tokens.spaceLg),
       }),
     [offset, foldAt],
   );
@@ -149,6 +180,19 @@ function Scrolled({
     },
     [onTab],
   );
+  const isWaiting = waiting != null;
+  // A body that shrinks under the offset does not reliably scroll on iOS, so a Today that starts waiting is put back open itself.
+  useEffect(() => {
+    if (!isWaiting) return;
+    scroller.current?.scrollTo({ y: 0, animated: false });
+    offset.setValue(0);
+  }, [isWaiting, offset]);
+  const [waitedBefore, setWaitedBefore] = useState(isWaiting);
+  if (waitedBefore !== isWaiting) {
+    setWaitedBefore(isWaiting);
+    if (isWaiting) setScrolledPastFold(false);
+  }
+  const folded = scrolledPastFold && !isWaiting;
   const foot = tabBarFoot(insets.bottom);
   const [greeting, setGreeting] = useState<number | null>(null);
 
@@ -161,10 +205,11 @@ function Scrolled({
         onScroll={onScroll}
         scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
-        snapToOffsets={places}
+        // A waiting body is too short to fold under, so the cover stays open at its full height.
+        snapToOffsets={waiting == null ? places : undefined}
         snapToEnd={false}
         contentContainerStyle={{
-          minHeight: height + foldAt,
+          minHeight: waiting != null ? undefined : height + foldAt,
           paddingBottom: phone ? foot + TAB_BAR + tokens.space6xl : insets.bottom + tokens.space6xl,
         }}
       >
@@ -186,7 +231,11 @@ function Scrolled({
         >
           {notices}
           <TitleCap.Provider value={greeting}>
-            <Body moment={moment} wide={!phone} />
+            {waiting != null ? (
+              <Waiting waiting={waiting} />
+            ) : (
+              <Body moment={moment} wide={!phone} />
+            )}
           </TitleCap.Provider>
         </View>
       </Animated.ScrollView>
@@ -213,13 +262,15 @@ function Landscape({
   moment,
   onTab,
   notices,
+  waiting,
 }: {
   moment: Moment;
   onTab: (tab: Tab) => void;
   notices: ReactNode;
+  waiting: TodayWaiting | undefined;
 }) {
   const insets = useSafeAreaInsets();
-  const events = moment.events.map(({ event }) => event);
+  const events = waiting?.sidebar ?? moment.events.map(({ event }) => event);
   const below = moment.needs == null ? 0 : BELOW_HEAD;
   const [greeting, setGreeting] = useState<number | null>(null);
 
@@ -237,7 +288,11 @@ function Landscape({
           />
           {notices}
           <TitleCap.Provider value={greeting}>
-            {moment.kind === 'first' ? (
+            {waiting != null ? (
+              <View style={styles.waitingPad}>
+                <Waiting waiting={waiting} />
+              </View>
+            ) : moment.kind === 'first' ? (
               <View style={styles.firstPad}>
                 <FirstRun wide />
               </View>
@@ -289,6 +344,8 @@ const styles = StyleSheet.create({
     gap: 18,
   },
   firstPad: { paddingTop: tokens.spaceSm },
+  waitingPad: { marginTop: tokens.spaceSm },
+  loading: { alignItems: 'center', paddingVertical: tokens.space5xl },
   columns: {
     flexDirection: 'row',
     alignItems: 'flex-start',
