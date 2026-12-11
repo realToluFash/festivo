@@ -8,7 +8,6 @@ import {
   NOW,
   OPENS_DIALOG,
   OPENS_REFUSED,
-  PUBLISHED,
   type PlansVersion,
   type SupportVersionState,
   VERSION_WORDS as W,
@@ -20,6 +19,7 @@ import {
   checkVersion,
   inForce,
   moved,
+  publishedOnOpen,
   versionFormFor,
 } from './supportPlansVersion.ts';
 import '../components/SettingsParts.css';
@@ -40,6 +40,7 @@ export function ChangePlansVersion({
     start != null && OPENS_DIALOG.includes(start) ? start : null,
   );
   const [asking, setAsking] = useState(opening != null);
+  const [published, setPublished] = useState(() => publishedOnOpen(opening));
 
   const close = () => {
     setAsking(false);
@@ -64,6 +65,8 @@ export function ChangePlansVersion({
           org={billing.organisation.name}
           on={billing.plansVersion.name}
           start={opening}
+          published={published}
+          onWithdrawn={setPublished}
           onDismiss={close}
           onMove={move}
         />
@@ -87,19 +90,20 @@ function VersionDialog({
   org,
   on,
   start,
+  published,
+  onWithdrawn,
   onDismiss,
   onMove,
 }: {
   org: string;
   on: string;
   start: SupportVersionState | null;
+  published: readonly PlansVersion[];
+  onWithdrawn: (left: readonly PlansVersion[]) => void;
   onDismiss: () => void;
   onMove: (to: PlansVersion, reason: string) => void;
 }) {
   const opened = start != null && OPENS_REFUSED.includes(start) ? refusedOnOpen(start, on) : null;
-  const [published, setPublished] = useState<readonly PlansVersion[]>(
-    () => opened?.published ?? PUBLISHED,
-  );
   const [form, setForm] = useState<VersionForm>(() => opened?.form ?? versionFormFor(start));
   const [pressed, setPressed] = useState(opened != null);
   const [errors, setErrors] = useState<VersionErrors>(() => opened?.errors ?? {});
@@ -135,7 +139,7 @@ function VersionDialog({
     }
     const answered = answer(to.name, published);
     if (answered.kind === 'withdrawn') {
-      setPublished(answered.left);
+      onWithdrawn(answered.left);
       setGone(to.name);
       setForm({ ...form, to: null });
       focusWhenFree(() => first.current);
@@ -181,13 +185,10 @@ function VersionDialog({
 
 function refusedOnOpen(start: SupportVersionState, on: string) {
   const form = versionFormFor(start);
-  const to = form.to ?? '';
-  const answered = answer(to, PUBLISHED);
-  if (start === 'versionWithdrawn' && answered.kind === 'withdrawn') {
-    return { published: answered.left, form: { ...form, to: null }, errors: {}, gone: to };
-  }
+  if (start === 'versionWithdrawn')
+    return { form: { ...form, to: null }, errors: {}, gone: form.to };
 
-  return { published: PUBLISHED, form, errors: checkVersion(form, on), gone: null };
+  return { form, errors: checkVersion(form, on), gone: null };
 }
 
 function Versions({

@@ -99,8 +99,22 @@ describe('Change plans version on Billing in the support console (sc-147458)', (
           .filter((one) => (one as HTMLInputElement).checked),
       ).toHaveLength(0);
       expect(dialog().getByLabelText<HTMLInputElement>('Reason').value).toBe('');
+      expect(dialog().getAllByRole('radio')).toHaveLength(state === 'versionWithdrawn' ? 2 : 3);
       cleanup();
     }
+  });
+
+  it('keeps a version the API withdrew out of the list when the dialog opens again', async () => {
+    await billing('versionChange');
+
+    fireEvent.click(dialog().getByRole('radio', { name: /2026-09-01/u }));
+    fireEvent.click(dialog().getByRole('button', { name: 'Move' }));
+    expect(dialog().getByRole('alert').textContent).toContain('2026-09-01 has been withdrawn');
+    fireEvent.click(dialog().getByRole('button', { name: en.settings.dialogCancel }));
+    fireEvent.click(subscription().getByRole('button', { name: 'Change plans version…' }));
+
+    expect(dialog().queryByRole('radio', { name: /2026-09-01/u })).toBeNull();
+    expect(dialog().getAllByRole('radio')).toHaveLength(2);
   });
 
   it('opens with nothing chosen after a move', async () => {

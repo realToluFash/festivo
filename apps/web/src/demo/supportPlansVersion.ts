@@ -122,6 +122,13 @@ export function versionFormFor(state: SupportVersionState | null): VersionForm {
 
 export const OPENS_REFUSED: readonly SupportVersionState[] = ['versionRefused', 'versionWithdrawn'];
 
+/** The list as the page loaded it: `?state=versionWithdrawn` opens after the API refused, so the withdrawn version is already gone. */
+export function publishedOnOpen(state: SupportVersionState | null): readonly PlansVersion[] {
+  const answered = state === 'versionWithdrawn' ? answer(WITHDRAWN_MEANWHILE, PUBLISHED) : null;
+
+  return answered?.kind === 'withdrawn' ? answered.left : PUBLISHED;
+}
+
 export const OPENS_DIALOG: readonly SupportVersionState[] = [
   'versionChange',
   'versionRefused',
