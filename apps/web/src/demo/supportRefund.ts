@@ -5,7 +5,6 @@ import type { DemoLink } from './settings.ts';
 import { type Invoice, LOCALE, day } from './supportBilling.ts';
 import { AGENT, OTHER_AGENT } from './supportCredits.ts';
 
-/** sc-147456: Support refunds a payment through Paddle on sc-3952's Billing page; above the catalogue's USD 100 a second agent approves. */
 export const SUPPORT_REFUND_STATES = [
   'refund',
   'refundInvalid',
@@ -153,7 +152,6 @@ export interface RefundForm {
 export type RefundField = 'amount' | 'reason';
 export type RefundErrors = Partial<Record<RefundField, string>>;
 
-/** Full is picked first, as a payments dashboard's refund starts at the whole amount. */
 export const BLANK_REFUND: RefundForm = { how: 'full', amount: '', reason: '' };
 
 const AMOUNT = /^-?(\d+(\.\d*)?|\.\d+)$/u;
@@ -313,7 +311,6 @@ export const REFUND_WORDS = {
 /** Where a refund can be refused: saving it (the API's 409 while another is in flight), asking Paddle at once, and asking Paddle on approval. */
 export type Asking = 'saving' | 'asking' | 'approving';
 
-/** The demo's one switch for every refusal, read where each is asked: the state picks which one refuses. */
 export function refusalAt(
   state: SupportRefundState | null,
   at: Asking,
