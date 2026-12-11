@@ -65,12 +65,14 @@ final readonly class GuestSeater
             $this->refuseUnlessWaiting($guest);
             $current = $this->seatAssignmentRepository->findOneOf($guest);
 
-            if (null !== $current && null === $chair && $current->getPlaceId()->equals($place->getId())) {
+            $samePlace = null !== $current && null === $chair && $current->getPlaceId()->equals($place->getId());
+
+            if ($samePlace && $place instanceof SeatingSeat) {
                 return new Moved([], false);
             }
 
             $party = null === $current && null === $guest->getHost() && !$justGuest ? $this->unseatedCompanions($guest) : [];
-            $seats = $this->chairsFor($place, $guest, $chair, $guest, Iter\count($party) + 1);
+            $seats = $this->chairsFor($place, $samePlace ? null : $guest, $chair, $guest, Iter\count($party) + 1);
 
             $moves = [];
             foreach ([$guest, ...$party] as $index => $one) {
