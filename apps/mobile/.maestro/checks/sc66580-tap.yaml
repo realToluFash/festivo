@@ -1,0 +1,28 @@
+# sc-66580: from another screen, tap the top card in Notification Center; the night opens on that card's track, then press DONE_ITEM. Takes EV, DONE_ITEM, SHOT.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings
+- waitForAnimationToEnd: { timeout: 6000 }
+- runFlow: ../developer-menu-close.yaml
+- swipe: { start: '25%,0%', end: '25%,70%', duration: 600 }
+- extendedWaitUntil:
+    visible: '.*Garden.*'
+    timeout: 10000
+- takeScreenshot: ${SHOT}-center
+- tapOn: '.*Garden.*'
+- waitForAnimationToEnd: { timeout: 3000 }
+- runFlow:
+    when:
+      visible: 'Show less'
+    commands:
+      - tapOn: { point: '50%,69%' }
+- waitForAnimationToEnd: { timeout: 4000 }
+- extendedWaitUntil:
+    visible: { id: 'night\.done\.${DONE_ITEM}' }
+    timeout: 30000
+- takeScreenshot: ${SHOT}-opened
+- tapOn: { id: 'night\.done\.${DONE_ITEM}' }
+- extendedWaitUntil:
+    notVisible: { id: 'night\.done\.${DONE_ITEM}' }
+    timeout: 15000
+- takeScreenshot: ${SHOT}-pressed
