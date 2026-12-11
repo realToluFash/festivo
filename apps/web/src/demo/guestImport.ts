@@ -2,6 +2,7 @@
 
 import { LW, PLAN, type Refusal, type Role, refusalOf } from './limitReached.ts';
 import { figure } from './guestsWords.ts';
+import type { RunsState } from './importRuns.ts';
 import type { DemoLink } from './settings.ts';
 
 export const FILE = 'Guest list.xlsx';
@@ -1207,12 +1208,29 @@ function valueFile(state: ImportState): { on: Import; decisions: Decisions } {
   return { on: sampleImport(), decisions: ALL_DECIDED };
 }
 
-const at = (state: ImportState, name: string): DemoLink => ({
+const at = (state: ImportState | RunsState, name: string): DemoLink => ({
   to: `/demo/guests/import?state=${state}`,
   name,
 });
 
 export const IMPORT_PAGES: readonly { name: string; states: readonly DemoLink[] }[] = [
+  {
+    name: 'Imports so far, above the file picker (sc-3783)',
+    states: [
+      at(
+        'runs',
+        'Every run: reversible until the start, past 30 days, nothing left, Reversed, by a former member, with Updated',
+      ),
+      at('runsStarted', 'After the event’s start: no run can be reversed'),
+      at('runsReverse', 'Reverse this import: the dialog, focus on Keep'),
+      at('runsReverseArrived', 'The dialog with 2 from the run arrived'),
+      at('runsReversed', 'Reversed: the result with Undo, 2 kept because they’ve arrived'),
+      at('runsUndone', 'After Undo: the run reversible again, same deadline'),
+      at('runsNotReversible', '409 import_not_reversible: the event started meanwhile'),
+      at('runsAlreadyReversed', '409 import_reversed: someone else reversed it first'),
+      at('file', 'No runs yet: no Imports so far, the first step as before'),
+    ],
+  },
   {
     name: 'File: the drop area, reading, the sheet chooser',
     states: [

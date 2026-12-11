@@ -75,6 +75,12 @@ final readonly class AnthropicAssistant implements AssistantInterface
         $this->effort = Effort::from($effort);
     }
 
+    /** The same assistant calling with another key: the owner's test key, for an evaluation run (sc-3986). */
+    public function withKey(#[SensitiveParameter] string $apiKey): self
+    {
+        return new self($this->availability, $this->systemPrompt, $this->logger, $apiKey, $this->model, $this->effort->value, $this->maxTokens);
+    }
+
     public function isEnabled(): bool
     {
         return $this->availability->isEnabled();

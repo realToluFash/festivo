@@ -18,6 +18,7 @@ use App\Entity\Membership;
 use App\Entity\Organisation;
 use App\Entity\UsageRecord;
 use App\Enum\Actor;
+use App\Enum\AssistantContext;
 use App\Enum\ErrorCode;
 use App\Enum\EventType;
 use App\Integrations\Anthropic\AnthropicAssistant;
@@ -343,6 +344,7 @@ final class AssistantTest extends ApiTestCase
         self::assertNull($recorded->getToolCalled());
         // The prompt as sent, so a later prompt edit does not rewrite history.
         self::assertStringContainsString('You are the assistant inside Soirely', (string) $recorded->getSystemPrompt());
+        self::assertSame(AssistantContext::Organiser->promptVersion(), $recorded->getPromptVersion());
     }
 
     #[Test]

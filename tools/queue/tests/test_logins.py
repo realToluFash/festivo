@@ -193,6 +193,19 @@ class Accounts(unittest.TestCase):
         rows = logins.read(config, run=lambda *a, **k: said(), home=self.home)
         self.assertEqual([row["roles"] for row in rows], [["qa", "qa3"], []])
 
+    def test_a_folder_the_file_says_to_leave_alone_is_not_listed_or_read(self):
+        account_file(self.home / ".claude-qa")
+        account_file(self.home / ".claude-work")
+        config = {"roles": {"qa": {"claudeConfigDir": str(self.home / ".claude-qa")},
+                            "dev": {"claudeConfigDir": str(self.home / ".claude-work")}},
+                  "ignoredClaudeDirs": [str(self.home / ".claude-work/")]}
+        self.assertEqual(logins.folders(config, self.home), {self.home / ".claude-qa": ["qa"]})
+        asked = []
+        logins.read(config, run=lambda argv, **k: asked.append(k["env"]) or said(),
+                    home=self.home)
+        self.assertNotIn(str(self.home / ".claude-work"),
+                         [env.get("CLAUDE_CONFIG_DIR") for env in asked])
+
     def test_a_folder_no_role_uses_can_be_logged_in_from_the_page(self):
         account_file(self.home / ".claude-spare")
         desk = logins.Desk(lambda: {"roles": {}}, home=self.home)

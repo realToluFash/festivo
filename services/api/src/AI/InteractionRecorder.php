@@ -77,6 +77,7 @@ final readonly class InteractionRecorder
             cacheCreationInputTokens: $tokens->cacheCreationInput,
             cacheReadInputTokens: $tokens->cacheReadInput,
             resources: $ask->resources,
+            promptVersion: $ask->context->promptVersion(),
         );
 
         $this->entityManager->persist($interaction);

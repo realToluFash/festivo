@@ -10231,6 +10231,7 @@
     "holdGoneLine": "{{event}} is no longer in the next run, so nothing was held back.",
     "rowLocked": "Erase guests’ details on time after each event",
     "rowOff": "Off",
+    "rowOn_zero": "After {{period}} · next run {{when}}, no events",
     "rowOn_one": "After {{period}} · next run {{when}}, {{count, number}} event",
     "rowOn_other": "After {{period}} · next run {{when}}, {{count, number}} events",
     "rowOnNoRun": "After {{period}}",

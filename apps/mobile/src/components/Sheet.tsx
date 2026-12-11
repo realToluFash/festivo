@@ -52,7 +52,7 @@ import { useModalOpen } from '../updateRequired.ts';
 import { pickerTookBack } from './earlyBack.ts';
 import { useKeyboardTopAhead, useKeysUp } from './keyboardWatch.ts';
 import { SETTLED_MS } from './Screen.tsx';
-import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
+import { type ScreenReaderTarget, moveFocusBack } from './screenReaderFocus.ts';
 import { Text } from './Text.tsx';
 import { EscapeAsBack } from './EscapeAsBack.tsx';
 
@@ -642,7 +642,7 @@ export function useSheetRevealed(): boolean {
   return useContext(Revealed);
 }
 
-/** Hands screen reader focus back to `opener` once a sheet or dialog that was open has gone (WCAG 2.4.3). */
+/** Hands focus back to `opener` once a sheet or dialog that was open has gone (WCAG 2.4.3). */
 export function useFocusBack(open: boolean, opener: RefObject<ScreenReaderTarget | null>): void {
   const wasOpen = useRef(open);
 
@@ -651,7 +651,7 @@ export function useFocusBack(open: boolean, opener: RefObject<ScreenReaderTarget
     wasOpen.current = open;
     if (!closed) return;
 
-    const focus = setTimeout(() => moveScreenReaderFocus(opener.current), SETTLED_MS);
+    const focus = setTimeout(() => moveFocusBack(opener.current), SETTLED_MS);
 
     return () => clearTimeout(focus);
   }, [open, opener]);

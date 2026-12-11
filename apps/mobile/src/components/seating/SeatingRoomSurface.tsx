@@ -316,6 +316,8 @@ export type RoomCaption = {
   line: string;
   said: string;
   viewsEnd: number;
+  /** Where Print starts at the room's top right, 0 before it is measured (sc-5034). */
+  printStart: number;
   bar: { top: number; bottom: number; right: number } | null;
 };
 
@@ -324,7 +326,8 @@ const NAME_LINE = 18;
 const NAME_ABOVE = 26;
 
 function Caption({ caption, v, width }: { caption: RoomCaption; v: RoomView; width: number }) {
-  const { viewsEnd, bar } = caption;
+  const { viewsEnd, printStart, bar } = caption;
+  const end = printStart > 0 ? printStart : width;
   const nameTop = v.oy - NAME_ABOVE;
   const beside = viewsEnd > 0 && nameTop < VIEWS_BAND + 4 && v.ox < viewsEnd + tokens.spaceMd;
   const under =
@@ -337,7 +340,7 @@ function Caption({ caption, v, width }: { caption: RoomCaption; v: RoomView; wid
     ? {
         left: viewsEnd + tokens.spaceMd,
         top: tokens.spaceXl + 14 - tokens.spaceXxs,
-        maxWidth: width - viewsEnd - 2 * tokens.spaceMd,
+        maxWidth: end - viewsEnd - 2 * tokens.spaceMd,
       }
     : {
         left: v.ox,
@@ -489,8 +492,19 @@ export function SeatingRoomSurface({
     return { x: one.x - w / 2, y: one.y - LABEL_HEIGHT / 2, w, h: LABEL_HEIGHT };
   });
   const viewsEnd = caption?.viewsEnd ?? 0;
+  const printStart = caption?.printStart ?? 0;
   const taken = [
     ...(viewsEnd > 0 ? [{ x: 0, y: 0, w: viewsEnd + tokens.spaceXs, h: VIEWS_BAND }] : []),
+    ...(printStart > 0
+      ? [
+          {
+            x: printStart - tokens.spaceXs,
+            y: 0,
+            w: width - printStart + tokens.spaceXs,
+            h: VIEWS_BAND,
+          },
+        ]
+      : []),
     ...wordBoxes,
   ];
   const canvas = { x: 0, y: 0, w: width, h: height };

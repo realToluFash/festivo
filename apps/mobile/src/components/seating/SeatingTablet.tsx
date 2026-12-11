@@ -65,7 +65,8 @@ import { type RoomCaption, SeatingRoomSurface } from './SeatingRoomSurface.tsx';
 import { SeatingSegments } from './SeatingSegments.tsx';
 import { SeatingTables } from './SeatingTables.tsx';
 import { SeatingTray } from './SeatingTray.tsx';
-import { usePlanPresence } from './usePlanPresence.ts';
+import { PrintButton } from './SeatingPrintSheet.tsx';
+import { type PlanLive, usePlanPresence } from './usePlanPresence.ts';
 import { type Said, useSeatingArrange } from './useSeatingArrange.ts';
 
 type Tab = 'arrange' | 'seat';
@@ -106,12 +107,17 @@ export function SeatingTablet({
   adopt,
   reload,
   tell,
+  onSaving,
   list,
   sheets,
   bar,
   summary,
   titleRef,
   onView,
+  live,
+  offlineAt,
+  onPrint,
+  printOpener,
 }: {
   kind: Exclude<LayoutKind, 'phone'>;
   event: OrganisationEvent;
@@ -133,6 +139,7 @@ export function SeatingTablet({
   adopt: (seating: Seating) => void;
   reload: () => void;
   tell: (said: Said | null) => void;
+  onSaving: () => void;
   /** The List owns its scroll, so it can show what a tap opens under a row (sc-138425); `top` is the room the bar and the view switcher take over it. */
   list: (rings: Readonly<Record<string, readonly ColleagueRing[]>>, top: number) => ReactNode;
   sheets: (rings: Readonly<Record<string, readonly ColleagueRing[]>>) => ReactNode;
@@ -140,6 +147,12 @@ export function SeatingTablet({
   summary: ReactNode;
   titleRef: RefObject<TextHandle | null>;
   onView: (was: SeatingView, now: SeatingView) => void;
+  /** Colleagues' changes, heard on the presence line (sc-5034). */
+  live: PlanLive;
+  /** "Offline · as of 18:42" in place of who is here and Saved, while the plan shown is the one last read (sc-5034). */
+  offlineAt: string | null;
+  onPrint: () => void;
+  printOpener: RefObject<ViewInstance | null>;
 }) {
   const { t } = useTranslation();
   const out = atAccessibilitySizes(useWindowDimensions().fontScale);
@@ -150,13 +163,22 @@ export function SeatingTablet({
   const [starting, setStarting] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const opener = useRef<ViewInstance>(null);
-  const arrange = useSeatingArrange({ event, seating, rows, adopt, reload, tell });
+  const arrange = useSeatingArrange({
+    event,
+    seating,
+    rows,
+    adopt,
+    reload,
+    tell,
+    onSaving,
+  });
   const keysTop = useKeyboardTop();
   const roomBox = useRef<ViewInstance>(null);
   const panelScroll = useRef<ScrollViewInstance>(null);
   const [roomTop, setRoomTop] = useState(0);
   const [panelNeed, setPanelNeed] = useState(0);
   const [viewsEnd, setViewsEnd] = useState(0);
+  const [printStart, setPrintStart] = useState(0);
   const [barBox, setBarBox] = useState<RoomCaption['bar']>(null);
   const viewsTop = bar != null || arrange.placing != null ? VIEWS_TOP_UNDER_BAR : VIEWS_TOP;
   const formUp =
@@ -192,7 +214,7 @@ export function SeatingTablet({
     floorPlan: view === 'plan',
     picking: party != null,
   });
-  const presence = usePlanPresence(event.id, manages);
+  const presence = usePlanPresence(event.id, manages, live);
   const [peopleOpen, setPeopleOpen] = useState(false);
   const { tell: tellChoice } = presence;
   const ownChoice = tabletChoiceOf(rows, {
@@ -245,6 +267,7 @@ export function SeatingTablet({
         onTapChair={tapChair}
         system={seating.measurementSystem}
         viewsEnd={viewsEnd}
+        printStart={printStart}
         bar={bar != null || arrange.placing != null ? barBox : null}
         rings={presence.rings}
       />
@@ -291,6 +314,14 @@ export function SeatingTablet({
             onPick={pickView}
             testID="seating.view"
           />
+        </View>
+      )}
+      {plan != null && (
+        <View
+          style={styles.topRight}
+          onLayout={(e) => setPrintStart(Math.floor(e.nativeEvent.layout.x))}
+        >
+          <PrintButton raised onPress={onPrint} opener={printOpener} />
         </View>
       )}
       {peopleOpen && plan != null && presence.people.length > 0 && !presence.lost && (
@@ -384,7 +415,8 @@ export function SeatingTablet({
       >
         {t('eventNav.seating')}
       </BodyTitle>
-      {plan != null && (
+      {plan != null && offlineAt != null && <OfflinePill words={offlineAt} />}
+      {plan != null && offlineAt == null && (
         <SeatingPresence
           people={presence.people}
           lost={presence.lost}
@@ -494,6 +526,7 @@ function RoomPlan({
   onTapChair,
   system,
   viewsEnd,
+  printStart,
   bar,
   rings,
 }: {
@@ -507,6 +540,7 @@ function RoomPlan({
   onTapChair: (row: ListRow, seat: number) => void;
   system: MeasurementSystem;
   viewsEnd: number;
+  printStart: number;
   bar: RoomCaption['bar'];
   rings: Readonly<Record<string, readonly ColleagueRing[]>>;
 }) {
@@ -523,6 +557,7 @@ function RoomPlan({
         ? t('seating.roomGroupUnnamed', size)
         : t('seating.roomGroup', { ...size, name: plan.roomName }),
     viewsEnd,
+    printStart,
     bar,
   };
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
@@ -1031,6 +1066,18 @@ function DeletePlan({
   );
 }
 
+/** Beside the title on a tablet while offline, where who is here and Saved sit online (sc-5034). */
+function OfflinePill({ words }: { words: string }) {
+  return (
+    <View style={styles.offline} testID="seating.offline">
+      <SeatIcon name="cloudoff" size={16} ink={tokens.colorInkSecondary} />
+      <Text size={13.5} weight="semibold">
+        {words}
+      </Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },
@@ -1066,6 +1113,16 @@ const styles = StyleSheet.create({
   },
   uprightPanel: { paddingHorizontal: tokens.space3xl, paddingBottom: UPRIGHT_PANEL_END },
   topLeft: { position: 'absolute', left: tokens.spaceXl, top: tokens.spaceXl },
+  topRight: { position: 'absolute', right: tokens.spaceXl, top: tokens.spaceXl },
+  offline: {
+    minHeight: 36,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceSm,
+    paddingHorizontal: tokens.spaceLg,
+    borderRadius: 18,
+    backgroundColor: tokens.colorNeutralFill,
+  },
   bars: { position: 'absolute', left: tokens.spaceXl, right: tokens.spaceXl, maxWidth: 520 },
   bottomLeft: {
     position: 'absolute',

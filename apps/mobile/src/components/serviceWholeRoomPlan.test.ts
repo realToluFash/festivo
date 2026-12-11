@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 const source = readFileSync(new URL('./ServiceWholeRoom.tsx', import.meta.url), 'utf8');
 const requests = readFileSync(new URL('./FloorRequests.tsx', import.meta.url), 'utf8');
+const sheet = readFileSync(new URL('./Sheet.tsx', import.meta.url), 'utf8');
 
 describe("Service's whole room on the tablet (sc-4026)", () => {
   it('lays the plan out in the sorted sections, never in the order the read arrived in', () => {
@@ -19,6 +20,38 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
     expect(plan.match(/<Pressable\b/gu)).toHaveLength(1);
     expect(plan).toMatch(/accessibilityRole="button"/u);
     expect(source).not.toMatch(/onKey(Down|Press|Up)/u);
+  });
+
+  it('chains the views and every table for Tab, and names the plan’s order to VoiceOver and Full Keyboard Access (sc-146603)', () => {
+    const plan = source.slice(source.indexOf('function Plan('), source.indexOf('function List('));
+    const views = source.slice(
+      source.indexOf('function Views('),
+      source.indexOf('interface PageProps'),
+    );
+    const chain = source.slice(
+      source.indexOf('function useFocusChain('),
+      source.indexOf('function Plan('),
+    );
+
+    expect(source).toMatch(
+      /useFocusChain\(view === 'plan' && hasPlan \? planStops\(roomViews\(read\.manage\), order\) : \[\], tiles\);/u,
+    );
+    expect(chain).toMatch(/focusChain\(stops, tags\)/u);
+    expect(chain).toMatch(/setNativeProps\(\{ nextFocusForward: to \}\)/u);
+    expect(plan).toMatch(/experimental_accessibilityOrder=\{order\.map\(tileId\)\}/u);
+    expect(plan).toMatch(/ref=\{tileRef\(table\.key\)\}\s*nativeID=\{tileId\(table\.key\)\}/u);
+    expect(views).toMatch(/ref=\{stopRef\?\.\(viewStop\(one\)\)\}/u);
+  });
+
+  it('gives a table the keyboard’s focus back once its panel closes on its side, and the card hands it back upright (sc-146603)', () => {
+    const close = source.slice(
+      source.indexOf('function closePanel('),
+      source.indexOf('function refusedOffline('),
+    );
+
+    expect(close).toMatch(/if \(!column\) \{\s*focusTo\.current = key;/u);
+    expect(source).toMatch(/else moveFocusBack\(tiles\.current\.get\(to\) \?\? null\);/u);
+    expect(sheet).toMatch(/setTimeout\(\(\) => moveFocusBack\(opener\.current\), SETTLED_MS\)/u);
   });
 
   it('keeps Plan and List while the first read is out', () => {

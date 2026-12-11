@@ -1,6 +1,6 @@
-import { doorPeople } from './GuestsModel.ts';
-import { GUESTS, READER } from './GuestsSample.ts';
-import type { ReplyKind } from './GuestsWords.ts';
+import { doorPeople, replyLine } from './GuestsModel.ts';
+import { GUESTS, READER, WEDDING, replyByOf } from './GuestsSample.ts';
+import { REPLY_WORD, type ReplyKind, W, say } from './GuestsWords.ts';
 
 /** sc-1301's scanner, by guests-a-spec §19's ?state=: each result the boards draw. */
 export const SCAN_STATES = [
@@ -91,6 +91,17 @@ const READ_IN: Partial<Record<ScanState, string | null>> = {
   notOnList: null,
   offlineNotOnList: null,
 };
+
+export function lineOf(p: Scanned, locale: string, twice: boolean): string {
+  if (p.arrivedAt != null) {
+    const at = say.arrivedAt(p.arrivedAt, p.by ?? '');
+    if (p.companion) return say.companionOf(at);
+    return twice ? at : `${REPLY_WORD[p.kind]} · ${at}`;
+  }
+  if (p.companion) return p.kind === 'held' ? W.companionHeld : say.companionOf(REPLY_WORD[p.kind]);
+  const g = p.kind === 'notcoming' ? GUESTS.find((one) => one.key === p.key) : undefined;
+  return g == null ? REPLY_WORD[p.kind] : replyLine(g, locale, replyByOf(WEDDING));
+}
 
 export function scannedOf(state: ScanState | null): string | null | undefined {
   return state != null && Object.hasOwn(READ_IN, state) ? READ_IN[state] : undefined;

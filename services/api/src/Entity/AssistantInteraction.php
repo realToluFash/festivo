@@ -69,6 +69,10 @@ class AssistantInteraction
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $systemPrompt;
 
+    /** SHA-256 of the context's prompt files as sent; the erasure keeps it, and turns recorded before sc-3986 have none. */
+    #[ORM\Column(type: Types::STRING, length: 64, nullable: true, options: ['fixed' => true])]
+    private ?string $promptVersion;
+
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $userPrompt;
 
@@ -152,6 +156,7 @@ class AssistantInteraction
         array $resources = [],
         int $cacheCreationInputTokens = 0,
         int $cacheReadInputTokens = 0,
+        ?string $promptVersion = null,
     ) {
         $this->id = Uuid::v7();
         $this->occurredAt = new DateTimeImmutable();
@@ -168,6 +173,7 @@ class AssistantInteraction
         $this->locale = $locale;
         $this->outcome = $outcome;
         $this->systemPrompt = $systemPrompt;
+        $this->promptVersion = $promptVersion;
         $this->userPrompt = $userPrompt;
         $this->resourceContext = $resourceContext;
         $this->toolsOffered = $toolsOffered;
@@ -249,6 +255,11 @@ class AssistantInteraction
     public function getSystemPrompt(): ?string
     {
         return $this->systemPrompt;
+    }
+
+    public function getPromptVersion(): ?string
+    {
+        return $this->promptVersion;
     }
 
     public function getUserPrompt(): ?string
