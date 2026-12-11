@@ -3,6 +3,7 @@
 import argparse
 import datetime
 import io
+import tempfile
 import unittest
 from contextlib import redirect_stdout
 from unittest import mock
@@ -1384,6 +1385,29 @@ class Merging(Base):
         self.assertEqual(self.state(1), "Passed Code Review")
         body = post.call_args.args[4]
         self.assertEqual(github.verdict({"body": body}), {"verdict": "pass", "sha": HEAD})
+
+    def test_the_summary_is_read_from_its_file(self):
+        self.fake.add(1, "In Review", ["dev2"])
+        store.put_pr(self.db, pr())
+        with tempfile.NamedTemporaryFile("w", suffix=".md") as summary, \
+                mock.patch("soirely_queue.github.live", return_value=self.live()), \
+                mock.patch("soirely_queue.github.post_review", return_value={}) as post, \
+                mock.patch("soirely_queue.sync.sync_github"), \
+                mock.patch("soirely_queue.actions.Context",
+                           lambda db, role, cache: self.as_(role)), \
+                mock.patch("sys.stdin", io.StringIO("")), redirect_stdout(io.StringIO()):
+            summary.write("| AC bullet | Code | Test | |\n")
+            summary.flush()
+            cli.write(actions.review)(
+                mock.Mock(db=self.db, role="lead"),
+                args(pr=9, verdict="pass", findings=None, qa=None, text=None,
+                     summary=summary.name))
+            self.assertIn("## Review (from lead)\n\n| AC bullet | Code | Test | |",
+                          post.call_args.args[4])
+            open(summary.name, "w").close()
+            with self.assertRaisesRegex(actions.Refused, "is empty"):
+                actions.review(self.as_("lead"), args(pr=9, verdict="pass", findings=None,
+                                                      qa=None, text=None, summary=summary.name))
 
     def test_a_pass_on_a_follow_up_leaves_the_story_and_wakes_no_tester(self):
         for state in ("Ready For QA", "In QA", "Failed QA", "Passsed QA", "Done"):
