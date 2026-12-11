@@ -1,0 +1,24 @@
+# Needs ${METRO_URL}, ${S} the event, ${ORIENT} (LANDSCAPE_LEFT, or PORTRAIT on a landscape-natural tablet), and a seed with a guest
+# at Table 4 · Main hall and the Williams guest on the row seat, Seat 12 · By the bar (Upper balcony east).
+# sc-60684: Check-in with seats and the demo's door state, on the tablet on its side.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${S}/check-in
+- extendedWaitUntil: { visible: { id: 'checkIn.search' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- assertVisible: '.*Table 4 · Main hall.*'
+- takeScreenshot: land-door-top
+- scrollUntilVisible: { element: '.*Upper balcony east.*', direction: DOWN, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: '.*Seat 12 · By the bar.*'
+- takeScreenshot: land-door-foot
+- openLink: ${METRO_URL}/--/demo/guests/check-in?state=door
+- extendedWaitUntil: { visible: '.*Garden side.*', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: land-demo-door
+- scrollUntilVisible: { element: '.*By the bar.*', direction: DOWN, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: '.*By the bar.*'
+- takeScreenshot: land-demo-door-mid
+- setOrientation: PORTRAIT
