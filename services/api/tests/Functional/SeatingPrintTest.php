@@ -242,7 +242,6 @@ final class SeatingPrintTest extends ApiTestCase
         }
         $second = $this->addTable();
         $this->seat($private['host'], $second, 1);
-        $this->seat($private['companion'], $second, 2);
         self::service(ScriptedRenderMaker::class)->real();
 
         foreach (['table-lists', 'table-cards'] as $document) {
@@ -549,7 +548,6 @@ final class SeatingPrintTest extends ApiTestCase
         $table = $this->addTable(4);
         $private = $this->seedPrivateGuests();
         $this->seat($private['host'], $table, 1);
-        $this->seat($private['companion'], $table, 2);
 
         $html = $this->print('floor-plan');
 
@@ -936,7 +934,6 @@ final class SeatingPrintTest extends ApiTestCase
         $private = $this->seedPrivateGuests();
         $first = (self::em()->getRepository(SeatingTable::class)->findOneBy(['name' => 'Table 1']) ?? self::fail('no Table 1'))->getId()->toRfc4122();
         $this->seat($private['host'], $first, 1);
-        $this->seat($private['companion'], $first, 2);
         self::service(ScriptedRenderMaker::class)->real();
 
         $started = \microtime(true);

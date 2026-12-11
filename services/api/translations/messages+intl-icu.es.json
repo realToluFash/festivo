@@ -186,6 +186,8 @@
     "seating.table_full": "No queda sitio en {table}. Elija otra mesa o libere antes algún asiento.",
     "seating.table_short": "{free, plural, one {En {table} queda {free, number} asiento libre.} many {En {table} quedan {free, number} de asientos libres.} other {En {table} quedan {free, number} asientos libres.}} {name} y sus acompañantes son {party, number}.",
     "seating.seat_taken": "Alguien acaba de ocupar ese asiento. {name} sigue sin asiento.",
+    "seating.seat_taken_seated": "Alguien acaba de ocupar ese asiento. {name} tiene ahora asiento en {place}.",
+    "seating.seat_taken_seated_row": "Alguien acaba de ocupar ese asiento. {name} tiene ahora asiento en la Fila {place}.",
     "seating.undo_stale": "Estos asientos han cambiado desde entonces. No se ha deshecho nada.",
     "seating.table_gone": "Esa mesa ya no está en el plano. Elija otra mesa.",
     "seating.table_below_seated": "{count, plural, one {{count, number, ::group-auto} invitado tiene asiento aquí. Muévalo primero} many {{count, number, ::group-auto} de invitados tienen asiento aquí. Muévalos primero} other {{count, number, ::group-auto} invitados tienen asiento aquí. Muévalos primero}} o mantenga {keep, plural, one {{keep, number} asiento} many {{keep, number} de asientos} other {{keep, number} asientos}}.",
