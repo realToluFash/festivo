@@ -35,8 +35,9 @@ import {
   serverClock,
   countdownDeadline,
   countdownEdges,
-  countdownReads,
+  countdownNow,
   readFewAtATime,
+  createReadGate,
   type Who,
   audienceRefusal,
   deletedGroups,
@@ -221,6 +222,9 @@ const SAID_AFTER_FOCUS_MS = 1500;
 const SETTLED_MS = 400;
 /** After the ten seconds end, the worker has handed the message to the sender. */
 const COUNTDOWN_SETTLES_MS = 1500;
+
+/** Every read of Messages takes its turn here, so a countdown's start and its Cancel never wait behind them (sc-134137). */
+const gate = createReadGate();
 
 export interface PageBack {
   label: string;
@@ -486,7 +490,10 @@ export function EventMessages({
     }
     let current = true;
 
-    api.guestMessages(event.id).then(
+    gate(
+      (signal) => api.guestMessages(event.id, { signal }),
+      () => !current,
+    ).then(
       (found) => {
         if (!current) return;
         failing.answered('list');
@@ -515,7 +522,10 @@ export function EventMessages({
     if (!reads) return undefined;
     let current = true;
 
-    api.waitingForCredits(event.id).then(
+    gate(
+      (signal) => api.waitingForCredits(event.id, { signal }),
+      () => !current,
+    ).then(
       (found) => current && setHeld(found),
       () => undefined,
     );
@@ -532,7 +542,10 @@ export function EventMessages({
     if (!reads) return undefined;
     let current = true;
 
-    api.automaticMessages(event.id).then(
+    gate(
+      (signal) => api.automaticMessages(event.id, { signal }),
+      () => !current,
+    ).then(
       (card) => current && setAuto({ kind: 'loaded', card }),
       () => current && setAuto((was) => (was.kind === 'loaded' ? was : { kind: 'failed' })),
     );
@@ -575,7 +588,10 @@ export function EventMessages({
     if (sentDay == null) return undefined;
     let current = true;
 
-    api.automaticSend(event.id, sentDay).then(
+    gate(
+      (signal) => api.automaticSend(event.id, sentDay, { signal }),
+      () => !current,
+    ).then(
       (found) => {
         if (!current) return;
         setSentSend(found);
@@ -596,7 +612,10 @@ export function EventMessages({
     }
     let current = true;
 
-    api.guestMessage(event.id, openId).then(
+    gate(
+      (signal) => api.guestMessage(event.id, openId, { signal }),
+      () => !current,
+    ).then(
       (found) => {
         if (!current) return;
         failing.answered('open');
@@ -624,7 +643,11 @@ export function EventMessages({
 
     readFewAtATime(
       followIds.split(' '),
-      (id) => api.guestMessage(event.id, id),
+      (id) =>
+        gate(
+          (signal) => api.guestMessage(event.id, id, { signal }),
+          () => !current,
+        ),
       () => !current,
     ).then(
       (found) => {
@@ -1655,6 +1678,7 @@ export function EventMessages({
     const busy = followUp ? `${t('eventMessages.followUp')} · ` : '';
     const goes = row.goesAt == null ? '' : formatEventMoment(row.goesAt, zone, locale);
     const ended = row.endedAt == null ? '' : formatEventClock(row.endedAt, zone, locale);
+    const counting = row.state === 'countdown' ? countdownNow(row) : null;
     const shown =
       row.state === 'scheduled'
         ? {
@@ -1688,13 +1712,11 @@ export function EventMessages({
                 }
               : {
                   line: `${busy}${
-                    row.state === 'countdown'
-                      ? row.sendsAt == null
+                    counting == null
+                      ? rowLine(t, row, first)
+                      : counting.sending
                         ? `${audience} · ${t('eventMessages.sending')}`
-                        : t('eventMessages.sendingIn', {
-                            count: countdownReads(row, { lowest: 1 }),
-                          })
-                      : rowLine(t, row, first)
+                        : t('eventMessages.sendingIn', { count: counting.count })
                   }`,
                   when: rowWhen(row.sentAt, now, locale, event.timeZone),
                   tag:
