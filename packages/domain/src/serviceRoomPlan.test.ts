@@ -17,6 +17,7 @@ import {
   planStop,
   pressSort,
   roomSections,
+  roomWord,
   sortedRows,
 } from './serviceRoomPlan.ts';
 import type { PlateStage } from './serviceStages.ts';
@@ -95,6 +96,28 @@ describe('roomSections', () => {
     expect(planOrder(sections)).toEqual(['Table 1', 'Table 2', 'Table 10', 'Table 3']);
   });
 
+  it('takes a section’s tables, then its rows, then its blocks of seats, with No section last (sc-146603)', () => {
+    const row = { ...table('Row A', 'B', null), kind: 'row' as const };
+    const seats = {
+      ...table('seats', 'B', null),
+      key: 'Seats 1 to 6',
+      kind: 'block' as const,
+      name: null,
+      seats: ['1', '2', '3', '4', '5', '6'],
+    };
+    const tables = [table('Table 12', null, null), seats, row, ...OUT_OF_ORDER];
+
+    expect(planOrder(roomSections(floor(tables), 'en'))).toEqual([
+      'Table 1',
+      'Table 2',
+      'Table 10',
+      'Row A',
+      'Seats 1 to 6',
+      'Table 3',
+      'Table 12',
+    ]);
+  });
+
   it('names who is on each section, and nobody on one with no people', () => {
     const sections = roomSections(floor(OUT_OF_ORDER), 'en');
 
@@ -168,6 +191,48 @@ describe('Behind on the plan and on Floor', () => {
 
     expect(words(list)).toEqual(words(plan));
     expect(words(onFloor)).toEqual(words(plan));
+  });
+});
+
+describe('roomWord', () => {
+  function waiting(stage: PlateStage, items: string[]): ServiceTableRead {
+    const one = table('Table 9', 'B', stage);
+    const [g] = one.guests;
+    if (g?.order == null) throw new Error('no order');
+
+    return {
+      ...one,
+      guests: [
+        { ...g, order: { ...g.order, held: true, waitingForChoice: items } },
+        guest('b', order('served')),
+      ],
+    };
+  }
+
+  it('reads Waiting for a choice while a guest waits on an item run out, ahead of To serve and Waiting on the kitchen', () => {
+    const [plain] = floorTables(floor([waiting('toServe', [])]));
+    const [choice] = floorTables(floor([waiting('toServe', ['chicken'])]));
+
+    expect(plain == null ? null : roomWord(plain)).toBe('waitingOnTheKitchen');
+    expect(choice == null ? null : roomWord(choice)).toBe('waitingForChoice');
+  });
+
+  it('keeps Behind first', () => {
+    const room = {
+      tables: [{ key: 'Table 9', wait: 25, behind: true }],
+      sections: [],
+      behindAfter: 20,
+      alerts: [],
+    };
+    const [behind] = floorTables(floor([waiting('toServe', ['chicken'])], room));
+
+    expect(behind == null ? null : roomWord(behind)).toBe('behind');
+  });
+
+  it('leaves every other word as Floor has it', () => {
+    const [served] = floorTables(floor([table('Table 1', 'A', 'served')]));
+
+    expect(served == null ? null : roomWord(served)).toBe('served');
   });
 });
 

@@ -82,7 +82,8 @@ export interface ConsultationInput {
 export interface CalendarConsultation {
   id: string;
   enquiryId: string;
-  clientName: string;
+  /** Null once its enquiry is erased (sc-31235). */
+  clientName: string | null;
   startsAt: string;
   endsAt: string;
   timeZone: string;

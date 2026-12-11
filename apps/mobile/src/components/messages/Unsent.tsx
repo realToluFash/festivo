@@ -1,4 +1,4 @@
-import { ApiError, type GuestMessageDetails } from '@soirely/api-client';
+import { ApiError, CANCEL_ANSWER_MS, type GuestMessageDetails } from '@soirely/api-client';
 import {
   type Counting,
   countdownReads,
@@ -68,6 +68,7 @@ export function CountdownLine({
   const counting = useRef(message);
   const over = useRef(onOver);
   const { id } = message;
+  const shown = Math.min(seconds, countdownReads(message, { lowest: 1 }));
 
   useEffect(() => {
     counting.current = message;
@@ -150,19 +151,19 @@ export function CountdownLine({
             accessible={false}
             style={[styles.accent, styles.figures]}
           >
-            {seconds}
+            {shown}
           </Text>
         </View>
       </View>
       <Text size={14.5} weight="semibold" style={styles.figures}>
-        {t('eventMessages.sendingIn', { count: seconds })}
+        {t('eventMessages.sendingIn', { count: shown })}
       </Text>
       <TextAction
         ref={cancelRef}
         label={t('eventMessages.cancel')}
         renderMark={(ink) => <MessageGlyph name="undo" size={17} ink={ink} weight={2.3} />}
         onPress={() => {
-          holdCountdown(message, seconds);
+          holdCountdown(message, shown, CANCEL_ANSWER_MS);
           onCancel();
         }}
         testID="messages.countdown.cancel"

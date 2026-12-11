@@ -38,20 +38,12 @@ import {
   type Moment,
   type ReachFilter,
   type TellChange,
-  countOf,
   dayWords,
   laterRefused,
 } from './MessagesModel.ts';
 import { STANDARD, type TellRun, UNREACHABLE, figuresArrive, tellTitle } from './TellKinds.ts';
 import type { FilterOption } from './Reach.ts';
-import {
-  TO_ORDER,
-  TO_WORD,
-  type ToGroup,
-  formatCount,
-  EVENT_ENDS,
-  MATCHES,
-} from './MessagesSample.ts';
+import { formatCount, EVENT_ENDS, MATCHES } from './MessagesSample.ts';
 import { W, say } from './MessagesWords.ts';
 
 type Opener = RefObject<ScreenReaderTarget | null>;
@@ -91,86 +83,6 @@ function SheetHead({
       </Text>
       <CloseX label={close} onPress={onClose} />
     </View>
-  );
-}
-
-/** To, as a radio group: a sheet on the phone, a 360 popover under the chip on the iPad; focus starts on the one picked. */
-export function ToPicker({
-  open,
-  to,
-  zero = [],
-  phone,
-  at,
-  opener,
-  onChoose,
-  onClose,
-}: {
-  open: boolean;
-  to: ToGroup;
-  zero?: readonly ToGroup[];
-  phone: boolean;
-  at: Anchor | null;
-  opener: Opener;
-  onChoose: (to: ToGroup) => void;
-  onClose: () => void;
-}) {
-  const picked = useRef<ViewInstance>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const later = setTimeout(() => moveScreenReaderFocus(picked.current), 600);
-
-    return () => clearTimeout(later);
-  }, [open]);
-
-  const body = (
-    <View style={phone ? styles.sheetBody : styles.menuBody}>
-      <SheetHead title={W.to} close={W.closeTo} onClose={onClose} />
-      <View accessibilityRole="radiogroup">
-        {TO_ORDER.map((group) => (
-          <Row
-            key={group}
-            ref={group === to ? picked : undefined}
-            title={TO_WORD[group]}
-            lead={<RadioMark on={group === to} />}
-            value={String(countOf(group, zero))}
-            accent={group === to}
-            pad={tokens.spaceSm}
-            onPress={() => onChoose(group)}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: group === to }}
-            accessibilityLabel={`${TO_WORD[group]}, ${countOf(group, zero)}`}
-            testID={`messages.to.${group}`}
-          />
-        ))}
-      </View>
-    </View>
-  );
-
-  if (phone)
-    return (
-      <Sheet
-        open={open}
-        onClose={onClose}
-        scrimLabel={W.closeTo}
-        opener={opener}
-        testID="messages.toSheet"
-      >
-        {body}
-      </Sheet>
-    );
-
-  return (
-    <AnchoredMenu
-      at={open ? at : null}
-      onClose={onClose}
-      opener={opener}
-      width={360}
-      align="start"
-      testID="messages.toPopover"
-    >
-      {body}
-    </AnchoredMenu>
   );
 }
 

@@ -53,11 +53,12 @@ class AssistantInteraction
     #[ORM\Column(type: Types::STRING, length: 60)]
     private string $usageFeature;
 
-    #[ORM\Column(type: Types::STRING, length: 40)]
-    private string $provider;
+    /** Null for a turn refused before any provider was asked (sc-3991). */
+    #[ORM\Column(type: Types::STRING, length: 40, nullable: true)]
+    private ?string $provider;
 
-    #[ORM\Column(type: Types::STRING, length: 80)]
-    private string $model;
+    #[ORM\Column(type: Types::STRING, length: 80, nullable: true)]
+    private ?string $model;
 
     #[ORM\Column(type: Types::STRING, length: 8)]
     private string $locale;
@@ -67,6 +68,10 @@ class AssistantInteraction
 
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $systemPrompt;
+
+    /** SHA-256 of the context's prompt files as sent; the erasure keeps it, and turns recorded before sc-3986 have none. */
+    #[ORM\Column(type: Types::STRING, length: 64, nullable: true, options: ['fixed' => true])]
+    private ?string $promptVersion;
 
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $userPrompt;
@@ -128,11 +133,11 @@ class AssistantInteraction
         ?Uuid $eventId,
         string $context,
         string $usageFeature,
-        string $provider,
-        string $model,
+        ?string $provider,
+        ?string $model,
         string $locale,
         string $outcome,
-        string $systemPrompt,
+        ?string $systemPrompt,
         ?string $userPrompt,
         ?string $resourceContext,
         array $toolsOffered,
@@ -142,6 +147,7 @@ class AssistantInteraction
         int $inputTokens = 0,
         int $outputTokens = 0,
         array $resources = [],
+        ?string $promptVersion = null,
     ) {
         $this->id = Uuid::v7();
         $this->occurredAt = new DateTimeImmutable();
@@ -158,6 +164,7 @@ class AssistantInteraction
         $this->locale = $locale;
         $this->outcome = $outcome;
         $this->systemPrompt = $systemPrompt;
+        $this->promptVersion = $promptVersion;
         $this->userPrompt = $userPrompt;
         $this->resourceContext = $resourceContext;
         $this->toolsOffered = $toolsOffered;
@@ -214,12 +221,12 @@ class AssistantInteraction
         return $this->usageFeature;
     }
 
-    public function getProvider(): string
+    public function getProvider(): ?string
     {
         return $this->provider;
     }
 
-    public function getModel(): string
+    public function getModel(): ?string
     {
         return $this->model;
     }
@@ -237,6 +244,11 @@ class AssistantInteraction
     public function getSystemPrompt(): ?string
     {
         return $this->systemPrompt;
+    }
+
+    public function getPromptVersion(): ?string
+    {
+        return $this->promptVersion;
     }
 
     public function getUserPrompt(): ?string

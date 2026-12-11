@@ -16,6 +16,7 @@ import {
   arranged,
   chairChosen,
   itemChosen,
+  savingListener,
   snapper,
 } from '../../kit/seatingArrange.ts';
 import type { ListRow } from '../../kit/seatingList.ts';
@@ -42,6 +43,7 @@ export function useSeatingArrange({
   adopt,
   reload,
   tell,
+  onSaving,
 }: {
   event: OrganisationEvent;
   seating: Seating | null;
@@ -49,6 +51,7 @@ export function useSeatingArrange({
   adopt: (seating: Seating) => void;
   reload: () => void;
   tell: (said: Said | null) => void;
+  onSaving: () => void;
 }) {
   const { t } = useTranslation();
   const [choice, setChoice] = useState<ArrangeChoice>(itemChosen(null));
@@ -86,7 +89,7 @@ export function useSeatingArrange({
     () =>
       writer.listen({
         adopt,
-        saveLine: setSave,
+        saveLine: savingListener(setSave, onSaving),
         changed: (error, item) => {
           tell({ tone: 'amber', words: changedWords(error, item) });
           reload();
@@ -101,7 +104,7 @@ export function useSeatingArrange({
         },
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [writer, adopt, reload, tell, t],
+    [writer, adopt, reload, tell, onSaving, t],
   );
   useEffect(() => writer.seen(seating), [writer, seating]);
 

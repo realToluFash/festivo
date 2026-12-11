@@ -2,12 +2,12 @@ import {
   type FloorGuest,
   type FloorRead,
   type FloorTable,
-  type FloorWord,
   type Freshness,
   type GuestRequestRead,
   type PlateStage,
   type RequestAction,
   type RoomAlertRead,
+  type RoomWord,
   type RoomSection,
   type RoomSort,
   type RoomSortKey,
@@ -34,6 +34,7 @@ import {
   requestActions,
   roomAlerts,
   roomSections,
+  roomWord,
   sortedRows,
   typedWithin,
 } from '@soirely/domain';
@@ -47,10 +48,12 @@ import { type RequestClosing, type RequestTaken, useFloor } from '../../public/u
 import { sectionName } from '../../../sectionName.ts';
 import { SKELETON_AFTER_MS, useShownAfter } from '../../../shownAfter.ts';
 import { FlagLine } from './FlagLine.tsx';
-import { HowItsGoing } from './HowItsGoing.tsx';
+import { ChooseButton, HowItsGoing } from './HowItsGoing.tsx';
 import { alertWords } from './howItsGoingRead.ts';
 import { SectionQueues } from './SectionQueue.tsx';
 import { TeamView } from './TeamView.tsx';
+import { RunOutPanel } from './RunOutPanel.tsx';
+import type { RunOutTarget } from './runOutChoice.ts';
 import { servingTableName } from './servingTableName.ts';
 import './room.css';
 
@@ -58,10 +61,11 @@ const VIEW_KEY = 'soirely.serviceRoom.view';
 
 const REREAD_MS = 30_000;
 
-type Shape = 'clock' | 'ring' | 'dot' | 'hatched' | 'dashed' | 'grey' | 'filled';
+type Shape = 'clock' | 'ban' | 'ring' | 'dot' | 'hatched' | 'dashed' | 'grey' | 'filled';
 
-const SHAPE_OF_WORD: Record<FloorWord, Shape> = {
+const SHAPE_OF_WORD: Record<RoomWord, Shape> = {
   behind: 'clock',
+  waitingForChoice: 'ban',
   toServe: 'ring',
   onATray: 'dot',
   waitingOnTheKitchen: 'hatched',
@@ -87,6 +91,7 @@ const ALERT_GLYPH: Record<RoomAlertRead['kind'], GlyphName> = {
   leftBehind: 'flag',
   stationNobody: 'userX',
   paused: 'pause',
+  runOut: 'slash',
 };
 
 type CardLine = 'offline' | 'notTaken' | 'failed' | 'notClosed' | 'closeFailed' | 'stage' | 'flag';
@@ -124,7 +129,7 @@ function peopleOf(people: readonly { name: string }[]): string {
 }
 
 function wordSaid(t: TFunction, table: FloorTable): string {
-  const word = t(`service.floor.word.${table.word}`, { count: table.wait ?? 0 });
+  const word = t(`service.floor.word.${roomWord(table)}`, { count: table.wait ?? 0 });
 
   return table.earlierCourse == null
     ? word
@@ -143,9 +148,9 @@ function tableSaid(t: TFunction, table: FloorTable, request: boolean): string {
   const parts = [
     tableName(t, table),
     ...(table.earlierCourse == null ? [] : [table.earlierCourse]),
-    ...(table.word === 'behind'
+    ...(roomWord(table) === 'behind'
       ? [t('service.room.behind'), t('service.room.said.minutes', { count: table.wait ?? 0 })]
-      : [t(`service.floor.word.${table.word}`)]),
+      : [t(`service.floor.word.${roomWord(table)}`)]),
     ...(request ? [t('service.room.said.request')] : []),
     t('service.floor.covers', { count: table.covers }),
     ...(table.flagged.length > 0
@@ -166,6 +171,7 @@ function heldItem(t: TFunction, item: { name: string | null } | undefined, key: 
 
 function Mark({ shape }: { shape: Shape }) {
   if (shape === 'clock') return <Glyph name="behind" size={14} weight={2.2} />;
+  if (shape === 'ban') return <Glyph name="slash" size={14} weight={2.2} />;
 
   return <span className="sr-shape" data-shape={shape} aria-hidden="true" />;
 }
@@ -174,8 +180,8 @@ function StateLine({ table }: { table: FloorTable }) {
   const { t } = useTranslation();
 
   return (
-    <span className="sr-state" data-word={table.word}>
-      <Mark shape={SHAPE_OF_WORD[table.word]} />
+    <span className="sr-state" data-word={roomWord(table)}>
+      <Mark shape={SHAPE_OF_WORD[roomWord(table)]} />
       <span>{wordSaid(t, table)}</span>
     </span>
   );
@@ -323,6 +329,9 @@ function Room({
   const [lines, setLines] = useState<Record<string, CardLine>>({});
   const [offline, setOffline] = useState(false);
   const [say, setSay] = useState('');
+  const [runOut, setRunOut] = useState<{ target: RunOutTarget; opener: string } | null>(null);
+  const [runOutRefused, setRunOutRefused] = useState(false);
+  const [changed, setChanged] = useState(0);
   const focusTo = useRef('');
   const heard = useRef<Set<string> | null>(null);
   const started = phase !== 'notStarted';
@@ -337,7 +346,11 @@ function Room({
 
   useEffect(() => {
     if (focusTo.current === '') return;
-    document.querySelector<HTMLElement>(focusTo.current)?.focus();
+    const first = focusTo.current
+      .split(' | ')
+      .map((selector) => document.querySelector<HTMLElement>(selector))
+      .find((node) => node != null);
+    first?.focus();
     focusTo.current = '';
   });
 
@@ -352,6 +365,26 @@ function Room({
     // Only a change in which alerts are listed is announced.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [alertIds]);
+
+  function openRunOut(target: RunOutTarget, opener: string): void {
+    if (!online) {
+      setRunOutRefused(true);
+      setSay(t('service.needsConnection.replace'));
+      return;
+    }
+    setRunOutRefused(false);
+    setRunOut({ target, opener });
+  }
+
+  /** Focus goes back to what opened the panel, else the item's kitchen line, else a heading that stays. */
+  function closeRunOut(): void {
+    if (runOut == null) return;
+    const line = runOut.opener.replace(/^\[data-run-out-choose=/u, '[data-run-out-line=');
+    setRunOut(null);
+    focusTo.current = [runOut.opener, line, '#hg-kitchen-heading', '#sr-alerts-heading'].join(
+      ' | ',
+    );
+  }
 
   function choose(next: ServiceView): void {
     setView(next);
@@ -429,6 +462,12 @@ function Room({
           <span>{t('service.room.offline')}</span>
         </div>
       )}
+      {runOutRefused && !online && (
+        <div className="rk-refused" role="status">
+          <Glyph name="wifiOff" size={18} />
+          <span>{t('service.needsConnection.replace')}</span>
+        </div>
+      )}
       <Views view={view} manage={read.manage} onChoose={choose} />
       {view === 'team' && read.manage ? (
         <TeamView eventId={eventId} online={online} opens={teamOn} />
@@ -440,6 +479,8 @@ function Room({
             onTeam={read.manage ? team : undefined}
             giveFirst={giveFirst}
             onGiveOpened={() => setGiveFirst(null)}
+            onChoose={openRunOut}
+            changed={changed}
             onGoToTable={(alert) => {
               choose(hasPlan ? 'plan' : 'list');
               openPanel(alert.table, alert.kind === 'request' ? alert.request : null);
@@ -541,10 +582,30 @@ function Room({
                   choose('going');
                 }}
                 onTeam={team}
+                onChoose={openRunOut}
               />
             )
           )}
         </div>
+      )}
+      {runOut != null && read.manage && (
+        <RunOutPanel
+          key={`${runOut.target.course}:${runOut.target.item}`}
+          eventId={eventId}
+          target={runOut.target}
+          online={online}
+          freshness={floor.freshness}
+          onClose={closeRunOut}
+          onChanged={() => {
+            setChanged((n) => n + 1);
+            floor.retry();
+          }}
+          onAvailable={(said) => {
+            setRunOut(null);
+            setSay(said);
+            focusTo.current = '#hg-kitchen-heading | #sr-alerts-heading';
+          }}
+        />
       )}
       <div className="visually-hidden" aria-live="polite">
         {say}
@@ -635,7 +696,7 @@ function Plan({
                       id={tileId(table.key)}
                       type="button"
                       className="sr-tile"
-                      data-word={table.word}
+                      data-word={roomWord(table)}
                       aria-label={tableSaid(t, table, request)}
                       aria-expanded={open === table.key}
                       tabIndex={stop === table.key ? 0 : -1}
@@ -667,15 +728,21 @@ function Plan({
           </div>
         ))}
       </div>
-      <Key behindAfter={read.room?.behindAfter} />
+      <Key
+        behindAfter={read.room?.behindAfter}
+        choice={sections.some((section) =>
+          section.tables.some((table) => roomWord(table) === 'waitingForChoice'),
+        )}
+      />
     </section>
   );
 }
 
-function Key({ behindAfter }: { behindAfter: number | undefined }) {
+function Key({ behindAfter, choice }: { behindAfter: number | undefined; choice: boolean }) {
   const { t } = useTranslation();
-  const words: FloorWord[] = [
+  const words: RoomWord[] = [
     'behind',
+    ...(choice ? ['waitingForChoice' as const] : []),
     'toServe',
     'onATray',
     'waitingOnTheKitchen',
@@ -813,6 +880,7 @@ function Alerts({
   onGo,
   onGive,
   onTeam,
+  onChoose,
 }: {
   alerts: readonly RoomAlertRead[];
   tables: readonly FloorTable[];
@@ -820,6 +888,7 @@ function Alerts({
   onGo: (alert: RoomAlertRead & { table: string }) => void;
   onGive: (alert: RoomAlertRead) => void;
   onTeam: (place: string) => void;
+  onChoose: (target: RunOutTarget, opener: string) => void;
 }) {
   const { t } = useTranslation();
   const nameOf = (key: string) => {
@@ -843,7 +912,7 @@ function Alerts({
 
   return (
     <section className="rk-card sr-side" aria-labelledby="sr-alerts-heading">
-      <h2 id="sr-alerts-heading" className="rk-card-title">
+      <h2 id="sr-alerts-heading" className="rk-card-title" tabIndex={-1}>
         {t('service.room.alerts.title')}
       </h2>
       {alerts.length === 0 ? (
@@ -860,7 +929,9 @@ function Alerts({
                 <span className="rk-meta">{sub(alert)}</span>
                 {alert.kind === 'allergy' && <AlertFlag guest={guestOf(alert.guestId)} />}
                 {alert.kind === 'leftBehind' && <FlagLine guest={alert.guest} />}
-                {alert.kind === 'paused' ? (
+                {alert.kind === 'runOut' ? (
+                  <ChooseButton className="sr-go" alert={alert} onChoose={onChoose} />
+                ) : alert.kind === 'paused' ? (
                   <button
                     className="button button-primary sr-go"
                     type="button"

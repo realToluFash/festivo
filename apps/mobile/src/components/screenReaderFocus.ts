@@ -46,6 +46,12 @@ export function moveScreenReaderFocus(view: ScreenReaderTarget | null): void {
   });
 }
 
+/** Hands focus back to `view` once what covered it has gone. On Android a keyboard's focus goes to the window's first view when the focused one unmounts, so it is moved as well as TalkBack's. */
+export function moveFocusBack(view: ScreenReaderTarget | null): void {
+  moveScreenReaderFocus(view);
+  if (Platform.OS === 'android' && view != null && view.isConnected) view.focus();
+}
+
 /** Whether a screen reader is on, false until the answer comes. */
 export function useScreenReaderOn(): boolean {
   return useScreenReader() === true;

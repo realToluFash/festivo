@@ -22,7 +22,7 @@ import { WhoPill } from './SeatingTables.tsx';
 
 export type ChairAct = 'unseat' | 'move' | 'mark' | 'seat' | 'swap';
 
-function Title({ words, onClose }: { words: string; onClose: () => void }) {
+export function SheetTitle({ words, onClose }: { words: string; onClose: () => void }) {
   const { t } = useTranslation();
 
   return (
@@ -73,7 +73,7 @@ export function PlaceSheet({
 
   return (
     <SheetScrollView contentContainerStyle={styles.sheet}>
-      <Title words={name} onClose={onClose} />
+      <SheetTitle words={name} onClose={onClose} />
       <Text size={14} weight="medium" style={styles.secondary}>
         {t('seating.tableLine', {
           shape: kindWords(t, row),
@@ -209,7 +209,7 @@ export function MoveSheet({
 
   return (
     <SheetScrollView contentContainerStyle={styles.sheet}>
-      <Title words={t('seating.moveWho', { name: who })} onClose={onClose} />
+      <SheetTitle words={t('seating.moveWho', { name: who })} onClose={onClose} />
       <Text size={14} weight="medium" style={styles.secondary}>
         {targets.length === 0 ? t('seating.roomForNone', { count: 1 }) : t('seating.moveToLine')}
       </Text>
@@ -265,7 +265,7 @@ export function ChoiceSheet({
 
   return (
     <SheetScrollView contentContainerStyle={styles.sheet}>
-      <Title words={title} onClose={onCancel} />
+      <SheetTitle words={title} onClose={onCancel} />
       {line != null && (
         <ReadOut words={line}>
           <Text size={16} weight="medium">

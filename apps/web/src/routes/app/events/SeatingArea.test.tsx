@@ -5487,6 +5487,24 @@ describe('Seating a guest at a desk (sc-4013)', () => {
     );
   });
 
+  it('keeps the pick and says nothing when the seat answer moved nobody (sc-145124)', async () => {
+    signedIn();
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withGuests([guest()], table())),
+      'POST /api/events/ev_1/seating-plan/guests/seat': () =>
+        moved(withGuests([guest()], table()), []),
+    });
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    fireEvent.click(screen.getByRole('button', { name: /Ada Obi/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Table 1, (?!Seat)/ }));
+
+    await waitFor(() => expect(sent.some((one) => one.line.endsWith('/guests/seat'))).toBe(true));
+    expect(await screen.findByRole('button', { name: /Ada Obi/, pressed: true })).toBeDefined();
+    expect(screen.queryByText(/are at|is at/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
+
   it('says a full table and a short one, keeping the pick, and seats just the guest when asked', async () => {
     signedIn();
     const sent = await onSeating({

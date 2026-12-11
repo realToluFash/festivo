@@ -6,6 +6,7 @@ import {
   movedTo,
   teamCandidates,
   teamEmptied,
+  teamLeft,
   teamModeOf,
   teamModes,
   teamMoveOf,
@@ -36,10 +37,26 @@ const places: TeamPlaceLike[] = [
 const read = { places, here: [ADA, BISI, FUNMI, GRACE, KEMI, TUNDE] };
 
 describe('Team (sc-36034)', () => {
-  it('offers only those whose access works the place and who are not on it, those on no station first', () => {
-    expect(teamCandidates(read, 'B').map((one) => one.name)).toEqual(['Funmi', 'Bisi']);
+  it('offers only those whose access works the place, those on no station first', () => {
+    expect(teamCandidates(read, 'B').map((one) => one.name)).toEqual(['Funmi', 'Bisi', 'Grace']);
     expect(teamCandidates(read, 'grill').map((one) => one.name)).toEqual(['Funmi', 'Grace']);
     expect(teamCandidates(read, 'gone')).toEqual([]);
+  });
+
+  it('offers someone on two stations on either of their own, and someone on one never on theirs', () => {
+    expect(teamCandidates(read, 'A').map((one) => one.name)).toEqual(['Funmi', 'Grace', 'Kemi']);
+    expect(teamCandidates(read, 'A').map((one) => one.name)).not.toContain('Bisi');
+    expect(teamModes(GRACE)).toEqual(['instead']);
+    expect(teamLeft(GRACE, 'A')).toEqual([B]);
+    expect(teamEmptied(read, GRACE, 'A', 'instead')).toEqual([]);
+    const alone = {
+      ...read,
+      places: [
+        { ...A, kind: 'section' as const, people: [BISI, GRACE] },
+        { ...B, kind: 'section' as const, people: [GRACE] },
+      ],
+    };
+    expect(teamEmptied(alone, GRACE, 'A', 'instead')).toEqual([B]);
   });
 
   it('asks nothing of someone on no station, As well or Instead of someone on one, and Instead only of someone on two', () => {

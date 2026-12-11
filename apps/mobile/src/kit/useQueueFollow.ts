@@ -1,5 +1,5 @@
 import { type FloorRead, nextView } from '@soirely/domain';
-import { useCallback, useEffect, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
 
 import { dateLocale } from '../i18n/index.ts';
 import { type QueueHeard, queueFollow } from './queueFollow.ts';
@@ -15,7 +15,8 @@ export function useQueueFollow(eventId: string): QueueHeard {
 
 /** Next hears each new Floor read for the queue (sc-36033); the queue is followed afresh when Next opens again. */
 export function useHearQueue(eventId: string, read: FloorRead | null): void {
-  useEffect(() => {
+  // A layout effect, so the toast paints with the table it names rather than a render after it.
+  useLayoutEffect(() => {
     if (read != null) queueFollow.hear(eventId, read, nextView(read, dateLocale()));
   }, [eventId, read]);
 

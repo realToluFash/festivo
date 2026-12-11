@@ -443,7 +443,9 @@ export function markWords(item: MarkItem, locale: string): string {
 }
 
 export function meetingTitle(t: TFunction, item: MeetingItem): string {
-  return t('calendar.consultationLine', { client: item.consultation.clientName });
+  return t('calendar.consultationLine', {
+    client: item.consultation.clientName ?? t('enquiries.erase.erasedEnquiry'),
+  });
 }
 
 export function meetingWords(t: TFunction, item: MeetingItem, locale: string): string {

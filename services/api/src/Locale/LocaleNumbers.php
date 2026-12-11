@@ -17,10 +17,10 @@ final readonly class LocaleNumbers
     }
 
     /** @param non-negative-int $digits A skeleton, as NumberFormatter drops CLDR's minimum grouping digits and writes es 2.000. */
-    public function decimal(int|float $number, int $digits = 0): string
+    public function decimal(int|float $number, int $digits = 0, ?string $locale = null): string
     {
         $precision = 0 === $digits ? 'precision-integer' : '.' . Str\repeat('0', $digits);
 
-        return (string) MessageFormatter::formatMessage(SupportedLocales::plurals($this->translator->getLocale()), '{0,number,::' . $precision . '}', [$number]);
+        return (string) MessageFormatter::formatMessage(SupportedLocales::plurals($locale ?? $this->translator->getLocale()), '{0,number,::' . $precision . '}', [$number]);
     }
 }

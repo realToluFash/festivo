@@ -31,6 +31,7 @@ import {
   ROWS_LANGUAGES,
   ROWS_NAMES,
   ROWS_SIZES,
+  labelGrowth,
   labelSize,
   rowType,
   rowsScale,
@@ -95,7 +96,7 @@ export function RowsSizeScreen({ start }: { start: RowsSizeStart }) {
             row={row}
             first={index === 0}
             dense={dense}
-            scale={scale}
+            grow={(label) => labelGrowth(size, Platform.OS, fontScale, label)}
             cap={cap}
             organisation={ORGANISATION_NAMES[name]}
           />
@@ -157,21 +158,21 @@ function DemoRow({
   row,
   first,
   dense,
-  scale,
+  grow,
   cap,
   organisation,
 }: {
   row: RowWords;
   first: boolean;
   dense: boolean;
-  scale: number;
+  grow: (label: number) => number;
   cap: number;
   organisation: string;
 }) {
   const type = rowType(dense);
   const side = rowSide(dense);
   const [room, setRoom] = useState(0);
-  const titleStart = labelStart(type.title, scale, cap);
+  const titleStart = labelStart(type.title, grow(type.title), cap);
   const [title, setTitle] = useState(titleStart);
 
   return (
@@ -211,7 +212,7 @@ function DemoRow({
         <DemoLabel
           text={row.line}
           size={type.line}
-          start={lineStart(type.line, scale, cap, title)}
+          start={lineStart(type.line, grow(type.line), cap, title)}
           room={room}
           weight="medium"
           secondary

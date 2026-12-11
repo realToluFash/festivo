@@ -15,6 +15,7 @@ import {
   type MakeLive,
   OFFER_MOBILES,
   PART_CREDITS,
+  asSent,
   countryOf,
   creditsOf,
   inviteTextOf,
@@ -196,6 +197,12 @@ describe('the offer’s figures, from the sample', () => {
     expect(smsParts('x'.repeat(307))).toBe(3);
     expect(smsParts('’'.repeat(70))).toBe(1);
     expect(smsParts('’'.repeat(71))).toBe(2);
+  });
+
+  it('sends the API’s whole PlainPunctuation set plain, the one rule Before you come reads too', () => {
+    expect(asSent('‹Bisi› «Tunde» 18\u00A0h\u202F: 2\u2212 3 ‚a‛ „b‟ 5′ 6″', false)).toBe(
+      '\'Bisi\' "Tunde" 18 h : 2- 3 \'a\' "b" 5\' 6"',
+    );
   });
 
   it('reads each state’s credits line', () => {

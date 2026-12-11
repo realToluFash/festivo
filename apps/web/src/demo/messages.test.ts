@@ -6,6 +6,9 @@ import { describe, expect, it } from 'vitest';
 import { sampleEvent } from './events.ts';
 import {
   type Audience,
+  BEFORE_SENT,
+  BEFORE_SENT_STATES,
+  autoSendOf,
   COMING,
   EMPTY_LINE,
   MESSAGE_STATES,
@@ -68,10 +71,10 @@ import { NOT_CANCELLED_STATES } from './messagesNotCancelled.ts';
 const ids = (rows: readonly { id: string }[]) => rows.map((row) => row.id);
 
 describe('Messaging B · Conversations, the rules (sc-31371)', () => {
-  it('has the spec’s 42 states, the notice’s 3, Who it reached’s 8, sc-3942’s 3, sc-3960’s 13, sc-3963’s 9, sc-3950’s 3, sc-3954’s 6, sc-3976’s 17, sc-3971’s 16, sc-3946’s 7, sc-3966’s 7 more, sc-45251’s 14, sc-3978’s 6, sc-4330’s 39, sc-46343’s 19, sc-3942’s 5 refusals, its 10 Choose guests and sc-3974’s list that did not load and its 4 automatic send states, sc-83081’s bell with its 11 and sc-84143’s one, sc-115363’s 3, sc-3932’s 15, sc-134137’s 4, sc-134174’s 7, in order, each linked once from the demo home', () => {
+  it('has the spec’s 42 states, the notice’s 3, Who it reached’s 8, sc-3942’s 3, sc-3960’s 13, sc-3963’s 9, sc-3950’s 3, sc-3954’s 6, sc-3976’s 17, sc-3971’s 16, sc-3946’s 7, sc-3966’s 7 more, sc-45251’s 14, sc-3978’s 6, sc-4330’s 39, sc-46343’s 19, sc-3942’s 5 refusals, its 10 Choose guests and sc-3974’s list that did not load and its 4 automatic send states, sc-83081’s bell with its 11 and sc-84143’s one, sc-115363’s 3, sc-3932’s 15, sc-134137’s 4, sc-134174’s 7, sc-4329’s 4 Before you come sends, in order, each linked once from the demo home', () => {
     const keys = MESSAGE_STATES.map((one) => one.key);
 
-    expect(keys).toHaveLength(310);
+    expect(keys).toHaveLength(314);
     expect(keys.slice(251, 256)).toEqual(REFUSAL_STATES.map((one) => one.key));
     expect(keys.slice(256, 266)).toEqual(CHOOSE_STATES.map((one) => one.key));
     expect(keys[266]).toBe('notLoaded');
@@ -84,7 +87,8 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
     expect(keys.slice(271, 284)).toEqual(['bell', ...BELL_STATES.map((one) => one.key)]);
     expect(keys.slice(284, 299)).toEqual(HELD_STATES.map((one) => one.key));
     expect(keys.slice(299, 303)).toEqual(SLOW_ANSWER_STATES.map((one) => one.key));
-    expect(keys.slice(303)).toEqual(NOT_CANCELLED_STATES.map((one) => one.key));
+    expect(keys.slice(303, 310)).toEqual(NOT_CANCELLED_STATES.map((one) => one.key));
+    expect(keys.slice(310)).toEqual(BEFORE_SENT_STATES.map((one) => one.key));
     expect(keys.slice(101, 104)).toEqual(['whatsAppLine', 'checkWhatsApp', 'whatsAppRead']);
     expect(keys.slice(104, 110)).toEqual([
       'channelsWrite',
@@ -142,7 +146,7 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
       'editCancelled',
       'editTooLate',
     ]);
-    expect(new Set(keys).size).toBe(310);
+    expect(new Set(keys).size).toBe(314);
     expect(
       MESSAGES_PAGES.flatMap((page) => page.states.map((one) => one.to)).filter(
         (to) => !to.includes('/messages/automatic'),
@@ -948,5 +952,37 @@ describe('Messaging B · WhatsApp only to guests who agreed (sc-3950)', () => {
       ['Email · Not sent · Unsubscribed', 'WhatsApp · Not sent · Stopped WhatsApp'],
     ]);
     expect(who.waiting).toEqual([]);
+  });
+});
+
+describe('A day’s Before you come, sent (sc-4329)', () => {
+  it('counts one guest with no email address in the singular', () => {
+    const one = BEFORE_SENT.beforeSentEmailOnly.unreached.slice(0, 1);
+    const reach = reachFrom(10, 0, one);
+
+    expect(reachLine(reach, 'Reached 9 of 10')).toBe('Reached 9 of 10 · 1 with no email address');
+  });
+
+  it('has the spec’s 12 coming in each state, none of them twice', () => {
+    for (const { key } of BEFORE_SENT_STATES) {
+      const sent = BEFORE_SENT[key];
+      const names = [...sent.unreached, ...sent.reached].map((one) => one.name);
+
+      expect(new Set(names).size, key).toBe(12);
+    }
+  });
+
+  it('spends the 34 credits on the guests with no email first, at each one’s own rate, as the app does', () => {
+    const sent = BEFORE_SENT.beforeSentPartial;
+    const last = (name: string) =>
+      [...sent.unreached, ...sent.reached].find((one) => one.name === name)?.lines.at(-1)?.word;
+
+    expect(autoSendOf({ autoBefore: 'beforeSentPartial' }).sum).toBe('Reached 12 of 12');
+    expect(['Joaquín Ruiz', 'Chidi Okeke', 'Mei Lin Chen'].map(last)).toEqual([
+      'SMS · Delivered',
+      'WhatsApp · Delivered',
+      'SMS · Delivered',
+    ]);
+    expect(['Kwame Mensah', 'Lucía Ortega'].map(last)).toEqual(['SMS · Held', 'WhatsApp · Held']);
   });
 });

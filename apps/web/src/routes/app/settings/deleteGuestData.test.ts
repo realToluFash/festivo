@@ -115,6 +115,15 @@ describe('the card and the hub row', () => {
     expect(guestDataRow(t, on).line).toBe(`After 90 days · next run ${RUN}, 2 events`);
   });
 
+  it('says a next run with every event held back has no events', () => {
+    const empty = page({
+      periodDays: 90,
+      nextRun: { at: 'x', written: RUN, followingAt: 'y', following: FOLLOWING, events: [] },
+    });
+
+    expect(guestDataRow(t, empty).line).toBe(`After 90 days · next run ${RUN}, no events`);
+  });
+
   it('keeps what an organisation that left Enterprise had, read only, and says when it switched off', () => {
     const left = page({
       plan: 'left',

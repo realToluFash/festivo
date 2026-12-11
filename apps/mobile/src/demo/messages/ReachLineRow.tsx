@@ -1,9 +1,38 @@
 import { StyleSheet, View } from 'react-native';
 
+import { ShapeMark } from '../../components/StatusMark.tsx';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { DeliveryMark } from './MessageMarks.tsx';
-import type { ReachLine } from './MessagesSample.ts';
+import type { MarkKey, ReachLine } from './MessagesSample.ts';
+
+export function ReachMark({
+  mark,
+  held,
+  side,
+}: {
+  mark: MarkKey;
+  held?: boolean | undefined;
+  side: number;
+}) {
+  if (held === true) return <ShapeMark kind="paused" side={side} ink={tokens.colorAttention} />;
+
+  return <DeliveryMark mark={mark} side={side} />;
+}
+
+function Under({ words }: { words: string }) {
+  return (
+    <Text
+      size={14}
+      weight="medium"
+      accessible={false}
+      wholeLines={1.4}
+      style={[styles.secondary, styles.under]}
+    >
+      {words}
+    </Text>
+  );
+}
 
 /** One channel line under a person's name, as the product's `Thread.tsx` `Line`: the mark, the state word in semibold ink, then `· reason` in medium secondary. `grouped` when the person's row already reads the line out. */
 export function ReachLineRow({ line, grouped = false }: { line: ReachLine; grouped?: boolean }) {
@@ -11,10 +40,12 @@ export function ReachLineRow({ line, grouped = false }: { line: ReachLine; group
     <View
       style={styles.line}
       accessible={!grouped}
-      accessibilityLabel={grouped ? undefined : [line.word, line.reason].filter(Boolean).join(', ')}
+      accessibilityLabel={
+        grouped ? undefined : [line.word, line.reason, line.under].filter(Boolean).join(', ')
+      }
     >
       <View style={styles.markAt}>
-        <DeliveryMark mark={line.mark} side={15} />
+        <ReachMark mark={line.mark} held={line.held} side={15} />
       </View>
       <View style={styles.words}>
         <Text
@@ -37,6 +68,7 @@ export function ReachLineRow({ line, grouped = false }: { line: ReachLine; group
             {`· ${line.reason}`}
           </Text>
         )}
+        {line.under != null && <Under words={line.under} />}
       </View>
     </View>
   );
@@ -47,5 +79,6 @@ const styles = StyleSheet.create({
   markAt: { paddingTop: tokens.spaceHair },
   words: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', columnGap: tokens.spaceXxs },
   roomy: { flexGrow: 1 },
+  under: { width: '100%' },
   secondary: { color: tokens.colorInkSecondary },
 });
