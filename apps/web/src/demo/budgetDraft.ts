@@ -541,5 +541,5 @@ export function movedWords(cost: CostAnswer, one: Moved, currency: string): stri
 }
 
 export function changeOf(one: Moved, currency: string): string {
-  return `+${money(one.delta, currency)}`;
+  return `+${headline(one.delta, currency)}`;
 }

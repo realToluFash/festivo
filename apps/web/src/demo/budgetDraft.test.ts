@@ -197,7 +197,7 @@ describe('a cost question', () => {
     expect(movedWords(cost, cost.answer.moved[0]!, 'GBP')).toBe(
       '133 → 153 if all come · £68 a head',
     );
-    expect(changeOf(cost.answer.moved[0]!, 'GBP')).toBe('+£1,360.00');
+    expect(changeOf(cost.answer.moved[0]!, 'GBP')).toBe('+£1,360');
   });
 
   it('gives sc-86’s figures, not its own', () => {
