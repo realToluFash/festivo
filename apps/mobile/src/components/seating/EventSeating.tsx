@@ -8,7 +8,7 @@ import type {
   SeatingPlan,
 } from '@soirely/api-client';
 import { ApiError } from '@soirely/api-client';
-import { type TrayFilter, pickedParty, seatedAt } from '@soirely/domain';
+import { type TrayFilter, neverReached, pickedParty, seatedAt } from '@soirely/domain';
 import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, RefreshControl, StyleSheet, View, type ViewInstance } from 'react-native';
@@ -43,6 +43,7 @@ import {
 } from '../../kit/seatingWords.ts';
 import { useAccessibilitySizes, useLayout } from '../../layout/useLayout.ts';
 import { type PlanHeard, withHeard } from '../../kit/seatingLive.ts';
+import { keepPlan, keptPlan, rekeepPlan } from '../../kit/seatingKept.ts';
 import { seatingSend } from '../../kit/seatingSend.ts';
 import { useOffline, usePullToRefresh } from '../../offline.ts';
 import { useSignedIn } from '../../signedIn.ts';
@@ -156,7 +157,7 @@ export function EventSeating({
   const organisation = useSignedIn().organisation;
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
-  const { watch, freshen, stale, refreshing } = useOffline({
+  const { watch, freshen, keep, stale, refreshing } = useOffline({
     loaded: load.kind === 'loaded',
     reload,
     focusTitle: () => undefined,
@@ -184,14 +185,35 @@ export function EventSeating({
     watch(
       Promise.all([api.seating(event.id), api.seatingNumbers(event.id).catch(() => null)]),
     ).then(
-      ([seating, numbers]) => live && setLoad({ kind: 'loaded', seating, numbers }),
-      () => live && setLoad((was) => (was.kind === 'loaded' ? was : { kind: 'failed' })),
+      ([seating, numbers]) => {
+        if (!live) return;
+        keepPlan(event.id, { seating, numbers });
+        setLoad({ kind: 'loaded', seating, numbers });
+      },
+      (error: unknown) => {
+        if (!live) return;
+        const kept = neverReached(error) ? keptPlan(event.id) : null;
+
+        if (kept != null) keep(kept.at);
+        setLoad((was) =>
+          was.kind === 'loaded'
+            ? was
+            : kept != null
+              ? { kind: 'loaded', seating: kept.seating, numbers: kept.numbers }
+              : { kind: 'failed' },
+        );
+      },
     );
 
     return () => {
       live = false;
     };
-  }, [event.id, attempt, watch]);
+  }, [event.id, attempt, watch, keep]);
+
+  useEffect(() => {
+    if (load.kind === 'loaded')
+      rekeepPlan(event.id, { seating: load.seating, numbers: load.numbers });
+  }, [event.id, load]);
 
   /** The write's own plan shows at once; the summary's figures are the API's, read again. */
   const adopt = (seating: Seating) => {
