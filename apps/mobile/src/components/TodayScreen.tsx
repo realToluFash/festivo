@@ -151,8 +151,7 @@ function Scrolled({
   };
   const foldAt = body - bandHeight - SHEET_RISE;
   const bandFrom = foldAt - tokens.space3xl;
-  // A waiting body is too short to fold under, so the cover stays open at its full height.
-  const places = waiting != null ? undefined : phone ? restingPlaces(fold) : [0, foldAt];
+  const places = phone ? restingPlaces(fold) : [0, foldAt];
   const wordsFrom = phone ? wordsGoFrom(fold) : Math.max(0, bandFrom - WORDS_GO);
   const band = offset.interpolate({
     inputRange: [bandFrom, foldAt],
@@ -193,7 +192,8 @@ function Scrolled({
         onScroll={onScroll}
         scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
-        snapToOffsets={places}
+        // A waiting body is too short to fold under, so the cover stays open at its full height.
+        snapToOffsets={waiting == null ? places : undefined}
         snapToEnd={false}
         contentContainerStyle={{
           minHeight: waiting != null ? undefined : height + foldAt,
