@@ -520,6 +520,7 @@ export function seed(name: QueueStateName): QueueState {
           owed: 0,
           owedAt: '',
           trayOf: '',
+          flag: '',
         });
       return s;
     case 'moved':

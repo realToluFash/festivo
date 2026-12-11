@@ -213,5 +213,6 @@ describe('before Start service', () => {
     const p = s.places['Table 2'];
     expect(p == null ? '' : placeLine(p)).toBe('0 of 0 served');
     expect(onIt(s, 'A').map((o) => o.line)).toEqual(onIt(s, 'A').map(() => 'Nobody left to serve'));
+    expect(Object.values(s.places).filter((x) => x.flag !== '')).toEqual([]);
   });
 });
