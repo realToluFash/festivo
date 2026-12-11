@@ -151,7 +151,7 @@ export function chairPoints(it: Item): Point[] {
   return [{ x: 0, y: 0 }];
 }
 
-/** A chair's tap target on a Tables card, centred from the drawing's centre: as wide as 44 allows without reaching the next chair, never smaller than the chair drawn. */
+/** A chair's tap target on a Tables card, centred from the drawing's centre: as wide as CHAIR_HIT allows without reaching the next chair, as on the Floor plan, never smaller than the chair drawn. */
 export function chairTarget(it: Item, seat: number, s: number): Point & { side: number } {
   const at = chairPoints(it).map((p) => turn(p, it.rot));
   const own = at[seat] ?? { x: 0, y: 0 };
@@ -161,7 +161,7 @@ export function chairTarget(it: Item, seat: number, s: number): Point & { side: 
   return {
     x: own.x * s,
     y: own.y * s,
-    side: Math.max(2 * CHAIR_R * s, Math.min(tokens.sizeHit, nearest)),
+    side: Math.max(2 * CHAIR_R * s, Math.min(CHAIR_HIT, nearest)),
   };
 }
 

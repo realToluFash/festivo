@@ -2108,7 +2108,7 @@ describe('on a tablet, a guest’s Seat card opens Seating with the guest picked
     }
   });
 
-  it('his own chair on its Tables card is a target of its own, inside 44 and short of the next chair', () => {
+  it('his own chair on its Tables card is a target of its own, inside the Floor plan CHAIR_HIT and short of the next chair', () => {
     const t8 = item(startOf('changeTables', 'landscape'), 't8');
     const s = cardScale(t8);
     const at = chairPoints(t8).map((p) => turn(p, t8.rot));
@@ -2120,8 +2120,8 @@ describe('on a tablet, a guest’s Seat card opens Seating with the guest picked
     );
     expect(own.x).toBeCloseTo((at[5]?.x ?? 0) * s);
     expect(own.y).toBeCloseTo((at[5]?.y ?? 0) * s);
-    expect(own.side).toBeLessThanOrEqual(44);
-    expect(own.side).toBeGreaterThanOrEqual(Math.min(2 * 22 * s, 44));
+    expect(own.side).toBeLessThanOrEqual(CHAIR_HIT);
+    expect(own.side).toBeGreaterThanOrEqual(Math.min(2 * 22 * s, CHAIR_HIT));
     expect(own.side).toBeLessThanOrEqual(Math.max(next, 2 * 22 * s));
   });
 
