@@ -339,6 +339,7 @@ export function ChoosePeople({
                 if (next.has(at)) next.delete(at);
                 else next.add(at);
                 setTicked(next);
+                setTries(0);
               }}
               testID={`guests.android.${at}`}
             />
