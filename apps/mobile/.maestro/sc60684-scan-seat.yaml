@@ -1,0 +1,15 @@
+# Needs ${METRO_URL}, ${S} the event, ${NAME} the guest's name, ${QR} a name for the screenshot.
+# sc-60684: a scan's result shows the seat under the guest and each companion. Standalone, run with qa-env.mjs maestro after
+# README "A scan on the Android emulator" has put the guest's code on the virtual-scene poster; a batch has no code to read.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${S}/scan
+- runFlow:
+    when:
+      visible: '(While using the app|Only this time|Allow)'
+    commands:
+      - tapOn: '(While using the app|Allow)'
+- extendedWaitUntil: { visible: { id: 'scan.result.guest' }, timeout: 45000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: '.*${NAME}.*'
+- takeScreenshot: scan-${QR}

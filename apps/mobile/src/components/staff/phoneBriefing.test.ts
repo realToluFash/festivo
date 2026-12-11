@@ -1,0 +1,72 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const read = (name: string) => readFileSync(join(import.meta.dirname, name), 'utf8');
+
+const roster = read('StaffRosterList.tsx');
+const lastMatch = (source: string, pattern: RegExp) =>
+  Math.max(...[...source.matchAll(pattern)].map((m) => m.index ?? -1));
+const panel = read('BriefingPanel.tsx');
+const check = read('StaffTextCheck.tsx');
+
+describe("the phone's Staff area (sc-138190)", () => {
+  it('reads the roster and the house rules from the same API as the tablet, on every layout', () => {
+    expect(roster).toContain('api.staffPlan(eventId)');
+    expect(roster).not.toContain('api.staff(eventId)');
+    expect(roster).not.toMatch(/kind !== 'phone'/);
+  });
+
+  it('shows the Briefing card, then the reminder, above the roster, whatever the layout', () => {
+    const page = roster.slice(lastMatch(roster, /return \(\s*<View style=\{styles\.page\}>/g));
+    expect(roster).toContain("if (seen.kind !== 'shown')");
+    expect(page.indexOf('{card}')).toBeLessThan(page.indexOf('{reminder}'));
+    expect(page.indexOf('{reminder}')).toBeLessThan(page.indexOf('{roster}'));
+  });
+
+  it("draws each row's briefing state, change-notice lines and the footnote on a phone too", () => {
+    expect(roster).toContain('<View style={styles.status} testID={`staff.briefing.${entry.id}`}>');
+    expect(roster).toContain('...noticeLines(entry, finished, clock, t),');
+    expect(roster).toContain('<NoticeLines person={entry.id} lines={lines} />');
+    expect(roster).toMatch(/\{!finished && \(\s*<Text[^>]*testID="staff\.footnote"/);
+  });
+
+  it("sends the briefing from the phone through the tablet's own calls", () => {
+    expect(roster).toContain('api.checkBriefingTexts(eventId, scope)');
+    expect(roster).toContain('api.sendBriefingTexts(eventId, scope)');
+    expect(roster).toContain('api.sendBriefingTextAgain(eventId, scope.id)');
+  });
+
+  it("keeps a changed row's Send again and Copy link side by side, wrapping when they do not fit, on a phone and a tablet alike", () => {
+    expect(roster).toContain('<View style={styles.rowButtons}>');
+    expect(roster).toMatch(/rowButtons: \{\s*flexDirection: 'row',\s*flexWrap: 'wrap'/);
+  });
+
+  it('opens each panel as a bottom sheet, never docked, its heading scrolling with it', () => {
+    expect(roster).toContain('phone={phone}');
+    const phoneBranch = panel.slice(
+      panel.indexOf('if (phone)'),
+      panel.search(/return \(\s*<View style=\{\[styles\.panel/),
+    );
+    expect(phoneBranch).toContain('<SheetScrollView');
+    expect(phoneBranch).toContain('holdsHeading');
+    expect(phoneBranch.indexOf('{top}')).toBeLessThan(phoneBranch.indexOf('{body}'));
+  });
+
+  it('stacks Save changes over Cancel in Edit the rules, the box scrolling inside itself past ten lines', () => {
+    expect(panel).toMatch(/const box = phone \? \(\s*<NoteBox/);
+    expect(panel).toMatch(/<SheetActions>\s*\{confirm\}\s*\{cancel\}\s*<\/SheetActions>/);
+  });
+
+  it('keeps the rules box to half the sheet the keys leave, so the count and Save changes scroll up under it with the keys up', () => {
+    expect(panel).toContain('const room = sheetRoomAboveKeys(useKeyboardTopAhead(), insets.top);');
+    expect(panel).toContain('tallest={noteBoxTallest(room)}');
+  });
+
+  it('stacks the check before sending, confirm on top, its whole content scrolling', () => {
+    expect(check).toMatch(/\{go\}\s*\{copy\}\s*\{cancel\}/);
+    expect(check).toContain('stacked={phone}');
+    expect(check).toMatch(/<Body phone=\{phone\}>/);
+    expect(check).toContain('holdsHeading');
+  });
+});

@@ -1,0 +1,32 @@
+# sc-42293: the floor lead's whole room (Plan, then List) on a tablet in landscape, in the account's language. Needs ${METRO_URL}, ${EVENT}.
+appId: host.exp.Exponent
+---
+- evalScript: "${http.get(HELPER_URL + '/landscape').body}"
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/events/${EVENT}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'service.tab.service'
+    timeout: 30000
+- tapOn:
+    id: 'service.tab.service'
+- extendedWaitUntil:
+    visible:
+      id: 'room.view.plan'
+    timeout: 30000
+- tapOn:
+    id: 'room.view.plan'
+- extendedWaitUntil:
+    visible:
+      id: 'room.plan'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: room-plan
+- tapOn:
+    id: 'room.view.list'
+- extendedWaitUntil:
+    visible:
+      id: 'room.list'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: room-list

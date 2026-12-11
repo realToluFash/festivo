@@ -1,0 +1,58 @@
+# sc-6973: Hand over now on a suspended member who leads events, to the signed-in owner, and the outcome. Needs MEMBER_ID. Changes data: the events move. The harness holds the API while Confirm is pending, to picture the busy step, through batch/helper.js.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- openLink: ${METRO_URL}/--/settings/members
+- extendedWaitUntil:
+    visible:
+      id: 'members.row.${MEMBER_ID}'
+    timeout: 30000
+- tapOn:
+    id: 'members.row.${MEMBER_ID}'
+- extendedWaitUntil:
+    visible:
+      id: 'members.handOverNow'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: page
+- scrollUntilVisible:
+    element:
+      id: 'members.handOverNow'
+    centerElement: true
+- takeScreenshot: page-leads
+- tapOn:
+    id: 'members.handOverNow'
+- extendedWaitUntil:
+    visible:
+      id: 'members.handOver.ask.taker'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: ask
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=paused
+- tapOn:
+    id: 'members.handOver.confirm'
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=held-1
+- takeScreenshot: busy
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
+- extendedWaitUntil:
+    notVisible:
+      id: 'members.handOver.ask.taker'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: outcome

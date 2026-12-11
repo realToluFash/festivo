@@ -1,0 +1,44 @@
+# sc-4023: on Floor for ${EV}, ${TBL}'s Requests, then Add request: blank, a kind and words for seat ${SEAT}, a moment's line, then sent. L names the layout.
+appId: host.exp.Exponent
+---
+- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'floor.row.${TBL}' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'floor.row.${TBL}' }
+- extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: table-${L}-requests-product
+- scrollUntilVisible: { element: { id: floor.requests.add }, timeout: 15000 }
+- takeScreenshot: table-${L}-requests-foot-product
+- tapOn: { id: floor.requests.add }
+- extendedWaitUntil: { visible: { id: floor.requests.form }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: add-${L}-product
+- scrollUntilVisible: { element: { id: floor.requests.send }, timeout: 10000 }
+- tapOn: { id: floor.requests.send }
+- extendedWaitUntil: { visible: '{{t:service.floor.requests.chooseKind}}', timeout: 10000 }
+- extendedWaitUntil: { visible: '{{t:service.floor.requests.sayWhat}}', timeout: 10000 }
+- takeScreenshot: addInvalid-${L}-product
+- scrollUntilVisible: { element: { id: floor.requests.kind.moment }, direction: UP, timeout: 10000 }
+- tapOn: { id: floor.requests.kind.moment }
+- scrollUntilVisible: { element: { id: floor.requests.route }, timeout: 10000 }
+- takeScreenshot: addMoment-${L}-product
+- scrollUntilVisible: { element: { id: floor.requests.kind.other }, direction: UP, timeout: 10000 }
+- tapOn: { id: floor.requests.kind.other }
+- scrollUntilVisible: { element: { id: 'floor.requests.who.${SEAT}' }, timeout: 10000 }
+- tapOn: { id: 'floor.requests.who.${SEAT}' }
+- scrollUntilVisible: { element: { id: floor.requests.words }, timeout: 10000 }
+- tapOn: { id: floor.requests.words }
+- inputText: ${WORDS}
+- waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: addFilled-keyboard-${L}-product
+- tapOn: { id: floor.requests.route }
+- scrollUntilVisible: { element: { id: floor.requests.send }, timeout: 10000 }
+- takeScreenshot: addFilled-${L}-product
+- tapOn: { id: floor.requests.send }
+- extendedWaitUntil: { notVisible: { id: floor.requests.form }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- scrollUntilVisible: { element: { id: floor.requests }, direction: UP, timeout: 10000 }
+- takeScreenshot: added-${L}-product

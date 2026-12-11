@@ -1,0 +1,19 @@
+# sc-610: Single sign-on's Provider row (name, then the protocol, then the issuer), in the account's language.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/sign-in-rules/single-sign-on
+- extendedWaitUntil:
+    visible:
+      id: 'sso\..*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: sso-top
+- scrollUntilVisible:
+    element:
+      text: '.*OpenID Connect.*'
+    direction: DOWN
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible:
+    text: '.*OpenID Connect.*'
+- takeScreenshot: sso-provider-row

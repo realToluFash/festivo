@@ -1,0 +1,13 @@
+# sc-102799: Floor for ${EV} in tablet landscape, the list pane swiped to its foot, then its last row opened.
+appId: host.exp.Exponent
+---
+- evalScript: "${http.get(HELPER_URL + '/landscape').body}"
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- swipe: { start: '15%, 85%', end: '15%, 20%', duration: 600 }
+- swipe: { start: '15%, 85%', end: '15%, 20%', duration: 600 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: list-tabside-foot-product
+- tapOn: { id: 'floor\.row\.(Seats|Asientos|Places|Lugares) 1 .* 10' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: last-tabside-opened-product

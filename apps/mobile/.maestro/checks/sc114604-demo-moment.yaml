@@ -1,0 +1,12 @@
+# sc-114604: the app demo's moment card with Done and Decline (/demo/requests?state=moment), for the side-by-side pair.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/requests?state=moment
+- extendedWaitUntil: { visible: { id: requests.back }, timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- assertVisible: { id: requests.back }
+- takeScreenshot: requests-phone-moment-demo
+- scroll
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { text: '.*(Done|Terminada|Decline|Rechazar).*', index: 0 }
+- takeScreenshot: requests-phone-moment-demo-scrolled

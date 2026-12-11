@@ -1,0 +1,11 @@
+# sc-120407: switch to ${ORG_ID}, open Settings > Organisation, and bring Leave into view; taps nothing.
+appId: host.exp.Exponent
+---
+- runFlow: ../../open-switcher.yaml
+- scrollUntilVisible: { element: { id: 'switcher.tile.${ORG_ID}' }, direction: UP, timeout: 20000 }
+- tapOn: { id: 'switcher.tile.${ORG_ID}' }
+- waitForAnimationToEnd: { timeout: 8000 }
+- openLink: ${METRO_URL}/--/settings/organisation
+- scrollUntilVisible: { element: { id: 'organisation.ownership.leave' }, timeout: 30000 }
+- scroll
+- waitForAnimationToEnd: { timeout: 4000 }

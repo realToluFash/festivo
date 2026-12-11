@@ -1,0 +1,28 @@
+# sc-107451: the Single sign-on screen once loaded (its card, or the form's first step), then scrolled.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/sign-in-rules/single-sign-on
+- extendedWaitUntil:
+    visible:
+      id: 'sso\.card|sso\.step'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: card
+- swipe:
+    start: 50%, 80%
+    end: 50%, 30%
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'sso\.testAgain|sso\.field\.clientSecret'
+    timeout: 10000
+- takeScreenshot: card-scrolled
+- swipe:
+    start: 50%, 80%
+    end: 50%, 30%
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'sso\.remove|sso\.save'
+    timeout: 10000
+- takeScreenshot: card-end

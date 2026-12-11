@@ -1,0 +1,14 @@
+# sc-126439: the Design demo's Floor at ${Q}: a table, then its send-back Undo band. Vars: METRO_URL, Q.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/floor?state=table&${Q}
+- extendedWaitUntil: { visible: { id: 'floor.table' }, timeout: 30000 }
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- assertVisible: { id: 'floor.table' }
+- takeScreenshot: a-table
+- openLink: ${METRO_URL}/--/demo/floor?state=undo&${Q}
+- extendedWaitUntil: { visible: { id: 'floor.undo' }, timeout: 30000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'floor.undo' }
+- takeScreenshot: b-undo
