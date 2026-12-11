@@ -16,8 +16,8 @@ just qa-mobile sign-in                    # a flow, by file name
 ```
 
 Maestro must be 2.11.0 or later: 2.8.0's iOS driver never starts under Xcode 26.6 and
-iOS 26.5. `node scripts/qa-env.mjs setup` stops on an older one and prints the upgrade;
-the minimum lives in `MAESTRO_MINIMUM` there.
+iOS 26.5. `node scripts/qa-env.mjs setup` stops on a missing or older one and prints the
+install line; the minimum lives in `MAESTRO_MINIMUM` there.
 
 Maestro needs a Java runtime. `java -version` failing means
 `brew install --cask temurin@21` first.

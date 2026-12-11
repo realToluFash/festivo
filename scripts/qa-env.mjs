@@ -2955,8 +2955,9 @@ export function maestroTooOld(output, minimum = MAESTRO_MINIMUM) {
 function checkMaestro() {
   const binary = maestroBin();
   if (binary === null) {
-    console.log(`  not installed: ${MAESTRO_INSTALL}`);
-    return;
+    throw new Error(
+      `Maestro is not installed, and ${MAESTRO_MINIMUM} or later is needed. Install with: ${MAESTRO_INSTALL}`,
+    );
   }
   const output = capture(binary, ['--version']);
   if (maestroTooOld(output)) {
