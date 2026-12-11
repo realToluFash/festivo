@@ -62,6 +62,10 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'To, offline',
     'Offline · as of 09:40; the list as loaded; Counting needs a connection.',
   ],
+  toNotLoaded: [
+    'To, offline, saved audiences not loaded',
+    'Your saved audiences did not load., with Try again; the quick picks as loaded',
+  ],
   choose: ['Choose guests', 'Nobody chosen yet: 142 guests A to Z, focus on Find a guest'],
   chooseFind: ['Choose guests, found', '“ade”: the guests whose name or address has it'],
   chooseNoMatch: ['Choose guests, no match', '“Zainab”: No guests match, with Clear'],
@@ -73,6 +77,10 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   chooseNoAddresses: [
     'Choose guests, without guests.manage',
     'Names only; Find a guest matches names only',
+  ],
+  chooseNotLoaded: [
+    'Choose guests, offline, not loaded',
+    'The guests did not load., with Try again; To keeps Coming',
   ],
   whoCount: ['Guests who…, counted', 'Is coming and Has a mobile number: 31 guests'],
   whoCounting: ['Guests who…, counting', 'Counting… in place of the count, said politely'],
