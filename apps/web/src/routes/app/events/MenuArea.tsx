@@ -64,6 +64,8 @@ import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router';
 
 import { api } from '../../../api.ts';
+import { DietarySection, DietaryTop } from './DietaryNeeds.tsx';
+import { useMenuNeeds } from './dietaryNeeds.ts';
 import { KitchenSheetLink, MenuPicksProvider, PicksSummary, useEventPicks } from './menuPicks.tsx';
 import {
   keepLoaded,
@@ -399,6 +401,7 @@ function Courses({
   const manage = canOn(event, 'menu.manage');
   const outside = outsideOn(session, event.id) != null;
   const courses = menu.courses;
+  const needs = useMenuNeeds(event.id, menu);
   const [open, setOpen] = useState<Open | null>(null);
   const [asking, setAsking] = useState<Asking | null>(null);
   const [refused, setRefused] = useState<Refusal | null>(null);
@@ -1859,6 +1862,7 @@ function Courses({
             : t('eventMenu.lockOnEvent', { role: t(`eventPeople.role.${event.roleOnEvent}`) })}
         </p>
       )}
+      <DietaryTop needs={needs} />
       <Said said={said} />
       <div className="mc-picks-said" role="status">
         {closeMoved != null && (
@@ -1871,6 +1875,7 @@ function Courses({
           </p>
         )}
       </div>
+      <DietarySection needs={needs} />
       <div className={open == null ? 'mn-split mc-split' : 'mn-split mc-split is-open'}>
         <div className="mn-list mc-list">
           {courses.length === 0 ? (
@@ -1901,6 +1906,7 @@ function Courses({
                   all={courses.length}
                   manage={manage}
                   timeZone={event.timeZone}
+                  needs={needs}
                   lit={open?.courseId === course.id}
                   litDish={open?.kind === 'editDish' ? open.dishId : null}
                   asking={

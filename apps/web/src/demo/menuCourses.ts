@@ -64,7 +64,6 @@ import {
   noNeedsPeople,
   oneCoursePeople,
   otherPeople,
-  rowKey,
 } from './dietarySample.ts';
 
 /** sc-3902's event Menu at a desk and in a narrow web window (board Menu, page e32): courses in order, and the dishes on each. */
@@ -2520,7 +2519,7 @@ const STATES = {
       name: 'Dietary needs, names shown (sc-3916)',
       note: 'With guests.manage: Show names opened on 3 gluten (coeliac).',
       courses: dietaryCourses(),
-      dietary: dietaryStart({ open: [rowKey({ kind: 'allergy', code: 'gluten' })] }),
+      dietary: dietaryStart({ open: ['allergen-gluten'] }),
     }),
   dietaryCountsOnly: () =>
     start({

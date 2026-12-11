@@ -1,9 +1,7 @@
 import type { Diet } from './guestKitchenWords.ts';
-import type { NamedAllergen, Need, Person } from './dietaryNeeds.ts';
+import type { NamedAllergen, Person } from './dietaryNeeds.ts';
 
 /** sc-3916's sample room, kept apart from the rule so the Menu's states can load it without the rule's imports. */
-export const rowKey = (need: Need): string => `${need.kind}:${need.code}`;
-
 function person(
   name: string,
   allergies: readonly NamedAllergen[] = [],

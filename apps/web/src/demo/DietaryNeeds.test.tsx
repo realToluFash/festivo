@@ -19,7 +19,7 @@ async function menu(state: CoursesStateName) {
   await screen.findByRole('heading', { level: 1, name: CW.title }, WAIT);
 }
 
-const section = (): HTMLElement => screen.getByRole('region', { name: DW.title });
+const section = (): HTMLElement => screen.getByRole('region', { name: 'Dietary needs' });
 const card = (name: string): HTMLElement => screen.getByRole('listitem', { name });
 
 beforeEach(() => {
@@ -57,8 +57,8 @@ describe('Dietary needs on the Menu (sc-3916)', () => {
     await menu('dietaryOneCourse');
 
     expect(screen.getByText('1 course has nothing for someone.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: DW.see }));
-    expect(document.activeElement).toBe(screen.getByRole('heading', { name: DW.title }));
+    fireEvent.click(screen.getByRole('button', { name: 'See dietary needs' }));
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Dietary needs' }));
   });
 
   it('shows and hides names with guests.manage', SLOW, async () => {
@@ -76,7 +76,9 @@ describe('Dietary needs on the Menu (sc-3916)', () => {
     await menu('dietaryCountsOnly');
 
     expect(within(section()).queryByRole('button', { name: /^Show names/u })).toBeNull();
-    expect(within(section()).getByText(DW.countsOnly)).toBeTruthy();
+    expect(
+      within(section()).getByText('Counts only. Names are shown to people who can manage guests.'),
+    ).toBeTruthy();
     expect(within(section()).getByText('3 other needs')).toBeTruthy();
     expect(within(section()).queryByText('Ngozi Eze')).toBeNull();
   });
@@ -84,24 +86,24 @@ describe('Dietary needs on the Menu (sc-3916)', () => {
   it('lists Other last with each person’s words', SLOW, async () => {
     await menu('dietaryOther');
 
-    expect(within(section()).getByText(DW.notChecked)).toBeTruthy();
+    expect(within(section()).getByText('Not checked against the menu.')).toBeTruthy();
     expect(within(section()).getByText('Kiwi; No mushrooms')).toBeTruthy();
   });
 
   it('has no top line when all suit, and says when nothing is recorded', SLOW, async () => {
     await menu('dietaryAllSuit');
-    expect(screen.queryByRole('button', { name: DW.see })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'See dietary needs' })).toBeNull();
 
     await menu('dietaryNone');
-    expect(within(section()).getByText(DW.none)).toBeTruthy();
+    expect(within(section()).getByText('No dietary needs recorded')).toBeTruthy();
   });
 
   it('waits to warn until the section has loaded', SLOW, async () => {
     await menu('dietaryLoading');
 
-    expect(within(section()).getByRole('heading', { name: DW.title })).toBeTruthy();
-    expect(within(section()).getByText(DW.loading)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: DW.see })).toBeNull();
+    expect(within(section()).getByRole('heading', { name: 'Dietary needs' })).toBeTruthy();
+    expect(within(section()).getByText('Loading dietary needs…')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'See dietary needs' })).toBeNull();
     expect(within(card('Dessert')).queryByText(/has nothing for/u)).toBeNull();
   });
 
