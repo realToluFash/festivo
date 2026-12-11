@@ -1,0 +1,50 @@
+# sc-134137 on Android (two messages.mini are on screen, the conversation's and the list's behind it, so the follow-up field is tapped by its label): in the app, a follow-up's Send to {{count}} people with every request held 2 s (start android, and the batch, with QA_API_URL naming `node scripts/qa-slow-proxy.mjs --target <api url> --method '*' --path . --delay 2000`), then leaving the app (Home) while the countdown shows. The check passes once the app, brought back 25 s later, shows no countdown and no cancelled line. The AC's bound is not the check's: the message passes only if `SELECT went_at, outcome FROM guest_messages WHERE body = '<TAG>'` reads outcome null and went_at no more than 20 s after the countdown's POST in the proxy's log. EV is an event with a sent message FIRST; TAG is the follow-up's words.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${FIRST}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+      text: '{{t:eventMessages.writeFollowUp}}'
+    timeout: 90000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.mini
+    text: '{{t:eventMessages.writeFollowUp}}'
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- inputText: ${TAG}
+- hideKeyboard
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 20000
+- tapOn:
+    id: messages.check.go
+- extendedWaitUntil:
+    visible:
+      id: messages.countdown.cancel
+    timeout: 20000
+- takeScreenshot: followUp-leave-countdown-${LAYOUT}-product
+- pressKey: Home
+- extendedWaitUntil:
+    visible: 'zz-never'
+    timeout: 25000
+    optional: true
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${FIRST}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+      text: '{{t:eventMessages.writeFollowUp}}'
+    timeout: 90000
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: messages.countdown.cancel
+- assertNotVisible: '{{t:eventMessages.cancelledBack}}'
+- takeScreenshot: followUp-leave-back-${LAYOUT}-product
