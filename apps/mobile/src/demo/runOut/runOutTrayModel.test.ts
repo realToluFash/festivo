@@ -66,7 +66,26 @@ describe('who is held on Next', () => {
     expect(o?.lines.map((l) => l.item)).toEqual(['Jollof rice']);
     expect(o?.follow).toEqual(['Chicken']);
     expect(o != null && isWaiting(o)).toBe(true);
-    expect(heldRows(s).find((r) => r.guest.name === 'Yemi Alabi')?.choice).toBe('now');
+  });
+
+  it('takes the guest off Held once What’s ready, now is sent', () => {
+    const s = chooseHeld(seed('runOutHeld'), 'ya', 'now');
+    expect(names(heldRows(s))).toEqual(['Bayo Ojo', 'Adaora Eze', 'Emeka Obi']);
+  });
+
+  it('keeps the card, with what goes first, while What’s ready, now waits to send', () => {
+    const s = chooseHeld({ ...seed('runOutHeld'), online: false }, 'ya', 'now');
+    const row = heldRows(s).find((r) => r.guest.name === 'Yemi Alabi');
+    expect(row?.choice).toBe('now');
+    expect(row?.result).toBe(
+      'Jollof rice goes first on your next tray here. Chicken follows once the floor lead chooses.',
+    );
+    expect(names(heldRows(reconnect(s)))).not.toContain('Yemi Alabi');
+  });
+
+  it('keeps a guest who waits for all on Held', () => {
+    const s = chooseHeld(seed('runOutHeld'), 'ya', 'wait');
+    expect(heldRows(s).find((r) => r.guest.name === 'Yemi Alabi')?.choice).toBe('wait');
   });
 
   it('puts Chicken back on the plate when the guest then waits for all', () => {
