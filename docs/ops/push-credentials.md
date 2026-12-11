@@ -77,6 +77,28 @@ for push on a deployed environment, sign in on it and read `webPushKey` from
 `GET /api/auth/push-targets`. If it equals the `VAPID_PUBLIC_KEY` default in `compose.yaml`,
 stop: the environment is running the development pair. Set both variables and deploy again.
 
+## The Android development build
+
+A person's Android phone takes no push token in Expo Go, so it runs a development build of
+Soirely (sc-106955). It loads the app, the API address and the project id from the Metro it
+opens, so it is rebuilt only when native code or `apps/mobile/eas.json` or `app.config.ts`
+changes. The iPhone and the iPad stay on Expo Go, which is why every `expo start` in the
+repository passes `--go`.
+
+1. Make it, from `apps/mobile` on tolu-linux, with the robot's token read from its file and
+   never printed:
+
+   ```sh
+   set -a; . ~/.config/soirely/ops-builds.env; set +a
+   EAS_PROJECT_ID=<the project id> npx eas-cli build --profile development --platform android
+   ```
+
+2. Install it: open the build's link, which `eas build` prints, on the phone, download the
+   APK and allow the install. No device registration is needed on Android.
+3. With the phone on the LAN stack's network, open the app, enter the Metro address the LAN
+   stack prints for Android phones in the development launcher, as `http://<address>:<port>`,
+   and sign in.
+
 ## Smoke test after a deploy
 
 1. In a desktop browser, sign in, allow notifications, and trigger a notification for that
