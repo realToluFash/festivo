@@ -394,13 +394,17 @@ function ScheduleView({
     return placesFor(trackOf(items, one, marks), one.id);
   }
 
-  /** Where a dragged row lands: After the row it is over, or To the start over the table's head, when Move offers that place. */
+  /** Where a dragged row lands: After the row it is over, To the end over the track's last row, or To the start over the table's head, when Move offers that place. */
   function dropPlace(key: string): Place | null {
     const held = dragging == null ? null : items.find((one) => one.id === dragging);
     if (held == null) return null;
     const over = key === 'start' ? null : items.find((one) => one.id === key);
     const want: Place =
-      over == null ? { kind: 'start' } : { kind: 'after', id: over.id, title: over.title };
+      over == null
+        ? { kind: 'start' }
+        : over.id !== held.id && trackOf(items, held, marks).at(-1)?.id === over.id
+          ? { kind: 'end' }
+          : { kind: 'after', id: over.id, title: over.title };
 
     return placesOf(held).find((place) => samePlace(place, want)) ?? null;
   }
@@ -794,6 +798,14 @@ function ScheduleView({
                             can: (one) => placesOf(one).length > 0,
                             dragging,
                             dropAt,
+                            dropWord:
+                              dropAt == null
+                                ? null
+                                : dropAt === 'start'
+                                  ? MW.placeFirst
+                                  : dropPlace(dropAt)?.kind === 'end'
+                                    ? MW.toEnd
+                                    : MW.placeAfter,
                             onMove: (one) => openMove(one, null),
                             onDrag: (one) => setDragging(one?.id ?? null),
                             onOver: (key) => {
@@ -1019,7 +1031,7 @@ function PlaceTable({
   const dropWords = (key: string) =>
     move?.dropAt === key && (
       <span className="ro-drop" aria-hidden="true">
-        {key === 'start' ? MW.placeFirst : MW.placeAfter}
+        {move.dropWord}
       </span>
     );
 
@@ -1155,6 +1167,8 @@ interface RowMove {
   can: (one: Item) => boolean;
   dragging: string | null;
   dropAt: string | null;
+  /** The drop pill's words: Move after this, To the start over the head, To the end over the track's last row. */
+  dropWord: string | null;
   onMove: (one: Item) => void;
   onDrag: (one: Item | null) => void;
   /** Whether a drop here is a place Move offers; it lights the row when it is. */

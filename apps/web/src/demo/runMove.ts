@@ -73,7 +73,7 @@ export const MW = {
     `Not undone. ${title} changed after the move, so the move stands.`,
   placeAfter: 'Move after this',
   placeFirst: 'To the start',
-  status: { done: 'Done', running: 'Running', skipped: 'Skipped' },
+  status: { done: 'Done', running: 'Now', skipped: 'Skipped' },
 } as const;
 
 const endOf = (slot: Slot, start = slot.start): number => start + (slot.length ?? 0);
@@ -87,7 +87,7 @@ function lastStarted(track: readonly Slot[]): number {
   return last;
 }
 
-/** After {item} from the last done, running or skipped item onwards, leaving out the item and the one before it; To the start while nothing has started; To the end unless already last. */
+/** After {item} from the last done, running or skipped item onwards, leaving out the item, the one before it and the track's last (To the end is that place); To the start while nothing has started; To the end unless already last. */
 export function placesFor(track: readonly Slot[], id: string): Place[] {
   const at = track.findIndex((slot) => slot.id === id);
   const moved = track[at];
@@ -98,7 +98,7 @@ export function placesFor(track: readonly Slot[], id: string): Place[] {
   const from = Math.max(last, 0);
   const after: Place[] = track
     .slice(from)
-    .filter((_, k) => from + k !== at && from + k !== at - 1)
+    .filter((_, k) => from + k !== at && from + k !== at - 1 && from + k !== track.length - 1)
     .map((slot) => ({ kind: 'after', id: slot.id, title: slot.title }));
 
   return [

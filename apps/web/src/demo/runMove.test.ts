@@ -128,7 +128,6 @@ describe('the places', () => {
     expect(placesFor(night(), 'Speeches').map(placeWords)).toEqual([
       'To the start',
       'After First dance',
-      'After Cake',
       'To the end',
     ]);
   });
@@ -137,7 +136,6 @@ describe('the places', () => {
     expect(placesFor(night(), 'Dinner').map(placeWords)).toEqual([
       'After Speeches',
       'After First dance',
-      'After Cake',
       'To the end',
     ]);
     expect(placesFor(night(), 'Cake').map(placeWords)).toEqual([
@@ -151,7 +149,7 @@ describe('the places', () => {
     const track = night().map((one) => (one.id === 'Speeches' ? { ...one, started: true } : one));
 
     expect(placesFor(track, 'Cake').map(placeWords)).toEqual(['After Speeches']);
-    expect(placesFor(track, 'First dance').map(placeWords)).toEqual(['After Cake', 'To the end']);
+    expect(placesFor(track, 'First dance').map(placeWords)).toEqual(['To the end']);
   });
 
   it('gives a started item no Move', () => {

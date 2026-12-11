@@ -508,7 +508,6 @@ describe('Move on a row (sc-3894)', () => {
       'After Speeches',
       'After First dance',
       'After Dancing',
-      'After Late food',
       'To the end',
     ]);
     fireEvent.click(within(dialog()).getByRole('button', { name: 'After Speeches' }));
@@ -578,6 +577,20 @@ describe('Move on a row (sc-3894)', () => {
       'Not undone. Speeches changed after the move, so the move stands.',
     );
     expect(rows('Ballroom')[1]).toContain('Speeches');
+  });
+
+  it('lands a row dropped on the track’s last row To the end', SLOW, async () => {
+    await open('populated');
+    const transfer = { setData: () => undefined, effectAllowed: '', dropEffect: '' };
+    fireEvent.dragStart(screen.getByRole('button', { name: 'Move Dinner' }), {
+      dataTransfer: transfer,
+    });
+    const last = screen.getByText('Late food').closest('tr') as HTMLElement;
+    fireEvent.dragOver(last, { dataTransfer: transfer });
+    expect(within(last).getByText('To the end')).toBeTruthy();
+    fireEvent.drop(last, { dataTransfer: transfer });
+    expect(within(dialog()).getByText('To the end')).toBeTruthy();
+    expect(within(dialog()).queryByText('After Late food')).toBeNull();
   });
 
   it('gives started items no Move, and places begin after the last of them', SLOW, async () => {

@@ -313,7 +313,6 @@ describe('Move on the night (sc-3894)', () => {
       'After The band’s first set',
       'After Bouquet toss',
       'After Dancing',
-      'After Last song',
       'To the end',
     ]);
   });
