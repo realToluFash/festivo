@@ -37,6 +37,7 @@ import {
 import {
   kindWords,
   namesWords,
+  nowAtName,
   placeName,
   sectionWords,
   sideWords,
@@ -301,7 +302,14 @@ export function EventSeating({
             party: refusal.party,
             inPlace,
           });
-        else say(t(refusal.key, { name, table: placeName(t, row) }));
+        else
+          say(
+            t(refusal.key, {
+              name,
+              table: placeName(t, row),
+              place: nowAtName(t, refusal.nowAt),
+            }),
+          );
       },
     );
   };
@@ -325,6 +333,7 @@ export function EventSeating({
           t(refusal.kind === 'short' ? 'seating.tableFull' : refusal.key, {
             name,
             table: nameOf(id),
+            place: refusal.kind === 'said' ? nowAtName(t, refusal.nowAt) : undefined,
           }),
         );
       },
@@ -349,6 +358,7 @@ export function EventSeating({
           t(refusal.kind === 'short' ? 'seating.tableFull' : refusal.key, {
             name,
             table: placeName(t, to),
+            place: refusal.kind === 'said' ? nowAtName(t, refusal.nowAt) : undefined,
           }),
         );
       },

@@ -73,6 +73,16 @@ describe('a refused Seat here', () => {
     expect(seatRefusal(refused(code), party)).toEqual({ kind: 'said', key });
   });
 
+  it('says where a colleague has seated the guest (sc-145506)', () => {
+    const nowAt = { kind: 'row', id: 'r1', seat: 3, name: 'B' };
+
+    expect(seatRefusal(refused('seating_seat_taken', { nowAt }), party)).toEqual({
+      kind: 'said',
+      key: 'seating.raceSeated',
+      nowAt,
+    });
+  });
+
   it('says a lost connection did not save', () => {
     expect(seatRefusal(new TypeError('Network request failed'), party)).toEqual({
       kind: 'said',
