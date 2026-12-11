@@ -1,0 +1,31 @@
+# sc-66956: on the night of event ${E} titled ${TITLE}, track ${TRACK} (day|place, URL-encoded), press ${ACT} (start, done or skip) on item ${ITEM}, then show the run-of-show card on the cover sheet. ${P} prefixes the screenshots.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${E}/night?track=${TRACK}
+- extendedWaitUntil:
+    visible:
+      id: 'night\.(now|next|end|empty)'
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- tapOn:
+    id: night.${ACT}.${ITEM}
+- extendedWaitUntil:
+    notVisible:
+      id: night.${ACT}.${ITEM}
+    timeout: 10000
+- takeScreenshot: ${P}-night
+- pressKey: Lock
+- waitForAnimationToEnd
+- pressKey: Home
+- swipe:
+    start: 50%, 2%
+    end: 50%, 70%
+- extendedWaitUntil:
+    visible: '.*${TITLE}.*'
+    timeout: 15000
+- takeScreenshot: ${P}-cover
+- swipe:
+    start: 50%, 98%
+    end: 50%, 30%
+- waitForAnimationToEnd
