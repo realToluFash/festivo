@@ -61,6 +61,26 @@ export function moveFocusBack(view: ScreenReaderTarget | null): void {
   if (Platform.OS === 'android' && view != null && view.isConnected) view.focus();
 }
 
+/** As `moveFocusBack`, for a tablet's keyboard: the view is left focusable in touch mode for good, so a phone's sheet never calls this (sc-146603). */
+export function moveKeysBack(view: ScreenReaderTarget | null): void {
+  moveScreenReaderFocus(view);
+  if (Platform.OS === 'android' && view != null && view.isConnected) takeKeys(view);
+}
+
+/** Long enough for the flag to reach the view before it is lifted again. */
+const PREFERRED_MS = 200;
+
+/** A plain view's `focus()` does nothing on Android while React Native's `enableImperativeFocus` is off, its default, so the view is given preferred focus, which asks for it (sc-146603). */
+function takeKeys(view: ScreenReaderTarget): void {
+  view.focus();
+  if (!('setNativeProps' in view)) return;
+  view.setNativeProps({ hasTVPreferredFocus: true });
+  // Fabric merges the flag into every later clone of the view, so it would take focus again on each update.
+  setTimeout(() => {
+    if (view.isConnected) view.setNativeProps({ hasTVPreferredFocus: false });
+  }, PREFERRED_MS);
+}
+
 /** Puts the keys and the screen reader in a field whose words came back, on every platform: a field is typed in, so unlike `moveFocusBack` it takes the keyboard's focus on iOS too. */
 export function focusField(view: TextInputInstance | null): void {
   if (view == null || !view.isConnected) return;
