@@ -46,12 +46,19 @@ describe('Billing in the support console (sc-3952)', () => {
     expect(screen.getByText(/By Ada Okafor · Reason:/u)).toBeDefined();
     expect(screen.getByText('12,480 of 100,000')).toBeDefined();
     expect(screen.getByText('Added by Soirely support')).toBeDefined();
+    expect(screen.getByText('18.4 GB of 100 GB')).toBeDefined();
+    expect(screen.getByText('17.1 GB of 100 GB')).toBeDefined();
+    expect(screen.getByText('Storage is the last measurement taken in each period.')).toBeDefined();
   });
 
   it('has no Paddle link on manual', async () => {
     await open('free');
 
     expect(screen.getByText('Manual')).toBeDefined();
+    expect(screen.getByText('None, the subscription is manual')).toBeDefined();
+    expect(screen.getByText('Paddle customer')).toBeDefined();
+    expect(screen.getByText('ctm_01jc3n6r9u2x5a8d1g4j7m0p3s')).toBeDefined();
+    expect(screen.queryByText('No payment provider. This subscription is manual.')).toBeNull();
     expect(screen.queryByRole('link', { name: /Open in Paddle/u })).toBeNull();
     expect(screen.getByText('No messages held.')).toBeDefined();
   });

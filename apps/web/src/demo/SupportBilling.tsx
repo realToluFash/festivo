@@ -361,6 +361,7 @@ function Usage({ billing }: { billing: Billing }) {
           ))}
         </tbody>
       </table>
+      <p className="ct-on">{W.storageLine}</p>
       <p className="ct-on">{W.noLimitLine}</p>
     </>
   );
