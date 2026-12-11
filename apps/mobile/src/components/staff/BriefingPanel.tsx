@@ -267,6 +267,7 @@ function Rules({
   const was = useRef(editing);
   const feet = useRef<{ list: number; box: number; actions: number } | null>(null);
   const [keysCame, setKeysCame] = useState(0);
+  const revealed = useRef(0);
   const keysUp = room != null;
   const [wereUp, setWereUp] = useState(keysUp);
   if (keysUp !== wereUp) {
@@ -275,12 +276,13 @@ function Rules({
   }
 
   useEffect(() => {
-    if (keysCame === 0 || !keysUp || !phone || !editing || frame == null || onReveal == null)
-      return;
+    const owed = keysCame !== revealed.current && keysUp && phone && editing;
+    if (!owed || frame == null || onReveal == null) return;
     // The sheet and the box take their keys-up sizes in the same pass; their layouts land a frame later.
     const settled = setTimeout(() => {
       const at = feet.current;
       if (at == null) return;
+      revealed.current = keysCame;
       onReveal(
         keysUpScroll({ frame, boxFoot: at.list + at.box, actionsFoot: at.list + at.actions }),
       );
