@@ -1,4 +1,4 @@
-# sc-138190: on an iPhone SE with the keys up in Edit the rules (rules past 1,800 characters), the sheet (not the box) is scrolled to reach the count and Save changes, keys still up after the drag (Save changes and the q key both visible). Run `keys on --se` first.
+# sc-138190: on an iPhone SE with the keys up in Edit the rules (rules past 1,800 characters), the sheet (not the box) is scrolled to reach the count and Save changes, keys still up after the drag (Save changes and the q key, either case, both visible). Run `keys on --se` first.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
@@ -73,4 +73,4 @@ appId: host.exp.Exponent
       id: 'briefing\.rules\.save'
     timeout: 5000
 - assertVisible:
-    text: 'q'
+    text: '[qQ]'
