@@ -1648,7 +1648,11 @@ describe('Imports so far (sc-3783)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
 
     await screen.findByText('Reverse undone. 10 guests are back, with their replies and seats.');
-    expect(screen.getByRole('button', { name: 'Reverse this import' })).toBeTruthy();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('button', { name: 'Reverse this import' }),
+      ),
+    );
     expect(sent.map((one) => one.line)).toContain(
       'DELETE /api/events/ev_1/guests/imports/run_1/reversal',
     );
