@@ -29,7 +29,8 @@ import {
 import { NeedsTodayScreen } from '../../src/demo/today/NeedsToday.tsx';
 import { PlanTodayLandscape } from '../../src/demo/today/PlanToday.tsx';
 import { useTodayRead, WaitingTodayScreen } from '../../src/demo/today/WaitingToday.tsx';
-import { readEnds, waitingCover, waitingOf } from '../../src/demo/today/waiting.ts';
+import { readEnds, waitingOf } from '../../src/demo/today/waiting.ts';
+import { waitingCover } from '../../src/kit/todayMoment.ts';
 import { RunTodayScreen } from '../../src/demo/today/RunToday.tsx';
 import { isRunState, withRun } from '../../src/demo/today/runOfShow.ts';
 import { isReadsState, useNowReads } from '../../src/demo/today/nowReads.tsx';
