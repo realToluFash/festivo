@@ -1,11 +1,12 @@
-import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
-import { LayersContext, focusWhenFree, useDeskLayers } from '../layers.ts';
+import { LayersContext, useDeskLayers } from '../layers.ts';
 import { NotFound } from '../routes/public/NotFound.tsx';
 import { CreditsCard } from './SupportCredits.tsx';
 import { ChangePlansVersion } from './SupportPlansVersion.tsx';
+import { SubscriptionCard } from './SupportTrial.tsx';
 import {
   CHANGE_NAMES,
   CHANNEL_NAMES,
@@ -25,7 +26,6 @@ import {
   type Section,
   type Status,
   type SupportBilling as Billing,
-  type Told,
   changeValue,
   day,
   heldCount,
@@ -43,6 +43,7 @@ import {
   versionStateOf,
   versionToldFor,
 } from './supportPlansVersion.ts';
+import { type SupportTrialState, trialSampleFor, trialStateOf } from './supportTrial.ts';
 import './billing.css';
 import './contract.css';
 import './supportBilling.css';
@@ -56,15 +57,28 @@ const CURRENCY_NAMES: Record<Billing['currency'], string> = {
 /** sc-3952: an organisation's billing in the support console, beside sc-613's contract form (SupportBilling.dc.html). */
 export function SupportBilling() {
   const [params] = useSearchParams();
+  const trial = trialStateOf(params.get('state'));
   const version = versionStateOf(params.get('state'));
   const credits = creditsStateOf(params.get('state'));
   const state =
-    version == null && credits == null ? supportBillingStateOf(params.get('state')) : 'filled';
+    trial == null && version == null && credits == null
+      ? supportBillingStateOf(params.get('state'))
+      : 'filled';
   const org = params.get('org');
-  const billing = version == null ? sampleFor(state, org) : versionSampleFor(version);
+  const billing =
+    trial != null
+      ? trialSampleFor(trial)
+      : version != null
+        ? versionSampleFor(version)
+        : sampleFor(state, org);
   const { layers, covered, setHost } = useDeskLayers();
 
-  if (version === 'versionNoBilling' || credits === 'creditsNoBilling') return <NotFound />;
+  if (
+    trial === 'trialNoBilling' ||
+    version === 'versionNoBilling' ||
+    credits === 'creditsNoBilling'
+  )
+    return <NotFound />;
 
   return (
     <LayersContext value={layers}>
@@ -82,6 +96,7 @@ export function SupportBilling() {
             key={`${params.get('state') ?? ''}:${org ?? ''}`}
             billing={billing}
             state={state}
+            trial={trial}
             version={version}
             credits={credits}
             covered={covered}
@@ -97,6 +112,7 @@ export function SupportBilling() {
 function BillingPage({
   billing,
   state,
+  trial,
   version,
   credits,
   covered,
@@ -104,6 +120,7 @@ function BillingPage({
 }: {
   billing: Billing;
   state: string;
+  trial: SupportTrialState | null;
   version: SupportVersionState | null;
   credits: SupportCreditsState | null;
   covered: boolean;
@@ -136,13 +153,6 @@ function BillingPage({
     overrides: <p className="sb-none">{W.overridesNone}</p>,
   };
 
-  const actions: readonly SubscriptionAction[] = [
-    {
-      key: 'plans-version',
-      render: (now, done) => <ChangePlansVersion billing={now} start={version} onDone={done} />,
-    },
-  ];
-
   const fallback = (section: Section): ReactNode =>
     loading === section ? (
       <p className="sb-none" role="status">
@@ -171,11 +181,21 @@ function BillingPage({
           <SubscriptionCard
             key={section}
             billing={billing}
-            actions={actions}
+            start={trial}
+            actions={[
+              {
+                key: 'plans-version',
+                render: (now, done) => (
+                  <ChangePlansVersion billing={now} start={version} onDone={done} />
+                ),
+              },
+            ]}
             told={versionToldFor(version, billing)}
             scroll={version != null}
             fallback={fallback(section)}
-          />
+          >
+            {(now, trialFact) => <Subscription billing={now} trial={trialFact} />}
+          </SubscriptionCard>
         ) : section === 'credits' ? (
           <CreditsCard
             key={section}
@@ -205,85 +225,6 @@ function BillingPage({
   );
 }
 
-/** One action in the Subscription card's header: its button and its dialog, on the card's billing as it now is. Each story that changes a subscription adds one. */
-interface SubscriptionAction {
-  key: string;
-  render: (billing: Billing, done: (next: Billing, told: Told) => void) => ReactNode;
-}
-
-/** The Subscription card, the one owner of the billing its actions change, of the notice they leave, and of the audit stand-in under it. */
-function SubscriptionCard({
-  billing: first,
-  actions,
-  told: toldFirst,
-  scroll,
-  fallback,
-}: {
-  billing: Billing;
-  actions: readonly SubscriptionAction[];
-  told: Told | null;
-  scroll: boolean;
-  fallback: ReactNode;
-}) {
-  const card = useRef<HTMLElement>(null);
-  const notice = useRef<HTMLDivElement>(null);
-  const [billing, setBilling] = useState(first);
-  const [told, setTold] = useState(toldFirst);
-  const [changes, setChanges] = useState(0);
-
-  useEffect(() => {
-    const here = card.current;
-    if (!scroll || here == null || !('scrollIntoView' in here)) return;
-    here.scrollIntoView({ block: 'start' });
-  }, [scroll]);
-
-  useEffect(() => {
-    if (changes > 0) focusWhenFree(() => notice.current);
-  }, [changes]);
-
-  const done = (next: Billing, words: Told) => {
-    setBilling(next);
-    setTold(words);
-    setChanges((n) => n + 1);
-  };
-
-  return (
-    <section ref={card} className="sb-card" aria-labelledby="sb-subscription">
-      <div className="sb-head">
-        <h2 id="sb-subscription" className="sb-title">
-          {SECTION_NAMES.subscription}
-        </h2>
-        {fallback == null && actions.length > 0 && (
-          <div className="sb-actions">
-            {actions.map((action) => (
-              <Fragment key={action.key}>{action.render(billing, done)}</Fragment>
-            ))}
-          </div>
-        )}
-      </div>
-      {fallback ?? (
-        <>
-          {told != null && (
-            <div ref={notice} className="sw-notice is-done" role="status" tabIndex={-1}>
-              <span className="sw-notice-mark" aria-hidden="true">
-                <Glyph name="tick" size={15} weight={3} />
-              </span>
-              <p className="sw-notice-words">{told.words}</p>
-            </div>
-          )}
-          <Subscription billing={billing} />
-          {told != null && (
-            <div className="bl-demo-only">
-              <p>{W.auditStandIn}</p>
-              <p>{told.audit}</p>
-            </div>
-          )}
-        </>
-      )}
-    </section>
-  );
-}
-
 function Fact({ name, children }: { name: string; children: ReactNode }) {
   return (
     <div className="ct-fact">
@@ -300,7 +241,7 @@ const STATUS_GLYPHS: Record<Status, 'tick' | 'alert' | 'lock' | 'clear'> = {
   cancelled: 'clear',
 };
 
-function Subscription({ billing }: { billing: Billing }) {
+function Subscription({ billing, trial }: { billing: Billing; trial: ReactNode }) {
   const period =
     billing.periodEnd == null
       ? `From ${day(billing.periodStart)}, no end date`
@@ -324,6 +265,7 @@ function Subscription({ billing }: { billing: Billing }) {
         </Fact>
         <Fact name="Current period">{period}</Fact>
         <Fact name="Source">{SOURCE_NAMES[billing.source]}</Fact>
+        <Fact name="Trial">{trial}</Fact>
       </dl>
       <h3 className="sb-sub">History</h3>
       {billing.history.length === 0 ? (

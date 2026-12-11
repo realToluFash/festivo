@@ -3568,3 +3568,46 @@
 .sp-base > .sp-legend.is-keyed.is-wide {
   margin-right: 364px;
 }
+
+/* sc-3993: with the assistant docked beside it, Seating takes the arrangement it has under 960 px: the room on top, Arrange and Seat under it, so the room keeps a usable width. */
+.desk:has(> aside.is-docked) .st-main:not(.is-none) {
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+.desk:has(> aside.is-docked) .st-main:not(.is-none) .st-canvas {
+  flex: none;
+  height: 560px;
+}
+
+.desk:has(> aside.is-docked) .st-main:not(.is-none) .st-panel {
+  width: auto;
+  border-top: 1px solid var(--colorBorder);
+  border-left: 0;
+}
+
+/* The header wraps too: the breadcrumb with Assistant and the bell on the first line, the summary and who is on the plan under it. */
+.desk:has(> aside.is-docked) .st-top {
+  flex-wrap: wrap;
+  row-gap: var(--spaceXs);
+  height: auto;
+}
+
+.desk:has(> aside.is-docked) .st-crumb {
+  flex: 1 1 0;
+}
+
+.desk:has(> aside.is-docked) .st-summary {
+  flex: 0 1 auto;
+  order: 1;
+}
+
+.desk:has(> aside.is-docked) .st-presence {
+  order: 2;
+}
+
+.desk:has(> aside.is-docked) .st-top::after {
+  order: 0;
+  flex-basis: 100%;
+  content: '';
+}

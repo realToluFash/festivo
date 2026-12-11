@@ -22,6 +22,7 @@ import {
   noticeShown,
   noticeWords,
   pickPlace,
+  queueIn,
   queueControls,
   rowSaid,
   saveBuilt,
@@ -113,6 +114,18 @@ describe('a move', () => {
     expect(
       withQueue(board(section(FIVE)), queue(moved, 4)).sections[0]?.places.map((p) => p.key),
     ).toEqual(moved);
+  });
+
+  it('takes another lead’s move from the message that carries it, with no read after', () => {
+    const moved = [...FIVE].reverse();
+
+    expect(queueIn(JSON.stringify({ type: 'queue', queue: queue(moved, 4) }))).toEqual(
+      queue(moved, 4),
+    );
+    expect(queueIn(JSON.stringify({ course: 'c1', patch: [] }))).toBeNull();
+    expect(queueIn(JSON.stringify({ type: 'room', room: { queue: 1 } }))).toBeNull();
+    expect(queueIn('{"type":"queue"')).toBeNull();
+    expect(queueIn(null)).toBeNull();
   });
 
   it('keeps a newer order when an older read lands after it', () => {
