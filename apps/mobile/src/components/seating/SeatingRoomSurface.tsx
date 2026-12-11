@@ -5,7 +5,7 @@ import {
   chairChosenBy,
   chosenBy,
 } from '@soirely/api-client';
-import { type FloorItem, chairStateOf, initialsOf } from '@soirely/domain';
+import { type FloorItem, chairStateOf, initialsOf, isRoundShape } from '@soirely/domain';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -27,6 +27,7 @@ import { colleagueReach } from '../../kit/seatingRing.ts';
 import { sayChosen, stackOn } from '../../kit/seatingPresence.ts';
 import {
   CHAIRS_FROM_SCALE,
+  type Floor,
   HANDLE_DRAWN,
   type RoomView,
   TARGET,
@@ -125,6 +126,7 @@ function roomGestures(show: (live: Live | null) => void) {
   let origin: [number, number] = [0, 0];
   let gesture: Gesture | null = null;
   let live: Live | null = null;
+  let down: [number, number] = [0, 0];
   const setLive = (next: Live | null) => {
     live = next;
     show(next);
@@ -148,10 +150,11 @@ function roomGestures(show: (live: Live | null) => void) {
   };
   const chosenRow = () =>
     now == null || now.chosen == null ? null : (now.rows.find((r) => r.id === now?.chosen) ?? null);
+  const floorOf = (at: Now): Floor => ({ room: at.room, items: at.rows.map((r) => r.item) });
   const handleUnder = (p: [number, number]) => {
     const row = chosenRow();
     if (now == null || row == null || !now.arranging) return null;
-    const at = handleAt(row.item, now.view, p[0], p[1]);
+    const at = handleAt(row.item, now.view, floorOf(now), p[0], p[1]);
 
     return at == null ? null : { row, at };
   };
@@ -171,7 +174,7 @@ function roomGestures(show: (live: Live | null) => void) {
       gesture = { kind: 'pinch', view, d0: two.d, a0: two.a, mid: two.mid, turns };
       return;
     }
-    const p = local(e);
+    const p = down;
     const handle = handleUnder(p);
     if (handle != null) {
       gesture = { kind: 'resize', row: handle.row, handle: handle.at };
@@ -226,7 +229,7 @@ function roomGestures(show: (live: Live | null) => void) {
       return;
     }
     const [x, y] = local(e);
-    const size = resizedBy(cur.row.item, cur.handle, now.view, x, y);
+    const size = resizedBy(cur.row.item, cur.handle, now.view, floorOf(now), x, y);
     if (size != null) {
       const widthCm = now.snap(size.widthCm);
       const { xCm, yCm } = cur.row.item.one;
@@ -262,8 +265,11 @@ function roomGestures(show: (live: Live | null) => void) {
       touch.onResized(cur.row, { widthCm: item.one.widthCm, lengthCm: item.one.lengthCm });
   };
   const { panHandlers } = PanResponder.create({
-    onStartShouldSetPanResponderCapture: (e) =>
-      e.nativeEvent.touches.length >= 2 || handleUnder(local(e)) != null,
+    onStartShouldSetPanResponderCapture: (e) => {
+      down = local(e);
+
+      return e.nativeEvent.touches.length >= 2 || handleUnder(down) != null;
+    },
     onStartShouldSetPanResponder: () => true,
     onMoveShouldSetPanResponderCapture: (e, g) =>
       e.nativeEvent.touches.length >= 2 || Math.hypot(g.dx, g.dy) > MOVE_FROM,
@@ -525,7 +531,15 @@ export function SeatingRoomSurface({
     });
   });
   const chosenRow = shownRows.find((row) => row.id === chosen);
-  const handles = arranging && chosenRow != null ? handlePoints(chosenRow.item, v) : [];
+  const handles =
+    arranging && chosenRow != null
+      ? handlePoints(chosenRow.item, v, {
+          room: { widthCm: plan.widthCm, lengthCm: plan.lengthCm },
+          items: shownRows.map((row) => row.item),
+        })
+      : [];
+  const framed = chosenRow?.item.kind === 'table' && isRoundShape(chosenRow.item.one.shape);
+  const [from, , to] = framed ? handles : [];
   const lines = [];
   for (let i = 1; i < plan.widthCm / 100; i += 1)
     lines.push(
@@ -600,6 +614,17 @@ export function SeatingRoomSurface({
           stroke={tokens.colorInk}
           strokeWidth={WALL}
         />
+        {from != null && to != null && (
+          <Rect
+            x={from.x}
+            y={from.y}
+            width={to.x - from.x}
+            height={to.y - from.y}
+            fill="none"
+            stroke={tokens.colorAccent}
+            strokeWidth={1.5}
+          />
+        )}
         {handles.map((h, i) => (
           <Rect
             key={`h${i}`}
