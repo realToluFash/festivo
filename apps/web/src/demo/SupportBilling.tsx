@@ -5,14 +5,13 @@ import { Glyph } from '../components/Glyph.tsx';
 import { LayersContext, useDeskLayers } from '../layers.ts';
 import { NotFound } from '../routes/public/NotFound.tsx';
 import { CreditsCard } from './SupportCredits.tsx';
+import { PaymentsCard } from './SupportRefund.tsx';
 import {
   CHANGE_NAMES,
   CHANNEL_NAMES,
   type Change,
   FAILED_SECTION,
   INTERVAL_NAMES,
-  INVOICE_NAMES,
-  type InvoiceStatus,
   METER_NAMES,
   NONE_YET,
   PLAN_NAMES,
@@ -27,7 +26,6 @@ import {
   changeValue,
   day,
   heldCount,
-  invoiceTotal,
   lastCell,
   meterCell,
   paddleLink,
@@ -35,6 +33,7 @@ import {
   supportBillingStateOf,
 } from './supportBilling.ts';
 import { type SupportCreditsState, creditsStateOf } from './supportCredits.ts';
+import { type SupportRefundState, refundStateOf } from './supportRefund.ts';
 import './billing.css';
 import './contract.css';
 import './supportBilling.css';
@@ -49,12 +48,18 @@ const CURRENCY_NAMES: Record<Billing['currency'], string> = {
 export function SupportBilling() {
   const [params] = useSearchParams();
   const credits = creditsStateOf(params.get('state'));
-  const state = credits == null ? supportBillingStateOf(params.get('state')) : 'filled';
+  const refund = refundStateOf(params.get('state'));
+  const state =
+    refund === 'refundEur'
+      ? 'free'
+      : credits == null && refund == null
+        ? supportBillingStateOf(params.get('state'))
+        : 'filled';
   const org = params.get('org');
   const billing = sampleFor(state, org);
   const { layers, covered, setHost } = useDeskLayers();
 
-  if (credits === 'creditsNoBilling') return <NotFound />;
+  if (credits === 'creditsNoBilling' || refund === 'refundNoBilling') return <NotFound />;
 
   return (
     <LayersContext value={layers}>
@@ -73,6 +78,7 @@ export function SupportBilling() {
             billing={billing}
             state={state}
             credits={credits}
+            refund={refund}
             covered={covered}
             failed={state === 'sectionFailed' ? FAILED_SECTION : null}
           />
@@ -87,12 +93,14 @@ function BillingPage({
   billing,
   state,
   credits,
+  refund,
   covered,
   failed,
 }: {
   billing: Billing;
   state: string;
   credits: SupportCreditsState | null;
+  refund: SupportRefundState | null;
   covered: boolean;
   failed: Section | null;
 }) {
@@ -116,7 +124,7 @@ function BillingPage({
     subscription: <Subscription billing={billing} />,
     account: <Account billing={billing} state={state} />,
     rail: <Rail billing={billing} />,
-    invoices: <Invoices billing={billing} onDownload={setAsked} />,
+    invoices: null,
     usage: <Usage billing={billing} />,
     credits: null,
     held: <HeldList billing={billing} />,
@@ -153,6 +161,14 @@ function BillingPage({
             billing={billing}
             start={credits}
             fallback={fallback(section)}
+          />
+        ) : section === 'invoices' ? (
+          <PaymentsCard
+            key={section}
+            billing={billing}
+            start={refund}
+            fallback={fallback(section)}
+            onDownload={setAsked}
           />
         ) : (
           <section key={section} className="sb-card" aria-labelledby={`sb-${section}`}>
@@ -313,50 +329,6 @@ function Rail({ billing }: { billing: Billing }) {
         </a>
       )}
     </>
-  );
-}
-
-const INVOICE_GLYPHS: Record<InvoiceStatus, 'tick' | 'alert' | 'undo' | null> = {
-  paid: 'tick',
-  due: null,
-  failed: 'alert',
-  refunded: 'undo',
-};
-
-function Invoices({ billing, onDownload }: { billing: Billing; onDownload: (n: string) => void }) {
-  if (billing.invoices.length === 0) return <p className="sb-none">{NONE_YET.invoices}</p>;
-
-  return (
-    <ul className="sb-rows">
-      {billing.invoices.map((invoice) => {
-        const glyph = INVOICE_GLYPHS[invoice.status];
-
-        return (
-          <li key={invoice.id} className="sb-row sb-invoice">
-            <span className="sb-ref">{invoice.number}</span>
-            <span className="sb-when">{day(invoice.issued)}</span>
-            <span className="ct-amount">{invoiceTotal(invoice.total, billing.currency)}</span>
-            <span className={`sb-status is-${invoice.status}`}>
-              {glyph == null ? (
-                <span className="ct-ring" aria-hidden="true" />
-              ) : (
-                <Glyph name={glyph} size={15} weight={2.6} />
-              )}
-              {INVOICE_NAMES[invoice.status]}
-            </span>
-            <button
-              type="button"
-              className="desk-text sb-download"
-              aria-label={`${W.download} invoice ${invoice.number}`}
-              onClick={() => onDownload(invoice.number)}
-            >
-              <Glyph name="download" size={15} weight={2.2} />
-              {W.download}
-            </button>
-          </li>
-        );
-      })}
-    </ul>
   );
 }
 
