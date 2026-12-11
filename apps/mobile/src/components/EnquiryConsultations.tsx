@@ -239,11 +239,7 @@ function ConsultationRow({
       )}
       {ledBy != null ? (
         <Text size={15} weight="medium" style={styles.secondary}>
-          {t('enquiries.consultations.ledBy', {
-            name: ledBy.you
-              ? t('enquiries.consultations.ledByYou', { name: ledBy.name })
-              : ledBy.name,
-          })}
+          {t('enquiries.consultations.ledBy', { name: ledBy.name })}
         </Text>
       ) : (
         manages && (
