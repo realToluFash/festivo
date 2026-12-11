@@ -712,8 +712,8 @@ export function EventSeating({
       ? { tone: 'done', words: t('seating.changesNeedConnection'), mark: 'offline' }
       : null;
   const bar: Message | null =
-    message ??
     offlineLine ??
+    message ??
     (party == null || !pickBar(open).shown
       ? null
       : {
