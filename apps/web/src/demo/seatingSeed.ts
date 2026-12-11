@@ -112,6 +112,7 @@ import {
   gridHall,
   middlePillarHall,
   partedHall,
+  cutHall,
 } from './printKeyPlans.ts';
 import { type FeatureState, isFeatureState } from './roomFeatureStates.ts';
 import { NOT_SHARED, SHARE_STATES, type Share, isShareState, shareOf } from './shareTables.ts';
@@ -1745,6 +1746,8 @@ export function seedOf(state: SeatingState | null): Ui {
       return { ...ui, plan: partedHall(), paper: 'parts' };
     case 'partsMiddleFeature':
       return { ...ui, plan: middlePillarHall(), paper: 'parts' };
+    case 'partsOnCut':
+      return { ...ui, plan: cutHall(), paper: 'parts' };
     case 'partsRefused':
       return {
         ...ui,

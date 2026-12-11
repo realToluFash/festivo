@@ -1,8 +1,25 @@
 import { describe, expect, it } from 'vitest';
 
+import { crosses, cuts, segmentsOf } from './printFeatures.ts';
 import { LEAST_PT, refused, sheetLayout } from './printKey.ts';
-import { LONG_ROOM, SMALL_ROOM, addedTables, denseHall, gridHall } from './printKeyPlans.ts';
-import { type Parts, partsLayout, pixelsOf, pngNames } from './printParts.ts';
+import {
+  LONG_ROOM,
+  SMALL_ROOM,
+  addedTables,
+  cutHall,
+  denseHall,
+  gridHall,
+} from './printKeyPlans.ts';
+import {
+  type Parts,
+  BLEED,
+  matchBox,
+  partsLayout,
+  pixelsOf,
+  pngNames,
+  scaledBox,
+} from './printParts.ts';
+import { bounds } from './seating.ts';
 
 const A4 = [842, 595] as const;
 const LETTER = [792, 612] as const;
@@ -17,6 +34,7 @@ describe('a floor plan on several pages (sc-124567)', () => {
   const cases = [
     { name: '200 tables in 60 × 40 m, A4', plan: denseHall(), paper: A4, grid: [2, 2] },
     { name: '200 tables in 60 × 40 m, Letter', plan: denseHall(), paper: LETTER, grid: [2, 2] },
+    { name: 'two tables on a cut, A4', plan: cutHall(), paper: A4, grid: [2, 2] },
     {
       name: '200 tables in 40 × 26 m',
       plan: addedTables(SMALL_ROOM, 200),
@@ -133,5 +151,80 @@ describe('a floor plan on several pages (sc-124567)', () => {
     ]);
     expect(pixelsOf(A4)).toEqual([3508, 2480]);
     expect(pixelsOf(LETTER)).toEqual([3300, 2550]);
+  });
+});
+
+describe('a table on the cut between two parts (sc-149337)', () => {
+  const plan = cutHall();
+  const parts = laid(partsLayout(plan, A4));
+  const pageOf = (letter: string) => parts.pages.find((page) => page.cell.letter === letter)!;
+
+  it('owns Table 201 in Part A and Table 202 in Part B, each reaching more than the strip past its cut', () => {
+    const a = pageOf('A');
+    const b = pageOf('B');
+    const t201 = scaledBox(bounds(a.own.find((item) => item.id === 'q201')!), a.fit);
+    const t202 = scaledBox(bounds(b.own.find((item) => item.id === 'q202')!), b.fit);
+
+    expect(t201.x1 - a.part.x1).toBeGreaterThan(BLEED);
+    expect(t202.y1 - b.part.y1).toBeGreaterThan(BLEED);
+    expect(pageOf('B').grey.map((item) => item.id)).toContain('q201');
+    expect(pageOf('D').grey.map((item) => item.id)).toContain('q202');
+  });
+
+  it('keeps every reference inside its own part, beside a table on a cut and lined to it', () => {
+    for (const page of parts.pages) {
+      const { part, frame } = page;
+
+      for (const ref of page.refs) {
+        if (frame.x0 < part.x0) expect(ref.box.x0).toBeGreaterThanOrEqual(part.x0);
+        if (frame.y0 < part.y0) expect(ref.box.y0).toBeGreaterThanOrEqual(part.y0);
+        if (frame.x1 > part.x1) expect(ref.box.x1).toBeLessThanOrEqual(part.x1);
+        if (frame.y1 > part.y1) expect(ref.box.y1).toBeLessThanOrEqual(part.y1);
+      }
+    }
+    for (const [letter, id] of [
+      ['A', 'q201'],
+      ['B', 'q202'],
+    ] as const) {
+      const ref = pageOf(letter).refs.find((one) => one.id === id)!;
+
+      expect(ref.inside).toBe(false);
+      expect(ref.leader).not.toBeNull();
+    }
+  });
+
+  it('never lays a match line’s name over a reference or a reference’s line', () => {
+    for (const page of parts.pages) {
+      const lines = page.refs.flatMap((ref) => segmentsOf(ref.leader));
+
+      for (const match of page.matches) {
+        const name = matchBox(match);
+
+        expect(page.refs.some((ref) => crosses(name, ref.box))).toBe(false);
+        expect(lines.some((segment) => cuts(segment, name))).toBe(false);
+      }
+    }
+  });
+
+  it('cuts a part’s own items off at the strip’s outer edge, and leaves an outer wall as it was', () => {
+    for (const page of parts.pages) {
+      const { part, frame, reach, size } = page;
+
+      expect(reach.x0).toBe(frame.x0 < part.x0 ? frame.x0 - 2 : 0);
+      expect(reach.y0).toBe(frame.y0 < part.y0 ? frame.y0 - 2 : 0);
+      expect(reach.x1).toBe(frame.x1 > part.x1 ? frame.x1 + 2 : size[0]);
+      expect(reach.y1).toBe(frame.y1 > part.y1 ? frame.y1 + 2 : size[1]);
+    }
+    const a = pageOf('A');
+    const t201 = scaledBox(bounds(a.own.find((item) => item.id === 'q201')!), a.fit);
+
+    expect(t201.x1).toBeGreaterThan(a.reach.x1);
+  });
+
+  it('labels each table on exactly one page and keys it in exactly one key', () => {
+    const ids = plan.items.map((item) => item.id).sort();
+
+    expect(parts.pages.flatMap((page) => page.refs.map((ref) => ref.id)).sort()).toEqual(ids);
+    expect(parts.pages.flatMap((page) => page.key.rows.map((row) => row.id)).sort()).toEqual(ids);
   });
 });
