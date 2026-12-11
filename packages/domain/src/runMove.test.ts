@@ -1,7 +1,15 @@
 import type { Schedule, ScheduleItem } from '@soirely/api-client';
 import { describe, expect, it } from 'vitest';
 
-import { moveChanges, movePlaces, moveRequest, movedOutside, offeredPlace } from './runMove.ts';
+import {
+  moveChanges,
+  movePlaces,
+  moveRequest,
+  moveTrack,
+  movedOutside,
+  offeredPlace,
+  timedPlaces,
+} from './runMove.ts';
 
 function item(
   id: string,
@@ -104,21 +112,30 @@ describe('Move on the run of show (sc-3894)', () => {
     ]);
   });
 
-  it('leaves out a place that would leave a 0-minute item where it is', () => {
+  it('offers a place that changes only the order, and keeps it out of what the clients draw', () => {
     const tied = [
       item('Dinner', '19:00', 60),
       item('Speeches', '20:00', 30),
-      item('Toast', '20:00', 0, { id: 'z-toast', title: 'Toast' }),
+      item('Toast', '20:00', 0, { id: 'a-toast', title: 'Toast' }),
       item('First dance', '20:30', 15),
     ];
-    expect(moveChanges(tied, 'z-toast', { kind: 'after', id: 'Dinner', title: 'Dinner' })).toEqual(
-      [],
-    );
-    expect(movePlaces(tied, 'z-toast')).not.toContainEqual({
-      kind: 'after',
-      id: 'Dinner',
-      title: 'Dinner',
-    });
+    const afterDinner = { kind: 'after', id: 'Dinner', title: 'Dinner' } as const;
+    expect(moveChanges(tied, 'a-toast', afterDinner)).toEqual([]);
+    expect(movePlaces(tied, 'a-toast')).toContainEqual(afterDinner);
+    expect(timedPlaces(tied, 'a-toast')).not.toContainEqual(afterDinner);
+  });
+
+  it('keeps the order the API lists among items that start together', () => {
+    const tied = [
+      item('Dinner', '19:00', 60),
+      item('Toast', '20:00', 0, { id: 'z-toast', title: 'Toast' }),
+      item('Speeches', '20:00', 30),
+    ];
+    expect(moveTrack(tied, 'Speeches').map((one) => one.title)).toEqual([
+      'Dinner',
+      'Toast',
+      'Speeches',
+    ]);
   });
 
   it('changes nothing for an item to follow that is no longer on the track', () => {

@@ -8,7 +8,6 @@ use App\Domain\RunOfShow\Model\MovePlace;
 use App\Entity\ScheduleItem;
 use DateTimeImmutable;
 use Psl\Iter;
-use Psl\Vec;
 
 /** Move on one track (sc-3894): the places an item may go, and the planned starts a place changes. A track is in running order, as the schedule lists it. */
 final class Ripple
@@ -18,7 +17,7 @@ final class Ripple
         return null !== $item->getStartedAt() || $item->isSkipped();
     }
 
-    /** @param list<ScheduleItem> $track @return list<MovePlace> none for an item an out-of-order start passed over: every place would ripple through the started item; never one where nothing would change */
+    /** @param list<ScheduleItem> $track @return list<MovePlace> none for an item an out-of-order start passed over: every place would ripple through the started item; never one where nothing would change, and the place wins over a tie in start, so every other place changes the order at least */
     public static function places(array $track, ScheduleItem $moved): array
     {
         $at = self::indexOfId($track, self::id($moved));
@@ -30,23 +29,45 @@ final class Ripple
         $last = self::lastStarted($track);
 
         if ($at < $last) {
-            $places = [];
-        } else {
-            $final = Iter\count($track) - 1;
-            $places = -1 === $last && 0 !== $at ? [MovePlace::start()] : [];
+            return [];
+        }
 
-            foreach ($track as $k => $item) {
-                if ($k >= $last && $k !== $at && $k !== $at - 1 && $k !== $final) {
-                    $places[] = MovePlace::after(self::id($item));
-                }
-            }
+        $final = Iter\count($track) - 1;
+        $places = -1 === $last && 0 !== $at ? [MovePlace::start()] : [];
 
-            if ($at !== $final) {
-                $places[] = MovePlace::end();
+        foreach ($track as $k => $item) {
+            if ($k >= $last && $k !== $at && $k !== $at - 1 && $k !== $final) {
+                $places[] = MovePlace::after(self::id($item));
             }
         }
 
-        return Vec\filter($places, static fn (MovePlace $place): bool => [] !== self::changes($track, $moved, $place));
+        if ($at !== $final) {
+            $places[] = MovePlace::end();
+        }
+
+        return $places;
+    }
+
+    /** @param list<ScheduleItem> $track @return list<ScheduleItem> the track's running order once moved: the item directly after the one it is placed after */
+    public static function reordered(array $track, ScheduleItem $moved, MovePlace $place): array
+    {
+        $order = MovePlace::START === $place->to ? [$moved] : [];
+
+        foreach ($track as $one) {
+            if (self::id($one) !== self::id($moved)) {
+                $order[] = $one;
+            }
+
+            if (MovePlace::AFTER === $place->to && self::id($one) === $place->after) {
+                $order[] = $moved;
+            }
+        }
+
+        if (MovePlace::END === $place->to) {
+            $order[] = $moved;
+        }
+
+        return $order;
     }
 
     /** @param list<ScheduleItem> $track @return array<string, DateTimeImmutable> each changed planned start, by item id */

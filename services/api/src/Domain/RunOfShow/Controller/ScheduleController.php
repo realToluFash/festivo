@@ -137,12 +137,12 @@ final readonly class ScheduleController
             $seen[$one['id']] = $one['version'];
         }
 
-        $undo = $this->scheduleEditor->move($event, $item, $place, $seen, $this->user());
+        [$moved, $undo] = $this->scheduleEditor->move($event, $item, $place, $seen, $this->user());
 
         return new JsonResponse([
             'schedule' => $this->scheduleSerialiser->schedule($event),
             'itemId' => $item->getId()->toRfc4122(),
-            'moved' => Iter\count($undo),
+            'moved' => $moved,
             'undo' => $undo,
         ]);
     }
@@ -154,7 +154,7 @@ final readonly class ScheduleController
     {
         $event = $this->event($eventId);
         $body = Input::body($request, Type\shape([
-            'undo' => Type\vec(Type\shape(['id' => Type\string(), 'version' => Type\int(), 'startsAt' => Type\string()])),
+            'undo' => Type\vec(Type\shape(['id' => Type\string(), 'version' => Type\int(), 'startsAt' => Type\string(), 'tieOrder' => Type\int()])),
         ]));
         $this->scheduleEditor->undoMove($event, $body['undo'], $this->user());
 

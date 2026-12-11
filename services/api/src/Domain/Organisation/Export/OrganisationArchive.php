@@ -356,7 +356,7 @@ final readonly class OrganisationArchive
               FROM schedule_items s
               JOIN events ev ON ev.id = s.event_id
              WHERE ev.organisation_id = :organisation AND ev.deleted_at IS NULL
-             ORDER BY ev.starts_at_utc, s.event_id, s.starts_at, s.id
+             ORDER BY ev.starts_at_utc, s.event_id, s.starts_at, s.tie_order, s.id
             SQL,
         'staff' => <<<'SQL'
             SELECT s.id, s.event_id, s.full_name, s.mobile, s.email, m.id AS member_id, s.job_id, s.station_id, s.as_well_station_id, s.floor_lead

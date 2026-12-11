@@ -90,6 +90,10 @@ class ScheduleItem
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $courseRemovedAt = null;
 
+    /** Its place among the items on its track with the same planned start, as Move put them (sc-3894); ties after that go by id, which keeps the order of items added before Move existed. */
+    #[ORM\Column(type: Types::INTEGER, options: ['default' => 0])]
+    private int $tieOrder = 0;
+
     /** Who last changed it, named in a colleague's refused save. */
     #[ORM\ManyToOne(targetEntity: User::class)]
     #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
@@ -253,6 +257,16 @@ class ScheduleItem
         $this->fixedTime = $fixedTime;
         $this->showToGuests = $showToGuests;
         $this->changedBy = $by;
+    }
+
+    public function getTieOrder(): int
+    {
+        return $this->tieOrder;
+    }
+
+    public function placeAmongTies(int $tieOrder): void
+    {
+        $this->tieOrder = $tieOrder;
     }
 
     /** A planned start changed on its own, as Move and its Undo change it (sc-3894). */

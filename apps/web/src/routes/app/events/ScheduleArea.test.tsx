@@ -1734,8 +1734,8 @@ describe('Move on the Schedule (sc-3894)', () => {
     { ...SPEECHES, startsAt: at('20:30'), version: 2 },
   ];
   const UNDO = [
-    { id: 'it_dinner', version: 2, startsAt: '2030-11-15T20:00' },
-    { id: 'it_speech', version: 2, startsAt: '2030-11-15T21:30' },
+    { id: 'it_dinner', version: 2, startsAt: '2030-11-15T20:00', tieOrder: 0 },
+    { id: 'it_speech', version: 2, startsAt: '2030-11-15T21:30', tieOrder: 0 },
   ];
   const MOVES = 'POST /api/events/ev_1/schedule/items/it_dinner/moves';
   const UNDOES = 'POST /api/events/ev_1/schedule/moves/undo';

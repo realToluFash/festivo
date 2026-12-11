@@ -54,11 +54,12 @@ export interface ScheduleItemDetails {
 /** Where Move puts an item on its track (sc-3894). */
 export type MoveTo = { to: 'start' } | { to: 'end' } | { to: 'after'; after: string };
 
-/** One item's start as Undo puts it back: its version after the move and its wall-clock start before it. */
+/** One item as Undo puts it back: its version after the move, and its wall-clock start and place among the items that start with it before it. */
 export interface MoveUndo {
   id: string;
   version: number;
   startsAt: string;
+  tieOrder: number;
 }
 
 export interface ScheduleMoved {
@@ -196,6 +197,7 @@ export function isMoveUndo(raw: unknown): raw is MoveUndo {
     isRecord(raw) &&
     typeof raw.id === 'string' &&
     typeof raw.version === 'number' &&
-    typeof raw.startsAt === 'string'
+    typeof raw.startsAt === 'string' &&
+    typeof raw.tieOrder === 'number'
   );
 }

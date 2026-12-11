@@ -280,7 +280,9 @@ describe('Undo', () => {
     expect(
       undoRefusedTitle(
         refused,
-        movedTitles(night(), [{ id: 'cake', version: 4, startsAt: '2030-11-15T20:40' }]),
+        movedTitles(night(), [
+          { id: 'cake', version: 4, startsAt: '2030-11-15T20:40', tieOrder: 0 },
+        ]),
       ),
     ).toBe('Cake cutting');
     expect(t('night.moveUndoRefused', { title: 'Cake cutting' })).toBe(
@@ -291,8 +293,8 @@ describe('Undo', () => {
 
   it('still names an item deleted since the move, from the move’s own titles', () => {
     const titles = movedTitles(night(), [
-      { id: 'cake', version: 4, startsAt: '2030-11-15T20:40' },
-      { id: 'dance', version: 2, startsAt: '2030-11-15T20:25' },
+      { id: 'cake', version: 4, startsAt: '2030-11-15T20:40', tieOrder: 0 },
+      { id: 'dance', version: 2, startsAt: '2030-11-15T20:25', tieOrder: 0 },
     ]);
 
     expect(

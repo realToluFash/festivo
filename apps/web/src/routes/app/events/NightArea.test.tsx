@@ -614,8 +614,8 @@ describe('Move on the night (sc-3894)', () => {
     { ...CAKE, startsAt: at('20:25'), version: 2 },
   ];
   const UNDO = [
-    { id: 'it_cake', version: 2, startsAt: '2030-11-15T20:45' },
-    { id: 'it_dance', version: 2, startsAt: '2030-11-15T20:30' },
+    { id: 'it_cake', version: 2, startsAt: '2030-11-15T20:45', tieOrder: 0 },
+    { id: 'it_dance', version: 2, startsAt: '2030-11-15T20:30', tieOrder: 0 },
   ];
   const panel = () => screen.getByRole('complementary', { name: 'Cake cutting' });
   const movedAnswer: Answer = () => json({ schedule: schedule(MOVED), moved: 2, undo: UNDO });

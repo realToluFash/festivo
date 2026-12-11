@@ -31,6 +31,7 @@ use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Dict;
 use Psl\Iter;
+use Psl\Math;
 use Psl\Str;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
@@ -82,6 +83,7 @@ final readonly class ScheduleEditor
 
             $item = new ScheduleItem($event, $details->title, $details->startsAt, $by);
             self::describe($item, $details, $by);
+            $this->lastAmongTies($item);
             $this->entityManager->persist($item);
             $menuMoved = $this->linking($item, $course, $by);
             $this->auditor->record(self::ADDED, 'ScheduleItem', $item->getId(), Actor::User, $by->getId(), $by->getName(), Auditor::diff([], self::recorded($item)));
@@ -114,6 +116,11 @@ final readonly class ScheduleEditor
             $before = self::recorded($item);
             self::describe($item, $details, $by);
             $item->dismissCourseNotice();
+
+            if ([$before['startsAt'], $before['place']] !== [$item->getStartsAt()->format('Y-m-d\TH:i'), $item->getPlace()]) {
+                $this->lastAmongTies($item);
+            }
+
             $menuMoved = $this->linking($item, $course, $by);
             $changes = Auditor::diff($before, self::recorded($item));
 
@@ -194,12 +201,12 @@ final readonly class ScheduleEditor
     /**
      * @param array<string, int> $seen each track item's version the list was worked out from; any other track is 412
      *
-     * @return list<array{id: string, version: int, startsAt: string}> what Undo sends back: each version after the move, each start before it
+     * @return array{0: int, 1: list<array{id: string, version: int, startsAt: string, tieOrder: int}>} how many items moved, and what Undo sends back: each version after the move, each start and place among ties before it
      */
     public function move(Event $event, ScheduleItem $item, MovePlace $place, array $seen, User $by): array
     {
         $menuMoved = false;
-        $before = $this->locked($event, function () use ($event, $item, $place, $seen, $by, &$menuMoved): array {
+        [$before, $moved] = $this->locked($event, function () use ($event, $item, $place, $seen, $by, &$menuMoved): array {
             $id = $item->getId()->toRfc4122();
             $all = $this->scheduleItemRepository->findOnEvent($event);
 
@@ -231,26 +238,43 @@ final readonly class ScheduleEditor
                 throw new ApiException(ErrorCode::MoveOutside, 'run_of_show.move_outside', parameters: $this->scheduleRules->window($event), members: ['movedOutside' => Vec\map($outside, static fn (ScheduleItem $one): array => ['id' => $one->getId()->toRfc4122(), 'title' => $one->getTitle(), 'startsAt' => $changes[$one->getId()->toRfc4122()]->format('Y-m-d\TH:i')])]);
             }
 
+            $startOf = static fn (ScheduleItem $one): DateTimeImmutable => $changes[$one->getId()->toRfc4122()] ?? $one->getStartsAt();
+            $lands = $startOf($item)->format('Y-m-d H:i');
+            $ties = Vec\values(Vec\filter(Ripple::reordered($track, $item, $place), static fn (ScheduleItem $one): bool => $startOf($one)->format('Y-m-d H:i') === $lands));
+            $tieOrders = Dict\from_entries(Vec\map_with_key($ties, static fn (int $k, ScheduleItem $one): array => [$one->getId()->toRfc4122(), $k]));
             $before = [];
 
             foreach ($track as $one) {
-                $start = $changes[$one->getId()->toRfc4122()] ?? null;
+                $id = $one->getId()->toRfc4122();
+                $start = $changes[$id] ?? null;
+                $tieOrder = $tieOrders[$id] ?? $one->getTieOrder();
+
+                if (null === $start && $tieOrder === $one->getTieOrder()) {
+                    continue;
+                }
+
+                $before[] = [$one, $one->getStartsAt()->format('Y-m-d\TH:i'), $one->getTieOrder()];
+
+                if ($tieOrder !== $one->getTieOrder()) {
+                    $this->auditor->record(self::CHANGED, 'ScheduleItem', $one->getId(), Actor::User, $by->getId(), $by->getName(), ['tieOrder' => [$one->getTieOrder(), $tieOrder]]);
+                    $one->placeAmongTies($tieOrder);
+                    $one->setChangedBy($by);
+                }
 
                 if (null !== $start) {
-                    $before[] = [$one, $one->getStartsAt()->format('Y-m-d\TH:i')];
                     $menuMoved = $this->planned($one, $start, $by) || $menuMoved;
                 }
             }
 
-            return $before;
+            return [$before, Iter\count($changes) + (Iter\contains_key($changes, $item->getId()->toRfc4122()) ? 0 : 1)];
         });
 
         $this->published($event, $menuMoved);
 
-        return Vec\map($before, static fn (array $was): array => ['id' => $was[0]->getId()->toRfc4122(), 'version' => $was[0]->getVersion(), 'startsAt' => $was[1]]);
+        return [$moved, Vec\map($before, static fn (array $was): array => ['id' => $was[0]->getId()->toRfc4122(), 'version' => $was[0]->getVersion(), 'startsAt' => $was[1], 'tieOrder' => $was[2]])];
     }
 
-    /** @param list<array{id: string, version: int, startsAt: string}> $moved all restored, or none once any has changed since */
+    /** @param list<array{id: string, version: int, startsAt: string, tieOrder: int}> $moved all restored, or none once any has changed since */
     public function undoMove(Event $event, array $moved, User $by): void
     {
         $menuMoved = false;
@@ -268,11 +292,16 @@ final readonly class ScheduleEditor
                     throw new ApiException(ErrorCode::MoveUndoStale, 'run_of_show.move_undo_stale', members: ['changedItem' => $was['id']]);
                 }
 
-                $back[] = [$item, $this->scheduleRules->undone($event, $was['startsAt'], EventDay::of($item->getStartsAt()))];
+                $back[] = [$item, $this->scheduleRules->undone($event, $was['startsAt'], EventDay::of($item->getStartsAt())), $was['tieOrder']];
             }
 
-            foreach ($back as [$item, $start]) {
-                $menuMoved = $this->planned($item, $start, $by) || $menuMoved;
+            foreach ($back as [$item, $start, $tieOrder]) {
+                $item->placeAmongTies($tieOrder);
+                $item->setChangedBy($by);
+
+                if ($start->format('Y-m-d H:i') !== $item->getStartsAt()->format('Y-m-d H:i')) {
+                    $menuMoved = $this->planned($item, $start, $by) || $menuMoved;
+                }
             }
         });
 
@@ -337,6 +366,23 @@ final readonly class ScheduleEditor
         $course?->setServedAt($item->getStartsAt()->format('H:i'));
 
         return $moved;
+    }
+
+    /** A new item, or one whose start or place is edited by hand, goes after the items on its track that already start then (sc-3894). */
+    private function lastAmongTies(ScheduleItem $item): void
+    {
+        $id = $item->getId()->toRfc4122();
+        $track = EventDay::track($item);
+        $start = $item->getStartsAt()->format('Y-m-d H:i');
+        $tieOrder = 0;
+
+        foreach ($this->scheduleItemRepository->findOnEvent($item->getEvent()) as $one) {
+            if ($one->getId()->toRfc4122() !== $id && EventDay::track($one) === $track && $one->getStartsAt()->format('Y-m-d H:i') === $start) {
+                $tieOrder = Math\maxva($tieOrder, $one->getTieOrder() + 1);
+            }
+        }
+
+        $item->placeAmongTies($tieOrder);
     }
 
     private function fits(Event $event, string $day, DateTimeImmutable $start): bool

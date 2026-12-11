@@ -20,7 +20,7 @@ export function isStarted(item: ScheduleItem): boolean {
   return item.startedAt != null || item.skipped;
 }
 
-/** The item's track (its place, on its event day) in the order the API keeps it: by planned start, then by id. */
+/** The item's track (its place, on its event day) in the order the API keeps it: by planned start, then as the API lists those that start together. */
 export function moveTrack(items: readonly ScheduleItem[], id: string): ScheduleItem[] {
   const item = items.find((one) => one.id === id);
 
@@ -31,18 +31,14 @@ export function moveTrack(items: readonly ScheduleItem[], id: string): ScheduleI
     .filter((one) => trackKey(one) === key)
     .sort((a, b) =>
       wallOfZoned(a.startsAt) === wallOfZoned(b.startsAt)
-        ? a.id < b.id
-          ? -1
-          : a.id > b.id
-            ? 1
-            : 0
+        ? 0
         : wallOfZoned(a.startsAt) < wallOfZoned(b.startsAt)
           ? -1
           : 1,
     );
 }
 
-/** After {item} from the last done, running or skipped item onwards, leaving out the item, the one before it and the track's last (To the end is that place); To the start while nothing has started; To the end unless already last; never a place where nothing would change. An item an out-of-order start passed over has none. */
+/** After {item} from the last done, running or skipped item onwards, leaving out the item, the one before it and the track's last (To the end is that place); To the start while nothing has started; To the end unless already last. The place wins over a tie in start, so each changes the order at least. An item an out-of-order start passed over has none. */
 export function movePlaces(items: readonly ScheduleItem[], id: string): MovePlace[] {
   const track = moveTrack(items, id);
   const at = track.findIndex((one) => one.id === id);
@@ -64,7 +60,12 @@ export function movePlaces(items: readonly ScheduleItem[], id: string): MovePlac
     ...(at !== final ? [{ kind: 'end' } as const] : []),
   ];
 
-  return places.filter((place) => moveChanges(items, id, place).length > 0);
+  return places;
+}
+
+/** The places whose list has a planned time in it. A place that changes only the order waits for Move's demo to draw 'No times change.' (sc-3894, [ux] #153635). */
+export function timedPlaces(items: readonly ScheduleItem[], id: string): MovePlace[] {
+  return movePlaces(items, id).filter((place) => moveChanges(items, id, place).length > 0);
 }
 
 export function offeredPlace(
@@ -74,11 +75,11 @@ export function offeredPlace(
 ): MovePlace | null {
   return chosen == null
     ? null
-    : (movePlaces(items, id).find((place) => samePlace(place, chosen)) ?? null);
+    : (timedPlaces(items, id).find((place) => samePlace(place, chosen)) ?? null);
 }
 
 export function canMove(items: readonly ScheduleItem[], id: string): boolean {
-  return movePlaces(items, id).length > 0;
+  return timedPlaces(items, id).length > 0;
 }
 
 export function samePlace(a: MovePlace, b: MovePlace): boolean {

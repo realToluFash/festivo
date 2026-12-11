@@ -6,7 +6,7 @@ import {
   type RunCollision,
   moveChanges,
   moveCollisions,
-  movePlaces,
+  timedPlaces,
   moveTrack,
   movedOutside,
   offeredPlace,
@@ -58,7 +58,7 @@ export function moveStepOf(schedule: Schedule, moving: Moving): MoveStep | null 
   const item = items.find((one) => one.id === moving.id);
 
   if (item == null) return null;
-  const places = movePlaces(items, moving.id);
+  const places = timedPlaces(items, moving.id);
   const chosen = moving.place;
 
   if (chosen != null && moving.refused != null)
@@ -108,7 +108,7 @@ export function dropPlace(
 
   return want == null
     ? null
-    : (movePlaces(items, held).find((place) => samePlace(place, want)) ?? null);
+    : (timedPlaces(items, held).find((place) => samePlace(place, want)) ?? null);
 }
 
 export function placeWords(t: TFunction, place: MovePlace): string {

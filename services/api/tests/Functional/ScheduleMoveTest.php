@@ -105,20 +105,56 @@ final class ScheduleMoveTest extends ApiTestCase
     }
 
     #[Test]
-    public function aZeroMinuteItemMovesAloneAndMovesNothingElse(): void
+    #[TestWith([0])]
+    #[TestWith([null])]
+    public function anItemWithNoLengthLandsDirectlyAfterTheItemChosenAheadOfOneWithTheSameStart(?int $length): void
     {
         $this->evening();
-        $this->add('Toast', '2027-03-06T21:00', 0);
+        $this->add('Toast', '2027-03-06T21:00', $length);
 
         $answer = $this->move('Toast', 'after', 'Dinner');
 
         self::assertSame(1, $answer['moved'] ?? null);
-        self::assertSame(['Dinner' => '19:00', 'Speeches' => '20:00', 'Toast' => '20:00', 'First dance' => '20:30', 'Cake' => '20:45'], $this->starts());
+        self::assertSame(['Dinner' => '19:00', 'Toast' => '20:00', 'Speeches' => '20:00', 'First dance' => '20:30', 'Cake' => '20:45'], $this->starts());
 
         $again = $this->move('Toast', 'after', 'Dinner');
 
         self::assertSame(409, $this->statusCode(), Json\encode($again));
         self::assertSame('https://soirely.com/errors/place_not_offered', $again['type'] ?? null);
+    }
+
+    #[Test]
+    public function aMoveThatChangesOnlyTheOrderIsOfferedAndUndoPutsTheOrderBack(): void
+    {
+        $this->evening();
+        $this->add('Toast', '2027-03-06T20:00', 0);
+        self::assertSame(['Dinner' => '19:00', 'Speeches' => '20:00', 'Toast' => '20:00', 'First dance' => '20:30', 'Cake' => '20:45'], $this->starts());
+
+        $moved = $this->move('Toast', 'after', 'Dinner');
+
+        self::assertSame(200, $this->statusCode(), Json\encode($moved));
+        self::assertSame(1, $moved['moved'] ?? null);
+        self::assertSame(['Dinner' => '19:00', 'Toast' => '20:00', 'Speeches' => '20:00', 'First dance' => '20:30', 'Cake' => '20:45'], $this->starts());
+
+        $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/schedule/moves/undo', ['undo' => $moved['undo'] ?? null]);
+
+        self::assertSame(200, $this->statusCode());
+        self::assertSame(['Dinner' => '19:00', 'Speeches' => '20:00', 'Toast' => '20:00', 'First dance' => '20:30', 'Cake' => '20:45'], $this->starts());
+    }
+
+    #[Test]
+    public function aNewItemOrOneWhoseStartIsEditedByHandGoesAfterTheItemsThatAlreadyStartThen(): void
+    {
+        $this->evening();
+        $this->add('Toast', '2027-03-06T21:00', 0);
+        $this->move('Toast', 'after', 'Dinner');
+        self::assertSame(200, $this->statusCode());
+
+        $this->add('Cue', '2027-03-06T20:00', 0);
+        $this->as($this->owner, 'PUT', $this->items($this->idOf('Cake')), ['title' => 'Cake', 'startsAt' => '2027-03-06T20:00', 'lengthMinutes' => 15], ifMatch: '"1"');
+
+        self::assertSame(200, $this->statusCode());
+        self::assertSame(['Dinner' => '19:00', 'Toast' => '20:00', 'Speeches' => '20:00', 'Cue' => '20:00', 'Cake' => '20:00', 'First dance' => '20:30'], $this->starts());
     }
 
     #[Test]
@@ -132,7 +168,7 @@ final class ScheduleMoveTest extends ApiTestCase
         $this->move('Cake', 'after', 'Dinner');
 
         self::assertSame(200, $this->statusCode());
-        self::assertSame(Dict\sort_by_key(['Dinner' => '19:00', 'Cake' => '20:00', 'Speeches' => '20:00', 'First dance' => '20:45']), Dict\sort_by_key($this->starts()));
+        self::assertSame(['Dinner' => '19:00', 'Cake' => '20:00', 'Speeches' => '20:00', 'First dance' => '20:45'], $this->starts());
     }
 
     #[Test]

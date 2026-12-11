@@ -12,7 +12,7 @@ import {
   formatWallClock,
   moveChanges,
   moveCollisions,
-  movePlaces,
+  timedPlaces,
   movedOutside,
   offeredPlace,
   wallOfZoned,
@@ -57,7 +57,7 @@ export function nightMovePlaces(
   itemId: string,
   manage: boolean,
 ): MovePlace[] {
-  return manage ? movePlaces(items, itemId) : [];
+  return manage ? timedPlaces(items, itemId) : [];
 }
 
 /** What the open Move shows from the schedule as it stands; null once the item is gone or has no place left. A chosen place Move no longer offers goes back to the places. */
@@ -71,7 +71,7 @@ export function nightMoveStep(schedule: Schedule, moving: NightMoving): NightMov
   const place = offeredPlace(items, item.id, moving.place);
 
   if (place == null) {
-    const places = movePlaces(items, item.id);
+    const places = timedPlaces(items, item.id);
 
     return places.length === 0 ? null : { kind: 'places', places };
   }
