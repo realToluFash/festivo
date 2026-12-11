@@ -86,8 +86,9 @@ describe('Service on a tablet upright (sc-114849)', () => {
     expect(room).toMatch(
       /\{column && \(\s*<Sheet\s+open=\{openTable != null\}\s+onClose=\{closePanel\}\s+scrimLabel=\{t\('service\.room\.close'\)\}\s+opener=\{cardBack\}/u,
     );
-    expect(room).toMatch(/const docked =\s*column \|\| openTable == null \? null/u);
-    expect(panel).toMatch(/onPress=\{onClose\} testID="room\.close"/u);
+    expect(room).toMatch(/const docked = !column && openTable != null;/u);
+    expect(room).toMatch(/const dockedPanel = !docked \? null/u);
+    expect(panel).toMatch(/onPress=\{onClose\}\s*testID="room\.close"/u);
   });
 
   it('hands focus back to what opened the card: the tile, the List row or Go to table', () => {

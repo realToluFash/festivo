@@ -60,6 +60,7 @@ import { ENQUIRY_EVENT_PAGES } from './enquiryToEvent.ts';
 import { ASSIST_PAGES } from './assistantDraft.ts';
 import { ASSISTANT_PAGES, AssistantAreas } from './AssistantAreas.tsx';
 import { OVERVIEW_PAGES } from './overviewAnswers.ts';
+import { RUNNING_ORDER_PAGES } from './runningOrder.ts';
 import { ERASE_PAGES } from './enquiryErase.ts';
 import { EnquiriesArea, EnquiriesList } from './Enquiries.tsx';
 import { EditEnquiry, NewEnquiry } from './EnquiryForm.tsx';
@@ -866,6 +867,11 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
             area (sc-3992) · desktop, 1280 × 800
           </h3>
           <BoardPages pages={OVERVIEW_PAGES} />
+          <h3>
+            The assistant drafts a running order beside Schedule, accepted line by line (sc-3995) ·
+            desktop, 1280 × 800
+          </h3>
+          <BoardPages pages={RUNNING_ORDER_PAGES} />
         </DemoPage>
 
         <DemoPage id="37" title="37 · Billing">

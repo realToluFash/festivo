@@ -1,6 +1,7 @@
-# sc-5034 qa6: the app's design demo, Seating, each state the story names, on the device it runs on. Vars: METRO_URL.
+# sc-5034 qa6: the app's design demo, Seating, each state the story names, on ${ORIENT}. Vars: METRO_URL, ORIENT.
 appId: host.exp.Exponent
 ---
+- setOrientation: ${ORIENT}
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=offline
 - extendedWaitUntil: { visible: '.*(Seating|Print).*', timeout: 40000 }
 - waitForAnimationToEnd

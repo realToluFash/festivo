@@ -434,3 +434,77 @@ describe('Import guests from a spreadsheet, in the web’s demo (sc-3781)', () =
     });
   });
 });
+
+describe('one fix on every row like it, in the web’s demo (sc-147758)', () => {
+  beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
+
+  const rowNamed = (name: string) => {
+    const row = screen.getByRole('heading', { level: 3, name }).closest('li');
+    if (row == null) throw new Error(`no row ${name}`);
+
+    return row;
+  };
+
+  it('offers the press on a decided row, keeps it under Still to decide, and Undo all puts it back', async () => {
+    await opened('fixLike');
+    fireEvent.click(screen.getByRole('button', { name: /^Still to decide/u }));
+    fireEvent.click(within(rowNamed('Ada Okafor')).getByRole('button', { name: 'Add +44' }));
+    const press = within(rowNamed('Ada Okafor')).getByRole('button', {
+      name: 'Apply to 28 similar rows: Add +44',
+    });
+    press.focus();
+    fireEvent.click(press);
+
+    expect(document.activeElement).toBe(
+      within(rowNamed('Ada Okafor')).getByRole('button', { name: 'Undo all 28: Add +44' }),
+    );
+    expect(screen.getByRole('status').textContent).toBe(
+      'Add +44 on 28 more rows. 35 still to decide.',
+    );
+    expect(screen.queryByRole('heading', { level: 3, name: 'Ben Okafor' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Undo all 28: Add +44' }));
+    expect(screen.getByRole('status').textContent).toBe('Undone on 28 rows. 63 still to decide.');
+    expect(
+      within(rowNamed('Ada Okafor')).getByRole('button', {
+        name: 'Apply to 28 similar rows: Add +44',
+      }),
+    ).toBeDefined();
+    expect(within(rowNamed('Ben Okafor')).getByRole('button', { name: 'Add +44' })).toBeDefined();
+  });
+
+  it('lets a decided row with nothing like it leave Still to decide at once', async () => {
+    await opened('fixLikeCased');
+    expect(
+      within(rowNamed('Femi Silva')).getByRole('button', {
+        name: 'Apply to 10 similar rows: Create a group “Family”',
+      }),
+    ).toBeDefined();
+    fireEvent.click(
+      within(rowNamed('Grace Silva')).getByRole('button', { name: 'Create a group “family”' }),
+    );
+
+    expect(screen.queryByRole('heading', { level: 3, name: 'Grace Silva' })).toBeNull();
+    expect(screen.queryByRole('heading', { level: 3, name: 'Femi Silva' })).toBeNull();
+  });
+
+  it('says one row in the singular, and Undo on the row it sits on takes Undo all away', async () => {
+    await opened('fixLikeOneApplied');
+    const row = rowNamed('Grace Costa');
+
+    expect(
+      within(row).getByRole('button', { name: 'Undo the other one: Preference' }),
+    ).toBeDefined();
+    fireEvent.click(within(row).getByRole('button', { name: 'Undo' }));
+    expect(
+      within(rowNamed('Grace Costa')).queryByRole('button', { name: /Undo the other/u }),
+    ).toBeNull();
+  });
+
+  it('offers nothing on Drop this row', async () => {
+    await opened('fixLike');
+    fireEvent.click(within(rowNamed('Ada Okafor')).getByRole('button', { name: 'Drop this row' }));
+
+    expect(within(rowNamed('Ada Okafor')).queryByRole('button', { name: /similar/u })).toBeNull();
+  });
+});

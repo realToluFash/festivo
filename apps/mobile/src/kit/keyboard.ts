@@ -61,6 +61,18 @@ export function barOver(frame: { screenY: number; height: number }, screenHeight
   return reach < ON_SCREEN_KEYS_MIN ? reach : 0;
 }
 
+/** The keys' top in the window, or, with them down, the top of iOS's bar over a hardware keyboard: iOS reports a refused field's blur as the keys hiding while the bar stays (sc-121298). Null with neither. */
+export function keysOrBarTop(
+  keysTop: number | null,
+  bar: number,
+  screenHeight: number,
+  origin: number,
+): number | null {
+  if (keysTop != null) return keysTop;
+
+  return bar > 0 ? keyboardInWindow(screenHeight - bar, origin) : null;
+}
+
 export interface StepFootKeys {
   /** The step pads by what the keys cover of the measured page, and no avoiding view lifts it. */
   measured: boolean;

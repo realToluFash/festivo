@@ -1,5 +1,5 @@
 import type { GuestMessageChannel, GuestMessageCheck } from '@soirely/api-client';
-import { NotReached, answeredWithin } from '@soirely/domain';
+import { NotReached, type Who, answeredWithin } from '@soirely/domain';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -7,13 +7,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { api } from '../../api.ts';
 import { currentLocale } from '../../i18n/index.ts';
 import { smsReachWords, whatsAppReachWords } from '../../kit/channelLines.ts';
-import {
-  CHANNELS,
-  type ToChoice,
-  answerFor,
-  audienceInput,
-  toggled,
-} from '../../kit/guestMessages.ts';
+import { CHANNELS, answerFor, audienceInput, toggled } from '../../kit/guestMessages.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Glyph } from '../Glyph.tsx';
 import { MessageGlyph } from '../MessageMarks.tsx';
@@ -170,19 +164,19 @@ export function ReachLines({
 /** The figures under the chips while writing, asked a moment after To changes for SMS and WhatsApp both, so a tick only shows or hides its line, as the demo's does, and never waits on an answer with the keys up (qa3's #131922); none when they cannot be loaded. */
 export function useTextsReach(
   eventId: string,
-  to: ToChoice,
+  to: Who,
   writing: boolean,
 ): GuestMessageCheck | null {
-  const key = writing ? JSON.stringify(to) : null;
+  const key = writing ? JSON.stringify(audienceInput(to)) : null;
   const [got, setGot] = useState<{ key: string; answer: GuestMessageCheck } | null>(null);
 
   useEffect(() => {
     if (key == null) return undefined;
     let current = true;
-    const choice = JSON.parse(key) as ToChoice;
+    const audience = JSON.parse(key) as ReturnType<typeof audienceInput>;
     const later = setTimeout(() => {
       answeredWithin(
-        api.guestMessageCheck(eventId, { ...audienceInput(choice), channels: [...PAID] }),
+        api.guestMessageCheck(eventId, { ...audience, channels: [...PAID] }),
         () => new NotReached(),
       ).then(
         (answer) => current && setGot({ key, answer }),

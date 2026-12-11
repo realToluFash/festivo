@@ -4458,7 +4458,7 @@
     "save": "Save",
     "saved": "Saved. The kitchen will see this.",
     "saveFailed": "Not saved. Check your connection and try again.",
-    "consent": "Only {{hosts}} and the people who cook and serve your meal will see this.",
+    "consent": "This helps {{hosts}} plan your meal, where you sit and how you get in and around. It goes only to the people and services that help run the event.",
     "you": "You",
     "yourGuest": "Your guest",
     "yourGuestN": "Your guest {{n}}",

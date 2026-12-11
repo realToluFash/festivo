@@ -132,14 +132,16 @@ services:
         arguments:
             $apiBase: '%env(SMS_API_BASE)%'
             $accountSid: '%env(SMS_CODES_ACCOUNT_SID)%'
-            $authToken: '%env(SMS_CODES_AUTH_TOKEN)%'
+            $keySid: '%env(SMS_CODES_API_KEY_SID)%'
+            $keySecret: '%env(SMS_CODES_API_KEY_SECRET)%'
             $from: '%env(SMS_CODES_FROM)%'
     sms.organisation:
         class: App\Integrations\Twilio\TwilioTextMessageSender
         arguments:
             $apiBase: '%env(SMS_API_BASE)%'
             $accountSid: '%env(SMS_EVENTS_ACCOUNT_SID)%'
-            $authToken: '%env(SMS_EVENTS_AUTH_TOKEN)%'
+            $keySid: '%env(SMS_EVENTS_API_KEY_SID)%'
+            $keySecret: '%env(SMS_EVENTS_API_KEY_SECRET)%'
             $from: '%env(SMS_EVENTS_FROM)%'
     App\Domain\User\Interfaces\TextMessageSenderInterface $soirelyTexts: '@sms.soirely'
     App\Domain\User\Interfaces\TextMessageSenderInterface $organisationTexts: '@sms.organisation'
