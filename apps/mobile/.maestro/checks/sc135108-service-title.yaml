@@ -1,0 +1,12 @@
+# sc-135108: at the device's text size, the Service tab's title of ${EV}. Vars: ORIENT (PORTRAIT or LANDSCAPE_LEFT), METRO_URL, EV.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: 'service.tab.service' }, timeout: 40000 }
+- waitForAnimationToEnd
+- tapOn: { id: 'service.tab.service' }
+- extendedWaitUntil: { visible: { id: 'service.tab.service', selected: true }, timeout: 20000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'service.tab.service', selected: true }
+- takeScreenshot: service

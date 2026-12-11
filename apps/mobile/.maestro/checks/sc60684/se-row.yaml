@@ -1,0 +1,13 @@
+# Needs ${METRO_URL}, ${S} the event, and a seed with the Williams guest on the row seat, Seat 12 · By the bar (Upper balcony east).
+# sc-60684: at 375x667, Check-in's row for the long name on the row seat wraps at whole words, clear of Arrived.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${S}/check-in
+- extendedWaitUntil: { visible: { id: 'checkIn.search' }, timeout: 30000 }
+- tapOn: { id: 'checkIn.search' }
+- inputText: 'Williams'
+- hideKeyboard
+- scrollUntilVisible: { element: '.*Upper balcony east.*', direction: DOWN, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: '.*Upper balcony east.*'
+- takeScreenshot: se-checkin-rowseat

@@ -1,0 +1,14 @@
+# sc-32803: in the app, Show keeps Events only, then Events and milestones, through an organisation switch. Needs ORIENT, ORG and OTHER_ORG (two organisations the reader belongs to), starting in OTHER_ORG.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/calendar
+- extendedWaitUntil:
+    visible:
+      id: 'calendar.show'
+    timeout: 30000
+- runFlow:
+    file: sc32803/switch-kept-through.yaml
+    env:
+      ORG: ${ORG}
+      OTHER_ORG: ${OTHER_ORG}
