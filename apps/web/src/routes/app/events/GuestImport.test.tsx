@@ -1647,7 +1647,10 @@ describe('Imports so far (sc-3783)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
 
-    await screen.findByText('Reverse undone. 10 guests are back, with their replies and seats.');
+    const undone = await screen.findByText(
+      'Reverse undone. 10 guests are back, with their replies and seats.',
+    );
+    expect(undone.closest('.toast')).not.toBeNull();
     await waitFor(() =>
       expect(document.activeElement).toBe(
         screen.getByRole('button', { name: 'Reverse this import' }),
