@@ -44,15 +44,28 @@ export interface QueuePanel {
 
 export const QUEUE_PANEL: QueuePanel = { section: null, build: null, notice: null };
 
-/** The queue a service message carries whole, which needs no read after it; any other message only says to read again. */
-export function queueIn(data: string | null): SectionQueueRead | null {
-  if (data == null || !data.includes('"queue"')) return null;
+export type ServiceMessage =
+  { kind: 'heartbeat' } | { kind: 'queue'; queue: SectionQueueRead } | { kind: 'read' };
+
+/** A queue change carries its queue whole and asks no read after it; a heartbeat asks nothing; any other message says to read again. */
+export function serviceMessage(data: string | null): ServiceMessage {
+  if (data == null) return { kind: 'read' };
+  let message: { type?: unknown; queue?: SectionQueueRead | null };
   try {
-    const message = JSON.parse(data) as { type?: unknown; queue?: SectionQueueRead | null };
-    return message.type === 'queue' ? (message.queue ?? null) : null;
+    message = JSON.parse(data) as typeof message;
   } catch {
-    return null;
+    return { kind: 'read' };
   }
+  if (message?.type === 'heartbeat') return { kind: 'heartbeat' };
+  if (message?.type === 'queue' && message.queue != null)
+    return { kind: 'queue', queue: message.queue };
+
+  return { kind: 'read' };
+}
+
+/** Nothing but Floor and Queue reads the queue: no other read on the service topic is asked for again by a queue change. */
+export function readAgainOn(data: string | null): boolean {
+  return serviceMessage(data).kind === 'read';
 }
 
 export function withQueue(board: QueueBoardRead, queue: SectionQueueRead): QueueBoardRead {
