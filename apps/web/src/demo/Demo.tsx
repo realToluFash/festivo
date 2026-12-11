@@ -160,6 +160,7 @@ import { NIGHT_KEPT_PAGES, NIGHT_PAGES } from './night.ts';
 import { StationsPage } from './Stations.tsx';
 import { STAFF_TAB_PAGES } from './staffTabs.ts';
 import { SUPPORT_BILLING_PAGES } from './supportBilling.ts';
+import { SUPPORT_OVERRIDE_PAGES } from './supportOverride.ts';
 import { STATIONS_PAGES } from './stations.ts';
 import { TeamPage } from './Team.tsx';
 import { TEAM_STATES, type TeamStateName } from './team.ts';
@@ -896,6 +897,11 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
             Organisation not found (sc-3952) · desktop, and the desk reflowed at 320
           </h3>
           <BoardPages pages={SUPPORT_BILLING_PAGES} />
+          <h3>
+            Overrides on Billing in the support console: Add override, its refusals, the list and
+            End now (sc-147454) · desktop, and the desk reflowed at 320
+          </h3>
+          <BoardPages pages={SUPPORT_OVERRIDE_PAGES} />
           <h3>
             The Credits card’s ledger and All credit entries (sc-99054) · desktop, and 320 px in
             English and French

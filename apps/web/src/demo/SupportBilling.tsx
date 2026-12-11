@@ -2,6 +2,9 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
+import { LayersContext, useDeskLayers } from '../layers.ts';
+import { NotFound } from '../routes/public/NotFound.tsx';
+import { OverridesCard } from './SupportOverride.tsx';
 import {
   CHANGE_NAMES,
   CHANNEL_NAMES,
@@ -34,6 +37,7 @@ import {
   signedCredits,
   supportBillingStateOf,
 } from './supportBilling.ts';
+import { type SupportOverrideState, overrideStateOf } from './supportOverride.ts';
 import './billing.css';
 import './contract.css';
 import './supportBilling.css';
@@ -47,39 +51,52 @@ const CURRENCY_NAMES: Record<Billing['currency'], string> = {
 /** sc-3952: an organisation's billing in the support console, beside sc-613's contract form (SupportBilling.dc.html). */
 export function SupportBilling() {
   const [params] = useSearchParams();
-  const state = supportBillingStateOf(params.get('state'));
+  const overrides = overrideStateOf(params.get('state'));
+  const state = overrides == null ? supportBillingStateOf(params.get('state')) : 'free';
   const org = params.get('org');
   const billing = sampleFor(state, org);
+  const { layers, covered, setHost } = useDeskLayers();
+
+  if (overrides === 'overrideNoBilling') return <NotFound />;
 
   return (
-    <div className="ct-staff-page">
-      <header className="ct-staff-header">
-        <p className="ct-strong">{W.console}</p>
-        <p className="desk-line">{W.staff}</p>
-      </header>
-      {billing == null ? (
-        <main className="sb-page" id="content">
-          <h1 className="ct-staff-title">{W.notFound}</h1>
-        </main>
-      ) : (
-        <BillingPage
-          key={`${state}:${org ?? ''}`}
-          billing={billing}
-          state={state}
-          failed={state === 'sectionFailed' ? FAILED_SECTION : null}
-        />
-      )}
-    </div>
+    <LayersContext value={layers}>
+      <div className="ct-staff-page">
+        <header className="ct-staff-header" inert={covered}>
+          <p className="ct-strong">{W.console}</p>
+          <p className="desk-line">{W.staff}</p>
+        </header>
+        {billing == null ? (
+          <main className="sb-page" id="content">
+            <h1 className="ct-staff-title">{W.notFound}</h1>
+          </main>
+        ) : (
+          <BillingPage
+            key={`${params.get('state') ?? ''}:${org ?? ''}`}
+            billing={billing}
+            state={state}
+            overrides={overrides}
+            covered={covered}
+            failed={state === 'sectionFailed' ? FAILED_SECTION : null}
+          />
+        )}
+      </div>
+      <div ref={setHost} className="desk desk-layers" />
+    </LayersContext>
   );
 }
 
 function BillingPage({
   billing,
   state,
+  overrides,
+  covered,
   failed,
 }: {
   billing: Billing;
   state: string;
+  overrides: SupportOverrideState | null;
+  covered: boolean;
   failed: Section | null;
 }) {
   const [down, setDown] = useState<Section | null>(failed);
@@ -106,41 +123,52 @@ function BillingPage({
     usage: <Usage billing={billing} />,
     credits: <Credits billing={billing} />,
     held: <HeldList billing={billing} />,
-    overrides: <p className="sb-none">{W.overridesNone}</p>,
+    overrides: null,
   };
 
+  const fallback = (section: Section): ReactNode =>
+    loading === section ? (
+      <p className="sb-none" role="status">
+        {W.loading(SECTION_NAMES[section])}
+      </p>
+    ) : down === section ? (
+      <div className="sb-failed" role="alert">
+        <p className="sb-failed-line">
+          <Glyph name="alert" size={18} weight={2.2} />
+          {W.didNotLoad(SECTION_NAMES[section])}
+        </p>
+        <button type="button" className="button" onClick={() => retry(section)}>
+          {W.tryAgain}
+        </button>
+      </div>
+    ) : null;
+
   return (
-    <main className="sb-page" id="content">
+    <main className="sb-page" id="content" inert={covered}>
       <div className="sb-top">
         <p className="sb-org">{billing.organisation.name}</p>
         <h1 className="ct-staff-title">{W.title}</h1>
       </div>
-      {SECTION_ORDER.map((section) => (
-        <section key={section} className="sb-card" aria-labelledby={`sb-${section}`}>
-          <div className="sb-head">
-            <h2 id={`sb-${section}`} className="sb-title">
-              {SECTION_NAMES[section]}
-            </h2>
-          </div>
-          {loading === section ? (
-            <p className="sb-none" role="status">
-              {W.loading(SECTION_NAMES[section])}
-            </p>
-          ) : down === section ? (
-            <div className="sb-failed" role="alert">
-              <p className="sb-failed-line">
-                <Glyph name="alert" size={18} weight={2.2} />
-                {W.didNotLoad(SECTION_NAMES[section])}
-              </p>
-              <button type="button" className="button" onClick={() => retry(section)}>
-                {W.tryAgain}
-              </button>
+      {SECTION_ORDER.map((section) =>
+        section === 'overrides' ? (
+          <OverridesCard
+            key={section}
+            org={billing.organisation.name}
+            plan={billing.plan}
+            start={overrides}
+            fallback={fallback(section)}
+          />
+        ) : (
+          <section key={section} className="sb-card" aria-labelledby={`sb-${section}`}>
+            <div className="sb-head">
+              <h2 id={`sb-${section}`} className="sb-title">
+                {SECTION_NAMES[section]}
+              </h2>
             </div>
-          ) : (
-            body[section]
-          )}
-        </section>
-      ))}
+            {fallback(section) ?? body[section]}
+          </section>
+        ),
+      )}
       {asked != null && (
         <div className="bl-demo-only">
           <p>
