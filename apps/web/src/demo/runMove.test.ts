@@ -167,6 +167,14 @@ describe('the places', () => {
     const ended = night().map((one) => (one.id === 'Cake' ? one : { ...one, started: true }));
     expect(canMove(ended, 'Cake')).toBe(false);
   });
+
+  it('gives an item an out-of-order start passed over no Move, so no ripple takes a started item along', () => {
+    const track = night().map((one) => (one.id === 'Speeches' ? { ...one, started: true } : one));
+
+    expect(placesFor(track, 'Dinner')).toEqual([]);
+    expect(canMove(track, 'Dinner')).toBe(false);
+    expect(placesFor(track, 'First dance').map(placeWords)).toEqual(['To the end']);
+  });
 });
 
 describe('refusals and Undo', () => {

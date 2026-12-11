@@ -85,7 +85,7 @@ function lastStarted(track: readonly Slot[]): number {
   return last;
 }
 
-/** After {item} from the last done, running or skipped item onwards, leaving out the item, the one before it and the track's last (To the end is that place); To the start while nothing has started; To the end unless already last. */
+/** After {item} from the last done, running or skipped item onwards, leaving out the item, the one before it and the track's last (To the end is that place); To the start while nothing has started; To the end unless already last. An item an out-of-order start passed over has none: every place would take the started item into the ripple. */
 export function placesFor(track: readonly Slot[], id: string): Place[] {
   const at = track.findIndex((slot) => slot.id === id);
   const moved = track[at];
@@ -93,6 +93,7 @@ export function placesFor(track: readonly Slot[], id: string): Place[] {
   if (moved == null || moved.started) return [];
 
   const last = lastStarted(track);
+  if (at < last) return [];
   const from = Math.max(last, 0);
   const after: Place[] = track
     .slice(from)
