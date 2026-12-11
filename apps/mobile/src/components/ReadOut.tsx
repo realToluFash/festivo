@@ -14,7 +14,7 @@ import {
   talkBackWaitMs,
 } from '../kit/readOut.ts';
 import { onceKeysDownThen } from './keyboardWatch.ts';
-import { handedToVoiceOver } from './voiceOverSaying.ts';
+import { handedToVoiceOver, onceVoiceOverSaid } from './voiceOverSaying.ts';
 
 const talkBack = { saidUntil: 0, waiting: 0, holdsLast: 0 };
 
@@ -57,14 +57,14 @@ export function readOut(
       }
       talkBack.saidUntil = Date.now() + spokenMs(words);
     }
-    settle();
-    onSaid?.();
     if (Platform.OS === 'ios') {
       handedToVoiceOver(words);
       AccessibilityInfo.announceForAccessibilityWithOptions(words, { queue: !interrupts });
     } else if (android) {
       AccessibilityInfo.announceForAccessibility(words);
     }
+    settle();
+    onSaid?.();
   };
   if (counted) talkBack.waiting += 1;
   if (afterKeysDown && android) {
@@ -147,6 +147,29 @@ export function moveThenLetNoticeGo(
 }
 
 const QUIET_CHECK_MS = 100;
+const MOVE_GIVES_UP_MS = 5000;
+
+/** Says a refusal over whatever was being said, then runs `move`, the focus move to what needs fixing, once the screen reader has said it in full, as a move cuts off what is being said (WCAG 2.2, 4.1.3; sc-149070). A move TalkBack keeps waiting past what it would take to say them is dropped, and the focus stays where it was. The returned function takes back both. */
+export function sayThenMove(words: string, move: () => void): () => void {
+  let gone = false;
+  let quiet = () => {};
+  const moveIfWanted = () => {
+    if (!gone) move();
+  };
+  const unsaid = readOut(words, {
+    interrupts: true,
+    onSaid: () => {
+      if (Platform.OS === 'ios') onceVoiceOverSaid(moveIfWanted);
+      else quiet = onceTalkBackQuiet(moveIfWanted, spokenMs(words) + MOVE_GIVES_UP_MS);
+    },
+  });
+
+  return () => {
+    gone = true;
+    unsaid();
+    quiet();
+  };
+}
 
 /** A button's sending words, said as they replace its label: a screen reader does not say a focused label that changes (WCAG 2.2, 4.1.3). */
 export function useSendingWords(sending: string | undefined): void {

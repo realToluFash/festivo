@@ -62,8 +62,8 @@ export function ConsultationsCard({
   onOpen,
 }: {
   enquiry: Enquiry;
-  /** The consultation a move or cancel notification opened the page at (sc-37133). */
-  arrived: string | null;
+  /** The consultation a move or cancel notification opened the page at (sc-37133), and that navigation's key. */
+  arrived: { id: string; key: string } | null;
   onOpen: (panel: ConsultationPanel) => void;
 }) {
   const { t } = useTranslation();
@@ -95,7 +95,7 @@ export function ConsultationsCard({
               consultation={one}
               manages={enquiry.may.chooseLeader}
               client={enquiry.clientName ?? ''}
-              lit={arrived === one.id}
+              lit={arrived?.id === one.id ? arrived.key : null}
               onChange={() => onOpen({ kind: 'book', change: one })}
               onCancel={() => onOpen({ kind: 'cancel', consultation: one })}
               onTell={() => onOpen({ kind: 'tell', id: one.id })}
@@ -131,7 +131,7 @@ function ConsultationRow({
   consultation: Consultation;
   manages: boolean;
   client: string;
-  lit: boolean;
+  lit: string | null;
   onChange: () => void;
   onCancel: () => void;
   onTell: () => void;
@@ -143,13 +143,13 @@ function ConsultationRow({
   const { status, ledBy } = consultation;
 
   useEffect(() => {
-    if (!lit) return;
+    if (lit == null) return;
     tell.current?.scrollIntoView?.({ block: 'center' });
     tell.current?.focus();
   }, [lit]);
 
   return (
-    <li className={lit ? `con-row is-${status} is-lit` : `con-row is-${status}`}>
+    <li className={lit != null ? `con-row is-${status} is-lit` : `con-row is-${status}`}>
       <div className="con-row-top">
         <p className="con-when">
           <span className="con-day">{dayWords(consultation, locale)}</span>
