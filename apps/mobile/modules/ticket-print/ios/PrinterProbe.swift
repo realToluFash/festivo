@@ -22,9 +22,11 @@ enum PrinterProbe {
   private static let stopped: UInt32 = 5
   private static let timeout: TimeInterval = 5
   private static let promptTimeout: TimeInterval = 60
+  private static let downGrace: TimeInterval = 3
 
   /// Opens a connection to the printer so iOS asks for local network access now, and reports its answer.
-  /// A printer that cannot be reached tells nothing either way, so that reads `.unknown` rather than refused.
+  /// A printer that cannot be reached tells nothing either way, so that reads `.unknown` rather than refused,
+  /// after a short grace rather than the minute left for a prompt nobody has answered yet.
   static func access(_ url: URL, _ done: @escaping (Access) -> Void) {
     guard let target = Target(url) else {
       done(.unknown)
@@ -48,6 +50,10 @@ enum PrinterProbe {
           finish(.refused)
         } else if case .failed = state {
           finish(.unknown)
+        } else {
+          queue.asyncAfter(deadline: .now() + downGrace) {
+            if case .waiting = connection.state { finish(.unknown) }
+          }
         }
       default:
         break

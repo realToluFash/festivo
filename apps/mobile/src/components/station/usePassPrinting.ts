@@ -68,6 +68,7 @@ export function usePassPrinting({
   const settingsRef = useRef<PrintSettings>(NO_SETTINGS);
   const dialogue = useRef(false);
   const autoBusy = useRef(false);
+  const asking = useRef<ChosenPrinter | null>(null);
   const lane = useMemo(() => oneAtATime(), []);
 
   useEffect(() => {
@@ -189,9 +190,12 @@ export function usePassPrinting({
 
   const turnOn = (printer: ChosenPrinter) => {
     const ask = ticketPrint?.askNetwork;
+    asking.current = printer;
     void (ask == null ? Promise.resolve<NetworkAccess>('unknown') : ask(printer.url))
       .catch((): NetworkAccess => 'unknown')
       .then((access) => {
+        if (asking.current !== printer) return;
+        asking.current = null;
         setNetworkRefused(access === 'refused');
         setSettings(
           switchedOn(settingsRef.current, printer, access, serverClock.now().toISOString()),
@@ -240,7 +244,7 @@ export function usePassPrinting({
     },
     setRoll: (roll: Roll) => setSettings({ roll }),
     pressSwitch: () => {
-      if (!ios) return;
+      if (!ios || asking.current != null) return;
       if (settingsRef.current.auto) {
         setSettings({ auto: false, autoSince: null });
         return;
@@ -265,7 +269,9 @@ export function usePassPrinting({
       void ticketPrint
         ?.pickPrinter()
         .then((chosen) => {
-          if (chosen != null) setSettings({ printer: chosen });
+          if (chosen == null) return;
+          asking.current = null;
+          setSettings({ printer: chosen });
         })
         .catch(() => undefined);
     },
