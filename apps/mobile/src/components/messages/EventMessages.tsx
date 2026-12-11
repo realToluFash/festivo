@@ -679,6 +679,8 @@ export function EventMessages({
 
   // Counted again each time To is about to be used, so a guest added since is in the figure.
   const writing = open?.kind === 'new';
+  // Read again once the connection is back, so a read that failed while offline is not left failed.
+  const online = offline == null;
 
   useEffect(() => {
     if (!manages) return undefined;
@@ -716,7 +718,7 @@ export function EventMessages({
     return () => {
       current = false;
     };
-  }, [event.id, manages, writing]);
+  }, [event.id, manages, writing, online]);
 
   const editAgain = () => {
     previewedLast.current = previewing;
@@ -1241,6 +1243,11 @@ export function EventMessages({
     const { written } = draft;
     const follows = draft.follows?.id ?? null;
 
+    if (follows == null && refusedTo(written.to)) {
+      setLater(null);
+
+      return;
+    }
     key.current = sendKey(key.current, written, randomUUID, at, follows);
     setMissed(null);
     setLater((was) => (was == null ? was : { ...was, refused: null, busy: true }));
