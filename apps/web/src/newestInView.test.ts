@@ -203,4 +203,35 @@ describe('A stream that marks where each new item starts (sc-149332)', () => {
 
     expect(pane.list.scrollTop).toBe(1000);
   });
+
+  it('opens a tall follow-up still counting down at its countdown, at the foot', () => {
+    const { list } = marked(
+      [
+        [0, 'm_1'],
+        [3600, 'm_2'],
+      ],
+      6000,
+    );
+    const countdown = document.createElement('div');
+    countdown.dataset.newestEnd = '';
+    list.lastElementChild?.append(countdown);
+
+    newestMarkedInView(list);
+
+    expect(list.scrollTop).toBe(5400);
+  });
+
+  it('opens a tall follow-up whose countdown has ended at its start', () => {
+    const { list } = marked(
+      [
+        [0, 'm_1'],
+        [3600, 'm_2'],
+      ],
+      6000,
+    );
+
+    newestMarkedInView(list);
+
+    expect(list.scrollTop).toBe(3600);
+  });
 });

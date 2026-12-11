@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-/** Focus moves to the `[data-focus]` element `focus` names once it is in `root` and out of `inert`, trying again on every render, on `shown`, and whenever `root`'s content changes, so a pane that loads its own heading still receives it. */
-/** `stay` lands focus without scrolling to it, for a pane whose host has scrolled away (sc-149332). */
 type Pending = { key: string; stay: boolean };
 
+/** Focus moves to the `[data-focus]` element `focus` names once it is in `root` and out of `inert`, trying again on every render, on `shown`, and whenever `root`'s content changes, so a pane that loads its own heading still receives it. With `stay`, focus lands without scrolling to it, for a pane whose host has scrolled away (sc-149332). */
 export function useDeskFocus<T extends HTMLElement>() {
   const root = useRef<T>(null);
   const pending = useRef<Pending | null>(null);

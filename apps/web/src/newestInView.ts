@@ -22,6 +22,7 @@ function nameOf(item: Element | null): unknown {
   return item instanceof HTMLElement && item.dataset.newest != null ? item.dataset.newest : item;
 }
 
+/** An item holding a `data-newest-end` part, on opening or later, is shown at the stream's foot instead of its start, until a newer item comes. */
 function follow(list: HTMLElement | null, newestOf: Newest): (() => void) | undefined {
   if (list == null) return undefined;
 
@@ -63,7 +64,7 @@ function follow(list: HTMLElement | null, newestOf: Newest): (() => void) | unde
   };
 }
 
-/** A reader scrolled up is moved only by an item added, never by a change to one. An item holding a `data-newest-end` part is shown at the stream's foot instead of its start, until a newer item comes. */
+/** A reader scrolled up is moved only by an item added, never by a change to one. */
 export function newestInView(list: HTMLElement | null): (() => void) | undefined {
   return follow(list, lastItem);
 }
