@@ -166,9 +166,9 @@ function TrialFact({ trial }: { trial: Trial }) {
       return <>{TRIAL_REFUSALS.paid}</>;
     case 'on':
       return (
-        <span className="st-fact">
+        <span className="trial-fact">
           <span>{W.onEnds(trial.ends)}</span>
-          <span className="st-line">
+          <span className="trial-line">
             {trial.extendedBy == null
               ? W.notExtended
               : `${W.extendedBy(trial.extendedBy)} ${TRIAL_REFUSALS.extendedOnce}`}
@@ -336,7 +336,7 @@ function ExtendDialog({
         help={W.daysHelp}
         error={errors.days ?? null}
       />
-      <p className="st-new" aria-live="polite">
+      <p className="trial-new" aria-live="polite">
         {days == null ? W.newEndNone : W.newEnd(addDays(trial.ends, days))}
       </p>
       <Field
