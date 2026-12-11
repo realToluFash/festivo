@@ -45,8 +45,7 @@ describe('To in the app (sc-31556)', () => {
   it('says a list that did not load in its place, with Try again, online or off (#148975)', () => {
     const openChoose = part(audience, 'const openChoose = () => {', 'const toggle = ');
 
-    expect(page).toContain("failed.saved && book == null ? (['saved'] as const) : []");
-    expect(page).toContain("failed.guests && guests == null ? (['guests'] as const) : []");
+    expect(page).toContain('const unloaded = unloadedOf(failed, { saved: book, guests });');
     expect(page).toContain('onRetry: tryAgain,');
     expect(audience).toContain("title={t('eventMessages.savedNotLoaded')}");
     expect(audience).toContain("title={t('eventMessages.guestsNotLoaded')}");
@@ -55,5 +54,15 @@ describe('To in the app (sc-31556)', () => {
     expect(audience).toContain(
       'foot={guestsLoaded ? <ChooseFoot count={chosenOf(to).length} onDone={done} /> : null}',
     );
+  });
+
+  it('makes the ticked guests the To and moves focus to Find once they arrive in Choose guests', () => {
+    const arrival = part(audience, 'const guestsWere = useRef(guestsLoaded);', '}, [');
+
+    expect(arrival).toContain('const arrived = !guestsWere.current && guestsLoaded;');
+    expect(arrival).toContain("if (!arrived || !open || panel.kind !== 'choose') return;");
+    expect(arrival).toContain("onTo({ kind: 'chosen', ids: memory });");
+    expect(arrival).toContain("first: 'find'");
+    expect(audience).toContain('}, [guestsLoaded, open, panel.kind, memory, onTo]);');
   });
 });

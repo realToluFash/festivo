@@ -38,6 +38,7 @@ import {
   WAITING,
   toWords,
   toggled,
+  unloadedOf,
 } from './guestMessages.ts';
 
 const t = ((key: string, values: Record<string, unknown> = {}) =>
@@ -876,5 +877,24 @@ describe('a follow-up under a message sent to guests (sc-129290)', () => {
     expect(
       followChip(t, { audience: 'conditions', conditions: [{ type: 'notReplied' }] }, 1, 'en'),
     ).toBe('eventMessages.hasntReplied · 1');
+  });
+});
+
+describe('a list To could not read (sc-31556, #148975)', () => {
+  const none = { saved: false, guests: false };
+
+  it('is not loaded while its read failed and nothing is held for it', () => {
+    expect(unloadedOf({ saved: true, guests: true }, { saved: null, guests: null })).toEqual([
+      'saved',
+      'guests',
+    ]);
+  });
+
+  it('leaves the not-loaded state once a read succeeds, or a list read earlier is held', () => {
+    const book = { audiences: [], groups: [] };
+
+    expect(unloadedOf(none, { saved: book, guests: [] })).toEqual([]);
+    expect(unloadedOf({ saved: true, guests: true }, { saved: book, guests: [] })).toEqual([]);
+    expect(unloadedOf(none, { saved: null, guests: null })).toEqual([]);
   });
 });

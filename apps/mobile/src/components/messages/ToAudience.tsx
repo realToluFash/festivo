@@ -35,7 +35,7 @@ import {
 
 import { api } from '../../api.ts';
 import { currentLocale } from '../../i18n/index.ts';
-import { type Counts, quickWho } from '../../kit/guestMessages.ts';
+import { type Counts, type Unloaded, quickWho } from '../../kit/guestMessages.ts';
 import {
   conditionWords,
   conditionsWords,
@@ -118,8 +118,6 @@ function pickOf(to: Who, saved: readonly SavedAudience[]): Pick {
 function chosenOf(to: Who): readonly string[] {
   return to.kind === 'chosen' ? to.ids : [];
 }
-
-export type Unloaded = 'saved' | 'guests';
 
 /** To, as the web's Who gets it (sc-31556): a sheet on the phone, a 360 popover under the chip on the iPad, with Choose guests, Save this audience and Rename as panels inside it. */
 export function ToAudience({
@@ -212,6 +210,17 @@ export function ToAudience({
 
     return () => clearTimeout(later);
   }, [open, first, panel.kind, refs]);
+
+  // Guests that arrive while Choose guests is open, from Try again or a read once back online, make it the To.
+  const guestsWere = useRef(guestsLoaded);
+
+  useEffect(() => {
+    const arrived = !guestsWere.current && guestsLoaded;
+    guestsWere.current = guestsLoaded;
+    if (!arrived || !open || panel.kind !== 'choose') return;
+    onTo({ kind: 'chosen', ids: memory });
+    setView((now) => ({ ...now, first: 'find' }));
+  }, [guestsLoaded, open, panel.kind, memory, onTo]);
 
   useEffect(() => {
     if (view.said == null) return undefined;

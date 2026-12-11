@@ -103,6 +103,8 @@ import {
   WAITING,
   type Going,
   toWords,
+  type Unloaded,
+  unloadedOf,
 } from '../../kit/guestMessages.ts';
 import { forgetFocusAtZero } from '../../kit/focusAtZero.ts';
 import { afterRefusal, type Missed, overAfter, readAsStopped } from '../../kit/notCancelled.ts';
@@ -179,7 +181,7 @@ import {
   useTokenNames,
 } from './Composer.tsx';
 import { AutomaticCard, AutomaticTile } from './AutomaticCard.tsx';
-import { ToAudience, type Unloaded } from './ToAudience.tsx';
+import { ToAudience } from './ToAudience.tsx';
 import { chipWords, refusalLine } from '../../kit/whoWords.ts';
 import { useAudienceMatch } from './useAudienceMatch.ts';
 import { PhoneBar } from './PhoneBar.tsx';
@@ -741,10 +743,7 @@ export function EventMessages({
     };
   }, [event.id, manages, writing, online]);
 
-  const unloaded: readonly Unloaded[] = [
-    ...(failed.saved && book == null ? (['saved'] as const) : []),
-    ...(failed.guests && guests == null ? (['guests'] as const) : []),
-  ];
+  const unloaded = unloadedOf(failed, { saved: book, guests });
   const tryAgain = (list: Unloaded) => {
     if (trying != null) return;
     setTrying(list);

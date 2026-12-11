@@ -73,6 +73,15 @@ export function whoKey(who: Who): string {
   return `who:${who.conditions.map(conditionKey).sort().join('|')}`;
 }
 
+export type Unloaded = 'saved' | 'guests';
+
+export function unloadedOf(
+  failed: Readonly<Record<Unloaded, boolean>>,
+  held: Readonly<Record<Unloaded, unknown>>,
+): Unloaded[] {
+  return (['saved', 'guests'] as const).filter((list) => failed[list] && held[list] == null);
+}
+
 export type Counts = Partial<Record<string, number | null>>;
 
 /** How many To reaches as last counted; chosen guests are counted as they are ticked. */
