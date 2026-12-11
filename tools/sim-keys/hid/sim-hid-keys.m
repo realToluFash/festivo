@@ -31,6 +31,10 @@ int main(int argc, const char *argv[]) {
       return 1;
     }
     IndigoKeyFn indigoKey = (IndigoKeyFn)dlsym(simKit, "IndigoHIDMessageForKeyboardArbitrary");
+    if (!indigoKey) {
+      fprintf(stderr, "IndigoHIDMessageForKeyboardArbitrary: %s\n", dlerror());
+      return 1;
+    }
 
     NSError *error = nil;
     id context = ((id (*)(id, SEL, id, NSError **))objc_msgSend)(NSClassFromString(@"SimServiceContext"), NSSelectorFromString(@"sharedServiceContextForDeveloperDir:error:"), developer, &error);

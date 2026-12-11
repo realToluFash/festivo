@@ -63,7 +63,8 @@ final class KeyScriptTests: XCTestCase {
         if (toggle.value as? String) != "1" {
             toggle.switches.firstMatch.exists ? toggle.switches.firstMatch.tap() : toggle.tap()
         }
-        XCTAssertEqual(toggle.value as? String, "1", "Full Keyboard Access did not turn on")
+        let on = expectation(for: NSPredicate(format: "value == '1'"), evaluatedWith: toggle)
+        XCTAssertEqual(XCTWaiter.wait(for: [on], timeout: 10), .completed, "Full Keyboard Access did not turn on")
         settings.terminate()
     }
 
