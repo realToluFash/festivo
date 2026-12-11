@@ -11,11 +11,7 @@ export function viewStop(view: RoomView): string {
 export const PAGE_TOP = 'page.top';
 export const PANEL_CLOSE = 'panel.close';
 
-/**
- * The views row, every table in the plan's order, the stops after the plan, then where Tab leaves to.
- * React Native's ScrollView answers a Tab bound for a view outside it with the nearest view inside it,
- * so the run ends on a stop it names rather than on Android's own search (sc-146603).
- */
+/** Ends on a stop it names: React Native's ScrollView trades a Tab bound outside it for a view inside it. */
 export function planStops(
   views: readonly RoomView[],
   order: readonly string[],

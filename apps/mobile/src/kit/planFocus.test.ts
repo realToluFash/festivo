@@ -47,11 +47,7 @@ const READ: FloorRead = {
 const ORDER = planOrder(roomSections(READ, 'en'));
 const GO = ['go.1', 'go.2', 'go.3'];
 
-/**
- * A model of the platform, not the platform: a stop's own next first, else Android's FocusFinder (screen order,
- * a chain drawn where its head sits). React Native's ScrollView then trades an answer outside it for the next
- * view inside it on screen, from the focused one (sc-146603). A device's Tab is QA's proof.
- */
+/** A model of FocusFinder and React Native's ScrollView, not the platform: a device's Tab is QA's proof. */
 function press(
   page: readonly string[],
   outside: readonly string[],
