@@ -402,6 +402,17 @@ describe('useBarOver (sc-121298)', () => {
     expect(react.values[0]).toBe(48);
   });
 
+  it('waits for a field focused again only once the hide has run', () => {
+    vi.useFakeTimers();
+    frame('keyboardWillHide', SCREEN - 48, 48);
+    frame('keyboardWillHide', SCREEN, 48);
+    vi.advanceTimersByTime(fresh.BAR_GONE_MS - 1);
+    native.focused.mockReturnValue({});
+    vi.advanceTimersByTime(1);
+
+    expect(react.values[0]).toBe(48);
+  });
+
   it('drops the bar at once for on-screen keys', () => {
     native.focused.mockReturnValue({});
     frame('keyboardWillHide', SCREEN - 48, 48);
