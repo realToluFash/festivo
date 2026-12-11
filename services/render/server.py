@@ -1,8 +1,11 @@
 """Turns the API's HTML into a tagged PDF/UA-1 PDF. Stateless, and it fetches nothing."""
 
 import json
+import multiprocessing
 import os
 import re
+import select
+import socket
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -78,9 +81,63 @@ def render(html, title, language):
     return rendered.write_pdf(pdf_variant="pdf/ua-1")
 
 
-def render_when_free(html, title, language):
+class Abandoned(Exception):
+    pass
+
+
+def render_apart(made, html, title, language):
+    try:
+        with open("/proc/self/oom_score_adj", "w") as score:
+            score.write("1000")
+    except OSError:
+        pass
+    try:
+        made.send((True, render(html, title, language)))
+    except Exception as error:
+        made.send((False, f"{type(error).__name__}: {error}"))
+
+
+def gone(client):
+    try:
+        return client.recv(1, socket.MSG_PEEK | socket.MSG_DONTWAIT) == b""
+    except BlockingIOError:
+        return False
+    except OSError:
+        return True
+
+
+def render_watched(html, title, language, client=None):
+    """In a process of its own, so the memory it took is returned, the service outlives one the kernel kills, and one whose client has hung up stops (sc-149889)."""
+    made, sent = PROCESSES.Pipe(duplex=False)
+    worker = PROCESSES.Process(target=render_apart, args=(sent, html, title, language), daemon=True)
+    worker.start()
+    sent.close()
+    watched = [made] + ([client] if client is not None else [])
+    try:
+        while True:
+            ready, _, _ = select.select(watched, [], [])
+            if made in ready:
+                try:
+                    done, result = made.recv()
+                except EOFError:
+                    worker.join()
+                    raise RuntimeError(f"the render process ended with {worker.exitcode}") from None
+                if not done:
+                    raise RuntimeError(result)
+                return result
+            if gone(client):
+                raise Abandoned()
+            watched = [made]
+    finally:
+        made.close()
+        if worker.is_alive():
+            worker.kill()
+        worker.join()
+
+
+def render_when_free(html, title, language, client=None):
     with SLOTS:
-        return render(html, title, language)
+        return render_watched(html, title, language, client)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -118,7 +175,10 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, KeyError, TypeError):
             return self.reply(400, b"expected JSON with html, title and lang")
         try:
-            pdf = render_when_free(html, title, language)
+            pdf = render_when_free(html, title, language, self.connection)
+        except Abandoned:
+            self.close_connection = True
+            return
         except Exception as error:
             print(f"render failed: {type(error).__name__}: {error}", file=sys.stderr, flush=True)
             return self.reply(500, b"render failed")
@@ -128,5 +188,8 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
+PROCESSES = multiprocessing.get_context("forkserver")
+
 if __name__ == "__main__":
+    multiprocessing.set_forkserver_preload(["__main__"])
     ThreadingHTTPServer(("0.0.0.0", 8000), Handler).serve_forever()
