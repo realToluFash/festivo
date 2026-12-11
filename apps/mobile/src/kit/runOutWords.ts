@@ -1,6 +1,7 @@
 import { ApiError } from '@soirely/api-client';
 import type {
   GoingCounts,
+  NextHeld,
   NextLanded,
   RunOutGuest,
   RunOutPanelRead,
@@ -206,4 +207,27 @@ export function heldRunOutLine(t: TFunction, items: readonly (string | null)[]):
   return items
     .map((item) => t('service.runOut.held', { item: item ?? t('service.floor.chefsChoice') }))
     .join(' · ');
+}
+
+/** Whether a guest waiting for a choice has anything else on the plate, so What's ready, now and Wait for all mean something (sc-59384). */
+export function runOutRest(held: NextHeld): (string | null)[] {
+  const waiting = held.order.waitingForChoice ?? [];
+
+  return held.order.items.filter((item) => !waiting.includes(item.key)).map((item) => item.name);
+}
+
+/** What a held guest's choice does to their plate while an item has run out, as the demo's held card says it (sc-59384). */
+export function heldRunOutResult(
+  t: TFunction,
+  held: NextHeld,
+  list: (names: readonly (string | null)[]) => string,
+): string | null {
+  const item = list(held.runOut);
+  const rest = runOutRest(held);
+  if (rest.length === 0) return t('service.runOut.heldOnly', { item });
+  if (held.order.choice === 'whatsReadyNow')
+    return t('service.runOut.heldNow', { items: list(rest), item });
+  if (held.order.choice === 'waitForAll') return t('service.runOut.heldWait');
+
+  return null;
 }
