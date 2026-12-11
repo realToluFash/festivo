@@ -326,7 +326,7 @@ export function Overview({
           />
         </div>
         <div className="ev-right">
-          {canOn(event, 'guests.read') && <GuestNumbers event={event} />}
+          {canOn(event, 'guests.read') && <GuestNumbers event={event} beside={beside.read} />}
           <MuteEvent eventId={event.id} />
           {(creates || manages) && (
             <ManageList title={t('eventPage.manage')}>

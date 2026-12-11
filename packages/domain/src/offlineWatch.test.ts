@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type Connection, NO_ANSWER_MS, createConnection } from './connection.ts';
 import {
   NotReached,
+  PRESS_ANSWER_FOLLOWS_MS,
   type OfflineWatch,
   createOfflineWatch,
   keepsWhatLoaded,
@@ -396,6 +397,46 @@ describe('the offline watch', () => {
       expect(page.reload).toHaveBeenCalledTimes(1);
       expect(feed.reload).not.toHaveBeenCalled();
       expect(feed.watch.state().stale).toBe(true);
+    });
+
+    it("loads nothing when a read beside starts from the answer to the other screen's Try again, and answers last (sc-146314)", async () => {
+      const { page, feed } = await bothUnderTheBand();
+
+      page.soirely.now = 'answers';
+      feed.soirely.now = 'answers';
+      page.watch.retry();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(page.watch.state().stale).toBe(false);
+      page.watch
+        .beside(
+          new Promise((resolve) => setTimeout(resolve, 500)).then(() =>
+            page.connection.observe(Promise.resolve(new Response('{}'))),
+          ),
+        )
+        .catch(() => undefined);
+      await vi.advanceTimersByTimeAsync(TWO_MINUTES_MS);
+
+      expect(feed.reload).not.toHaveBeenCalled();
+      expect(feed.watch.state().stale).toBe(true);
+    });
+
+    it("loads a screen under the band when a read beside starts a second after the other screen's Try again was answered", async () => {
+      const { page, feed } = await bothUnderTheBand();
+
+      page.soirely.now = 'answers';
+      feed.soirely.now = 'answers';
+      page.watch.retry();
+      await vi.advanceTimersByTimeAsync(PRESS_ANSWER_FOLLOWS_MS);
+      page.watch
+        .beside(
+          Promise.resolve().then(() =>
+            page.connection.observe(Promise.resolve(new Response('{}'))),
+          ),
+        )
+        .catch(() => undefined);
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(feed.reload).toHaveBeenCalledTimes(1);
     });
 
     it("lets a read beside the other screen's Try again go after 20 s with no answer, so that screen loading by itself loads this one", async () => {
