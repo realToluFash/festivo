@@ -34,6 +34,7 @@ export const ACCOUNT_STATES = [
   'verifyEmailDone',
   'verifyPhone',
   'verifyPhoneExpired',
+  'verifyPhoneRefused',
   'verifyPhoneDone',
   'undeliverable',
   'undeliverableTwo',
@@ -42,7 +43,8 @@ export const ACCOUNT_STATES = [
 
 export type AccountState = (typeof ACCOUNT_STATES)[number];
 export type AccountScreen = 'name' | 'zone' | 'addEmail' | 'addPhone' | 'confirm' | 'verify';
-export type VerifyStage = 'entering' | 'wrong' | 'expired';
+/** `refused`: a number Twilio refuses, with `12` typed and the keys up, so a text or a new code fails (sc-149434). */
+export type VerifyStage = 'entering' | 'wrong' | 'expired' | 'refused';
 export type Channel = 'email' | 'whatsApp' | 'text';
 
 export interface Verifying {
@@ -72,6 +74,7 @@ export const PRIMARY_EMAIL_ID = 'email-1';
 export const SECOND_EMAIL_ID = 'email-2';
 export const SECOND_PHONE_ID = 'phone-2';
 export const WRONG_CODE = '482170';
+export const PART_CODE = '12';
 export const ZONE_TYPED = 'San';
 export const COUNTDOWN_SECONDS = 42;
 export const ZONE_HELD_MS = 3000;
@@ -153,6 +156,8 @@ export function accountStart(state: AccountState, t: TFunction): AccountStart {
       return phone('entering');
     case 'verifyPhoneExpired':
       return phone('expired');
+    case 'verifyPhoneRefused':
+      return phone('refused');
     case 'undeliverable':
       return {
         ...AT_REST,
