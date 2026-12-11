@@ -26,7 +26,6 @@ import {
 } from './SeatingSample.ts';
 import { W, say } from './SeatingWords.ts';
 
-/** Every ?state= of seating-a-spec §6, by the names both demos use; the app opens the plan in use for a state it does not have. */
 /** A zoom on a point: in the middle of the room's box, or that many points in from its right or bottom edge. */
 export interface Zoom {
   s: number;
@@ -34,6 +33,7 @@ export interface Zoom {
   from?: { right?: number; bottom?: number };
 }
 
+/** Every ?state= of seating-a-spec §6, by the names both demos use; the app opens the plan in use for a state it does not have. */
 export const SEATING_STATES = [
   'plan',
   'noPlan',
