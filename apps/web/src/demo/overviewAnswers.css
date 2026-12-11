@@ -44,7 +44,7 @@
 }
 
 /* One subject a line: the subject's word, its figures, and the link to where it lives. */
-.ap-answer .oa-lines {
+.oa-answer .oa-lines {
   display: flex;
   flex-direction: column;
   gap: var(--spaceSm);

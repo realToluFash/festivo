@@ -46,7 +46,7 @@ function Bits({ bits, eventId }: { bits: readonly Bit[]; eventId: string }) {
 
 function AnswerView({ answer, eventId }: { answer: Answer; eventId: string }) {
   return (
-    <div className="ap-answer">
+    <div className="ap-answer oa-answer">
       <span className="visually-hidden">{AW.answer}: </span>
       {answer.blocks.map((block, at) =>
         block.kind === 'list' ? (
