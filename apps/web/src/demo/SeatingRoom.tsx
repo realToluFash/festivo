@@ -68,6 +68,8 @@ export interface Look {
   label?: { id: string; i: number } | null;
   /** sc-1364: each table's broken notes, as the tag's short words and the full words read out. */
   notes?: ReadonlyMap<string, { tag: string; words: string }> | undefined;
+  /** Who proposed a table's dashed seats, said after its name. */
+  proposedWords?: string | undefined;
 }
 
 export interface RoomHands {
@@ -782,7 +784,11 @@ function ItemDrawing({
         faint
           ? undefined
           : [
-              itemName(plan, item, (proposed ? SW.tableProposed : '') + chosenWords(choices)),
+              itemName(
+                plan,
+                item,
+                (proposed ? (look.proposedWords ?? SW.tableProposed) : '') + chosenWords(choices),
+              ),
               note?.words,
             ]
               .filter(Boolean)

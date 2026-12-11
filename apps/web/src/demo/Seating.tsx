@@ -118,7 +118,7 @@ import { DemoBell } from './DemoBell.tsx';
 import { AssistantButton, AssistantProvider } from './AssistantPanel.tsx';
 import { startOf } from './assistantPanel.ts';
 import { ProposedBanner, SeatAside } from './SeatAssist.tsx';
-import { seatStateOf } from './seatAssist.ts';
+import { seatStateOf, tableProposedWords } from './seatAssist.ts';
 import { seatSeedOf } from './seatAssistSeed.ts';
 import { Ask, CardStep, Mark, OnCard, Says } from '../components/SettingsParts.tsx';
 import { useSwitcherStart } from './switcher.ts';
@@ -2179,6 +2179,7 @@ function Seating({
         ? (ui.chosen[0] ?? null)
         : null,
     chair: ui.chair,
+    proposedWords: tableProposedWords(ui),
     picking: ui.picked != null,
     label: ui.picked != null ? ui.chairLabel : null,
     notes: ui.readOnly ? undefined : tagsWithNeeds(ui.plan, ui.notes.list, ui.needs, ui.units),

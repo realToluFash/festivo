@@ -14,6 +14,7 @@ import {
   offerOf,
   planLine,
   proposedOn,
+  tableProposedWords,
 } from './seatAssist.ts';
 import { changedEight, seatSeedOf } from './seatAssistSeed.ts';
 import { freshUi, proposedUi } from './seatingSeed.ts';
@@ -140,6 +141,13 @@ describe('discarding and ending', () => {
       ui.plan.items.find((item) => item.id === 't4')?.chairs.some((chair) => chair.proposed),
     ).toBe(false);
     expect(ui.auto.stamps.t4).toBeUndefined();
+  });
+
+  it('says who proposed a table’s dashed seats', () => {
+    expect(tableProposedWords(proposed())).toBe(', seats proposed by the assistant');
+    expect(tableProposedWords(proposedUi(freshUi(), PRIYA, PROPOSED_AT))).toBe(
+      ', seats proposed by Auto-seat',
+    );
   });
 
   it('an Auto-seat proposal ends a card with rows pending', () => {

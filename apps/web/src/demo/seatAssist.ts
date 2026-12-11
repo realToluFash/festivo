@@ -8,6 +8,7 @@ import {
   peopleIn,
   planSummary,
   readingOrder,
+  SW,
 } from './seating.ts';
 import type { Ui } from './seatingSeed.ts';
 
@@ -21,6 +22,7 @@ export const SEAT_WORDS = {
   people_one: '1 person',
   people_other: '{{count}} people',
   why: 'Why:',
+  tableProposed: ', seats proposed by the assistant',
   accept: 'Accept',
   discard: 'Discard',
   acceptAt: 'Accept {{table}}',
@@ -378,6 +380,10 @@ export function pendingRows(assist: SeatAssist | null | undefined): SeatRow[] {
 /** Whether the assistant's proposal is on the plan: the tray then lists everyone in it as before, since they are still without a seat. */
 export function assistPending(ui: Pick<Ui, 'assist'>): boolean {
   return pendingRows(ui.assist).length > 0;
+}
+
+export function tableProposedWords(ui: Pick<Ui, 'assist' | 'auto'>): string {
+  return ui.auto.by == null && assistPending(ui) ? SA.tableProposed : SW.tableProposed;
 }
 
 export function acceptable(assist: SeatAssist): number {
