@@ -409,7 +409,7 @@ export function heldRows(s: RunOutState): readonly HeldRow[] {
       if (!canChoose)
         result = `${RUN_OUT} is all that’s on the plate. It goes first on a tray here once the floor lead chooses and it’s ready.`;
       else if (o.choice === 'now')
-        result = `${andList(rest)} goes first on your next tray here. ${RUN_OUT} follows once the floor lead chooses.`;
+        result = `First on your next tray here: ${andList(rest)}. What replaces ${RUN_OUT} follows once the floor lead chooses.`;
       else if (o.choice === 'wait')
         result =
           'The whole plate goes first on a tray here once the floor lead chooses and it’s ready.';

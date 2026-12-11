@@ -408,12 +408,9 @@ function PlaceRow({
           {place.name}
         </Text>
         {place.people.length === 0 ? (
-          <View style={styles.person}>
-            <View style={styles.ring} />
-            <Text size={15} style={styles.secondary}>
-              {t('service.team.nobodyOn', { station: place.name })}
-            </Text>
-          </View>
+          <Text size={15} style={styles.secondary}>
+            {t('service.team.nobodyOn', { station: place.name })}
+          </Text>
         ) : (
           place.people.map((one) => {
             const also = one.stations.filter((station) => station.id !== place.id);
@@ -724,14 +721,6 @@ const styles = StyleSheet.create({
   },
   grow: { flex: 1, minWidth: 0, gap: 4 },
   person: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm, minHeight: 40 },
-  ring: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    borderWidth: 2,
-    borderStyle: 'dashed',
-    borderColor: tokens.colorInkTertiary,
-  },
   disc: {
     width: 32,
     height: 32,

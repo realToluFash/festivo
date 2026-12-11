@@ -1,0 +1,73 @@
+/* sc-3992: Overview's questions in sc-3982's panel. The chips as sc-3994's and sc-3995's, at least 24 × 24 px (WCAG 2.2 SC 2.5.8). */
+.oa-chips {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+  margin-bottom: var(--spaceMd);
+}
+
+.oa-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spaceXs);
+}
+
+.oa-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  min-height: 32px;
+  padding: var(--spaceXxs) var(--spaceMd);
+  border: 0;
+  border-radius: var(--radiusPill);
+  background: var(--colorCard);
+  box-shadow: inset 0 0 0 1.5px var(--colorControlBorder);
+  color: var(--colorInk);
+  font: var(--typeSmallStrong);
+  text-align: start;
+  cursor: pointer;
+}
+
+.oa-chip:hover {
+  background: var(--colorInset);
+}
+
+.oa-chip > svg {
+  flex: none;
+  color: var(--colorAccent);
+}
+
+.oa-cost {
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: var(--typeSmall);
+}
+
+/* One subject a line: the subject's word, its figures, and the link to where it lives. */
+.oa-answer .oa-lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+  padding: 0;
+  list-style: none;
+}
+
+.oa-label {
+  font-weight: 600;
+}
+
+/* The event's status line comes first and has no link: Overview's Paused, in Paused's colours, with its mark. */
+.oa-status {
+  display: flex;
+  gap: var(--spaceXs);
+  padding: var(--spaceSm) var(--spaceMd);
+  border-radius: var(--radiusInset);
+  background: var(--colorPausedTint);
+  color: var(--colorPausedText);
+  font: var(--typeSmallStrong);
+}
+
+.oa-status > svg {
+  flex: none;
+  margin-top: 2px;
+}

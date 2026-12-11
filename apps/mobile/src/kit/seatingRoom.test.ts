@@ -14,6 +14,7 @@ import {
   itemTarget,
   percentOf,
   resizedBy,
+  tipPlace,
   twisted,
   zoomAbout,
   zoomStep,
@@ -222,5 +223,42 @@ describe('a one-finger drag', () => {
   it('is held at the wall where the table still fits, as the demo has it', () => {
     expect(draggedTo(table({}), [5000, 0], 1, tenCm, room)).toEqual([1860, 400]);
     expect(draggedTo(table({}), [0, -5000], 1, tenCm, room)).toEqual([500, 140]);
+  });
+});
+
+describe('tipPlace', () => {
+  const area = { x: 0, y: 60, w: 700, h: 500 };
+  const size = { w: 220, h: 26 };
+
+  it('sits right of and below its point where that is whole', () => {
+    expect(tipPlace({ x: 100, y: 200 }, size, area)).toEqual({ x: 126, y: 230 });
+  });
+
+  it('flips left at the same distance where the right edge would cut it', () => {
+    expect(tipPlace({ x: 600, y: 200 }, size, area)).toEqual({ x: 354, y: 230 });
+  });
+
+  it('flips above at the same distance where the bottom edge would cut it', () => {
+    expect(tipPlace({ x: 100, y: 520 }, size, area)).toEqual({ x: 126, y: 464 });
+  });
+
+  it('flips left and above in the bottom right corner', () => {
+    expect(tipPlace({ x: 600, y: 520 }, size, area)).toEqual({ x: 354, y: 464 });
+  });
+
+  it('flips back right as the point moves away from the wall', () => {
+    expect(tipPlace({ x: 454, y: 200 }, size, area).x).toBe(480);
+    expect(tipPlace({ x: 455, y: 200 }, size, area).x).toBe(209);
+  });
+
+  it('sits against the edge it would cross where neither side fits', () => {
+    expect(tipPlace({ x: 150, y: 200 }, { w: 260, h: 26 }, { ...area, w: 300 })).toEqual({
+      x: 40,
+      y: 230,
+    });
+  });
+
+  it('never sits above the bar over the room', () => {
+    expect(tipPlace({ x: 100, y: 20 }, size, area).y).toBe(60);
   });
 });

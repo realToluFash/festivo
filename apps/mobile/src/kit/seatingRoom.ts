@@ -354,3 +354,25 @@ export function twisted(from: number, degrees: number): number {
 export function centreOn(view: RoomView, [x, y]: [number, number], box: Size): RoomView {
   return { s: view.s, ox: box.w / 2 - x * view.s, oy: box.h / 2 - y * view.s };
 }
+
+export const TIP_RIGHT = 26;
+export const TIP_DOWN = 30;
+
+/** The drag label's top left: right of and below its point, on the other side where that would cut it, against the edge where neither side fits (sc-150266). */
+export function tipPlace(
+  at: Point,
+  size: Size,
+  area: { x: number; y: number; w: number; h: number },
+): Point {
+  return {
+    x: tipSide(at.x, size.w, TIP_RIGHT, area.x, area.x + area.w),
+    y: tipSide(at.y, size.h, TIP_DOWN, area.y, area.y + area.h),
+  };
+}
+
+function tipSide(at: number, size: number, gap: number, start: number, end: number): number {
+  if (at + gap + size <= end) return Math.max(start, at + gap);
+  if (at - gap - size >= start) return at - gap - size;
+
+  return Math.max(start, end - size);
+}
