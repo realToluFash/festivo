@@ -2202,6 +2202,55 @@ final class SeatingPrintTest extends ApiTestCase
         }
     }
 
+    #[Test]
+    #[TestWith(['en'])]
+    #[TestWith(['es'])]
+    #[TestWith(['fr'])]
+    #[TestWith(['pt'])]
+    public function whoSitsWheresPageOneHoldsAsManyOneLineRowsAsEachLaterFullPageUnderEveryHead(string $language): void
+    {
+        $this->startPlan();
+        $tables = Vec\map(Vec\range(1, 10), fn (int $_): string => $this->addTable(12));
+        foreach (Vec\range(0, 99) as $n) {
+            $this->sit($this->guest('Guest ' . Str\format('%03d', $n)), $tables[Math\div($n, 12)], $n % 12 + 1);
+        }
+        self::service(ScriptedRenderMaker::class)->real();
+        $spaced = Str\slice(Str\repeat('Adeyemi Okonkwo ', 8), 0, 120);
+        $heads = [
+            'the usual head' => ['Owambe', null],
+            'a one-word name of 104 characters' => [Str\slice(Str\repeat('Adeyemiokonkwo', 8), 0, 104), null],
+            'a one-word name and venue of 120 characters' => [Str\slice(Str\repeat('Adeyemiokonkwo', 9), 0, 120), Str\slice(Str\repeat('Landmarkgardens', 8), 0, 120)],
+            'a spaced name that wraps the head' => [$spaced, 'Landmark Gardens Event Centre'],
+            'a one-word name of 112 wide letters, where page 1 held 27 rows in Portuguese on A4 and every later page 28' => [Str\slice(Str\repeat('Wwwwwwwwwwwwww', 9), 0, 112), null],
+        ];
+
+        foreach ($heads as $what => [$name, $venue]) {
+            self::service(Connection::class)->executeStatement('UPDATE events SET name = :name, venue_name = :venue, venue_city = :city WHERE id = :id', ['name' => $name, 'venue' => $venue, 'city' => null === $venue ? null : 'Lagos', 'id' => $this->eventId]);
+            self::em()->clear();
+            foreach (['a4', 'letter'] as $paper) {
+                $on = $language . ', ' . $paper . ', ' . $what;
+                $this->as($this->owner, 'POST', $this->path('who-sits-where') . '?paper=' . $paper, language: $language);
+                self::assertSame(200, $this->statusCode(), $on);
+                $pages = $this->pageWords((string) $this->client->getResponse()->getContent());
+                $rows = Vec\map($pages, static fn (array $words): int => Iter\count(Vec\filter($words, static fn (array $word): bool => 'Guest' === $word['text'])));
+
+                self::assertSame(100, Math\sum($rows), $on . ': every row prints once');
+                self::assertGreaterThan(2, Iter\count($rows), $on . ': the paper runs to three pages or more');
+                foreach ($rows as $index => $later) {
+                    if (0 < $index && $index < Iter\count($rows) - 1) {
+                        self::assertSame($later, $rows[0], $on . ': page 1 holds as many rows as page ' . ($index + 1) . ' (' . Json\encode($rows) . ')');
+                    }
+                }
+                if ($spaced === $name) {
+                    $firstRow = (Iter\first(Vec\filter($pages[0], static fn (array $word): bool => 'Guest' === $word['text'])) ?? self::fail($on . ': no row'))['yMin'];
+                    $headWords = ['Adeyemi', 'Okonkwo', 'Landmark', 'Gardens', 'Event', 'Centre', 'Lagos'];
+                    $lines = Dict\unique(Vec\map(Vec\filter($pages[0], static fn (array $word): bool => Iter\contains($headWords, Str\trim($word['text'], ',·')) && $word['yMin'] < $firstRow), static fn (array $word): float => Math\round($word['yMin'])));
+                    self::assertGreaterThanOrEqual(3, Iter\count($lines), $on . ': the event\'s name and venue take three lines or more in the head');
+                }
+            }
+        }
+    }
+
     /** The chairs note is one line across the page in English and two in Spanish, French and Portuguese, so there the file name's line no longer fits the 70 pt foot beneath it (sc-137985). */
     #[Test]
     #[TestWith(['en', '70.00pt'])]
