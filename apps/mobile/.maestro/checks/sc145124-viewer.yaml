@@ -1,0 +1,29 @@
+# sc-145124: as a Can view member on a tablet in ${ORIENT}, ${SEATEDNAME}'s details show the Seat card with their seat and no Change, and ${UNSEATEDNAME}'s show No seat and no Seat. Vars: METRO_URL, ORIENT, EV, SEATED, SEATEDNAME, UNSEATED, UNSEATEDNAME.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil: { visible: { id: 'guests\.search' }, timeout: 40000 }
+- waitForAnimationToEnd
+- tapOn: 'Find a guest|Rechercher.*'
+- waitForAnimationToEnd
+- eraseText: 60
+- inputText: ${SEATEDNAME}
+- waitForAnimationToEnd
+- hideKeyboard
+- extendedWaitUntil: { visible: { id: 'guests\.row\.${SEATED}' }, timeout: 15000 }
+- tapOn: { id: 'guests\.row\.${SEATED}' }
+- extendedWaitUntil: { visible: { id: 'guest\.seat' }, timeout: 20000 }
+- assertVisible: 'Table 1, seat 1'
+- assertNotVisible: { id: 'guest\.seat\.change' }
+- takeScreenshot: seated
+- tapOn: 'Find a guest|Rechercher.*|${SEATEDNAME}'
+- eraseText: 60
+- inputText: ${UNSEATEDNAME}
+- waitForAnimationToEnd
+- hideKeyboard
+- extendedWaitUntil: { visible: { id: 'guests\.row\.${UNSEATED}' }, timeout: 15000 }
+- tapOn: { id: 'guests\.row\.${UNSEATED}' }
+- extendedWaitUntil: { visible: 'No seat', timeout: 20000 }
+- assertNotVisible: { id: 'guest\.seat\.seat' }
+- takeScreenshot: unseated
