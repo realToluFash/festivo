@@ -295,11 +295,11 @@ function Move({ label, from, to }: { label: string; from: string; to: string }) 
       >
         {label}
       </Text>
-      <Text size={SMALL} weight="medium" style={[styles.small, styles.ink, styles.grow]}>
-        {`${from} → `}
-        <Text size={SMALL} weight="bold" style={styles.ink}>
-          {to}
-        </Text>
+      <Text size={SMALL} weight="medium" style={[styles.small, styles.ink]}>
+        {`${from} →`}
+      </Text>
+      <Text size={SMALL} weight="bold" style={[styles.small, styles.ink]}>
+        {to}
       </Text>
     </View>
   );
@@ -418,12 +418,14 @@ function LeftOut({ proposal, fr }: { proposal: Proposal; fr: boolean }) {
             {shown != null && <Small strong>{shown}</Small>}
             <View style={styles.status}>
               <Glyph name="alert" size={16} ink={tokens.colorBroken} weight={2.2} />
-              <Text size={SMALL} weight="medium" style={[styles.small, styles.ink, styles.grow]}>
-                <Text size={SMALL} weight="bold" style={styles.ink}>
+              <View style={styles.reason}>
+                <Text size={SMALL} weight="bold" style={[styles.small, styles.ink]}>
                   {fr ? LEFT_FR.label : RO.leftOutLine}
                 </Text>
-                {` ${reason}`}
-              </Text>
+                <Text size={SMALL} weight="medium" style={[styles.small, styles.ink, styles.grow]}>
+                  {reason}
+                </Text>
+              </View>
             </View>
           </View>
         );
@@ -661,7 +663,8 @@ const styles = StyleSheet.create({
   tagChange: { borderColor: tokens.colorControlBorder, backgroundColor: tokens.colorInset },
   tagText: { lineHeight: 12.5 * 1.35 },
   moves: { gap: tokens.spaceHair },
-  move: { flexDirection: 'row', gap: tokens.spaceSm },
+  move: { flexDirection: 'row', flexWrap: 'wrap', columnGap: tokens.spaceXs },
+  reason: { flex: 1, minWidth: 0, flexDirection: 'row', columnGap: tokens.spaceXs },
   moveLabel: { minWidth: 52 },
   status: {
     flexDirection: 'row',
