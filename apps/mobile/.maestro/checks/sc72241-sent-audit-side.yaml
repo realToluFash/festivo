@@ -1,0 +1,28 @@
+# sc-72241, the tablet on its side: an Admin's first Ask an owner on the locked audit log replaces the button with the sent line, drawn in words.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /landscape # the harness turns it (sc-50565)
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/settings/data-and-control/audit-log
+- extendedWaitUntil:
+    visible:
+      id: 'audit.card'
+    timeout: 40000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'audit.enterprise.ask'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'audit.enterprise.ask'
+- extendedWaitUntil:
+    visible:
+      id: 'audit.enterprise.sent'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: sc72241-sent-audit-side

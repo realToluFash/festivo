@@ -1,0 +1,30 @@
+# sc-1301 regression: on event ${E}'s Check-in, search ${NAME}, nobody matches, Add a walk-in; they are added and arrived. Needs ${E} and ${NAME}.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${E}/check-in
+- extendedWaitUntil:
+    visible:
+      id: 'checkIn.search'
+    timeout: 30000
+- tapOn:
+    id: 'checkIn.search'
+- inputText: ${NAME}
+- extendedWaitUntil:
+    visible:
+      id: 'checkIn.walkIn'
+    timeout: 10000
+- tapOn:
+    id: 'checkIn.walkIn'
+- extendedWaitUntil:
+    visible:
+      id: 'checkIn.walkIn.add'
+    timeout: 10000
+- takeScreenshot: sheet
+- tapOn:
+    id: 'checkIn.walkIn.add'
+- extendedWaitUntil:
+    notVisible:
+      id: 'checkIn.walkIn.sheet'
+    timeout: 15000
+- takeScreenshot: added

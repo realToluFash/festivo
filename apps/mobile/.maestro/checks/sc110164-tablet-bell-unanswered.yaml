@@ -1,0 +1,30 @@
+# sc-110164 on a tablet: the bell's popover offers Turn on push? upright and on its side, and a popover closed unanswered offers it again when reopened. Vars: METRO_URL.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 5000, optional: true }
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- tapOn: 'Notifica(tions|ciones|ções).*'
+- extendedWaitUntil: { visible: { id: 'notifications.pushAsk.notNow' }, timeout: 15000 }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1500, optional: true }
+- takeScreenshot: up-card
+- tapOn: { point: '15%, 92%' }
+- extendedWaitUntil: { notVisible: { id: 'notifications.pushAsk' }, timeout: 10000 }
+- takeScreenshot: up-closed
+- tapOn: 'Notifica(tions|ciones|ções).*'
+- extendedWaitUntil: { visible: { id: 'notifications.pushAsk.notNow' }, timeout: 15000 }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1500, optional: true }
+- takeScreenshot: up-reopened-card
+- setOrientation: LANDSCAPE_LEFT
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2500, optional: true }
+- openLink: ${METRO_URL}/--/
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 5000, optional: true }
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- tapOn: 'Notifica(tions|ciones|ções).*'
+- extendedWaitUntil: { visible: { id: 'notifications.pushAsk.notNow' }, timeout: 15000 }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1500, optional: true }
+- takeScreenshot: side-card
+- setOrientation: PORTRAIT

@@ -1,0 +1,19 @@
+# sc-121073: the app demo's audit log and its Organisation entry (the plan change of Ire Events), for the side-by-side beside the product's billing status entry.
+# Needs: nothing signed in beyond the app being open; the demo draws its own sample log.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/settings/data-and-control/audit-log
+- extendedWaitUntil:
+    visible: '.*(Ire Events).*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: demo-log
+- scrollUntilVisible:
+    element: '.*(Changed the plan of Ire Events|Cambió el plan de Ire Events|forfait de l’organisation Ire Events|Alterou o plano de Ire Events).*'
+    timeout: 30000
+- tapOn: '.*(Changed the plan of Ire Events|Cambió el plan de Ire Events|forfait de l’organisation Ire Events|Alterou o plano de Ire Events).*'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*(Free|Gratuito|Gratuit).*'
+    timeout: 15000
+- takeScreenshot: demo-entry

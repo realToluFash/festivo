@@ -1,0 +1,10 @@
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: sc129079-nav.yaml
+    env:
+      ORIENT: PORTRAIT
+      AREA: '?area=schedule'
+      OPEN: events.schedule.night
+      BACK: night.back
+      LANDS: events.area.schedule

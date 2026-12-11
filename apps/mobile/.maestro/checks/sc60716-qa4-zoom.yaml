@@ -1,0 +1,18 @@
+# sc-60716 (qa4): ${EV}'s Floor plan one zoom step out, then two in, a screenshot at each.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: seating.view.plan }, timeout: 30000 }
+- tapOn: { id: seating.view.plan }
+- extendedWaitUntil: { visible: { id: seating.roomSurface }, timeout: 15000 }
+- tapOn: { id: seating.zoomOut }
+- swipe: { duration: 3000, start: '99%,99%', end: '99%,98%' }
+- assertVisible: { id: seating.roomSurface }
+- takeScreenshot: ${SHOT}-out
+- tapOn: { id: seating.zoomIn }
+- tapOn: { id: seating.zoomIn }
+- swipe: { duration: 3000, start: '99%,99%', end: '99%,98%' }
+- assertVisible: { id: seating.roomSurface }
+- takeScreenshot: ${SHOT}-in
