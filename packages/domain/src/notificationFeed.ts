@@ -22,7 +22,6 @@ export interface LoadedFeed<Item extends FeedItem> {
   next: string | null;
 }
 
-/** A count as the server sends it, with the order it was worked out in (sc-21805). */
 export interface ServerCount {
   unreadCount: number;
   unreadVersion: number;
@@ -148,12 +147,10 @@ export function feedWithAllReadRefused<Item extends FeedItem>(
   return setAside == null ? undone : feedCounted(undone, setAside);
 }
 
-/** The member presses Mark all read: every row reads at once, and no count moves the badge until the server answers. */
 export function feedReadingAll<Item extends FeedItem>(feed: LoadedFeed<Item>): LoadedFeed<Item> {
   return { ...feedAllRead(feed), readingAll: { setAside: null } };
 }
 
-/** The server's answer to the member's Mark all read: its count, then any set aside meanwhile that it worked out later. */
 export function feedWithAllReadCounted<Item extends FeedItem>(
   feed: LoadedFeed<Item>,
   count: ServerCount,
