@@ -46,7 +46,10 @@ export const api = new ApiClient({
   refreshTokenIn: 'body',
   onSignedOut: (why) => hold.onSignedOut(why),
   // Held for getting back to a code with no session (sc-512); a session on this device means they went another way.
-  onSignedIn: dropRegistration,
+  onSignedIn: () => {
+    hold.onSignedIn();
+    return dropRegistration();
+  },
   // A refusal names the gate but not whether the email or a phone is unproved, so ask the account.
   // A door code's account is refused everything but its events and itself (sc-72), and stays where it is.
   onGate: () => {
@@ -89,6 +92,11 @@ void getNetworkStateAsync()
     if (!heardChange) reported(state);
   })
   .catch(() => {});
+
+/** The root navigator has mounted, so a redirect from here on lands (sc-151702). */
+export function navigatorReady(): void {
+  hold.ready();
+}
 
 /** Launch's own `me()`: an ended session is reported back rather than redirected (sc-927). */
 export async function meAtLaunch(): Promise<

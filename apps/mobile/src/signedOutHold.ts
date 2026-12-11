@@ -21,12 +21,22 @@ export function signedOutHold(redirect: (why?: Problem) => void) {
         return;
       }
 
-      if (!launched) beforeLaunch = why == null ? { ended: true } : { ended: true, why };
+      beforeLaunch = launched ? null : why == null ? { ended: true } : { ended: true, why };
       redirect(why);
     },
 
+    /** The first navigator is up, so a later end redirects itself; launches that never ask, from a tapped notification or a link, close the window here. */
+    ready(): void {
+      launched = true;
+    },
+
+    /** A new session: an end before it was never this one's. */
+    onSignedIn(): void {
+      beforeLaunch = null;
+    },
+
     async during<T>(work: () => Promise<T>): Promise<({ value: T } | { error: unknown }) & Ended> {
-      const hold: Ended = launched || beforeLaunch == null ? { ended: false } : beforeLaunch;
+      const hold: Ended = beforeLaunch ?? { ended: false };
       launched = true;
       beforeLaunch = null;
       held = hold;
