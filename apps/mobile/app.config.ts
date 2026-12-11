@@ -78,6 +78,8 @@ const config: ExpoConfig = {
     infoPlist: {
       LSApplicationQueriesSchemes: ['message', 'otpauth', 'whatsapp', 'mailto'],
       NSBonjourServices: ['_ipp._tcp', '_ipps._tcp'],
+      NSLocalNetworkUsageDescription:
+        'Soirely checks your ticket printer over your local network, so a ticket that does not print shows as Print failed.',
     },
     ...(webLink == null ? {} : { associatedDomains: [`applinks:${webLink.host}`] }),
   },
