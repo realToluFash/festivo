@@ -54,7 +54,6 @@ export function termsSentence(
   return `${words.creating}${termsName(name) ?? words.yours}${words.accept}${words.terms}${words.after}`;
 }
 
-/** How a piece of the sentence is set: in secondary ink, the name in ink, or Terms underlined. */
 export type TermsInk = 'plain' | 'name' | 'terms';
 
 /** One word of the line with any punctuation that must stay on its line, as the sibling pieces the app sets it in (a Text never nests). */
