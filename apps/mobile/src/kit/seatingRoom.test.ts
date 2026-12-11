@@ -120,25 +120,86 @@ describe('finding what a finger touched', () => {
   it('finds a handle by its 48 target', () => {
     const item = table({ shape: 'rectangular', widthCm: 180, lengthCm: 76 });
     const v = { s: 1, ox: 0, oy: 0 };
-    const east = handlePoints(item, v)[3]!;
+    const floor = { room, items: [item] };
+    const east = handlePoints(item, v, floor)[3]!;
 
-    expect(handleAt(item, v, east.x + 20, east.y - 20)).toBe(3);
-    expect(handleAt(item, v, 500, 400)).toBeNull();
+    expect(handleAt(item, v, floor, east.x + 20, east.y - 20)).toBe(3);
+    expect(handleAt(item, v, floor, 500, 400)).toBeNull();
+  });
+});
+
+describe("a table's handles", () => {
+  const v = { s: 1, ox: 0, oy: 0 };
+
+  it("puts a round table's four at the corners of its frame, past its chairs", () => {
+    const item = table({});
+
+    expect(handlePoints(item, v, { room, items: [item] })).toEqual([
+      { x: 334, y: 234 },
+      { x: 666, y: 234 },
+      { x: 666, y: 566 },
+      { x: 334, y: 566 },
+    ]);
+  });
+
+  it('holds a handle inside the wall, half a drawn handle in', () => {
+    const item = table({ xCm: 100, yCm: 100 });
+    const [corner] = handlePoints(item, v, { room, items: [item] });
+
+    expect(corner).toEqual({ x: 12, y: 12 });
+  });
+
+  it("draws a handle in off a neighbour's chairs", () => {
+    const item = table({});
+    const alone = handlePoints(item, v, { room, items: [item] })[1]!;
+    const near = handlePoints(item, v, {
+      room,
+      items: [item, table({ id: 't2', xCm: 666, yCm: 94 })],
+    })[1]!;
+
+    expect(near.x).toBeLessThan(alone.x);
   });
 });
 
 describe('a handle drag and a twist', () => {
+  const v = { s: 1, ox: 0, oy: 0 };
+
   it('resizes only the side its handle pulls, mirrored about the middle', () => {
     const item = table({ shape: 'rectangular', widthCm: 180, lengthCm: 76 });
+    const floor = { room, items: [item] };
 
-    expect(resizedBy(item, 3, { s: 1, ox: 0, oy: 0 }, 620, 400)).toEqual({
+    expect(resizedBy(item, 3, handlePoints(item, v, floor)[3]!, v, 646, 400)).toEqual({
       widthCm: 240,
       lengthCm: 76,
     });
   });
 
+  it('keeps the size a handle is picked up at, its reach taken off', () => {
+    const round = table({});
+    const long = table({ shape: 'rectangular', widthCm: 180, lengthCm: 76 });
+    const fit = { s: 0.285, ox: 0, oy: 0 };
+
+    for (const [item, widthCm, lengthCm] of [
+      [round, 180, 180],
+      [long, 180, 76],
+    ] as const)
+      for (const view of [v, fit]) {
+        const floor = { room, items: [item] };
+        handlePoints(item, view, floor).forEach((h, i) => {
+          const size = resizedBy(item, i, h, view, h.x, h.y)!;
+
+          expect(size.widthCm).toBeCloseTo(widthCm, -1);
+          expect(size.lengthCm).toBeCloseTo(lengthCm, -1);
+        });
+      }
+  });
+
   it('keeps a round table round', () => {
-    expect(resizedBy(table({}), 1, { s: 1, ox: 0, oy: 0 }, 600, 400)).toEqual({
+    const item = table({});
+
+    const floor = { room, items: [item] };
+
+    expect(resizedBy(item, 1, handlePoints(item, v, floor)[1]!, v, 676, 234)).toEqual({
       widthCm: 200,
       lengthCm: 200,
     });
