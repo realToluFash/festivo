@@ -9,6 +9,7 @@ import { EventsShell } from './EventParts.tsx';
 import { EventSidebar } from './EventSidebar.tsx';
 import { CLOCKS, type SampleEvent, sampleEvent } from './events.ts';
 import {
+  type Bulks,
   COLUMNS,
   COMPANIONS_IN_FILE,
   type Column,
@@ -22,12 +23,14 @@ import {
   type Import,
   type ImportStart,
   KEPT_CREATED,
+  type Like,
   MEANINGS,
   type Meaning,
   type Problem,
   SHEETS,
   STEPS,
   type Step,
+  applyLike,
   type Summary,
   type Verb,
   choose,
@@ -36,8 +39,12 @@ import {
   decidedFix,
   firstMissing,
   fixesOf,
+  forgetRow,
   importStart,
   importStateOf,
+  likeCounts,
+  likeOffer,
+  likeRows,
   limitRefusal,
   missingOf,
   refuseGone,
@@ -45,9 +52,11 @@ import {
   refuseValue,
   sampleImport,
   shown,
+  shownHeld,
   summaryOf,
   verbOf,
   undo,
+  undoPress,
   type Will,
   willOf,
 } from './guestImport.ts';
@@ -119,6 +128,8 @@ function ImportPage({
   const [reopened, setReopened] = useState(start.reopened);
   const [discarding, setDiscarding] = useState(start.discarding);
   const [said, setSaid] = useState(start.said);
+  const [held, setHeld] = useState(start.held);
+  const [bulks, setBulks] = useState<Bulks>(start.bulks);
   const root = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const timer = useRef<number | undefined>(undefined);
@@ -149,6 +160,7 @@ function ImportPage({
   function openRows(to: Filter, rows: readonly Problem[]): void {
     setStep('fix');
     setFilter(to);
+    setHeld(null);
     const first = rows[0];
     if (first == null) return;
     window.setTimeout(() => {
@@ -156,11 +168,48 @@ function ImportPage({
     }, 0);
   }
 
+  function fixOf(row: number, key: string): string {
+    const problem = on.problems.find((one) => one.row === row);
+
+    return problem == null ? '' : (fixesOf(problem).find((fix) => fix.key === key)?.label ?? '');
+  }
+
+  function decideRow(row: number, key: string): void {
+    const next = decide(decisions, row, key);
+    setDecisions(next);
+    setHeld(likeRows(on.problems, next, row).length > 0 ? row : null);
+  }
+
+  function undoRow(row: number): void {
+    setDecisions((was) => undo(was, row));
+    setBulks((was) => forgetRow(was, row));
+    tell(IW.undone(row));
+  }
+
+  function applyRows(row: number): void {
+    const key = decisions[row];
+    if (key == null) return;
+    const rows = likeRows(on.problems, decisions, row);
+    const next = applyLike(decisions, rows, key);
+    setDecisions(next);
+    setBulks((was) => ({ ...was, [row]: { key, rows } }));
+    setSaid(IW.liked(fixOf(row, key), rows.length, summaryOf(on, next).open));
+  }
+
+  function undoAll(row: number): void {
+    const next = undoPress(decisions, bulks, row);
+    setDecisions(next.decisions);
+    setBulks(next.bulks);
+    setSaid(IW.undoneAll(next.back.length, summaryOf(on, next.decisions).open));
+  }
+
   function discardKept(): void {
     setDiscarding(false);
     setOn(sampleImport());
     setReopened(false);
     setDecisions({});
+    setBulks({});
+    setHeld(null);
     setFilter('all');
     setColumns(COLUMNS);
     setKept(0);
@@ -269,16 +318,26 @@ function ImportPage({
             reopened={reopened}
             onChooseAnother={() => setDiscarding(true)}
             decisions={decisions}
+            bulks={bulks}
+            held={held}
             filter={filter}
             heading={heading}
-            onFilter={setFilter}
-            onDecide={(row, key) => setDecisions((was) => decide(was, row, key))}
-            onUndo={(row) => {
-              setDecisions((was) => undo(was, row));
-              tell(IW.undone(row));
+            onFilter={(to) => {
+              setFilter(to);
+              setHeld(null);
             }}
-            onBack={() => setStep('columns')}
-            onNext={() => setStep('create')}
+            onDecide={decideRow}
+            onUndo={undoRow}
+            onApply={applyRows}
+            onUndoAll={undoAll}
+            onBack={() => {
+              setHeld(null);
+              setStep('columns');
+            }}
+            onNext={() => {
+              setHeld(null);
+              setStep('create');
+            }}
           />
         )}
         {step === 'create' && (
@@ -623,11 +682,15 @@ function FixStep({
   on,
   reopened,
   decisions,
+  bulks,
+  held,
   filter,
   heading,
   onFilter,
   onDecide,
   onUndo,
+  onApply,
+  onUndoAll,
   onBack,
   onNext,
   onChooseAnother,
@@ -635,17 +698,22 @@ function FixStep({
   on: Import;
   reopened: boolean;
   decisions: Decisions;
+  bulks: Bulks;
+  held: number | null;
   filter: Filter;
   heading: HeadingRef;
   onFilter: (filter: Filter) => void;
   onDecide: (row: number, key: string) => void;
   onUndo: (row: number) => void;
+  onApply: (row: number) => void;
+  onUndoAll: (row: number) => void;
   onBack: () => void;
   onNext: () => void;
   onChooseAnother: () => void;
 }) {
   const open = summaryOf(on, decisions).open;
-  const rows = shown(on.problems, decisions, filter);
+  const rows = shownHeld(on.problems, decisions, filter, held);
+  const likes = likeCounts(on.problems, decisions);
   const count = (one: Filter) => shown(on.problems, decisions, one).length;
 
   return (
@@ -689,8 +757,12 @@ function FixStep({
               key={problem.row}
               problem={problem}
               decisions={decisions}
+              like={likeOffer(problem, decisions, bulks, likes)}
               onDecide={onDecide}
               onUndo={onUndo}
+              onLike={(like) =>
+                like.kind === 'apply' ? onApply(problem.row) : onUndoAll(problem.row)
+              }
             />
           ))}
         </ul>
@@ -712,13 +784,17 @@ function FixStep({
 function ProblemRow({
   problem,
   decisions,
+  like,
   onDecide,
   onUndo,
+  onLike,
 }: {
   problem: Problem;
   decisions: Decisions;
+  like: Like;
   onDecide: (row: number, key: string) => void;
   onUndo: (row: number) => void;
+  onLike: (like: NonNullable<Like>) => void;
 }) {
   const done = decidedFix(problem, decisions);
 
@@ -768,9 +844,35 @@ function ProblemRow({
             <Glyph name="undo" size={15} weight={2.4} />
             {IW.undo}
           </button>
+          {like != null && <LikeButton like={like} fix={done.label} onLike={onLike} />}
         </div>
       )}
     </li>
+  );
+}
+
+/** sc-147758: one button that turns into its own way back, so focus stays where it was pressed. */
+function LikeButton({
+  like,
+  fix,
+  onLike,
+}: {
+  like: NonNullable<Like>;
+  fix: string;
+  onLike: (like: NonNullable<Like>) => void;
+}) {
+  const words = like.kind === 'apply' ? IW.like(like.count) : IW.undoAll(like.count);
+
+  return (
+    <button
+      type="button"
+      className="desk-text gi-like"
+      aria-label={IW.likeName(words, fix)}
+      onClick={() => onLike(like)}
+    >
+      <Glyph name={like.kind === 'apply' ? 'copy' : 'undo'} size={15} weight={2.4} />
+      {words}
+    </button>
   );
 }
 
