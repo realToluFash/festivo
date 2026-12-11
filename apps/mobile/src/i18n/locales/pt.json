@@ -6761,8 +6761,8 @@
       "openTomorrow_hour1": "Consulta amanhã à {{time}}",
       "openWeekday": "Consulta {{day}} às {{time}}",
       "openWeekday_hour1": "Consulta {{day}} à {{time}}",
-      "openDate": "Consulta a {{date}} às {{time}}",
-      "openDate_hour1": "Consulta a {{date}} à {{time}}",
+      "openDate": "Consulta {{date}}, às {{time}}",
+      "openDate_hour1": "Consulta {{date}}, à {{time}}",
       "closeLostCancels_one": "Vai cancelar {{count, number}} consulta que ainda não começou.",
       "closeLostCancels_other": "Vai cancelar {{count, number}} consultas que ainda não começaram.",
       "closeLostCancels_many": "Vai cancelar {{count, number}} de consultas que ainda não começaram."
