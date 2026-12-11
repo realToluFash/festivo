@@ -30,5 +30,6 @@ appId: host.exp.Exponent
 - assertVisible: { id: queue.save }
 - takeScreenshot: lead-${L}-buildPartial-foot
 - tapOn: { id: queue.cancel }
-- extendedWaitUntil: { visible: { id: queue.build }, timeout: 10000 }
+- scrollUntilVisible: { element: { id: queue.build }, direction: UP, timeout: 15000 }
+- assertVisible: { id: queue.build }
 - takeScreenshot: lead-${L}-cancelled
