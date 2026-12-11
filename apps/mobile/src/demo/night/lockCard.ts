@@ -54,13 +54,13 @@ export const CARD_WORDS: Record<CardLanguage, Words> = {
     everything: 'Eso es todo.',
     nothingElse: (place) => `No hay nada más previsto en ${place}.`,
     since: (title, time, one) => `${title} · desde ${one ? 'la' : 'las'} ${time}`,
-    next: (title, time, one) => `A continuación: ${title} · hacia ${one ? 'la' : 'las'} ${time}`,
+    next: (title, time, one) => `Después: ${title} · hacia ${one ? 'la' : 'las'} ${time}`,
     asOf: (time, one) => `Actualizado a ${one ? 'la' : 'las'} ${time}`,
     waiting: (time, count, one, number) =>
       `Actualizado a ${one ? 'la' : 'las'} ${time} · ${number} ${count === 1 ? 'acción pendiente' : 'acciones pendientes'} de enviar`,
     channel: 'Escaleta',
     eventDayNote:
-      'Cambios en su turno o en su hora de convocatoria, o en el evento durante las 24 horas previas, y una notificación silenciosa con Ahora y A continuación para cada espacio que lleve en la escaleta.',
+      'Cambios en su turno o en su hora de convocatoria, o en el evento durante las 24 horas previas, y una notificación silenciosa con Ahora y Después para cada espacio que lleve en la escaleta.',
   },
   fr: {
     nothingOn: 'Rien en cours',
