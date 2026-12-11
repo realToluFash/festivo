@@ -4710,7 +4710,7 @@
     "save": "Enregistrer",
     "saved": "Enregistré. La cuisine en sera informée.",
     "saveFailed": "Non enregistré. Vérifiez votre connexion et réessayez.",
-    "consent": "Seuls {{hosts}} et les personnes qui préparent et servent votre repas verront ces informations.",
+    "consent": "Ces informations aident {{hosts}} à prévoir votre repas, votre place et la façon dont vous pourrez entrer et circuler sur place. Elles ne sont transmises qu’aux personnes et aux services qui aident à organiser l’événement.",
     "you": "Vous",
     "yourGuest": "Accompagnant",
     "yourGuestN": "Accompagnant {{n}}",

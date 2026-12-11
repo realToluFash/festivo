@@ -5932,12 +5932,12 @@
     "noCondition": "Adicione primeiro uma condição. Sem nenhuma, Convidados que… não inclui ninguém, por isso não há nada para enviar nem guardar.",
     "nobodyLine": "Ninguém cumpre estas condições, por isso não há a quem a enviar.",
     "loadingGuests": "A carregar convidados…",
-    "countOffline": "Counting needs a connection.",
-    "notSavedOffline": "Not saved. Check your connection and try again.",
-    "notDeletedOffline": "Not deleted. Check your connection and try again.",
-    "savedNotLoaded": "Your saved audiences did not load.",
-    "guestsNotLoaded": "The guests did not load.",
-    "checkConnection": "Check your connection and try again."
+    "countOffline": "É necessária uma ligação para contar.",
+    "notSavedOffline": "Nada foi guardado. Verifique a ligação e tente novamente.",
+    "notDeletedOffline": "Nada foi eliminado. Verifique a ligação e tente novamente.",
+    "savedNotLoaded": "Não foi possível carregar os seus públicos guardados.",
+    "guestsNotLoaded": "Não foi possível carregar os convidados.",
+    "checkConnection": "Verifique a ligação e tente novamente."
   },
   "eventBudget": {
     "liveMark": "Em direto",
