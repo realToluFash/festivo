@@ -1025,7 +1025,10 @@ function roomGestures(dispatch: (action: Action) => void, show: (live: Live | nu
     const across = round ? next.d : next.w;
     setLive({
       item: next,
-      tip: { words: say.widthTip(sizeOf(mm, across)), at: { x: it.x + across / 2, y: it.y } },
+      tip: {
+        words: (round ? say.diameterTip : say.widthTip)(sizeOf(mm, across)),
+        at: { x: it.x + across / 2, y: it.y },
+      },
     });
   };
   const end = (_: GestureResponderEvent, g: PanResponderGestureState) => {
