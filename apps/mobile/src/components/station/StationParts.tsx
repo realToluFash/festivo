@@ -49,7 +49,8 @@ export function Quiet({
   );
 }
 
-export type Status = 'on' | 'off' | 'ready' | 'preparing' | 'heldUp' | 'runOut' | 'paused' | 'kept';
+export type Status =
+  'on' | 'off' | 'ready' | 'preparing' | 'heldUp' | 'runOut' | 'runOutOnPlate' | 'paused' | 'kept';
 
 const STATUS_KEY: Record<Status, string> = {
   on: 'service.mark.on',
@@ -58,6 +59,7 @@ const STATUS_KEY: Record<Status, string> = {
   preparing: 'service.item.preparing',
   heldUp: 'station.heldUp',
   runOut: 'station.runOut.word',
+  runOutOnPlate: 'station.runOut.word',
   paused: 'station.paused',
   kept: 'service.waitingToSend',
 };
@@ -81,6 +83,11 @@ const STATUS: Record<Status, { ink: string; fill: string; edge: string }> = {
   },
   heldUp: { ink: tokens.colorBrokenText, fill: tokens.colorBrokenTint, edge: tokens.colorBroken },
   runOut: { ink: tokens.colorInk, fill: tokens.colorNeutralFill, edge: tokens.colorInk },
+  runOutOnPlate: {
+    ink: tokens.colorBrokenText,
+    fill: tokens.colorBrokenTint,
+    edge: tokens.colorBrokenTint,
+  },
   paused: {
     ink: tokens.colorPausedText,
     fill: tokens.colorPausedTint,
@@ -101,6 +108,7 @@ function Shape({ status, side }: { status: Status; side: number }) {
     case 'heldUp':
       return <Glyph paths={GLYPH.clock} ink={ink} side={side} circle />;
     case 'runOut':
+    case 'runOutOnPlate':
       return <Glyph paths={GLYPH.ban} ink={ink} side={side} circle />;
     case 'paused':
       return <Glyph paths={GLYPH.pause} ink={ink} side={side} />;

@@ -1,0 +1,68 @@
+# sc-59384: the floor lead on ${EVENT_ID} with an item run out: alert, panel, Serve ${WITH} to everyone (confirm, standing line), the Choose for dialog opened for ${FLAGGED} and cancelled, a later bulk for guests still to come opened and cancelled, already changed, Serve without, Mark available again. L names the layout. Needs ${METRO_URL}, ${EVENT_ID}, ${WITH}, ${LATER}, ${FLAGGED}, ${L}, ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor?tab=service
+- extendedWaitUntil: { visible: { id: 'service.room' }, timeout: 30000 }
+- runFlow:
+    when:
+      visible: { id: 'room.view.going' }
+    commands:
+      - tapOn: { id: 'room.view.plan' }
+      - extendedWaitUntil: { visible: { id: 'room.plan' }, timeout: 30000 }
+      - waitForAnimationToEnd: { timeout: 3000 }
+      - extendedWaitUntil: { visible: { id: 'room.plan' }, timeout: 5000 }
+      - takeScreenshot: service-room-${L}-runOutPlan-product
+      - tapOn: { id: 'room.view.going' }
+- extendedWaitUntil: { visible: { id: 'going.course' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: how-its-going-${L}-runOutAlert-top-product
+- scrollUntilVisible: { element: { id: 'going.choose.*' }, timeout: 45000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'going.choose.*' }, timeout: 5000 }
+- takeScreenshot: how-its-going-${L}-runOutAlert-product
+- tapOn: { id: 'going.choose.*' }
+- extendedWaitUntil: { visible: { id: runOut.panel }, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: runOut.panel }, timeout: 5000 }
+- takeScreenshot: how-its-going-${L}-runOutPanel-product
+- tapOn: { id: 'runOut.bulk.${WITH}' }
+- extendedWaitUntil: { visible: { id: runOut.confirm }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: how-its-going-${L}-runOutConfirm-product
+- tapOn: { id: 'runOut.confirm.go' }
+- extendedWaitUntil: { notVisible: { id: runOut.confirm }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: runOut.panel }, timeout: 5000 }
+- takeScreenshot: how-its-going-${L}-runOutStands-product
+- scrollUntilVisible: { element: { id: 'runOut.choose.${FLAGGED}' }, timeout: 45000 }
+- tapOn: { id: 'runOut.choose.${FLAGGED}' }
+- extendedWaitUntil: { visible: { id: runOut.chooseFor }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: how-its-going-${L}-runOutChooseFor-product
+- tapOn: { id: 'runOut.chooseFor.cancel' }
+- extendedWaitUntil: { notVisible: { id: runOut.chooseFor }, timeout: 10000 }
+- scrollUntilVisible: { element: { id: 'runOut.bulk.${LATER}' }, direction: UP, timeout: 45000 }
+- tapOn: { id: 'runOut.bulk.${LATER}' }
+- extendedWaitUntil: { visible: { id: runOut.confirm }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: how-its-going-${L}-runOutConfirmLater-product
+- tapOn: { id: 'runOut.confirm.cancel' }
+- extendedWaitUntil: { notVisible: { id: runOut.confirm }, timeout: 10000 }
+- scrollUntilVisible: { element: { id: 'runOut.available' }, timeout: 45000 }
+- extendedWaitUntil: { visible: { id: runOut.available }, timeout: 5000 }
+- takeScreenshot: how-its-going-${L}-runOutChanged-product
+- scrollUntilVisible: { element: { id: 'runOut.bulk.without' }, direction: UP, timeout: 45000 }
+- tapOn: { id: 'runOut.bulk.without' }
+- extendedWaitUntil: { visible: { id: runOut.confirm }, timeout: 10000 }
+- tapOn: { id: 'runOut.confirm.go' }
+- extendedWaitUntil: { notVisible: { id: runOut.confirm }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: runOut.panel }, timeout: 5000 }
+- takeScreenshot: how-its-going-${L}-runOutWithout-product
+- scrollUntilVisible: { element: { id: 'runOut.available' }, timeout: 45000 }
+- tapOn: { id: 'runOut.available' }
+- extendedWaitUntil: { notVisible: { id: runOut.panel }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'going.course' }, timeout: 10000 }
+- takeScreenshot: how-its-going-${L}-runOutAvailable-product
