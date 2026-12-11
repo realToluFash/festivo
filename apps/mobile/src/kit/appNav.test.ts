@@ -457,7 +457,7 @@ describe('An area that is not built opens with its top and its name as a plain l
   });
 
   it('sets the coming gaps on the coming areas alone, and the card 18 under the event row (#109466)', () => {
-    expect(screen).toMatch(/\.\.\.\(comingArea \? COMING_UNDER_TITLE\[kind\] : null\)/u);
+    expect(screen).toMatch(/\.\.\.\(underAreaTitle \? AREA_UNDER_TITLE\[kind\] : null\)/u);
     expect(screen).toMatch(
       /COMING_AREAS: readonly EventPlace\[\] = \['seating', 'schedule', 'reports'\]/u,
     );
@@ -465,9 +465,15 @@ describe('An area that is not built opens with its top and its name as a plain l
     expect(screen).toMatch(/comingStack: \{ gap: 18 \}/u);
   });
 
+  it('gives an area but Overview the same gap while its event loads or has failed (sc-133431, #146501)', () => {
+    expect(screen).toMatch(
+      /underAreaTitle = comingArea \|\| \(event == null && top\.inEvent && area !== 'overview'\)/u,
+    );
+  });
+
   it("sets the coming areas' event row 18 under the title's row on its side, the frame's foot counted (QA #111856)", () => {
     expect(screen).toMatch(
-      /COMING_UNDER_TITLE = StyleSheet\.create\(\{[\s\S]*?tabletLandscape: \{ paddingTop: 18 - tokens\.spaceLg \}/u,
+      /AREA_UNDER_TITLE = StyleSheet\.create\(\{[\s\S]*?tabletLandscape: \{ paddingTop: 18 - tokens\.spaceLg \}/u,
     );
   });
 

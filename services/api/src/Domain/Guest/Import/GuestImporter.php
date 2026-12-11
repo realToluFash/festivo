@@ -67,9 +67,9 @@ final readonly class GuestImporter
     }
 
     /**
-     * @param non-empty-list<ImportedRow>                              $rows
-     * @param array{fixed: int, skipped: int, dropped: int, kept: int} $counts what the host decided on the device, for the audit entry
-     * @param IdempotencyKey                                           $sent   kept with what was created, in the same transaction, so a created import is never without its key
+     * @param non-empty-list<ImportedRow>                                                       $rows
+     * @param array{file: string, read: int, fixed: int, skipped: int, dropped: int, kept: int} $counts what the host decided on the device, for the audit entry and the run (sc-3783)
+     * @param IdempotencyKey                                                                    $sent   kept with what was created, in the same transaction, so a created import is never without its key
      *
      * @return array{created: list<string>, updated: int}
      */
@@ -205,7 +205,14 @@ final readonly class GuestImporter
                     'kept' => [null, $counts['kept']],
                 ],
             );
-            $this->guestImports->keep($event, $by, $sent, ['created' => $created, 'updated' => $updated]);
+            $this->guestImports->keep(
+                $event,
+                $by,
+                $sent,
+                $counts['file'],
+                ['read' => $counts['read'], 'fixed' => $counts['fixed'], 'leftOut' => $counts['skipped'] + $counts['dropped'] + $counts['kept']],
+                ['created' => $created, 'updated' => $updated],
+            );
             $this->entityManager->flush();
 
             return ['created' => $created, 'updated' => $updated];

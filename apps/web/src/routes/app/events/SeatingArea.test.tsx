@@ -5487,6 +5487,24 @@ describe('Seating a guest at a desk (sc-4013)', () => {
     );
   });
 
+  it('keeps the pick and says nothing when the seat answer moved nobody (sc-145124)', async () => {
+    signedIn();
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withGuests([guest()], table())),
+      'POST /api/events/ev_1/seating-plan/guests/seat': () =>
+        moved(withGuests([guest()], table()), []),
+    });
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    fireEvent.click(screen.getByRole('button', { name: /Ada Obi/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Table 1, (?!Seat)/ }));
+
+    await waitFor(() => expect(sent.some((one) => one.line.endsWith('/guests/seat'))).toBe(true));
+    expect(await screen.findByRole('button', { name: /Ada Obi/, pressed: true })).toBeDefined();
+    expect(screen.queryByText(/are at|is at/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
+
   it('says a full table and a short one, keeping the pick, and seats just the guest when asked', async () => {
     signedIn();
     const sent = await onSeating({
@@ -7672,7 +7690,8 @@ describe('the save line beside the switch (sc-91971)', () => {
   it('steps the save line one line down, and what stood on that line a line further', () => {
     const SHEET = stylesheet(import.meta.dirname, 'seating.css');
 
-    expect(cssRule('.is-row-down > .st-top-right', SHEET)).toContain('top: 72px;');
+    expect(cssRule('.st-top-right', SHEET)).toContain('top: var(--stPrintTop);');
+    expect(cssRule('.is-row-down', SHEET)).toContain('--stPrintTop: 72px;');
     expect(
       cssRule('.is-row-down > :is(.st-bar:not(.is-floor), .st-under-views, .st-view-wrap)', SHEET),
     ).toContain('top: 132px;');
@@ -8709,6 +8728,52 @@ describe('Print (sc-4024), as its demo draws it', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(open);
   });
+
+  it.each([
+    ['in the middle', false, () => plan()],
+    [
+      'at the top right',
+      true,
+      () => ({
+        ...plan(),
+        features: [
+          {
+            id: 'f_stage',
+            kind: 'stage',
+            name: null,
+            shape: 'rectangle',
+            widthCm: 600,
+            lengthCm: 300,
+            rotation: 0,
+            xCm: 1200,
+            yCm: 900,
+            version: 1,
+            changedBy: null,
+          },
+        ],
+      }),
+    ],
+  ])(
+    'draws the open panel above the empty room’s hint %s, the two side by side in the canvas (sc-146637)',
+    async (_, top, room) => {
+      const SHEET = stylesheet(import.meta.dirname, 'seating.css');
+      signedIn();
+      await onSeating({ 'GET /api/events/ev_1/seating-plan': () => seating(room()) });
+      const hint = (
+        await screen.findByText('Add your first table, row or seat from the bar below.')
+      ).parentElement!;
+
+      fireEvent.click(screen.getByRole('button', { name: 'Print' }));
+      const panel = screen.getByRole('dialog', { name: 'Print' });
+
+      expect(panel.parentElement).toBe(hint.parentElement);
+      expect(panel.parentElement!.classList.contains('st-canvas')).toBe(true);
+      expect(cssRule('.st-print', SHEET)).toContain('z-index: 8;');
+      expect(cssRule('.st-bar', SHEET)).toContain('z-index: 5;');
+      expect(hint.textContent).toBe('Add your first table, row or seat from the bar below.');
+      expect(hint.classList.contains('is-top')).toBe(top);
+    },
+  );
 
   it('has one Print button in each view', async () => {
     localStorage.clear();
