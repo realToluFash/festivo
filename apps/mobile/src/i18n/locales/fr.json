@@ -356,7 +356,7 @@
     "authenticatorOn": "Activée · chaque connexion demande un code",
     "twoFactorFoot": "Demande un code d’une application d’authentification à chaque connexion, que ce soit avec votre mot de passe, Google ou Apple.",
     "turnOffTitle": "Désactiver la double authentification ?",
-    "turnOffNote": "Les connexions ne demanderont plus de code. Nous enverrons un e-mail à {{email}} pour signaler qu’elle a été désactivée.",
+    "turnOffNote": "La connexion ne demandera plus de seconde étape. Nous enverrons un e-mail à {{email}} pour signaler qu’elle a été désactivée.",
     "thisDevice": "Cet appareil · utilisé en ce moment",
     "expires": "Expire le {{day}} sans nouvelle utilisation",
     "signOutHereNote": "Vous quittez Soirely sur cet appareil. Vos autres appareils restent connectés.",

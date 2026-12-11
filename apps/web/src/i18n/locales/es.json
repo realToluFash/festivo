@@ -1161,7 +1161,7 @@
     "signOutHereNote": "Saldrá de Soirely en este dispositivo. En sus otros dispositivos la sesión sigue abierta.",
     "signOutLine": "Se cerrará la sesión en ese dispositivo, lo tenga quien lo tenga, y aquí la suya sigue abierta.",
     "thisDevice": "Este dispositivo · en uso ahora",
-    "turnOffNote": "Los inicios de sesión dejarán de pedir un código. Enviaremos un correo a {{email}} para avisar de que se ha desactivado.",
+    "turnOffNote": "Para iniciar sesión ya no hará falta un segundo paso. Enviaremos un correo a {{email}} para avisar de que se ha desactivado.",
     "turnOffTitle": "¿Desactivar la verificación en dos pasos?",
     "twoFactorFoot": "Pide un código de una aplicación de autenticación cada vez que inicia sesión, ya sea con su contraseña, Google o Apple.",
     "twoFactorOff": "La verificación en dos pasos está desactivada. Hemos avisado por correo a {{email}}.",
