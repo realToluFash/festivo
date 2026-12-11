@@ -1,0 +1,40 @@
+# Read by supercronic: production's scheduler (deploy/compose.yaml) and a QA stack's
+# (compose.yaml, profile scheduler). A developer's stack runs none of it unless it turns that on.
+# Times are UTC. Each prune is safe to run twice at once, and a failed run is
+# logged at error level and leaves the next day's run scheduled.
+0 3 * * * php /app/bin/console app:prune-refresh-tokens --no-interaction
+10 3 * * * php /app/bin/console app:prune-unverified-accounts --no-interaction
+20 3 * * * php /app/bin/console app:prune-pending-registrations --no-interaction
+25 3 * * * php /app/bin/console app:prune-phone-sign-ins --no-interaction
+28 3 * * * php /app/bin/console app:prune-sso-sign-ins --no-interaction
+30 3 * * * php /app/bin/console app:prune-deleted --no-interaction
+40 3 * * * php /app/bin/console app:prune-notification-items --no-interaction
+50 3 * * * php /app/bin/console app:erase-staff-contacts --no-interaction
+52 3 * * * php /app/bin/console app:erase-assistant-text --no-interaction
+54 3 * * * php /app/bin/console app:erase-lapsed-enquiries --no-interaction
+*/5 * * * * php /app/bin/console app:erase-removed-guests --no-interaction
+*/5 * * * * php /app/bin/console app:erase-requested-guests --no-interaction
+*/5 * * * * php /app/bin/console app:erase-removed-budget-lines --no-interaction
+*/5 * * * * php /app/bin/console app:sign-in-rules:record-two-factor-holds --no-interaction
+*/5 * * * * php /app/bin/console app:outside-access:end --no-interaction
+*/5 * * * * php /app/bin/console app:two-factor-recovery:expire --no-interaction
+*/5 * * * * php /app/bin/console app:usage:release-expired --no-interaction
+* * * * * php /app/bin/console app:join-requests:run --no-interaction
+* * * * * php /app/bin/console app:owner-claims:run --no-interaction
+* * * * * php /app/bin/console app:email-domains:check --no-interaction
+* * * * * php /app/bin/console app:organisation-exports:prepare --no-interaction
+* * * * * php /app/bin/console app:guest-data-exports:prepare --no-interaction
+* * * * * php /app/bin/console app:guest-data-retention:run --no-interaction
+* * * * * php /app/bin/console app:audit-exports:prepare --no-interaction
+* * * * * php /app/bin/console app:notifications:check --no-interaction
+* * * * * php /app/bin/console app:cue-texts:run --no-interaction
+* * * * * php /app/bin/console app:phone-codes:fall-back --no-interaction
+* * * * * php /app/bin/console app:credits:renew-included --no-interaction
+* * * * * php /app/bin/console app:billing:carry-out-moves --no-interaction
+15 * * * * php /app/bin/console app:mail:check-rates --no-interaction
+35 * * * * php /app/bin/console app:service-taps:expire --no-interaction
+40 * * * * php /app/bin/console app:guest-imports:expire --no-interaction
+5 * * * * php /app/bin/console app:billing:contracts --no-interaction
+55 3 * * * php /app/bin/console app:billing:reconcile --no-interaction
+58 3 * * * php /app/bin/console app:usage:measure-storage --no-interaction
+59 3 * * * php /app/bin/console app:billing:end-read-only --no-interaction

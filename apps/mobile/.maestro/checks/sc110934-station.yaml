@@ -1,0 +1,46 @@
+# sc-110934: the iPhone SE run passes BACK_TEXT='.*(Kitchen station · Pastry & Cold Plates|Zona de cocina · Pastry & Cold Plates|Back|Volver)', the only width where ‹ may read Back.
+# sc-110934: event ${B} opened by a link over station on ${A}; ‹ reads that screen's title (.*(Kitchen station · Pastry & Cold Plates|Zona de cocina · Pastry & Cold Plates)) and goes back to it as left.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${A}/station
+- extendedWaitUntil:
+    visible:
+      id: 'station\.title|station\.landing'
+    timeout: 30000
+- runFlow:
+    when:
+      visible:
+        id: station.landing
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: station.pick.${STATION}
+          direction: DOWN
+          timeout: 20000
+      - tapOn:
+          id: station.pick.${STATION}
+- extendedWaitUntil:
+    visible:
+      id: station.title
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: station-under
+- openLink: ${METRO_URL}/--/events/${B}
+- extendedWaitUntil:
+    visible:
+      id: frame.back
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: station-over
+- assertVisible:
+    id: frame.back
+    text: ${BACK_TEXT || '.*(Kitchen station · Pastry & Cold Plates|Zona de cocina · Pastry & Cold Plates)'}
+- tapOn:
+    id: frame.back
+- extendedWaitUntil:
+    visible:
+      id: 'station.title'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: station-back

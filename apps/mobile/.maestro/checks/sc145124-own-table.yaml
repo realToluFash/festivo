@@ -1,0 +1,49 @@
+# sc-145124: on a tablet in ${ORIENT}, ${GUESTNAME} picked by Change on ${VIEW}, then a tap on their own table (${PREFIX}${TABLE}) moves them to its first free chair with a message and Undo; Undo puts them back in ${OLDTABLE}, seat ${OLDSEAT}. Vars: METRO_URL, ORIENT, EV, VIEW, GUEST, GUESTNAME, PREFIX (item on plan, card on tables), TABLE, OLDTABLE (the table's name as shown), OLDSEAT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.view\.${VIEW}' }, timeout: 40000 }
+- waitForAnimationToEnd
+- tapOn: { id: 'seating\.view\.${VIEW}' }
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil: { visible: { id: 'guests\.search' }, timeout: 40000 }
+- waitForAnimationToEnd
+- tapOn: '{{t:guestList.find}}'
+- waitForAnimationToEnd
+- eraseText: 60
+- inputText: ${GUESTNAME}
+- waitForAnimationToEnd
+- hideKeyboard
+- extendedWaitUntil: { visible: { id: 'guests\.row\.${GUEST}' }, timeout: 15000 }
+- tapOn: { id: 'guests\.row\.${GUEST}' }
+- extendedWaitUntil: { visible: { id: 'guest\.seat\.change' }, timeout: 20000 }
+- waitForAnimationToEnd
+- tapOn: { id: 'guest\.seat\.change', retryTapIfNoChange: true }
+- extendedWaitUntil: { visible: { id: 'seating\.bar\.cancel' }, timeout: 30000 }
+- waitForAnimationToEnd
+- assertVisible: '{{t:seating.pickOne}}'
+- takeScreenshot: picked
+- tapOn: { id: '${PREFIX}\.${TABLE}' }
+- extendedWaitUntil: { visible: { id: 'seating\.bar\.undo' }, timeout: 20000 }
+- assertVisible: '{{t:seating.seatedOne}}'
+- takeScreenshot: moved
+- tapOn: { id: 'seating\.bar\.undo' }
+- extendedWaitUntil: { notVisible: { id: 'seating\.bar\.undo' }, timeout: 20000 }
+- waitForAnimationToEnd
+- takeScreenshot: undone
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil: { visible: { id: 'guests\.search' }, timeout: 40000 }
+- waitForAnimationToEnd
+- tapOn: '{{t:guestList.find}}|${GUESTNAME}'
+- waitForAnimationToEnd
+- eraseText: 60
+- inputText: ${GUESTNAME}
+- waitForAnimationToEnd
+- hideKeyboard
+- extendedWaitUntil: { visible: { id: 'guests\.row\.${GUEST}' }, timeout: 15000 }
+- tapOn: { id: 'guests\.row\.${GUEST}' }
+- extendedWaitUntil: { visible: { id: 'guest\.seat\.change' }, timeout: 20000 }
+- assertVisible: '${OLDTABLE}, (?:seat|asiento|place|lugar) ${OLDSEAT}'
+- takeScreenshot: back

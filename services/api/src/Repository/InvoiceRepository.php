@@ -1,0 +1,71 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Repository;
+
+use App\Entity\BillingAccount;
+use App\Entity\Invoice;
+use App\Enum\InvoiceStatus;
+use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\Persistence\ManagerRegistry;
+use Symfony\Component\Uid\Uuid;
+
+/** @extends ServiceEntityRepository<Invoice> */
+final class InvoiceRepository extends ServiceEntityRepository
+{
+    public function __construct(ManagerRegistry $registry)
+    {
+        parent::__construct($registry, Invoice::class);
+    }
+
+    public function findOneOf(BillingAccount $account, Uuid $invoiceId): ?Invoice
+    {
+        /** @var ?Invoice */
+        return $this->createQueryBuilder('i')
+            ->andWhere('i.billingAccount = :account')
+            ->andWhere('i.id = :invoice')
+            ->andWhere('i.status IS NOT NULL')
+            ->setParameter('account', $account->getId(), 'uuid')
+            ->setParameter('invoice', $invoiceId, 'uuid')
+            ->getQuery()
+            ->getOneOrNullResult();
+    }
+
+    /**
+     * Newest first, among those in `$statuses`, or every one listed when it is empty.
+     *
+     * @param list<InvoiceStatus> $statuses
+     *
+     * @return list<Invoice>
+     */
+    public function findPageOf(BillingAccount $account, array $statuses, int $offset, int $limit): array
+    {
+        $query = $this->createQueryBuilder('i')
+            ->andWhere('i.billingAccount = :account')
+            ->andWhere('i.status IS NOT NULL')
+            ->setParameter('account', $account->getId(), 'uuid')
+            ->orderBy('i.issuedAt', 'DESC')
+            ->addOrderBy('i.id', 'DESC')
+            ->setFirstResult($offset)
+            ->setMaxResults($limit);
+
+        if ([] !== $statuses) {
+            $query->andWhere('i.status IN (:statuses)')->setParameter('statuses', $statuses);
+        }
+
+        /** @var list<Invoice> */
+        return $query->getQuery()->getResult();
+    }
+
+    public function countOrganisationsOn(BillingAccount $account): int
+    {
+        return (int) $this->createQueryBuilder('i')
+            ->select('COUNT(DISTINCT IDENTITY(i.organisation))')
+            ->andWhere('i.billingAccount = :account')
+            ->andWhere('i.status IS NOT NULL')
+            ->setParameter('account', $account->getId(), 'uuid')
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+}

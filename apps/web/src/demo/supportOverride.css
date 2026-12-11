@@ -1,0 +1,41 @@
+/* sc-147454: Overrides on sc-3952's Billing page, its Add override dialog and End now. At 40rem and under each row stacks. */
+
+.so-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: var(--spaceSm) 0;
+}
+
+.so-line {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+}
+
+.so-row > .so-line.sb-agent {
+  grid-column: 1 / -1;
+}
+
+.so-end {
+  justify-self: end;
+}
+
+.desk-box > .so-select {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--colorInk);
+  font: 500 16px/1 var(--fontFamily);
+}
+
+.so-fixed {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: var(--sizeHit);
+  margin: 0;
+  color: var(--colorInk);
+  font: 600 16px/1 var(--fontFamily);
+}
