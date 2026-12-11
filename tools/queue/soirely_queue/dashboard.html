@@ -2090,15 +2090,19 @@
         drawQueueList();
       });
 
-      // Esc and a click outside close a modal as its Close button does.
+      // Esc and a click outside close a modal as its Close button does. The press must
+      // begin outside too: a selection dragged out of a field ends on the backdrop.
       for (const [id, closed] of [
         ['settings-modal', () => settingsOpen && ((settingsOpen = null), drawSettings())],
         ['queue-modal', () => queueOpen && ((queueOpen = null), drawQueue())],
       ]) {
         const modal = document.getElementById(id);
+        let pressed = null;
         modal.addEventListener('close', closed);
+        modal.addEventListener('mousedown', (event) => (pressed = event.target));
         modal.addEventListener('click', (event) => {
-          if (event.target === modal) modal.close();
+          if (event.target === modal && pressed === modal) modal.close();
+          pressed = null;
         });
       }
 

@@ -2,6 +2,7 @@
 Each answers in the words `sq` prints; a line opening with `error:` is a refusal. What the
 page asked for is kept in `<sq home>/runs/controls.jsonl`, with the address it came from."""
 
+import re
 import subprocess
 import time
 
@@ -154,7 +155,7 @@ def story_number(asked):
     if asked in (None, ""):
         return None
     text = str(asked).strip().lower().removeprefix("sc-")
-    return int(text) if text.isdigit() else False
+    return int(text) if re.fullmatch(r"[0-9]{1,18}", text) else False
 
 
 def reorder(db, role, asked):

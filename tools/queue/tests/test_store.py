@@ -353,6 +353,44 @@ class OwnersOrder(unittest.TestCase):
         self.assertEqual(self.db.execute("select count(*) from places").fetchone()[0], 0)
 
 
+class OwnersOrderAndBatches(unittest.TestCase):
+    def setUp(self):
+        self.db = store.connect(":memory:")
+        store.record(self.db, [dict(item(f, ["pm"], kind="inbox" if f in "abc" else "story"),
+                                    story_id=n, priority=10 if f in "abc" else 40)
+                               for n, f in enumerate("abcs", 1)], NOW)
+        self.ids = {row["reason"]: row["id"] for row in store.waiting(self.db, "pm")}
+
+    def held(self):
+        return "".join(row["reason"] for row in store.held(self.db, "pm", NOW))
+
+    def waiting(self):
+        return "".join(row["reason"] for row in store.waiting(self.db, "pm"))
+
+    def test_a_batch_ends_at_a_placed_story_so_no_comment_is_claimed_ahead_of_it(self):
+        store.place(self.db, "pm", [self.ids["a"], self.ids["s"]])
+        store.claim(self.db, "pm", NOW, batch=5)
+        self.assertEqual((self.held(), self.waiting()), ("a", "sbc"))
+
+    def test_a_placed_comment_does_not_jump_a_placed_story_above_it(self):
+        store.place(self.db, "pm", [self.ids["a"], self.ids["s"], self.ids["b"]])
+        store.claim(self.db, "pm", NOW, batch=5)
+        self.assertEqual((self.held(), self.waiting()), ("a", "sbc"))
+
+    def test_a_batch_runs_on_through_unplaced_work_as_it_always_did(self):
+        store.record(self.db, [dict(item(f, ["pm"], kind="inbox" if f in "abc" else "story"),
+                                    story_id=n, priority=10 if f in "ac" else 40)
+                               for n, f in enumerate("abcs", 1)], NOW)
+        store.claim(self.db, "pm", NOW, batch=5)
+        self.assertEqual(self.held(), "acb")
+
+    def test_a_batch_is_held_in_the_order_the_owner_placed_it(self):
+        store.place(self.db, "pm", [self.ids["c"], self.ids["a"]])
+        top = store.claim(self.db, "pm", NOW, batch=5)
+        self.assertEqual((top["reason"], self.held()), ("c", "cab"))
+        self.assertEqual(store.held_by(self.db, "pm", NOW)["reason"], "c")
+
+
 class OwnersWork(unittest.TestCase):
     def setUp(self):
         self.db = store.connect(":memory:")

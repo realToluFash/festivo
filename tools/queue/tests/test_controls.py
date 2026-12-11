@@ -257,6 +257,8 @@ class Queue(unittest.TestCase):
         self.assertEqual(self.act("/queue/add", text="tidy up")[0], 200)
         for asked, status in (({"text": " "}, 400), ({"text": "x" * 2001}, 400),
                               ({"text": "x", "story": "seven"}, 400),
+                              ({"text": "x", "story": "\u00b2"}, 400),
+                              ({"text": "x", "story": "sc-" + "9" * 20}, 400),
                               ({"text": "x", "story": "sc-404"}, 409)):
             answer = self.act("/queue/add", **asked)
             self.assertEqual(answer[0], status)

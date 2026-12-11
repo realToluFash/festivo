@@ -228,12 +228,16 @@ def held_by(db, role, now=None, worker=None):
 
 
 def held(db, role, now=None, worker=None):
-    """Every item the worker holds, in queue order: one, or an inbox batch."""
+    """Every item the worker holds, in the order `waiting` had them: one, or an inbox
+    batch."""
     now = now or time.time()
-    return db.execute("select * from work where status = 'claimed' and claimed_by = ? "
+    return db.execute("select work.*, places.place from work left join places "
+                      "on places.work_id = work.id and places.role = work.claimed_by "
+                      "where status = 'claimed' and claimed_by = ? "
                       "and lease_until >= ? and coalesce(worker, claimed_by) = "
                       "coalesce(?, worker, claimed_by) "
-                      "order by priority, rank, first_seen, id", (role, now, worker)).fetchall()
+                      "order by places.place is null, places.place, priority, rank, "
+                      "first_seen, id", (role, now, worker)).fetchall()
 
 
 def waiting(db, role):
@@ -292,7 +296,8 @@ def claim(db, role, now=None, kinds=None, skip=(), worker=None, workers=1, batch
 
     With `batch` from 2, a top `inbox` item brings the role's next open `inbox` items with
     it, up to `batch` in all, each on a story of its own. An item marked solo, or that
-    `alone` picks out, is neither batched nor joins a batch."""
+    `alone` picks out, is neither batched nor joins a batch. The batch ends at the first
+    item the owner placed that it cannot take, so nothing is claimed ahead of it."""
     now = now or time.time()
     db.execute("begin immediate")
     try:
@@ -326,6 +331,8 @@ def claim(db, role, now=None, kinds=None, skip=(), worker=None, workers=1, batch
                 if batched(row) and (row["story_id"] is None or row["story_id"] not in stories):
                     taken.append(row)
                     stories.add(row["story_id"])
+                elif row["place"] is not None:
+                    break
         db.executemany("update work set status = 'claimed', claimed_by = ?, worker = ?, "
                        "lease_until = ? where id = ?",
                        [(role, worker, now + LEASE_MINUTES * 60, row["id"]) for row in taken])
