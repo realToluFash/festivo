@@ -111,7 +111,7 @@ describe('the ten seconds on the message (qa4, #129149)', () => {
     expect(page).toMatch(
       /justSent != null\s*\?\s*followFoot\(\{ state: 'countdown' \}, \{ state: 'countdown' \}, manages\)/,
     );
-    expect(page).toContain('chip(justSent.written.to, counts)');
+    expect(page).toContain('chip(justSent.written.to)');
   });
 });
 

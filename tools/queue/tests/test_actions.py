@@ -2037,6 +2037,24 @@ class OpsOwnsItsTickets(Base):
         with self.assertRaisesRegex(actions.Refused, "ready for review"):
             actions.pr_create(self.as_("ops"), args(head="b", title="t", text="x", draft=True))
 
+    def test_ops_opens_another_roles_story_only_from_an_ops_branch(self):
+        self.fake.add(1, "Passsed QA", ["dev2"])
+        self.fake.add(2, "In Progress", ["ops"])
+        with mock.patch("soirely_queue.github.create_pr", return_value="u") as created:
+            with self.assertRaisesRegex(actions.Refused, "push the branch as ops/sc-1-<slug>"):
+                actions.pr_create(self.as_("ops"), args(
+                    head="test/sc-1-checks", title="test: qa4's checks (sc-1)", text=BODY,
+                    draft=False))
+            created.assert_not_called()
+            for head, title in (("ops/sc-1-checks", "test: qa4's checks (sc-1)"),
+                                ("chore/sc-2/stacks", "chore: stacks (sc-2)"),
+                                ("chore/stacks", "chore: stacks")):
+                actions.pr_create(self.as_("ops"), args(head=head, title=title, text=BODY,
+                                                        draft=False))
+            actions.pr_create(self.as_("dev2"), args(
+                head="test/sc-1-checks", title="test: a check (sc-1)", text=BODY, draft=False))
+        self.assertEqual(created.call_count, 4)
+
     def test_a_body_without_the_five_headings_does_not_open(self):
         fenced = BODY.replace("## Risks", "```\n## Risks\n```")
         with mock.patch("soirely_queue.github.create_pr") as created:
