@@ -164,20 +164,22 @@ export function resizable(item: FloorItem): boolean {
 
 type Point = { x: number; y: number };
 
+type TableItem = Extract<FloorItem, { kind: 'table' }>;
+
 export interface Floor {
   room: { widthCm: number; lengthCm: number };
   items: readonly FloorItem[];
 }
 
-function bodyHalf(item: FloorItem): Point {
-  const round = item.kind === 'table' && isRoundShape(item.one.shape);
+function bodyHalf(item: TableItem): Point {
+  const round = isRoundShape(item.one.shape);
   const across = item.one.widthCm;
 
   return { x: across / 2, y: (round ? across : item.one.lengthCm) / 2 };
 }
 
 /** Past the table's own chairs: a 48 target from 150%, where each chair is one, the drawn handle's half below. */
-function ownReach(item: FloorItem, s: number): Point {
+function ownReach(item: TableItem, s: number): Point {
   const [ex, ey] = footprintOf(item).half;
   const half = bodyHalf(item);
   const pad =
@@ -188,11 +190,11 @@ function ownReach(item: FloorItem, s: number): Point {
   return { x: (ex - half.x) * s + pad, y: (ey - half.y) * s + pad };
 }
 
-function pointsAt(item: FloorItem, s: number, r: Point): Point[] {
+function pointsAt(item: TableItem, s: number, r: Point): Point[] {
   const half = bodyHalf(item);
   const w = half.x * s + r.x;
   const l = half.y * s + r.y;
-  if (item.kind === 'table' && isRoundShape(item.one.shape))
+  if (isRoundShape(item.one.shape))
     return [
       { x: -w, y: -l },
       { x: w, y: -l },
@@ -217,7 +219,7 @@ function pointsAt(item: FloorItem, s: number, r: Point): Point[] {
 }
 
 /** A handle held inside the walls, half a drawn handle in, so a table against a wall keeps that side's handle on the floor. */
-function walled(item: FloorItem, s: number, room: Floor['room'], p: Point): Point {
+function walled(item: TableItem, s: number, room: Floor['room'], p: Point): Point {
   const lo = HANDLE_DRAWN / 2;
   const cx = item.one.xCm * s;
   const cy = item.one.yCm * s;
@@ -229,7 +231,7 @@ function walled(item: FloorItem, s: number, room: Floor['room'], p: Point): Poin
 }
 
 /** How far past a table's edge its handles sit, in px: off its own chairs, inside the walls and off every other item's chairs, as the demo's handleReach. */
-function handleReach(item: FloorItem, s: number, floor: Floor): Point {
+function handleReach(item: TableItem, s: number, floor: Floor): Point {
   const own = ownReach(item, s);
   const detail = detailOf(s);
   if (detail === 'out') return own;

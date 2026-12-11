@@ -176,14 +176,17 @@ describe('a handle drag and a twist', () => {
     const long = table({ shape: 'rectangular', widthCm: 180, lengthCm: 76 });
     const fit = { s: 0.285, ox: 0, oy: 0 };
 
-    for (const item of [round, long])
+    for (const [item, widthCm, lengthCm] of [
+      [round, 180, 180],
+      [long, 180, 76],
+    ] as const)
       for (const view of [v, fit]) {
         const floor = { room, items: [item] };
         handlePoints(item, view, floor).forEach((h, i) => {
           const size = resizedBy(item, i, view, floor, h.x, h.y)!;
 
-          expect(size.widthCm).toBeCloseTo(item.one.widthCm, -1);
-          expect(size.lengthCm).toBeCloseTo(item.one.lengthCm, -1);
+          expect(size.widthCm).toBeCloseTo(widthCm, -1);
+          expect(size.lengthCm).toBeCloseTo(lengthCm, -1);
         });
       }
   });
