@@ -270,11 +270,11 @@ export function ToAudience({
     change({ panel: { kind: 'save', name: '', wrong: null }, first: 'name', saveRefused: null });
   };
   const save = () => {
-    if (panel.kind !== 'save' || book == null) return;
+    if (panel.kind !== 'save') return;
     const name = panel.name;
     const problem = audienceNameProblem(saved, name);
 
-    if (offline != null || problem != null) {
+    if (offline != null || book == null || problem != null) {
       refuseName(
         problem == null ? t('eventMessages.notSavedOffline') : nameLine(problem, name, saved, t),
       );
@@ -297,11 +297,11 @@ export function ToAudience({
     );
   };
   const rename = () => {
-    if (panel.kind !== 'rename' || book == null) return;
+    if (panel.kind !== 'rename') return;
     const { id, name } = panel;
     const problem = audienceNameProblem(saved, name, id);
 
-    if (offline != null || problem != null) {
+    if (offline != null || book == null || problem != null) {
       refuseName(
         problem == null ? t('eventMessages.notSavedOffline') : nameLine(problem, name, saved, t),
       );
@@ -324,10 +324,9 @@ export function ToAudience({
     );
   };
   const remove = (one: SavedAudience) => {
-    if (book == null) return;
     const notDeleted = () => setDeleteRefused(t('eventMessages.notDeletedOffline'));
 
-    if (offline != null) {
+    if (offline != null || book == null) {
       notDeleted();
 
       return;
