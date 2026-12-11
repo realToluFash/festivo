@@ -101,6 +101,14 @@ describe('the roster’s Briefing lines', () => {
     expect(lines).toEqual([{ mark: 'failed', words: 'Not delivered: no credits left.' }]);
   });
 
+  it('reads a country with no SMS price in its own words, never no reason given', () => {
+    const lines = rowLines(person('no_country_price', 'kelechi'));
+
+    expect(lines).toEqual([
+      { mark: 'failed', words: 'Not delivered: texts cannot be sent to this country.' },
+    ]);
+  });
+
   it('gives every line kind its own mark', () => {
     const marks = SHIFT_STATES.flatMap((state) =>
       shiftStart(state).people.flatMap((one) => rowLines(one).map((line) => line.mark)),
