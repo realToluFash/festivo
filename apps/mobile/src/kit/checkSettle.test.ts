@@ -16,6 +16,13 @@ describe('settleTo (sc-126757, sc-137714)', () => {
   it('leaves a held check where it was dragged', () => {
     expect(settleTo({ heldAtTop: true, dragged: true, measured: true })).toBe('stays');
   });
+
+  it('takes a held check whose press failed to its end, where the line under its buttons is (sc-134695)', () => {
+    expect(settleTo({ heldAtTop: true, dragged: false, measured: true, failed: true })).toBe('end');
+    expect(settleTo({ heldAtTop: true, dragged: true, measured: true, failed: true })).toBe(
+      'stays',
+    );
+  });
 });
 
 describe('draggedAfter (sc-137714)', () => {

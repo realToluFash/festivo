@@ -3008,6 +3008,7 @@ function NewPage({
   // On a phone a check taller than what the keys leave opens at its top, not scrolled past its sentence; the tablet's
   // pane opens it at its foot, Send whole over the composer, as each demo does (sc-126757, qa5's #135036).
   const heldAtTop = phone && checking;
+  const notSent = step.kind === 'check' ? (step.going?.notSent ?? null) : null;
   // Once the check has been dragged it stays where it was left, as the keys go down or the figures land (sc-137714).
   const dragged = useRef(false);
   const settle = useCallback(() => {
@@ -3016,6 +3017,7 @@ function NewPage({
       heldAtTop,
       dragged: dragged.current,
       measured: checkAt != null && height > 0,
+      failed: notSent != null,
     });
     if (to === 'end') stream.current?.scrollToEnd({ animated: false });
     else if (to === 'checkTop' && checkAt != null)
@@ -3023,11 +3025,11 @@ function NewPage({
         y: Math.min(checkAt, Math.max(content - height, 0)),
         animated: false,
       });
-  }, [heldAtTop]);
+  }, [heldAtTop, notSent]);
 
   useLayoutEffect(() => {
     dragged.current = draggedAfter({ kind: 'holdChanged' });
-  }, [heldAtTop]);
+  }, [heldAtTop, notSent]);
 
   // The check's last row scrolls whole above whatever reaches into the conversation from below, the keys as well as
   // the composer (ux, #137461 on sc-126757; sc-137714).
