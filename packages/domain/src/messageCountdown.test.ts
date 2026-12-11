@@ -159,13 +159,13 @@ describe('what a countdown reads, on the web and in the app (sc-134137)', () => 
 describe('a list row counting down with its message (sc-134137)', () => {
   const at = (iso: string) => Date.parse(iso);
 
-  it('gives a moment for each second a countdown not yet showing here changes', () => {
+  it('gives a moment for each second a countdown not yet showing here changes, and for its end', () => {
     vi.useFakeTimers({ now: at('2026-12-01T08:59:59Z') });
     const edges = countdownEdges([{ id: 'm_list', sendsAt: '2026-12-01T09:00:10Z' }]);
 
-    expect(edges).toHaveLength(9);
+    expect(edges).toHaveLength(10);
     expect(Math.min(...edges)).toBe(at('2026-12-01T09:00:01Z'));
-    expect(Math.max(...edges)).toBe(at('2026-12-01T09:00:09Z'));
+    expect(Math.max(...edges)).toBe(at('2026-12-01T09:00:10Z'));
   });
 
   it('times each second on the clock as it now reads, after the clock is measured again', () => {
@@ -176,7 +176,7 @@ describe('a list row counting down with its message (sc-134137)', () => {
     offset.mockReturnValue(1_800);
     const edges = countdownEdges([message]);
 
-    expect(edges).toHaveLength(9);
+    expect(edges).toHaveLength(10);
     for (const edge of edges) {
       vi.setSystemTime(edge - 1_800 - 1);
       const before = countdownReads(message);

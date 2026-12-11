@@ -87,7 +87,7 @@ export function countdownReads(message: Counting, { lowest = 0 } = {}): number {
     : countdownLeft(message.sendsAt, serverClock.now().getTime(), lowest);
 }
 
-/** The moments each countdown's second changes, on Soirely's clock as it now reads, so a list row times them with `serverClock.now()` and counts down with its message. */
+/** The moments each countdown's second changes, its end included, on Soirely's clock as it now reads, so a list row times them with `serverClock.now()` and counts down with its message. */
 export function countdownEdges(messages: readonly Counting[]): number[] {
   return messages.flatMap((message) => {
     const shown = shownOf(message);
@@ -100,7 +100,7 @@ export function countdownEdges(messages: readonly Counting[]): number[] {
 
     return end == null
       ? []
-      : Array.from({ length: COUNTDOWN_SECONDS - 1 }, (_, back) => end - (back + 1) * 1000);
+      : Array.from({ length: COUNTDOWN_SECONDS }, (_, back) => end - back * 1000);
   });
 }
 
