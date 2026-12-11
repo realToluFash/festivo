@@ -4,8 +4,6 @@ import { Glyph } from '../components/Glyph.tsx';
 import { Ask, Dialog, Field } from '../components/SettingsParts.tsx';
 import type { PlanKey } from './comparePlans.ts';
 import {
-  FEATURE_TARGETS,
-  LIMIT_TARGETS,
   OVERRIDE_WORDS as W,
   type Override,
   type OverrideErrors,
@@ -21,6 +19,7 @@ import {
   endsLine,
   endsWindow,
   formFor,
+  liftable,
   overrideOf,
   planValueOf,
   targetFrom,
@@ -119,7 +118,12 @@ export function OverridesCard({
               ) : (
                 <ul className="sb-rows">
                   {active.map((one) => (
-                    <ActiveRow key={one.id} override={one} onEnd={() => setEnding(one.id)} />
+                    <ActiveRow
+                      key={one.id}
+                      override={one}
+                      plan={plan}
+                      onEnd={() => setEnding(one.id)}
+                    />
                   ))}
                 </ul>
               )}
@@ -161,8 +165,17 @@ export function OverridesCard({
   );
 }
 
-function ActiveRow({ override, onEnd }: { override: Override; onEnd: () => void }) {
+function ActiveRow({
+  override,
+  plan,
+  onEnd,
+}: {
+  override: Override;
+  plan: PlanKey;
+  onEnd: () => void;
+}) {
   const name = targetName(override.target);
+  const planNow = planValueOf(plan, override.target);
 
   return (
     <li className="sb-row so-row">
@@ -176,8 +189,7 @@ function ActiveRow({ override, onEnd }: { override: Override; onEnd: () => void 
         {W.endNow}
       </button>
       <span className="so-line">
-        {W.values(valueWords(override.planValue), valueWords(override.value))} ·{' '}
-        {W.ends_(override.ends)}
+        {W.values(valueWords(planNow), valueWords(override.value))} · {W.ends_(override.ends)}
       </span>
       <span className="so-line sb-agent">{W.by(override.agent, override.reason)}</span>
     </li>
@@ -229,7 +241,7 @@ function AddDialog({
   const [form, setForm] = useState<OverrideForm>(formFor(start));
   const [pressed, setPressed] = useState(SHOWN_AT_START.includes(start));
   const [errors, setErrors] = useState<OverrideErrors>(() =>
-    SHOWN_AT_START.includes(start) ? checkOverride(formFor(start), TODAY, active) : {},
+    SHOWN_AT_START.includes(start) ? checkOverride(formFor(start), plan, TODAY, active) : {},
   );
   const [focusFirst, setFocusFirst] = useState(0);
   const first = useRef<HTMLSelectElement>(null);
@@ -247,7 +259,7 @@ function AddDialog({
   const change = (next: OverrideForm) => {
     setForm(next);
     if (!pressed) return;
-    const now = checkOverride(next, TODAY, active);
+    const now = checkOverride(next, plan, TODAY, active);
     setErrors((shown) => {
       const kept: OverrideErrors = {};
       for (const key of Object.keys(now) as OverrideField[]) {
@@ -260,7 +272,7 @@ function AddDialog({
   };
 
   const save = () => {
-    const found = checkOverride(form, TODAY, active);
+    const found = checkOverride(form, plan, TODAY, active);
     setPressed(true);
     setErrors(found);
     if (Object.keys(found).length > 0) {
@@ -275,24 +287,20 @@ function AddDialog({
     <Dialog title={W.title} verb={W.verb} first={first} onDismiss={onDismiss} onConfirm={save}>
       <WhatField
         selectRef={first}
+        plan={plan}
         value={form.target}
         error={errors.target ?? null}
-        onChange={(picked) => change({ ...form, target: picked, switched: '' })}
+        onChange={(picked) => change({ ...form, target: picked })}
       />
       {target?.kind === 'feature' ? (
-        <SwitchField
-          value={form.switched}
-          plan={planValue ?? ''}
-          error={errors.value ?? null}
-          onChange={(switched) => change({ ...form, switched })}
-        />
+        <OnField />
       ) : (
         <Field
           label={W.newValue}
           value={form.amount}
           onChange={(amount) => change({ ...form, amount })}
           inputMode="numeric"
-          help={planValue == null ? 'A whole number, 0 or more.' : W.wholeHelp(planValue)}
+          help={planValue == null ? W.wholeHelpBare : W.wholeHelp(planValue)}
           error={errors.value ?? null}
         />
       )}
@@ -328,16 +336,19 @@ function FieldError({ id, error }: { id: string; error: string | null }) {
 
 function WhatField({
   selectRef,
+  plan,
   value,
   error,
   onChange,
 }: {
   selectRef: RefObject<HTMLSelectElement | null>;
+  plan: PlanKey;
   value: string;
   error: string | null;
   onChange: (value: string) => void;
 }) {
   const id = useId();
+  const { limits, features } = liftable(plan);
 
   return (
     <div className="desk-field">
@@ -355,20 +366,24 @@ function WhatField({
           onChange={(event) => onChange(event.target.value)}
         >
           <option value="">{W.pick}</option>
-          <optgroup label={W.limits}>
-            {LIMIT_TARGETS.map((one) => (
-              <option key={targetId(one)} value={targetId(one)}>
-                {targetName(one)}
-              </option>
-            ))}
-          </optgroup>
-          <optgroup label={W.features}>
-            {FEATURE_TARGETS.map((one) => (
-              <option key={targetId(one)} value={targetId(one)}>
-                {targetName(one)}
-              </option>
-            ))}
-          </optgroup>
+          {limits.length > 0 && (
+            <optgroup label={W.limits}>
+              {limits.map((one) => (
+                <option key={targetId(one)} value={targetId(one)}>
+                  {targetName(one)}
+                </option>
+              ))}
+            </optgroup>
+          )}
+          {features.length > 0 && (
+            <optgroup label={W.features}>
+              {features.map((one) => (
+                <option key={targetId(one)} value={targetId(one)}>
+                  {targetName(one)}
+                </option>
+              ))}
+            </optgroup>
+          )}
         </select>
       </div>
       <FieldError id={`${id}-error`} error={error} />
@@ -376,43 +391,24 @@ function WhatField({
   );
 }
 
-function SwitchField({
-  value,
-  plan,
-  error,
-  onChange,
-}: {
-  value: OverrideForm['switched'];
-  plan: string;
-  error: string | null;
-  onChange: (value: 'on' | 'off') => void;
-}) {
+function OnField() {
   const id = useId();
-  const told = [`${id}-help`, error == null ? null : `${id}-error`].filter(Boolean).join(' ');
 
   return (
-    <fieldset className="so-switch">
-      <legend className="desk-label">{W.newValue}</legend>
-      <div className="so-switch-row">
-        {(['on', 'off'] as const).map((one) => (
-          <label key={one} className="so-switch-one">
-            <input
-              type="radio"
-              name={id}
-              checked={value === one}
-              data-wrong={error == null ? undefined : true}
-              aria-describedby={told}
-              onChange={() => onChange(one)}
-            />
-            {one === 'on' ? W.on : W.off}
-          </label>
-        ))}
-      </div>
-      <p id={`${id}-help`} className="desk-help">
-        {W.switchFoot(plan)}
+    <div
+      className="desk-field"
+      role="group"
+      aria-labelledby={`${id}-label`}
+      aria-describedby={`${id}-help`}
+    >
+      <p id={`${id}-label`} className="desk-label">
+        {W.newValue}
       </p>
-      <FieldError id={`${id}-error`} error={error} />
-    </fieldset>
+      <p className="so-fixed">{W.on}</p>
+      <p id={`${id}-help`} className="desk-help">
+        {W.onFoot}
+      </p>
+    </div>
   );
 }
 

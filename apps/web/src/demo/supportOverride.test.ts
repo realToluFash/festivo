@@ -11,9 +11,11 @@ import {
   checkOverride,
   endNow,
   endsWindow,
+  liftable,
   overrideOf,
   overrideStateOf,
   planValueOf,
+  targetId,
   valueWords,
 } from './supportOverride.ts';
 
@@ -28,7 +30,7 @@ describe('Overrides on Billing in the support console (sc-147454)', () => {
 
   it('takes an end date from tomorrow to 30 days from today', () => {
     expect(endsWindow(TODAY)).toEqual({ first: '2026-12-12', last: '2027-01-10' });
-    const at = (ends: string) => checkOverride({ ...ADD_FORM, ends }, TODAY, []).ends;
+    const at = (ends: string) => checkOverride({ ...ADD_FORM, ends }, 'free', TODAY, []).ends;
     expect(at('2026-12-11')).toBe(R.early('2026-12-12'));
     expect(at('2026-12-01')).toBe(R.early('2026-12-12'));
     expect(at('2026-12-12')).toBeUndefined();
@@ -37,36 +39,67 @@ describe('Overrides on Billing in the support console (sc-147454)', () => {
     expect(at('')).toBe(R.ends);
   });
 
-  it('takes a whole number from 0 for a limit', () => {
-    const value = (amount: string) => checkOverride({ ...ADD_FORM, amount }, TODAY, []).value;
-    expect(value('0')).toBeUndefined();
-    expect(value('12')).toBeUndefined();
+  it('takes only a whole number more than the plan’s value for a limit', () => {
+    const value = (amount: string) =>
+      checkOverride({ ...ADD_FORM, amount }, 'free', TODAY, []).value;
+    expect(value('2501')).toBeUndefined();
+    expect(value('4000')).toBeUndefined();
+    expect(value('2500')).toBe(R.more('2,500'));
+    expect(value('1')).toBe(R.more('2,500'));
+    expect(value('0')).toBe(R.more('2,500'));
     expect(value('')).toBe(R.amount);
     expect(value('2.5')).toBe(R.whole);
     expect(value('-1')).toBe(R.whole);
     expect(value('four')).toBe(R.whole);
   });
 
-  it('takes On or Off for a feature', () => {
+  it('offers only what the plan caps or has Off', () => {
+    const free = liftable('free');
+    expect(free.limits.map(targetId)).toContain('limit:liveEvents');
+    expect(free.features.map(targetId)).toContain('feature:audit_log');
+    const enterprise = liftable('enterprise');
+    expect(enterprise.limits.map(targetId)).toEqual([
+      'limit:emails',
+      'limit:assistant',
+      'limit:storageGb',
+      'limit:credits',
+    ]);
+    expect(enterprise.features).toEqual([]);
+    for (const plan of ['free', 'enterprise'] as const) {
+      for (const one of [...liftable(plan).limits, ...liftable(plan).features]) {
+        expect([true, 'unlimited']).not.toContain(planValueOf(plan, one));
+      }
+    }
+  });
+
+  it('refuses a limit the plan leaves unlimited and a feature it has On', () => {
+    const seats = { ...ADD_FORM, target: 'limit:seats', amount: '5' };
+    expect(checkOverride(seats, 'enterprise', TODAY, []).target).toBe(R.target);
+    expect(overrideOf(seats, 'enterprise', 'o5')).toBeNull();
+    const branding = { ...ADD_FORM, target: 'feature:branding', amount: '' };
+    expect(checkOverride(branding, 'enterprise', TODAY, []).target).toBe(R.target);
+  });
+
+  it('turns a feature On with nothing to choose', () => {
     const form = { ...ADD_FORM, target: 'feature:branding', amount: '' };
-    expect(checkOverride(form, TODAY, []).value).toBe(R.switched);
-    expect(checkOverride({ ...form, switched: 'on' }, TODAY, []).value).toBeUndefined();
+    expect(checkOverride(form, 'free', TODAY, [])).toEqual({});
+    expect(overrideOf(form, 'free', 'o5')?.value).toBe(true);
   });
 
   it('refuses each missing field under it, and a second override of one thing', () => {
-    expect(checkOverride(BLANK_OVERRIDE, TODAY, [])).toEqual({
+    expect(checkOverride(BLANK_OVERRIDE, 'free', TODAY, [])).toEqual({
       target: R.target,
       value: R.amount,
       ends: R.ends,
       reason: R.reason,
     });
-    expect(checkOverride(INVALID_FORM, TODAY, ACTIVE)).toEqual({
-      value: R.whole,
+    expect(checkOverride(INVALID_FORM, 'free', TODAY, ACTIVE)).toEqual({
+      value: R.more('2,500'),
       ends: R.late('2027-01-10'),
       reason: R.reason,
     });
-    expect(checkOverride(TAKEN_FORM, TODAY, ACTIVE)).toEqual({ target: R.taken });
-    expect(checkOverride(ADD_FORM, TODAY, ACTIVE)).toEqual({});
+    expect(checkOverride(TAKEN_FORM, 'free', TODAY, ACTIVE)).toEqual({ target: R.taken });
+    expect(checkOverride(ADD_FORM, 'free', TODAY, ACTIVE)).toEqual({});
   });
 
   it('reads the plan’s value from the catalogue', () => {

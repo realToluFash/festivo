@@ -81,18 +81,25 @@ describe('Overrides on Billing in the support console (sc-147454)', () => {
     expect(within(dialog).getByText('End the active override first.')).toBeDefined();
   });
 
-  it('shows On and Off for a feature', async () => {
+  it('offers only what the plan can lift, and a feature only On', async () => {
     await open('overrideBlank');
 
     const dialog = await screen.findByRole('dialog', { name: 'Add override' });
-    fireEvent.change(within(dialog).getByLabelText('What'), {
-      target: { value: 'feature:branding' },
-    });
-    expect(within(dialog).getByRole('radio', { name: 'On' })).toBeDefined();
-    expect(within(dialog).getByText('The plan has it Off.')).toBeDefined();
-    expect(within(dialog).getByText('Pick On or Off.')).toBeDefined();
-    fireEvent.click(within(dialog).getByRole('radio', { name: 'On' }));
-    expect(within(dialog).queryByText('Pick On or Off.')).toBeNull();
+    const what = within(dialog).getByLabelText('What');
+    expect(within(what).queryByRole('option', { name: 'Audit log' })).not.toBeNull();
+    expect(within(what).queryByRole('option', { name: 'Seating' })).toBeNull();
+    fireEvent.change(what, { target: { value: 'feature:audit_log' } });
+    expect(within(dialog).queryByRole('radio')).toBeNull();
+    const value = within(dialog).getByRole('group', { name: 'New value' });
+    expect(within(value).getByText('On')).toBeDefined();
+    expect(within(dialog).queryByText('Enter the new value.')).toBeNull();
+  });
+
+  it('refuses a limit not more than the plan’s value', async () => {
+    await open('overrideInvalid');
+
+    const dialog = await screen.findByRole('dialog', { name: 'Add override' });
+    expect(within(dialog).getByText('Enter more than the plan’s 2,500.')).toBeDefined();
   });
 
   it('ends an override only with a reason, and moves it under Ended', async () => {

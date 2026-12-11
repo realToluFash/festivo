@@ -30,52 +30,12 @@
   font: 500 16px/1 var(--fontFamily);
 }
 
-.so-switch {
+.so-fixed {
   display: flex;
-  flex-direction: column;
-  gap: 7px;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.so-switch > legend {
-  padding: 0 0 7px;
-}
-
-.so-switch-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--spaceSm);
-}
-
-.so-switch-one {
-  display: inline-flex;
   align-items: center;
-  gap: var(--spaceSm);
   box-sizing: border-box;
   min-height: var(--sizeHit);
-  padding: 0 var(--spaceXl) 0 var(--spaceLg);
-  border-radius: var(--radiusPill);
-  box-shadow: inset 0 0 0 1px var(--colorBorder);
-  font: 500 16px/1 var(--fontFamily);
-  cursor: pointer;
-}
-
-.so-switch-one:has(input:checked) {
-  background: var(--colorAccentTint);
-  box-shadow: inset 0 0 0 2px var(--colorAccent);
-}
-
-.so-switch-one:has(input:focus-visible) {
-  outline: 2px solid var(--colorAccent);
-  outline-offset: 2px;
-}
-
-.so-switch-one > input {
-  width: 20px;
-  height: 20px;
   margin: 0;
-  accent-color: var(--colorAccent);
+  color: var(--colorInk);
+  font: 600 16px/1 var(--fontFamily);
 }

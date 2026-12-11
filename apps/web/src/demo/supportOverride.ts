@@ -8,7 +8,7 @@ import {
 import type { DemoLink } from './settings.ts';
 import { day, whole } from './supportBilling.ts';
 
-/** sc-147454: Support gives one organisation another value for one limit or feature, for at most 30 days, on sc-3952's Billing page. */
+/** sc-147454: Support lifts one limit or turns on one feature for one organisation, for at most 30 days, on sc-3952's Billing page. */
 export const SUPPORT_OVERRIDE_STATES = [
   'overrides',
   'overrideAdd',
@@ -83,6 +83,23 @@ export function targetFrom(id: string): Target | null {
   return [...LIMIT_TARGETS, ...FEATURE_TARGETS].find((one) => targetId(one) === id) ?? null;
 }
 
+/** What Add override offers (pm, 11 Dec): the limits the plan caps and the features it has Off; an override only lifts. */
+export function liftable(plan: PlanKey): {
+  limits: readonly Target[];
+  features: readonly Target[];
+} {
+  return {
+    limits: LIMIT_TARGETS.filter((one) => planValueOf(plan, one) !== 'unlimited'),
+    features: FEATURE_TARGETS.filter((one) => planValueOf(plan, one) === false),
+  };
+}
+
+function liftableFrom(id: string, plan: PlanKey): Target | null {
+  const { limits, features } = liftable(plan);
+
+  return [...limits, ...features].find((one) => targetId(one) === id) ?? null;
+}
+
 export function valueWords(value: Value | 'unlimited'): string {
   if (value === 'unlimited') return WORDS.unlimited;
   if (typeof value === 'boolean') return value ? 'On' : 'Off';
@@ -119,7 +136,6 @@ export function atLine(iso: string): string {
 export interface OverrideForm {
   target: string;
   amount: string;
-  switched: '' | 'on' | 'off';
   ends: string;
   reason: string;
 }
@@ -130,7 +146,6 @@ export type OverrideErrors = Partial<Record<OverrideField, string>>;
 export const BLANK_OVERRIDE: OverrideForm = {
   target: '',
   amount: '',
-  switched: '',
   ends: '',
   reason: '',
 };
@@ -138,8 +153,8 @@ export const BLANK_OVERRIDE: OverrideForm = {
 export const OVERRIDE_REFUSALS = {
   target: 'Pick what to override.',
   amount: 'Enter the new value.',
-  whole: 'Enter a whole number, 0 or more.',
-  switched: 'Pick On or Off.',
+  whole: 'Enter a whole number.',
+  more: (plan: string) => `Enter more than the plan’s ${plan}.`,
   ends: 'Enter the date it ends.',
   taken: 'End the active override first.',
   reason: 'Enter the reason.',
@@ -152,21 +167,26 @@ const WHOLE = /^\d+$/u;
 /** What Add override refuses before it sends, each under its own field; the server refuses the same, in the same words and places. */
 export function checkOverride(
   form: OverrideForm,
+  plan: PlanKey,
   today: string,
   active: readonly Override[],
 ): OverrideErrors {
   const errors: OverrideErrors = {};
-  const target = targetFrom(form.target);
+  const target = liftableFrom(form.target, plan);
   const { first, last } = endsWindow(today);
   const R = OVERRIDE_REFUSALS;
 
   if (target == null) errors.target = R.target;
   else if (active.some((one) => targetId(one.target) === form.target)) errors.target = R.taken;
 
-  if (target?.kind === 'feature') {
-    if (form.switched === '') errors.value = R.switched;
-  } else if (form.amount.trim() === '') errors.value = R.amount;
-  else if (!WHOLE.test(form.amount.trim())) errors.value = R.whole;
+  const amount = form.amount.trim();
+  const planValue = target == null ? null : planValueOf(plan, target);
+  if (target?.kind !== 'feature') {
+    if (amount === '') errors.value = R.amount;
+    else if (!WHOLE.test(amount)) errors.value = R.whole;
+    else if (typeof planValue === 'number' && Number(amount) <= planValue)
+      errors.value = R.more(valueWords(planValue));
+  }
 
   if (form.ends === '') errors.ends = R.ends;
   else if (form.ends < first) errors.ends = R.early(first);
@@ -178,14 +198,14 @@ export function checkOverride(
 }
 
 export function overrideOf(form: OverrideForm, plan: PlanKey, id: string): Override | null {
-  const target = targetFrom(form.target);
+  const target = liftableFrom(form.target, plan);
   if (target == null) return null;
 
   return {
     id,
     target,
     planValue: planValueOf(plan, target),
-    value: target.kind === 'feature' ? form.switched === 'on' : Number(form.amount.trim()),
+    value: target.kind === 'feature' ? true : Number(form.amount.trim()),
     ends: form.ends,
     agent: AGENT,
     reason: form.reason.trim(),
@@ -252,15 +272,13 @@ export const SAMPLE_OVERRIDES: readonly Override[] = [
 export const ADD_FORM: OverrideForm = {
   target: targetId(EMAILS),
   amount: '4000',
-  switched: '',
   ends: '2026-12-24',
   reason: 'Christmas newsletter to 3,400 guests, ticket 4252',
 };
 
 export const INVALID_FORM: OverrideForm = {
   target: targetId(EMAILS),
-  amount: '2.5',
-  switched: '',
+  amount: '2500',
   ends: '2027-01-20',
   reason: '',
 };
@@ -268,7 +286,6 @@ export const INVALID_FORM: OverrideForm = {
 export const TAKEN_FORM: OverrideForm = {
   target: targetId(LIVE_EVENTS),
   amount: '6',
-  switched: '',
   ends: '2026-12-22',
   reason: 'A third wedding booked for 21 Dec, ticket 4255',
 };
@@ -301,10 +318,10 @@ export const OVERRIDE_WORDS = {
   limits: 'Limits',
   features: 'Features',
   newValue: 'New value',
-  wholeHelp: (plan: string) => `A whole number, 0 or more. The plan gives ${plan}.`,
-  switchFoot: (plan: string) => `The plan has it ${plan}.`,
+  wholeHelp: (plan: string) => `A whole number more than the plan’s ${plan}.`,
+  wholeHelpBare: 'A whole number more than the plan’s value.',
   on: 'On',
-  off: 'Off',
+  onFoot: 'The plan has it Off. An override only turns a feature on.',
   ends: 'Ends',
   endsHelp: (first: string, last: string) =>
     `From ${day(first)} to ${day(last)}. It ends at 23:59 UTC on that date.`,
@@ -339,7 +356,7 @@ const NAMES: Record<SupportOverrideState, string> = {
   overrides: 'Overrides: two active, two ended, End now on each active one',
   overrideAdd: 'Add override, filled: Emails each month to 4,000 until 24 Dec',
   overrideBlank: 'Add override pressed with nothing filled: each field says what it needs',
-  overrideInvalid: 'Add override refused: not a whole number, over 30 days, no reason',
+  overrideInvalid: 'Add override refused: not more than the plan’s 2,500, over 30 days, no reason',
   overrideTaken: 'Add override refused: Live events has one, End the active override first',
   overrideEnd: 'End now on Live events, asking for a reason',
   overrideNoBilling: 'Staff without the billing permission: the web’s not-found page',
