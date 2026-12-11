@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { redirectSystemPath } from '../app/+native-intent.tsx';
-import { takeHeldScreen } from './heldScreen.ts';
+import { dropHeldScreen, sessionAccepted, sessionRefused, takeHeldScreen } from './heldScreen.ts';
 import { holdLeaving, keptEditing } from './leaveHeld.ts';
 
 const router = vi.hoisted(() => ({ dismissTo: vi.fn() }));
@@ -103,6 +103,37 @@ describe('a link opened signed out (sc-149971)', () => {
     await expect(redirectSystemPath({ path: 'soirely://calendar', initial: true })).resolves.toBe(
       'soirely://calendar',
     );
+    expect(takeHeldScreen()).toBeNull();
+  });
+});
+
+describe('a link opened on a stored session (sc-150336)', () => {
+  afterEach(() => dropHeldScreen());
+
+  it.each([true, false])(
+    'opens its screen, and holds the link when the API refuses the session (launching: %s)',
+    async (initial) => {
+      const path = 'soirely://events/e1/my-night?day=2026-12-11&ask=1';
+
+      await expect(redirectSystemPath({ path, initial })).resolves.toBe(path);
+      sessionRefused();
+
+      expect(takeHeldScreen()).toBe('/events/e1/my-night?day=2026-12-11&ask=1');
+    },
+  );
+
+  it('holds nothing once the API has accepted the session', async () => {
+    await redirectSystemPath({ path: 'soirely://notifications', initial: true });
+    sessionAccepted();
+    sessionRefused();
+
+    expect(takeHeldScreen()).toBeNull();
+  });
+
+  it('holds nothing for a screen a stranger may see', async () => {
+    await redirectSystemPath({ path: 'soirely://welcome', initial: true });
+    sessionRefused();
+
     expect(takeHeldScreen()).toBeNull();
   });
 });
