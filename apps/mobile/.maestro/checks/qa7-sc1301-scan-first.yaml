@@ -1,0 +1,27 @@
+# sc-1301: Check-in's Scan a code opens the scanner; the camera reads the code in view and a result shows. Needs ${E}.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${E}/check-in
+- extendedWaitUntil:
+    visible:
+      id: 'checkIn.back'
+    timeout: 30000
+- takeScreenshot: checkin
+- tapOn:
+    id: 'checkIn.scan'
+- runFlow:
+    when:
+      visible: 'While using the app|Only this time|Allow'
+    commands:
+      - tapOn: 'While using the app|Only this time|Allow'
+- extendedWaitUntil:
+    visible:
+      id: 'scan.screen'
+    timeout: 20000
+- takeScreenshot: scanner
+- extendedWaitUntil:
+    visible:
+      id: 'scan.result.*'
+    timeout: 25000
+- takeScreenshot: result

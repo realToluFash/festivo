@@ -1,0 +1,13 @@
+# sc-89255: Cancel closes the Choose who gets it sheet.
+appId: host.exp.Exponent
+---
+- scrollUntilVisible:
+    element:
+      id: menu.who.cancel
+- tapOn:
+    id: menu.who.cancel
+- extendedWaitUntil:
+    notVisible:
+      id: menu.who.save
+    timeout: 10000
+- takeScreenshot: closed

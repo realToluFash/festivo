@@ -1,0 +1,22 @@
+# sc-82164: on the iPad in portrait with the on-screen keys, Set a new password (from a reset link) and Create your account
+# keep their foot button whole above the keys. Vars: METRO_URL, TOKEN (an unused reset link's), SHOT.
+#
+#   node .qa/bin/qa-env.mjs maestro sc82164-ipad-other-steps-keys --ipad TOKEN=… SHOT=…
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- runFlow: welcome-signed-out.yaml
+- openLink: ${METRO_URL}/--/reset-password?token=${TOKEN}
+- extendedWaitUntil: { visible: { id: 'recovery.password' }, timeout: 30000 }
+- tapOn: { id: 'recovery.password' }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2500, optional: true }
+- takeScreenshot: ${SHOT}-11-new-password-keys-up
+- runFlow: welcome-signed-out.yaml
+- tapOn: { id: 'welcome.register' }
+- extendedWaitUntil: { visible: { id: 'register.name' }, timeout: 30000 }
+- tapOn: { id: 'register.name' }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2500, optional: true }
+- takeScreenshot: ${SHOT}-12-create-name-keys-up
+- tapOn: { id: 'register.password' }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2500, optional: true }
+- takeScreenshot: ${SHOT}-13-create-password-keys-up
