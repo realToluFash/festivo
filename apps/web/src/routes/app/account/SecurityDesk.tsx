@@ -94,7 +94,7 @@ import {
   unlinkNote,
   waysOf,
 } from '../../../securityPage.ts';
-import { wayRefusal, wayRefusalLine } from '../../../securityRefusals.ts';
+import { everywhereRefusal, wayRefusal, wayRefusalLine } from '../../../securityRefusals.ts';
 import { opensSetUp } from '../settings/signInRulesDesk.ts';
 import { forgetSession, refreshAccount, rereadCredentials, useSession } from '../../../session.ts';
 import { useSignOut } from '../../../signOut.ts';
@@ -356,9 +356,9 @@ export function SecurityDesk() {
       done(everywhereDone(result.signedOut, t));
       if (sessions == null) setDevices(thisDeviceAlone(listed));
       othersSignedOut();
-    } catch {
+    } catch (refusal) {
       setDialog(null);
-      setRowError({ row: 'everywhere', message: t('devices.everywhereFailedBody') });
+      setRowError({ row: 'everywhere', message: everywhereRefusal(refusal, t) });
     }
   }
 

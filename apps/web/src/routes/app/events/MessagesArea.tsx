@@ -3273,6 +3273,7 @@ function MessagePane({
   const counting = loaded.at(-1) ?? null;
   const last = counting != null && counting !== 'failed' ? counting : null;
   const stopping = useRef(false);
+  const goneWithFocus = useRef<string | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [checking, setChecking] = useState<string | null>(null);
 
@@ -3355,9 +3356,21 @@ function MessagePane({
           setEnded(until);
           if (hadFocus) desk.focus(saidKey(last.id));
         }}
+        onGoneWithFocus={(id) => {
+          goneWithFocus.current = id;
+        }}
       />
     ) : null;
   const counted = countdown == null ? null : last?.id;
+
+  // Soirely's word that it went came before this device's 0: focus on its Cancel goes to it all the same (sc-147622).
+  useLayoutEffect(() => {
+    const id = goneWithFocus.current;
+    if (id == null) return;
+    goneWithFocus.current = null;
+    const one = loaded.find((it) => it != null && it !== 'failed' && it.id === id);
+    if (one != null && one !== 'failed' && one.state === 'sent') desk.focus(saidKey(id));
+  });
   const missed = desk.missed;
   const missedOne = loaded.find(
     (one) => one != null && one !== 'failed' && one.id === missed?.id,

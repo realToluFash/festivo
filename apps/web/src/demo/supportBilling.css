@@ -1,0 +1,285 @@
+/* sc-3952: Billing in the support console, on sc-613's header and cards. At 40rem and under every row stacks. */
+
+.sb-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceLg);
+  box-sizing: border-box;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: var(--spaceXxl) var(--spaceLg);
+}
+
+.sb-top {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXxs);
+}
+
+.sb-org {
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: var(--typeBodyStrong);
+  overflow-wrap: anywhere;
+}
+
+.sb-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceMd);
+  padding: var(--spaceXl);
+  border: var(--borderCard);
+  border-radius: var(--radiusCardDesktop);
+  background: var(--colorCard);
+}
+
+.sb-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spaceSm) var(--spaceLg);
+  min-height: var(--sizeHit);
+}
+
+.sb-title {
+  margin: 0;
+  font: var(--typeTitleFrame);
+  letter-spacing: var(--typeTitleFrameTracking);
+}
+
+.sb-sub {
+  margin: var(--spaceSm) 0 0;
+  color: var(--colorInkSecondary);
+  font: var(--typeLabel);
+  letter-spacing: var(--typeLabelTracking);
+}
+
+.sb-none {
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: var(--typeBody);
+}
+
+.sb-rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sb-row {
+  display: grid;
+  align-items: center;
+  gap: var(--spaceXs) var(--spaceMd);
+  min-height: var(--sizeHit);
+  padding: var(--spaceXs) 0;
+  border-top: 1px solid var(--colorBorder);
+  font: var(--typeBody);
+}
+
+.sb-history {
+  grid-template-columns: 8rem minmax(9rem, 12rem) minmax(0, 1fr);
+}
+
+.sb-invoice {
+  grid-template-columns: minmax(8rem, 1fr) 8rem minmax(6rem, 1fr) minmax(9rem, 1fr) auto;
+}
+
+.sb-ledger {
+  grid-template-columns: 8rem minmax(0, 1fr) auto;
+}
+
+.sb-held {
+  grid-template-columns: minmax(0, 2fr) minmax(6rem, 1fr) auto;
+}
+
+.sb-when {
+  color: var(--colorInkSecondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.sb-change {
+  overflow-wrap: anywhere;
+}
+
+.sb-agent {
+  grid-column: 2 / -1;
+  color: var(--colorInkSecondary);
+  overflow-wrap: anywhere;
+}
+
+.sb-ref {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  overflow-wrap: anywhere;
+}
+
+.sb-status {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: var(--spaceXs);
+}
+
+.sb-status.is-active,
+.sb-status.is-paid {
+  color: var(--colorAccentText);
+}
+
+.sb-status.is-past-due,
+.sb-status.is-due {
+  color: var(--colorAttentionText);
+}
+
+.sb-status.is-failed {
+  color: var(--colorBrokenText);
+}
+
+.sb-status.is-read-only,
+.sb-status.is-cancelled,
+.sb-status.is-refunded {
+  color: var(--colorInkSecondary);
+}
+
+.sb-download,
+.sb-out {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  min-height: var(--sizeHit);
+}
+
+.sb-out {
+  align-self: flex-start;
+}
+
+.sb-credits {
+  justify-self: end;
+}
+
+.sb-orgs {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sb-orgs li {
+  display: flex;
+  align-items: center;
+  min-height: var(--sizeHit);
+}
+
+.sb-balance {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--spaceSm) var(--spaceMd);
+  margin: 0;
+}
+
+.sb-balance-n {
+  font: var(--typeTitleSection);
+  font-variant-numeric: tabular-nums;
+}
+
+.sb-meter {
+  width: 100%;
+  border-collapse: collapse;
+  font: var(--typeBody);
+}
+
+.sb-meter th,
+.sb-meter td {
+  padding: var(--spaceSm) var(--spaceMd) var(--spaceSm) 0;
+  border-top: 1px solid var(--colorBorder);
+  text-align: start;
+  vertical-align: top;
+}
+
+.sb-meter thead th {
+  border-top: 0;
+  color: var(--colorInkSecondary);
+  font: var(--typeSmallStrong);
+}
+
+.sb-meter tbody th {
+  font: var(--typeBodyStrong);
+}
+
+.sb-meter td {
+  font-variant-numeric: tabular-nums;
+}
+
+.sb-failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spaceSm) var(--spaceLg);
+  padding: var(--spaceMd) var(--spaceLg);
+  border: 1px solid var(--colorBroken);
+  border-radius: var(--radiusRow);
+  background: var(--colorBrokenTint);
+}
+
+.sb-failed-line {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceSm);
+  margin: 0;
+  color: var(--colorBrokenText);
+  font: var(--typeBodyStrong);
+}
+
+@media (width <= 40rem) {
+  .sb-page {
+    padding: var(--spaceXl) var(--spaceLg);
+  }
+
+  .sb-card {
+    padding: var(--spaceLg);
+  }
+
+  .sb-history,
+  .sb-invoice,
+  .sb-ledger,
+  .sb-held {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: var(--spaceSm) 0;
+  }
+
+  .sb-history > *,
+  .sb-agent {
+    grid-column: 1 / -1;
+  }
+
+  .sb-meter thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .sb-meter tr {
+    display: flex;
+    flex-direction: column;
+    padding: var(--spaceSm) 0;
+    border-top: 1px solid var(--colorBorder);
+  }
+
+  .sb-meter th,
+  .sb-meter td {
+    padding: var(--spaceXxs) 0;
+    border-top: 0;
+  }
+
+  .sb-meter td::before {
+    content: attr(data-label) ': ';
+    color: var(--colorInkSecondary);
+  }
+}

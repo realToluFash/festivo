@@ -1,0 +1,41 @@
+# sc-134137 on Android, up to the first countdown only (a host script then taps Cancel by adb at 'Sending in 1…', as Maestro's tap on a remote emulator lands after the last second) (two messages.mini are on screen, the conversation's and the list's behind it, so the follow-up field is tapped by its label): in the app, a follow-up's Send to {{count}} people with every request held 2 s (start android, and the batch, with QA_API_URL naming `node scripts/qa-slow-proxy.mjs --target <api url> --method '*' --path . --delay 2000`): the first countdown, Cancel pressed at "Sending in 1…", the held countdown, then the cancelled line. EV is an event with a sent message FIRST; TAG is the follow-up's words. Screenshots named <state>-${LAYOUT}-product.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\..*'
+    timeout: 40000
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${FIRST}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+      text: '{{t:eventMessages.writeFollowUp}}'
+    timeout: 90000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.mini
+    text: '{{t:eventMessages.writeFollowUp}}'
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- inputText: ${TAG}
+- hideKeyboard
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: followUp-check-${LAYOUT}-product
+- tapOn:
+    id: messages.check.go
+- extendedWaitUntil:
+    visible:
+      id: messages.countdown.cancel
+    timeout: 20000
+- takeScreenshot: followUp-countdown-first-${LAYOUT}-product

@@ -1,3 +1,5 @@
+import { TARGET } from './seatingRoom.ts';
+
 export type TapOutcome = 'choose' | 'seat' | 'swap' | 'sheet' | 'none';
 
 /** Building the room is Arrange on the Floor plan with nobody picked, and only for someone who may change it. */
@@ -54,4 +56,26 @@ export type PanelTab = 'arrange' | 'seat';
 /** The tablet panel's tab: Seat while a guest is picked, as from a Seat card's Change or Seat (sc-145124), else the one chosen. */
 export function panelTab(chosen: PanelTab, picking: boolean): PanelTab {
   return picking ? 'seat' : chosen;
+}
+
+/** A chair's tap target on a Tables card: as wide as TARGET allows without reaching the next chair, never smaller than the chair drawn. */
+export function chairTarget(
+  chairs: readonly { seat: number; x: number; y: number }[],
+  seat: number,
+  drawnRadius: number,
+): { x: number; y: number; side: number } | null {
+  const chair = chairs.find((one) => one.seat === seat);
+
+  if (chair == null) return null;
+  const nearest = Math.min(
+    ...chairs
+      .filter((one) => one !== chair)
+      .map((one) => Math.hypot(one.x - chair.x, one.y - chair.y)),
+  );
+
+  return {
+    x: chair.x,
+    y: chair.y,
+    side: Math.max(2 * drawnRadius, Math.min(TARGET, nearest)),
+  };
 }

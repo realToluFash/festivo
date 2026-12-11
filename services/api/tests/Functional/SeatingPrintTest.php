@@ -32,6 +32,7 @@ use App\Enum\RoomFeatureKind;
 use App\Enum\SeededRole;
 use App\Enum\TableShape;
 use App\Locale\NameNormaliser;
+use App\Pdf\Deadline;
 use App\Pdf\Interfaces\PdfMakerInterface;
 use App\Pdf\Pdftocairo;
 use App\Pdf\RenderService;
@@ -241,7 +242,6 @@ final class SeatingPrintTest extends ApiTestCase
         }
         $second = $this->addTable();
         $this->seat($private['host'], $second, 1);
-        $this->seat($private['companion'], $second, 2);
         self::service(ScriptedRenderMaker::class)->real();
 
         foreach (['table-lists', 'table-cards'] as $document) {
@@ -548,7 +548,6 @@ final class SeatingPrintTest extends ApiTestCase
         $table = $this->addTable(4);
         $private = $this->seedPrivateGuests();
         $this->seat($private['host'], $table, 1);
-        $this->seat($private['companion'], $table, 2);
 
         $html = $this->print('floor-plan');
 
@@ -935,7 +934,6 @@ final class SeatingPrintTest extends ApiTestCase
         $private = $this->seedPrivateGuests();
         $first = (self::em()->getRepository(SeatingTable::class)->findOneBy(['name' => 'Table 1']) ?? self::fail('no Table 1'))->getId()->toRfc4122();
         $this->seat($private['host'], $first, 1);
-        $this->seat($private['companion'], $first, 2);
         self::service(ScriptedRenderMaker::class)->real();
 
         $started = \microtime(true);
@@ -2116,6 +2114,43 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
+    public function theFloorPlansRoomStartsAsFarUnderALongHeadsRuleAsUnderAUsualOne(): void
+    {
+        $this->startPlan();
+        $this->addTable();
+        self::service(ScriptedRenderMaker::class)->real();
+        $venue = Str\slice(Str\repeat('Landmarkgardens', 8), 0, 120);
+        $events = [
+            'a usual head' => ['Owambe', 'Landmark Gardens'],
+            'a one-word name of 104' => [Str\slice(Str\repeat('Adeyemiokonkwo', 9), 0, 104), $venue],
+            'a one-word name of 108' => [Str\slice(Str\repeat('Adeyemiokonkwo', 9), 0, 108), $venue],
+            'a one-word name of 112' => [Str\slice(Str\repeat('Adeyemiokonkwo', 9), 0, 112), $venue],
+            'a one-word name of 116' => [Str\slice(Str\repeat('Adeyemiokonkwo', 9), 0, 116), $venue],
+            'a one-word name of 118' => [Str\slice(Str\repeat('Adeyemiokonkwo', 9), 0, 118), $venue],
+            'a one-word name of 119' => [Str\slice(Str\repeat('Adeyemiokonkwo', 9), 0, 119), $venue],
+        ];
+
+        foreach (['a4', 'letter'] as $paper) {
+            $usual = null;
+            foreach ($events as $what => [$name, $place]) {
+                $on = $what . ' on ' . $paper;
+                self::service(Connection::class)->executeStatement('UPDATE events SET name = :name, venue_name = :venue, venue_city = :city WHERE id = :id', ['name' => $name, 'venue' => $place, 'city' => 'Lagos', 'id' => $this->eventId]);
+                self::em()->clear();
+                $pages = $this->pageWords($this->pdf('floor-plan', '?paper=' . $paper));
+                self::assertCount(1, $pages, $on);
+                $asOf = Iter\first(Vec\filter($pages[0], static fn (array $word): bool => 'As' === $word['text'])) ?? self::fail($on . ': no As of');
+                $ruleBottom = $asOf['yMax'] + 10 + 1.5;
+                $wallTop = 30 + $this->topOf(self::service(ScriptedRenderMaker::class)->html ?? self::fail('no html'), '<div class="room"') * 72 / 25.4;
+                $gap = $wallTop - $ruleBottom;
+                $usual ??= $gap;
+
+                self::assertGreaterThan(0, $gap, $on . ': the wall starts under the head\'s rule');
+                self::assertEqualsWithDelta($usual, $gap, 1.0, $on . ': the wall starts as far under the head\'s rule as under a usual head\'s, not a line higher or lower');
+            }
+        }
+    }
+
+    #[Test]
     public function whoSitsWhereKeepsEveryRowOnThePageWhenItsFileNameWrapsAtSpaces(): void
     {
         $this->startPlan();
@@ -2542,6 +2577,25 @@ final class SeatingPrintTest extends ApiTestCase
 
         self::assertSame(503, $this->statusCode(), Json\encode($body));
         self::assertSame('https://soirely.com/errors/service_unavailable', $body['type'] ?? null);
+        self::assertNull(self::service(ScriptedRenderMaker::class)->html, 'the layout gave up before the render service was asked');
+    }
+
+    #[Test]
+    public function aFloorPlanThatWaitedForPHPPastItsDeadlineCountsFromWhenCaddyReadItAndStopsInItsLayoutWithA503(): void
+    {
+        $this->startPlan();
+        $this->addTable();
+        self::service(ScriptedRenderMaker::class)->answer('%PDF-');
+        $who = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no user');
+
+        $this->client->request('POST', $this->path('floor-plan'), server: [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_AUTHORIZATION' => 'Bearer ' . self::service(JWTTokenManagerInterface::class)->create($who),
+            'HTTP_' . Str\uppercase(Str\replace(Deadline::ARRIVED, '-', '_')) => (string) (int) ((\microtime(true) - PdfMakerInterface::PATIENCE - 1.0) * 1000),
+        ]);
+        $body = $this->last();
+
+        self::assertSame(503, $this->statusCode(), Json\encode($body));
         self::assertNull(self::service(ScriptedRenderMaker::class)->html, 'the layout gave up before the render service was asked');
     }
 

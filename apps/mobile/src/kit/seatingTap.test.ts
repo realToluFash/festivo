@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { building, panelTab, seatingOpening, tapOutcome } from './seatingTap.ts';
+import { TARGET } from './seatingRoom.ts';
+import { building, chairTarget, panelTab, seatingOpening, tapOutcome } from './seatingTap.ts';
 
 const on = { editable: true, arrangeTab: true, floorPlan: true, picking: false };
 
@@ -93,5 +94,35 @@ describe('Seating opened from a guest’s Seat card on a tablet (sc-145124)', ()
       picked: 'g2',
       sheet: null,
     });
+  });
+});
+
+describe('the picked guest’s own chair on a Tables card (sc-145124)', () => {
+  const chairs = [
+    { seat: 1, x: 100, y: 20 },
+    { seat: 2, x: 130, y: 30 },
+    { seat: 3, x: 100, y: 110 },
+  ];
+
+  it('sits on the chair, short of the next chair', () => {
+    expect(chairTarget(chairs, 1, 10)).toEqual({ x: 100, y: 20, side: Math.hypot(30, 10) });
+  });
+
+  it('is never smaller than the chair drawn, nor past TARGET', () => {
+    expect(chairTarget(chairs, 1, 20)?.side).toBe(40);
+    expect(
+      chairTarget(
+        [
+          { seat: 1, x: 0, y: 0 },
+          { seat: 2, x: 0, y: 90 },
+        ],
+        1,
+        10,
+      )?.side,
+    ).toBe(TARGET);
+  });
+
+  it('is none for a chair the card does not have', () => {
+    expect(chairTarget(chairs, 9, 10)).toBeNull();
   });
 });

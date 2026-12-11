@@ -906,7 +906,9 @@ function act(m: Seating, a: Action): Seating {
       if (m.size?.w === a.w && m.size.h === a.h && m.size.pad === a.pad && m.shown != null)
         return m;
       const shown =
-        m.zoom != null ? centreOn(m.zoom.centre, m.zoom.s, a.w, a.h) : fit(a.w, a.h, m.room, a.pad);
+        m.zoom != null
+          ? centreOn(m.zoom.centre, m.zoom.s, a.w, a.h, m.zoom.from)
+          : fit(a.w, a.h, m.room, a.pad);
       return { ...m, size: { w: a.w, h: a.h, pad: a.pad }, shown };
     }
     case 'view':

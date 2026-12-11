@@ -1,4 +1,4 @@
-import type { MeasurementSystem, SeatingPlan } from '@soirely/api-client';
+import type { MeasurementSystem, SeatNowAt, SeatingPlan } from '@soirely/api-client';
 import { feetAndInchesOf, numberFormat } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
@@ -15,6 +15,12 @@ export function placeName(t: TFunction, row: ListRow): string {
   return row.item.kind === 'row'
     ? t('seating.rowName', { label: row.item.one.label })
     : row.item.one.name;
+}
+
+/** Where `seating_seat_taken` says a colleague has seated the guest (sc-145506). */
+export function nowAtName(t: TFunction, at: SeatNowAt | undefined): string | undefined {
+  if (at == null) return undefined;
+  return at.kind === 'row' ? t('seating.rowName', { label: at.name }) : at.name;
 }
 
 export function kindWords(t: TFunction, row: ListRow): string {

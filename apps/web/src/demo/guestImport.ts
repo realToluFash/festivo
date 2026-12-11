@@ -510,6 +510,136 @@ export function shown(
   return problems.filter((problem) => (decisions[problem.row] != null) === decided);
 }
 
+/** sc-147758: the three kinds whose fix a press repeats on the open rows like it. */
+const LIKE_KINDS: ReadonlySet<Kind> = new Set<Kind>(['noCode', 'group', 'dietary']);
+
+function likeOf(problem: Problem): string | null {
+  if (!LIKE_KINDS.has(problem.kind)) return null;
+
+  return problem.kind === 'noCode' ? problem.kind : `${problem.kind} ${problem.inFile.trim()}`;
+}
+
+/** Letter for letter, ends trimmed: a looser match would put a fix on a row whose own buttons never offered it. */
+export function likeRows(
+  problems: readonly Problem[],
+  decisions: Decisions,
+  row: number,
+): number[] {
+  const at = problems.find((problem) => problem.row === row);
+  const fix = at == null ? null : decidedFix(at, decisions);
+  const like = at == null ? null : likeOf(at);
+  if (fix == null || fix.outcome === 'drop' || like == null) return [];
+
+  return problems
+    .filter(
+      (other) =>
+        other.row !== row &&
+        decisions[other.row] == null &&
+        likeOf(other) === like &&
+        other.fixes.some((one) => one.key === fix.key && one.label === fix.label),
+    )
+    .map((other) => other.row);
+}
+
+export interface Bulk {
+  key: string;
+  rows: readonly number[];
+}
+
+export type Bulks = Readonly<Record<number, Bulk>>;
+
+export function applyLike(decisions: Decisions, rows: readonly number[], key: string): Decisions {
+  return { ...decisions, ...Object.fromEntries(rows.map((row) => [row, key])) };
+}
+
+/** The rows a press decided that are still decided by it, which Undo all {n} returns. */
+export function stillBulk(bulk: Bulk | undefined, decisions: Decisions): number[] {
+  return bulk == null ? [] : bulk.rows.filter((row) => decisions[row] === bulk.key);
+}
+
+export function forgetRow(bulks: Bulks, row: number): Bulks {
+  return Object.fromEntries(
+    Object.entries(bulks)
+      .filter(([at]) => Number(at) !== row)
+      .map(([at, bulk]) => [at, { ...bulk, rows: bulk.rows.filter((one) => one !== row) }]),
+  );
+}
+
+export function undoRows(decisions: Decisions, rows: readonly number[]): Decisions {
+  const gone = new Set(rows);
+
+  return Object.fromEntries(Object.entries(decisions).filter(([at]) => !gone.has(Number(at))));
+}
+
+export interface Undone {
+  decisions: Decisions;
+  bulks: Bulks;
+  back: number[];
+}
+
+export function undoPress(decisions: Decisions, bulks: Bulks, row: number): Undone {
+  const back = stillBulk(bulks[row], decisions);
+  const left: Bulks = Object.fromEntries(
+    Object.entries(bulks).filter(([at]) => Number(at) !== row),
+  );
+
+  return {
+    decisions: undoRows(decisions, back),
+    bulks: back.reduce(forgetRow, left),
+    back,
+  };
+}
+
+export type Like = { kind: 'apply'; count: number } | { kind: 'undoAll'; count: number } | null;
+
+export type LikeCounts = ReadonlyMap<string, number>;
+
+function likeKey(like: string, fix: Fix): string {
+  return `${like}\n${fix.key}\n${fix.label}`;
+}
+
+/** One pass per render, so a 5,000-row list reads each row's count rather than walking every row again. */
+export function likeCounts(problems: readonly Problem[], decisions: Decisions): LikeCounts {
+  const counts = new Map<string, number>();
+  for (const problem of problems) {
+    const like = likeOf(problem);
+    if (like == null || decisions[problem.row] != null) continue;
+    for (const key of new Set(problem.fixes.map((fix) => likeKey(like, fix)))) {
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+  }
+
+  return counts;
+}
+
+export function likeOffer(
+  problem: Problem,
+  decisions: Decisions,
+  bulks: Bulks,
+  counts: LikeCounts,
+): Like {
+  const back = stillBulk(bulks[problem.row], decisions);
+  if (back.length > 0) return { kind: 'undoAll', count: back.length };
+  const fix = decidedFix(problem, decisions);
+  const like = likeOf(problem);
+  if (fix == null || fix.outcome === 'drop' || like == null) return null;
+  const count = counts.get(likeKey(like, fix)) ?? 0;
+
+  return count > 0 ? { kind: 'apply', count } : null;
+}
+
+/** Still to decide keeps the row just decided in view while it offers either button. */
+export function shownHeld(
+  problems: readonly Problem[],
+  decisions: Decisions,
+  filter: Filter,
+  held: number | null,
+): Problem[] {
+  if (filter !== 'open' || held == null) return shown(problems, decisions, filter);
+
+  return problems.filter((problem) => decisions[problem.row] == null || problem.row === held);
+}
+
 export interface Import {
   file: string;
   rows: number;
@@ -572,6 +702,69 @@ export function keptImport(): Import {
   const all = sampleImport();
 
   return { ...all, fine: 0, problems: all.problems.filter((problem) => kept.has(problem.row)) };
+}
+
+const LIKE_FIRSTS = ['Ada', 'Ben', 'Chioma', 'Dele', 'Esi', 'Femi', 'Grace', 'Hugo'] as const;
+const LIKE_LASTS = ['Okafor', 'Hughes', 'Mensah', 'Silva', 'Dubois', 'Patel', 'Owen', 'Costa'];
+const LIKE_GROUPS = [...Array<string>(12).fill('Family'), ...Array<string>(10).fill('Friends')];
+const NO_NUTS = sampleProblems().find((problem) => problem.kind === 'dietary');
+
+/** sc-147758's Given, one problem to a row as this demo draws them; `cased` is the AC's “family”/“Family ” variation. */
+export function likeImport(cased = false): Import {
+  const name = (at: number) =>
+    `${LIKE_FIRSTS[at % 8] ?? ''} ${LIKE_LASTS[Math.floor(at / 8)] ?? ''}`;
+  const phones = Array.from({ length: 29 }, (_, at): Problem => {
+    const digits = `2000${String(at + 2).padStart(2, '0')}`;
+
+    return {
+      row: at + 3,
+      name: name(at),
+      kind: 'noCode',
+      sentence: 'This number has no country code. Most numbers in this file start +44.',
+      inFile: `07400 ${digits}`,
+      fixes: [
+        { key: 'code', label: 'Add +44', done: `Phone: +44 7400 ${digits}`, outcome: 'create' },
+        { key: 'empty', label: 'Leave empty', done: 'Phone left empty', outcome: 'create' },
+      ],
+    };
+  });
+  const cells = [...LIKE_GROUPS, ...Array<string>(8).fill('Work')].map((cell, at) =>
+    cased && at === 1 ? 'family' : cased && at === 2 ? 'Family ' : cell,
+  );
+  const groups = cells.map((cell, at): Problem => {
+    const group = cell.trim();
+
+    return {
+      row: at + 32,
+      name: name(at + 29),
+      kind: 'group',
+      sentence: `There is no group “${group}” on this event.`,
+      inFile: cell,
+      fixes: [
+        {
+          key: 'create',
+          label: `Create a group “${group}”`,
+          done: `Group “${group}” is created with them`,
+          outcome: 'create',
+        },
+      ],
+    };
+  });
+  const dietary = Array.from({ length: 5 }, (_, at): Problem => ({
+    row: at + 62,
+    name: name(at + 59),
+    kind: 'dietary',
+    sentence: NO_NUTS?.sentence ?? '',
+    inFile: 'no nuts!!',
+    fixes: NO_NUTS?.fixes ?? [],
+  }));
+
+  return {
+    file: 'Guest list.csv',
+    rows: 65,
+    fine: 1,
+    problems: [...phones, ...groups, ...dietary],
+  };
 }
 
 export interface Summary {
@@ -797,6 +990,14 @@ export const IW = {
   inFile: 'In the file',
   undo: 'Undo',
   undone: (row: number) => `Row ${figure(row)} is back to decide.`,
+  like: (count: number) =>
+    count === 1 ? 'Apply to 1 similar row' : `Apply to ${figure(count)} similar rows`,
+  undoAll: (count: number) => (count === 1 ? 'Undo the other one' : `Undo all ${figure(count)}`),
+  likeName: (words: string, fix: string) => `${words}: ${fix}`,
+  liked: (fix: string, count: number, open: number) =>
+    `${fix}: applied to ${figure(count)} more ${count === 1 ? 'row' : 'rows'}. ${figure(open)} still to decide.`,
+  undoneAll: (count: number, open: number) =>
+    `Undone on ${figure(count)} ${count === 1 ? 'row' : 'rows'}. ${figure(open)} still to decide.`,
   nextCreate: 'Next · check and create',
   createTitle: 'Check it before anything is created',
   createLine: 'This is exactly what will happen. Nothing exists yet.',
@@ -885,6 +1086,9 @@ export interface ImportStart {
   discarding: boolean;
   /** The status line a screen reader hears (sc-128457). */
   said: string;
+  /** sc-147758: the row just decided that stays under Still to decide while it offers a press. */
+  held: number | null;
+  bulks: Bulks;
 }
 
 const ALL_DECIDED: Decisions = {
@@ -973,6 +1177,12 @@ export const IMPORT_STATES = [
   'fixValue',
   'fixValueUpdate',
   'fixValueMixed',
+  'fixLike',
+  'fixLikeOffer',
+  'fixLikeApplied',
+  'fixLikeOne',
+  'fixLikeOneApplied',
+  'fixLikeCased',
 ] as const;
 
 export type ImportState = (typeof IMPORT_STATES)[number];
@@ -1006,6 +1216,8 @@ export function importStart(state: ImportState): ImportStart {
     reopened: false,
     discarding: false,
     said: '',
+    held: null,
+    bulks: {},
   };
   const refused = REFUSED[state];
   if (refused != null) return { ...base, file: { kind: 'refused', ...refused } };
@@ -1181,6 +1393,13 @@ export function importStart(state: ImportState): ImportStart {
         said: IW.reopened(refused.rows, verb),
       };
     }
+    case 'fixLike':
+    case 'fixLikeOffer':
+    case 'fixLikeApplied':
+    case 'fixLikeOne':
+    case 'fixLikeOneApplied':
+    case 'fixLikeCased':
+      return { ...base, step: 'fix', columns: decidedColumns(), ...likeStart(state) };
     case 'kept':
     case 'keptDiscard':
       return {
@@ -1194,6 +1413,31 @@ export function importStart(state: ImportState): ImportStart {
     default:
       return base;
   }
+}
+
+function likeStart(state: ImportState): Partial<ImportStart> {
+  const cased = state === 'fixLikeCased';
+  const on = likeImport(cased);
+  if (state === 'fixLike') return { on };
+  const one = state === 'fixLikeOne' || state === 'fixLikeOneApplied';
+  const held = one ? 65 : cased ? 32 : 3;
+  const key = one ? 'preference' : cased ? 'create' : 'code';
+  const before: Decisions = one ? { 62: key, 63: key, 64: key, 65: key } : { [held]: key };
+  if (state !== 'fixLikeApplied' && state !== 'fixLikeOneApplied') {
+    return { on, decisions: before, held, filter: 'open' };
+  }
+  const rows = likeRows(on.problems, before, held);
+  const decisions = applyLike(before, rows, key);
+  const fix = on.problems.find((problem) => problem.row === held)?.fixes.find((f) => f.key === key);
+
+  return {
+    on,
+    decisions,
+    held,
+    filter: 'open',
+    bulks: { [held]: { key, rows } },
+    said: IW.liked(fix?.label ?? '', rows.length, summaryOf(on, decisions).open),
+  };
 }
 
 /** The three files of sc-130913's Tests bullet: create only, update only, and one that creates and updates. */
@@ -1323,6 +1567,20 @@ export const IMPORT_PAGES: readonly { name: string; states: readonly DemoLink[] 
         'Create, with row 118 updating a guest, its mobile refused (press it)',
       ),
       at('fixValueMixed', 'Reopened after Create, row 118 decided as Update: “…created.”'),
+    ],
+  },
+  {
+    name: 'Fix rows: one fix on every row like it (sc-147758)',
+    states: [
+      at('fixLike', 'The AC’s file: 29 phones with no code, 30 groups, 5 “no nuts!!”'),
+      at(
+        'fixLikeOffer',
+        'Add +44 on row 3: it stays in Still to decide with Apply to 28 similar rows',
+      ),
+      at('fixLikeApplied', 'After the press: Undo all 28, 35 still to decide'),
+      at('fixLikeOne', 'One left like it: Apply to 1 similar row'),
+      at('fixLikeOneApplied', 'After the press: Undo the other one'),
+      at('fixLikeCased', '“family” is not like “Family”, “Family ” is: Apply to 10 similar rows'),
     ],
   },
 ];
