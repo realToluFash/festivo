@@ -995,7 +995,7 @@ export const IW = {
   undoAll: (count: number) => (count === 1 ? 'Undo the other one' : `Undo all ${figure(count)}`),
   likeName: (words: string, fix: string) => `${words}: ${fix}`,
   liked: (fix: string, count: number, open: number) =>
-    `${fix} on ${figure(count)} more ${count === 1 ? 'row' : 'rows'}. ${figure(open)} still to decide.`,
+    `${fix}: applied to ${figure(count)} more ${count === 1 ? 'row' : 'rows'}. ${figure(open)} still to decide.`,
   undoneAll: (count: number, open: number) =>
     `Undone on ${figure(count)} ${count === 1 ? 'row' : 'rows'}. ${figure(open)} still to decide.`,
   nextCreate: 'Next · check and create',
