@@ -1552,29 +1552,32 @@ function androidTools() {
     emulator: join(sdk, 'emulator/emulator'),
     avdmanager: join(sdk, 'cmdline-tools/latest/bin/avdmanager'),
     vars,
-    env: { ...process.env, ...vars, ...maestroDriverEnv(remoteHost(), process.env) },
+    env: { ...process.env, ...vars, ...maestroDriverEnv(true, remoteHost(), process.env) },
   };
 }
 
 // An emulator on another computer boots, and starts Maestro's driver, far more slowly under load (sc-138873).
 export const bootTries = (host) => (host ? 360 : 180);
 
-export const maestroDriverEnv = (host, env) =>
-  host && !env.MAESTRO_DRIVER_STARTUP_TIMEOUT ? { MAESTRO_DRIVER_STARTUP_TIMEOUT: '120000' } : {};
+export const REMOTE_DRIVER_STARTUP_MS = 2 * 60_000;
 
 // Maestro's own two minutes is not enough for the iOS driver on a Mac other testers load (sc-37041).
 export const IOS_DRIVER_STARTUP_MS = 5 * 60_000;
 
-export const iosDriverEnv = (env) =>
-  env.MAESTRO_DRIVER_STARTUP_TIMEOUT
-    ? {}
-    : { MAESTRO_DRIVER_STARTUP_TIMEOUT: String(IOS_DRIVER_STARTUP_MS) };
+// 0 leaves the driver to Maestro's own default.
+export const driverStartupMs = (onAndroid, host, env) =>
+  Number(env.MAESTRO_DRIVER_STARTUP_TIMEOUT) ||
+  (onAndroid ? (host ? REMOTE_DRIVER_STARTUP_MS : 0) : IOS_DRIVER_STARTUP_MS);
 
-const maestroEnv = (onAndroid) => (onAndroid ? androidTools().env : iosDriverEnv(process.env));
+export const maestroDriverEnv = (onAndroid, host, env) => {
+  const ms = driverStartupMs(onAndroid, host, env);
+  return ms && !env.MAESTRO_DRIVER_STARTUP_TIMEOUT
+    ? { MAESTRO_DRIVER_STARTUP_TIMEOUT: String(ms) }
+    : {};
+};
 
-// The stall clock starts once the driver has had its time to come up.
-export const driverStartupMs = (onAndroid, env) =>
-  onAndroid ? 0 : Number(env.MAESTRO_DRIVER_STARTUP_TIMEOUT) || IOS_DRIVER_STARTUP_MS;
+const maestroEnv = (onAndroid) =>
+  onAndroid ? androidTools().env : maestroDriverEnv(false, null, process.env);
 
 export function missingCmdlineTools({ sdk, avdmanager }, tester = CONFIG.tester) {
   return [
@@ -3817,7 +3820,7 @@ async function maestro(args) {
     {
       cwd: root,
       env: maestroEnv(onAndroid),
-      timeoutMs: runBudgetMs(1) + driverStartupMs(onAndroid, process.env),
+      timeoutMs: maestroBudgetMs(1, driverStartupMs(onAndroid, remoteHost(), process.env)),
     },
   );
   helper?.close();
@@ -5103,6 +5106,9 @@ export function startHelper({
 // A dead driver either ends Maestro at once or hangs it. For the hang a run gets a budget, and a
 // batch whose flows stop calling the harness for STALL_MS is stopped sooner.
 export const runBudgetMs = (runs) => (3 + 4 * runs) * 60_000;
+
+// A run's budget starts once the driver has had its time to come up.
+export const maestroBudgetMs = (runs, driverMs) => runBudgetMs(runs) + driverMs;
 export const STALL_MS = 5 * 60_000;
 
 export function runAsync(command, args, { cwd, env, timeoutMs, stall }) {
@@ -5296,6 +5302,7 @@ async function batch(args) {
     // A batch killed inside withoutReverse, or an emulator that went offline, left ports unreversed.
     if (onAndroid) await reversePorts(androidTools());
     const since = Date.now();
+    const driverMs = driverStartupMs(onAndroid, remoteHost(), process.env);
     let failed = true;
     try {
       const after = await runHeld(held, {
@@ -5307,6 +5314,7 @@ async function batch(args) {
         watchdog,
         device,
         onAndroid,
+        driverMs,
         run: (stall) =>
           runAsync(
             maestroBin() ?? 'maestro',
@@ -5321,7 +5329,7 @@ async function batch(args) {
             {
               cwd: root,
               env: maestroEnv(onAndroid),
-              timeoutMs: runBudgetMs(held.length) + driverStartupMs(onAndroid, process.env),
+              timeoutMs: maestroBudgetMs(held.length, driverMs),
               stall,
             },
           ),
@@ -5400,13 +5408,14 @@ export async function runHeld(
     watchdog = { stopped: false },
     device,
     onAndroid,
+    driverMs = 0,
     run,
     stop = stopDriver,
   },
 ) {
   const from = begun.length;
   const afterStall = watchdog.stopped;
-  heard.at = Date.now() + driverStartupMs(onAndroid, process.env);
+  heard.at = Date.now() + driverMs;
   const stall = { ms: STALL_MS, heard };
   await run(stall);
   if (stall.stalled) {
