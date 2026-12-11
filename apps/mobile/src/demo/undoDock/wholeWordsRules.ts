@@ -1,5 +1,8 @@
+import type { PlatformOSType } from 'react-native';
+
 import en from '../../i18n/locales/en.json';
 import fr from '../../i18n/locales/fr.json';
+import { FLAG_GAP, FLAG_MARK, flagRoom as sheetFlagRoom } from '../../layout/sheetFlag.ts';
 import { capInDisc, fitWidest, titleSize, wholePixelRoom } from '../../layout/textSize.ts';
 import type { TabLanguage } from './undoDockRules.ts';
 
@@ -73,12 +76,11 @@ export function flagIn(flag: string, language: TabLanguage): string {
   return FLAGS_FR.get(flag) ?? flag;
 }
 
-/** A flag line's mark and its gap keep main's 13 and 4 at every size; the flag's words have the line less both (sc-142320). */
-export const FLAG_MARK = 13;
-export const FLAG_GAP = 4;
 export const FLAG_SIZE = 14;
 
-/** Cut to whole pixels less one: a word fitted to within a fraction of a point is measured on a line of its own though drawn whole, and its box keeps the empty line (sc-146172). */
-export function flagRoom(line: number, pixelRatio: number): number {
+/** The product's room on iOS. On Android the product leaves the cut to `useWholeWords`, which the demo's words do not go through, so the demo cuts the same slot to whole pixels itself (sc-146172). */
+export function flagRoom(line: number, os: PlatformOSType, pixelRatio: number): number {
+  if (os !== 'android') return sheetFlagRoom(line, os, pixelRatio);
+
   return wholePixelRoom(Math.max(0, line - FLAG_MARK - FLAG_GAP), pixelRatio);
 }
