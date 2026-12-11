@@ -7,6 +7,7 @@ import { NotFound } from '../routes/public/NotFound.tsx';
 import { CreditsCard } from './SupportCredits.tsx';
 import { OverridesCard } from './SupportOverride.tsx';
 import { ChangePlansVersion } from './SupportPlansVersion.tsx';
+import { PaymentsCard } from './SupportRefund.tsx';
 import { SubscriptionCard } from './SupportTrial.tsx';
 import {
   CHANGE_NAMES,
@@ -14,8 +15,6 @@ import {
   type Change,
   FAILED_SECTION,
   INTERVAL_NAMES,
-  INVOICE_NAMES,
-  type InvoiceStatus,
   METER_NAMES,
   NONE_YET,
   PLAN_NAMES,
@@ -30,7 +29,6 @@ import {
   changeValue,
   day,
   heldCount,
-  invoiceTotal,
   lastCell,
   meterCell,
   paddleLink,
@@ -45,6 +43,7 @@ import {
   versionStateOf,
   versionToldFor,
 } from './supportPlansVersion.ts';
+import { type SupportRefundState, refundStateOf } from './supportRefund.ts';
 import { type SupportTrialState, trialSampleFor, trialStateOf } from './supportTrial.ts';
 import './billing.css';
 import './contract.css';
@@ -63,10 +62,11 @@ export function SupportBilling() {
   const trial = trialStateOf(params.get('state'));
   const version = versionStateOf(params.get('state'));
   const credits = creditsStateOf(params.get('state'));
+  const refund = refundStateOf(params.get('state'));
   const state =
-    overrides != null
+    overrides != null || refund === 'refundEur'
       ? 'free'
-      : trial != null || version != null || credits != null
+      : trial != null || version != null || credits != null || refund != null
         ? 'filled'
         : supportBillingStateOf(params.get('state'));
   const org = params.get('org');
@@ -82,7 +82,8 @@ export function SupportBilling() {
     overrides === 'overrideNoBilling' ||
     trial === 'trialNoBilling' ||
     version === 'versionNoBilling' ||
-    credits === 'creditsNoBilling'
+    credits === 'creditsNoBilling' ||
+    refund === 'refundNoBilling'
   )
     return <NotFound />;
 
@@ -106,6 +107,7 @@ export function SupportBilling() {
             trial={trial}
             version={version}
             credits={credits}
+            refund={refund}
             covered={covered}
             failed={state === 'sectionFailed' ? FAILED_SECTION : null}
           />
@@ -123,6 +125,7 @@ function BillingPage({
   trial,
   version,
   credits,
+  refund,
   covered,
   failed,
 }: {
@@ -132,6 +135,7 @@ function BillingPage({
   trial: SupportTrialState | null;
   version: SupportVersionState | null;
   credits: SupportCreditsState | null;
+  refund: SupportRefundState | null;
   covered: boolean;
   failed: Section | null;
 }) {
@@ -155,7 +159,7 @@ function BillingPage({
     subscription: null,
     account: <Account billing={billing} state={state} />,
     rail: <Rail billing={billing} />,
-    invoices: <Invoices billing={billing} onDownload={setAsked} />,
+    invoices: null,
     usage: <Usage billing={billing} />,
     credits: null,
     held: <HeldList billing={billing} />,
@@ -219,6 +223,14 @@ function BillingPage({
             billing={billing}
             start={credits}
             fallback={fallback(section)}
+          />
+        ) : section === 'invoices' ? (
+          <PaymentsCard
+            key={section}
+            billing={billing}
+            start={refund}
+            fallback={fallback(section)}
+            onDownload={setAsked}
           />
         ) : (
           <section key={section} className="sb-card" aria-labelledby={`sb-${section}`}>
@@ -380,50 +392,6 @@ function Rail({ billing }: { billing: Billing }) {
         </a>
       )}
     </>
-  );
-}
-
-const INVOICE_GLYPHS: Record<InvoiceStatus, 'tick' | 'alert' | 'undo' | null> = {
-  paid: 'tick',
-  due: null,
-  failed: 'alert',
-  refunded: 'undo',
-};
-
-function Invoices({ billing, onDownload }: { billing: Billing; onDownload: (n: string) => void }) {
-  if (billing.invoices.length === 0) return <p className="sb-none">{NONE_YET.invoices}</p>;
-
-  return (
-    <ul className="sb-rows">
-      {billing.invoices.map((invoice) => {
-        const glyph = INVOICE_GLYPHS[invoice.status];
-
-        return (
-          <li key={invoice.id} className="sb-row sb-invoice">
-            <span className="sb-ref">{invoice.number}</span>
-            <span className="sb-when">{day(invoice.issued)}</span>
-            <span className="ct-amount">{invoiceTotal(invoice.total, billing.currency)}</span>
-            <span className={`sb-status is-${invoice.status}`}>
-              {glyph == null ? (
-                <span className="ct-ring" aria-hidden="true" />
-              ) : (
-                <Glyph name={glyph} size={15} weight={2.6} />
-              )}
-              {INVOICE_NAMES[invoice.status]}
-            </span>
-            <button
-              type="button"
-              className="desk-text sb-download"
-              aria-label={`${W.download} invoice ${invoice.number}`}
-              onClick={() => onDownload(invoice.number)}
-            >
-              <Glyph name="download" size={15} weight={2.2} />
-              {W.download}
-            </button>
-          </li>
-        );
-      })}
-    </ul>
   );
 }
 

@@ -166,6 +166,7 @@ import { SUPPORT_BILLING_PAGES } from './supportBilling.ts';
 import { SUPPORT_CREDITS_PAGES } from './supportCredits.ts';
 import { SUPPORT_OVERRIDE_PAGES } from './supportOverride.ts';
 import { SUPPORT_VERSION_PAGES } from './supportPlansVersion.ts';
+import { SUPPORT_REFUND_PAGES } from './supportRefund.ts';
 import { SUPPORT_TRIAL_PAGES } from './supportTrial.ts';
 import { STATIONS_PAGES } from './stations.ts';
 import { TeamPage } from './Team.tsx';
@@ -926,6 +927,12 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
             Billing in the support console (sc-147458) · desktop, and the desk reflowed at 320
           </h3>
           <BoardPages pages={SUPPORT_VERSION_PAGES} />
+          <h3>
+            Refunds on Billing in the support console: Refund, Full or Part, through Paddle, each
+            refund’s status, and Awaiting approval above USD 100 (sc-147456) · desktop, and the desk
+            reflowed at 320
+          </h3>
+          <BoardPages pages={SUPPORT_REFUND_PAGES} />
           <h3>
             Overrides on Billing in the support console: Add override, its refusals, the list and
             End now (sc-147454) · desktop, and the desk reflowed at 320

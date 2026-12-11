@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { schemes, tokens, withScheme } from '../theme/tokens.ts';
 import {
   codeProps,
+  drawnHolding,
   fieldDefaults,
   fieldName,
   type FieldText,
@@ -610,6 +611,28 @@ describe('a field held through a submit', () => {
     expect(fieldText({ ...typed, defaultValue: 'ada@example.com' })).toEqual({
       defaultValue: 'ada@example.com',
     });
+  });
+});
+
+describe('a field drawn from its children, held through a submit', () => {
+  const typedOn = () => undefined;
+
+  it('is handed no text while held, and takes no typing', () => {
+    expect(drawnHolding({ value: 'Raffle at ten.', onChangeText: undefined }, true, true)).toEqual({
+      onChangeText: undefined,
+    });
+  });
+
+  it('is handed no text once released, and takes typing again', () => {
+    expect(
+      drawnHolding({ defaultValue: 'Raffle at ten.', onChangeText: typedOn }, true, false),
+    ).toEqual({ onChangeText: typedOn });
+  });
+
+  it('leaves a field drawn from its value as it was', () => {
+    const holding = { value: 'Raffle at ten.', onChangeText: undefined };
+
+    expect(drawnHolding(holding, false, true)).toBe(holding);
   });
 });
 
