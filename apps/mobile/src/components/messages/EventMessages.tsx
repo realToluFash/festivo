@@ -151,7 +151,7 @@ import { MessageGlyph } from '../MessageMarks.tsx';
 import { OfflineBand } from '../OfflineBand.tsx';
 import { readOut, ReadsAloud } from '../ReadOut.tsx';
 import { Screen, useWindowOrigin } from '../Screen.tsx';
-import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
+import { focusField, moveScreenReaderFocus } from '../screenReaderFocus.ts';
 import { Back, Pill } from '../SettingsParts.tsx';
 import {
   type Anchor,
@@ -1153,7 +1153,7 @@ export function EventMessages({
     } else if (follows != null) {
       park();
       setDraft({ ...NEW_DRAFT, written, follows: { id: follows, people: followPeople } });
-      setTimeout(() => bodyRef.current?.focus(), SETTLED_MS);
+      setTimeout(() => focusField(bodyRef.current), SETTLED_MS);
       readOut(t('eventMessages.cancelledBack'));
     } else {
       setDraft({ ...NEW_DRAFT, written, cancelled: !phone });

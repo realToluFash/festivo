@@ -34,13 +34,33 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
     );
 
     expect(source).toMatch(
-      /useFocusChain\(view === 'plan' && hasPlan \? planStops\(roomViews\(read\.manage\), order\) : \[\], tiles\);/u,
+      /planStops\(roomViews\(read\.manage\), order, afterPlan, docked \? PANEL_CLOSE : PAGE_TOP\)/u,
     );
+    expect(source).toMatch(/useFocusChain\(stops, stopNode\);/u);
     expect(chain).toMatch(/focusChain\(stops, tags\)/u);
     expect(chain).toMatch(/setNativeProps\(\{ nextFocusForward: to \}\)/u);
     expect(plan).toMatch(/experimental_accessibilityOrder=\{order\.map\(tileId\)\}/u);
     expect(plan).toMatch(/ref=\{tileRef\(table\.key\)\}\s*nativeID=\{tileId\(table\.key\)\}/u);
     expect(views).toMatch(/ref=\{stopRef\?\.\(viewStop\(one\)\)\}/u);
+  });
+
+  it('runs Tab on through Alerts’ buttons to the page’s Back, or to the docked panel’s Close, and sends a focus the ScrollView strayed back into the plan on to it (sc-146603)', () => {
+    const alerts = source.slice(
+      source.indexOf('function Alerts('),
+      source.indexOf('function Panel('),
+    );
+
+    expect(source).toMatch(/alerts\.flatMap\(alertStops\)/u);
+    for (const stop of ['give', 'choose', 'team', 'go'])
+      expect(alerts).toMatch(new RegExp(`tileRef\\(\`${stop}\\.\\$\\{alert\\.id\\}\`\\)`, 'u'));
+    expect(source).toMatch(/closeRef=\{tileRef\(PANEL_CLOSE\)\}/u);
+    expect(source).toMatch(/stop === PAGE_TOP \? \(backRef\?\.current \?\? null\)/u);
+    expect(source).toMatch(
+      /if \(strayed\(drawn, from, key\)\) moveFocusBack\(stopNode\(drawn\.at\(-1\)!\)\);/u,
+    );
+    expect(source).toMatch(
+      /onFocus=\{\(\) => onFocus\(table\.key\)\}\s*onBlur=\{\(\) => onBlur\(table\.key\)\}/u,
+    );
   });
 
   it('gives a table the keyboard’s focus back once its panel closes on its side, and the card hands it back upright (sc-146603)', () => {

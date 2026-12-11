@@ -4514,6 +4514,12 @@
     },
     "runOut": {
       "held": "{{item}} has run out · waiting for the floor lead",
+      "heldTitle_one": "Held · {{count, number}}",
+      "heldTitle_other": "Held · {{count, number}}",
+      "heldNote": "On no tray until they have a choice",
+      "heldOnly": "{{item}} is all that’s on the plate. It goes first on a tray here once the floor lead chooses and it’s ready.",
+      "heldNow": "{{items}} goes first on your next tray here. {{item}} follows once the floor lead chooses.",
+      "heldWait": "The whole plate goes first on a tray here once the floor lead chooses and it’s ready.",
       "word": "Run out",
       "markNotOnSaid": "{{item}}, {{who}}, Run out. Mark Not on",
       "plateEmpty": "{{seat}} has nothing else on it, so it can’t go without {{item}}. Take it off the tray.",

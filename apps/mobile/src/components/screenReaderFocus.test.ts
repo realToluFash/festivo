@@ -22,7 +22,7 @@ vi.mock('react-native', () => ({
   findNodeHandle: () => 7,
 }));
 
-const { moveFocusBack, moveScreenReaderFocus, screenReaderHolds } =
+const { focusField, moveFocusBack, moveScreenReaderFocus, screenReaderHolds } =
   await import('./screenReaderFocus.ts');
 
 type Target = Parameters<typeof moveScreenReaderFocus>[0];
@@ -79,6 +79,39 @@ describe('focus handed back once a panel or card closes (sc-146603)', () => {
     native.platform.OS = 'android';
     const focus = vi.fn();
     moveFocusBack(view(false, focus));
+    expect(focus).not.toHaveBeenCalled();
+  });
+});
+
+describe('a field whose words came back takes the keys and the screen reader (sc-147622)', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  type Field = Parameters<typeof focusField>[0];
+  const field = (isConnected: boolean, focus = vi.fn()) =>
+    ({ isConnected, focus }) as unknown as Field;
+
+  it('on ios, the field takes the keyboard’s focus as well as VoiceOver’s', () => {
+    native.platform.OS = 'ios';
+    const focus = vi.fn();
+    focusField(field(true, focus));
+    expect(focus).toHaveBeenCalledOnce();
+    expect(native.setAccessibilityFocus).toHaveBeenCalledExactlyOnceWith(7);
+  });
+
+  it('on android, the field takes the keyboard’s focus as well as TalkBack’s', () => {
+    native.platform.OS = 'android';
+    const focus = vi.fn();
+    const target = field(true, focus);
+    focusField(target);
+    expect(focus).toHaveBeenCalledOnce();
+    expect(native.sendAccessibilityEvent).toHaveBeenCalledExactlyOnceWith(target, 'viewHoverEnter');
+  });
+
+  it.each(['android', 'ios'])('on %s, a field that has gone takes no focus', (os) => {
+    native.platform.OS = os;
+    const focus = vi.fn();
+    focusField(field(false, focus));
+    focusField(null);
     expect(focus).not.toHaveBeenCalled();
   });
 });
