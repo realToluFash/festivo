@@ -1,3 +1,5 @@
+import { READER_ZONE, sampleEvent } from '../events/EventsSample.ts';
+import { WEDDING } from '../guests/GuestsSample.ts';
 import { MESSAGE_MOST, SUBJECT_MOST, lengthOf } from '../messages/MessagesModel.ts';
 import type { Token } from '../messages/MessagesSample.ts';
 import { ADDABLE, type Audience, chipWords, countOf } from '../messages/ToAudience.ts';
@@ -344,12 +346,23 @@ export function draftStartOf(state: DraftState): DraftStart {
   }
 }
 
-export function chipsIn(start: DraftStart): ChipsIn {
+/** The demo's fixed clocks, one either side of the sample wedding's first day. */
+export const DRAFT_CLOCK = {
+  reminder: new Date('2026-11-02T10:00:00Z'),
+  thanks: new Date('2026-11-06T10:00:00Z'),
+} as const;
+
+/** The sample wedding's days, turned over at the event's midnight. */
+export function chipsIn(
+  start: DraftStart,
+  now: Date = DRAFT_CLOCK[start.chip],
+  timeZone: string = sampleEvent(WEDDING)?.timeZone ?? READER_ZONE,
+): ChipsIn {
   return {
     manage: start.manage,
     draftingOn: start.draftingOn,
     closed: false,
-    today: start.chip === 'reminder' ? '2026-11-02' : '2026-11-06',
+    today: dayIn(now, timeZone),
     firstDay: '2026-11-05',
     lastDay: '2026-11-05',
     notReplied: notRepliedCount(),

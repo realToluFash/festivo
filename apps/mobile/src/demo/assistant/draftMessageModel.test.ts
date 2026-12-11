@@ -16,8 +16,8 @@ import {
   audienceLine,
   audienceOfTo,
   bodyOf,
+  chipsIn,
   costLine,
-  dayIn,
   draftChips,
   draftStartOf,
   fieldsOf,
@@ -66,9 +66,15 @@ describe('the chips', () => {
   });
 
   it('turns over at the event’s midnight, not the viewer’s', () => {
+    const start = draftStartOf('chipsReminder');
     const at = new Date('2026-11-04T23:30:00Z');
-    expect(dayIn(at, 'Europe/London')).toBe('2026-11-04');
-    expect(dayIn(at, 'Africa/Lagos')).toBe('2026-11-05');
+    expect(draftChips(chipsIn(start, at, 'Europe/London'))).toEqual(['reminder']);
+    expect(draftChips(chipsIn(start, at, 'Africa/Lagos'))).toEqual(['thanks']);
+  });
+
+  it('offers the sample wedding the reminder before its day and the thank-you after', () => {
+    expect(draftChips(chipsIn(draftStartOf('chipsReminder')))).toEqual(['reminder']);
+    expect(draftChips(chipsIn(draftStartOf('chipsThanks')))).toEqual(['thanks']);
   });
 
   it('says the included drafts while any are left, then the price', () => {

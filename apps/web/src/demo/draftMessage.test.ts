@@ -8,8 +8,8 @@ import {
   REMINDER,
   TYPED,
   changedSince,
+  chipsIn,
   composerDraft,
-  dayIn,
   draftChips,
   draftCostLine,
   leftOutOf,
@@ -61,11 +61,19 @@ describe('the drafting chips (sc-3994)', () => {
     expect(overviewChips({ ...BEFORE, manage: false })).toEqual(['summarise', 'late']);
   });
 
-  it('turns the day over at the event’s midnight, not the viewer’s', () => {
+  it('turns the chips over at the event’s midnight, not the viewer’s', () => {
+    const start = { manage: true, draftingOn: true, chip: 'reminder' as const };
     const at = new Date('2026-11-04T23:30:00Z');
 
-    expect(dayIn(at, 'Europe/London')).toBe('2026-11-04');
-    expect(dayIn(at, 'Africa/Lagos')).toBe('2026-11-05');
+    expect(draftChips(chipsIn(start, at, 'Europe/London'))).toEqual(['reminder']);
+    expect(draftChips(chipsIn(start, at, 'Africa/Lagos'))).toEqual(['thanks']);
+  });
+
+  it('offers the sample wedding the reminder before its day and the thank-you after', () => {
+    const start = { manage: true, draftingOn: true };
+
+    expect(draftChips(chipsIn({ ...start, chip: 'reminder' }))).toEqual(['reminder']);
+    expect(draftChips(chipsIn({ ...start, chip: 'thanks' }))).toEqual(['thanks']);
   });
 
   it('words the cost line as sc-3989 does', () => {

@@ -1,4 +1,5 @@
 import { useLocalSearchParams } from 'expo-router';
+import { useMemo } from 'react';
 
 import { useShell } from '../../components/settingsShell.ts';
 import { EventScreen } from '../events/EventPage.tsx';
@@ -30,7 +31,7 @@ export function AssistantRoute() {
 
 function Drafting({ state }: { state: DraftState }) {
   const { tell } = useShell();
-  const start = draftStartOf(state);
+  const start = useMemo(() => draftStartOf(state), [state]);
   const open: Start = {
     ...startOf('empty'),
     questionsOnly: start.draftingOn ? null : { canBuy: false, asked: false },

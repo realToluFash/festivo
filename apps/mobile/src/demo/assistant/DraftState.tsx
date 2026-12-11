@@ -94,21 +94,32 @@ export function DraftProvider({
     start.card === 'replaced' ? start.composer : null,
   );
   const [link, setLink] = useState<ComposerLink | null>(null);
+  const [armed, setArmed] = useState(false);
   const seeded = useRef(start.composer == null);
 
-  const said = chipsIn(start);
-  const chips = start.area === 'messages' ? draftChips(said) : overviewChips(said);
-  const drafting = draftChips(said).length > 0;
-  const cost = drafting ? costLine(start.allowance, LOCALE) : null;
+  const { chips, cost } = useMemo(() => {
+    const said = chipsIn(start);
+    const drafting = draftChips(said).length > 0;
+
+    return {
+      chips: start.area === 'messages' ? draftChips(said) : overviewChips(said),
+      cost: drafting ? costLine(start.allowance, LOCALE) : null,
+    };
+  }, [start]);
   const holding = link?.fields ?? null;
 
-  /** Undo holds until New message is next changed, or left. */
+  /** Undo holds until New message is next changed, or left, and once it has lapsed it stays lapsed. */
   const undoable =
     card === 'replaced' &&
     used != null &&
     holding != null &&
     link?.shown === true &&
     sameFields(holding, used);
+  if (undoable && !armed) setArmed(true);
+  if (!undoable && armed) {
+    setArmed(false);
+    if (card === 'replaced') setCard('opened');
+  }
   const shown: CardAt = card === 'replaced' && !undoable ? 'opened' : card;
 
   const seed = useEffectEvent((now: ComposerLink) => {
