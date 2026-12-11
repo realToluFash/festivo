@@ -2072,6 +2072,10 @@ final class SeatingPrintTest extends ApiTestCase
             'a usual head' => ['Owambe', 'Landmark Gardens'],
             'a one-word name and venue' => [Str\slice(Str\repeat('Adeyemiokonkwo', 9), 0, 120), Str\slice(Str\repeat('Landmarkgardens', 8), 0, 120)],
             'a name and venue with spaces' => [Str\slice(Str\repeat('Adeyemi Okonkwo ', 8), 0, 120), Str\slice(Str\repeat('Landmark Gardens ', 8), 0, 120)],
+            'a one-word name of 104' => [Str\slice(Str\repeat('Adeyemiokonkwo', 9), 0, 104), Str\slice(Str\repeat('Landmarkgardens', 8), 0, 120)],
+            'a one-word name of 108' => [Str\slice(Str\repeat('Adeyemiokonkwo', 9), 0, 108), Str\slice(Str\repeat('Landmarkgardens', 8), 0, 120)],
+            'a one-word name of 112' => [Str\slice(Str\repeat('Adeyemiokonkwo', 9), 0, 112), Str\slice(Str\repeat('Landmarkgardens', 8), 0, 120)],
+            'a one-word name of 116' => [Str\slice(Str\repeat('Adeyemiokonkwo', 9), 0, 116), Str\slice(Str\repeat('Landmarkgardens', 8), 0, 120)],
         ];
 
         foreach (['a4', 'letter'] as $paper) {
