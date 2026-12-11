@@ -131,6 +131,16 @@ describe('the costs add up exactly to the total', () => {
   });
 });
 
+describe('one figure, with no Per head cost (sc-149071)', () => {
+  it('prints settled and if everybody comes as the same amount', () => {
+    const totals = totalsOf(startOf('one_figure', REMOVED_PAYER).lines);
+
+    expect(whole(totals.settled)).toBe(whole(totals.ifAll));
+    expect(say.range(whole(totals.settled), whole(totals.ifAll))).toBe(whole(totals.settled));
+    expect(whole(totalsOf().settled)).not.toBe(whole(totalsOf().ifAll));
+  });
+});
+
 describe('a live change: Dinner from £68.00 to £70.00 a head (sc-93, 7 Nov)', () => {
   const changed = reduce(startOf('live_update', REMOVED_PAYER), { type: 'liveChange', words: 'x' });
 
@@ -884,6 +894,8 @@ const SPEC_STATES = [
   // sc-93 #136134, 7 Dec: figures on screen, and Soirely answers a refresh with an error.
   'not_updated',
   'due_not_updated',
+  // sc-149071, 11 Dec: the two figures are one amount, so the card prints one.
+  'one_figure',
 ] as const;
 
 describe('every state the spec names has a link on the demo home', () => {

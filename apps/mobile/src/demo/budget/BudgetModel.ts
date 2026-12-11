@@ -51,6 +51,7 @@ export const BUDGET_STATES = [
   'not_updated',
   'no_lines',
   'nothing_due',
+  'one_figure',
   'mark_paid_open',
   'mark_paid_earlier',
   'marked_paid',
@@ -827,6 +828,8 @@ export function startOf(state: BudgetState | null, removed: string): BudgetModel
   switch (state) {
     case 'scrolled':
       return { ...base, scrolled: true };
+    case 'one_figure':
+      return { ...base, lines: LINES.filter((line) => line.basis !== 'perHead') };
     case 'loading':
       return { ...base, figures: 'loading' };
     case 'live_update':
