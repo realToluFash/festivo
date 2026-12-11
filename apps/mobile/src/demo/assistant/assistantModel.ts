@@ -292,7 +292,6 @@ export function nextOutcome(now: Outcome): Outcome {
 export const RETRY_AFTER_S = 6;
 export const ANSWER_AFTER_S = 5;
 
-/** The sample organisation has one owner, so the sent line is the singular one. */
 export const SAMPLE_OWNERS = 1;
 
 export const SAMPLE_TODAY = new Date(Date.UTC(2026, 10, 3));
