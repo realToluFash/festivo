@@ -529,7 +529,7 @@ function useCover(): [(node: HTMLDivElement | null) => void, FloorBox | null] {
 function floatBoxes(node: Element, floats = '.st-float'): FloorBox[] {
   const room = node.getBoundingClientRect();
 
-  return [...node.querySelectorAll(floats)].flatMap((bar) => {
+  return toolsIn(node, floats).flatMap((bar) => {
     const box = bar.getBoundingClientRect();
 
     return box.width === 0 || box.height === 0
@@ -545,6 +545,13 @@ function floatBoxes(node: Element, floats = '.st-float'): FloorBox[] {
   });
 }
 
+/** A column of tools counts as what it holds, not its box: the canvas beside a short bar, or below it, stays open (sc-146691). */
+function toolsIn(node: Element, floats = '.st-float'): Element[] {
+  return [...node.querySelectorAll(floats)].flatMap((bar) =>
+    bar.classList.contains('st-under-views') ? [...bar.children] : [bar],
+  );
+}
+
 function sameBoxes(a: readonly FloorBox[], b: readonly FloorBox[]): boolean {
   return (
     a.length === b.length &&
@@ -558,10 +565,12 @@ function sameBoxes(a: readonly FloorBox[], b: readonly FloorBox[]): boolean {
 function touchesFloat(record: MutationRecord): boolean {
   const float = (n: Node) =>
     n instanceof Element && (n.matches('.st-float') || n.querySelector('.st-float') != null);
+  const inColumn =
+    record.target instanceof Element && record.target.closest('.st-under-views') != null;
 
   return record.type === 'attributes'
-    ? float(record.target)
-    : [...record.addedNodes, ...record.removedNodes].some(float);
+    ? float(record.target) || inColumn
+    : inColumn || [...record.addedNodes, ...record.removedNodes].some(float);
 }
 
 /** Measured again once a tool appears, goes, moves or resizes, or the canvas resizes; a pan or a zoom leaves the tools where they are. */
@@ -581,7 +590,9 @@ function useTools(): [(node: HTMLDivElement | null) => void, readonly FloorBox[]
     if (typeof ResizeObserver === 'undefined' || typeof MutationObserver === 'undefined') return;
     const sized = new ResizeObserver(measure);
     const watchFloats = () =>
-      node.querySelectorAll('.st-float').forEach((bar) => sized.observe(bar));
+      [...node.querySelectorAll('.st-float'), ...toolsIn(node)].forEach((bar) =>
+        sized.observe(bar),
+      );
     const changed = new MutationObserver((records) => {
       if (!records.some(touchesFloat)) return;
       watchFloats();
