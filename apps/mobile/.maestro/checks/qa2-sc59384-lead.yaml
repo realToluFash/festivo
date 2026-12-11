@@ -1,4 +1,4 @@
-# sc-59384: the floor lead on ${EVENT_ID} with ${ITEM_KEY} run out: alert, panel, Serve ${WITH} to everyone (confirm, standing line), Choose for ${FLAGGED}, a later bulk for guests still to come, already changed, Serve without, Mark available again. L names the layout. Needs ${METRO_URL}, ${EVENT_ID}, ${ITEM_KEY}, ${WITH}, ${LATER}, ${FLAGGED}, ${L}, ${ORIENT}.
+# sc-59384: the floor lead on ${EVENT_ID} with an item run out: alert, panel, Serve ${WITH} to everyone (confirm, standing line), the Choose for dialog opened for ${FLAGGED} and cancelled, a later bulk for guests still to come opened and cancelled, already changed, Serve without, Mark available again. L names the layout. Needs ${METRO_URL}, ${EVENT_ID}, ${WITH}, ${LATER}, ${FLAGGED}, ${L}, ${ORIENT}.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
