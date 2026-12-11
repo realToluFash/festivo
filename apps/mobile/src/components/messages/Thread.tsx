@@ -285,15 +285,43 @@ export function NotCancelledLine({
   );
 }
 
-/** One sent message: its words, how far it has got, a Cancel that did not stop it, and Who it reached. */
+/** The line under a sent message's words: who sent it, and when. */
+export function sentLine(message: GuestMessageDetails, timeZone: string): string {
+  return `${message.sentBy} · ${whenWords(message.sentAt, timeZone)}`;
+}
+
+/** A message the host wrote, its bubble one view from the countdown to sent, so focus the screen reader put on it stays without being moved again (sc-147622). */
+export function HostMessage({
+  id,
+  subject,
+  message,
+  line,
+  onPage = false,
+  children,
+}: {
+  id: string;
+  subject: string | null;
+  message: string;
+  line?: string | undefined;
+  /** Sent: the line opens with the page mark, and how far it has got follows. */
+  onPage?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <View style={onPage ? styles.stream : styles.counting}>
+      <Bubble subject={subject} message={message} line={line} focusId={id} onPage={onPage} />
+      {children}
+    </View>
+  );
+}
+
+/** Under a sent message's words: how far it has got, a Cancel that did not stop it, and Who it reached. */
 export function SentMessage({
   message,
-  timeZone,
   notCancelled = null,
   onWho,
 }: {
   message: GuestMessageDetails;
-  timeZone: string;
   notCancelled?: ReactNode;
   onWho: () => void;
 }) {
@@ -306,14 +334,7 @@ export function SentMessage({
   }, [id, sending]);
 
   return (
-    <View style={styles.stream}>
-      <Bubble
-        subject={message.subject}
-        message={message.message}
-        line={`${message.sentBy} · ${whenWords(message.sentAt, timeZone)}`}
-        focusId={id}
-        onPage
-      />
+    <>
       {message.sending ? (
         <SendingLine
           words={
@@ -347,7 +368,7 @@ export function SentMessage({
         </View>
       )}
       {!message.sending && <HeldSentLine counts={heldCountsOf(message.deliveries)} />}
-    </View>
+    </>
   );
 }
 
@@ -680,6 +701,7 @@ const styles = StyleSheet.create({
   end: { textAlign: 'right' },
   words: { lineHeight: 15 * 1.45 },
   stream: { gap: 14 },
+  counting: { gap: tokens.spaceMd },
   right: { alignItems: 'flex-end', gap: 5 },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '86%' },
   host: {

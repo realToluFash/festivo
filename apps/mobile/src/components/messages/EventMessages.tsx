@@ -178,14 +178,15 @@ import { Pushed } from './Pushed.tsx';
 import { AutomaticSent, sentChannels, sentTitle, sentWhen } from './AutomaticSent.tsx';
 import { HeldPage } from './HeldPage.tsx';
 import {
-  Bubble,
   CheckCard,
   DayRule,
   forgetSaidLines,
+  HostMessage,
   NotCancelledLine,
   Reached,
   SendingLine,
   SentMessage,
+  sentLine,
   StatusLine,
 } from './Thread.tsx';
 import { useTextsReach } from './LetThemKnowBy.tsx';
@@ -1840,21 +1841,22 @@ export function EventMessages({
       }}
     />
   ) : sent != null && sent.id === openId && open?.kind === 'message' ? (
-    <View style={styles.gap}>
-      <Bubble subject={sent.written.subject} message={sent.written.message} focusId={sent.id} />
-      {sent.sendsAt == null ? (
-        <SendingLine words={t('eventMessages.sending')} />
-      ) : (
-        <CountingOn
-          message={sent}
-          missed={missed}
-          eventId={event.id}
-          cancelRef={cancelRef}
-          onCancel={() => stopCountdown(null, sent.id)}
-          onOver={() => overAfterMissed(null, sent.id)}
-        />
-      )}
-    </View>
+    <>
+      <HostMessage id={sent.id} subject={sent.written.subject} message={sent.written.message}>
+        {sent.sendsAt == null ? (
+          <SendingLine words={t('eventMessages.sending')} />
+        ) : (
+          <CountingOn
+            message={sent}
+            missed={missed}
+            eventId={event.id}
+            cancelRef={cancelRef}
+            onCancel={() => stopCountdown(null, sent.id)}
+            onOver={() => overAfterMissed(null, sent.id)}
+          />
+        )}
+      </HostMessage>
+    </>
   ) : (
     <RowShapes words={t('eventMessages.loading')} />
   );
@@ -2069,6 +2071,12 @@ export function EventMessages({
       onGo: goNow,
       onKeep: keepScheduled,
     };
+    const countingDown = (one: GuestMessageDetails) =>
+      one.state === 'countdown' && one.sendsAt != null;
+    const linesOf = (one: GuestMessageDetails) =>
+      countingDown(one)
+        ? { line: laterParts(one.sentAt, event.timeZone).time }
+        : { line: sentLine(one, event.timeZone), onPage: true };
     const followStream = (
       <>
         {followUps.map(asShown).map((one, index) => (
@@ -2077,32 +2085,32 @@ export function EventMessages({
               <DayRule message={one} now={now} timeZone={event.timeZone} />
             )}
             <FollowLine count={one.people ?? followPeople} />
-            {one.state === 'countdown' && one.sendsAt != null ? (
-              <View style={styles.gap}>
-                <Bubble
-                  subject={one.subject}
-                  message={one.message}
-                  line={laterParts(one.sentAt, event.timeZone).time}
-                  focusId={one.id}
-                />
-                <CountingOn
-                  message={one}
-                  missed={missed}
-                  eventId={event.id}
-                  cancelRef={cancelRef}
-                  onCancel={() => stopCountdown(one, one.id)}
-                  onOver={() => overAfterMissed(one, one.id)}
-                />
-              </View>
-            ) : unsent(one.state) ? (
+            {unsent(one.state) ? (
               <UnsentHere message={one} kit={unsentKit} />
             ) : (
-              <SentMessage
-                message={one}
-                timeZone={event.timeZone}
-                notCancelled={wentLine(one.id)}
-                onWho={() => toWho(one.id)}
-              />
+              <HostMessage
+                id={one.id}
+                subject={one.subject}
+                message={one.message}
+                {...linesOf(one)}
+              >
+                {countingDown(one) ? (
+                  <CountingOn
+                    message={one}
+                    missed={missed}
+                    eventId={event.id}
+                    cancelRef={cancelRef}
+                    onCancel={() => stopCountdown(one, one.id)}
+                    onOver={() => overAfterMissed(one, one.id)}
+                  />
+                ) : (
+                  <SentMessage
+                    message={one}
+                    notCancelled={wentLine(one.id)}
+                    onWho={() => toWho(one.id)}
+                  />
+                )}
+              </HostMessage>
             )}
           </Fragment>
         ))}
@@ -2117,12 +2125,11 @@ export function EventMessages({
         {pendingFollow != null && (
           <>
             <FollowLine count={followPeople} />
-            <View style={styles.gap}>
-              <Bubble
-                subject={pendingFollow.written.subject}
-                message={pendingFollow.written.message}
-                focusId={pendingFollow.id}
-              />
+            <HostMessage
+              id={pendingFollow.id}
+              subject={pendingFollow.written.subject}
+              message={pendingFollow.written.message}
+            >
               {pendingFollow.sendsAt == null ? (
                 <SendingLine words={t('eventMessages.sending')} />
               ) : (
@@ -2135,7 +2142,7 @@ export function EventMessages({
                   onOver={() => overAfterMissed(null, pendingFollow.id)}
                 />
               )}
-            </View>
+            </HostMessage>
           </>
         )}
         {followingOpen && draft != null && (
@@ -2232,32 +2239,32 @@ export function EventMessages({
         waiting
       ) : open.kind === 'message' && unsent(shown.state) ? (
         <UnsentHere message={shown} kit={unsentKit} />
-      ) : open.kind === 'message' && shown.state === 'countdown' && shown.sendsAt != null ? (
-        <View style={styles.gap}>
-          <Bubble
-            subject={shown.subject}
-            message={shown.message}
-            line={laterParts(shown.sentAt, event.timeZone).time}
-            focusId={shown.id}
-          />
-          <CountingOn
-            message={shown}
-            missed={missed}
-            eventId={event.id}
-            cancelRef={cancelRef}
-            onCancel={() => stopCountdown(shown, shown.id)}
-            onOver={() => overAfterMissed(shown, shown.id)}
-          />
-        </View>
       ) : open.kind === 'message' ? (
         <>
-          <SentMessage
-            message={shown}
-            timeZone={event.timeZone}
-            notCancelled={wentLine(shown.id)}
-            onWho={() => setOpen({ kind: 'reached', id: shown.id, of: shown.id })}
-          />
-          {followStream}
+          <HostMessage
+            id={shown.id}
+            subject={shown.subject}
+            message={shown.message}
+            {...linesOf(shown)}
+          >
+            {countingDown(shown) ? (
+              <CountingOn
+                message={shown}
+                missed={missed}
+                eventId={event.id}
+                cancelRef={cancelRef}
+                onCancel={() => stopCountdown(shown, shown.id)}
+                onOver={() => overAfterMissed(shown, shown.id)}
+              />
+            ) : (
+              <SentMessage
+                message={shown}
+                notCancelled={wentLine(shown.id)}
+                onWho={() => setOpen({ kind: 'reached', id: shown.id, of: shown.id })}
+              />
+            )}
+          </HostMessage>
+          {!countingDown(shown) && followStream}
         </>
       ) : (
         <Reached message={shown} timeZone={event.timeZone} headRef={phone ? null : headRef} />

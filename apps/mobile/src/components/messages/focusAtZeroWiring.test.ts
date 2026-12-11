@@ -35,13 +35,31 @@ describe('at 0, the screen reader’s focus on Cancel goes to the message, in th
     expect(bubble).not.toContain('.focus()');
   });
 
-  it('gives every bubble of a message counting down or sent its message', () => {
-    expect(page.match(/focusId=\{/g)).toHaveLength(4);
-    expect(thread).toContain('focusId={id}');
+  it('keeps one bubble from the countdown to sent, so the focus on it is not moved again', () => {
+    const host = thread.slice(
+      thread.indexOf('export function HostMessage'),
+      thread.indexOf('export function SentMessage'),
+    );
+    expect(host).toMatch(
+      /<View style=\{onPage \? styles\.stream : styles\.counting\}>\s*<Bubble[^>]*focusId=\{id\}[^>]*\/>\s*\{children\}/,
+    );
+    expect(page).not.toContain('<Bubble');
+    expect(page.match(/<HostMessage/g)).toHaveLength(4);
+    expect(
+      page.match(
+        /\{countingDown\((one|shown)\) \? \(\s*<CountingOn[\s\S]*?\) : \(\s*<SentMessage/g,
+      ),
+    ).toHaveLength(2);
   });
 
-  it('keeps it on the message as it turns from Sending… to sent, and moves it no more once sent', () => {
-    expect(thread).toMatch(/if \(!sending\) focusSettled\(id\);/);
+  it('puts the message waiting on the list in the place the list’s will take, so its bubble stays', () => {
+    expect(page).toMatch(/open\?\.kind === 'message' \? \(\s*<>\s*<HostMessage id=\{sent\.id\}/);
+    expect(page).toMatch(/open\.kind === 'message' \? \(\s*<>\s*<HostMessage\s+id=\{shown\.id\}/);
+  });
+
+  it('settles it once the message reads as sent', () => {
+    const parts = thread.slice(thread.indexOf('export function SentMessage'));
+    expect(parts).toMatch(/if \(!sending\) focusSettled\(id\);/);
   });
 
   it('says It went after the message, not instead of it', () => {
