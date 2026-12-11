@@ -47,7 +47,8 @@ appId: host.exp.Exponent
 - tapOn:
     id: 'createWalk.primary'
 - extendedWaitUntil:
-    visible: '.*Africa/Lagos.*'
+    visible:
+      id: 'createWalk.card'
     timeout: 5000
 - tapOn:
     id: 'createWalk.primary'
