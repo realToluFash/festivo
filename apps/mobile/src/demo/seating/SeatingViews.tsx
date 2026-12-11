@@ -7,6 +7,7 @@ import {
   useContext,
   useEffect,
   useRef,
+  useState,
 } from 'react';
 import {
   Pressable,
@@ -50,6 +51,7 @@ import {
   cardScale,
   chairPillAt,
   chairPoints,
+  chairTarget,
   detailOf,
   free,
   turn,
@@ -78,6 +80,7 @@ import {
   partyOf,
   partySize,
   partyWho,
+  seatOfPick,
   sectionName,
   sectionOf,
   shapeWord,
@@ -138,6 +141,7 @@ export function TablesView({ m, go, top }: { m: Seating; go: Go; top: number }) 
             it={it}
             lit={m.lit.includes(it.id) || m.chosen === it.id}
             onPress={() => go({ type: 'tapItem', id: it.id })}
+            onChair={(chair) => go({ type: 'tapChair', id: it.id, chair })}
           />
         ))}
       </View>
@@ -178,11 +182,13 @@ function TableCard({
   it,
   lit,
   onPress,
+  onChair,
 }: {
   m: Seating;
   it: Item;
   lit: boolean;
   onPress: () => void;
+  onChair: (chair: number) => void;
 }) {
   const w = CARD_DRAWING_W;
   const h = CARD_DRAWING_H;
@@ -190,6 +196,10 @@ function TableCard({
   const sec = sectionOf(m, it.sec);
   const choices = choicesOn(m, it.id);
   const marks = cardMarks(choices);
+  const [drawnAt, setDrawnAt] = useState<{ x: number; y: number } | null>(null);
+  const own = seatOfPick(m.picked);
+  const held = own?.item === it.id && detailOf(s) !== 'out' ? own.chair : null;
+  const target = held == null ? null : chairTarget(it, held, s);
   return (
     <View style={styles.cardRoom}>
       <Pressable
@@ -214,7 +224,10 @@ function TableCard({
             {sectionName(m, it)}
           </Text>
         </View>
-        <View style={{ width: w, height: h }}>
+        <View
+          style={{ width: w, height: h }}
+          onLayout={(e) => setDrawnAt({ x: e.nativeEvent.layout.x, y: e.nativeEvent.layout.y })}
+        >
           <RoomDrawing
             m={{ ...m, wallAt: null }}
             v={{ s, ox: w / 2 - it.x * s, oy: h / 2 - it.y * s }}
@@ -228,6 +241,21 @@ function TableCard({
           {detailOf(s) !== 'out' && <SeatRings it={it} s={s} w={w} h={h} choices={choices} />}
         </View>
       </Pressable>
+      {held != null && target != null && drawnAt != null && (
+        <Pressable
+          onPress={() => onChair(held)}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={{
+            position: 'absolute',
+            left: drawnAt.x + w / 2 + target.x - target.side / 2,
+            top: drawnAt.y + h / 2 + target.y - target.side / 2,
+            width: target.side,
+            height: target.side,
+          }}
+          testID={`seating.card.${it.id}.chair.${held}`}
+        />
+      )}
       {marks.rings.map((one, k) => (
         <CardRing
           key={k}
