@@ -31,11 +31,11 @@ final readonly class RunOfShowCards
     public function pressed(Event $event, SchedulePress $press): void
     {
         $item = $press->getItem();
-        $track = RunOfShowCard::track($item);
+        $track = EventDay::track($item);
         $pressers = Vec\values(Dict\unique(Vec\filter_nulls(Vec\map(
             Vec\filter(
                 $this->schedulePressRepository->findStandingOnEvent($event),
-                static fn (SchedulePress $other): bool => null === $other->getAnswer() && RunOfShowCard::track($other->getItem()) === $track,
+                static fn (SchedulePress $other): bool => null === $other->getAnswer() && EventDay::track($other->getItem()) === $track,
             ),
             static fn (SchedulePress $other): ?string => $other->getPressedBy()?->getId()->toRfc4122(),
         ))));

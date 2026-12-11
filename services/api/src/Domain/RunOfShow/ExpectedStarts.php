@@ -27,7 +27,7 @@ final class ExpectedStarts
     public static function of(array $items, DateTimeImmutable $now, DateTimeZone $zone): array
     {
         $today = EventDay::of(new DateTimeImmutable($now->setTimezone($zone)->format('Y-m-d H:i'), new DateTimeZone('UTC')));
-        $tracks = Dict\group_by($items, static fn (ScheduleItem $item): string => EventDay::of($item->getStartsAt()) . "\0" . ($item->getPlace() ?? ''));
+        $tracks = Dict\group_by($items, EventDay::track(...));
         $starts = [];
 
         foreach ($tracks as $track) {
