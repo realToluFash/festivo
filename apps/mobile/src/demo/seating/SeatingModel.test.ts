@@ -2461,10 +2461,60 @@ describe('the drag label flips rather than be cut off (sc-150266)', () => {
     expect(tipPlace({ x: 400, y: 50 }, 280, 30, { x: 0, y: 60, w: 1000, h: 540 }).y).toBe(80);
   });
 
-  it('the demo has the drag and resize by the walls', () => {
-    expect(startOf('dragRight', 'landscape').tip?.at).toEqual({ x: 2260, y: 620 });
-    expect(startOf('dragBottom', 'portrait').tip?.at).toEqual({ x: 1980, y: 1660 });
-    expect(startOf('dragCorner', 'landscape').tip?.at).toEqual({ x: 2260, y: 1660 });
-    expect(startOf('resizeRight', 'portrait').tip?.words).toBe('Width 400 cm');
+  const TABLETS = [
+    ['landscape', 880, 700],
+    ['landscape', 1066, 900],
+    ['portrait', 772, 560],
+    ['portrait', 976, 560],
+    ['portrait', 772, 380],
+  ] as const;
+  const FRENCH_FEET = 'Horizontal 70 pi 6 po · Vertical 29 pi 6 po';
+  const FLIPS = [
+    ['dragRight', 'left', 'below', FRENCH_FEET],
+    ['dragBottom', 'right', 'above', FRENCH_FEET],
+    ['dragCorner', 'left', 'above', FRENCH_FEET],
+    ['resizeRight', 'left', 'below', 'Largeur 13 pi 1 po'],
+  ] as const;
+  const tipSize = (words: string) => ({ w: words.length * 13 * 0.6 + 2 * tokens.spaceMd, h: 30 });
+
+  it.each(FLIPS)(
+    '%s shows the label %s and %s, whole, on every tablet in English and French',
+    (state, across, down, french) => {
+      for (const [layout, w, h] of TABLETS) {
+        const m = run(startOf(state, layout), { type: 'laid', w, h, pad: PAD_UNDER_TOOLS });
+        const v = m.shown!;
+        const point = { x: v.ox + m.tip!.at.x * v.s, y: v.oy + m.tip!.at.y * v.s };
+        for (const words of [m.tip!.words, french]) {
+          const size = tipSize(words);
+          const p = tipPlace(point, size.w, size.h, { x: 0, y: 0, w, h });
+          expect(p.x < point.x ? 'left' : 'right', `${state} ${w}×${h} ${words}`).toBe(across);
+          expect(p.y < point.y ? 'above' : 'below', `${state} ${w}×${h} ${words}`).toBe(down);
+          expect(p.x).toBeGreaterThanOrEqual(0);
+          expect(p.x + size.w).toBeLessThanOrEqual(w);
+          expect(p.y).toBeGreaterThanOrEqual(0);
+          expect(p.y + size.h).toBeLessThanOrEqual(h);
+        }
+      }
+    },
+  );
+
+  it('keeps the wall it is by, and the table, in view', () => {
+    for (const [layout, w, h] of TABLETS) {
+      for (const [state] of FLIPS) {
+        const m = run(startOf(state, layout), { type: 'laid', w, h, pad: PAD_UNDER_TOOLS });
+        const v = m.shown!;
+        const it = item(m, m.chosen!);
+        const reach = bounds(it).y * v.s;
+        const across = bounds(it).x * v.s;
+        if (m.zoom?.from?.right != null)
+          expect(v.ox + ROOM.w * v.s, `${state} ${w}×${h}`).toBeLessThanOrEqual(w);
+        if (m.zoom?.from?.bottom != null)
+          expect(v.oy + ROOM.l * v.s, `${state} ${w}×${h}`).toBeLessThanOrEqual(h);
+        expect(v.oy + it.y * v.s - reach, `${state} ${w}×${h}`).toBeGreaterThanOrEqual(0);
+        expect(v.oy + it.y * v.s + reach, `${state} ${w}×${h}`).toBeLessThanOrEqual(h);
+        expect(v.ox + it.x * v.s - across, `${state} ${w}×${h}`).toBeGreaterThanOrEqual(0);
+        expect(v.ox + it.x * v.s + across, `${state} ${w}×${h}`).toBeLessThanOrEqual(w);
+      }
+    }
   });
 });

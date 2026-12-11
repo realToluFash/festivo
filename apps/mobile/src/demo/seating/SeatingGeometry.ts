@@ -791,8 +791,18 @@ export function zoomStep(view: View, up: boolean, w: number, h: number): View {
   return zoomAbout(view, ((next / 100) * 0.5) / view.s, w / 2, h / 2);
 }
 
-export function centreOn(p: Point, s: number, w: number, h: number): View {
-  return { s, ox: w / 2 - p.x * s, oy: h / 2 - p.y * s };
+export function centreOn(
+  p: Point,
+  s: number,
+  w: number,
+  h: number,
+  from: { right?: number; bottom?: number } = {},
+): View {
+  return {
+    s,
+    ox: (from.right == null ? w / 2 : w - from.right) - p.x * s,
+    oy: (from.bottom == null ? h / 2 : h - from.bottom) - p.y * s,
+  };
 }
 
 export function metres(cm: number): string {
