@@ -203,6 +203,8 @@ services:
       - ./guest-language.json:/guest-language.json:ro
       # Whether each row of a guest import is refused, whose cases the web tests against too (sc-3781).
       - ./guest-import-rows.json:/guest-import-rows.json:ro
+      # The assistant's architecture doc, whose table of each context's tools the suite holds to the server (sc-77).
+      - ./docs/architecture/assistant.md:/docs/architecture/assistant.md:ro
     ports:
       - '${API_PORT:-8080}:80'
     depends_on:

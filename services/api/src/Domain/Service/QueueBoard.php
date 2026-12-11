@@ -138,7 +138,7 @@ final readonly class QueueBoard
                 'due' => Iter\count($ofCourse),
                 'served' => $counts['stages'][PlateStage::Served->value] ?? 0,
                 'onTray' => Iter\count(Vec\filter($ofCourse, static fn (ServicePlate $plate): bool => null !== $plate->getTray() && PlateStage::Served !== $plate->getStage())),
-                'kitchen' => $counts['held'],
+                'kitchen' => Iter\count(Vec\filter($ofCourse, static fn (ServicePlate $plate): bool => ServiceRules::isHeld($plate, $stateOf($plate)) && [] === ServiceRules::runOut($plate, $stateOf($plate)))),
             ],
             'flags' => Vec\filter(
                 Vec\map(

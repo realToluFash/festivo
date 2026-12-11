@@ -386,6 +386,16 @@ button.enq-lose:hover {
   margin-bottom: var(--spaceXs);
 }
 
+@media (width > 70rem) {
+  .enq-split.is-docked:has(> .con-panel) {
+    grid-template-columns: minmax(0, var(--evLeft)) minmax(0, 400px);
+  }
+
+  .enq-split > .con-panel {
+    width: auto;
+  }
+}
+
 @media (40rem < width <= 70rem) {
   .enq-split.is-docked {
     grid-template-columns: minmax(0, 1fr);

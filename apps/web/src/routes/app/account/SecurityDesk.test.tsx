@@ -203,6 +203,26 @@ function returnedFrom(purpose: unknown, outcome: object = { signIn: SIGN_IN }): 
   );
 }
 
+const HERE_ALONE = { sessions: [SESSIONS.sessions[0]] };
+
+function droppingReloadsAfter(first: number): () => Response {
+  let listed = 0;
+
+  return () => {
+    if (listed++ < first) return json(SESSIONS);
+    throw new TypeError('Failed to fetch');
+  };
+}
+
+async function thisDeviceAloneOffline(): Promise<void> {
+  await waitFor(() =>
+    expect(screen.getByText(/^Offline · as of /, { selector: '.ev-offline-words' })).toBeDefined(),
+  );
+  expect(screen.getByText('1 way to sign in · 1 device')).toBeDefined();
+  expect(section('Signed in on').getByText('Chrome on macOS')).toBeDefined();
+  expect(section('Signed in on').queryByText('Chrome on Windows')).toBeNull();
+}
+
 const GOOGLE_ONLY: Partial<Session> = {
   hasPassword: false,
   providers: [{ provider: 'google', email: GMAIL }],
@@ -357,6 +377,21 @@ describe('changing the password at a desk', () => {
     await waitFor(() =>
       expect(sent.filter((entry) => entry.call === 'GET /api/auth/sessions')).toHaveLength(2),
     );
+  });
+
+  it('lists this device alone when the reload after the change gets no answer (sc-147757)', async () => {
+    answering({
+      'PATCH /api/auth/password': () => json({ signedOut: 1 }),
+      'GET /api/auth/sessions': droppingReloadsAfter(1),
+    });
+    openSecurity();
+
+    await change('the old passphrase', 'a brand new passphrase');
+
+    expect(
+      await screen.findByText('Password changed. Your other device is signed out.'),
+    ).toBeDefined();
+    await thisDeviceAloneOffline();
   });
 
   it('reads the failed devices reload as a polite status after the success, never an alert (sc-24201)', async () => {
@@ -1157,6 +1192,33 @@ describe("Confirm it's you at a desk, whatever two-factor's state", () => {
     expect(sessionStorage.getItem('soirely.provider.returned')).toBeNull();
   });
 
+  it('back from Google to sign out everywhere else, lists this device alone when the reload gets no answer (sc-147757)', async () => {
+    signedInAs(GOOGLE_ONLY);
+    returnedFrom({ kind: 'signOutOthers' });
+    answering({
+      'GET /api/auth/sessions': droppingReloadsAfter(2),
+      'POST /api/auth/proof': () =>
+        json({ proof: 'the-proof', expiresAt: new Date(Date.now() + 300_000).toISOString() }),
+      'POST /api/auth/sessions/others': () => json({ signedOut: 1, thisDevice: false }),
+    });
+    openSecurity();
+
+    fireEvent.click(
+      (await screen.findByRole('dialog', { name: 'Confirm it’s you' })).querySelector(
+        '.desk-nav-verb',
+      ) as HTMLElement,
+    );
+
+    expect(await screen.findByText('Your other device is signed out.')).toBeDefined();
+    await waitFor(() =>
+      expect(
+        screen.getByText(/^Offline · as of /, { selector: '.ev-offline-words' }),
+      ).toBeDefined(),
+    );
+    expect(screen.getByText(/ · 1 device$/)).toBeDefined();
+    expect(section('Signed in on').queryByText('Chrome on Windows')).toBeNull();
+  });
+
   it('back from Google to sign out everywhere else, a failed devices reload is a polite status, never an alert (sc-24201)', async () => {
     signedInAs(GOOGLE_ONLY);
     returnedFrom({ kind: 'signOutOthers' });
@@ -1467,6 +1529,45 @@ describe('the devices at a desk', () => {
     expect(notice.closest('[role="status"]')).not.toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByText('Your other device is signed out.')).toBeDefined();
+  });
+
+  it('lists this device alone when the reload after Sign out everywhere else gets no answer (sc-147757)', async () => {
+    answering({
+      'GET /api/auth/sessions': droppingReloadsAfter(1),
+      'POST /api/auth/proof': () => json({ proof: 'p-1', expiresAt: '2026-10-17T12:05:00+00:00' }),
+      'POST /api/auth/sessions/others': () => json({ signedOut: 6, thisDevice: false }),
+    });
+    openSecurity();
+
+    await provedAndSignedOut();
+
+    expect(await screen.findByText('Your 6 other devices are signed out.')).toBeDefined();
+    await thisDeviceAloneOffline();
+  });
+
+  it('still lists this device alone once Soirely answers again (sc-147757)', async () => {
+    let reachable = false;
+    let listed = 0;
+    answering({
+      'GET /api/auth/sessions': () => {
+        if (listed++ === 0) return json(SESSIONS);
+        if (!reachable) throw new TypeError('Failed to fetch');
+        return json(HERE_ALONE);
+      },
+      'POST /api/auth/proof': () => json({ proof: 'p-1', expiresAt: '2026-10-17T12:05:00+00:00' }),
+      'POST /api/auth/sessions/others': () => json({ signedOut: 1, thisDevice: false }),
+    });
+    openSecurity();
+
+    await provedAndSignedOut();
+    await thisDeviceAloneOffline();
+
+    reachable = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    await waitFor(() => expect(document.querySelector('.ev-offline-words')).toBeNull());
+    expect(screen.getByText('1 way to sign in · 1 device')).toBeDefined();
+    expect(section('Signed in on').queryByText('Chrome on Windows')).toBeNull();
   });
 
   it('puts focus on the devices notice when Try again fails again (sc-24201)', async () => {

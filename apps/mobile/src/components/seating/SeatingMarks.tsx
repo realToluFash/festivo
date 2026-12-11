@@ -197,6 +197,12 @@ const ICONS = {
   list: ['M8 6h13', 'M8 12h13', 'M8 18h13', 'M3.5 6h.01', 'M3.5 12h.01', 'M3.5 18h.01'],
   cards: ['M3 3h8v8H3z', 'M13 3h8v8h-8z', 'M3 13h8v8H3z', 'M13 13h8v8h-8z'],
   chevdown: ['m6 9 6 6 6-6'],
+  print: ['M6 9V3h12v6', 'M5 9h14a2 2 0 0 1 2 2v6H3v-6a2 2 0 0 1 2-2z', 'M6 14h12v7H6z'],
+  cloudoff: [
+    'M3 3l18 18',
+    'M8.5 6.3A6 6 0 0 1 17.6 10H18a4 4 0 0 1 2.4 7.2',
+    'M16 18H7a5 5 0 0 1-1.6-9.7',
+  ],
 } as const;
 
 export function SeatIcon({

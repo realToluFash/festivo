@@ -54,13 +54,13 @@ export const CARD_WORDS: Record<CardLanguage, Words> = {
     everything: 'Eso es todo.',
     nothingElse: (place) => `No hay nada más previsto en ${place}.`,
     since: (title, time, one) => `${title} · desde ${one ? 'la' : 'las'} ${time}`,
-    next: (title, time, one) => `A continuación: ${title} · hacia ${one ? 'la' : 'las'} ${time}`,
+    next: (title, time, one) => `Después: ${title} · hacia ${one ? 'la' : 'las'} ${time}`,
     asOf: (time, one) => `Actualizado a ${one ? 'la' : 'las'} ${time}`,
-    waiting: (time, count, one, number) =>
-      `Actualizado a ${one ? 'la' : 'las'} ${time} · ${number} ${count === 1 ? 'acción pendiente' : 'acciones pendientes'} de enviar`,
+    waiting: (time, _, one, number) =>
+      `Actualizado a ${one ? 'la' : 'las'} ${time} · ${number} por enviar`,
     channel: 'Escaleta',
     eventDayNote:
-      'Cambios en su turno o en su hora de convocatoria, o en el evento durante las 24 horas previas, y una notificación silenciosa con Ahora y A continuación para cada espacio que lleve en la escaleta.',
+      'Cambios en su turno o en su hora de convocatoria, y en el evento desde 24 horas antes de que empiece hasta que termine. Además, una notificación silenciosa con Ahora y Después para cada espacio que lleve en la escaleta.',
   },
   fr: {
     nothingOn: 'Rien en cours',
@@ -69,8 +69,7 @@ export const CARD_WORDS: Record<CardLanguage, Words> = {
     since: (title, time) => `${title} · depuis ${time}`,
     next: (title, time) => `Ensuite\u00a0: ${title} · vers ${time}`,
     asOf: (time) => `Mise à jour\u00a0: ${time}`,
-    waiting: (time, count, _, number) =>
-      `Mise à jour\u00a0: ${time} · ${number} ${count === 1 ? 'action' : 'actions'} en attente d’envoi`,
+    waiting: (time, _, __, number) => `Mise à jour\u00a0: ${time} · ${number} à envoyer`,
     channel: 'Déroulé',
     eventDayNote:
       'Un changement de votre service ou de votre heure de convocation, ou de l’événement dans les 24 heures qui le précèdent, ainsi qu’une notification silencieuse «\u00a0Maintenant\u00a0» et «\u00a0Ensuite\u00a0» pour chaque espace dont vous menez le déroulé.',
