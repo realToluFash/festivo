@@ -36,6 +36,7 @@ import {
   countdownEdges,
   countdownReads,
   readFewAtATime,
+  createReadGate,
 } from '@soirely/domain';
 import { randomUUID } from 'expo-crypto';
 import {
@@ -209,6 +210,9 @@ const SAID_AFTER_FOCUS_MS = 1500;
 const SETTLED_MS = 400;
 /** After the ten seconds end, the worker has handed the message to the sender. */
 const COUNTDOWN_SETTLES_MS = 1500;
+
+/** Every read of Messages takes its turn here, so a countdown's start and its Cancel never wait behind them (sc-134137). */
+const gate = createReadGate();
 
 export interface PageBack {
   label: string;
@@ -455,7 +459,10 @@ export function EventMessages({
     }
     let current = true;
 
-    api.guestMessages(event.id).then(
+    gate(
+      () => api.guestMessages(event.id),
+      () => !current,
+    ).then(
       (found) => {
         if (!current) return;
         failing.answered('list');
@@ -484,7 +491,10 @@ export function EventMessages({
     if (!reads) return undefined;
     let current = true;
 
-    api.waitingForCredits(event.id).then(
+    gate(
+      () => api.waitingForCredits(event.id),
+      () => !current,
+    ).then(
       (found) => current && setHeld(found),
       () => undefined,
     );
@@ -501,7 +511,10 @@ export function EventMessages({
     if (!reads) return undefined;
     let current = true;
 
-    api.automaticMessages(event.id).then(
+    gate(
+      () => api.automaticMessages(event.id),
+      () => !current,
+    ).then(
       (card) => current && setAuto({ kind: 'loaded', card }),
       () => current && setAuto((was) => (was.kind === 'loaded' ? was : { kind: 'failed' })),
     );
@@ -544,7 +557,10 @@ export function EventMessages({
     if (sentDay == null) return undefined;
     let current = true;
 
-    api.automaticSend(event.id, sentDay).then(
+    gate(
+      () => api.automaticSend(event.id, sentDay),
+      () => !current,
+    ).then(
       (found) => {
         if (!current) return;
         setSentSend(found);
@@ -565,7 +581,10 @@ export function EventMessages({
     }
     let current = true;
 
-    api.guestMessage(event.id, openId).then(
+    gate(
+      () => api.guestMessage(event.id, openId),
+      () => !current,
+    ).then(
       (found) => {
         if (!current) return;
         failing.answered('open');
@@ -593,7 +612,11 @@ export function EventMessages({
 
     readFewAtATime(
       followIds.split(' '),
-      (id) => api.guestMessage(event.id, id),
+      (id) =>
+        gate(
+          () => api.guestMessage(event.id, id),
+          () => !current,
+        ),
       () => !current,
     ).then(
       (found) => {
@@ -1588,7 +1611,7 @@ export function EventMessages({
               : {
                   line: `${busy}${
                     row.state === 'countdown'
-                      ? row.sendsAt == null
+                      ? row.sendsAt == null || countdownReads(row) <= 0
                         ? `${audience} · ${t('eventMessages.sending')}`
                         : t('eventMessages.sendingIn', {
                             count: countdownReads(row, { lowest: 1 }),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { READS_AT_ONCE, readFewAtATime } from './readFewAtATime.ts';
+import { READS_AT_ONCE, ReadStopped, createReadGate, readFewAtATime } from './readFewAtATime.ts';
 
 describe('readFewAtATime', () => {
   it('never has more than two reads out at once, and answers in the order asked', async () => {
@@ -52,5 +52,73 @@ describe('readFewAtATime', () => {
 
   it('reads nothing for no ids', async () => {
     expect(await readFewAtATime([], () => Promise.resolve(1))).toEqual([]);
+  });
+});
+
+describe('createReadGate', () => {
+  const later = () => {
+    let done = (_: string) => {};
+    const promise = new Promise<string>((resolve) => {
+      done = resolve;
+    });
+
+    return { promise, done: (value: string) => done(value) };
+  };
+
+  it('lets no more than two reads out at once, from every caller, and starts the next as one ends', async () => {
+    const gate = createReadGate();
+    const reads = ['a', 'b', 'c'].map(() => later());
+    const started: number[] = [];
+    const answers = reads.map((read, index) =>
+      gate(() => {
+        started.push(index);
+        return read.promise;
+      }),
+    );
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+    await settle();
+
+    expect(started).toEqual([0, 1]);
+    reads[0]?.done('A');
+    expect(await answers[0]).toBe('A');
+    await settle();
+
+    expect(started).toEqual([0, 1, 2]);
+  });
+
+  it('never starts a read stopped before its turn, and the next takes its place', async () => {
+    const gate = createReadGate(1);
+    const first = later();
+    let stop = false;
+    const asked: string[] = [];
+    const one = gate(() => {
+      asked.push('one');
+      return first.promise;
+    });
+    const two = gate(
+      () => {
+        asked.push('two');
+        return Promise.resolve('two');
+      },
+      () => stop,
+    );
+    const three = gate(() => {
+      asked.push('three');
+      return Promise.resolve('three');
+    });
+    stop = true;
+    first.done('one');
+
+    expect(await one).toBe('one');
+    await expect(two).rejects.toBeInstanceOf(ReadStopped);
+    expect(await three).toBe('three');
+    expect(asked).toEqual(['one', 'three']);
+  });
+
+  it('frees its turn when a read fails', async () => {
+    const gate = createReadGate(1);
+
+    await expect(gate(() => Promise.reject(new Error('gone')))).rejects.toThrow('gone');
+    expect(await gate(() => Promise.resolve('next'))).toBe('next');
   });
 });

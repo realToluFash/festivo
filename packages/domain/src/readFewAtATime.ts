@@ -19,3 +19,40 @@ export async function readFewAtATime<T>(
 
   return found;
 }
+
+/** A read the area no longer wants, never started. */
+export class ReadStopped extends Error {
+  constructor() {
+    super('read stopped before it started');
+  }
+}
+
+export type ReadGate = <T>(read: () => Promise<T>, stopped?: () => boolean) => Promise<T>;
+
+/** Every read an area makes waits its turn here, so no more than `atOnce` are out at once however often the area reads again, and a write (a countdown's start, its Cancel) always finds a connection free: Android opens five to a host, iOS four (sc-134137). A read whose `stopped` says so by its turn never starts, and rejects with ReadStopped. */
+export function createReadGate(atOnce = READS_AT_ONCE): ReadGate {
+  let out = 0;
+  const waiting: (() => void)[] = [];
+  const next = () => {
+    while (out < atOnce && waiting.length > 0) waiting.shift()?.();
+  };
+
+  return <T>(read: () => Promise<T>, stopped: () => boolean = () => false) =>
+    new Promise<T>((resolve, reject) => {
+      waiting.push(() => {
+        if (stopped()) {
+          reject(new ReadStopped());
+          return;
+        }
+        out += 1;
+        Promise.resolve()
+          .then(read)
+          .then(resolve, reject)
+          .finally(() => {
+            out -= 1;
+            next();
+          });
+      });
+      next();
+    });
+}
