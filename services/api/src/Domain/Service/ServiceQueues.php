@@ -19,13 +19,11 @@ use App\Realtime\RealtimePublisher;
 use App\Repository\ServiceQueueRepository;
 use Closure;
 use DateTimeImmutable;
-use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
 use Psl\Math;
 use Psl\Str;
 use Psl\Vec;
-use Psr\Clock\ClockInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
@@ -46,7 +44,7 @@ final readonly class ServiceQueues
         private Auditor $auditor,
         private RealtimePublisher $realtimePublisher,
         private TranslatorInterface $translator,
-        private ClockInterface $clock,
+        private ServiceWrites $serviceWrites,
     ) {
     }
 
@@ -129,20 +127,10 @@ final readonly class ServiceQueues
         });
     }
 
-    /**
-     * Under the lock every service write takes, but without ServiceWrites' course and room reads: an order changes neither, and reading them twice held the lead's answer back (sc-36033).
-     *
-     * @return QueueRead
-     */
+    /** @return QueueRead */
     private function changed(Event $event, SeatingSection $section, Closure $change): array
     {
-        $changed = $this->entityManager->wrapInTransaction(function () use ($event, $change): bool {
-            $this->entityManager->lock($event, LockMode::PESSIMISTIC_WRITE);
-            $changed = $change($this->clock->now());
-            $this->entityManager->flush();
-
-            return $changed;
-        });
+        $changed = $this->serviceWrites->locked($event, [], $change);
         $queue = $this->queueOrders->readOf($section);
 
         if ($changed) {
