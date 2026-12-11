@@ -60,7 +60,7 @@ appId: host.exp.Exponent
       true: ${ORIENT != 'PORTRAIT'}
     commands:
       - swipe:
-          start: 30%, 40%
+          start: 30%, 55%
           end: 30%, 12%
           duration: 2500
 - extendedWaitUntil:
