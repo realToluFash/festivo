@@ -67,6 +67,15 @@ class RunFailures(unittest.TestCase):
         lines = failures(Gh(jobs=[job("All checks", 1004)]))
         self.assertEqual(lines[1:], ['  {"api":{"result":"failure"}}'])
 
+    def test_a_gate_that_failed_beside_only_a_cancelled_job_prints_its_own_log(self):
+        gh = Gh(jobs=[job("Web tests 2/4", 1006, conclusion="cancelled", step=None),
+                      job("All checks", 1004)])
+        self.assertEqual(failures(gh), [
+            f"Web tests 2/4 · cancelled · https://github.com/o/r/actions/runs/{RUN}/job/1006",
+            f"All checks · failed at Run · https://github.com/o/r/actions/runs/{RUN}/job/1004",
+            '  {"api":{"result":"failure"}}'])
+        self.assertEqual(gh.asked, [1004])
+
     def test_two_failed_jobs_each_print_their_own_40_lines(self):
         web = "".join(f"Web\tBuild\t2026-12-03T10:00:00.1Z web line {n}\n" for n in range(1, 61))
         gh = Gh(jobs=[job("API", 1002, step="Tests"), job("Web", 1005, step="Build"),

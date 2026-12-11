@@ -246,14 +246,14 @@ def job_line(job):
 
 def run_failures(run_id, logs=True, tail=40):
     """A run's failed and cancelled jobs, one line each, the gate last; with logs, each
-    failed job's own last lines under it. The gate's log only when it failed alone."""
+    failed job's own last lines under it. The gate's log only when no other job failed."""
     try:
         jobs = github.run_jobs(run_id)
     except github.GitHubError as error:
         return [f"(jobs unavailable: {str(error).splitlines()[0]})"]
     jobs = sorted((j for j in jobs if j.get("conclusion") not in PASSED),
                   key=lambda j: j["name"] == GATE)
-    alone = [j["name"] for j in jobs] == [GATE]
+    alone = [j["name"] for j in jobs if j.get("conclusion") != "cancelled"] == [GATE]
     lines = []
     for job in jobs:
         line = job_line(job)
