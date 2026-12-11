@@ -16,6 +16,7 @@ use App\Domain\Seating\Print\Model\PartPage;
 use App\Domain\Seating\Print\Model\PlanItem;
 use App\Domain\Seating\Print\Model\Point;
 use App\Domain\Seating\Print\Model\Ref;
+use App\Domain\Seating\Print\Model\Segment;
 use App\Domain\Seating\Print\Model\Sheet;
 use App\Domain\Seating\Print\Model\Solid;
 use App\Domain\Seating\Print\Model\Wording;
@@ -259,6 +260,8 @@ final readonly class PartedSheet
             $fit = new Frame($s, $x0 - $cell->box->x0 * $s, $y0 - $cell->box->y0 * $s, $w, $h, $mid, $keyX0 - PlanKey::GAP / 2);
             $part = self::onPaper($cell->box, $fit);
             $frame = new Box($part->x0 - $bleed['left'], $part->y0 - $bleed['top'], $part->x1 + $bleed['right'], $part->y1 + $bleed['bottom']);
+            $edge = $frame->grown(2.0);
+            $reach = new Box($bleed['left'] > 0 ? $edge->x0 : 0.0, $bleed['top'] > 0 ? $edge->y0 : 0.0, $bleed['right'] > 0 ? $edge->x1 : $w, $bleed['bottom'] > 0 ? $edge->y1 : $h);
             $mine = Dict\flip(Vec\map($own, static fn (PlanItem $item): string => $item->id));
             $grey = Vec\filter($items, fn (PlanItem $item): bool => !isset($mine[$item->id]) && $this->solidOn($item, $fit)->box->crosses($frame));
             $within = new Box(
@@ -270,31 +273,38 @@ final readonly class PartedSheet
             $drawn = [...$own, ...$grey];
             $ratio = $this->roomW / Math\maxva(1, $this->roomL);
             $keyPlan = new Box($key->x0, $top, $key->x0 + Math\minva($key->w, self::KEY_PLAN * $ratio), $top + Math\minva(self::KEY_PLAN, $key->w / $ratio));
-            $matches = $this->matchesOf($cell, $cols, $rows, $part, ...Vec\map($own, fn (PlanItem $item): Solid => $this->solidOn($item, $fit)));
-            $matchNames = Vec\map($matches, $this->matchBox(...));
+            $ownSolids = Vec\map($own, fn (PlanItem $item): Solid => $this->solidOn($item, $fit));
             $scale = new Box($frame->x0, $frame->y1 + 9, $frame->x0 + (null === $this->scaleAt ? 0.0 : ($this->scaleAt)($s)), $frame->y1 + 24);
             $furniture = Vec\map($drawn, fn (PlanItem $item): Solid => $this->solidOn($item, $fit));
             $spaces = Vec\flat_map($drawn, fn (PlanItem $item): array => Vec\map($this->spacesOf[$item->id] ?? [], static fn (Box $space): Box => $space->scaled($s)->moved($fit->ox, $fit->oy)));
             $sheet = new Box(Sheet::PRINTABLE, $top, $fit->right(), Math\maxva($h - $under + 12, $scale->y1));
             $refs = [];
             $chips = [];
+            $matches = [];
             $placedBy = [];
+            $matchesBy = [];
             foreach ($variants as $n => [$refAt, $features]) {
                 if (!isset($placedBy[$refAt])) {
                     $placement = new ReferencePlacement($drawn, $refSets[$refAt], Vec\map($drawn, fn (PlanItem $item): Solid => $this->solids[$item->id]), $this->roomL, $top, Vec\keys($mine), $within, $this->deadline);
                     $placedBy[$refAt] = [] === $own ? [] : $placement->place($fit, [], 0);
+                    if (Iter\any($placedBy[$refAt], static fn (Ref $ref): bool => !$ref->fits) || Iter\count($placedBy[$refAt]) < Iter\count($own)) {
+                        return null;
+                    }
+                    $found = $this->matchesOf($cell, $cols, $rows, $part, $placedBy[$refAt], ...$ownSolids);
+                    if (null === $found) {
+                        return null;
+                    }
+                    $matchesBy[$refAt] = $found;
                 }
                 $placed = $placedBy[$refAt];
-                if (Iter\any($placed, static fn (Ref $ref): bool => !$ref->fits) || Iter\count($placed) < Iter\count($own)) {
-                    return null;
-                }
+                $matchNames = Vec\map($matchesBy[$refAt], $this->matchBox(...));
                 $pieces = Dict\map(PartPageNames::piecesIn($cell->box, ...$features), static fn (FeatureMark $one): FeatureMark => $one->onPaper($fit));
                 $named = [] === $pieces ? [] : new PartPageNames($pieces, $fit, $part, $frame, $furniture, $spaces, $placed, $keyPlan, $scale, $matchNames, $sheet, $this->roomW, $this->roomL)->place();
                 if (Iter\any($named, static fn (Chip $chip): bool => !$chip->fits)) {
                     return null;
                 }
                 if (0 === $n) {
-                    [$refs, $chips] = [$placed, $named];
+                    [$refs, $chips, $matches] = [$placed, $named, $matchesBy[$refAt]];
                 }
             }
             $pages[] = new PartPage(
@@ -305,6 +315,7 @@ final readonly class PartedSheet
                 $fit,
                 $part,
                 $frame,
+                $reach,
                 $own,
                 $grey,
                 $refs,
@@ -332,10 +343,15 @@ final readonly class PartedSheet
         return $this->solids[$item->id]->scaled($fit->s)->moved($fit->ox, $fit->oy);
     }
 
-    /** @return list<MatchLine> */
-    private function matchesOf(PartCell $cell, int $cols, int $rows, Box $part, Solid ...$solids): array
+    /**
+     * @param list<Ref> $refs
+     *
+     * @return ?list<MatchLine> each name kept off every reference and reference's line, at the first spot along its edge clear of the part's own chairs too, else the first clear of the references (sc-149337); null when an edge has no spot clear of the references
+     */
+    private function matchesOf(PartCell $cell, int $cols, int $rows, Box $part, array $refs, Solid ...$solids): ?array
     {
         $off = self::BLEED / 2;
+        $leaders = Vec\flat_map($refs, static fn (Ref $ref): array => Segment::path($ref->leader ?? []));
         $sides = [
             [$cell->col, $cell->row - 1, new Point($part->x0, $part->y0), new Point($part->x1, $part->y0), 0.0, -$off, false],
             [$cell->col + 1, $cell->row, new Point($part->x1, $part->y0), new Point($part->x1, $part->y1), $off, 0.0, true],
@@ -351,7 +367,15 @@ final readonly class PartedSheet
             $half = InstrumentSans::width(($this->nameOf)($letter), self::MATCH_PT) * 1.04 / 2 + 2;
             $spots = Vec\map(self::ALONG, static fn (float $t): Point => new Point($from->x + ($to->x - $from->x) * $t + $across, $from->y + ($to->y - $from->y) * $t + $level));
             $boxOf = static fn (Point $p): Box => $upright ? Box::around($p->x, $p->y, self::MATCH_PT, 2 * $half) : Box::around($p->x, $p->y, 2 * $half, self::MATCH_PT);
-            $label = Iter\search($spots, static fn (Point $p): bool => !Iter\any($solids, static fn (Solid $solid): bool => $solid->hits($boxOf($p)))) ?? $spots[0];
+            $unlabelled = Vec\filter($spots, static function (Point $p) use ($boxOf, $refs, $leaders): bool {
+                $wide = $boxOf($p)->grown(1.0);
+
+                return !Iter\any($refs, static fn (Ref $ref): bool => $wide->crosses($ref->box)) && !Iter\any($leaders, static fn (Segment $line): bool => $line->cuts($wide));
+            });
+            $label = Iter\search($unlabelled, static fn (Point $p): bool => !Iter\any($solids, static fn (Solid $solid): bool => $solid->hits($boxOf($p)))) ?? $unlabelled[0] ?? null;
+            if (null === $label) {
+                return null;
+            }
             $lines[] = new MatchLine($letter, $from, $to, $label, $upright);
         }
 
