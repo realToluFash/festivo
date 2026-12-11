@@ -60,6 +60,7 @@ import { ENQUIRIES_PAGES } from './enquiries.ts';
 import { ENQUIRY_EVENT_PAGES } from './enquiryToEvent.ts';
 import { ASSIST_PAGES } from './assistantDraft.ts';
 import { ASSISTANT_PAGES, AssistantAreas } from './AssistantAreas.tsx';
+import { SEAT_PAGES } from './seatAssistSeed.ts';
 import { BUDGET_ASSIST_PAGES, BudgetAssistant } from './BudgetAssistant.tsx';
 import { RUNNING_ORDER_PAGES } from './runningOrder.ts';
 import { ERASE_PAGES } from './enquiryErase.ts';
@@ -870,6 +871,11 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           <BoardPages pages={ASSISTANT_PAGES} />
           <h3>The assistant drafts a budget and costs a question (sc-108) · desktop, 1280 × 800</h3>
           <BoardPages pages={BUDGET_ASSIST_PAGES} />
+          <h3>
+            The assistant proposes seats beside Seating, accepted a table at a time (sc-3993) ·
+            desktop, 1280 × 800
+          </h3>
+          <BoardPages pages={SEAT_PAGES} />
           <h3>
             The assistant drafts a running order beside Schedule, accepted line by line (sc-3995) ·
             desktop, 1280 × 800

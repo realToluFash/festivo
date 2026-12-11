@@ -114,6 +114,7 @@ import {
   partedHall,
 } from './printKeyPlans.ts';
 import { type FeatureState, isFeatureState } from './roomFeatureStates.ts';
+import type { SeatAssist } from './seatAssist.ts';
 import { NOT_SHARED, SHARE_STATES, type Share, isShareState, shareOf } from './shareTables.ts';
 import {
   type Fold,
@@ -283,6 +284,7 @@ export interface Ui {
     chosen?: string[];
     stale?: boolean;
     auto?: AutoSeat;
+    assist?: SeatAssist | null | undefined;
   } | null;
   tablesSection: string | null;
   listTab: ListTab | null;
@@ -311,6 +313,8 @@ export interface Ui {
   share: Share;
   /** sc-4019: Auto-seat by group's one proposal for the event; its chairs are marked on the plan. */
   auto: AutoSeat;
+  /** sc-3993: the assistant's seating proposal, the asker's own; its chairs are marked on the plan and stamped in `auto`. */
+  assist?: SeatAssist | null | undefined;
   /** sc-1364: the host's notes on who sits together and who not at the same table. */
   notes: Notes;
   /** sc-4010: the guest list's access needs, checked against the room's features. */
