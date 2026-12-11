@@ -65,6 +65,7 @@ import {
   type RoomBlock,
   type RoomView,
   type RoomShape,
+  alertsWidth,
   columnFloor,
   columnOrder,
   offlineLines,
@@ -609,6 +610,7 @@ function Room({
   const alertsCard = (
     <Alerts
       alerts={alerts}
+      width={alertsWidth(shape)}
       tables={tables}
       read={read}
       tileRef={tileRef}
@@ -1165,6 +1167,7 @@ function alertStops(alert: RoomAlertRead): string[] {
 
 function Alerts({
   alerts,
+  width,
   tables,
   read,
   tileRef,
@@ -1174,6 +1177,7 @@ function Alerts({
   onChoose,
 }: {
   alerts: readonly RoomAlertRead[];
+  width: number | undefined;
   tables: readonly FloorTable[];
   read: FloorRead;
   tileRef: (key: string) => (node: ViewInstance | null) => void;
@@ -1203,7 +1207,7 @@ function Alerts({
   };
 
   return (
-    <View style={[styles.card, styles.side]} testID="room.alerts">
+    <View style={[styles.card, { width }]} testID="room.alerts">
       <Text size={20} weight="bold" accessibilityRole="header">
         {t('service.room.alerts.title')}
       </Text>
@@ -1626,7 +1630,6 @@ const styles = StyleSheet.create({
   },
   viewOn: { backgroundColor: tokens.colorCard },
   viewsWrap: { flexWrap: 'wrap' },
-  side: { width: 320 },
   sections: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
   section: { flexDirection: 'row', flexGrow: 1, flexBasis: 170, padding: tokens.spaceMd },
   sectionColumn: { flexBasis: 300 },
