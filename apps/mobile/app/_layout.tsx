@@ -6,6 +6,7 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 
+import { navigatorReady } from '../src/api.ts';
 import { showPushInForeground } from '../src/appPush.ts';
 import { LandingToast } from '../src/components/LandingToast.tsx';
 import { WindowOrigin } from '../src/components/Screen.tsx';
@@ -73,6 +74,7 @@ export default function RootLayout() {
 
   useEffect(() => {
     if (state !== 'loading') void SplashScreen.hideAsync();
+    if (state === 'ready') navigatorReady();
   }, [state]);
 
   if (state === 'loading') {
