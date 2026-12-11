@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace App\AI\Command;
 
+use App\AI\Evaluation\Ceiling;
 use App\AI\Evaluation\EvaluationSet;
-use App\AI\Evaluation\Evaluator;
+use App\AI\Evaluation\Question;
 use App\AI\Evaluation\Report;
+use App\AI\Evaluation\SetRunner;
+use App\AI\Exception\CeilingUnkept;
 use App\AI\Factory\AssistantFactory;
 use App\Enum\AssistantContext;
 use Psl\File;
@@ -31,7 +34,7 @@ final readonly class AssistantEvalCommand
     public const string REPORTS = 'evaluations/reports';
 
     public function __construct(
-        private Evaluator $evaluator,
+        private SetRunner $setRunner,
         private AssistantFactory $assistantFactory,
         private ClockInterface $clock,
         #[Autowire('%kernel.project_dir%')]
@@ -48,6 +51,12 @@ final readonly class AssistantEvalCommand
         string $context = '',
         #[Option(description: 'The commit the run ran on, for the report')]
         string $commit = 'unknown',
+        #[Option(description: 'USD this run may spend, the story\'s ceiling less what its earlier runs spent: no request is sent once the tally from each response reaches it')]
+        ?float $ceiling = null,
+        #[Option(description: 'After the first questions, project the set\'s cost × this factor, and send nothing more when that is over the ceiling')]
+        ?float $project = null,
+        #[Option(description: 'Send only this question, twice in a row, to see whether the second reads the cache')]
+        ?string $twice = null,
     ): int {
         if ('' !== (\getenv('CI') ?: '')) {
             return self::refuse($io, 'Evaluation runs never run in CI.');
@@ -59,6 +68,10 @@ final readonly class AssistantEvalCommand
             return self::refuse($io, Str\format('No context named "%s". The contexts are: %s.', $context, Str\join(Vec\map(AssistantContext::cases(), static fn (AssistantContext $c): string => $c->value), ', ')));
         }
 
+        if (null !== $project && null === $ceiling) {
+            return self::refuse($io, 'A projection needs a ceiling to project against: give --ceiling with --project.');
+        }
+
         $stream = $input instanceof StreamableInputInterface ? $input->getStream() : null;
         $key = Str\trim(null === $stream ? IO\input_handle()->readAll() : (string) \stream_get_contents($stream));
 
@@ -68,17 +81,29 @@ final readonly class AssistantEvalCommand
 
         $set = EvaluationSet::read($this->projectDir . '/evaluations', $known);
         $assistant = $this->assistantFactory->anthropicWithKey($key);
-        $startedAt = $this->clock->now();
-        $runs = [];
+        $questions = null === $twice ? $set->questions : Vec\filter($set->questions, static fn (Question $question): bool => $question->id === $twice);
 
-        foreach ($set->questions as $question) {
-            $io->writeln(Str\format('Asking %s…', $question->id));
-            $runs[] = $this->evaluator->run($assistant, $known, $question, $set->fixtures[$question->fixture]);
+        if (null !== $twice) {
+            if ([] === $questions) {
+                return self::refuse($io, Str\format('No question named "%s" in the %s set.', $twice, $known->value));
+            }
+
+            $questions = [$questions[0], $questions[0]];
         }
 
-        $report = new Report($known, $assistant->model(), $this->effort, $commit, $startedAt, $runs);
+        $limit = null === $ceiling ? null : new Ceiling($ceiling, $project);
+        $startedAt = $this->clock->now();
+
+        try {
+            $asked = $this->setRunner->run($assistant, $known, $questions, $set->fixtures, $limit, $io->writeln(...));
+        } catch (CeilingUnkept $e) {
+            return self::refuse($io, $e->getMessage());
+        }
+
+        $report = new Report($known, $assistant->model(), $this->effort, $commit, $startedAt, $asked->runs, $asked->price, $asked->notRun, $asked->stopped, null !== $twice, $limit);
         Filesystem\create_directory($this->projectDir . '/' . self::REPORTS);
         File\write($this->projectDir . '/' . self::REPORTS . '/' . $report->fileName(), $report->markdown(), File\WriteMode::MustCreate);
+        $io->writeln(Str\format('USD %.4f spent.', $report->usd() ?? 0.0));
         $io->writeln('services/api/' . self::REPORTS . '/' . $report->fileName());
 
         return Command::SUCCESS;

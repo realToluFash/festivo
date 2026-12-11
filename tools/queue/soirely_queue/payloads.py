@@ -232,6 +232,43 @@ def conflict(p, pr, story, row):
     next_lines(p, f"{SQ} {p.role} done {row['id']} --note \"brought main in\"")
 
 
+GATE = "All checks"
+PASSED = (None, "", "success", "skipped", "neutral")
+
+
+def job_line(job):
+    step = next((s["name"] for s in job.get("steps") or [] if s.get("conclusion") == "failure"),
+                None)
+    how = (f"failed at {step}" if step
+           else "cancelled" if job.get("conclusion") == "cancelled" else "failed")
+    return f"{job['name']} · {how} · {job.get('url', '')}"
+
+
+def run_failures(run_id, logs=True, tail=40):
+    """A run's failed and cancelled jobs, one line each, the gate last; with logs, each
+    failed job's own last lines under it. The gate's log only when no other job failed."""
+    try:
+        jobs = github.run_jobs(run_id)
+    except github.GitHubError as error:
+        return [f"(jobs unavailable: {str(error).splitlines()[0]})"]
+    jobs = sorted((j for j in jobs if j.get("conclusion") not in PASSED),
+                  key=lambda j: j["name"] == GATE)
+    alone = [j["name"] for j in jobs if j.get("conclusion") != "cancelled"] == [GATE]
+    lines = []
+    for job in jobs:
+        line = job_line(job)
+        lines.append(line)
+        quiet = " · cancelled · " in line or (job["name"] == GATE and not alone)
+        if not logs or quiet:
+            continue
+        try:
+            log = github.job_log(run_id, job["databaseId"], tail)
+        except github.GitHubError as error:
+            log = f"(log unavailable: {error})"
+        lines.extend("  " + text for text in log.splitlines())
+    return lines
+
+
 def main_red(p, db, row):
     runs = store.get_meta(db, "main_runs") or []
     p.add("main, newest first:")
@@ -240,9 +277,8 @@ def main_red(p, db, row):
               f" · {run['displayTitle']} · {run['url']}")
     failing = next((r for r in runs if r.get("conclusion") == "failure"), None)
     if failing:
-        log = github.failed_log(run=failing["databaseId"], tail=60)
-        p.add("", f"Failed log of {failing['databaseId']} (last 60 lines):",
-              *["  " + line for line in log.splitlines()])
+        p.add("", f"Failed jobs of {failing['databaseId']}, each with its last 40 lines:",
+              *run_failures(failing["databaseId"]))
     next_lines(p, f"{SQ} ops rerun {failing['databaseId'] if failing else '<run id>'}",
                f"{SQ} ops done {row['id']} --note \"<one line>\"")
 

@@ -60,6 +60,7 @@ import { ActionToast } from './ActionToast.tsx';
 import { AssistantButton, UnavailableLine } from '../assistant/AssistantParts.tsx';
 import { AssistantPanel, AssistantSheet } from '../assistant/AssistantFrame.tsx';
 import { useAssistant } from '../assistant/AssistantState.tsx';
+import { RunBar } from '../assistant/RunningOrder.tsx';
 import { formOf } from '../assistant/assistantModel.ts';
 
 const PANE_SIDE = 30;
@@ -388,6 +389,9 @@ export function EventFrame({
       {overlay}
       {bellPlace}
       {told}
+      {assistant != null && form === 'sheet' && !phone && (
+        <RunBar open={assistant.open} onReview={() => assistant.setOpen(true)} />
+      )}
       {assistant != null && form === 'sheet' && (
         <AssistantSheet
           assistant={assistant}

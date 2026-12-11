@@ -660,7 +660,7 @@ describe('a field hands its children the id its label shows under (sc-17333)', (
     );
     expect(
       labelLinkBroken(
-        `${shown}\n<FieldLabel value={{ labelID, line: error, invalidNameID }}>{children}</FieldLabel>`,
+        `${shown}\n<FieldLabel value={{ labelID, line: error, nameID }}>{children}</FieldLabel>`,
       ),
     ).toBe(false);
     expect(labelLinkBroken(`<Text>\n  {label}\n</Text>\n{children}`)).toBe(true);
@@ -2362,7 +2362,7 @@ describe('a pill with words grows with them rather than cutting them (sc-13281)'
 
 describe("a field's label inside the box wraps and the box grows (sc-13281)", () => {
   const text = readFileSync(join('src', 'steps', 'InsideField.tsx'), 'utf8');
-  const label = /<Text\s+nativeID=\{labelID\}[\s\S]*?<\/Text>/u.exec(text)?.[0] ?? '';
+  const label = /<Text\s+size=\{LABEL_LARGE\}[\s\S]*?<\/Text>/u.exec(text)?.[0] ?? '';
 
   it("never ends Nom de l'organisation in an ellipsis at the ninth step (QA #77151)", () => {
     expect(label).toMatch(/onLayout=/u);
@@ -2373,6 +2373,26 @@ describe("a field's label inside the box wraps and the box grows (sc-13281)", ()
     expect(text).toMatch(/minHeight: restingHeight/u);
     expect(text).toMatch(/\(restingHeight - labelHeight\) \/ 2/u);
     expect(text).toMatch(/\(labelHeight \* LABEL_SMALL\) \/ LABEL_LARGE/u);
+  });
+});
+
+describe("TalkBack never lands on a field's label inside the box (sc-35415)", () => {
+  const text = readFileSync(join('src', 'steps', 'InsideField.tsx'), 'utf8');
+
+  it('names the field by its unseen copy and hides the label it draws', () => {
+    expect(text).toMatch(/fieldName\(Platform\.OS, label, \{ labelID: nameID \}\)/u);
+    expect(text).toMatch(
+      /importantForAccessibility="no-hide-descendants"\s+style=\{\[styles\.label,/u,
+    );
+  });
+
+  it('keeps the step scroll view a stop only while the form overflows, so TalkBack can still scroll to a field below the fold', () => {
+    const step = readFileSync(join('src', 'steps', 'StepScreen.tsx'), 'utf8');
+
+    expect(step).toMatch(/onContentSizeChange=\{\(_, height\) => setContentHeight\(height\)\}/u);
+    expect(step).toMatch(
+      /Platform\.OS === 'android' && contentHeight <= sizes\.shown \? 'no' : 'auto'/u,
+    );
   });
 });
 

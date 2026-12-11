@@ -37,6 +37,7 @@ import {
 import { EVENT_ENQUIRIES, FORM_ENQUIRY } from '../../src/demo/enquiries/EnquiryToEventModel.ts';
 import { ERASE_BOARDS } from '../../src/demo/enquiries/EraseModel.ts';
 import { ASSISTANT_BOARDS } from '../../src/demo/assistant/AssistantBoards.ts';
+import { RUN_STATE_NAMES, runHref, runStart } from '../../src/demo/assistant/runningOrder.ts';
 import { FOCUSED_HEADER_BOARDS } from '../../src/demo/focusedHeader/FocusedHeaderBoards.ts';
 import { SIGN_OUT_SIZE_BOARDS } from '../../src/demo/signOutSize/SignOutSizeBoards.ts';
 import { SIDEBAR_SIZE_BOARDS } from '../../src/demo/sidebarSize/SidebarSizeBoards.ts';
@@ -188,6 +189,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: '38 · AI assistance · The assistant in the app, over Guests (sc-3983)',
     boards: ASSISTANT_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: '38 · AI assistance · The assistant drafts a running order, over Schedule (sc-3995)',
+    boards: RUN_STATE_NAMES.map((state) => ({
+      title: state,
+      what: runStart(state).name,
+      href: runHref(state) as Href,
+    })),
   },
   {
     page: '31221 · Enquiries · Erased after 12 months, and Delete enquiry (sc-31235)',

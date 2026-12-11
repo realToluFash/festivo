@@ -10,16 +10,19 @@ use App\AI\Model\Ask;
 use App\AI\Model\Tokens;
 use Throwable;
 
-/** Keeps the turn as it would have gone to the provider, and answers with what the test gives it (sc-3984), or fails as it is told to (sc-3989). */
+/** Keeps the turn as it would have gone to the provider and counts the asks, and answers with what the test gives it (sc-3984), or fails as it is told to (sc-3989). */
 final class RecordingAssistant implements AssistantInterface
 {
     public ?Ask $asked = null;
+
+    public int $sent = 0;
 
     public function __construct(
         public string $answer = 'Noted.',
         public int $inputTokens = 0,
         public int $outputTokens = 0,
         public ?Throwable $failure = null,
+        public string $model = 'recording',
     ) {
     }
 
@@ -35,12 +38,13 @@ final class RecordingAssistant implements AssistantInterface
 
     public function model(): string
     {
-        return 'recording';
+        return $this->model;
     }
 
     public function chat(Ask $ask): Answer
     {
         $this->asked = $ask;
+        ++$this->sent;
 
         if (null !== $this->failure) {
             throw $this->failure;

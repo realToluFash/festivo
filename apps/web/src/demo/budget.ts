@@ -1,6 +1,7 @@
 import { readerTag } from './guest.ts';
 import { type Category } from './vendors.ts';
 import { CATEGORY_WORDS } from './vendorsWords.ts';
+import { BUDGET_WORDS } from './budgetWords.ts';
 
 /** Budget A's sample (budget-a-spec.md §1): the wedding as Guests A counts it, in pounds, read on Tue, Nov 3 at 09:41 London time. */
 export const BUDGET_EVENT = 'evt-wed-4';
@@ -135,8 +136,17 @@ export function moneyRange(low: number, high: number): string {
   return low === high ? money(low) : `${money(low)} to ${money(high)}`;
 }
 
+/** As printed: two amounts that round to the same whole figure are one figure (sc-149071). */
+export function oneFigure(low: number, high: number): boolean {
+  return whole(low) === whole(high);
+}
+
 export function wholeRange(low: number, high: number): string {
-  return low === high ? whole(low) : `${whole(low)} to ${whole(high)}`;
+  return oneFigure(low, high) ? whole(low) : `${whole(low)} to ${whole(high)}`;
+}
+
+export function figureLine(low: number, high: number): string {
+  return oneFigure(low, high) ? BUDGET_WORDS.repliesDoNot : BUDGET_WORDS.rangeLine;
 }
 
 export function shortDay(day: string, locale = LOCALE): string {
