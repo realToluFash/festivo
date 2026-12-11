@@ -993,6 +993,10 @@ export const INVITATION = {
   ],
 };
 
+/** The hosts' note under the invitation, as the web's demo sends it (sc-3971). */
+export const INVITATION_NOTE =
+  'We would love you there with us. Children are very welcome, and there is a quiet room by the cloakroom for little ones who need a rest.\n\nAdaeze & Tunde';
+
 export const PREVIEW = {
   link: '[their own link]',
   /** The email notice's links, as the API's preview cuts them at the path: the guest's own token is not the writer's to see. */

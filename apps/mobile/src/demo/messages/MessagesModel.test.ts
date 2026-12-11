@@ -71,12 +71,12 @@ beforeAll(() =>
 const nameOf = (id: RowId) => (id.kind === 'draft' ? id.id : id.key);
 
 describe('the states', () => {
-  it('are the spec’s 42, the notice’s three, Who it reached’s eight, sc-32077’s nine, sc-3960’s, sc-3963’s, sc-3976’s 17, sc-46343’s 12, sc-3978’s, sc-3946’s, sc-3966’s seven, sc-4330’s, sc-83081’s eleven, sc-84143’s one, sc-3974’s list that did not load and its four automatic send states, sc-107762’s three, sc-124562’s one, sc-126757’s nothing ticked, sc-134137’s four, sc-3932’s 15, sc-134174’s three, sc-4329’s four Before you come sends and sc-31556’s 28, by both demos’ names', () => {
-    expect(MESSAGES_STATES).toHaveLength(264);
-    expect(MESSAGES_STATES.slice(-HELD_STATES.length - 3, -3)).toEqual([...HELD_STATES]);
-    expect(MESSAGES_STATES.slice(-30, -18)).toEqual([...BELL_STATES]);
-    expect(MESSAGES_STATES.slice(-33, -30)).toEqual(['titleFr', 'titleFrDraft', 'titleFrEnded']);
-    expect(MESSAGES_STATES.slice(-37, -33)).toEqual([
+  it('are the spec’s 42, the notice’s three, Who it reached’s eight, sc-32077’s nine, sc-3960’s, sc-3963’s, sc-3976’s 17, sc-46343’s 12, sc-3978’s, sc-3946’s, sc-3966’s seven, sc-4330’s, sc-83081’s eleven, sc-84143’s one, sc-3974’s list that did not load and its four automatic send states, sc-107762’s three, sc-124562’s one, sc-126757’s nothing ticked, sc-134137’s four, sc-3932’s 15, sc-134174’s three, sc-4329’s four Before you come sends, sc-31556’s 28 and sc-152467’s two invitations, by both demos’ names', () => {
+    expect(MESSAGES_STATES).toHaveLength(266);
+    expect(MESSAGES_STATES.slice(-HELD_STATES.length - 5, -5)).toEqual([...HELD_STATES]);
+    expect(MESSAGES_STATES.slice(-32, -20)).toEqual([...BELL_STATES]);
+    expect(MESSAGES_STATES.slice(-35, -32)).toEqual(['titleFr', 'titleFrDraft', 'titleFrEnded']);
+    expect(MESSAGES_STATES.slice(-39, -35)).toEqual([
       'checkWaiting',
       'checkOffline',
       'checkRefused',
@@ -165,6 +165,16 @@ describe('the states', () => {
     expect(startOf('tell', false).telling).toBe(true);
     expect(startOf('untold', false).untold).toBe(true);
     expect(startOf('invited', false).open).toEqual({ kind: 'many', key: 'invite' });
+    expect(MESSAGES_STATES.slice(-2)).toEqual(['invitedNote', 'invitedPlain']);
+    expect(startOf('invitedNote', true)).toMatchObject({
+      open: { kind: 'many', key: 'invite' },
+      inviteAs: 'note',
+    });
+    expect(startOf('invitedPlain', false)).toMatchObject({
+      open: { kind: 'many', key: 'invite' },
+      inviteAs: 'plain',
+    });
+    expect(startOf('invited', false).inviteAs).toBeUndefined();
     expect(startOf('scheduled', false)).toMatchObject({
       open: { kind: 'draft' },
       thread: { id: 'sched' },

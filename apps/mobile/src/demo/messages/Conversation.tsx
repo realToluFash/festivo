@@ -40,6 +40,7 @@ import {
   GUESTS,
   type GuestKey,
   INVITATION,
+  INVITATION_NOTE,
   type ManyKey,
   PARKING,
   PARKING_BODY,
@@ -1137,12 +1138,19 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
         ) : (
           <>
             <DayRule text={dayWords(DAYS.invite, talk.locale)} />
-            <SystemLine text={say.sentWhenLive(READER)} glyph="events" />
+            {m.inviteAs !== 'note' && <SystemLine text={say.sentWhenLive(READER)} glyph="events" />}
             <SoirelyCard
-              title={say.inviteTitle(EVENT, HOSTS)}
-              lines={INVITATION.lines}
+              title={m.inviteAs === 'plain' ? W.invitation : say.inviteTitle(EVENT, HOSTS)}
+              lines={m.inviteAs === 'plain' ? [] : INVITATION.lines}
               bits={[{ word: W.soirelysOwn }]}
             />
+            {m.inviteAs === 'note' && (
+              <HostBubble
+                subject={say.noteFrom(HOSTS)}
+                text={INVITATION_NOTE}
+                bits={[{ word: W.onTheirPage, where: 'page' }, { word: say.byAt(READER, NOW) }]}
+              />
+            )}
             {m.resending ? (
               <Resend talk={talk} of="invite" />
             ) : (
