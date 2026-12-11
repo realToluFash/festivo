@@ -1,0 +1,18 @@
+# sc-138190 control (b): another screen whose content runs past the keys (New event), keys UP in its name field, one slow upward drag from y 380 to y 200 at x 187 over 0.9 s. Run `keys on --se` first.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/new
+- extendedWaitUntil: { visible: { id: 'eventForm.name' }, timeout: 30000 }
+- waitForAnimationToEnd
+- tapOn: { id: 'eventForm.name' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'eventForm' }, timeout: 5000 }
+- takeScreenshot: se-ctl-b-before
+- swipe:
+    start: 187, 380
+    end: 187, 200
+    duration: 900
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'eventForm' }, timeout: 5000 }
+- takeScreenshot: se-ctl-b-after
