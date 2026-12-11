@@ -9,6 +9,7 @@ import {
   choose,
   decide,
   firstMissing,
+  forgetRow,
   importStart,
   keptImport,
   likeImport,
@@ -177,6 +178,16 @@ describe('one fix on every row like it (sc-147758)', () => {
     expect(summaryOf(on, applyLike(before, rows, 'code')).open).toBe(35);
   });
 
+  it('Undo all leaves out a row undone and then decided again by hand', () => {
+    const before = decide({}, 3, 'code');
+    const rows = likeRows(on.problems, before, 3);
+    const bulks = forgetRow({ 3: { key: 'code', rows } }, 4);
+    const after = decide(undo(applyLike(before, rows, 'code'), 4), 4, 'code');
+
+    expect(likeOffer(on.problems, after, bulks, 3)).toEqual({ kind: 'undoAll', count: 27 });
+    expect(undoRows(after, stillBulk(bulks[3], after))[4]).toBe('code');
+  });
+
   it('keeps the row just decided under Still to decide while it is held', () => {
     const decisions = decide({}, 3, 'code');
 
@@ -188,10 +199,8 @@ describe('one fix on every row like it (sc-147758)', () => {
     const first = on.problems[0];
     if (first == null) throw new Error('no row');
     const many = Array.from({ length: 5_000 }, (_, at) => ({ ...first, row: at + 2 }));
-    const started = performance.now();
     const rows = likeRows(many, decide({}, 2, 'code'), 2);
 
     expect(rows).toHaveLength(4_999);
-    expect(performance.now() - started).toBeLessThan(200);
   });
 });

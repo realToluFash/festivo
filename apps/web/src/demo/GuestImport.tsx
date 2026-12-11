@@ -39,6 +39,7 @@ import {
   decidedFix,
   firstMissing,
   fixesOf,
+  forgetRow,
   importStart,
   importStateOf,
   likeOffer,
@@ -181,7 +182,7 @@ function ImportPage({
 
   function undoRow(row: number): void {
     setDecisions((was) => undo(was, row));
-    setBulks((was) => Object.fromEntries(Object.entries(was).filter(([at]) => Number(at) !== row)));
+    setBulks((was) => forgetRow(was, row));
     tell(IW.undone(row));
   }
 

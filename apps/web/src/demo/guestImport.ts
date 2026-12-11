@@ -557,6 +557,14 @@ export function stillBulk(bulk: Bulk | undefined, decisions: Decisions): number[
   return bulk == null ? [] : bulk.rows.filter((row) => decisions[row] === bulk.key);
 }
 
+export function forgetRow(bulks: Bulks, row: number): Bulks {
+  return Object.fromEntries(
+    Object.entries(bulks)
+      .filter(([at]) => Number(at) !== row)
+      .map(([at, bulk]) => [at, { ...bulk, rows: bulk.rows.filter((one) => one !== row) }]),
+  );
+}
+
 export function undoRows(decisions: Decisions, rows: readonly number[]): Decisions {
   const gone = new Set(rows);
 
