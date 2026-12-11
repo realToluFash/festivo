@@ -162,7 +162,7 @@ export function resizable(item: FloorItem): boolean {
   return item.kind === 'table';
 }
 
-type Point = { x: number; y: number };
+export type Point = { x: number; y: number };
 
 type TableItem = Extract<FloorItem, { kind: 'table' }>;
 
@@ -297,19 +297,17 @@ function sideFrom(n: number, reach: number, s: number): number {
   return Math.max(40, Math.round((2 * Math.max(0, Math.abs(n) - reach)) / s));
 }
 
-/** A table's size as a handle drags it: the side the handle pulls follows the finger, mirrored about the middle, in whole cm. */
+/** A table's size as a handle drags it: the side the handle pulls follows the finger, mirrored about the middle, in whole cm. `at` is where the handle sat when the drag began. */
 export function resizedBy(
   item: FloorItem,
   handle: number,
+  at: Point,
   view: RoomView,
-  floor: Floor,
   x: number,
   y: number,
 ): { widthCm: number; lengthCm: number } | null {
   if (item.kind !== 'table') return null;
   const { s } = view;
-  const at = handlePoints(item, view, floor)[handle];
-  if (at == null) return null;
   const cx = view.ox + item.one.xCm * s;
   const cy = view.oy + item.one.yCm * s;
   const half = bodyHalf(item);

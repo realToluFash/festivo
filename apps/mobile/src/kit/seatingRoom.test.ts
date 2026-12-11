@@ -168,7 +168,10 @@ describe('a handle drag and a twist', () => {
     const item = table({ shape: 'rectangular', widthCm: 180, lengthCm: 76 });
     const floor = { room, items: [item] };
 
-    expect(resizedBy(item, 3, v, floor, 646, 400)).toEqual({ widthCm: 240, lengthCm: 76 });
+    expect(resizedBy(item, 3, handlePoints(item, v, floor)[3]!, v, 646, 400)).toEqual({
+      widthCm: 240,
+      lengthCm: 76,
+    });
   });
 
   it('keeps the size a handle is picked up at, its reach taken off', () => {
@@ -183,7 +186,7 @@ describe('a handle drag and a twist', () => {
       for (const view of [v, fit]) {
         const floor = { room, items: [item] };
         handlePoints(item, view, floor).forEach((h, i) => {
-          const size = resizedBy(item, i, view, floor, h.x, h.y)!;
+          const size = resizedBy(item, i, h, view, h.x, h.y)!;
 
           expect(size.widthCm).toBeCloseTo(widthCm, -1);
           expect(size.lengthCm).toBeCloseTo(lengthCm, -1);
@@ -194,7 +197,9 @@ describe('a handle drag and a twist', () => {
   it('keeps a round table round', () => {
     const item = table({});
 
-    expect(resizedBy(item, 1, v, { room, items: [item] }, 676, 234)).toEqual({
+    const floor = { room, items: [item] };
+
+    expect(resizedBy(item, 1, handlePoints(item, v, floor)[1]!, v, 676, 234)).toEqual({
       widthCm: 200,
       lengthCm: 200,
     });

@@ -29,6 +29,7 @@ import {
   CHAIRS_FROM_SCALE,
   type Floor,
   HANDLE_DRAWN,
+  type Point,
   type RoomView,
   TARGET,
   chairPoints,
@@ -88,7 +89,7 @@ export interface RoomTouch {
 type Gesture =
   | { kind: 'pan'; view: RoomView; start: [number, number] }
   | { kind: 'move'; row: ListRow }
-  | { kind: 'resize'; row: ListRow; handle: number }
+  | { kind: 'resize'; row: ListRow; handle: number; at: Point }
   | {
       kind: 'pinch';
       view: RoomView;
@@ -154,9 +155,11 @@ function roomGestures(show: (live: Live | null) => void) {
   const handleUnder = (p: [number, number]) => {
     const row = chosenRow();
     if (now == null || row == null || !now.arranging) return null;
-    const at = handleAt(row.item, now.view, floorOf(now), p[0], p[1]);
+    const floor = floorOf(now);
+    const at = handleAt(row.item, now.view, floor, p[0], p[1]);
+    const point = at == null ? undefined : handlePoints(row.item, now.view, floor)[at];
 
-    return at == null ? null : { row, at };
+    return at == null || point == null ? null : { row, at, point };
   };
   const begin = (e: GestureResponderEvent) => {
     if (now == null) return;
@@ -177,7 +180,7 @@ function roomGestures(show: (live: Live | null) => void) {
     const p = down;
     const handle = handleUnder(p);
     if (handle != null) {
-      gesture = { kind: 'resize', row: handle.row, handle: handle.at };
+      gesture = { kind: 'resize', row: handle.row, handle: handle.at, at: handle.point };
       return;
     }
     const item = now.arranging
@@ -229,7 +232,7 @@ function roomGestures(show: (live: Live | null) => void) {
       return;
     }
     const [x, y] = local(e);
-    const size = resizedBy(cur.row.item, cur.handle, now.view, floorOf(now), x, y);
+    const size = resizedBy(cur.row.item, cur.handle, cur.at, now.view, x, y);
     if (size != null) {
       const widthCm = now.snap(size.widthCm);
       const { xCm, yCm } = cur.row.item.one;
