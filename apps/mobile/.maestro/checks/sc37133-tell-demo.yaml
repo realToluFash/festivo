@@ -1,0 +1,14 @@
+# sc-37133: the app's design demo of Tell {client} at state ${STATE}, in ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/tell-client?state=${STATE}
+- extendedWaitUntil:
+    {
+      visible: { id: 'enquiry\.reach|enquiry\.consultations|tell\.message|tell\.offer\.tell' },
+      timeout: 30000,
+    }
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- assertVisible: { id: 'enquiry\.consultations|tell\.message|tell\.offer\.tell' }
+- takeScreenshot: demo
