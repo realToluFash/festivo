@@ -91,7 +91,6 @@ export interface Line {
   from: Item | null;
   at: LineAt;
   saved: Item | null;
-  /** An Undo the API refused: the line stays Added or Saved and says so. */
   notBack: boolean;
 }
 
@@ -406,7 +405,6 @@ export function undoLines(
   return { items: now, lines: next, notBack, opened };
 }
 
-/** The card's Discard: every open and refused line comes off, a line already Added or Saved stays, and nothing changes. */
 export function discardRest(proposal: Proposal): Proposal {
   const kept = proposal.lines.filter((line) => line.saved != null);
 
