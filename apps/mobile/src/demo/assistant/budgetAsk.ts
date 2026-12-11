@@ -118,8 +118,11 @@ export function spokenCard(card: CostCard): string {
     ...card.unknown.map((name) => `${name}, ${BA.notPricedYet}, ${BA.notKnown}`),
   ];
 
+  const plainRise = card.unknown.length === 0 && card.moved.length > 0;
+  const headline = plainRise ? `${BA.rise} ${headlineOf(card)}` : headlineOf(card);
+
   return [
-    `${BA.rise} ${headlineOf(card)}, ${card.lands}.`,
+    `${headline}, ${card.lands}.`,
     `${BA.askedAs} ${card.askedAs}`,
     `${BA.whatItUsed}: ${lines.join('. ')}.`,
     BA.unmovedAbsent,
@@ -132,6 +135,13 @@ export interface BudgetReply {
   lookedAt: readonly string[];
 }
 
+function typed(question: string): string {
+  return question
+    .trim()
+    .replace(/[?.!\s]+$/u, '')
+    .toLocaleLowerCase(LOCALE);
+}
+
 /** The app's answers in sc-108: no draft (sc-93), and a cost question answered by sc-86, never by the model. */
 export function budgetReplyOf(
   question: string,
@@ -139,14 +149,15 @@ export function budgetReplyOf(
   lines: readonly Line[] = LINES,
 ): BudgetReply | null {
   if (/draft/iu.test(question)) return { words: [BA.onComputer], cost: null, lookedAt: [] };
-  const costs = [...BA.costChips, Q_REMOVE, Q_HUGE].includes(question);
-  if (!costs) return null;
+  const asked = typed(question);
+  const known = [...BA.costChips, Q_REMOVE, Q_HUGE].find((one) => typed(one) === asked);
+  if (known == null) return null;
   if (!seesBudget) return { words: [BA.cannotSee], cost: null, lookedAt: [] };
-  if (question === Q_REMOVE) return { words: [BA.unmatched], cost: null, lookedAt: [] };
-  if (question === Q_HUGE)
+  if (known === Q_REMOVE) return { words: [BA.unmatched], cost: null, lookedAt: [] };
+  if (known === Q_HUGE)
     return { words: [BA.couldNotCost, BA.overLimit], cost: null, lookedAt: ['the budget'] };
   const card =
-    question === BA.costChips[1] ? costCard('days', 1, lines) : costCard('guests', 20, lines);
+    known === BA.costChips[1] ? costCard('days', 1, lines) : costCard('guests', 20, lines);
 
   return { words: [BA.figuresOurs], cost: card, lookedAt: ['the budget'] };
 }

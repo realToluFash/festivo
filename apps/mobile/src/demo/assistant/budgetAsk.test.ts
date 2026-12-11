@@ -12,6 +12,7 @@ import {
   costCard,
   headlineOf,
   movedWords,
+  spokenCard,
 } from './budgetAsk.ts';
 
 describe('sc-108 in the app', () => {
@@ -52,6 +53,20 @@ describe('sc-108 in the app', () => {
 
     expect(headlineOf(card)).toBe('At least +£1,360, full cost not known');
     expect(card.unknown).toEqual(['Drinks package']);
+  });
+
+  it('reads the headline aloud as drawn, with Up by only on a plain rise', () => {
+    expect(spokenCard(costCard('guests', 20))).toMatch(/^Up by \+£1,800, If all come\./u);
+    expect(spokenCard(costCard('guests', 20, NOT_KNOWN_LINES))).toMatch(
+      /^At least \+£1,360, full cost not known, If all come\./u,
+    );
+  });
+
+  it('answers a cost question typed by hand, without its question mark or case', () => {
+    expect(budgetReplyOf('  what would 20 more guests cost ', true)).toEqual(
+      budgetReplyOf(BA.costChips[0], true),
+    );
+    expect(budgetReplyOf('What would one more day cost', true)?.cost?.kind).toBe('days');
   });
 
   it('gives no figure for a change sc-86 cannot take or refuses', () => {
