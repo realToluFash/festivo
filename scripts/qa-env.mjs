@@ -586,6 +586,21 @@ export function emulatorFor(args) {
 export const emulatorNamed = (open, emulators = CONFIG.emulators) =>
   open === 'api30' ? API30_EMULATOR.name : emulators[open].name;
 
+// The emulator refuses a second instance of an AVD, and says only that it exited.
+export function avdHolder(devices, nameOn, name, ours) {
+  const serials = [...(devices ?? '').matchAll(/^(emulator-\d+)\t/gm)].map((m) => m[1]);
+  const serial = serials
+    .filter((s) => s !== ours)
+    .find((s) => (nameOn(s) ?? '').split('\n')[0].trim() === name);
+  if (!serial) return null;
+  const port = Number(serial.slice('emulator-'.length));
+  return { serial, tester: TESTERS.find((t) => qaConfig(t).emulatorPort === port) ?? null };
+}
+
+export const heldAvdMessage = (name, { serial, tester }) =>
+  `${name} is already running on ${serial}${tester ? `, tester ${tester}'s console` : ''}. ` +
+  'One per machine: wait for it to finish, or open your own phone without --api30.';
+
 // An emulator's 127.0.0.1 is itself; reversed, these reach the host's, as on a simulator.
 export function reversedPorts(ports, env = process.env) {
   const reached = [
@@ -1676,41 +1691,26 @@ function createEmulators() {
   }
   const tools = androidTools();
   const existing = (capture(tools.emulator, ['-list-avds'], { env: tools.env }) ?? '').split('\n');
-  setUpLocalEmulators(tools, Object.values(CONFIG.emulators), existing);
-  setUpApi30Emulator(tools, existing);
-}
-
-function setUpApi30Emulator(tools, existing) {
-  const avd = API30_EMULATOR;
-  const image = api30Image();
-  const [, version, tag, abi] = image.split(';');
-  if (existing.includes(avd.name)) {
-    console.log(`  ${avd.name}: already there`);
-  } else if (!existsSync(join(tools.sdk, 'system-images', version, tag, abi))) {
-    console.log(`  ${avd.name}: not made, ${image} is not installed: sdkmanager "${image}"`);
-    return;
-  } else if (existsSync(tools.avdmanager)) {
-    const created = spawnSync(
-      tools.avdmanager,
-      ['create', 'avd', '-n', avd.name, '-k', image, '-d', avd.device],
-      { input: 'no\n', env: tools.env },
-    );
-    console.log(
-      created.status === 0
-        ? `  ${avd.name}: created on ${image} in ${tools.vars.ANDROID_AVD_HOME}`
-        : `  ${avd.name}: could not create one on ${image}`,
-    );
-  }
-  raiseAvdRam(join(tools.vars.ANDROID_AVD_HOME, `${avd.name}.avd`), avd);
+  setUpLocalEmulators(
+    tools,
+    [...Object.values(CONFIG.emulators), { ...API30_EMULATOR, image: api30Image() }],
+    existing,
+  );
 }
 
 export function setUpLocalEmulators(tools, emulators, existing) {
   const canCreate = existsSync(tools.avdmanager);
   if (!canCreate) console.log(missingCmdlineTools(tools));
-  const image = canCreate ? playImage(tools.sdk) : null;
+  const playStore = canCreate ? playImage(tools.sdk) : null;
   for (const avd of emulators) {
+    const image = avd.image ?? playStore;
     if (existing.includes(avd.name)) {
       console.log(`  ${avd.name}: already there`);
+    } else if (
+      avd.image &&
+      !existsSync(join(tools.sdk, 'system-images', ...image.split(';').slice(1)))
+    ) {
+      console.log(`  ${avd.name}: not made, ${image} is not installed: sdkmanager "${image}"`);
     } else if (canCreate) {
       const created = spawnSync(
         tools.avdmanager,
@@ -2813,6 +2813,13 @@ async function bootEmulator(tools, name) {
     console.log(`  ${name}: already running on ${emulatorSerial()}`);
     return;
   }
+  const holder = avdHolder(
+    capture(tools.adb, ['devices'], { env: tools.env }),
+    (serial) => capture(tools.adb, ['-s', serial, 'emu', 'avd', 'name'], { env: tools.env }),
+    name,
+    emulatorSerial(),
+  );
+  if (holder) throw new Error(heldAvdMessage(name, holder));
   if (running) await stopEmulator(tools);
 
   const args = [
