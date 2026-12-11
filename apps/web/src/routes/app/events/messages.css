@@ -1179,6 +1179,11 @@ textarea.mg-field::placeholder {
   outline: none;
 }
 
+.mg .mg-bubble[tabindex='-1']:focus-visible {
+  outline: 2px solid var(--colorAccent);
+  outline-offset: 2px;
+}
+
 .mg-radio-row.is-person {
   display: grid;
   grid-template-columns: 22px 1fr;

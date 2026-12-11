@@ -4,6 +4,10 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const thread = readFileSync(join('src', 'components', 'messages', 'Thread.tsx'), 'utf8');
+const host = thread.slice(
+  thread.indexOf('export function HostMessage'),
+  thread.indexOf('export function SentMessage'),
+);
 const sent = thread.slice(
   thread.indexOf('export function SentMessage'),
   thread.indexOf('function WhoItReached'),
@@ -15,7 +19,7 @@ const who = thread.slice(
 
 describe('a sent message’s receipt, as the demo draws it (qa6’s #142083 on sc-3932)', () => {
   it('opens the line under the words with the page mark and On their page', () => {
-    expect(sent).toMatch(/<Bubble[\s\S]*?onPage\s*\/>/);
+    expect(host).toMatch(/<Bubble[^>]*onPage=\{onPage\} \/>/);
     expect(thread).toContain('<MessageGlyph name="page" size={14} ink={INK2} />');
     expect(thread).toContain("{`${t('eventMessages.onTheirPage')} · ${line}`}");
   });
