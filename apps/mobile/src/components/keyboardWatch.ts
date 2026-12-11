@@ -103,7 +103,7 @@ export function useKeysCover(
     on?: boolean;
     /** Where the view starts on screen beyond what it measures: inside a sheet it measures from the sheet's own top. */
     offset?: number;
-    /** How far iOS's bar over a hardware keyboard reaches up the screen, as useBarOver hears it: covered while iOS says the keys are down, which holds through a refusal's blur only because useBarOver keeps the bar for BAR_GONE_MS while a field takes the focus again (sc-121298). */
+    /** How far iOS's bar over a hardware keyboard reaches up the screen, as useBarOver hears it: covered while iOS reports the keys down or no higher than the bar, which holds through a refusal's blur only because useBarOver keeps the bar for BAR_GONE_MS while a field takes the focus again (sc-121298). */
     bar?: number;
   } = {},
 ): { cover: number; room: number | null; measure: () => void } {
