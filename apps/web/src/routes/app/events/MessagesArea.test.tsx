@@ -1386,6 +1386,64 @@ describe('Messages at a desk (sc-3942)', () => {
       vi.useRealTimers();
     });
 
+    it('says It went, never to check the connection, when a Cancel’s wait ends after the countdown (sc-151896)', async () => {
+      let refuse: (() => void) | undefined;
+      const press = sendNew(
+        [
+          () =>
+            new Promise<Response>((_, reject) => {
+              refuse = () => reject(new TypeError('offline'));
+            }),
+        ],
+        { state: 'countdown', sendsAt: soon() },
+      );
+      const cancel = await press();
+      const shown: string[] = [];
+      const watch = new MutationObserver(() => {
+        for (const line of [OFFLINE, WENT]) if (screen.queryByText(line) != null) shown.push(line);
+      });
+      watch.observe(document.body, { childList: true, subtree: true, characterData: true });
+
+      vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+      fireEvent.click(cancel);
+      await waitFor(() => expect(refuse).toBeDefined());
+      vi.setSystemTime(Date.now() + 21_000);
+      refuse?.();
+
+      expect(await screen.findByText(WENT)).toBeTruthy();
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull());
+      watch.disconnect();
+      vi.useRealTimers();
+
+      expect(shown).not.toContain(OFFLINE);
+      expect(screen.queryByText(OFFLINE)).toBeNull();
+    });
+
+    it('keeps the connection line and Cancel when a Cancel’s wait ends with seconds left (sc-151896)', async () => {
+      let refuse: (() => void) | undefined;
+      const press = sendNew(
+        [
+          () =>
+            new Promise<Response>((_, reject) => {
+              refuse = () => reject(new TypeError('offline'));
+            }),
+        ],
+        { state: 'countdown', sendsAt: soon() },
+      );
+      const cancel = await press();
+
+      vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+      fireEvent.click(cancel);
+      await waitFor(() => expect(refuse).toBeDefined());
+      vi.setSystemTime(Date.now() + 5_000);
+      refuse?.();
+
+      expect(await screen.findByText(OFFLINE)).toBeTruthy();
+      expect(screen.queryByText(WENT)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
+      vi.useRealTimers();
+    });
+
     it('says It went once, not again when Sending… turns to who it reached', async () => {
       const reads = { state: 'countdown', sendsAt: soon() } as {
         state: 'countdown' | 'sent';

@@ -11,13 +11,23 @@ const stop = page.slice(page.indexOf('const stopCountdown ='), page.indexOf('con
 
 describe('a Cancel that did not stop it, in the app (sc-134174)', () => {
   it('keeps the countdown and its Cancel after a refused Cancel, with the line under it', () => {
-    expect(stop).toContain('const after = afterRefusal(was, id, error);');
+    expect(stop).toContain('const after = afterRefusal(was, id, error, over);');
     expect(stop).toMatch(
-      /if \(after\.stopped\) stopped\(message, id\);\s*else setMissed\(after\.missed\);/,
+      /if \(after\.stopped\) return stopped\(message, id\);\s*setMissed\(after\.missed\);/,
     );
     expect(page).toMatch(
       /<CountdownLine[\s\S]*?onCancel=\{onCancel\}[\s\S]*?\/>\s*\)\}\s*\{mine != null && <NotCancelledLine/,
     );
+  });
+
+  it('says It went, never the connection, when the wait ends with the ten seconds over, and checks Soirely did not stop it after all (sc-151896)', () => {
+    expect(stop).toMatch(
+      /holdCountdown\(counting, null\);\s*const over = countdownRunOut\(counting\);/,
+    );
+    expect(stop).toMatch(/setMissed\(after\.missed\);\s*if \(over\) readWent\(message, id\);/);
+    expect(
+      page.match(/stopCountdown\((null|one|shown), (sent|one|pendingFollow|shown)\)/g),
+    ).toHaveLength(4);
   });
 
   it('puts every countdown on the screen through the one with the line', () => {

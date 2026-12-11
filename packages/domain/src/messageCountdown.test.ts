@@ -7,6 +7,7 @@ import {
   countdownLeft,
   countdownNow,
   countdownReads,
+  countdownRunOut,
   countdownShows,
   forgetCountdowns,
   holdCountdown,
@@ -233,5 +234,31 @@ describe('what a countdown says at its end (qa4 #149391 on sc-134137)', () => {
 
   it('reads Sending… for a message Soirely gave no time', () => {
     expect(countdownNow({ id: 'none', sendsAt: null })).toEqual({ sending: true });
+  });
+});
+
+describe('a countdown run out under a Cancel still on its way (sc-151896)', () => {
+  it('has run out once its ten seconds are over, though the hold still shows its second', () => {
+    vi.useFakeTimers({ now: 1_000_000 });
+    const message = { id: 'late-cancel', sendsAt: at(1_010_000) };
+
+    countdownShows(message);
+    vi.setSystemTime(1_007_000);
+    holdCountdown(message, 3, 5_000);
+    expect(countdownRunOut(message)).toBe(false);
+    vi.setSystemTime(1_010_500);
+    expect(countdownRunOut(message)).toBe(true);
+    expect(countdownNow(message)).toEqual({ sending: false, count: 3 });
+  });
+
+  it('has not run out with seconds still left on it', () => {
+    vi.useFakeTimers({ now: 1_000_000 });
+    const message = { id: 'early-cancel', sendsAt: at(1_010_000) };
+
+    countdownShows(message);
+    vi.setSystemTime(1_001_000);
+    holdCountdown(message, 9, 5_000);
+    vi.setSystemTime(1_006_000);
+    expect(countdownRunOut(message)).toBe(false);
   });
 });

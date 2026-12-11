@@ -5,13 +5,14 @@ export type NotCancelled = 'offline' | 'retry' | 'went';
 /** The Cancel that did not stop a message (sc-134174): which message, its line, and how many Cancels have failed on it, so a repeat with the same words is said again. */
 export type Missed = { id: string; line: NotCancelled; tries: number };
 
-/** What a refused Cancel leaves: stopped after all when Soirely says an earlier one reached it, otherwise the line for why, one more try counted. */
+/** What a refused Cancel leaves: stopped after all when Soirely says an earlier one reached it, otherwise the line for why, one more try counted. Once its countdown is `over`, that line is It went (sc-151896). */
 export function afterRefusal(
   missed: Missed | null,
   id: string,
   error: unknown,
+  over: boolean,
 ): { stopped: true } | { stopped: false; missed: Missed } {
-  const refusal = cancelRefusal(error);
+  const refusal = cancelRefusal(error, over);
   if (refusal === 'cancelled') return { stopped: true };
 
   return {
