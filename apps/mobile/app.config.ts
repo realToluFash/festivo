@@ -85,6 +85,10 @@ const config: ExpoConfig = {
   },
   android: {
     package: 'com.soirely.app',
+    // EAS sets GOOGLE_SERVICES_JSON to the path of its secret file variable; the file is in no commit (sc-106955).
+    ...(process.env.GOOGLE_SERVICES_JSON
+      ? { googleServicesFile: process.env.GOOGLE_SERVICES_JSON }
+      : {}),
     adaptiveIcon: {
       foregroundImage: './assets/adaptive-icon.png',
       monochromeImage: './assets/adaptive-icon-mono.png',

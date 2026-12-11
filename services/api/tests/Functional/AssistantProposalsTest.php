@@ -347,7 +347,6 @@ final class AssistantProposalsTest extends ApiTestCase
             'context' => 'organiser',
             'sessionId' => $session,
             'messages' => [['role' => 'user', 'content' => '!tool get_event']],
-            'tools' => [['name' => 'get_event']],
         ]));
 
         self::assertResponseIsSuccessful();

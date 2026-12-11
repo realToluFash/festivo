@@ -29,6 +29,7 @@ import Svg, { Path } from 'react-native-svg';
 import { QuietButton } from '../components/Buttons.tsx';
 import { controlTaken } from '../components/focusedField.ts';
 import {
+  useBarOver,
   useKeysCover,
   useKeysUp,
   useOnScreenKeysUp,
@@ -44,7 +45,7 @@ import {
   useScreenScrollView,
   useWindowOrigin,
 } from '../components/Screen.tsx';
-import { dockInline, stepAvoidsKeys } from '../kit/keyboard.ts';
+import { dockInline, stepAvoidsKeys, stepFoot } from '../kit/keyboard.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { glide } from '../motion.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
@@ -190,9 +191,19 @@ export function StepScreen({
   const { width } = useWindowDimensions();
   const side = inSheet ? tokens.space5xl : width < 380 ? tokens.spaceXl : tokens.space3xl;
   const top = inSheet ? tokens.spaceLg : insets.top;
-  const bottom = keysUp || inSheet ? tokens.spaceXl : Math.max(insets.bottom, tokens.spaceLg);
-  const page = useRef<ViewInstance>(null);
+  const barOver = useBarOver();
   const measured = !stepAvoidsKeys(Platform.OS, kind === 'phone');
+  const { bottom, avoids } = stepFoot({
+    measured,
+    keysOnScreen,
+    barOver,
+    keysUp,
+    inSheet,
+    safeBottom: insets.bottom,
+    gap: tokens.spaceXl,
+    edge: tokens.spaceLg,
+  });
+  const page = useRef<ViewInstance>(null);
   const sheetTop = inSheet ? insets.top + SHEET_LIFTED_GAP : 0;
   const origin = useWindowOrigin();
   // Neither avoiding view hears of keys already up as a screen opens, and UIKit lifts an iPad's sheet only to the top, where a tall one still runs under them.
@@ -376,7 +387,7 @@ export function StepScreen({
       style={[styles.page, { paddingTop: top }, measured && { paddingBottom: cover }]}
       onLayout={measured ? measureCover : undefined}
     >
-      <KeyboardAvoidingView style={styles.grow} behavior="padding" enabled={!measured}>
+      <KeyboardAvoidingView style={styles.grow} behavior="padding" enabled={avoids}>
         {nav != null && (
           <View style={[styles.edge, { paddingHorizontal: side }]}>
             <View style={styles.column}>{nav}</View>

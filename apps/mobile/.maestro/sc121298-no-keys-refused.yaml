@@ -1,0 +1,25 @@
+# sc-121298: after sc121298-no-keys-fill and qa-env keys off, Send code refused, then tapped twice more. Screenshots: refused-1, refused-2, refused-3.
+appId: host.exp.Exponent
+---
+- tapOn:
+    id: 'redeem.event.send'
+- extendedWaitUntil:
+    visible: '.*(?:not a mobile number|no es un número de móvil|pas un numéro de mobile|não é um número de telemóvel).*'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: refused-1
+- tapOn:
+    id: 'redeem.event.send'
+- waitForAnimationToEnd:
+    timeout: 4000
+- assertVisible:
+    id: 'redeem.event.send'
+- takeScreenshot: refused-2
+- tapOn:
+    id: 'redeem.event.send'
+- waitForAnimationToEnd:
+    timeout: 4000
+- assertVisible:
+    id: 'redeem.event.send'
+- takeScreenshot: refused-3

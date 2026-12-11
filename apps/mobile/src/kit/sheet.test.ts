@@ -6,7 +6,6 @@ import {
   sheetDragCloses,
   sheetDragSpeed,
   sheetDragStarts,
-  sheetAvoidsKeys,
   sheetKeysCover,
   sheetPadding,
   sheetStripHas,
@@ -20,31 +19,16 @@ const sideways = { top: 0, bottom: 21, left: 59, right: 59 };
 const keys = { keysUp: true, windowHeight: 800, keysTop: 509 };
 
 describe('a sheet and the keys', () => {
-  it('lifts with the avoiding view only on an iPhone', () => {
-    expect(sheetAvoidsKeys('ios', true)).toBe(true);
-    expect(sheetAvoidsKeys('android', true)).toBe(false);
-    expect(sheetAvoidsKeys('ios', false)).toBe(false);
-    expect(sheetAvoidsKeys('android', false)).toBe(false);
-  });
-
-  it('pads an Android phone sheet by as much of its window as the keys cover', () => {
-    expect(sheetKeysCover({ avoids: sheetAvoidsKeys('android', true), ...keys })).toBe(291);
-  });
-
-  it('pads an iPad card by as much of its window as the keys cover, with no avoiding view to animate it (sc-103134)', () => {
-    expect(sheetKeysCover({ avoids: sheetAvoidsKeys('ios', false), ...keys })).toBe(291);
-  });
-
-  it('pads an iPhone sheet nothing for the keys, which the avoiding view clears', () => {
-    expect(sheetKeysCover({ avoids: sheetAvoidsKeys('ios', true), ...keys })).toBe(0);
+  it('pads a phone sheet by as much of its window as the keys cover, an iPhone with no avoiding view to replay its layout animation (sc-138190)', () => {
+    expect(sheetKeysCover(keys)).toBe(291);
   });
 
   it('pads nothing for keys that stop short of its window', () => {
-    expect(sheetKeysCover({ avoids: false, ...keys, keysTop: 801 })).toBe(0);
+    expect(sheetKeysCover({ ...keys, keysTop: 801 })).toBe(0);
   });
 
   it('has no cover while the keys are down', () => {
-    expect(sheetKeysCover({ avoids: false, ...keys, keysUp: false })).toBeNull();
+    expect(sheetKeysCover({ ...keys, keysUp: false })).toBeNull();
   });
 });
 

@@ -17,3 +17,7 @@ export function othersOf(sessions: readonly { id: string; thisDevice: boolean }[
     ? { count: sessions.length, sessionId: null }
     : { count: sessions.length - 1, sessionId: here.id };
 }
+
+export function thisDeviceAlone<T extends { thisDevice: boolean }>(sessions: readonly T[]): T[] {
+  return sessions.filter((session) => session.thisDevice);
+}
