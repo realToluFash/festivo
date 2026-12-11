@@ -124,6 +124,13 @@ function overlap(a: FloorBox, b: FloorBox): number {
   return w > 0 && h > 0 ? w * h : 0;
 }
 
+/** Zero for a pill wholly on the canvas, measured by its edges: the pill's area less its overlap leaves a rounding error, which would turn a clear place away (sc-146691). */
+function offCanvas(p: FloorBox, canvas: FloorBox): number {
+  const on = p.x0 >= canvas.x0 && p.x1 <= canvas.x1 && p.y0 >= canvas.y0 && p.y1 <= canvas.y1;
+
+  return on ? 0 : PILL_W * PILL_H - overlap(p, canvas);
+}
+
 /** Which of the six places one stack takes: the first where every pill is on the canvas and none covers a word, a pill or a tool; else the one that leaves least of it off the canvas or under a tool, then the one that covers least of the words and pills (sc-146691, as sc-140932 on a tablet). */
 export function clearStack(
   stack: readonly (readonly Anchor[])[],
@@ -134,8 +141,7 @@ export function clearStack(
   const boxes = (i: number) => stackPlaces(stack, i).map(pillBox);
   const lost = (i: number) =>
     boxes(i).reduce(
-      (n, p) =>
-        n + PILL_W * PILL_H - overlap(p, canvas) + tools.reduce((t, b) => t + overlap(p, b), 0),
+      (n, p) => n + offCanvas(p, canvas) + tools.reduce((t, b) => t + overlap(p, b), 0),
       0,
     );
   const covered = (i: number) =>
