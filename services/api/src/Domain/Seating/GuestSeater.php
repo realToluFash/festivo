@@ -399,7 +399,7 @@ final readonly class GuestSeater
 
         return new ApiException(
             ErrorCode::SeatingSeatTaken,
-            'seating.seat_taken_seated',
+            $place instanceof SeatingRow ? 'seating.seat_taken_seated_row' : 'seating.seat_taken_seated',
             previous: $previous,
             members: [...$members, 'nowAt' => [...self::refOf($place, $at->getSeat()), 'name' => self::placeName($place)]],
             parameters: ['{name}' => $this->nameOf($guest), '{place}' => self::placeName($place)],
