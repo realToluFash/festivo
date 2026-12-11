@@ -3,7 +3,17 @@ import { join, relative } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { dropHeldScreen, holdScreen, linkKind, takeHeldScreen } from './heldScreen.ts';
+import {
+  acceptsSession,
+  dropHeldScreen,
+  dropUncheckedScreen,
+  holdScreen,
+  holdUntilChecked,
+  linkKind,
+  sessionAccepted,
+  sessionRefused,
+  takeHeldScreen,
+} from './heldScreen.ts';
 
 const APP = join(import.meta.dirname, '..', 'app');
 
@@ -84,5 +94,87 @@ describe('the held screen', () => {
     dropHeldScreen();
 
     expect(takeHeldScreen()).toBeNull();
+  });
+});
+
+describe('a link opened on a stored session (sc-150336)', () => {
+  it('is held when the API refuses the session before accepting it', () => {
+    holdUntilChecked('soirely:///events/e1/my-night?day=2026-12-11&ask=1');
+    sessionRefused();
+
+    expect(takeHeldScreen()).toBe('/events/e1/my-night?day=2026-12-11&ask=1');
+  });
+
+  it('holds nothing once the API has accepted the session, though it refuses it later', () => {
+    holdUntilChecked('/notifications');
+    sessionAccepted();
+    sessionRefused();
+
+    expect(takeHeldScreen()).toBeNull();
+  });
+
+  it('is replaced by a second link', () => {
+    holdUntilChecked('/events/e1');
+    holdUntilChecked('/due/r1');
+    sessionRefused();
+
+    expect(takeHeldScreen()).toBe('/due/r1');
+  });
+
+  it('is waited on once: a second refusal holds nothing new', () => {
+    holdUntilChecked('/events/e1');
+    sessionRefused();
+    takeHeldScreen();
+    sessionRefused();
+
+    expect(takeHeldScreen()).toBeNull();
+  });
+
+  it('holds nothing after signing out or in here', () => {
+    holdUntilChecked('/events/e1');
+    dropUncheckedScreen();
+    sessionRefused();
+
+    expect(takeHeldScreen()).toBeNull();
+  });
+
+  it('is dropped with the held screen, as a door code or an invitation drops it', () => {
+    holdUntilChecked('/events/e1');
+    dropHeldScreen();
+    sessionRefused();
+
+    expect(takeHeldScreen()).toBeNull();
+  });
+
+  it('leaves a screen held signed out where it is when no link waits', () => {
+    holdScreen('/calendar');
+    sessionRefused();
+
+    expect(takeHeldScreen()).toBe('/calendar');
+  });
+});
+
+describe('acceptsSession', () => {
+  const signedIn = { headers: { Authorization: 'Bearer a' } };
+  const api = 'https://api.soirely.test/api';
+
+  it.each([200, 204, 403, 404, 409, 422])('a request on the session answered %i', (status) => {
+    expect(acceptsSession(`${api}/notifications`, signedIn, status)).toBe(true);
+  });
+
+  it.each([401, 500, 503])('not a request on the session answered %i', (status) => {
+    expect(acceptsSession(`${api}/notifications`, signedIn, status)).toBe(false);
+  });
+
+  it('not a request made with no session', () => {
+    expect(acceptsSession(`${api}/app-versions/minimum`, {}, 200)).toBe(false);
+  });
+
+  it('a refresh the API granted', () => {
+    expect(acceptsSession(new URL(`${api}/auth/refresh`), { method: 'POST' }, 200)).toBe(true);
+  });
+
+  it.each([400, 401, 500])('not a refresh answered %i', (status) => {
+    expect(acceptsSession(`${api}/auth/refresh`, { method: 'POST' }, status)).toBe(false);
   });
 });

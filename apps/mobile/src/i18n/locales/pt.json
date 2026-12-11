@@ -6382,6 +6382,7 @@
     "pickParty_other": "Agora escolha uma mesa para {{name}} e {{count, number}} acompanhantes.",
     "pickParty_many": "Agora escolha uma mesa para {{name}} e {{count, number}} de acompanhantes.",
     "race": "Alguém acabou de ocupar esse lugar. {{name}} continua sem lugar.",
+    "raceSeated": "Alguém acabou de ocupar esse lugar. {{name}} tem agora lugar em {{place}}.",
     "readOnly": "Pode ver e imprimir este plano, mas não alterá-lo.",
     "roomForNone_one": "Nenhuma outra mesa tem um lugar livre.",
     "roomForNone_other": "Nenhuma outra mesa tem lugar para as {{count, number}} pessoas. Mude-as uma de cada vez.",

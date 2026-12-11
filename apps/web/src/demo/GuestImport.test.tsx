@@ -459,7 +459,7 @@ describe('one fix on every row like it, in the web’s demo (sc-147758)', () => 
       within(rowNamed('Ada Okafor')).getByRole('button', { name: 'Undo all 28: Add +44' }),
     );
     expect(screen.getByRole('status').textContent).toBe(
-      'Add +44 on 28 more rows. 35 still to decide.',
+      'Add +44: applied to 28 more rows. 35 still to decide.',
     );
     expect(screen.queryByRole('heading', { level: 3, name: 'Ben Okafor' })).toBeNull();
 

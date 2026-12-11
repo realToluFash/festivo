@@ -11,6 +11,14 @@ export type HardLimitKey = 'live_events' | 'guests_per_event' | 'team_seats';
 
 export const ERROR_TYPE_PREFIX = 'https://soirely.com/errors/';
 
+/** A chair as `seating_seat_taken` names it. */
+export interface SeatNowAt {
+  kind: 'table' | 'row' | 'seat';
+  id: string;
+  seat: number;
+  name: string;
+}
+
 export interface Violation {
   propertyPath: string;
   message: string;
@@ -94,6 +102,8 @@ export interface Problem {
   party?: number;
   /** On `seating_seat_taken` for a chosen chair: who sits in it now. */
   takenBy?: string;
+  /** On `seating_seat_taken`: where a colleague has seated the guest it names, `name` a row's label (sc-145506). */
+  nowAt?: SeatNowAt;
   /** On `seating_guests_seated`: the field the refusal belongs beside, `seats`, `unusableSeats` or `unusable`. */
   field?: string;
   /** On `guest_replied`: the reply that keeps them invited and when, in the event's zone (sc-3788). */

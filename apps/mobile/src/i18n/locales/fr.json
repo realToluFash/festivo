@@ -6382,6 +6382,7 @@
     "pickParty_other": "Choisissez maintenant une table pour {{name}} et {{count, number}} accompagnants.",
     "pickParty_many": "Choisissez maintenant une table pour {{name}} et {{count, number}} d’accompagnants.",
     "race": "Quelqu’un vient de prendre cette place. {{name}} est toujours sans place.",
+    "raceSeated": "Quelqu’un vient de prendre cette place. {{name}} a maintenant une place à {{place}}.",
     "readOnly": "Vous pouvez consulter et imprimer ce plan, mais pas le modifier.",
     "roomForNone_one": "Aucune autre table n’a de place libre.",
     "roomForNone_other": "Aucune autre table ne peut accueillir les {{count, number}} personnes. Déplacez-les une par une.",
