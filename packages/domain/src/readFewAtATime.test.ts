@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { READS_AT_ONCE, ReadStopped, createReadGate, readFewAtATime } from './readFewAtATime.ts';
+import type { Timers } from './connection.ts';
+import {
+  READS_AT_ONCE,
+  ReadStopped,
+  ReadUnanswered,
+  createReadGate,
+  readFewAtATime,
+} from './readFewAtATime.ts';
 
 describe('readFewAtATime', () => {
   it('never has more than two reads out at once, and answers in the order asked', async () => {
@@ -120,5 +127,37 @@ describe('createReadGate', () => {
 
     await expect(gate(() => Promise.reject(new Error('gone')))).rejects.toThrow('gone');
     expect(await gate(() => Promise.resolve('next'))).toBe('next');
+  });
+  it('lets a read that never answers go once its turn is up, aborts it, and starts the next', async () => {
+    let run = () => {};
+    const timers: Timers = {
+      set: (fire) => {
+        run = fire;
+        return 1;
+      },
+      clear: () => {},
+    };
+    const gate = createReadGate(1, 20_000, timers);
+    let aborted = false;
+    const silent = gate(
+      (signal) =>
+        new Promise<string>(() => {
+          signal.addEventListener('abort', () => {
+            aborted = true;
+          });
+        }),
+    );
+    let nextStarted = false;
+    const after = gate(() => {
+      nextStarted = true;
+      return Promise.resolve('next');
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(nextStarted).toBe(false);
+    run();
+    await expect(silent).rejects.toBeInstanceOf(ReadUnanswered);
+    expect(aborted).toBe(true);
+    expect(await after).toBe('next');
   });
 });

@@ -35,7 +35,7 @@ import {
   serverClock,
   countdownDeadline,
   countdownEdges,
-  countdownReads,
+  countdownNow,
   readFewAtATime,
   createReadGate,
   type Who,
@@ -491,7 +491,7 @@ export function EventMessages({
     let current = true;
 
     gate(
-      () => api.guestMessages(event.id),
+      (signal) => api.guestMessages(event.id, { signal }),
       () => !current,
     ).then(
       (found) => {
@@ -523,7 +523,7 @@ export function EventMessages({
     let current = true;
 
     gate(
-      () => api.waitingForCredits(event.id),
+      (signal) => api.waitingForCredits(event.id, { signal }),
       () => !current,
     ).then(
       (found) => current && setHeld(found),
@@ -543,7 +543,7 @@ export function EventMessages({
     let current = true;
 
     gate(
-      () => api.automaticMessages(event.id),
+      (signal) => api.automaticMessages(event.id, { signal }),
       () => !current,
     ).then(
       (card) => current && setAuto({ kind: 'loaded', card }),
@@ -589,7 +589,7 @@ export function EventMessages({
     let current = true;
 
     gate(
-      () => api.automaticSend(event.id, sentDay),
+      (signal) => api.automaticSend(event.id, sentDay, { signal }),
       () => !current,
     ).then(
       (found) => {
@@ -613,7 +613,7 @@ export function EventMessages({
     let current = true;
 
     gate(
-      () => api.guestMessage(event.id, openId),
+      (signal) => api.guestMessage(event.id, openId, { signal }),
       () => !current,
     ).then(
       (found) => {
@@ -645,7 +645,7 @@ export function EventMessages({
       followIds.split(' '),
       (id) =>
         gate(
-          () => api.guestMessage(event.id, id),
+          (signal) => api.guestMessage(event.id, id, { signal }),
           () => !current,
         ),
       () => !current,
@@ -1678,6 +1678,7 @@ export function EventMessages({
     const busy = followUp ? `${t('eventMessages.followUp')} · ` : '';
     const goes = row.goesAt == null ? '' : formatEventMoment(row.goesAt, zone, locale);
     const ended = row.endedAt == null ? '' : formatEventClock(row.endedAt, zone, locale);
+    const counting = row.state === 'countdown' ? countdownNow(row) : null;
     const shown =
       row.state === 'scheduled'
         ? {
@@ -1711,13 +1712,11 @@ export function EventMessages({
                 }
               : {
                   line: `${busy}${
-                    row.state === 'countdown'
-                      ? row.sendsAt == null || countdownReads(row) <= 0
+                    counting == null
+                      ? rowLine(t, row, first)
+                      : counting.sending
                         ? `${audience} · ${t('eventMessages.sending')}`
-                        : t('eventMessages.sendingIn', {
-                            count: countdownReads(row, { lowest: 1 }),
-                          })
-                      : rowLine(t, row, first)
+                        : t('eventMessages.sendingIn', { count: counting.count })
                   }`,
                   when: rowWhen(row.sentAt, now, locale, event.timeZone),
                   tag:
