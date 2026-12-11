@@ -2384,6 +2384,15 @@ describe("TalkBack never lands on a field's label inside the box (sc-35415)", ()
       /importantForAccessibility="no-hide-descendants"\s+style=\{\[styles\.label,/u,
     );
   });
+
+  it('keeps the step scroll view a stop only while the form overflows, so TalkBack can still scroll to a field below the fold', () => {
+    const step = readFileSync(join('src', 'steps', 'StepScreen.tsx'), 'utf8');
+
+    expect(step).toMatch(/onContentSizeChange=\{\(_, height\) => setContentHeight\(height\)\}/u);
+    expect(step).toMatch(
+      /Platform\.OS === 'android' && contentHeight <= sizes\.shown \? 'no' : 'auto'/u,
+    );
+  });
 });
 
 describe('a replacement that lands on a plate reads as the demo’s chip (sc-59384)', () => {

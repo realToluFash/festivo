@@ -221,6 +221,7 @@ export function StepScreen({
     const height = event.nativeEvent.layout.height;
     setSizes((was) => (was[key] === height ? was : { ...was, [key]: height }));
   };
+  const [contentHeight, setContentHeight] = useState(0);
   const [inline, setInline] = useState(false);
   const nextInline = dockInline({
     keysUp: keysOnScreen,
@@ -408,8 +409,11 @@ export function StepScreen({
           ]}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
-          // Android makes a scrolling ScrollView focusable, so TalkBack stopped on it and read the hidden text under it (sc-35415).
-          importantForAccessibility={Platform.OS === 'android' ? 'no' : 'auto'}
+          onContentSizeChange={(_, height) => setContentHeight(height)}
+          // Android makes a scrolling ScrollView focusable, so TalkBack stops on it and reads the hidden text under it; out of the tree, TalkBack cannot scroll to a field below the fold, so it stays in while the form overflows (sc-35415).
+          importantForAccessibility={
+            Platform.OS === 'android' && contentHeight <= sizes.shown ? 'no' : 'auto'
+          }
         >
           <ScreenScroll.Provider value={screenScroll}>
             <View ref={columnRef} style={styles.column} onLayout={placeStep}>
