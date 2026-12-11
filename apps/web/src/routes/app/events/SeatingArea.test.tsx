@@ -7672,7 +7672,8 @@ describe('the save line beside the switch (sc-91971)', () => {
   it('steps the save line one line down, and what stood on that line a line further', () => {
     const SHEET = stylesheet(import.meta.dirname, 'seating.css');
 
-    expect(cssRule('.is-row-down > .st-top-right', SHEET)).toContain('top: 72px;');
+    expect(cssRule('.st-top-right', SHEET)).toContain('top: var(--stPrintTop);');
+    expect(cssRule('.is-row-down', SHEET)).toContain('--stPrintTop: 72px;');
     expect(
       cssRule('.is-row-down > :is(.st-bar:not(.is-floor), .st-under-views, .st-view-wrap)', SHEET),
     ).toContain('top: 132px;');
@@ -8711,9 +8712,10 @@ describe('Print (sc-4024), as its demo draws it', () => {
   });
 
   it.each([
-    ['in the middle', () => plan()],
+    ['in the middle', false, () => plan()],
     [
       'at the top right',
+      true,
       () => ({
         ...plan(),
         features: [
@@ -8735,7 +8737,7 @@ describe('Print (sc-4024), as its demo draws it', () => {
     ],
   ])(
     'draws the open panel above the empty room’s hint %s, the two side by side in the canvas (sc-146637)',
-    async (_, room) => {
+    async (_, top, room) => {
       const SHEET = stylesheet(import.meta.dirname, 'seating.css');
       signedIn();
       await onSeating({ 'GET /api/events/ev_1/seating-plan': () => seating(room()) });
@@ -8751,6 +8753,7 @@ describe('Print (sc-4024), as its demo draws it', () => {
       expect(cssRule('.st-print', SHEET)).toContain('z-index: 8;');
       expect(cssRule('.st-bar', SHEET)).toContain('z-index: 5;');
       expect(hint.textContent).toBe('Add your first table, row or seat from the bar below.');
+      expect(hint.classList.contains('is-top')).toBe(top);
     },
   );
 
