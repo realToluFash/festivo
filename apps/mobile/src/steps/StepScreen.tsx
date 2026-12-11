@@ -210,6 +210,7 @@ export function StepScreen({
   const { cover, measure: measureCover } = useKeysCover(page, origin, {
     on: measured,
     offset: sheetTop,
+    bar: keysOnScreen ? 0 : barOver,
   });
   // The lifts read the keys against the sheet's own frame, as the cover does.
   const { screenScroll, scrollProps } = useScreenScrollView(sheetTop);

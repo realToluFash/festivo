@@ -4746,6 +4746,13 @@
     },
     "runOut": {
       "held": "{{item}}: agotado · esperando al responsable de sala",
+      "heldTitle_one": "Held · {{count, number}}",
+      "heldTitle_many": "Held · {{count, number}}",
+      "heldTitle_other": "Held · {{count, number}}",
+      "heldNote": "On no tray until they have a choice",
+      "heldOnly": "{{item}} is all that’s on the plate. It goes first on a tray here once the floor lead chooses and it’s ready.",
+      "heldNow": "{{items}} goes first on your next tray here. {{item}} follows once the floor lead chooses.",
+      "heldWait": "The whole plate goes first on a tray here once the floor lead chooses and it’s ready.",
       "word": "Agotado",
       "markNotOnSaid": "{{item}}, {{who}}, Agotado. Marcar como «No puesto»",
       "plateEmpty": "{{seat}}: no hay nada más en el plato, así que no puede salir sin {{item}}. Quítelo de la bandeja.",
@@ -5932,12 +5939,12 @@
     "noCondition": "Añada primero una condición. Sin ninguna, Invitados que… no incluye a nadie, así que no hay nada que enviar ni guardar.",
     "nobodyLine": "Nadie cumple estas condiciones, así que no hay a quién enviarlo.",
     "loadingGuests": "Cargando invitados…",
-    "countOffline": "Counting needs a connection.",
-    "notSavedOffline": "Not saved. Check your connection and try again.",
-    "notDeletedOffline": "Not deleted. Check your connection and try again.",
-    "savedNotLoaded": "Your saved audiences did not load.",
-    "guestsNotLoaded": "The guests did not load.",
-    "checkConnection": "Check your connection and try again."
+    "countOffline": "Para contar se necesita conexión.",
+    "notSavedOffline": "No se ha guardado. Compruebe su conexión e inténtelo de nuevo.",
+    "notDeletedOffline": "No se ha eliminado. Compruebe su conexión e inténtelo de nuevo.",
+    "savedNotLoaded": "No se han podido cargar sus públicos guardados.",
+    "guestsNotLoaded": "No se han podido cargar los invitados.",
+    "checkConnection": "Compruebe su conexión e inténtelo de nuevo."
   },
   "eventBudget": {
     "liveMark": "En directo",

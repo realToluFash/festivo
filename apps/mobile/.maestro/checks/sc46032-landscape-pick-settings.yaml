@@ -4,5 +4,5 @@ appId: host.exp.Exponent
 - runFlow:
     file: ../checks/sc46032/pick-landscape.yaml
     env:
-      TAB: 'Settings'
+      TAB: 'tab-settings|frame.settings'
       ROUTE: 'settings'

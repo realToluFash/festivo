@@ -87,7 +87,16 @@ export function countdownReads(message: Counting, { lowest = 0 } = {}): number {
     : countdownLeft(message.sendsAt, serverClock.now().getTime(), lowest);
 }
 
-/** The moments each countdown's second changes, on Soirely's clock as it now reads, so a list row times them with `serverClock.now()` and counts down with its message. */
+/** What a countdown says now: its second, with Cancel beside it, or Sending… with no Cancel once its ten seconds are over. A Cancel on its way holds it at its second, so a held countdown never reads Sending… (sc-134137). */
+export type CountdownNow = { sending: false; count: number } | { sending: true };
+
+export function countdownNow(message: Counting): CountdownNow {
+  return countdownReads(message) <= 0
+    ? { sending: true }
+    : { sending: false, count: countdownReads(message, { lowest: 1 }) };
+}
+
+/** The moments each countdown's second changes, its end included, on Soirely's clock as it now reads, so a list row times them with `serverClock.now()` and counts down with its message. */
 export function countdownEdges(messages: readonly Counting[]): number[] {
   return messages.flatMap((message) => {
     const shown = shownOf(message);
@@ -100,7 +109,7 @@ export function countdownEdges(messages: readonly Counting[]): number[] {
 
     return end == null
       ? []
-      : Array.from({ length: COUNTDOWN_SECONDS - 1 }, (_, back) => end - (back + 1) * 1000);
+      : Array.from({ length: COUNTDOWN_SECONDS }, (_, back) => end - back * 1000);
   });
 }
 

@@ -264,7 +264,7 @@ function EnquiryShell({
   return (
     <LayersContext value={layers}>
       <div className="desk ev desk-page ev-page">
-        <div className="ev-wide enq-page" inert={covered}>
+        <div className="ev-wide enq-page con-page" inert={covered}>
           <Crumb to={back} back={t('enquiries.title')} name={name}>
             {bell}
           </Crumb>
@@ -612,7 +612,7 @@ function LiveLoaded({
       <div
         className={(closing || booking || telling) && !narrow ? 'enq-split is-docked' : 'enq-split'}
       >
-        <div className="enq-sections" inert={(closing || booking) && narrow}>
+        <div className="enq-sections" inert={closing && narrow}>
           <ReachThem enquiry={enquiry} />
           <AboutIt enquiry={enquiry} />
           <AssignedTo
@@ -670,7 +670,6 @@ function LiveLoaded({
             organisationId={organisationId}
             enquiry={enquiry}
             change={panel.change}
-            docked={!narrow}
             onClose={() => setPanel(null)}
             onDone={(next) => {
               const id =

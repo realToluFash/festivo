@@ -37,6 +37,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  */
 final readonly class SeatingPaper
 {
+    /** The head and foot are set unkerned and without ligatures, as InstrumentSans adds up advances: kerned, "As of …" and the event line set narrower than measured, and a head counted a line too many left a later page's first block a line low (sc-137985). */
     private const string LISTS_STYLE = <<<'CSS'
         @page { size: %s; margin: %s 36pt %s;
             @top-center { content: element(head); width: 100%%; vertical-align: top; padding-top: 30pt; }
@@ -51,6 +52,7 @@ final readonly class SeatingPaper
         h1 { font-size: 20pt; line-height: 1.2; margin: 0; }
         .head p { margin: 0; line-height: 1.4; color: #333; overflow-wrap: anywhere; }
         .head .as-of { white-space: nowrap; }
+        .head p, .running-foot { font-kerning: none; font-variant-ligatures: none; }
         .running-foot { position: running(foot); color: #333; line-height: 1.3; }
         .running-foot p { margin: 0 0 8pt; }
         .foot { display: flex; gap: 12pt; }

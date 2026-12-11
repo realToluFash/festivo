@@ -21,6 +21,7 @@ import {
   keyboardLift,
   keysDownThen,
   keysOnScreen,
+  keysOrBarTop,
   keysOver,
   SETTLED_MS,
 } from '../kit/keyboard.ts';
@@ -97,17 +98,25 @@ export function useKeysCover(
   {
     on = true,
     offset = 0,
+    bar = 0,
   }: {
     on?: boolean;
     /** Where the view starts on screen beyond what it measures: inside a sheet it measures from the sheet's own top. */
     offset?: number;
+    /** How far iOS's bar over a hardware keyboard reaches up the screen, as useBarOver hears it: covered while iOS reports the keys down or no higher than the bar, which holds through a refusal's blur only because useBarOver keeps the bar for BAR_GONE_MS while a field takes the focus again (sc-121298). */
+    bar?: number;
   } = {},
 ): { cover: number; room: number | null; measure: () => void } {
   const top = useRef<number | null>(null);
   const [cover, setCover] = useState(0);
   const [room, setRoom] = useState<number | null>(null);
   const measure = useCallback(() => {
-    const keys = top.current;
+    const keys = keysOrBarTop(
+      top.current,
+      bar,
+      Dimensions.get('screen').height,
+      typeof origin === 'number' ? origin : origin.current,
+    );
     if (keys == null) {
       setCover(0);
       setRoom(null);
@@ -117,7 +126,7 @@ export function useKeysCover(
       setCover(keysOver({ y: y + offset, height }, keys));
       setRoom(keys - y - offset);
     });
-  }, [ref, offset]);
+  }, [ref, offset, bar, origin]);
 
   useEffect(() => {
     if (!on) return undefined;

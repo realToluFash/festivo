@@ -1,6 +1,8 @@
 import { ApiError } from '@soirely/api-client';
 import type {
   GoingCounts,
+  HeldChoice,
+  NextHeld,
   NextLanded,
   RunOutGuest,
   RunOutPanelRead,
@@ -206,4 +208,40 @@ export function heldRunOutLine(t: TFunction, items: readonly (string | null)[]):
   return items
     .map((item) => t('service.runOut.held', { item: item ?? t('service.floor.chefsChoice') }))
     .join(' · ');
+}
+
+export function runOutRest(held: NextHeld): (string | null)[] {
+  const waiting = held.order.waitingForChoice ?? [];
+
+  return held.order.items.filter((item) => !waiting.includes(item.key)).map((item) => item.name);
+}
+
+/** What What's ready, now sends on the next tray: the Ready rest of the plate, since the server holds a Preparing item To follow with the run-out one (sc-59384). */
+export function runOutNow(held: NextHeld): (string | null)[] {
+  return held.order.items
+    .filter((item) => !held.order.holding.includes(item.key))
+    .map((item) => item.name);
+}
+
+/** The held guest's choices, as any held card offers them: What's ready, now only while something on the plate is Ready, since the server refuses it otherwise (sc-59384). */
+export function runOutChoices(held: NextHeld): HeldChoice[] {
+  if (runOutRest(held).length === 0) return [];
+
+  return held.anyReady ? ['whatsReadyNow', 'waitForAll'] : ['waitForAll'];
+}
+
+/** What a held guest's choice does to their plate while an item has run out, as the demo's held card says it (sc-59384). */
+export function heldRunOutResult(
+  t: TFunction,
+  held: NextHeld,
+  list: (names: readonly (string | null)[]) => string,
+): string | null {
+  const item = list(held.runOut);
+  const rest = runOutRest(held);
+  if (rest.length === 0) return t('service.runOut.heldOnly', { item });
+  if (held.order.choice === 'whatsReadyNow' && held.anyReady)
+    return t('service.runOut.heldNow', { items: list(runOutNow(held)), item });
+  if (held.order.choice === 'waitForAll') return t('service.runOut.heldWait');
+
+  return null;
 }

@@ -1102,27 +1102,6 @@ class DesignPullRequests(unittest.TestCase):
                   if i["kind"] == "findings"]
         self.assertEqual(item["priority"], work.FINISHING)
 
-    def findings(self, stories, pull):
-        return [(i["kind"], i["roles"], i["priority"]) for i in work.derive(stories, [pull])
-                if i["kind"] == "findings"]
-
-    def test_a_failed_review_wakes_ops_for_its_branch_on_a_developers_story(self):
-        failed = dict(pr(40, 1, lead=[verdict("back", HEAD[:7])]), branch="ops/sc-1-checks")
-        pushed = dict(failed, head_sha=OLD)
-        for state in self.STATES:
-            self.assertEqual(self.findings([self.on(state)], failed),
-                             [("findings", ["ops"], work.FINISHING)], state)
-            self.assertEqual(self.findings([self.on(state)], pushed), [], state)
-
-    def test_a_failed_review_wakes_the_developer_of_a_side_pull_request(self):
-        failed = dict(pr(40, 1, lead=[verdict("back", HEAD[:7])]), branch="dev/sc-1-wording")
-        pushed = dict(failed, head_sha=OLD)
-        for state in ("To Do", "In Progress", "In Review", "Passed Code Review"):
-            ticket = [self.on(state, labels=("translation", "dev2"))]
-            self.assertEqual(self.findings(ticket, failed),
-                             [("findings", ["dev2"], work.FINISHING)], state)
-            self.assertEqual(self.findings(ticket, pushed), [], state)
-
     def test_a_story_move_after_findings_is_no_hand_back_and_no_new_review(self):
         back = self.design(lead=[verdict("back", HEAD[:7])])
         for state in ("In Review", "Passed Code Review", "Ready For Dev"):

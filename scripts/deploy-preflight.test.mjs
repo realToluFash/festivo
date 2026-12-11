@@ -116,7 +116,9 @@ describe('the pre-flight', () => {
 
   describe('the QA mark (sc-127942)', () => {
     const channelKeys = [
+      'SMS_CODES_API_KEY_SECRET',
       'SMS_CODES_AUTH_TOKEN',
+      'SMS_EVENTS_API_KEY_SECRET',
       'SMS_EVENTS_AUTH_TOKEN',
       'WHATSAPP_ACCESS_TOKEN',
       'STORAGE_KEY',
