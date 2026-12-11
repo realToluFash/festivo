@@ -202,3 +202,80 @@ class Settings(unittest.TestCase):
         status, answer = controls.undo(self.home, {"revision": self.revision()}, "x",
                                        self.file)
         self.assertEqual((status, answer["error"]), (409, "error: there is no change to undo"))
+
+
+class Queue(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.home = pathlib.Path(self.folder.name)
+        self.db = store.connect(":memory:")
+        store.put_story(self.db, {"id": 7, "name": "Seat a guest", "state": "Ready For Dev",
+                                  "url": "https://app.shortcut.com/s/7"})
+        store.record(self.db, [
+            {"fingerprint": f, "pool": "dev", "roles": ["dev", "dev2"], "kind": "story",
+             "reason": f, "priority": 40, "story_id": story, "pr": None}
+            for f, story in (("a", 7), ("b", 8), ("c", 9))], NOW)
+        self.ids = {row["reason"]: row["id"] for row in store.waiting(self.db, "dev")}
+
+    def act(self, path, **asked):
+        return controls.queue_act(self.db, self.home, path, dict(asked, role="dev"),
+                                  "192.168.1.20", NOW)
+
+    def waiting(self, answer):
+        return [(row["reason"], row["placed"]) for row in answer["queue"]["waiting"]]
+
+    def test_the_queue_is_what_is_held_then_all_that_waits_each_with_its_story(self):
+        store.claim(self.db, "dev", NOW, worker="dev")
+        status, view = controls.queue(self.db, "dev", NOW)
+        self.assertEqual(status, 200)
+        self.assertEqual([(row["reason"], row["worker"], row["story"], row["url"])
+                          for row in view["held"]],
+                         [("a", "dev", "Seat a guest", "https://app.shortcut.com/s/7")])
+        self.assertEqual([(row["reason"], row["placed"], row["owned"], row["shared"])
+                          for row in view["waiting"]],
+                         [("b", False, False, ["dev2"]), ("c", False, False, ["dev2"])])
+        self.assertEqual(controls.queue(self.db, "nobody", NOW)[0], 404)
+
+    def test_an_order_places_those_items_first_and_an_empty_one_puts_sqs_back(self):
+        status, answer = self.act("/queue/order", order=[self.ids["c"], self.ids["a"]])
+        self.assertEqual((status, answer["said"]),
+                         (200, "dev: 2 items placed first, in your order; the rest follow in "
+                               "sq's"))
+        self.assertEqual(self.waiting(answer), [("c", True), ("a", True), ("b", False)])
+        status, answer = self.act("/queue/order", order=[])
+        self.assertEqual((status, answer["said"]), (200, "dev: back to sq's order"))
+        self.assertEqual(self.waiting(answer), [("a", False), ("b", False), ("c", False)])
+        self.assertEqual(self.act("/queue/order", order=["1"])[0], 400)
+
+    def test_an_item_is_added_in_the_owners_words_about_a_story_sq_knows_or_none(self):
+        status, answer = self.act("/queue/add", text="  rebase it\n on main ", story="sc-7")
+        self.assertEqual(status, 200)
+        first = answer["queue"]["waiting"][0]
+        self.assertEqual((first["reason"], first["story_id"], first["owned"], first["shared"]),
+                         ("rebase it on main", 7, True, []))
+        self.assertEqual(self.act("/queue/add", text="tidy up")[0], 200)
+        for asked, status in (({"text": " "}, 400), ({"text": "x" * 2001}, 400),
+                              ({"text": "x", "story": "seven"}, 400),
+                              ({"text": "x", "story": "sc-404"}, 409)):
+            answer = self.act("/queue/add", **asked)
+            self.assertEqual(answer[0], status)
+            self.assertTrue(answer[1]["error"].startswith("error: "))
+        self.assertEqual(len(answer[1]["queue"]["waiting"]), 5)
+
+    def test_only_an_added_item_is_taken_back(self):
+        added = self.act("/queue/add", text="tidy up")[1]["queue"]["waiting"][0]["id"]
+        self.assertEqual(self.act("/queue/drop", id=self.ids["a"])[0], 409)
+        status, answer = self.act("/queue/drop", id=added)
+        self.assertEqual((status, len(answer["queue"]["waiting"])), (200, 3))
+
+    def test_each_change_is_logged_and_an_unknown_role_or_path_is_not_found(self):
+        self.act("/queue/add", text="tidy up")
+        path = self.home / "runs" / f"{controls.LOG}.jsonl"
+        logged = json.loads(path.read_text().splitlines()[-1])
+        self.assertEqual((logged["action"], logged["role"], logged["asked"], logged["from"],
+                          logged["failed"]),
+                         ("queue/add", "dev", {"text": "tidy up"}, "192.168.1.20", False))
+        self.assertEqual(self.act("/queue/empty")[0], 404)
+        self.assertEqual(controls.queue_act(self.db, self.home, "/queue/add",
+                                            {"role": "nobody", "text": "x"}, "x", NOW)[0], 404)

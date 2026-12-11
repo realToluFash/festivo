@@ -313,5 +313,69 @@ class FormerLinguists(unittest.TestCase):
             db.close()
 
 
+class OwnersOrder(unittest.TestCase):
+    def setUp(self):
+        self.db = store.connect(":memory:")
+        store.record(self.db, [dict(item(f, ["dev", "dev2"]), story_id=n)
+                               for n, f in enumerate("abcd", 1)], NOW)
+        self.ids = {row["reason"]: row["id"] for row in store.waiting(self.db, "dev")}
+
+    def order(self, role="dev"):
+        return "".join(row["reason"] for row in store.waiting(self.db, role))
+
+    def test_what_the_owner_places_is_claimed_first_and_the_rest_follow_in_sqs_order(self):
+        store.place(self.db, "dev", [self.ids["c"], self.ids["a"]])
+        self.assertEqual(self.order(), "cabd")
+        self.assertEqual(store.claim(self.db, "dev", NOW)["reason"], "c")
+
+    def test_one_roles_order_leaves_a_shared_item_where_it_was_for_the_others(self):
+        store.place(self.db, "dev", [self.ids["d"]])
+        self.assertEqual((self.order(), self.order("dev2")), ("dabc", "abcd"))
+
+    def test_an_item_that_no_longer_waits_is_left_out_and_none_puts_sqs_order_back(self):
+        store.claim(self.db, "dev2", NOW)
+        self.assertEqual(store.place(self.db, "dev", [self.ids["a"], self.ids["d"], 999]),
+                         [self.ids["d"]])
+        self.assertEqual(self.order(), "dbc")
+        self.assertEqual(store.place(self.db, "dev", []), [])
+        self.assertEqual(self.order(), "bcd")
+
+    def test_a_sync_keeps_the_order_and_new_work_joins_behind_what_was_placed(self):
+        store.place(self.db, "dev", [self.ids["d"], self.ids["b"]])
+        store.record(self.db, [dict(item(f, ["dev", "dev2"]), story_id=n, priority=5 if f == "e"
+                                    else 40) for n, f in enumerate("abcde", 1)], NOW + 60)
+        self.assertEqual(self.order(), "dbeac")
+
+    def test_a_place_goes_with_its_item_once_it_is_finished(self):
+        store.place(self.db, "dev", [self.ids["d"]])
+        store.finish(self.db, store.claim(self.db, "dev", NOW)["id"])
+        store.record(self.db, [], NOW + 60)
+        self.assertEqual(self.db.execute("select count(*) from places").fetchone()[0], 0)
+
+
+class OwnersWork(unittest.TestCase):
+    def setUp(self):
+        self.db = store.connect(":memory:")
+        store.record(self.db, [item("a", ["dev"])], NOW)
+
+    def test_work_the_owner_adds_is_first_and_outlives_a_sync_that_never_derived_it(self):
+        added = store.add_owned(self.db, "dev", "tidy the seed script", None, NOW)
+        store.record(self.db, [item("a", ["dev"])], NOW + 60)
+        first = store.waiting(self.db, "dev")[0]
+        self.assertEqual((first["id"], first["kind"], first["reason"], first["story_id"]),
+                         (added, store.OWNER, "tidy the seed script", None))
+
+    def test_it_is_taken_back_only_while_it_waits_and_only_if_the_owner_added_it(self):
+        added = store.add_owned(self.db, "dev", "tidy the seed script", None, NOW)
+        derived = store.waiting(self.db, "dev")[1]["id"]
+        self.assertFalse(store.drop_owned(self.db, "dev", derived))
+        self.assertFalse(store.drop_owned(self.db, "pm", added))
+        self.assertTrue(store.drop_owned(self.db, "dev", added))
+        self.assertEqual([row["id"] for row in store.waiting(self.db, "dev")], [derived])
+        held = store.add_owned(self.db, "dev", "again", None, NOW)
+        store.claim(self.db, "dev", NOW)
+        self.assertFalse(store.drop_owned(self.db, "dev", held))
+
+
 if __name__ == "__main__":
     unittest.main()

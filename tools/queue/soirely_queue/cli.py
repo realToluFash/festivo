@@ -752,8 +752,18 @@ def control(platform, path, asked, by):
         return controls.undo(home(), asked, by)
     db = open_db()
     try:
+        if path in controls.QUEUE:
+            return controls.queue_act(db, home(), path, asked, by)
         return controls.act(db, home(), platform, str(asked.get("action") or ""),
                             asked.get("role") and str(asked["role"]), by)
+    finally:
+        db.close()
+
+
+def queue_view(role):
+    db = open_db()
+    try:
+        return controls.queue(db, role)
     finally:
         db.close()
 
@@ -993,7 +1003,7 @@ def admin(argv):
                         peers=lambda: remote.peers(remote.config()), config=remote.config,
                         usage=logins.Usage(remote.config),
                         control=lambda path, asked, by: control(platform, path, asked, by),
-                        settings=settings_view)
+                        settings=settings_view, queue=queue_view)
     elif a.command == "run":
         try:
             runner.run(db, home(), platform, sq_path, sys.executable, dry_run=a.dry_run)
