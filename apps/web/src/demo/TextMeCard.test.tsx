@@ -151,6 +151,8 @@ describe('The cue page’s Text me card (sc-14611)', () => {
       ANSWERED,
     );
     expect(within(card()).queryByText(/can’t move to this number/)).toBeNull();
+    expect(button('Keep +234 •••• 0142')).toBeDefined();
+    await focused(() => within(card()).getByLabelText('Mobile number'));
   });
 
   it('takes the no-answer line off the code step once anything is typed', async () => {
