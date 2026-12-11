@@ -1,0 +1,574 @@
+.enq-mine {
+  gap: var(--spaceSm);
+}
+
+.enq-mine[aria-pressed='false'] {
+  color: var(--colorInk);
+}
+
+.enq-box {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  box-shadow: inset 0 0 0 2px var(--colorFieldBorder);
+}
+
+.enq-mine[aria-pressed='true'] .enq-box {
+  background: var(--colorAccent);
+  box-shadow: none;
+  color: var(--colorInkOnDark);
+}
+
+.enq-mine.is-off .enq-box {
+  box-shadow: inset 0 0 0 2px var(--colorBorder);
+}
+
+.enq-row .desk-row-name {
+  overflow-wrap: anywhere;
+}
+
+.enq-when-inline {
+  display: none;
+}
+
+@media (width <= 40rem) {
+  .enq-when {
+    display: none;
+  }
+
+  .enq-when-inline {
+    display: inline;
+  }
+}
+
+.enq-form fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.enq-form legend {
+  padding: 0;
+  margin-bottom: 7px;
+}
+
+.enq-phone,
+.enq-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
+  gap: var(--spaceMd);
+}
+
+.enq-pair {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 8rem);
+}
+
+.enq-amount {
+  font-variant-numeric: tabular-nums;
+}
+
+.enq-divider {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXs);
+  padding-top: var(--spaceXl);
+  border-top: 1px solid var(--colorBorder);
+  margin-bottom: var(--spaceLg);
+}
+
+.enq-divider h2 {
+  margin: 0;
+  font: 600 17px/1.3 var(--fontFamily);
+}
+
+.enq-help-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--spaceMd);
+}
+
+.enq-help-row .is-over {
+  color: var(--colorBrokenText);
+}
+
+.enq-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spaceSm);
+}
+
+.enq-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--sizeHit);
+  padding: 0 var(--spaceLg);
+  border: 0;
+  border-radius: var(--radiusPill);
+  background: var(--colorCard);
+  box-shadow: inset 0 0 0 1.5px var(--colorControlBorder);
+  color: var(--colorInk);
+  font: 600 15px/1.2 var(--fontFamily);
+  cursor: pointer;
+}
+
+.enq-chip[aria-pressed='true'] {
+  background: var(--colorAccentTint);
+  box-shadow: inset 0 0 0 2px var(--colorAccent);
+  color: var(--colorAccentText);
+}
+
+.enq-chip[aria-disabled='true'] {
+  cursor: default;
+}
+
+.enq-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceLg);
+}
+
+.enq-page {
+  gap: var(--spaceXl);
+}
+
+.enq-gone {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceMd);
+}
+
+.enq-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXs);
+}
+
+.enq-head .desk-title {
+  overflow-wrap: anywhere;
+}
+
+.enq-page-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: 600 15px/1.3 var(--fontFamily);
+}
+
+.enq-mark {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.enq-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceMd) var(--spaceLg);
+  padding: var(--spaceLg) var(--spaceXl);
+  border: 1px solid var(--colorBorder);
+  border-radius: var(--radiusCardDesktop);
+  background: var(--colorInset);
+}
+
+.enq-banner-words {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.enq-banner-words p {
+  margin: 0;
+}
+
+.enq-banner-title {
+  font: 600 16px/1.3 var(--fontFamily);
+}
+
+.enq-split {
+  display: grid;
+  grid-template-columns: minmax(0, 720px);
+  gap: var(--space3xl);
+  align-items: start;
+}
+
+.enq-split.is-docked {
+  grid-template-columns: minmax(0, var(--evLeft)) minmax(0, var(--evRight));
+}
+
+.enq-sections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXl);
+  min-width: 0;
+}
+
+.enq-card {
+  gap: var(--spaceMd);
+  padding: var(--spaceLg) var(--spaceXl) var(--spaceXl);
+  border: 1px solid var(--colorBorder);
+  border-radius: var(--radiusCardDesktop);
+}
+
+.enq-card > :first-child {
+  justify-content: space-between;
+}
+
+.enq-card h2:focus {
+  outline: none;
+}
+
+.enq-reach {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.enq-reach a {
+  overflow-wrap: anywhere;
+}
+
+.enq-whatsapp,
+.enq-edit {
+  gap: var(--spaceSm);
+  align-self: flex-start;
+  text-decoration: none;
+}
+
+.enq-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 12rem) minmax(0, 1fr);
+  gap: var(--spaceMd) var(--spaceLg);
+  margin: 0;
+}
+
+.enq-fact {
+  display: contents;
+}
+
+.enq-fact dt {
+  color: var(--colorInkSecondary);
+  font: 500 15px/1.4 var(--fontFamily);
+}
+
+.enq-fact dd {
+  margin: 0;
+  font: 600 15px/1.4 var(--fontFamily);
+  overflow-wrap: anywhere;
+}
+
+.enq-fact dd.is-quiet {
+  color: var(--colorInkSecondary);
+  font-weight: 500;
+}
+
+.enq-fact dd.is-money {
+  font-variant-numeric: tabular-nums;
+}
+
+.enq-add {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spaceMd);
+}
+
+.enq-add .desk-field {
+  align-self: stretch;
+}
+
+.enq-notes {
+  display: flex;
+  flex-direction: column;
+  margin: var(--spaceMd) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.enq-note {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spaceXs);
+  padding: var(--spaceLg) 0;
+  border-top: 1px solid var(--colorBorder);
+}
+
+.enq-note.is-editing > .desk-field {
+  align-self: stretch;
+}
+
+.enq-note-text {
+  margin: 0;
+  font: 400 15px/1.5 var(--fontFamily);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.enq-note-by {
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: 500 13px/1.4 var(--fontFamily);
+}
+
+.enq-edited {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.enq-note-actions,
+.enq-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceLg);
+}
+
+.enq-panel-actions {
+  justify-content: flex-end;
+}
+
+button.enq-lose {
+  border-color: var(--colorBroken);
+  color: var(--colorBrokenText);
+}
+
+button.enq-lose:hover {
+  background: var(--colorBrokenTint);
+}
+
+.enq-panel {
+  position: sticky;
+  top: var(--spaceXl);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceLg);
+  padding: var(--spaceXl);
+  border-radius: var(--radiusCardDesktop);
+  background: var(--colorCard);
+  box-shadow: var(--shadowPopover);
+}
+
+.enq-panel-title {
+  margin: 0;
+  font: 700 20px/1.2 var(--fontFamily);
+}
+
+.enq-panel-title:focus {
+  outline: none;
+}
+
+.enq-panel .desk-line {
+  margin: 0;
+}
+
+.enq-why {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.enq-page .con-read-only,
+.enq-page .con-card {
+  max-width: var(--deskColumn);
+}
+
+.enq-why legend {
+  padding: 0;
+  margin-bottom: var(--spaceXs);
+}
+
+@media (width > 70rem) {
+  .enq-split.is-docked:has(> .con-panel) {
+    grid-template-columns: minmax(0, var(--evLeft)) minmax(0, 400px);
+  }
+
+  .enq-split > .con-panel {
+    width: auto;
+  }
+}
+
+@media (40rem < width <= 70rem) {
+  .enq-split.is-docked {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .enq-split.is-docked .enq-panel {
+    position: static;
+    order: -1;
+  }
+}
+
+@media (width <= 40rem) {
+  .enq-phone,
+  .enq-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .enq-fact dd {
+    margin-bottom: var(--spaceXs);
+  }
+
+  .enq-card {
+    padding: 0;
+    border: 0;
+  }
+}
+
+.enq-next {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  color: var(--colorAccentText);
+  font: var(--typeSmallStrong);
+}
+
+.enq-erased-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  width: fit-content;
+  padding: var(--spaceHair) var(--spaceMd);
+  border: 1px solid var(--colorControlBorder);
+  border-radius: 999px;
+  background: var(--colorCard);
+  color: var(--colorInk);
+  font: var(--typeSmallStrong);
+}
+
+.enq-erased-ring {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 1.5px dashed currentcolor;
+  border-radius: 50%;
+}
+
+.enq-erased-banner {
+  background: var(--colorCard);
+}
+
+.enq-hourglass {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+
+.enq-warns {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  color: var(--colorAttentionText);
+  font: var(--typeSmallStrong);
+}
+
+.enq-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceSm);
+  margin: 0;
+  padding: var(--spaceLg) var(--spaceXl);
+  border: 1px solid var(--colorAttentionBorder);
+  border-radius: var(--radiusInset);
+  background: var(--colorAttentionTint);
+  color: var(--colorAttentionText);
+  font: var(--typeSmallStrong);
+}
+
+.enq-warning .enq-hourglass {
+  margin-top: 2px;
+}
+
+.enq-delete {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spaceXs);
+  padding-top: var(--spaceXl);
+  border-top: 1px solid var(--colorBorder);
+}
+
+.enq-delete .desk-note {
+  margin: 0;
+}
+
+button.enq-delete-open {
+  border-color: transparent;
+  background: none;
+  color: var(--colorBrokenText);
+}
+
+button.enq-delete-open:hover {
+  background: var(--colorBrokenTint);
+}
+
+.enq-won-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceSm);
+  padding: var(--spaceLg) var(--spaceXl);
+  border-radius: var(--radiusInset);
+  background: var(--colorNeutralFill);
+  color: var(--colorInk);
+}
+
+.enq-won-note p {
+  margin: 0;
+}
+
+.enq-won-note svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.enq-deleting {
+  display: inline-flex;
+  margin-inline-start: var(--spaceSm);
+  vertical-align: middle;
+}
+
+.enq-erased-who {
+  margin: 0;
+  color: var(--colorInk);
+}
+
+/* Enquiries' strip has no tick, and each cell takes its content's width, so at 320 px the lit "Ouvertes 37" borrows room from "Gagnées 0" (sc-142013). Only the word may end in an ellipsis; the count stays whole. */
+.ev-enq-tabs > .ev-tab {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0 var(--spaceMd);
+}
+
+/* At 320 px beside a classic scrollbar the strip holds 275 px inside its padding, and the three French cells with their two 2 px gaps ask for 278 at 6 px each side: 4 px, as Events' phone tabs have, brings them to 266. */
+@media (width <= 40rem) {
+  .fits-phone .ev-enq-tabs > .ev-tab {
+    padding: 0 var(--spaceXxs);
+  }
+}
+
+.ev-enq-tabs > .ev-tab[aria-selected='true'] {
+  color: var(--colorAccentText);
+}
+
+.ev-enq-word {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.ev-enq-tabs .ev-tab-count {
+  flex-shrink: 0;
+}

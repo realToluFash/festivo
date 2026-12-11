@@ -1,0 +1,26 @@
+# sc-147569: Settings > Security > Password > Change password, the current ${PASSWORD} and ${NEW_PASSWORD} typed, leaving Save on screen for a TalkBack pass.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/security
+- extendedWaitUntil:
+    visible:
+      id: 'security.password'
+    timeout: 30000
+- tapOn:
+    id: 'security.password'
+- extendedWaitUntil:
+    visible:
+      id: 'security.change.current'
+    timeout: 15000
+- tapOn:
+    id: 'security.change.current'
+- inputText: ${PASSWORD}
+- tapOn:
+    id: 'security.change.new'
+- inputText: ${NEW_PASSWORD}
+- hideKeyboard
+- extendedWaitUntil:
+    visible:
+      id: 'security.change.save'
+    timeout: 10000
+- takeScreenshot: ready
