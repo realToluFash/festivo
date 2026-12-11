@@ -50,6 +50,12 @@ final class AssistantEvalCommandTest extends ApiTestCase
     }
 
     #[Test]
+    public function aQuestionToSendTwiceThatTheSetLacksIsRefused(): void
+    {
+        self::assertRefused('No question named "nope" in the organiser set.', ['context' => 'organiser', '--twice' => 'nope'], 'sk-a-key');
+    }
+
+    #[Test]
     public function aRunInCiIsRefused(): void
     {
         \putenv('CI=true');

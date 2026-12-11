@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit;
 
+use App\AI\Evaluation\Ceiling;
 use App\AI\Evaluation\Check;
 use App\AI\Evaluation\EvaluationSet;
 use App\AI\Evaluation\Evaluator;
@@ -15,8 +16,10 @@ use App\AI\Evaluation\Property;
 use App\AI\Evaluation\Question;
 use App\AI\Evaluation\QuestionRun;
 use App\AI\Evaluation\Report;
+use App\AI\Evaluation\SetRunner;
 use App\AI\Exception\AssistantRefused;
 use App\AI\Exception\AssistantUnavailable;
+use App\AI\Exception\CeilingUnkept;
 use App\AI\Interfaces\AssistantInterface;
 use App\AI\Model\Answer;
 use App\AI\Model\Ask;
@@ -25,6 +28,7 @@ use App\AI\Model\ToolCall;
 use App\AI\Tool\ToolRegistry;
 use App\Enum\AssistantContext;
 use App\Enum\TurnRole;
+use App\Tests\Double\Assistant\DollarAnsweringAssistant;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -228,6 +232,92 @@ final class AssistantEvaluationTest extends TestCase
                 throw $this->e;
             }
         };
+    }
+
+    /** @param list<string> $notRun */
+    #[Test]
+    #[DataProvider('ceilings')]
+    public function nothingIsSentOnceTheTallyReachesTheCeiling(float $ceiling, int $sent, array $notRun): void
+    {
+        $assistant = new DollarAnsweringAssistant('claude-haiku-5-5');
+        $asked = self::setRunner()->run($assistant, AssistantContext::Organiser, self::questions(4), ['f' => self::fixture()], new Ceiling($ceiling), static function (string $line): void {});
+
+        self::assertSame($sent, $assistant->sent);
+        self::assertCount($sent, $asked->runs);
+        self::assertSame($notRun, $asked->notRun);
+        self::assertSame(Str\format('The tally from each response reached the ceiling of USD %.2f, so nothing more was sent.', $ceiling), $asked->stopped);
+    }
+
+    /** @return iterable<string, array{float, int, list<string>}> */
+    public static function ceilings(): iterable
+    {
+        yield 'a tally exactly at the ceiling' => [2.0, 2, ['q3', 'q4']];
+        yield 'a tally past the ceiling' => [2.5, 3, ['q4']];
+    }
+
+    #[Test]
+    public function theFirstFiveProjectedOverTheCeilingStopTheRun(): void
+    {
+        $assistant = new DollarAnsweringAssistant('claude-haiku-5-5');
+        $questions = self::questions(10);
+
+        $asked = self::setRunner()->run($assistant, AssistantContext::Organiser, $questions, ['f' => self::fixture()], new Ceiling(30.0, 4.0), static function (string $line): void {});
+
+        self::assertSame(SetRunner::PROJECTED_AFTER, $assistant->sent);
+        self::assertSame(['q6', 'q7', 'q8', 'q9', 'q10'], $asked->notRun);
+        self::assertSame('The first 5 questions cost USD 5.0000, so the set × 4 projects to USD 40.00, over the ceiling of USD 30.00, and nothing more was sent.', $asked->stopped);
+    }
+
+    #[Test]
+    public function theFirstFiveProjectedUnderTheCeilingLetTheRunFinish(): void
+    {
+        $assistant = new DollarAnsweringAssistant('claude-haiku-5-5');
+        $lines = [];
+
+        $asked = self::setRunner()->run($assistant, AssistantContext::Organiser, self::questions(10), ['f' => self::fixture()], new Ceiling(30.0, 2.0), static function (string $line) use (&$lines): void {
+            $lines[] = $line;
+        });
+
+        self::assertSame(10, $assistant->sent);
+        self::assertSame([], $asked->notRun);
+        self::assertNull($asked->stopped);
+        self::assertContains('The first 5 questions cost USD 5.0000; the projection is USD 20.00.', $lines);
+    }
+
+    #[Test]
+    public function aCeilingForAModelWithNoPriceIsRefusedBeforeAnythingIsSent(): void
+    {
+        $assistant = new DollarAnsweringAssistant('stub-1');
+
+        try {
+            self::setRunner()->run($assistant, AssistantContext::Organiser, self::questions(1), ['f' => self::fixture()], new Ceiling(30.0), static function (string $line): void {});
+            self::fail('A ceiling was accepted for a model with no price.');
+        } catch (CeilingUnkept $e) {
+            self::assertSame('No price is known for stub-1, so a ceiling cannot be kept.', $e->getMessage());
+        }
+
+        self::assertSame(0, $assistant->sent);
+    }
+
+    #[Test]
+    public function theReportSaysWhatCeilingItRanUnder(): void
+    {
+        $report = static fn (?Ceiling $ceiling): string => new Report(AssistantContext::Organiser, 'claude-haiku-5-5', 'medium', 'abc1234', new DateTimeImmutable('2026-12-10T15:30:00Z'), [], Price::of('claude-haiku-5-5'), ceiling: $ceiling)->markdown();
+
+        self::assertStringContainsString("\nRun with no ceiling.\n", $report(null));
+        self::assertStringContainsString("\nRun under a ceiling of USD 29.52.\n", $report(new Ceiling(29.52)));
+        self::assertStringContainsString("\nRun under a ceiling of USD 29.52, the first 5 questions projected × 4.\n", $report(new Ceiling(29.52, 4.0)));
+    }
+
+    private static function setRunner(): SetRunner
+    {
+        return new SetRunner(new Evaluator(new ToolRegistry([]), new MockClock()));
+    }
+
+    /** @return list<Question> */
+    private static function questions(int $count): array
+    {
+        return Vec\map(Vec\range(1, $count), static fn (int $n): Question => new Question('q' . $n, 'f', 'en', 'Where is it?', [new Property(Check::Contains, ['Lagos'])]));
     }
 
     private static function fixture(): Fixture
