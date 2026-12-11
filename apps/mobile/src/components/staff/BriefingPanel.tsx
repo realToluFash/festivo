@@ -1,5 +1,5 @@
 import { ApiError, type MyNight, STAFF_RULES_MAXIMUM, type StaffEntry } from '@soirely/api-client';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../../api.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import { headingOf, weekdayOf } from '../../kit/myNight.ts';
-import { noteBoxTallest, sheetRoomAboveKeys } from '../../kit/noteBox.ts';
+import { keysUpScroll, noteBoxTallest, sheetRoomAboveKeys } from '../../kit/noteBox.ts';
 import { shiftLine } from '../../kit/staffRoster.ts';
 import {
   BRIEFING_WORDS,
@@ -77,6 +77,9 @@ export function BriefingPanel({
   const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
   const room = sheetRoomAboveKeys(useKeyboardTopAhead(), insets.top);
+  const [frame, setFrame] = useState<number | null>(null);
+  const [reveal, setReveal] = useState<{ y: number } | null>(null);
+  const revealAt = useCallback((y: number) => setReveal({ y }), []);
   const title =
     side.kind === 'copy'
       ? t('briefing.copyTitle')
@@ -110,6 +113,8 @@ export function BriefingPanel({
           acts={acts}
           phone={phone}
           room={room}
+          frame={frame}
+          onReveal={revealAt}
           onEdit={(editing) => onSide({ kind: 'rules', editing })}
           onRules={onRules}
         />
@@ -129,6 +134,8 @@ export function BriefingPanel({
     return (
       <SheetScrollView
         holdsHeading
+        reveal={reveal}
+        onLayout={(event) => setFrame(event.nativeEvent.layout.height)}
         style={styles.shrink}
         contentContainerStyle={styles.phoneBody}
         testID="briefing.panel"
@@ -232,6 +239,8 @@ function Rules({
   acts,
   phone,
   room,
+  frame,
+  onReveal,
   onEdit,
   onRules,
 }: {
@@ -242,6 +251,10 @@ function Rules({
   phone: boolean;
   /** How tall the phone's sheet shows, the keys' share taken off. */
   room: number | null;
+  /** How tall the phone's sheet's scroll is. */
+  frame?: number | null;
+  /** Scrolls the phone's sheet to a point in its content. */
+  onReveal?: (y: number) => void;
   onEdit: (editing: boolean) => void;
   onRules: (rules: string | null) => void;
 }) {
@@ -252,6 +265,33 @@ function Rules({
   const [saved, setSaved] = useState(false);
   const [wrong, setWrong] = useState<string | null>(null);
   const was = useRef(editing);
+  const feet = useRef<{ list: number; box: number; actions: number } | null>(null);
+  const [keysCame, setKeysCame] = useState(0);
+  const keysUp = room != null;
+  const [wereUp, setWereUp] = useState(keysUp);
+  if (keysUp !== wereUp) {
+    setWereUp(keysUp);
+    if (keysUp) setKeysCame((came) => came + 1);
+  }
+
+  useEffect(() => {
+    if (keysCame === 0 || !keysUp || !phone || !editing || frame == null || onReveal == null)
+      return;
+    // The sheet and the box take their keys-up sizes in the same pass; their layouts land a frame later.
+    const settled = setTimeout(() => {
+      const at = feet.current;
+      if (at == null) return;
+      onReveal(
+        keysUpScroll({ frame, boxFoot: at.list + at.box, actionsFoot: at.list + at.actions }),
+      );
+    }, 50);
+
+    return () => clearTimeout(settled);
+  }, [keysCame, keysUp, phone, editing, frame, onReveal]);
+
+  function measured(part: 'list' | 'box' | 'actions', foot: number): void {
+    feet.current = { list: 0, box: 0, actions: 0, ...feet.current, [part]: foot };
+  }
 
   useEffect(() => {
     if (editing && !was.current) {
@@ -371,10 +411,16 @@ function Rules({
   );
 
   return (
-    <View style={styles.list} testID="briefing.rules.editing">
-      <Field label={t('briefing.rules')} error={wrong}>
-        {box}
-      </Field>
+    <View
+      style={styles.list}
+      onLayout={(event) => measured('list', event.nativeEvent.layout.y)}
+      testID="briefing.rules.editing"
+    >
+      <View onLayout={({ nativeEvent: { layout } }) => measured('box', layout.y + layout.height)}>
+        <Field label={t('briefing.rules')} error={wrong}>
+          {box}
+        </Field>
+      </View>
       <Text size={15} style={styles.secondary}>
         {t('briefing.rulesWhere')}
       </Text>
@@ -399,10 +445,14 @@ function Rules({
         </View>
       )}
       {phone ? (
-        <SheetActions>
-          {confirm}
-          {cancel}
-        </SheetActions>
+        <View
+          onLayout={({ nativeEvent: { layout } }) => measured('actions', layout.y + layout.height)}
+        >
+          <SheetActions>
+            {confirm}
+            {cancel}
+          </SheetActions>
+        </View>
       ) : (
         <View style={styles.actions}>
           {cancel}

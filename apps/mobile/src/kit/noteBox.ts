@@ -14,3 +14,16 @@ export function noteBoxTallest(room: number | null): number | null {
 export function sheetRoomAboveKeys(keysTop: number | null, safeTop: number): number | null {
   return keysTop == null ? null : keysTop - safeTop;
 }
+
+/** Where a phone sheet scrolls to as the keys come up: the box's foot, count and buttons above the keys, or, where they cannot all fit, the box's last line still in view with the rest a scroll below (sc-138190). Measured from the sheet's content top. */
+export function keysUpScroll({
+  frame,
+  boxFoot,
+  actionsFoot,
+}: {
+  frame: number;
+  boxFoot: number;
+  actionsFoot: number;
+}): number {
+  return Math.max(0, Math.min(actionsFoot - frame, boxFoot - NOTE_LINE - tokens.spaceSm));
+}
