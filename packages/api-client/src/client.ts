@@ -131,6 +131,7 @@ import {
   type GuestDataRetentionPage,
   asGuestDataRetentionPage,
 } from './guestDataRetention.ts';
+import { type AssistantAnswer, type AssistantAsk, asAssistantAnswer } from './assistantChat.ts';
 import { type AssistantSwitch, asAssistantSwitch } from './assistantSwitch.ts';
 import { type OrganisationExportPage, asOrganisationExportPage } from './organisationExport.ts';
 import { type TheirDataPage, type TheirStart, asTheirDataPage } from './theirData.ts';
@@ -3382,6 +3383,21 @@ export class ApiClient {
         `/api/orgs/${encodeURIComponent(organisationId)}/email-domains/${encodeURIComponent(domain)}/only-ours`,
       ),
     );
+  }
+
+  /** One turn about an event (sc-3982): refused `assistant_off` (403), `assistant_unavailable` or `assistant_busy` (503), `assistant_refused` (422), 429 with Retry-After, or 500 when it could not answer. */
+  async askAssistant(eventId: string, ask: AssistantAsk): Promise<AssistantAnswer> {
+    const answer = asAssistantAnswer(
+      await this.post<unknown>(`/api/assistant/events/${encodeURIComponent(eventId)}/chat`, ask),
+    );
+
+    if (answer == null) {
+      throw new Error(
+        'The API answered /api/assistant/events/{id}/chat in a shape this client does not know. Check AssistantController in services/api.',
+      );
+    }
+
+    return answer;
   }
 
   /** Data and control › Assistant (sc-3991): any member reads it. */
