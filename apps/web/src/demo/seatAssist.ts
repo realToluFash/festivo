@@ -49,10 +49,14 @@ export const SEAT_WORDS = {
   tables_one: '1 table',
   tables_other: '{{count}} tables',
   changed: '{{table}} changed since this was proposed. Ask again for {{table}}.',
-  discardedRow: '{{table}}’s proposal discarded. Those {{n}} are back under Without a seat.',
-  discardedCard: 'This proposal is discarded. Those {{n}} are back under Without a seat.',
-  discardedAll:
-    'The rest of this proposal is discarded. Those {{n}} are back under Without a seat.',
+  discardedRow_one: '{{table}}’s proposal discarded. That 1 is back under Without a seat.',
+  discardedRow_other:
+    '{{table}}’s proposal discarded. Those {{count}} are back under Without a seat.',
+  discardedCard_one: 'This proposal is discarded. That 1 is back under Without a seat.',
+  discardedCard_other: 'This proposal is discarded. Those {{count}} are back under Without a seat.',
+  discardedAll_one: 'The rest of this proposal is discarded. That 1 is back under Without a seat.',
+  discardedAll_other:
+    'The rest of this proposal is discarded. Those {{count}} are back under Without a seat.',
   nobody: 'Everyone who is coming has a seat.',
   autoHas:
     'Auto-seat by group has a proposal on this plan. Accept or discard it, then ask me to seat guests.',
@@ -496,8 +500,8 @@ export function discardSeats(now: Ui, id: string | null): Ui {
   const handled = assist.rows.some((row) => row.at === 'accepted' || row.at === 'discarded');
   const words =
     id != null
-      ? say(SA.discardedRow, { table: gone[0]?.name ?? '', n: people })
-      : say(handled ? SA.discardedAll : SA.discardedCard, { n: people });
+      ? many('discardedRow', people, { table: gone[0]?.name ?? '' })
+      : many(handled ? 'discardedAll' : 'discardedCard', people);
   let plan = now.plan;
 
   for (const row of gone) plan = withoutProposal(plan, row.table);

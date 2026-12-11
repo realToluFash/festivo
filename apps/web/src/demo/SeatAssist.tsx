@@ -78,7 +78,7 @@ function Row({
       <li className="sa-row is-gone">
         <p className="sa-said">
           <Glyph name="info" size={16} weight={2.2} />
-          <span>{seatSay(SA.discardedRow, { table: row.name, n: row.people })}</span>
+          <span>{seatMany('discardedRow', row.people, { table: row.name })}</span>
         </p>
       </li>
     );

@@ -177,7 +177,7 @@ describe('discarding and ending', () => {
   it('counts a row’s guests as the plan has them now', () => {
     const ui = discardSeats(oneLeftFour(proposed()), 't4');
 
-    expect(ui.spoken).toBe('Table 4’s proposal discarded. Those 1 are back under Without a seat.');
+    expect(ui.spoken).toBe('Table 4’s proposal discarded. That 1 is back under Without a seat.');
     expect(ui.assist?.rows.find((row) => row.table === 't4')?.people).toBe(1);
   });
 
