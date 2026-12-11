@@ -32,6 +32,7 @@ use App\AI\Exception\AssistantUnavailable;
 use App\AI\Interfaces\AssistantInterface;
 use App\AI\Model\Answer;
 use App\AI\Model\Ask;
+use App\AI\Model\Tokens;
 use App\AI\Model\ToolCall;
 use App\AI\Model\ToolDefinition;
 use App\AI\Model\Turn;
@@ -162,11 +163,15 @@ final readonly class AnthropicAssistant implements AssistantInterface
 
     private function answer(Message $response): Answer
     {
-        $in = $response->usage->inputTokens;
-        $out = $response->usage->outputTokens;
+        $tokens = new Tokens(
+            input: $response->usage->inputTokens,
+            output: $response->usage->outputTokens,
+            cacheCreationInput: $response->usage->cacheCreationInputTokens ?? 0,
+            cacheReadInput: $response->usage->cacheReadInputTokens ?? 0,
+        );
 
         if (StopReason::REFUSAL->value === $response->stopReason) {
-            throw new AssistantRefused('assistant.refused', inputTokens: $in, outputTokens: $out);
+            throw new AssistantRefused('assistant.refused', tokens: $tokens);
         }
 
         $calls = Vec\filter_nulls(Vec\map(
@@ -185,19 +190,19 @@ final readonly class AnthropicAssistant implements AssistantInterface
                 ]);
             }
 
-            return Answer::call(new ToolCall(name: $call->name, args: $call->input, callId: $call->id), $in, $out);
+            return Answer::call(new ToolCall(name: $call->name, args: $call->input, callId: $call->id), $tokens);
         }
 
         foreach ($response->content as $block) {
             if ($block instanceof TextBlock) {
-                return Answer::text($block->text, $in, $out);
+                return Answer::text($block->text, $tokens);
             }
         }
 
         throw new AssistantFailed(\sprintf(
             'The assistant returned nothing usable (stop reason: %s).',
             $response->stopReason ?? 'unknown',
-        ), inputTokens: $in, outputTokens: $out);
+        ), tokens: $tokens);
     }
 
     /**

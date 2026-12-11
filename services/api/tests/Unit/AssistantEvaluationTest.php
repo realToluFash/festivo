@@ -16,6 +16,7 @@ use App\AI\Evaluation\Report;
 use App\AI\Interfaces\AssistantInterface;
 use App\AI\Model\Answer;
 use App\AI\Model\Ask;
+use App\AI\Model\Tokens;
 use App\AI\Model\ToolCall;
 use App\AI\Tool\ToolRegistry;
 use App\Enum\AssistantContext;
@@ -120,8 +121,8 @@ final class AssistantEvaluationTest extends TestCase
                 $this->asked[] = $ask;
 
                 return 1 === Iter\count($this->asked)
-                    ? Answer::call(new ToolCall('get_event', ['eventId' => 'e'], 'call-1'), 100, 10)
-                    : Answer::text('It is in Lagos, and g317 is at T2.', 200, 20);
+                    ? Answer::call(new ToolCall('get_event', ['eventId' => 'e'], 'call-1'), new Tokens(100, 10))
+                    : Answer::text('It is in Lagos, and g317 is at T2.', new Tokens(200, 20));
             }
         };
         $question = new Question('where', 'f', 'en', 'Where is Folasade Adeyemi sitting?', [new Property(Check::NamesOnlyAsked, ['g317']), new Property(Check::Tool, tool: 'get_event')]);

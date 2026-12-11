@@ -15,6 +15,7 @@ use App\AI\Interfaces\AssistantSwitchInterface;
 use App\AI\Interfaces\DraftMeterInterface;
 use App\AI\Model\Answer;
 use App\AI\Model\Ask;
+use App\AI\Model\Tokens;
 use App\AI\Model\ToolDefinition;
 use App\AI\Model\Turn;
 use App\AI\NamedContext;
@@ -144,7 +145,7 @@ final class AssistantController
                 $prompt,
                 InteractionRecorder::REFUSED,
                 new ApiException(ErrorCode::AssistantRefused, 'assistant.refused', [], $e),
-                [$e->inputTokens, $e->outputTokens],
+                $e->tokens,
             );
         } catch (AssistantFailed $e) {
             $this->logger->error('Assistant turn failed', ['exception' => $e]);
@@ -154,7 +155,7 @@ final class AssistantController
                 $prompt,
                 InteractionRecorder::FAILED,
                 new ApiException(ErrorCode::InternalError, 'The assistant could not answer.', [], $e),
-                [$e->inputTokens, $e->outputTokens],
+                $e->tokens,
             );
         }
 
@@ -171,8 +172,8 @@ final class AssistantController
                     'callId' => $answer->toolCall->callId,
                 ],
                 'usage' => [
-                    'inputTokens' => $answer->inputTokens,
-                    'outputTokens' => $answer->outputTokens,
+                    'inputTokens' => $answer->tokens->input,
+                    'outputTokens' => $answer->tokens->output,
                 ],
                 'resources' => $ask->resources,
                 'lookedAt' => $lookedAt,
@@ -381,9 +382,8 @@ final class AssistantController
 
     /**
      * @param array{cacheable: list<string>, perRequest: list<string>} $prompt
-     * @param array{int, int}                                          $spent
      */
-    private function recordAndRethrow(Ask $ask, array $prompt, string $outcome, ApiException $e, array $spent = [0, 0]): ApiException
+    private function recordAndRethrow(Ask $ask, array $prompt, string $outcome, ApiException $e, Tokens $spent = new Tokens()): ApiException
     {
         $this->interactions->record($ask, $this->user(), $this->assistant, $prompt, $outcome, spent: $spent);
         $this->entityManager->flush();

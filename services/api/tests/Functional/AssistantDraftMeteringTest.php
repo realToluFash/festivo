@@ -8,6 +8,7 @@ use App\AI\Exception\AssistantFailed;
 use App\AI\Exception\AssistantRefused;
 use App\AI\Interfaces\AssistantInterface;
 use App\AI\Interfaces\DraftMeterInterface;
+use App\AI\Model\Tokens;
 use App\AI\Model\ToolDefinition;
 use App\AI\Tool\Tool;
 use App\AI\Tool\ToolRegistry;
@@ -111,13 +112,13 @@ final class AssistantDraftMeteringTest extends ApiTestCase
     #[Test]
     public function aRefusedOrFailedTurnIsFreeAndKeepsTheTokensTheProviderCounted(): void
     {
-        $assistant = new RecordingAssistant(failure: new AssistantRefused('assistant.refused', inputTokens: 640, outputTokens: 3));
+        $assistant = new RecordingAssistant(failure: new AssistantRefused('assistant.refused', tokens: new Tokens(640, 3)));
         $this->assistantAnswers($assistant);
         $this->ask('Write something unkind.');
         self::assertResponseStatusCodeSame(422);
         self::assertSame([640, 3], [$this->lastInteraction()->getInputTokens(), $this->lastInteraction()->getOutputTokens()]);
 
-        $assistant->failure = new AssistantFailed('nothing usable', inputTokens: 700, outputTokens: 0);
+        $assistant->failure = new AssistantFailed('nothing usable', tokens: new Tokens(700, 0));
         $this->ask('And now?');
         self::assertResponseStatusCodeSame(500);
         self::assertSame([700, 0], [$this->lastInteraction()->getInputTokens(), $this->lastInteraction()->getOutputTokens()]);

@@ -44,7 +44,7 @@ final readonly class ScriptedAssistant implements AssistantInterface
             '!busy' => throw new AssistantUnavailable('The assistant is busy. Please try again.'),
             '!fail' => throw new AssistantFailed('A scripted failure.'),
             '!tool' => $this->toolCall($ask, $argument),
-            default => Answer::text($this->reply($ask, $message), inputTokens: 0, outputTokens: 0),
+            default => Answer::text($this->reply($ask, $message)),
         };
     }
 
