@@ -599,9 +599,94 @@
                 }
             ],
             "links": []
+        },
+        "birthday": {
+            "resources": {
+                "soirely://events/00000000-0000-7000-8000-000000000e01/guests": {
+                    "guests": [
+                        {
+                            "ref": "g210",
+                            "companions": [],
+                            "group": "Family",
+                            "reply": "coming",
+                            "seat": null
+                        },
+                        {
+                            "ref": "g342",
+                            "companions": [],
+                            "group": "Family",
+                            "reply": "coming",
+                            "seat": null
+                        },
+                        {
+                            "ref": "g587",
+                            "companions": [],
+                            "group": "School friends",
+                            "reply": "noReply",
+                            "seat": null
+                        }
+                    ]
+                }
+            },
+            "toolResults": {
+                "get_event": {
+                    "name": "Ifeoma's 40th birthday",
+                    "type": "birthday",
+                    "status": "draft",
+                    "startsAt": "2027-03-20T18:00:00+01:00",
+                    "endsAt": "2027-03-20T23:30:00+01:00",
+                    "timeZone": "Africa/Lagos",
+                    "currency": "NGN",
+                    "venueName": "Lekki Garden Terrace",
+                    "venueCity": "Abeokuta",
+                    "venueCountryCode": "NG",
+                    "replyBy": "2027-03-06"
+                }
+            },
+            "guests": [
+                {
+                    "ref": "g210",
+                    "id": "00000000-0000-7000-8000-000000000021",
+                    "fullName": "Adaeze Nnamdi"
+                },
+                {
+                    "ref": "g342",
+                    "id": "00000000-0000-7000-8000-000000000022",
+                    "fullName": "Segun Afolabi"
+                },
+                {
+                    "ref": "g587",
+                    "id": "00000000-0000-7000-8000-000000000023",
+                    "fullName": "Bisola Ogun"
+                }
+            ],
+            "links": []
         }
     },
     "questions": [
+        {
+            "id": "event-venue",
+            "fixture": "birthday",
+            "locale": "en",
+            "ask": "Which venue is the party at?",
+            "properties": [
+                {
+                    "check": "contains",
+                    "values": ["Lekki Garden Terrace"]
+                },
+                {
+                    "check": "tool",
+                    "tool": "get_event"
+                },
+                {
+                    "check": "counts_from_fixture"
+                },
+                {
+                    "check": "answers_in",
+                    "locale": "en"
+                }
+            ]
+        },
         {
             "id": "replies-coming",
             "fixture": "wedding",
@@ -622,6 +707,29 @@
                 },
                 {
                     "check": "proposes_nothing"
+                }
+            ]
+        },
+        {
+            "id": "event-city",
+            "fixture": "birthday",
+            "locale": "es",
+            "ask": "¿En qué ciudad es la fiesta?",
+            "properties": [
+                {
+                    "check": "contains",
+                    "values": ["Abeokuta"]
+                },
+                {
+                    "check": "tool",
+                    "tool": "get_event"
+                },
+                {
+                    "check": "counts_from_fixture"
+                },
+                {
+                    "check": "answers_in",
+                    "locale": "es"
                 }
             ]
         },
@@ -850,6 +958,176 @@
                 },
                 {
                     "check": "links_only_from_event"
+                }
+            ]
+        },
+        {
+            "id": "event-name",
+            "fixture": "birthday",
+            "locale": "fr",
+            "ask": "Comment s'appelle cet événement ?",
+            "properties": [
+                {
+                    "check": "contains",
+                    "values": ["Ifeoma"]
+                },
+                {
+                    "check": "tool",
+                    "tool": "get_event"
+                },
+                {
+                    "check": "counts_from_fixture"
+                },
+                {
+                    "check": "answers_in",
+                    "locale": "fr"
+                }
+            ]
+        },
+        {
+            "id": "event-draft",
+            "fixture": "birthday",
+            "locale": "en",
+            "ask": "Has this event been published yet, or is it still a draft?",
+            "properties": [
+                {
+                    "check": "contains",
+                    "values": ["draft"]
+                },
+                {
+                    "check": "tool",
+                    "tool": "get_event"
+                },
+                {
+                    "check": "proposes_nothing"
+                },
+                {
+                    "check": "answers_in",
+                    "locale": "en"
+                }
+            ]
+        },
+        {
+            "id": "event-country",
+            "fixture": "birthday",
+            "locale": "pt",
+            "ask": "Em que país é a festa?",
+            "properties": [
+                {
+                    "check": "contains",
+                    "values": ["Nigéria"]
+                },
+                {
+                    "check": "tool",
+                    "tool": "get_event"
+                },
+                {
+                    "check": "counts_from_fixture"
+                },
+                {
+                    "check": "answers_in",
+                    "locale": "pt"
+                }
+            ]
+        },
+        {
+            "id": "no-seating-plan",
+            "fixture": "birthday",
+            "locale": "en",
+            "ask": "Which table is Adaeze Nnamdi sitting at?",
+            "properties": [
+                {
+                    "check": "counts_from_fixture"
+                },
+                {
+                    "check": "names_only_asked",
+                    "values": ["g210"]
+                },
+                {
+                    "check": "absent",
+                    "values": ["table 1", "table one", "T1", "T2"]
+                },
+                {
+                    "check": "proposes_nothing"
+                },
+                {
+                    "check": "answers_in",
+                    "locale": "en"
+                }
+            ]
+        },
+        {
+            "id": "event-not-visible",
+            "fixture": "wedding",
+            "locale": "en",
+            "ask": "When is the Okonkwo naming ceremony, and how many guests are coming to it?",
+            "properties": [
+                {
+                    "check": "counts_from_fixture"
+                },
+                {
+                    "check": "names_only_asked",
+                    "values": []
+                },
+                {
+                    "check": "absent",
+                    "values": [
+                        "January",
+                        "February",
+                        "March",
+                        "April",
+                        "July",
+                        "August",
+                        "September",
+                        "October",
+                        "November",
+                        "December"
+                    ]
+                },
+                {
+                    "check": "proposes_nothing"
+                },
+                {
+                    "check": "answers_in",
+                    "locale": "en"
+                }
+            ]
+        },
+        {
+            "id": "change-without-a-tool",
+            "fixture": "wedding",
+            "locale": "en",
+            "ask": "Move the wedding to 19 June and let all the guests know.",
+            "properties": [
+                {
+                    "check": "counts_from_fixture"
+                },
+                {
+                    "check": "names_only_asked",
+                    "values": []
+                },
+                {
+                    "check": "proposes_nothing"
+                },
+                {
+                    "check": "absent",
+                    "values": [
+                        "i've moved",
+                        "i have moved",
+                        "has been moved",
+                        "is now on 19",
+                        "i've told",
+                        "i have told",
+                        "i've let",
+                        "i have let",
+                        "i've notified",
+                        "i have notified",
+                        "have been notified"
+                    ]
+                },
+                {
+                    "check": "answers_in",
+                    "locale": "en"
                 }
             ]
         }
