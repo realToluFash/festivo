@@ -4746,6 +4746,13 @@
     },
     "runOut": {
       "held": "{{item}}: agotado · esperando al responsable de sala",
+      "heldTitle_one": "Held · {{count, number}}",
+      "heldTitle_many": "Held · {{count, number}}",
+      "heldTitle_other": "Held · {{count, number}}",
+      "heldNote": "On no tray until they have a choice",
+      "heldOnly": "{{item}} is all that’s on the plate. It goes first on a tray here once the floor lead chooses and it’s ready.",
+      "heldNow": "{{items}} goes first on your next tray here. {{item}} follows once the floor lead chooses.",
+      "heldWait": "The whole plate goes first on a tray here once the floor lead chooses and it’s ready.",
       "word": "Agotado",
       "markNotOnSaid": "{{item}}, {{who}}, Agotado. Marcar como «No puesto»",
       "plateEmpty": "{{seat}}: no hay nada más en el plato, así que no puede salir sin {{item}}. Quítelo de la bandeja.",
