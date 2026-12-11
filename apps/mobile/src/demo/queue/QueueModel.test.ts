@@ -205,6 +205,18 @@ describe('on it', () => {
   });
 });
 
+describe('before Start service', () => {
+  it('has nothing to serve, so nothing is up next', () => {
+    const s = seed('beforeStart');
+    const a = s.queues.A;
+    expect(a.map((n) => tagsFor(s, 'A', n))).toEqual(a.map(() => []));
+    const p = s.places['Table 2'];
+    expect(p == null ? '' : placeLine(p).replaceAll('\u00A0', ' ')).toBe('0 of 0 served');
+    expect(onIt(s, 'A').map((o) => o.line)).toEqual(onIt(s, 'A').map(() => 'Nobody left to serve'));
+    expect(Object.values(s.places).filter((x) => x.flag !== '')).toEqual([]);
+  });
+});
+
 describe('a guest waiting for a choice', () => {
   const at = (s: ReturnType<typeof seed>, name: string) => {
     const p = s.places[name];
