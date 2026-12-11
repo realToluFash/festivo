@@ -1,3 +1,4 @@
+import { type Change, type Place, type Slot, MW, choose, undone } from './runMove.ts';
 import { writtenTime } from '../clock.ts';
 import { RUN_EVENT } from '../runView/runViewModel.ts';
 
@@ -80,8 +81,6 @@ export const NW = {
   schedule: 'Schedule',
   live: 'Live · updated just now',
   sent: 'Connected. Presses sent.',
-  moveStub:
-    'sc-3894’s Move choices open here. They are that story’s and are not wired in this one.',
   readOutNote: 'Read out, polite',
   demoOnly:
     'Demo only: each press moves the sample clock on a minute, so elapsed and expected times move.',
@@ -422,6 +421,64 @@ export function pressStart(night: Night, trackId: string, itemId: string): Night
   return pressed(night, tracks, `${titleOf(night, trackId, itemId)} started.`);
 }
 
+/** sc-3894: a track as Move reads it. Done, running and skipped items are started; the night carries no fixed times. */
+export function slotsOf(track: NightTrack): Slot[] {
+  return inOrder(track.items).map((item) => ({
+    id: item.id,
+    title: item.title,
+    start: item.planned,
+    length: item.length,
+    fixed: false,
+    started: item.phase !== 'waiting',
+  }));
+}
+
+/** A moved start stays on its track's event day, before 05:00 the next morning. */
+export function fitsDay(day: number): (start: number) => boolean {
+  return (start) => start >= day * DAY && start < (day + 1) * DAY;
+}
+
+function changesOnNight(track: NightTrack, id: string, place: Place): Change[] {
+  const step = choose(slotsOf(track), id, place, fitsDay(track.day));
+
+  return step.kind === 'places' ? [] : step.changes;
+}
+
+function withChanges(
+  tracks: readonly NightTrack[],
+  trackId: string,
+  changes: readonly Change[],
+): NightTrack[] {
+  return tracks.map((track) =>
+    track.id !== trackId
+      ? track
+      : {
+          ...track,
+          items: track.items.map((item) => {
+            const moved = changes.find((one) => one.id === item.id);
+
+            return moved == null ? item : { ...item, planned: moved.to };
+          }),
+        },
+  );
+}
+
+/** The 412's other side: someone made Cake cutting 30 minutes long after the list was shown. */
+export function cakeLonger(tracks: readonly NightTrack[]): NightTrack[] {
+  return tracks.map((track) => ({
+    ...track,
+    items: track.items.map((item) => (item.id === 'cake' ? { ...item, length: 30 } : item)),
+  }));
+}
+
+export function pressMove(night: Night, trackId: string, changes: readonly Change[]): Night {
+  return pressed(night, withChanges(night.tracks, trackId, changes), MW.moved(changes.length));
+}
+
+export function pressUndoMove(night: Night, trackId: string, changes: readonly Change[]): Night {
+  return pressed(night, withChanges(night.tracks, trackId, undone(changes)), MW.undone);
+}
+
 export function tryNow(night: Night): Night {
   return { ...night, online: true, queued: 0, age: 0, said: NW.sent };
 }
@@ -462,6 +519,13 @@ const BRUNCH: readonly Plan[] = [
 ];
 
 const GARDEN: readonly Plan[] = [['croquet', '11:00', 'Croquet on the lawn', 60, 'Sade Lawal']];
+
+/** sc-3894's refusal: Sunrise set To the start pushes Breakfast rolls past 05:00. */
+const TERRACE: readonly Plan[] = [
+  ['firepit', '01:00', 'Fire pit', 60, 'Bola Ajayi'],
+  ['rolls', '04:15', 'Breakfast rolls', 30, 'Ronke Alade'],
+  ['sunrise', '04:45', 'Sunrise set', 60, 'Kunle Ade'],
+];
 
 export type Marks = Readonly<
   Record<string, readonly [started: string, ended?: string] | 'skipped'>
@@ -528,7 +592,15 @@ export interface Scene {
   chosen?: string;
   said?: string;
   courses?: Courses;
+  move?: Place | 'places';
+  /** `next`: the next Move press gets the 412. `shown`: the 412's list is showing. */
+  stale?: 'next' | 'shown';
+  moved?: boolean;
+  changedSince?: string;
+  terrace?: boolean;
 }
+
+const CAKE_AFTER_SPEECHES: Place = { kind: 'after', id: 'speeches', title: 'Speeches' };
 
 const LINKED: Courses = { dinner: 'Starter', cake: 'Dessert' };
 const DINING: Marks = { arrive: ['18:02', '18:31'], dinner: ['18:33'] };
@@ -660,6 +732,57 @@ export const NIGHT_STATES = {
       cake: 'Sobremesa: bolo de casamento com doce de leite e frutas',
     },
   },
+  move_places: {
+    name: 'Move on Cake cutting: the lead line, the places from Speeches on, Leave it',
+    clock: '20:02',
+    hall: SPEAKING,
+    chosen: 'cake',
+    move: 'places',
+  },
+  move_changes: {
+    name: 'Cake cutting After Speeches: the changed times, Move and Cancel · Esc',
+    clock: '20:02',
+    hall: SPEAKING,
+    chosen: 'cake',
+    move: CAKE_AFTER_SPEECHES,
+  },
+  move_stale_next: {
+    name: 'Cake cutting After Speeches, someone lengthens it first: press Move for the 412',
+    clock: '20:02',
+    hall: SPEAKING,
+    chosen: 'cake',
+    move: CAKE_AFTER_SPEECHES,
+    stale: 'next',
+  },
+  move_stale: {
+    name: 'The 412: the list again as the run of show now stands',
+    clock: '20:02',
+    hall: SPEAKING,
+    chosen: 'cake',
+    move: CAKE_AFTER_SPEECHES,
+    stale: 'shown',
+  },
+  move_outside: {
+    name: 'Sunrise set To the start: Breakfast rolls would start past 05:00, Cancel · Esc only',
+    clock: '20:02',
+    hall: SPEAKING,
+    chosen: 'sunrise',
+    move: { kind: 'start' },
+    terrace: true,
+  },
+  move_moved: {
+    name: '2 items moved, with Undo for 10 seconds',
+    clock: '20:02',
+    hall: SPEAKING,
+    moved: true,
+  },
+  move_undo_refused: {
+    name: '2 items moved, Cake cutting edited since: Undo restores nothing and says so',
+    clock: '20:02',
+    hall: SPEAKING,
+    moved: true,
+    changedSince: 'Cake cutting',
+  },
   picker_earlier_day: {
     name: 'Saturday 09:10: Friday’s Foyer still Now, “Foyer · Friday” in the picker',
     clock: '09:10',
@@ -687,6 +810,10 @@ export interface NightStart {
   chosen: string | null;
   menuOpen: boolean;
   loading: boolean;
+  moving: { place: Place | null; stale: boolean } | null;
+  staleNext: boolean;
+  moved: Change[] | null;
+  changedSince: string | null;
 }
 
 export function nightAt(
@@ -714,6 +841,9 @@ export function nightAt(
               day: 0,
               items: planned(BALLROOM, scene.hall, 0, scene.courses),
             },
+            ...(scene.terrace === true
+              ? [{ id: 'terrace', place: 'Terrace', day: 0, items: planned(TERRACE, {}) }]
+              : []),
             ...(oneTrack
               ? []
               : [
@@ -721,11 +851,20 @@ export function nightAt(
                 ]),
           ];
 
+  const moving =
+    scene.move == null
+      ? null
+      : { place: scene.move === 'places' ? null : scene.move, stale: scene.stale === 'shown' };
+  const shown = scene.stale === 'shown' ? cakeLonger(tracks) : tracks;
+  const hall = shown.find((one) => one.id === 'hall');
+  const moved =
+    scene.moved === true && hall != null ? changesOnNight(hall, 'cake', CAKE_AFTER_SPEECHES) : null;
+
   return {
     night: {
       clock: at(scene.clock, day),
       today: day,
-      tracks,
+      tracks: moved == null ? shown : withChanges(shown, 'hall', moved),
       online: scene.online ?? true,
       queued: scene.queued ?? 0,
       age: scene.online === false ? 2 : 0,
@@ -736,10 +875,19 @@ export function nightAt(
       happening: true,
       laterDayHasItems: false,
     },
-    trackId: name === 'end_other_running' ? 'hall' : (tracks[0]?.id ?? ''),
+    trackId:
+      name === 'end_other_running'
+        ? 'hall'
+        : scene.terrace === true
+          ? 'terrace'
+          : (tracks[0]?.id ?? ''),
     chosen: scene.chosen ?? null,
     menuOpen: name === 'picker_earlier_day',
     loading: name === 'loading',
+    moving,
+    staleNext: scene.stale === 'next',
+    moved,
+    changedSince: scene.changedSince ?? null,
   };
 }
 

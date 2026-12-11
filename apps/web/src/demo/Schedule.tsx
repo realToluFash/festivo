@@ -1,5 +1,6 @@
 import {
   type Dispatch,
+  type DragEvent,
   Fragment,
   type KeyboardEvent,
   type SetStateAction,
@@ -28,6 +29,8 @@ import { clockOfKitchen } from './kitchen.ts';
 import { Wrong } from './MenuServed.tsx';
 import { keptInbox, waitingLine } from './messages.ts';
 import { MENU_EVENT, menuAt } from './menuServed.ts';
+import { MoveDialog, MoveSteps } from './RunMove.tsx';
+import { type MoveStep, type Place, MW, choose, placesFor, samePlace, undone } from './runMove.ts';
 import {
   type Course,
   type Errors,
@@ -35,6 +38,7 @@ import {
   type Failure,
   type Form,
   type Item,
+  type Mark,
   type NotDismissed,
   type Panel,
   type Reader,
@@ -56,6 +60,7 @@ import {
   differences,
   firstWrong,
   formOf,
+  fitsOn,
   formPlaces,
   headingLine,
   holderOf,
@@ -63,6 +68,7 @@ import {
   itemsOn,
   lastsCell,
   lastsHelp,
+  moveWindow,
   placeHelp,
   placeOf,
   placesOn,
@@ -70,9 +76,13 @@ import {
   scheduleStart,
   startsCell,
   tablesOn,
+  timeOf,
+  trackOf,
   underLine,
+  wallAt,
   windowLine,
   withCourseKept,
+  withChanges,
   withTypedStart,
   zoneNamed,
 } from './schedule.ts';
@@ -307,6 +317,13 @@ function ScheduleView({
     first.notDismissed.map((one) => ({ ...one, press: 0 })),
   );
   const [failsNext, setFailsNext] = useState(first.failsNext);
+  const [moving, setMoving] = useState(first.moving);
+  const [staleNext, setStaleNext] = useState(first.staleNext);
+  const [moved, setMoved] = useState(first.moved);
+  const [changedSince, setChangedSince] = useState(first.changedSince);
+  const [notUndone, setNotUndone] = useState<string | null>(null);
+  const [dragging, setDragging] = useState<string | null>(null);
+  const [dropAt, setDropAt] = useState<string | null>(null);
   const presses = useRef(0);
   const courses = first.courses;
   const focusAfter = useRef<string | null>(null);
@@ -356,6 +373,82 @@ function ScheduleView({
   const shownPlace = picked != null && places.includes(picked) ? picked : (places[0] ?? MAIN);
   const line = headingLine(items, day, reader);
   const dayWord = dayName(day, reader);
+  const marks = first.marks;
+  const movingItem = moving == null ? null : (items.find((one) => one.id === moving.id) ?? null);
+  const movingTrack = movingItem == null ? [] : trackOf(items, movingItem, marks);
+  const moveStep: MoveStep | null =
+    moving == null || movingItem == null
+      ? null
+      : moving.place == null
+        ? { kind: 'places' }
+        : choose(
+            movingTrack,
+            moving.id,
+            moving.place,
+            fitsOn(dayOf(movingItem.starts)),
+            moving.stale,
+          );
+  const time = (minutes: number) => timeOf(wallAt(minutes), reader);
+
+  function placesOf(one: Item): Place[] {
+    return placesFor(trackOf(items, one, marks), one.id);
+  }
+
+  /** Where a dragged row lands: After the row it is over, To the end over the track's last row, or To the start over the table's head, when Move offers that place. */
+  function dropPlace(key: string): Place | null {
+    const held = dragging == null ? null : items.find((one) => one.id === dragging);
+    if (held == null) return null;
+    const over = key === 'start' ? null : items.find((one) => one.id === key);
+    const want: Place =
+      over == null
+        ? { kind: 'start' }
+        : over.id !== held.id && trackOf(items, held, marks).at(-1)?.id === over.id
+          ? { kind: 'end' }
+          : { kind: 'after', id: over.id, title: over.title };
+
+    return placesOf(held).find((place) => samePlace(place, want)) ?? null;
+  }
+
+  function openMove(one: Item, place: Place | null) {
+    setMoving({ id: one.id, place, stale: false });
+    setNotUndone(null);
+    setDragging(null);
+    setDropAt(null);
+  }
+
+  function cancelMove() {
+    const id = moving?.id;
+    setMoving(null);
+    if (id != null) focusAfter.current = `ro-grip-${id}`;
+  }
+
+  function applyMove() {
+    if (moving == null || moveStep?.kind !== 'changes') return;
+    if (staleNext != null) {
+      setItems(staleNext);
+      setStaleNext(null);
+      setMoving({ ...moving, stale: true });
+      return;
+    }
+    setItems((was) => withChanges(was, moveStep.changes));
+    setMoved(moveStep.changes);
+    setChangedSince(null);
+    setSaid('');
+    setMoving(null);
+    focusAfter.current = `ro-grip-${moving.id}`;
+  }
+
+  function undoMove() {
+    if (moved == null) return;
+    if (changedSince != null) {
+      setNotUndone(changedSince);
+      setChangedSince(null);
+      focusAfter.current = 'ro-not-undone';
+      return;
+    }
+    setItems((was) => withChanges(was, undone(moved)));
+    setSaid(MW.undone);
+  }
 
   function openAdd() {
     setPanel({ kind: 'add' });
@@ -409,7 +502,14 @@ function ScheduleView({
     focusAfter.current = back ?? (there ? `ro-open-${was.id}` : 'ro-add');
   }
 
+  /** A move's Undo restores nothing once one of its items has changed since (sc-3894). */
+  function touch(id: string) {
+    const change = moved?.find((one) => one.id === id);
+    if (change != null) setChangedSince((was) => was ?? change.title);
+  }
+
   function keep(saved: Item, words: string) {
+    touch(saved.id);
     setItems((was) => withCourseKept(was, saved));
     setDay(dayOf(saved.starts));
     setPicked(placeOf(saved));
@@ -451,6 +551,7 @@ function ScheduleView({
 
   function useTheirs() {
     if (conflict == null) return;
+    touch(conflict.id);
     setForm(formOf(conflict));
     setItems((was) => was.map((one) => (one.id === conflict.id ? conflict : one)));
     setConflict(null);
@@ -471,6 +572,7 @@ function ScheduleView({
 
   function remove() {
     if (editing == null) return;
+    touch(editing.id);
     setItems((was) => was.filter((one) => one.id !== editing.id));
     setDeleted(editing);
     setUnrestored(null);
@@ -615,6 +717,12 @@ function ScheduleView({
             </>
           )}
         </p>
+        {notUndone != null && (
+          <p id="ro-not-undone" className="ro-limit ro-unsaid ro-chrome" role="alert" tabIndex={-1}>
+            <Broken />
+            {MW.undoRefused(notUndone)}
+          </p>
+        )}
         {unrestored != null && (
           <p id="ro-unsaid" className="ro-limit ro-unsaid ro-chrome" role="alert" tabIndex={-1}>
             <Broken />
@@ -693,6 +801,36 @@ function ScheduleView({
                     shown={table.place === shownPlace}
                     single={tables.length === 1}
                     onOpen={openEdit}
+                    move={
+                      manage
+                        ? {
+                            mark: (one) => marks[one.id] ?? null,
+                            can: (one) => placesOf(one).length > 0,
+                            dragging,
+                            dropAt,
+                            dropWord:
+                              dropAt == null
+                                ? null
+                                : dropAt === 'start'
+                                  ? MW.placeFirst
+                                  : dropPlace(dropAt)?.kind === 'end'
+                                    ? MW.toEnd
+                                    : MW.placeAfter,
+                            onMove: (one) => openMove(one, null),
+                            onDrag: (one) => setDragging(one?.id ?? null),
+                            onOver: (key) => {
+                              const place = dropPlace(key);
+                              setDropAt(place == null ? null : key);
+                              return place != null;
+                            },
+                            onDrop: (key) => {
+                              const held = items.find((one) => one.id === dragging);
+                              const place = dropPlace(key);
+                              if (held != null && place != null) openMove(held, place);
+                            },
+                          }
+                        : null
+                    }
                   />
                 ))}
               </>
@@ -771,6 +909,31 @@ function ScheduleView({
           }}
         />
       )}
+      {movingItem != null && moveStep != null && (
+        <MoveDialog title={movingItem.title} onCancel={cancelMove}>
+          <MoveSteps
+            title={movingItem.title}
+            lead={false}
+            places={placesOf(movingItem)}
+            step={moveStep}
+            time={time}
+            window={moveWindow(reader)}
+            leave={MW.cancel}
+            onPlace={(place) => setMoving({ id: movingItem.id, place, stale: false })}
+            onMove={applyMove}
+            onCancel={cancelMove}
+          />
+        </MoveDialog>
+      )}
+      {moved != null && deleted == null && (
+        <Toast
+          key={moved.map((one) => `${one.id}${one.to}`).join()}
+          words={MW.moved(moved.length)}
+          counted={{ said: MW.undoOpen }}
+          onUndo={undoMove}
+          onClose={() => setMoved(null)}
+        />
+      )}
       {deleted != null && (
         <Toast
           key={deleted.id}
@@ -846,6 +1009,7 @@ function PlaceTable({
   shown,
   single,
   onOpen,
+  move,
 }: {
   place: string;
   items: readonly Item[];
@@ -857,8 +1021,29 @@ function PlaceTable({
   shown: boolean;
   single: boolean;
   onOpen: (one: Item) => void;
+  move: RowMove | null;
 }) {
   const id = `ro-place-${place.replace(/\W+/g, '-').toLowerCase()}`;
+  const over = (key: string) =>
+    move == null
+      ? {}
+      : {
+          onDragOver: (event: DragEvent) => {
+            if (move.dragging == null || !move.onOver(key)) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = 'move';
+          },
+          onDrop: (event: DragEvent) => {
+            event.preventDefault();
+            move.onDrop(key);
+          },
+        };
+  const dropWords = (key: string) =>
+    move?.dropAt === key && (
+      <span className="ro-drop" aria-hidden="true">
+        {move.dropWord}
+      </span>
+    );
 
   return (
     <section
@@ -876,9 +1061,15 @@ function PlaceTable({
       <div className="ro-fit">
         <table className="ro-table" aria-labelledby={id}>
           <thead>
-            <tr>
+            <tr className={move?.dropAt === 'start' ? 'is-drop' : undefined} {...over('start')}>
+              {move != null && (
+                <th scope="col" className="ro-handle">
+                  <span className="visually-hidden">{MW.move}</span>
+                </th>
+              )}
               <th scope="col" className="ro-starts">
                 {RW.starts}
+                {dropWords('start')}
               </th>
               <th scope="col" className="ro-wide ro-lasts">
                 {RW.lasts}
@@ -893,8 +1084,28 @@ function PlaceTable({
             {items.map((one) => {
               const course = courseOf(one.course, courses);
               return (
-                <tr key={one.id} className={lit === one.id ? 'is-lit' : undefined}>
-                  <td className="ro-starts">{startsCell(one, day, reader)}</td>
+                <tr
+                  key={one.id}
+                  className={
+                    [
+                      lit === one.id && 'is-lit',
+                      move?.dragging === one.id && 'is-dragged',
+                      move?.dropAt === one.id && 'is-drop',
+                    ]
+                      .filter(Boolean)
+                      .join(' ') || undefined
+                  }
+                  {...over(one.id)}
+                >
+                  {move != null && (
+                    <td className="ro-handle">
+                      <MoveCell one={one} move={move} />
+                    </td>
+                  )}
+                  <td className="ro-starts">
+                    {startsCell(one, day, reader)}
+                    {dropWords(one.id)}
+                  </td>
                   <td className="ro-wide ro-lasts">{lastsCell(one)}</td>
                   <td>
                     <div className="ro-item">
@@ -957,6 +1168,55 @@ function PlaceTable({
         </table>
       </div>
     </section>
+  );
+}
+
+/** sc-3894's row controls: the handle is the Move button, so a pointer drags it onto a row and a key or a tap opens the places (WCAG 2.2 §2.5.7). */
+interface RowMove {
+  mark: (one: Item) => Mark | null;
+  can: (one: Item) => boolean;
+  dragging: string | null;
+  dropAt: string | null;
+  /** The drop pill's words: Move after this, To the start over the head, To the end over the track's last row. */
+  dropWord: string | null;
+  onMove: (one: Item) => void;
+  onDrag: (one: Item | null) => void;
+  /** Whether a drop here is a place Move offers; it lights the row when it is. */
+  onOver: (key: string) => boolean;
+  onDrop: (key: string) => void;
+}
+
+const MARK_GLYPH = { done: 'tick', running: 'clock', skipped: 'slash' } as const;
+
+function MoveCell({ one, move }: { one: Item; move: RowMove }) {
+  const mark = move.mark(one);
+  if (mark != null)
+    return (
+      <span className="ro-mark">
+        <Glyph name={MARK_GLYPH[mark]} size={14} weight={2.4} />
+        {MW.status[mark]}
+      </span>
+    );
+  if (!move.can(one)) return null;
+
+  return (
+    <button
+      id={`ro-grip-${one.id}`}
+      type="button"
+      className="ro-grip"
+      aria-label={MW.moveOf(one.title)}
+      draggable
+      onDragStart={(event) => {
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', one.id);
+        move.onDrag(one);
+      }}
+      onDragEnd={() => move.onDrag(null)}
+      onClick={() => move.onMove(one)}
+    >
+      <Glyph name="updown" size={15} weight={2.4} />
+      <span className="ro-grip-word">{MW.move}</span>
+    </button>
   );
 }
 
