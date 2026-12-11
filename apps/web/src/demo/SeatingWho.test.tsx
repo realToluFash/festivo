@@ -5,7 +5,14 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { resetSample } from './events.ts';
-import { LONG_TABLE_NAME, LONG_WORD_EVENT, rowsTaken } from './paperEvent.ts';
+import {
+  CARD_CJK_NAME,
+  CARD_HANGUL_NAME,
+  CARD_WORDS_NAME,
+  LONG_TABLE_NAME,
+  LONG_WORD_EVENT,
+  rowsTaken,
+} from './paperEvent.ts';
 import { type Plan, samplePlan, sampleTray } from './seating.ts';
 import { whoPages, whoSitsWhere } from './whoSitsWhere.ts';
 
@@ -274,4 +281,33 @@ describe('A table card for an event named in one long word (sc-138040)', () => {
     expect(sheet.querySelector('.sp-card-name.is-long')).toBeNull();
     expect(within(sheet).queryByText(new RegExp(LONG_WORD_EVENT.name))).toBeNull();
   });
+});
+
+describe('A table card whose name cannot print whole at 72 pt (sc-134110)', () => {
+  it.each([
+    ['paperCardCjk', CARD_CJK_NAME, 'A4', 'sp-card-name is-64'],
+    ['paperCardCjkLetter', CARD_CJK_NAME, 'US Letter', 'sp-card-name is-64'],
+    ['paperCardHangul', CARD_HANGUL_NAME, 'A4', 'sp-card-name is-64'],
+    ['paperCardHangulLetter', CARD_HANGUL_NAME, 'US Letter', 'sp-card-name is-64'],
+    ['paperCardWords', CARD_WORDS_NAME, 'A4', 'sp-card-name is-long'],
+    ['paperCardWordsLetter', CARD_WORDS_NAME, 'US Letter', 'sp-card-name is-long'],
+    ['paperCardTop', 'Top table', 'A4', 'sp-card-name'],
+    ['paperCardTopLetter', 'Top table', 'US Letter', 'sp-card-name'],
+  ])(
+    '%s prints the whole name on both halves at its size',
+    SLOW,
+    async (state, name, size, size_) => {
+      open(state);
+      const sheet = await screen.findByRole(
+        'article',
+        { name: `Table cards, ${name}, ${size}` },
+        WAIT,
+      );
+      const halves = within(sheet).getAllByText(name);
+
+      expect(halves).toHaveLength(2);
+      for (const half of halves) expect(half.className).toBe(size_);
+      expect(within(sheet).queryByText(/…/)).toBeNull();
+    },
+  );
 });

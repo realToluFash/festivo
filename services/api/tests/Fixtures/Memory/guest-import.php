@@ -52,7 +52,7 @@ try {
         'HTTP_AUTHORIZATION' => 'Bearer ' . $token,
         'HTTP_ACCEPT_LANGUAGE' => 'en',
         'HTTP_IDEMPOTENCY_KEY' => 'memory-' . SecureRandom\string(8),
-    ], content: Json\encode(['rows' => Vec\map(Vec\range(1, GuestImportRules::ROWS_MOST), static fn (int $n): array => [
+    ], content: Json\encode(['file' => 'Guests.xlsx', 'read' => GuestImportRules::ROWS_MOST, 'rows' => Vec\map(Vec\range(1, GuestImportRules::ROWS_MOST), static fn (int $n): array => [
         'row' => $n + 1,
         'fullName' => 'Guest Number ' . $n,
         'email' => "guest{$n}@example.com",

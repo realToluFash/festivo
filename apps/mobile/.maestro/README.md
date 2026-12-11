@@ -172,6 +172,9 @@ A check is written like a flow, and also:
   `{{count, number}}` is not filled in, so match those in all four languages, values written
   in: `'(?:That code did not work|Ese código no ha funcionado|…).*'`, from
   `services/api/translations/messages.*.json` or the app's locale files.
+  `qa-env.mjs batch` refuses a check, or a subflow it calls, whose text matches one of the app's
+  English strings and not that string's es, fr or pt, naming the key to use. Checks older than the
+  rule are listed in `english-baseline.txt`, and a new one is never added there.
 - **Subflows may sit in `checks/<story>/`, and are not localised.** Only the check itself
   has its `{{t:}}` filled in, so a subflow there matches by id, and any `{{t:}}` text goes in
   the check that calls it.

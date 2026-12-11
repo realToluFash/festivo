@@ -53,6 +53,8 @@ export const POLL_MS = 8000;
 const PULL_SHOWN_MS = 1000;
 
 const PDF = { mimeType: 'application/pdf', UTI: 'com.adobe.pdf' };
+const TITLE_ID = 'menu.title';
+const KITCHEN_SHEET_ID = 'menu.kitchenSheet.slot';
 
 type Load =
   | { kind: 'loading' }
@@ -161,8 +163,12 @@ export function EventMenu({
   const phone = kind === 'phone';
 
   const heading = (
-    <View style={styles.bar}>
-      <View style={parts.flex}>
+    <View
+      style={styles.bar}
+      // iOS reads by position, and the pill's top sits above the title's (sc-89255).
+      experimental_accessibilityOrder={hasMenu ? [TITLE_ID, KITCHEN_SHEET_ID] : undefined}
+    >
+      <View nativeID={TITLE_ID} style={parts.flex}>
         <Text size={15} style={parts.secondary} numberOfLines={2}>
           {event.name}
         </Text>
@@ -171,10 +177,12 @@ export function EventMenu({
         </BodyTitle>
       </View>
       {hasMenu && (
-        <KitchenSheetPill
-          downloading={download === 'downloading'}
-          onPress={() => void shareSheet()}
-        />
+        <View nativeID={KITCHEN_SHEET_ID}>
+          <KitchenSheetPill
+            downloading={download === 'downloading'}
+            onPress={() => void shareSheet()}
+          />
+        </View>
       )}
     </View>
   );

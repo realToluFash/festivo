@@ -7,8 +7,10 @@ import { Platform } from 'react-native';
 import { ticketPrint } from '../../../modules/ticket-print/index.ts';
 import type { StationView } from '../../kit/kitchenStation.ts';
 import {
+  type ChosenPrinter,
   NO_RECORD,
   NO_SETTINGS,
+  type NetworkAccess,
   type PrintRecord,
   type PrintSettings,
   type Roll,
@@ -25,6 +27,7 @@ import {
   saveRecord,
   saveSettings,
   sent,
+  switchedOn,
   ticketOf,
   ticketsHtml,
   tried,
@@ -59,11 +62,13 @@ export function usePassPrinting({
   const [panel, setPanel] = useState<'tickets' | 'printing' | null>(null);
   const [which, setWhich] = useState<Which>('unprinted');
   const [pickerClosed, setPickerClosed] = useState(false);
+  const [networkRefused, setNetworkRefused] = useState(false);
   const [kick, setKick] = useState(0);
   const recordRef = useRef<PrintRecord>(NO_RECORD);
   const settingsRef = useRef<PrintSettings>(NO_SETTINGS);
   const dialogue = useRef(false);
   const autoBusy = useRef(false);
+  const asking = useRef<ChosenPrinter | null>(null);
   const lane = useMemo(() => oneAtATime(), []);
 
   useEffect(() => {
@@ -183,8 +188,20 @@ export function usePassPrinting({
     which,
   );
 
-  const turnOn = (printer: PrintSettings['printer']) =>
-    setSettings({ printer, auto: true, autoSince: serverClock.now().toISOString() });
+  const turnOn = (printer: ChosenPrinter) => {
+    const ask = ticketPrint?.askNetwork;
+    asking.current = printer;
+    void (ask == null ? Promise.resolve<NetworkAccess>('unknown') : ask(printer.url))
+      .catch((): NetworkAccess => 'unknown')
+      .then((access) => {
+        if (asking.current !== printer) return;
+        asking.current = null;
+        setNetworkRefused(access === 'refused');
+        setSettings(
+          switchedOn(settingsRef.current, printer, access, serverClock.now().toISOString()),
+        );
+      });
+  };
 
   return {
     ios,
@@ -196,6 +213,7 @@ export function usePassPrinting({
     off: here.length === 0,
     asOf,
     pickerClosed,
+    networkRefused,
     openTickets: () => {
       if (here.length === 0) return;
       setWhich('unprinted');
@@ -203,11 +221,13 @@ export function usePassPrinting({
     },
     openPrinting: () => {
       setPickerClosed(false);
+      setNetworkRefused(false);
       setPanel('printing');
     },
     close: () => {
       setPanel(null);
       setPickerClosed(false);
+      setNetworkRefused(false);
     },
     pickWhich: (next: Which) => {
       if (next === 'unprinted' && c.noneLeft) return;
@@ -224,7 +244,7 @@ export function usePassPrinting({
     },
     setRoll: (roll: Roll) => setSettings({ roll }),
     pressSwitch: () => {
-      if (!ios) return;
+      if (!ios || asking.current != null) return;
       if (settingsRef.current.auto) {
         setSettings({ auto: false, autoSince: null });
         return;
@@ -249,7 +269,9 @@ export function usePassPrinting({
       void ticketPrint
         ?.pickPrinter()
         .then((chosen) => {
-          if (chosen != null) setSettings({ printer: chosen });
+          if (chosen == null) return;
+          asking.current = null;
+          setSettings({ printer: chosen });
         })
         .catch(() => undefined);
     },

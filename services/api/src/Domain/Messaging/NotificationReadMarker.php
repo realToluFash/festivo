@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace App\Domain\Messaging;
 
 use App\Domain\Messaging\GuestReplies\GuestReplyLog;
+use App\Domain\Messaging\Model\UnreadCount;
 use App\Entity\NotificationItem;
 use App\Entity\User;
 use App\Enum\RealtimeTopic;
 use App\Realtime\RealtimePublisher;
-use App\Repository\NotificationItemRepository;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
@@ -23,17 +23,16 @@ final readonly class NotificationReadMarker
         private EntityManagerInterface $entityManager,
         private Connection $connection,
         private ClockInterface $clock,
-        private NotificationItemRepository $notificationItemRepository,
-        private NotificationItemPruner $notificationItemPruner,
+        private UnreadCounter $unreadCounter,
         private RealtimePublisher $realtimePublisher,
         private GuestReplyLog $guestReplyLog,
     ) {
     }
 
-    public function markRead(User $user, NotificationItem $item): int
+    public function markRead(User $user, NotificationItem $item): UnreadCount
     {
         if (null !== $item->getReadAt()) {
-            return $this->unread($user);
+            return $this->unreadCounter->count($user);
         }
 
         $now = $this->clock->now();
@@ -48,7 +47,7 @@ final readonly class NotificationReadMarker
         return $this->published($user, ['readId' => $item->getId()->toRfc4122()]);
     }
 
-    public function markAllRead(User $user): int
+    public function markAllRead(User $user): UnreadCount
     {
         $now = $this->clock->now();
         $threads = $this->connection->fetchFirstColumn(
@@ -69,16 +68,11 @@ final readonly class NotificationReadMarker
     }
 
     /** @param array<string, mixed> $read */
-    private function published(User $user, array $read): int
+    private function published(User $user, array $read): UnreadCount
     {
-        $unread = $this->unread($user);
-        $this->realtimePublisher->publish(RealtimeTopic::UserNotifications, $user->getId()->toRfc4122(), [...$read, 'unreadCount' => $unread]);
+        $unread = $this->unreadCounter->count($user);
+        $this->realtimePublisher->publish(RealtimeTopic::UserNotifications, $user->getId()->toRfc4122(), [...$read, ...$unread->toArray()]);
 
         return $unread;
-    }
-
-    private function unread(User $user): int
-    {
-        return $this->notificationItemRepository->countUnreadFor($user, $this->notificationItemPruner->keptSince());
     }
 }

@@ -1,0 +1,26 @@
+# sc-5034 qa6: iPad List on ${ORIENT}: ${T1} open on All, a colleague seats Lara Ojo at seat 6: it stays open within 2 s; on With space ${T5} open, a colleague fills its last seat with Dayo Ola: it leaves, closed. Vars: METRO_URL, EV, ORIENT, T1, T5, LARA, DAYO, QAPI, QORIGIN, OTHER_EMAIL, OTHER_PASSWORD.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.view\.list' }, timeout: 40000 }
+- tapOn: { id: 'seating\.view\.list' }
+- extendedWaitUntil: { visible: { id: 'seating\.tab\.all' }, timeout: 10000 }
+- tapOn: { id: 'seating\.tab\.all' }
+- tapOn: { id: 'seating\.row\.${T1}' }
+- extendedWaitUntil: { visible: { id: 'seating\.list\.chair\.${T1}\.5' }, timeout: 10000 }
+- runScript: { file: sc5034-live.js, env: { GUEST: '${LARA}', PLACE: '${T1}', SEAT: '6' } }
+- extendedWaitUntil: { visible: '.*Lara Ojo.*', timeout: 2500 }
+- assertVisible: { id: 'seating\.list\.chair\.${T1}\.5' }
+- waitForAnimationToEnd
+- takeScreenshot: open-kept
+- tapOn: { id: 'seating\.tab\.space' }
+- tapOn: { id: 'seating\.row\.${T5}' }
+- extendedWaitUntil: { visible: { id: 'seating\.list\.chair\.${T5}\.4' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: t5-open
+- runScript: { file: sc5034-live.js, env: { GUEST: '${DAYO}', PLACE: '${T5}', SEAT: '4' } }
+- extendedWaitUntil: { notVisible: { id: 'seating\.row\.${T5}' }, timeout: 2500 }
+- assertNotVisible: { id: 'seating\.list\.chair\.${T5}\.4' }
+- waitForAnimationToEnd
+- takeScreenshot: left-closed

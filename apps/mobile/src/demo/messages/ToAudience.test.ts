@@ -6,6 +6,7 @@ import {
   baseOf,
   chipWords,
   changedFrom,
+  chooseOpening,
   chosenAudience,
   conditionWord,
   countIn,
@@ -194,5 +195,28 @@ describe('each state', () => {
     expect(toStartOf('saveName').view.panel).toMatchObject({ kind: 'save', wrong: null });
     expect(toStartOf('saveBlank').view.panel).toMatchObject({ wrong: TW.nameBlank });
     expect(toStartOf('saveFull').view.panel).toMatchObject({ wrong: TW.full });
+  });
+
+  it('opens offline on a list that had not loaded, and keeps To as it was (#148975)', () => {
+    const to = toStartOf('toNotLoaded');
+    const choose = toStartOf('chooseNotLoaded');
+
+    expect(to).toMatchObject({ offline: true, unloaded: ['saved', 'guests'] });
+    expect(choose).toMatchObject({ offline: true, unloaded: ['guests'] });
+    expect(choose.view.panel.kind).toBe('choose');
+    expect(choose.audience).toMatchObject({ kind: 'who', pick: 'coming' });
+    expect(toStartOf('toOffline').unloaded).toEqual([]);
+  });
+
+  it('opens Choose guests on Find when the guests loaded, and on Try again with To kept when they did not', () => {
+    const coming = toStartOf('toNotLoaded').audience;
+    const memory = ['abena', 'kofi'];
+
+    expect(chooseOpening(coming, memory, true)).toEqual({
+      audience: chosenAudience(memory),
+      first: 'find',
+    });
+    expect(chooseOpening(coming, memory, false)).toEqual({ audience: coming, first: 'retry' });
+    expect(toStartOf('chooseNotLoaded').view.first).toBe('retry');
   });
 });

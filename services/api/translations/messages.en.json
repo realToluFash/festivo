@@ -657,6 +657,8 @@
     "guest_import.idempotency_key_required": "Send an Idempotency-Key with each import. Nobody was created.",
     "guest_import.idempotency_key_reused": "This Idempotency-Key was already used to import different rows. Nobody was created.",
     "guest_import.idempotency_key_in_use": "An import with this Idempotency-Key is still in progress. Nobody else was created.",
+    "guest_import.not_reversible": "This import cannot be reversed any more: it ran more than 30 days ago, the event has started, or nothing from it is left to remove. Nothing was removed.",
+    "guest_import.reversed": "This import was reversed already. Nothing else was removed.",
     "contract.invoice_cancelled": "The contract was not saved. Paddle had already issued the invoice, so it has been cancelled and nothing is due on it.",
     "timeline.give_final_numbers": "Give final numbers to the kitchen",
     "timeline.give_kitchen_changes": "Give the changes to the kitchen",
