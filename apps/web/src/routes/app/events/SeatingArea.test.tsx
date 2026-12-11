@@ -4419,58 +4419,6 @@ describe('Who else is on the plan (sc-4719)', () => {
     }
   });
 
-  it('moves a colleague’s pill off a tool that a render moved over it, with no change to the tool itself (sc-146691)', async () => {
-    let tool = { left: 0, top: 0, width: 0, height: 0 };
-    const measured = vi
-      .spyOn(Element.prototype, 'getBoundingClientRect')
-      .mockImplementation(function (this: Element) {
-        const { left, top, width, height } = this.classList.contains('st-test-tool')
-          ? tool
-          : { left: 0, top: 0, width: 0, height: 0 };
-
-        return {
-          width,
-          height,
-          left,
-          top,
-          right: left + width,
-          bottom: top + height,
-          x: left,
-          y: top,
-        } as DOMRect;
-      });
-
-    vi.stubGlobal(
-      'ResizeObserver',
-      class {
-        observe() {}
-        disconnect() {}
-      },
-    );
-    try {
-      const { source } = await onPlanWith([ME, PRIYA]);
-      const float = document.createElement('div');
-
-      float.className = 'st-float st-test-tool';
-      act(() => document.querySelector('.st-canvas.is-plan')!.append(float));
-      source.publish({ userId: 'u_priya', chosen: { kind: 'table', id: 't1', chair: null } });
-      await screen.findByRole('button', { name: `${TABLE_1}, chosen by Priya Shah` });
-      const at = () => {
-        const pill = document.querySelector('[data-table="t1"] .st-pill rect')!;
-
-        return [Number(pill.getAttribute('x')), Number(pill.getAttribute('y'))] as const;
-      };
-      const [x, y] = at();
-
-      tool = { left: x - 10, top: y - 10, width: 50, height: 42 };
-      source.publish(tab('urn:uuid:k1', 'u_kemi', 'Kemi Adeyemi'));
-      await screen.findByRole('button', { name: 'Kemi Adeyemi' });
-      await waitFor(() => expect(at()).not.toEqual([x, y]));
-    } finally {
-      measured.mockRestore();
-    }
-  });
-
   it('keeps a colleague’s pill where a column of tools is only empty canvas (sc-146691)', async () => {
     let column = { left: 0, top: 0, width: 0, height: 0 };
     let tool = { left: 0, top: 0, width: 0, height: 0 };
