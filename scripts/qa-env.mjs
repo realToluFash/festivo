@@ -4385,12 +4385,7 @@ export function colleagueOnPlan({ member, colleague, hub, open, every }) {
       const { email, session } = await colleague();
       const { members } = await member(`/api/orgs/${org}/members`, { method: 'GET' });
       if (!members.some((m) => m.user.email === email)) {
-        const { roles } = await member(`/api/orgs/${org}/roles`, { method: 'GET' });
-        const roleId = roles.find((r) => r.seededAs === 'administrator').id;
-        const { invitation } = await member(`/api/orgs/${org}/members/invite`, {
-          body: { email, roleId },
-        });
-        await session(`/api/invitations/${invitation.id}/accept`, {});
+        await inviteAndAccept({ inviter: member, org, seededAs: 'administrator', email, session });
       }
       const { token } = await session(`/api/events/${event}/seating-plan/subscriptions`, {});
       const close = open(`${hub}?topic=${encodeURIComponent(`events/${event}/seating`)}`, token);
@@ -4470,13 +4465,14 @@ export function membershipChanges({ email, member, ownerOf, sql, alone }) {
       owner,
       organisation: { id },
     } = await create(name);
-    const { roles } = await owner(`/api/orgs/${id}/roles`, { method: 'GET' });
     // A seeded member reads no events, so it would have no Events or Calendar to move to.
-    const roleId = roles.find((r) => r.seededAs === 'administrator').id;
-    const { invitation } = await owner(`/api/orgs/${id}/members/invite`, {
-      body: { email: as, roleId },
+    await inviteAndAccept({
+      inviter: owner,
+      org: id,
+      seededAs: 'administrator',
+      email: as,
+      session,
     });
-    await session(`/api/invitations/${invitation.id}/accept`, {});
     joined.set(name, { id, owner, as });
     return { id };
   };
@@ -5491,19 +5487,29 @@ export function accountKind(args) {
   return { kind: asked('--ready') || secondOwner ? 'ready' : 'plain', passed, secondOwner };
 }
 
+export async function inviteAndAccept({ inviter, org, seededAs, email, session, proof }) {
+  const { roles } = await inviter(`/api/orgs/${org}/roles`, { method: 'GET' });
+  const roleId = roles.find((r) => r.seededAs === seededAs).id;
+  const body = proof === undefined ? { email, roleId } : { email, roleId, proof };
+  const { invitation } = await inviter(`/api/orgs/${org}/members/invite`, { body });
+  await session(`/api/invitations/${invitation.id}/accept`, {});
+}
+
 // Before two-factor goes on, so the password alone is the proof an Owner invitation asks for.
 export async function secondOwner({ owner, password, second }) {
   const { organisations } = await owner('/api/orgs', { method: 'GET' });
   const { id } = organisations.find((o) => o.name === ACCOUNT_ORGANISATION) ?? {};
   if (!id) throw new Error(`the account owns no ${ACCOUNT_ORGANISATION} to add an owner to`);
-  const { roles } = await owner(`/api/orgs/${id}/roles`, { method: 'GET' });
-  const roleId = roles.find((r) => r.seededAs === 'owner').id;
   const { proof } = await owner('/api/auth/proof', { body: { password } });
   const made = await second();
-  const { invitation } = await owner(`/api/orgs/${id}/members/invite`, {
-    body: { email: made.email, roleId, proof },
+  await inviteAndAccept({
+    inviter: owner,
+    org: id,
+    seededAs: 'owner',
+    email: made.email,
+    session: made.session,
+    proof,
   });
-  await made.session(`/api/invitations/${invitation.id}/accept`, {});
   return { email: made.email, password: made.password };
 }
 
