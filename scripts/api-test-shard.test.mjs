@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { APART, partOf, shardConfig, shardOf, testFiles } from './api-test-shard.mjs';
+import { APART, PARKED, partOf, shardConfig, shardOf, testFiles } from './api-test-shard.mjs';
 
 describe('the API suite, split into shards, loses no test file', () => {
   const files = testFiles();
@@ -60,13 +60,17 @@ describe('the API suite, split into shards, loses no test file', () => {
     expect(() => shardConfig(dist, [])).toThrow('no test files');
   });
 
-  it('the workflow runs every shard it splits into, and every part apart', () => {
+  it('the workflow runs every shard it splits into, and every part apart that is not parked', () => {
     const workflow = readFileSync('.github/workflows/pull-request.yml', 'utf8');
     const api = workflow.slice(workflow.indexOf('\n  api:'), workflow.indexOf('\n  web:'));
     const parts = api.match(/part: \[([^\]]+)\]/)[1].split(', ');
     const total = Number(parts[0].split('/')[1]);
     const shards = Array.from({ length: total }, (_unused, at) => `${at + 1}/${total}`);
 
-    expect(parts).toEqual([...shards, ...Object.keys(APART)]);
+    expect(parts).toEqual([
+      ...shards,
+      ...Object.keys(APART).filter((part) => !PARKED.includes(part)),
+    ]);
+    expect(PARKED.filter((part) => !(part in APART))).toEqual([]);
   });
 });

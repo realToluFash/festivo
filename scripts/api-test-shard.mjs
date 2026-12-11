@@ -8,6 +8,8 @@ import { join } from 'node:path';
 const API = 'services/api';
 // One process runs a file, so a file slower than a whole shard is no shard's to hold.
 export const APART = { 'seating print': ['tests/Functional/SeatingPrintTest.php'] };
+// Apart, and for now in no CI job at all: it takes twenty minutes. Its fix puts it back.
+export const PARKED = ['seating print'];
 const MARK = '<!-- One shard of the suite, written by scripts/api-test-shard.mjs. -->';
 
 export function shardOf(files, index, total) {

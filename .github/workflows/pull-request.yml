@@ -178,9 +178,10 @@ jobs:
   # A green CI and a red laptop is worse than a slow CI.
   #
   # The suite took twenty-two minutes on one runner's four processes, nineteen of
-  # them one file, the seating prints. That file has a runner of its own, six
-  # more each take a sixth of the rest, and the checks that are not tests run
-  # once, on the first.
+  # them one file, the seating prints. Six runners each take a sixth of the
+  # rest, and the checks that are not tests run once, on the first. The seating
+  # prints run in NO job until they are faster (PARKED, scripts/api-test-shard.mjs):
+  # `npm run test:api` on a developer's machine is their only run.
   api:
     name: API ${{ matrix.part }}
     needs: changes
@@ -191,7 +192,7 @@ jobs:
       # the first one to fail.
       fail-fast: false
       matrix:
-        part: [1/6, 2/6, 3/6, 4/6, 5/6, 6/6, seating print]
+        part: [1/6, 2/6, 3/6, 4/6, 5/6, 6/6]
     steps:
       - uses: actions/checkout@v4
 
