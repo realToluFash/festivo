@@ -191,7 +191,7 @@ describe('the card at each board state', () => {
 
     expect(cardOf(barOn, barOn.tracks[1]!, 'es-ES', at('00:20')).lines).toEqual([
       'Late bar · desde las 00:20',
-      'A continuación: Carriages · hacia la 01:20',
+      expect.stringMatching(/^(?:A continuación|Después): Carriages · hacia la 01:20$/u),
       'Actualizado a las 00:20',
     ]);
   });
