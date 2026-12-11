@@ -86,9 +86,13 @@ describe('a refused Seat here', () => {
   });
 
   it('says who sat down, with companions and whether side by side', () => {
-    expect(seatedKey(0, true)).toBe('seating.seatedOne');
-    expect(seatedKey(1, false)).toBe('seating.seatedParty');
-    expect(seatedKey(1, true)).toBe('seating.seatedApart');
+    expect(seatedKey({ moves: [1], apart: true })).toBe('seating.seatedOne');
+    expect(seatedKey({ moves: [1, 2], apart: false })).toBe('seating.seatedParty');
+    expect(seatedKey({ moves: [1, 2], apart: true })).toBe('seating.seatedApart');
+  });
+
+  it('says nothing when nobody moved, as for a guest picked onto their own seat', () => {
+    expect(seatedKey({ moves: [], apart: false })).toBeNull();
   });
 });
 

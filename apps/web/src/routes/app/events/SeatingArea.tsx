@@ -1959,6 +1959,10 @@ function Plan({
     api.seatGuest(event.id, lead.id, { kind, id: item.one.id }, { seat, justGuest }).then(
       (moved) => {
         onSeating(moved.seating);
+        if (moved.moves.length === 0) {
+          barTakesFocus.current = false;
+          return;
+        }
         setPickedGuest(null);
         const words = seatedWords(name, moved.moves.length - 1, moved.apart, place);
 

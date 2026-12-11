@@ -266,12 +266,14 @@ export function EventSeating({
       () =>
         api.seatGuest(event.id, lead.id, { kind: placeKind(row), id: row.id }, { seat, justGuest }),
       (moved) => {
+        const key = seatedKey(moved);
         const others = moved.moves.length - 1;
 
+        if (key == null) return;
         setPicked(null);
         setTrayOpen(false);
         done(
-          t(seatedKey(others, moved.apart), {
+          t(key, {
             name,
             count: others,
             table: placeName(t, row),
