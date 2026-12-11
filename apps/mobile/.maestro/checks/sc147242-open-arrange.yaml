@@ -24,10 +24,10 @@ appId: host.exp.Exponent
           timeout: 3000
 - openLink: ${METRO_URL}/--/events/${EV}?area=seating
 - extendedWaitUntil: { visible: { id: 'seating\.view\..*' }, timeout: 40000 }
-- tapOn: { point: '22%,17%' }
+- tapOn: { id: 'seating\.view\.plan' }
 - extendedWaitUntil: { visible: { id: 'seating\.roomSurface' }, timeout: 20000 }
 - tapOn: { id: 'seating\.tab\.arrange' }
-- tapOn: { point: '72%,90%' } # Fit, so the room is where the held drag expects it
+- tapOn: { id: 'seating\.fit' } # Fit, so the room is where the held drag expects it
 - waitForAnimationToEnd
 - tapOn: { id: 'seating\.item\.${TABLE}' }
 - extendedWaitUntil: { visible: { id: 'seating\.field\.across' }, timeout: 10000 }
