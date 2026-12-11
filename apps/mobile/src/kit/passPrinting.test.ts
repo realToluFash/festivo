@@ -21,6 +21,7 @@ import {
   saveRecord,
   saveSettings,
   sent,
+  switchedOn,
   ticketOf,
   ticketsHtml,
   tried,
@@ -232,6 +233,34 @@ describe('Print new trays (sc-4018)', () => {
 
     expect(dueToPrint(ON, [tray('t2', 38)], record)).toEqual([]);
     expect(failedAt(record, 't2')).toBe(at(40));
+  });
+
+  it('stays Off with the printer kept when local network access is refused, and goes On when it is not', () => {
+    const printer = { url: 'ipps://Roll._ipps._tcp.local./ipp/print', name: 'Roll' };
+
+    expect(switchedOn(NO_SETTINGS, printer, 'refused', at(30))).toEqual({
+      ...NO_SETTINGS,
+      printer,
+      auto: false,
+      autoSince: null,
+    });
+    expect(switchedOn(NO_SETTINGS, printer, 'allowed', at(30))).toEqual({
+      ...NO_SETTINGS,
+      printer,
+      auto: true,
+      autoSince: at(30),
+    });
+  });
+
+  it('goes On when the probe says nothing either way about local network access', () => {
+    const printer = { url: 'ipps://Roll._ipps._tcp.local./ipp/print', name: 'Roll' };
+
+    expect(switchedOn(NO_SETTINGS, printer, 'unknown', at(30))).toEqual({
+      ...NO_SETTINGS,
+      printer,
+      auto: true,
+      autoSince: at(30),
+    });
   });
 
   it('keeps its settings on this device, Off with no printer', async () => {
