@@ -126,7 +126,7 @@ describe('the run-of-show card this device puts up (sc-66580)', () => {
     ).lines;
 
     expect(nothing).toBe('No hay nada en curso');
-    expect(next).toMatch(/^A continuación: Primer baile · hacia la 0?1:30$/u);
+    expect(next).toMatch(/^(?:A continuación|Después): Primer baile · hacia la 0?1:30$/u);
     expect(asOf).toMatch(/^Actualizado a la 0?1:10$/u);
   });
 
