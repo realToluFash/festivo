@@ -504,7 +504,6 @@ export const SUPPORT_BILLING_WORDS = {
   didNotLoad: (section: string) => `${section} did not load.`,
   loading: (section: string) => `Loading ${section.toLowerCase()}…`,
   tryAgain: 'Try again',
-  overridesNone: 'None',
   thisOne: 'This organisation',
   openInPaddle: 'Open in Paddle',
   newTab: 'opens in a new tab',

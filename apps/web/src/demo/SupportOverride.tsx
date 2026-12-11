@@ -4,6 +4,7 @@ import { Glyph } from '../components/Glyph.tsx';
 import { Ask, Dialog, Field } from '../components/SettingsParts.tsx';
 import type { PlanKey } from './comparePlans.ts';
 import {
+  OVERRIDE_REFUSALS,
   OVERRIDE_WORDS as W,
   type Override,
   type OverrideErrors,
@@ -159,7 +160,13 @@ export function OverridesCard({
         />
       )}
       {closing != null && (
-        <EndAsk org={org} override={closing} onKeep={() => setEnding(null)} onEnd={end} />
+        <EndAsk
+          org={org}
+          plan={plan}
+          override={closing}
+          onKeep={() => setEnding(null)}
+          onEnd={end}
+        />
       )}
     </section>
   );
@@ -455,11 +462,13 @@ function EndsField({
 
 function EndAsk({
   org,
+  plan,
   override,
   onKeep,
   onEnd,
 }: {
   org: string;
+  plan: PlanKey;
   override: Override;
   onKeep: () => void;
   onEnd: (reason: string) => void;
@@ -473,7 +482,7 @@ function EndAsk({
   const go = () => {
     setPressed(true);
     if (reason.trim() === '') {
-      setError('Enter the reason.');
+      setError(OVERRIDE_REFUSALS.reason);
       input.current?.focus();
       return;
     }
@@ -483,7 +492,7 @@ function EndAsk({
   return (
     <Ask
       title={W.endTitle(name)}
-      line={W.endLine(org, valueWords(override.planValue))}
+      line={W.endLine(org, valueWords(planValueOf(plan, override.target)))}
       keep={W.endKeep}
       go={W.endGo}
       red={false}
@@ -497,7 +506,7 @@ function EndAsk({
         inputRef={input}
         onChange={(next) => {
           setReason(next);
-          if (pressed) setError(next.trim() === '' ? 'Enter the reason.' : null);
+          if (pressed) setError(next.trim() === '' ? OVERRIDE_REFUSALS.reason : null);
         }}
         help={W.reasonHelp}
         error={error}
