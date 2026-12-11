@@ -90,18 +90,29 @@ final readonly class ScheduleRules
             return null;
         }
 
-        $zone = new DateTimeZone($event->getTimeZone());
-        $at = LocalTimeResolver::resolve($parsed, $zone);
-        $earliest = self::earliest($event);
-        $end = $event->getEndsAt();
-
-        if ($at < $earliest || $at > $end) {
-            $violations[] = $this->violation('startsAt', 'validation.schedule_start_outside', ['{earliest}' => $this->written($earliest, $zone), '{end}' => $this->written($end, $zone)]);
+        if (!self::fits($event, $parsed)) {
+            $violations[] = $this->violation('startsAt', 'validation.schedule_start_outside', $this->window($event));
 
             return null;
         }
 
         return $parsed;
+    }
+
+    /** @param DateTimeImmutable $wallClock a start as the event's clock reads it */
+    public static function fits(Event $event, DateTimeImmutable $wallClock): bool
+    {
+        $at = LocalTimeResolver::resolve($wallClock, new DateTimeZone($event->getTimeZone()));
+
+        return $at >= self::earliest($event) && $at <= $event->getEndsAt();
+    }
+
+    /** @return array{'{earliest}': string, '{end}': string} the event's times as its form's refusal writes them */
+    public function window(Event $event): array
+    {
+        $zone = new DateTimeZone($event->getTimeZone());
+
+        return ['{earliest}' => $this->written(self::earliest($event), $zone), '{end}' => $this->written($event->getEndsAt(), $zone)];
     }
 
     /** Day and time on the 24-hour clock, as every time Soirely writes (sc-30243). */

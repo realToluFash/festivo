@@ -11,6 +11,7 @@ use App\Domain\RunOfShow\Http\ScheduleSerialiser;
 use App\Domain\RunOfShow\Interfaces\ScheduleRanInterface;
 use App\Domain\RunOfShow\Model\CourseChoice;
 use App\Domain\RunOfShow\Model\ItemDetails;
+use App\Domain\RunOfShow\Model\MovePlace;
 use App\Domain\RunOfShow\Model\PressLoss;
 use App\Domain\RunOfShow\Model\Replayed;
 use App\Entity\Event;
@@ -28,8 +29,12 @@ use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
+use Psl\Dict;
+use Psl\Iter;
 use Psl\Str;
+use Psl\Vec;
 use Psr\Clock\ClockInterface;
+use Symfony\Component\Uid\Uuid;
 
 /** Each change runs under a lock on the event's row, so two adds sent together cannot both pass the limit, and is published whole to the event's schedule topic (sc-3893), with a bare signal to its room screens to ask again (sc-3897). */
 final readonly class ScheduleEditor
@@ -61,6 +66,7 @@ final readonly class ScheduleEditor
         private MenuPublishedInterface $menuPublished,
         private RunOfShowCards $runOfShowCards,
         private ScheduleRanInterface $scheduleRan,
+        private ScheduleRules $scheduleRules,
         private ClockInterface $clock,
     ) {
     }
@@ -185,6 +191,90 @@ final readonly class ScheduleEditor
         }
     }
 
+    /**
+     * @param array<string, int> $seen each track item's version the list was worked out from; any other track is 412
+     *
+     * @return list<array{id: string, version: int, startsAt: string}> what Undo sends back: each version after the move, each start before it
+     */
+    public function move(Event $event, ScheduleItem $item, MovePlace $place, array $seen, User $by): array
+    {
+        $menuMoved = false;
+        $before = $this->locked($event, function () use ($event, $item, $place, $seen, $by, &$menuMoved): array {
+            $this->entityManager->refresh($item);
+            $track = $this->trackOf($event, $item);
+
+            if (Ripple::started($item)) {
+                throw new ApiException(ErrorCode::ItemStarted, 'run_of_show.item_started');
+            }
+
+            if (!Iter\any(Ripple::places($track, $item), $place->sameAs(...))) {
+                throw new ApiException(ErrorCode::PlaceNotOffered, 'run_of_show.place_not_offered');
+            }
+
+            $now = Dict\from_entries(Vec\map($track, static fn (ScheduleItem $one): array => [$one->getId()->toRfc4122(), $one->getVersion()]));
+
+            if (Dict\sort_by_key($now) !== Dict\sort_by_key($seen)) {
+                throw new ApiException(ErrorCode::PreconditionFailed, 'run_of_show.move_changed_since', members: ['schedule' => $this->scheduleSerialiser->schedule($event)]);
+            }
+
+            $changes = Ripple::changes($track, $item, $place);
+            $day = EventDay::of($item->getStartsAt());
+            $outside = Vec\filter($track, fn (ScheduleItem $one): bool => Iter\contains_key($changes, $one->getId()->toRfc4122()) && !$this->fits($event, $day, $changes[$one->getId()->toRfc4122()]));
+
+            if ([] !== $outside) {
+                throw new ApiException(ErrorCode::MoveOutside, 'run_of_show.move_outside', parameters: $this->scheduleRules->window($event), members: ['movedOutside' => Vec\map($outside, static fn (ScheduleItem $one): array => ['id' => $one->getId()->toRfc4122(), 'title' => $one->getTitle(), 'startsAt' => $changes[$one->getId()->toRfc4122()]->format('Y-m-d\TH:i')])]);
+            }
+
+            $before = [];
+
+            foreach ($track as $one) {
+                $start = $changes[$one->getId()->toRfc4122()] ?? null;
+
+                if (null !== $start) {
+                    $before[] = [$one, $one->getStartsAt()->format('Y-m-d\TH:i')];
+                    $menuMoved = $this->planned($one, $start, $by) || $menuMoved;
+                }
+            }
+
+            return $before;
+        });
+
+        $this->published($event, $menuMoved);
+
+        return Vec\map($before, static fn (array $was): array => ['id' => $was[0]->getId()->toRfc4122(), 'version' => $was[0]->getVersion(), 'startsAt' => $was[1]]);
+    }
+
+    /** @param list<array{id: string, version: int, startsAt: string}> $moved all restored, or none once any has changed since */
+    public function undoMove(Event $event, array $moved, User $by): void
+    {
+        $menuMoved = false;
+        $this->locked($event, function () use ($event, $moved, $by, &$menuMoved): void {
+            $back = [];
+
+            foreach ($moved as $was) {
+                $item = Uuid::isValid($was['id']) ? $this->scheduleItemRepository->findOneInEvent($event->getId(), Uuid::fromString($was['id'])) : null;
+
+                if (null !== $item) {
+                    $this->entityManager->refresh($item);
+                }
+
+                $start = DateTimeImmutable::createFromFormat('!Y-m-d\TH:i', $was['startsAt'], new DateTimeZone('UTC'));
+
+                if (null === $item || $item->getVersion() !== $was['version'] || Ripple::started($item) || false === $start) {
+                    throw new ApiException(ErrorCode::MoveUndoStale, 'run_of_show.move_undo_stale', members: ['changedItem' => $was['id']]);
+                }
+
+                $back[] = [$item, $start];
+            }
+
+            foreach ($back as [$item, $start]) {
+                $menuMoved = $this->planned($item, $start, $by) || $menuMoved;
+            }
+        });
+
+        $this->published($event, $menuMoved);
+    }
+
     public function delete(Event $event, ScheduleItem $item, User $by): void
     {
         $linked = null !== $item->getCourse();
@@ -243,6 +333,29 @@ final readonly class ScheduleEditor
         $course?->setServedAt($item->getStartsAt()->format('H:i'));
 
         return $moved;
+    }
+
+    /** @return list<ScheduleItem> */
+    private function trackOf(Event $event, ScheduleItem $item): array
+    {
+        $track = EventDay::track($item);
+
+        return Vec\filter($this->scheduleItemRepository->findOnEvent($event), static fn (ScheduleItem $one): bool => EventDay::track($one) === $track);
+    }
+
+    private function fits(Event $event, string $day, DateTimeImmutable $start): bool
+    {
+        return ScheduleRules::fits($event, $start) && EventDay::of($start) === $day;
+    }
+
+    /** @return bool whether a linked course's served time moved with it */
+    private function planned(ScheduleItem $item, DateTimeImmutable $start, User $by): bool
+    {
+        $before = self::recorded($item);
+        $item->plan($start, $by);
+        $this->auditor->record(self::CHANGED, 'ScheduleItem', $item->getId(), Actor::User, $by->getId(), $by->getName(), Auditor::diff($before, self::recorded($item)));
+
+        return $this->linking($item, null, $by);
     }
 
     private static function describe(ScheduleItem $item, ItemDetails $details, User $by): void

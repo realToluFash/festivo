@@ -255,6 +255,13 @@ class ScheduleItem
         $this->changedBy = $by;
     }
 
+    /** A planned start changed on its own, as Move and its Undo change it (sc-3894). */
+    public function plan(DateTimeImmutable $startsAt, ?User $by): void
+    {
+        $this->startsAt = $startsAt;
+        $this->changedBy = $by;
+    }
+
     /** Doctrine takes another instance as a change even at the same instant, and that would bump the version of an item a press left as it was (sc-83209). */
     private static function sameInstant(?DateTimeImmutable $one, ?DateTimeImmutable $other): bool
     {

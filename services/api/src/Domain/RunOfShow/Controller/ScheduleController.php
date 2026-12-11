@@ -6,6 +6,7 @@ namespace App\Domain\RunOfShow\Controller;
 
 use App\Domain\RunOfShow\Http\ScheduleSerialiser;
 use App\Domain\RunOfShow\Model\CourseChoice;
+use App\Domain\RunOfShow\Model\MovePlace;
 use App\Domain\RunOfShow\ScheduleEditor;
 use App\Domain\RunOfShow\ScheduleRules;
 use App\Entity\Event;
@@ -24,6 +25,7 @@ use App\Http\Input;
 use App\Realtime\SubscriberTokenIssuer;
 use App\Repository\EventRepository;
 use App\Repository\MenuCourseRepository;
+use App\Repository\ScheduleItemRepository;
 use DateTimeImmutable;
 use Psl\Hash;
 use Psl\Iter;
@@ -48,6 +50,7 @@ final readonly class ScheduleController
         private ScheduleEditor $scheduleEditor,
         private MembershipDirectoryInterface $membershipDirectory,
         private MenuCourseRepository $menuCourseRepository,
+        private ScheduleItemRepository $scheduleItemRepository,
         private ScheduleSerialiser $scheduleSerialiser,
         private SubscriberTokenIssuer $subscriberTokenIssuer,
         private ClockInterface $clock,
@@ -112,6 +115,52 @@ final readonly class ScheduleController
         $this->scheduleEditor->press($event, $item, $body['kind'], $pressedAt, $key, $fingerprint, $this->user(), $body['fromCard'] ?? false);
 
         return $this->schedule($event, Response::HTTP_OK, $item);
+    }
+
+    /** Move (sc-3894): `to` is start, end or after, with `after` an item on the same track; `seen` is every item on the track with the version the list was worked out from. Answers `moved` and, for Undo, `undo`. */
+    #[Route('/api/events/{eventId}/schedule/items/{itemId}/moves', name: 'schedule_items_move', methods: ['POST'])]
+    #[InEvent(Permission::RunOfShowManage)]
+    public function move(Request $request, string $eventId, #[InThisEvent('itemId')] ScheduleItem $item): JsonResponse
+    {
+        $event = $this->event($eventId);
+        $body = Input::body($request, Type\shape([
+            'to' => Type\union(Type\literal_scalar(MovePlace::START), Type\literal_scalar(MovePlace::END), Type\literal_scalar(MovePlace::AFTER)),
+            'after' => Type\optional(Type\nullable(Type\string())),
+            'seen' => Type\vec(Type\shape(['id' => Type\string(), 'version' => Type\int()])),
+        ]));
+        $place = match ($body['to']) {
+            MovePlace::START => MovePlace::start(),
+            MovePlace::END => MovePlace::end(),
+            default => MovePlace::after($this->itemOn($event, $body['after'] ?? null)),
+        };
+        $seen = [];
+
+        foreach ($body['seen'] as $one) {
+            $seen[$one['id']] = $one['version'];
+        }
+
+        $undo = $this->scheduleEditor->move($event, $item, $place, $seen, $this->user());
+
+        return new JsonResponse([
+            'schedule' => $this->scheduleSerialiser->schedule($event),
+            'itemId' => $item->getId()->toRfc4122(),
+            'moved' => Iter\count($undo),
+            'undo' => $undo,
+        ]);
+    }
+
+    /** Undo after Move (sc-3894): sends back the move's `undo` whole; 409 `move_undo_stale` with the item in `changedItem` restores nothing. */
+    #[Route('/api/events/{eventId}/schedule/moves/undo', name: 'schedule_moves_undo', methods: ['POST'])]
+    #[InEvent(Permission::RunOfShowManage)]
+    public function undoMove(Request $request, string $eventId): JsonResponse
+    {
+        $event = $this->event($eventId);
+        $body = Input::body($request, Type\shape([
+            'undo' => Type\vec(Type\shape(['id' => Type\string(), 'version' => Type\int(), 'startsAt' => Type\string()])),
+        ]));
+        $this->scheduleEditor->undoMove($event, $body['undo'], $this->user());
+
+        return $this->schedule($event);
     }
 
     /** Ends the notice an item's removed course raised, for everyone who plans the schedule (sc-3898). */
@@ -197,6 +246,14 @@ final readonly class ScheduleController
             'message' => $this->translator->trans($key),
             'code' => ErrorCode::ValidationFailed->value,
         ];
+    }
+
+    /** An item on this event, or a place Move cannot offer. */
+    private function itemOn(Event $event, ?string $id): ScheduleItem
+    {
+        $item = null !== $id && Uuid::isValid($id) ? $this->scheduleItemRepository->findOneInEvent($event->getId(), Uuid::fromString($id)) : null;
+
+        return $item ?? throw new ApiException(ErrorCode::PlaceNotOffered, 'run_of_show.place_not_offered');
     }
 
     private function schedule(Event $event, int $status = Response::HTTP_OK, ?ScheduleItem $item = null): JsonResponse
