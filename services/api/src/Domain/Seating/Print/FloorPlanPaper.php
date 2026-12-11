@@ -58,6 +58,8 @@ final readonly class FloorPlanPaper
 {
     private const int CHAIR_CM = 44;
 
+    private const float CHAIR_RIM_MM = 0.3;
+
     private const float KEY_MM = 3.2;
 
     private const int BESIDE_GAP_CM = 6;
@@ -122,7 +124,7 @@ final readonly class FloorPlanPaper
         .head p, .foot { font-kerning: none; font-variant-ligatures: none; }
         .room { position: absolute; border: 3pt solid #000; box-sizing: content-box; }
         .item { position: absolute; box-sizing: border-box; }
-        .outline { position: absolute; left: -0.35mm; top: -0.35mm; }
+        .outline { position: absolute; }
         .chair { position: absolute; box-sizing: border-box; border-radius: 50%%; border: 0.3mm solid #000; background: #fff; text-align: center; line-height: 1; overflow: hidden; }
         .chair.taken, .key.taken { background: #000; }
         .chair.held, .key.held { background: linear-gradient(90deg, #000 50%%, #fff 50%%); }
@@ -726,17 +728,23 @@ final readonly class FloorPlanPaper
     private function table(string $name, ?string $section, TableShape $shape, int $seats, int $endSeats, int $widthCm, int $lengthCm, int $rotation, int $x, int $y, array $unusable, array $taken, string $locale, string $dash, array $spaces): callable
     {
         return function (float $scale, bool $named) use ($name, $section, $shape, $seats, $endSeats, $widthCm, $lengthCm, $rotation, $x, $y, $unusable, $taken, $locale, $dash, $spaces): string {
-            $chairs = '';
+            $drawn = [];
+            $apart = '';
             foreach (FloorGeometry::chairs($shape, $seats, $endSeats, $widthCm, $lengthCm) as $index => [$cx, $cy]) {
-                $chairs .= Iter\contains($spaces, $index + 1)
-                    ? $this->space($cx, $cy, isset($taken[$index + 1]), $scale, $widthCm / 2, $lengthCm / 2, $locale)
-                    : $this->chair($cx, $cy, $this->state($index + 1, $unusable, $taken), $scale, $widthCm / 2, $lengthCm / 2, $locale);
+                $state = $this->state($index + 1, $unusable, $taken);
+                if (Iter\contains($spaces, $index + 1)) {
+                    $apart .= $this->space($cx, $cy, isset($taken[$index + 1]), $scale, $widthCm / 2, $lengthCm / 2, $locale);
+                } elseif ('unusable' === $state) {
+                    $apart .= $this->chair($cx, $cy, $state, $scale, $widthCm / 2, $lengthCm / 2, $locale);
+                } else {
+                    $drawn[] = [($widthCm / 2 + $cx - self::CHAIR_CM / 2) * $scale, ($lengthCm / 2 + $cy - self::CHAIR_CM / 2) * $scale, $state];
+                }
             }
             $box = self::box($x - $widthCm / 2, $y - $lengthCm / 2, $widthCm, $lengthCm, $scale);
             [$halfW, $halfL] = FloorGeometry::extent($shape, $widthCm, $lengthCm, $endSeats);
             $below = $shape->isRound() ? $halfL : $this->reach(2 * $halfW, 2 * $halfL, $rotation);
 
-            return '<div class="item table ' . ($shape->isRound() ? 'round' : 'long') . '" style="' . $box . ($rotation > 0 ? ' transform: rotate(' . $rotation . 'deg);' : '') . '">' . $this->outline($shape, $widthCm * $scale, $lengthCm * $scale, $dash, $name) . $chairs . '</div>'
+            return '<div class="item table ' . ($shape->isRound() ? 'round' : 'long') . '" style="' . $box . ($rotation > 0 ? ' transform: rotate(' . $rotation . 'deg);' : '') . '">' . $this->outline($shape, $widthCm * $scale, $lengthCm * $scale, $dash, $name, $drawn, self::CHAIR_CM * $scale) . $apart . '</div>'
                 . ($named ? $this->label($x, $y + $below + self::LABEL_GAP_MM / $scale, $scale, $name . ' ' . $this->countOf($seats, $unusable, $taken, $locale), $section) : '');
         };
     }
@@ -1069,15 +1077,29 @@ final readonly class FloorPlanPaper
         return null === $section ? '' : ($sections[$section->getId()->toRfc4122()]['dash'] ?? '');
     }
 
-    private function outline(TableShape $shape, float $widthMm, float $heightMm, string $dash, string $name): string
+    /**
+     * sc-149889: the top and its chairs as one image beside the name, so the 726 tables of a plan in nine parts are a few hundred boxes for the render service rather than thousands; tables drawn alike share one image, which it reads once. An unusable chair and a wheelchair space stay beside it, each with its own words.
+     *
+     * @param list<array{float, float, string}> $chairs each chair's left and top in millimetres from the table's, and whether it is empty, taken or held
+     */
+    private function outline(TableShape $shape, float $widthMm, float $heightMm, string $dash, string $name, array $chairs, float $chairMm): string
     {
-        $w = self::mm($widthMm);
-        $h = self::mm($heightMm);
         $mark = $shape->isRound()
             ? '<ellipse cx="' . self::mm($widthMm / 2) . '" cy="' . self::mm($heightMm / 2) . '" rx="' . self::mm($widthMm / 2) . '" ry="' . self::mm($heightMm / 2) . '"'
-            : '<rect x="0" y="0" width="' . $w . '" height="' . $h . '"';
+            : '<rect x="0" y="0" width="' . self::mm($widthMm) . '" height="' . self::mm($heightMm) . '"';
+        $shapes = $mark . ' fill="#fff" stroke="#000" stroke-width="0.35"' . ('' === $dash ? '' : ' stroke-dasharray="' . $dash . '"') . '/>';
+        [$x0, $y0, $x1, $y1] = [0.0, 0.0, $widthMm, $heightMm];
+        $r = $chairMm / 2 - self::CHAIR_RIM_MM / 2;
+        foreach ($chairs as [$left, $top, $state]) {
+            [$cx, $cy] = [self::mm($left + $chairMm / 2), self::mm($top + $chairMm / 2)];
+            $shapes .= '<circle class="chair ' . $state . '" cx="' . $cx . '" cy="' . $cy . '" r="' . self::mm($r) . '" fill="' . ('taken' === $state ? '#000' : '#fff') . '" stroke="#000" stroke-width="' . self::CHAIR_RIM_MM . '"/>'
+                . ('held' === $state ? '<path d="M' . $cx . ' ' . self::mm($top + $chairMm / 2 - $r) . 'A' . self::mm($r) . ' ' . self::mm($r) . ' 0 0 0 ' . $cx . ' ' . self::mm($top + $chairMm / 2 + $r) . 'Z" fill="#000"/>' : '');
+            [$x0, $y0, $x1, $y1] = [Math\minva($x0, $left), Math\minva($y0, $top), Math\maxva($x1, $left + $chairMm), Math\maxva($y1, $top + $chairMm)];
+        }
+        $view = self::mm($x0 - 0.35) . ' ' . self::mm($y0 - 0.35) . ' ' . self::mm($x1 - $x0 + 0.7) . ' ' . self::mm($y1 - $y0 + 0.7);
+        $svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="' . $view . '">' . $shapes . '</svg>';
 
-        return '<svg class="outline" xmlns="http://www.w3.org/2000/svg" style="width: ' . self::mm($widthMm + 0.7) . 'mm; height: ' . self::mm($heightMm + 0.7) . 'mm;" viewBox="-0.35 -0.35 ' . self::mm($widthMm + 0.7) . ' ' . self::mm($heightMm + 0.7) . '"><title>' . self::e($name) . '</title>' . $mark . ' fill="#fff" stroke="#000" stroke-width="0.35"' . ('' === $dash ? '' : ' stroke-dasharray="' . $dash . '"') . '/></svg>';
+        return '<img class="outline" alt="' . self::e($name) . '" style="left: ' . self::mm($x0 - 0.35) . 'mm; top: ' . self::mm($y0 - 0.35) . 'mm; width: ' . self::mm($x1 - $x0 + 0.7) . 'mm; height: ' . self::mm($y1 - $y0 + 0.7) . 'mm;" src="data:image/svg+xml,' . \rawurlencode($svg) . '">';
     }
 
     /** The name and its section on white, so a name that runs past the room cuts through its wall rather than printing black on it. */
@@ -1176,7 +1198,9 @@ final readonly class FloorPlanPaper
     /** A neighbour's items, as the demo's aria-hidden grey: each svg drawn as a background, which the render service draws as an artifact. An svg it tags as a Figure inside the grey's opacity group never reaches the structure tree, and fails PDF/UA. */
     private static function unread(string $html): string
     {
-        return Regex\replace_with($html, '~<svg class="([a-z]+)" (xmlns="[^"]+")(?: style="([^"]*)")? (viewBox="[^"]+")>(?:<title>[^<]*</title>)?(.*?)</svg>~', static fn (array $svg): string => '<span class="' . $svg[1] . '" style="' . ('' === $svg[3] ? '' : $svg[3] . ' ') . self::drawn('<svg ' . $svg[2] . ' ' . $svg[4] . '>' . $svg[5] . '</svg>') . ' background-size: 100% 100%;"></span>');
+        $svgs = Regex\replace_with($html, '~<svg class="([a-z]+)" (xmlns="[^"]+")(?: style="([^"]*)")? (viewBox="[^"]+")>(?:<title>[^<]*</title>)?(.*?)</svg>~', static fn (array $svg): string => '<span class="' . $svg[1] . '" style="' . ('' === $svg[3] ? '' : $svg[3] . ' ') . self::drawn('<svg ' . $svg[2] . ' ' . $svg[4] . '>' . $svg[5] . '</svg>') . ' background-size: 100% 100%;"></span>');
+
+        return Regex\replace_with($svgs, '~<img class="outline" alt="[^"]*" style="([^"]*)" src="data:image/svg\+xml,([^"]*)">~', static fn (array $img): string => '<span class="outline" style="' . $img[1] . " background-image: url('data:image/svg+xml," . $img[2] . "'); background-size: 100% 100%;\"></span>");
     }
 
     private static function drawn(string ...$svgs): string
