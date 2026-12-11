@@ -1,10 +1,8 @@
-# sc-147622: on the release build, a follow-up TAG to EV's FIRST up to its countdown showing, for a tap outside Maestro (Maestro waits for the ring to settle before a tap, which lands at 0).
+# sc-147622: on the release build, a follow-up TAG to EV's FIRST up to its countdown starting, for a tap outside Maestro (Maestro waits for the ring to settle after a tap, which lands at 0).
 appId: com.soirely.app
 ---
 - runFlow: qa7-sc147622-release-follow-check.yaml
 - tapOn:
     id: messages.check.go
-- extendedWaitUntil:
-    visible:
-      id: messages.countdown.cancel
-    timeout: 20000
+    waitToSettleTimeoutMs: 0
+    retryTapIfNoChange: false

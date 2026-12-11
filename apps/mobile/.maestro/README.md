@@ -35,10 +35,10 @@ node .qa/bin/qa-env.mjs talkback said            # what TalkBack spoke since the
 Once per emulator, with TalkBack off, set Advanced settings > Developer settings > Log output
 level to VERBOSE and confirm the prompt; `checks/qa7-sc147622-talkback-log-level` opens it.
 
-Maestro waits for animations to settle before a tap or an `extendedWaitUntil` returns, so a
-tap during a running animation (the send countdown's ring) always lands after it ends. Bring
-the flow up to the animation with Maestro and tap with `talkback` or `adb` instead;
-`checks/qa7-sc147622-release-countdown-up` is the example.
+Maestro waits for animations to settle around a tap, so a tap during a running animation (the
+send countdown's ring) always lands after it ends. Bring the flow up to the tap that starts the
+animation, with `waitToSettleTimeoutMs: 0` on that tap and no step after it, and tap with
+`talkback` or `adb` instead; `checks/qa7-sc147622-release-countdown-up` is the example.
 
 ## A scan on the Android emulator
 
