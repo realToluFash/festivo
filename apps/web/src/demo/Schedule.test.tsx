@@ -534,7 +534,7 @@ describe('Move on a row (sc-3894)', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(rows('Ballroom')[1]).toContain('Dinner');
-    expect(document.activeElement?.id).toBe('ro-move-dinner');
+    expect(document.activeElement?.id).toBe('ro-grip-dinner');
   });
 
   it('shows the list again as the schedule now stands after a 412', SLOW, async () => {

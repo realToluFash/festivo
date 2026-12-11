@@ -419,7 +419,7 @@ function ScheduleView({
   function cancelMove() {
     const id = moving?.id;
     setMoving(null);
-    if (id != null) focusAfter.current = `ro-move-${id}`;
+    if (id != null) focusAfter.current = `ro-grip-${id}`;
   }
 
   function applyMove() {
@@ -434,7 +434,7 @@ function ScheduleView({
     setMoved(moveStep.changes);
     setSaid('');
     setMoving(null);
-    focusAfter.current = `ro-move-${moving.id}`;
+    focusAfter.current = `ro-grip-${moving.id}`;
   }
 
   function undoMove() {
@@ -1191,9 +1191,9 @@ function MoveCell({ one, move }: { one: Item; move: RowMove }) {
 
   return (
     <button
-      id={`ro-move-${one.id}`}
+      id={`ro-grip-${one.id}`}
       type="button"
-      className="ro-move"
+      className="ro-grip"
       aria-label={MW.moveOf(one.title)}
       draggable
       onDragStart={(event) => {
@@ -1205,7 +1205,7 @@ function MoveCell({ one, move }: { one: Item; move: RowMove }) {
       onClick={() => move.onMove(one)}
     >
       <Glyph name="updown" size={15} weight={2.4} />
-      <span className="ro-move-word">{MW.move}</span>
+      <span className="ro-grip-word">{MW.move}</span>
     </button>
   );
 }
