@@ -1225,6 +1225,17 @@ const STATES = {
       name: 'On the night: Dinner done, Speeches running, so places begin after Speeches',
       marks: { entrance: 'done', dinner: 'done', speeches: 'running' },
     }),
+  moveLate: () =>
+    start({
+      name: 'Later on the night: First dance skipped, Dancing running, so Late food has no place',
+      marks: {
+        entrance: 'done',
+        dinner: 'done',
+        speeches: 'done',
+        dance: 'skipped',
+        dancing: 'running',
+      },
+    }),
 } satisfies Record<string, () => ScheduleStart>;
 
 export type ScheduleStateName = keyof typeof STATES;
@@ -1338,6 +1349,7 @@ export const SCHEDULE_PAGES: readonly { name: string; states: readonly DemoLink[
           'moveMoved',
           'moveUndoRefused',
           'moveUnderWay',
+          'moveLate',
         ] as const
       ).map(link),
       { to: scheduleAt('readOnly'), name: 'Read only: no Move and no handle' },

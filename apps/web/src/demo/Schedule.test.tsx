@@ -604,6 +604,18 @@ describe('Move on a row (sc-3894)', () => {
     expect(places).toEqual(['After Speeches', 'After First dance']);
   });
 
+  it(
+    'shows Skipped and Now where Move would be, and leaves a row with no place empty',
+    SLOW,
+    async () => {
+      await open('moveLate');
+      expect(rows('Ballroom')[3]).toContain('Skipped');
+      expect(rows('Ballroom')[4]).toContain('Now');
+      expect(button('Move Late food')).toBeNull();
+      expect(rows('Ballroom')[5]).not.toMatch(/Done|Now|Skipped/);
+    },
+  );
+
   it('has no Move without run_of_show.manage', SLOW, async () => {
     await open('readOnly');
     expect(screen.queryAllByRole('button', { name: /^Move / })).toHaveLength(0);
