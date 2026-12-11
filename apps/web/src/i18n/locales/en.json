@@ -1114,7 +1114,7 @@
     "signOutHereNote": "You leave Soirely on this device. Your other devices stay signed in.",
     "signOutLine": "Whoever has it is signed out, and you stay signed in here.",
     "thisDevice": "This device · in use now",
-    "turnOffNote": "Sign-ins stop asking for a code. We will email {{email}} to say it was turned off.",
+    "turnOffNote": "Signing in will no longer need a second step. We will email {{email}} to say it was turned off.",
     "turnOffTitle": "Turn off two-factor?",
     "twoFactorFoot": "Asks for a code from an authenticator app every time you sign in, whether with your password, Google or Apple.",
     "twoFactorOff": "Two-factor is off. We emailed {{email}} to say so.",

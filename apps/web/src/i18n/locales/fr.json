@@ -1159,7 +1159,7 @@
     "signOutHereNote": "Vous quittez Soirely sur cet appareil. Vos autres appareils restent connectés.",
     "signOutLine": "Il sera déconnecté, quelle que soit la personne qui l’a, et cet appareil-ci reste connecté.",
     "thisDevice": "Cet appareil · utilisé en ce moment",
-    "turnOffNote": "Les connexions ne demanderont plus de code. Nous enverrons un e-mail à {{email}} pour signaler qu’elle a été désactivée.",
+    "turnOffNote": "La connexion ne demandera plus de seconde étape. Nous enverrons un e-mail à {{email}} pour signaler qu’elle a été désactivée.",
     "turnOffTitle": "Désactiver la double authentification ?",
     "twoFactorFoot": "Demande un code d’une application d’authentification à chaque connexion, que ce soit avec votre mot de passe, Google ou Apple.",
     "twoFactorOff": "La double authentification est désactivée. Nous l’avons signalé par e-mail à {{email}}.",
