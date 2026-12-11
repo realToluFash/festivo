@@ -5148,7 +5148,6 @@ describe('A long conversation opens at its newest message, and brings what the h
   const scrolled = new WeakMap<Element, number>();
   const original = {
     rect: Element.prototype.getBoundingClientRect,
-    top: Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop'),
   };
   const isStream = (list: Element | null): list is HTMLOListElement =>
     list instanceof HTMLOListElement && list.classList.contains('mg-stream');
@@ -5194,7 +5193,6 @@ describe('A long conversation opens at its newest message, and brings what the h
     for (const key of ['clientHeight', 'scrollHeight', 'scrollTop']) {
       Reflect.deleteProperty(HTMLOListElement.prototype, key);
     }
-    if (original.top != null) Object.defineProperty(Element.prototype, 'scrollTop', original.top);
     Element.prototype.getBoundingClientRect = original.rect;
   });
 
@@ -5305,15 +5303,14 @@ describe('A long conversation opens at its newest message, and brings what the h
     expect(inView(check)).toBe(true);
   });
 
-  it('brings the countdown and its Cancel into view, and leaves a host who scrolled up where they are as it ticks', async () => {
-    const sendsAt = new Date(Date.now() + 10_000).toISOString();
-    const sent = {
+  async function counting(): Promise<Record<string, unknown>> {
+    const sent: Record<string, unknown> = {
       ...followUp('m_6'),
       firstLine: 'Gates open at six',
       message: 'Gates open at six',
       state: 'countdown',
       goes: 'countdown',
-      sendsAt,
+      sendsAt: new Date(Date.now() + 10_000).toISOString(),
       reached: 0,
       deliveries: [],
     };
@@ -5329,12 +5326,34 @@ describe('A long conversation opens at its newest message, and brings what the h
     const cancel = await within(stream()).findByRole('button', { name: 'Cancel' });
     await waitFor(() => expect(inView(cancel)).toBe(true));
 
+    return sent;
+  }
+
+  it('brings the countdown and its Cancel into view, and leaves a host who scrolled up where they are as it ticks', async () => {
+    await counting();
+
     scrollUp();
     const was = document.querySelector('.mg-countdown-words')?.textContent;
     await waitFor(
       () => expect(document.querySelector('.mg-countdown-words')?.textContent).not.toBe(was),
       { timeout: 2500 },
     );
+    expect(stream().scrollTop).toBe(0);
+  });
+
+  it("leaves a host who scrolled up where they are when Sending… takes the countdown's place", async () => {
+    const sent = await counting();
+
+    scrollUp();
+    sent.state = 'sending';
+    vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+    vi.setSystemTime(Date.now() + 11_000);
+    await waitFor(() =>
+      expect(stream().querySelector('.mg-sending')?.textContent).toBe('Sending…'),
+    );
+    vi.useRealTimers();
+
+    expect(stream().querySelector('.mg-countdown')).toBeNull();
     expect(stream().scrollTop).toBe(0);
   });
 });
