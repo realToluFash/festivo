@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router';
 import { Glyph } from '../components/Glyph.tsx';
 import { LayersContext, focusWhenFree, useDeskLayers } from '../layers.ts';
 import { NotFound } from '../routes/public/NotFound.tsx';
+import { CreditsCard } from './SupportCredits.tsx';
 import { ChangePlansVersion } from './SupportPlansVersion.tsx';
 import {
   CHANGE_NAMES,
@@ -26,18 +27,16 @@ import {
   type SupportBilling as Billing,
   type Told,
   changeValue,
-  creditsWord,
   day,
   heldCount,
   invoiceTotal,
   lastCell,
-  ledgerRows,
   meterCell,
   paddleLink,
   sampleFor,
-  signedCredits,
   supportBillingStateOf,
 } from './supportBilling.ts';
+import { type SupportCreditsState, creditsStateOf } from './supportCredits.ts';
 import {
   type SupportVersionState,
   versionSampleFor,
@@ -58,12 +57,14 @@ const CURRENCY_NAMES: Record<Billing['currency'], string> = {
 export function SupportBilling() {
   const [params] = useSearchParams();
   const version = versionStateOf(params.get('state'));
-  const state = version == null ? supportBillingStateOf(params.get('state')) : 'filled';
+  const credits = creditsStateOf(params.get('state'));
+  const state =
+    version == null && credits == null ? supportBillingStateOf(params.get('state')) : 'filled';
   const org = params.get('org');
   const billing = version == null ? sampleFor(state, org) : versionSampleFor(version);
   const { layers, covered, setHost } = useDeskLayers();
 
-  if (version === 'versionNoBilling') return <NotFound />;
+  if (version === 'versionNoBilling' || credits === 'creditsNoBilling') return <NotFound />;
 
   return (
     <LayersContext value={layers}>
@@ -82,6 +83,7 @@ export function SupportBilling() {
             billing={billing}
             state={state}
             version={version}
+            credits={credits}
             covered={covered}
             failed={state === 'sectionFailed' ? FAILED_SECTION : null}
           />
@@ -96,12 +98,14 @@ function BillingPage({
   billing,
   state,
   version,
+  credits,
   covered,
   failed,
 }: {
   billing: Billing;
   state: string;
   version: SupportVersionState | null;
+  credits: SupportCreditsState | null;
   covered: boolean;
   failed: Section | null;
 }) {
@@ -127,7 +131,7 @@ function BillingPage({
     rail: <Rail billing={billing} />,
     invoices: <Invoices billing={billing} onDownload={setAsked} />,
     usage: <Usage billing={billing} />,
-    credits: <Credits billing={billing} />,
+    credits: null,
     held: <HeldList billing={billing} />,
     overrides: <p className="sb-none">{W.overridesNone}</p>,
   };
@@ -170,6 +174,13 @@ function BillingPage({
             actions={actions}
             told={versionToldFor(version, billing)}
             scroll={version != null}
+            fallback={fallback(section)}
+          />
+        ) : section === 'credits' ? (
+          <CreditsCard
+            key={section}
+            billing={billing}
+            start={credits}
             fallback={fallback(section)}
           />
         ) : (
@@ -484,32 +495,6 @@ function Usage({ billing }: { billing: Billing }) {
       </table>
       <p className="ct-on">{W.storageLine}</p>
       <p className="ct-on">{W.noLimitLine}</p>
-    </>
-  );
-}
-
-function Credits({ billing }: { billing: Billing }) {
-  const rows = ledgerRows(billing.ledger);
-
-  return (
-    <>
-      <p className="sb-balance">
-        <span className="ct-on">Balance</span>
-        <span className="sb-balance-n">{creditsWord(billing.balance)}</span>
-      </p>
-      {rows.length === 0 ? (
-        <p className="sb-none">{NONE_YET.credits}</p>
-      ) : (
-        <ul className="sb-rows">
-          {rows.map((row) => (
-            <li key={row.id} className="sb-row sb-ledger">
-              <span className="sb-when">{day(row.at)}</span>
-              <span>{row.words}</span>
-              <span className="ct-amount sb-credits">{signedCredits(row.credits)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
     </>
   );
 }

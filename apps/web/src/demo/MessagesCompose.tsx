@@ -419,13 +419,13 @@ function MessageField({
   const toEnd = useRef(false);
 
   useLayoutEffect(() => {
+    first.current = body;
+  }, [body]);
+
+  useLayoutEffect(() => {
     box.current?.replaceChildren(...first.current.map(nodeOf));
     toEnd.current = (box.current?.childNodes.length ?? 0) > 0;
   }, [seed]);
-
-  useEffect(() => {
-    first.current = body;
-  }, [body]);
 
   return (
     <div

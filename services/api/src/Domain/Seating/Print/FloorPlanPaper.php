@@ -119,6 +119,7 @@ final readonly class FloorPlanPaper
         h1 { font-size: 20pt; font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; margin: 0; }
         .head p { margin: 0; font-size: 12pt; font-weight: 500; line-height: 1.4; color: #333; overflow-wrap: anywhere; }
         .head .as-of { position: absolute; right: 0; bottom: 10pt; white-space: nowrap; }
+        .head p, .foot { font-kerning: none; font-variant-ligatures: none; }
         .room { position: absolute; border: 3pt solid #000; box-sizing: content-box; }
         .item { position: absolute; box-sizing: border-box; }
         .outline { position: absolute; left: -0.35mm; top: -0.35mm; }

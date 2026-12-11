@@ -381,6 +381,11 @@ button.enq-lose:hover {
   border: 0;
 }
 
+.enq-page .con-read-only,
+.enq-page .con-card {
+  max-width: var(--deskColumn);
+}
+
 .enq-why legend {
   padding: 0;
   margin-bottom: var(--spaceXs);

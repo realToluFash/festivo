@@ -4005,6 +4005,67 @@ export function refuseBareScreenshots(source, name, flow) {
   );
 }
 
+// A check's words match the batch's language only through `{{t:key}}`. A matcher written in
+// English that reads one of the app's strings, and not its es, fr or pt string, is refused
+// with the key to use (sc-134137).
+const MATCHER =
+  /^\s*-?\s*(?:visible|notVisible|text|assertVisible|assertNotVisible|tapOn|doubleTapOn|longPressOn):[ \t]*(?:'((?:[^']|'')*)'|"((?:[^"\\]|\\.)*)"|([^'"\s#{[][^#\n]*?))\s*$/;
+
+const leaves = (node, path = []) =>
+  typeof node === 'string'
+    ? [[path.join('.'), node]]
+    : node && typeof node === 'object'
+      ? Object.entries(node).flatMap(([key, value]) => leaves(value, [...path, key]))
+      : [];
+
+const LEAVES = new WeakMap();
+
+const sampled = (text) => text.replace(/\{\{[^}]*\}\}/g, '1');
+
+export function englishMatchers(flow, catalogues) {
+  const { en, ...others } = catalogues;
+  if (!en || Object.keys(others).length === 0) return [];
+  if (!LEAVES.has(en)) LEAVES.set(en, leaves(en));
+  const strings = LEAVES.get(en);
+  const found = [];
+  flow.split('\n').forEach((line, index) => {
+    const match = MATCHER.exec(line);
+    if (!match) return;
+    const value = match[1]?.replaceAll("''", "'") ?? match[2] ?? match[3];
+    if (!value || value.includes('{{') || value.includes('${')) return;
+    let pattern;
+    try {
+      pattern = new RegExp(`^(?:${value})$`, 's');
+    } catch {
+      return;
+    }
+    const key = strings.find(
+      ([name, text]) =>
+        pattern.test(sampled(text)) &&
+        Object.values(others).some((catalogue) => {
+          const other = name.split('.').reduce((node, part) => node?.[part], catalogue);
+          return typeof other === 'string' && !pattern.test(sampled(other));
+        }),
+    )?.[0];
+    if (key) found.push({ line: index + 1, key });
+  });
+  return found;
+}
+
+// Checks written before the rule are named in english-baseline.txt, one per line, and pass.
+export function refuseEnglishMatchers(source, name, flow, catalogues) {
+  const file = join(source, 'english-baseline.txt');
+  const known = existsSync(file) ? readFileSync(file, 'utf8').split('\n') : [];
+  const found = englishMatchers(flow, catalogues);
+  if (found.length === 0 || known.includes(name)) return;
+  throw new Error(
+    `${name}: text in English, which a batch in another language never shows: ` +
+      found.map(({ line, key }) => `line ${line} ({{t:${key}}})`).join(', ') +
+      '. Write it as {{t:key}}, or in all four languages where the string has a formatted ' +
+      'placeholder (.maestro/README.md).',
+  );
+}
+
 export function composeBatch(
   source,
   target,
@@ -4032,6 +4093,7 @@ export function composeBatch(
         if (!existsSync(path)) {
           const sub = readFileSync(join(source, 'checks', `${name}.yaml`), 'utf8');
           refuseBareScreenshots(source, name, sub);
+          refuseEnglishMatchers(source, name, sub, catalogues);
           mkdirSync(dirname(path), { recursive: true });
           writeFileSync(
             path,
@@ -4053,11 +4115,9 @@ export function composeBatch(
       },
     );
   for (const check of new Set(checks)) {
-    refuseBareScreenshots(
-      source,
-      check,
-      readFileSync(join(source, 'checks', `${check}.yaml`), 'utf8'),
-    );
+    const flow = readFileSync(join(source, 'checks', `${check}.yaml`), 'utf8');
+    refuseBareScreenshots(source, check, flow);
+    refuseEnglishMatchers(source, check, flow, catalogues);
   }
   for (const run of batchRuns(checks, languages)) {
     const { check, language, repeat } = run;

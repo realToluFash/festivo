@@ -97,6 +97,11 @@ export function AssistantProvider({ start, children }: { start: Start; children:
   return <AssistantContext value={shared}>{children}</AssistantContext>;
 }
 
+/** The panel's open state, for a flow's own panel body (sc-3994) beside the area's button. */
+export function useAssistantShared(): Shared | null {
+  return useContext(AssistantContext);
+}
+
 export function Sparkle({ size = 18 }: { size?: number }) {
   return (
     <svg

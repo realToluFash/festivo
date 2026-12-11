@@ -6,7 +6,7 @@ import {
   countdownShows,
   serverClock,
 } from '@soirely/domain';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Glyph } from '../../../components/Glyph.tsx';
@@ -36,6 +36,7 @@ export function Countdown({
   onShown,
   onCancel,
   onOver,
+  onGoneWithFocus,
 }: {
   eventId: string;
   message: Counting;
@@ -43,6 +44,8 @@ export function Countdown({
   onShown: () => void;
   onCancel: () => void;
   onOver: (until: string | null, hadFocus: boolean) => void;
+  /** It went before this device's 0, with focus on its Cancel (sc-147622). */
+  onGoneWithFocus: (id: string) => void;
 }) {
   const { t } = useTranslation();
   const [left, setLeft] = useState(() => {
@@ -55,9 +58,12 @@ export function Countdown({
   const cancel = useRef(onCancel);
   const counting = useRef(message);
   const button = useRef<HTMLButtonElement>(null);
+  const gone = useRef(onGoneWithFocus);
+  const ended = useRef(false);
   const { id } = message;
 
   useEffect(() => {
+    gone.current = onGoneWithFocus;
     over.current = onOver;
     cancel.current = onCancel;
     counting.current = message;
@@ -80,6 +86,16 @@ export function Countdown({
     return () => document.removeEventListener('keydown', keys);
   }, []);
 
+  // Before the button leaves the page, while it still holds the focus.
+  useLayoutEffect(() => {
+    const cancelButton = button.current;
+
+    return () => {
+      if (!ended.current && cancelButton != null && document.activeElement === cancelButton)
+        gone.current(id);
+    };
+  }, [id]);
+
   useEffect(() => {
     const timer = window.setInterval(() => setLeft(countdownReads(counting.current)), 250);
 
@@ -89,11 +105,12 @@ export function Countdown({
   useEffect(() => {
     if (left <= 5 && said.current > 5) say(t('eventMessages.sendingIn', { count: 5 }));
     said.current = left;
-    if (left === 0)
-      over.current(
-        countdownDeadline(counting.current),
-        button.current != null && document.activeElement === button.current,
-      );
+    if (left !== 0) return;
+    ended.current = true;
+    over.current(
+      countdownDeadline(counting.current),
+      button.current != null && document.activeElement === button.current,
+    );
   }, [left, say, t]);
 
   return (

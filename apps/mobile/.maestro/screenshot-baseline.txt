@@ -32,7 +32,6 @@ sc101859-actions
 sc101859-readonly
 sc101859-roster
 sc102799-floor-undo
-sc102799-floor-undo-demo
 sc102799-floor-undo-kept
 sc102799-land-last-row
 sc104480-door-chips-copy-one-press
@@ -161,7 +160,6 @@ sc18957-switcher-landscape-right
 sc18957-switcher-scroll
 sc18978-member-role-owner-prove
 sc18978-ownership-transfer-note-provider
-sc19104-ios-pad-sections
 sc19104-ios-phone-sections
 sc19212-failed-none
 sc19212-failed-some

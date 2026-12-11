@@ -43,6 +43,7 @@ import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
 import { usePushTaps } from '../appPush.ts';
+import { useHeldScreen } from '../heldScreenOpens.ts';
 import { type WaitingInvitations, useWaitingInvitations } from '../invitations.ts';
 import { useDomainOffer } from '../joinOffers.ts';
 import {
@@ -430,6 +431,7 @@ export function AppFrame({
   useEffect(() => navigation.setOptions({ gestureEnabled: stackSwipe }), [navigation, stackSwipe]);
   const signedIn = useSignedIn();
   usePushTaps(signedIn.account?.id);
+  useHeldScreen(signedIn.account?.id);
   const now = useServerNow();
   const [outsideMoreOpen, setOutsideMoreOpen] = useState(false);
   const moreOpener = useRef<ViewInstance>(null);
