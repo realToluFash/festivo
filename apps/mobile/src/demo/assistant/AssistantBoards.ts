@@ -1,4 +1,5 @@
 import type { AssistantState } from './assistantModel.ts';
+import type { DraftState } from './draftMessageModel.ts';
 
 export interface AssistantBoard {
   title: string;
@@ -32,4 +33,34 @@ export const ASSISTANT_BOARDS: readonly AssistantBoard[] = [
   at('questionsOnlyAsk', 'Questions only · anyone else', 'Ask an owner'),
   at('questionsOnlyAsked', 'Questions only · asked', 'The owner has been sent the link'),
   at('off', 'Off', 'No Assistant button in any area'),
+];
+
+const drafted = (state: DraftState, title: string, what: string): AssistantBoard => ({
+  title,
+  what,
+  href: `/demo/assistant?draft=${state}`,
+});
+
+/** sc-3994 over Messages, and Overview's three chips: the sheet on a phone and upright, the panel beside on a tablet on its side. */
+export const DRAFT_BOARDS: readonly AssistantBoard[] = [
+  drafted('chipsReminder', 'Reminder chip', 'Before the first day: 12 of 100 included drafts left'),
+  drafted(
+    'chipsReminderCredits',
+    'Reminder chip · credits',
+    'A draft costs 13 credits · 240 credits left',
+  ),
+  drafted('chipsThanks', 'Thank-you chip', 'From the last day on'),
+  drafted('chipsThanksCredits', 'Thank-you chip · credits', 'A draft costs 13 credits'),
+  drafted('questionsOnly', 'Questions only', 'Drafting off: no chips, Ask an owner'),
+  drafted('explainsOnly', 'Explains only', 'Without messages.manage: no chips'),
+  drafted('working', 'Working', 'The reminder asked, Working…'),
+  drafted('card', 'The draft', 'Hasn’t replied with its count, Insert’s chips'),
+  drafted('leftOutIncomplete', 'Left out · incomplete', 'A placeholder Insert does not offer'),
+  drafted('leftOutOutOfReach', 'Left out · out of reach', 'A group that is not this event’s'),
+  drafted('discarded', 'Discarded', 'Discarded. Nothing was sent.'),
+  drafted('used', 'Used in Messages', 'New message filled, nothing sent'),
+  drafted('beside', 'Beside your words', 'Use this draft and Keep mine'),
+  drafted('undo', 'Undo', 'After Use this draft'),
+  drafted('kept', 'Kept yours', 'New message as it was'),
+  drafted('overview', 'Overview', 'sc-3992’s two chips first, the reminder third'),
 ];

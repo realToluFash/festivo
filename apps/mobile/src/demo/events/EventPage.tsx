@@ -173,6 +173,8 @@ import { type TonightRow, TonightRows } from '../station/TonightRows.tsx';
 import { isBellState } from '../messages/BellStates.ts';
 import { editsIn, readsOnly } from './Reader.ts';
 import { ReaderWords } from './ReaderWords.tsx';
+import { useDraftMessage } from '../assistant/DraftState.tsx';
+import { type Fields, audienceOfTo } from '../assistant/draftMessageModel.ts';
 
 type Mute = 'ok' | 'notLoaded' | 'notSaved';
 
@@ -360,6 +362,37 @@ export function EventScreen({
     return reduceReach(begun, { type: 'offerTell', change });
   });
   const onTellRun = useCallback((run: TellRun) => dispatch({ type: 'tellRun', run }), []);
+  // sc-3994: the assistant's draft reaches New message only through these, and sends nothing.
+  const register = useDraftMessage()?.register;
+  useEffect(() => {
+    if (register == null) return;
+    const fill = (fields: Fields) => {
+      dispatch({ type: 'newMessage' });
+      dispatch({ type: 'audience', audience: fields.audience });
+      dispatch({ type: 'subject', text: fields.subject });
+      dispatch({ type: 'body', text: fields.body });
+    };
+    const writing =
+      m.draft != null && m.thread?.base == null && m.draft.at == null && m.draft.step === 'write'
+        ? m.draft
+        : null;
+    register({
+      fields:
+        writing == null
+          ? null
+          : {
+              audience: audienceOfTo(writing.to, writing.audience),
+              subject: writing.subject,
+              body: writing.body,
+            },
+      shown: at === 'messages' && m.open?.kind === 'draft',
+      open: (fields) => {
+        setAt('messages');
+        fill(fields);
+      },
+      set: fill,
+    });
+  }, [register, m.draft, m.thread, m.open, at]);
   const [messagesSeen, setMessagesSeen] = useState(messages != null || at === 'messages');
   if (at === 'messages' && !messagesSeen) setMessagesSeen(true);
   const messagesHere = event.id === SAMPLE_EVENT_ID;

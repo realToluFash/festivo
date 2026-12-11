@@ -23,6 +23,8 @@ import type { AreaKey } from '../events/EventsSample.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
 import { WW, say } from '../messages/MessagesWords.ts';
 import { type Assistant, useAssistantOpener, useOwnerSentRef } from './AssistantState.tsx';
+import { DraftChips, DraftDemo, DraftTurn } from './DraftParts.tsx';
+import { useDraftMessage } from './DraftState.tsx';
 import {
   AA,
   type Block,
@@ -285,9 +287,12 @@ export function AssistantBody({
   const scroll = useRef<ScrollViewInstance>(null);
   const line = noticeLine(assistant.notice, assistant.offline);
   const input = useRef<TextInputInstance>(null);
-  const restartable = showsStartAgain(assistant.turns, assistant.pending);
+  const shared = useDraftMessage();
+  const draft = shared != null && (area === 'messages' || area === 'overview') ? shared : null;
+  const restartable = showsStartAgain(assistant.turns, assistant.pending) || draft?.asked != null;
   const restart = () => {
     assistant.restart();
+    draft?.restart();
     setTimeout(() => moveScreenReaderFocus(input.current), FOCUS_AFTER_MS);
   };
 
@@ -295,7 +300,7 @@ export function AssistantBody({
 
   useEffect(() => {
     scroll.current?.scrollToEnd({ animated: true });
-  }, [assistant.turns.length, assistant.pending, line]);
+  }, [assistant.turns.length, assistant.pending, line, draft?.card, draft?.working]);
 
   const head = (
     <View style={styles.head}>
@@ -352,10 +357,11 @@ export function AssistantBody({
             {AA.aiLine}
           </Text>
         </View>
-        <QuestionsOnly assistant={assistant} />
+        {!(draft?.manage === true && draft.draftingOn) && <QuestionsOnly assistant={assistant} />}
         {assistant.turns.map((turn, at) => (
           <TurnView key={at} turn={turn} areas={areas} />
         ))}
+        {draft != null && <DraftTurn draft={draft} />}
         {assistant.pending != null && (
           <View style={styles.turn}>
             <Question text={assistant.pending} />
@@ -371,7 +377,7 @@ export function AssistantBody({
             )}
           </View>
         )}
-        <DemoControls assistant={assistant} />
+        {draft == null ? <DemoControls assistant={assistant} /> : <DraftDemo draft={draft} />}
       </ScrollView>
       <View style={styles.foot}>
         {assistant.full ? (
@@ -390,6 +396,7 @@ export function AssistantBody({
           </View>
         ) : (
           <>
+            {draft != null && <DraftChips draft={draft} />}
             {line != null && <Notice assistant={assistant} line={line} />}
             <View style={styles.form}>
               <TextField
