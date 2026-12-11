@@ -7,7 +7,7 @@ import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { PASSKEY_WORDS as P, SAVE_WORDS } from './passkeys.ts';
 import { SAMPLE, TRIES } from './rules.ts';
-import { NEW_PASSWORD, SECURITY_STATES, WEB_MOMENTS } from './security.ts';
+import { DEVICES, NEW_PASSWORD, SECURITY_STATES, WEB_MOMENTS } from './security.ts';
 
 const tested = config();
 const WAIT = { timeout: 3000 };
@@ -550,7 +550,7 @@ describe('Security at a desk (sc-30223)', () => {
         const said = await screen.findByRole('alert', {}, WAIT);
         expect(said.textContent?.replace('✕', '')).toMatch(line);
         await waitFor(() => expect(document.activeElement).toBe(said), WAIT);
-        expect(within(block('Signed in on')).getAllByRole('button').length).toBeGreaterThan(1);
+        expect(within(block('Signed in on')).getAllByRole('button')).toHaveLength(DEVICES.length);
       });
     }
 
