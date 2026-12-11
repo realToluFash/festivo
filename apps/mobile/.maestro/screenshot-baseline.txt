@@ -160,7 +160,6 @@ sc18957-switcher-landscape-right
 sc18957-switcher-scroll
 sc18978-member-role-owner-prove
 sc18978-ownership-transfer-note-provider
-sc19104-ios-pad-sections
 sc19104-ios-phone-sections
 sc19212-failed-none
 sc19212-failed-some
