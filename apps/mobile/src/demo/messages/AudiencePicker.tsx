@@ -40,6 +40,7 @@ import {
   audienceWords,
   changedFrom,
   channelsOf,
+  chooseOpening,
   chosenAudience,
   chosenOf,
   conditionWord,
@@ -207,8 +208,14 @@ export function AudiencePicker({
   const pickAll = () => onAudience({ kind: 'all' });
   const pickWho = () => recount({ kind: 'who', conditions, pick: 'who' });
   const openChoose = () => {
-    if (guestsLoaded) onAudience(chosenAudience(memory));
-    change({ panel: { kind: 'choose', typed: '' }, first: 'find', menu: null, deleting: null });
+    const opening = chooseOpening(audience, memory, guestsLoaded);
+    if (opening.audience !== audience) onAudience(opening.audience);
+    change({
+      panel: { kind: 'choose', typed: '' },
+      first: opening.first,
+      menu: null,
+      deleting: null,
+    });
   };
   const toggle = (id: string) => {
     const now = chosenOf(audience);

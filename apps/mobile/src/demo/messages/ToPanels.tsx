@@ -21,6 +21,7 @@ import { SheetScrollView } from '../../components/Sheet.tsx';
 import { TextAction } from '../../components/Summary.tsx';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
+import { W } from './MessagesWords.ts';
 import { type Pickable, flagWord, matching, nameCount, pickableLabel } from './ToAudience.ts';
 import { PICKABLE } from './ToSample.ts';
 import { CHW, TW, filled } from './ToWords.ts';
@@ -138,7 +139,7 @@ export function NotLoaded({
       </View>
       <TextAction
         ref={refFor('retry')}
-        label={TW.tryAgain}
+        label={W.tryAgain}
         checking={trying ? TW.loading : null}
         onPress={onRetry}
         testID={`${testID}.retry`}

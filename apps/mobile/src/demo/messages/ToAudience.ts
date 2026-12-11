@@ -364,6 +364,21 @@ export function pickableLabel(guest: Pickable, addresses: boolean): string {
     .join(', ');
 }
 
+export interface ChooseOpening {
+  audience: Audience;
+  first: 'find' | 'retry';
+}
+
+export function chooseOpening(
+  audience: Audience,
+  memory: readonly string[],
+  guestsLoaded: boolean,
+): ChooseOpening {
+  return guestsLoaded
+    ? { audience: chosenAudience(memory), first: 'find' }
+    : { audience, first: 'retry' };
+}
+
 export type Reached = Pick<SampleGuest, 'name' | 'email' | 'mobile'>;
 
 export function resolvedOf(audience: Audience, book: Book): readonly Reached[] {
@@ -557,12 +572,14 @@ export function toStartOf(state: ToState): ToStart {
       return { ...base, audience: COMING_MOBILE, view: LIST_VIEW };
     case 'toNotLoaded':
       return { ...base, audience: COMING_PICK, view: view({ first: 'retry' }) };
-    case 'chooseNotLoaded':
+    case 'chooseNotLoaded': {
+      const opening = chooseOpening(COMING_PICK, [], !base.unloaded.includes('guests'));
       return {
         ...base,
-        audience: COMING_PICK,
-        view: view({ panel: { kind: 'choose', typed: '' }, first: 'retry' }),
+        audience: opening.audience,
+        view: view({ panel: { kind: 'choose', typed: '' }, first: opening.first }),
       };
+    }
     case 'choose':
       return choosing('');
     case 'chooseFind':

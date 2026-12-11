@@ -80,7 +80,6 @@ export const TW = {
   notDeletedOffline: 'Not deleted. Check your connection and try again.',
   savedNotLoaded: 'Your saved audiences did not load.',
   checkConnection: 'Check your connection and try again.',
-  tryAgain: 'Try again',
   loading: 'Loading…',
 } as const;
 

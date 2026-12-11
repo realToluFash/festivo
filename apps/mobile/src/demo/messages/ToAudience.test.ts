@@ -6,6 +6,7 @@ import {
   baseOf,
   chipWords,
   changedFrom,
+  chooseOpening,
   chosenAudience,
   conditionWord,
   countIn,
@@ -205,5 +206,17 @@ describe('each state', () => {
     expect(choose.view.panel.kind).toBe('choose');
     expect(choose.audience).toMatchObject({ kind: 'who', pick: 'coming' });
     expect(toStartOf('toOffline').unloaded).toEqual([]);
+  });
+
+  it('opens Choose guests on Find when the guests loaded, and on Try again with To kept when they did not', () => {
+    const coming = toStartOf('toNotLoaded').audience;
+    const memory = ['abena', 'kofi'];
+
+    expect(chooseOpening(coming, memory, true)).toEqual({
+      audience: chosenAudience(memory),
+      first: 'find',
+    });
+    expect(chooseOpening(coming, memory, false)).toEqual({ audience: coming, first: 'retry' });
+    expect(toStartOf('chooseNotLoaded').view.first).toBe('retry');
   });
 });
