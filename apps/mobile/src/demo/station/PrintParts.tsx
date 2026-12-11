@@ -430,7 +430,7 @@ export function PrintingPanel({
           </View>
           {p.networkRefused && (
             <View style={styles.refused} testID="station.print.networkRefused">
-              <View style={styles.said}>
+              <View style={styles.refusedWords}>
                 <Text size={15} weight="bold">
                   {W.networkRefused}
                 </Text>
@@ -804,6 +804,7 @@ const styles = StyleSheet.create({
     borderColor: tokens.colorInsetBorder,
   },
   printerName: { flexGrow: 1, flexBasis: 140, minWidth: 0 },
+  refusedWords: { flexGrow: 1, flexBasis: 200, minWidth: 0, gap: tokens.spaceXs },
   refused: {
     flexDirection: 'row',
     flexWrap: 'wrap',

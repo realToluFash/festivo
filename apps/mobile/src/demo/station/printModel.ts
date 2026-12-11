@@ -513,7 +513,7 @@ export const PRINT_STATE_WHAT: Record<PrintStateName, readonly [string, string]>
   ],
   printingNetworkPrompt: [
     'Printing · local network prompt',
-    'Kitchen TSP143IV just chosen: iOS asks for local network access, a plain stand-in, before the switch shows On',
+    'Kitchen TSP143IV just chosen: iOS asks for local network access, a plain stand-in, before the switch shows On. In the demo only, the scrim or Escape counts as Don’t Allow; iOS’s own alert has no scrim',
   ],
   printingNetworkRefused: [
     'Printing · local network refused',
