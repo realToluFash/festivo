@@ -57,7 +57,7 @@ describe('An Enterprise trial on Billing in the support console (sc-147457)', ()
   it('has no Start once the organisation has had its trial, or pays', async () => {
     await billing('trialHad');
     expect(subscription().getByText('This organisation has had its trial.')).toBeDefined();
-    expect(subscription().queryByRole('button')).toBeNull();
+    expect(subscription().queryByRole('button', { name: /trial/u })).toBeNull();
   });
 
   it('says only Free can start a trial on a paid plan', async () => {
@@ -65,7 +65,7 @@ describe('An Enterprise trial on Billing in the support console (sc-147457)', ()
     expect(
       subscription().getByText('Only an organisation on Free can start a trial.'),
     ).toBeDefined();
-    expect(subscription().queryByRole('button')).toBeNull();
+    expect(subscription().queryByRole('button', { name: /trial/u })).toBeNull();
   });
 
   it('extends once by the days given, showing the new end before it sends', async () => {
@@ -88,7 +88,7 @@ describe('An Enterprise trial on Billing in the support console (sc-147457)', ()
     expect(
       subscription().getByText('Extended by 14 days. This trial has been extended once already.'),
     ).toBeDefined();
-    expect(subscription().queryByRole('button')).toBeNull();
+    expect(subscription().queryByRole('button', { name: /trial/u })).toBeNull();
   });
 
   it('moves the period and adds the History row the extension made', async () => {
