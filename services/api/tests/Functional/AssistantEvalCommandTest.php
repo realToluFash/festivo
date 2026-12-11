@@ -56,6 +56,12 @@ final class AssistantEvalCommandTest extends ApiTestCase
     }
 
     #[Test]
+    public function aProjectionWithNoCeilingIsRefused(): void
+    {
+        self::assertRefused('A projection needs a ceiling to project against: give --ceiling with --project.', ['context' => 'organiser', '--project' => '3'], 'sk-a-key');
+    }
+
+    #[Test]
     public function aRunInCiIsRefused(): void
     {
         \putenv('CI=true');

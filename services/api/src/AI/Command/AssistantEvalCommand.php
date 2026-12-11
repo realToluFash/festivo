@@ -68,6 +68,10 @@ final readonly class AssistantEvalCommand
             return self::refuse($io, Str\format('No context named "%s". The contexts are: %s.', $context, Str\join(Vec\map(AssistantContext::cases(), static fn (AssistantContext $c): string => $c->value), ', ')));
         }
 
+        if (null !== $project && null === $ceiling) {
+            return self::refuse($io, 'A projection needs a ceiling to project against: give --ceiling with --project.');
+        }
+
         $stream = $input instanceof StreamableInputInterface ? $input->getStream() : null;
         $key = Str\trim(null === $stream ? IO\input_handle()->readAll() : (string) \stream_get_contents($stream));
 
