@@ -238,6 +238,21 @@ describe('a guest waiting for a choice', () => {
     const s = seed('choiceOwed');
     expect(line(s, 'Table 10')).toBe('2 of 6 served · 1 waiting for a choice · 3 to serve');
     expect(tagsFor(s, 'A', 'Table 10').map((t) => t.kind)).not.toContain('owed');
+    expect(at(s, 'Table 10').owedAt).toBe('20:31');
+  });
+
+  it('keeps the tag for a table with another owed plate, and counts that plate', () => {
+    const s = seed('choiceOwed');
+    expect(line(s, 'Row C')).toBe('2 of 10 served · 1 waiting for a choice · 6 to serve · 1 owed');
+    expect(tagsFor(s, 'A', 'Row C').map((t) => t.kind)).toContain('owed');
+    expect(waiterNext(s)).toEqual({ place: 'Row C', section: 'A', owed: true });
+  });
+
+  it('brings the tag back once chosen, owed from when it was first owed', () => {
+    const s = seed('choiceOwedMade');
+    expect(line(s, 'Table 10')).toBe('2 of 6 served · 3 to serve · 1 owed');
+    expect(tagsFor(s, 'A', 'Table 10').map((t) => t.kind)).toContain('owed');
+    expect(waiterNext(s)).toEqual({ place: 'Table 10', section: 'A', owed: true });
   });
 
   it('moves a guest to to serve, or to the kitchen when the replacement is Preparing', () => {
@@ -246,8 +261,10 @@ describe('a guest waiting for a choice', () => {
     expect(line(s, 'Seats 1 to 10')).toBe('0 of 10 served · 5 to serve · 5 waiting on the kitchen');
   });
 
-  it('wraps only between counts', () => {
-    const counts = placeLine(at(seed('choice'), 'Table 4')).split(' · ');
-    for (const c of counts) expect(c).not.toContain(' ');
+  it('wraps only between counts, the dot ending the line it follows', () => {
+    const l = placeLine(at(seed('choice'), 'Table 4'));
+    const pieces = l.split(' ');
+    expect(pieces).toHaveLength(4);
+    for (const piece of pieces.slice(0, -1)) expect(piece.endsWith('\u00A0·')).toBe(true);
   });
 });

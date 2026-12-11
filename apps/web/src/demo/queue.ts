@@ -470,7 +470,7 @@ export function placeLine(p: Place): string {
   ]
     .filter(Boolean)
     .map((count) => count.replaceAll(' ', '\u00A0'))
-    .join(' · ');
+    .join('\u00A0· ');
 }
 
 export function andList(xs: readonly string[]): string {
@@ -510,6 +510,7 @@ export const QUEUE_STATES = [
   'choice',
   'choiceOwed',
   'choiceMade',
+  'choiceOwedMade',
 ] as const;
 export type QueueStateName = (typeof QUEUE_STATES)[number];
 
@@ -587,8 +588,12 @@ export function seed(name: QueueStateName): QueueState {
     case 'choice':
       return waitingForAChoice(s);
     case 'choiceOwed':
-      Object.assign(s.places['Table 10'] ?? {}, { choice: 1, owed: 0, owedAt: '' });
-      return s;
+      return owedHeldForAChoice(s);
+    case 'choiceOwedMade': {
+      const w = owedHeldForAChoice(s);
+      Object.assign(w.places['Table 10'] ?? {}, { choice: 0, owed: 1 });
+      return w;
+    }
     case 'choiceMade': {
       const w = waitingForAChoice(s);
       Object.assign(w.places['Table 5'] ?? {}, { choice: 0, toServe: 8 });
@@ -603,5 +608,18 @@ function waitingForAChoice(s: QueueState): QueueState {
   Object.assign(s.places['Table 4'] ?? {}, { choice: 1, onTray: 2 });
   Object.assign(s.places['Seats 1 to 10'] ?? {}, { choice: 2, toServe: 5 });
   Object.assign(s.places['Row C'] ?? {}, { choice: 1, toServe: 9 });
+  return s;
+}
+
+/** Table 10's only owed plate is held, first owed at 20:31; Row C owes one plate as well as one held. */
+function owedHeldForAChoice(s: QueueState): QueueState {
+  Object.assign(s.places['Table 10'] ?? {}, { choice: 1, owed: 0 });
+  Object.assign(s.places['Row C'] ?? {}, {
+    served: 2,
+    choice: 1,
+    toServe: 6,
+    owed: 1,
+    owedAt: '20:34',
+  });
   return s;
 }

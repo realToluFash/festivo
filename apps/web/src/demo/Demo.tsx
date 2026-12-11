@@ -974,8 +974,9 @@ const QUEUE_WHAT: Record<QueueStateName, string> = {
   asWell: 'Kunle is on Section B as well, Table 6 owed since 20:28',
   asWellTie: 'Kunle is on Section B as well, a tie for first',
   choice: 'Run out holds guests for a choice: Table 5, Table 4’s started tray, two seats',
-  choiceOwed: 'Table 10’s owed plate is a run-out item: waiting for a choice, not owed',
+  choiceOwed: 'Table 10’s only owed plate waits for a choice: no tag; Row C keeps its tag',
   choiceMade: 'After the choices: Table 5 to serve, the seats waiting on the kitchen',
+  choiceOwedMade: 'Table 10’s replacement chosen: owed since 20:31, it goes before Row C',
 };
 
 const QUEUE_PAGES = [
