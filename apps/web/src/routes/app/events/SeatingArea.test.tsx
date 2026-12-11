@@ -8769,6 +8769,9 @@ describe('Print (sc-4024), as its demo draws it', () => {
       expect(panel.parentElement).toBe(hint.parentElement);
       expect(panel.parentElement!.classList.contains('st-canvas')).toBe(true);
       expect(cssRule('.st-print', SHEET)).toContain('z-index: 8;');
+      expect(cssRule('.st-print', SHEET)).toContain(
+        'top: calc(var(--stPrintTop) + var(--sizeHit) + 14px);',
+      );
       expect(cssRule('.st-bar', SHEET)).toContain('z-index: 5;');
       expect(hint.textContent).toBe('Add your first table, row or seat from the bar below.');
       expect(hint.classList.contains('is-top')).toBe(top);
