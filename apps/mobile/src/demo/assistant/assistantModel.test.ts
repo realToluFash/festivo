@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
+import { AREAS } from '../events/EventsSample.ts';
+import { WW } from '../messages/MessagesWords.ts';
+
 import {
   AA,
   ANSWERED,
@@ -11,6 +14,8 @@ import {
   OUTCOMES,
   type Outcome,
   PLAIN,
+  type Part,
+  areaActions,
   askable,
   assistantStateOf,
   canAsk,
@@ -22,7 +27,6 @@ import {
   nextOutcome,
   noticeLine,
   offersTryAgain,
-  opensArea,
   partWords,
   retryLeft,
   showsStartAgain,
@@ -115,10 +119,43 @@ describe('answers', () => {
     const image = parts.find((part) => part.kind === 'image');
     if (outside == null || image == null) throw new Error('PLAIN holds a link and an image');
 
-    expect(opensArea(outside)).toBeNull();
+    expect(areaActions([outside, image], AREAS)).toEqual([]);
     expect(partWords(outside, ISSUED)).not.toContain('https://');
     expect(partWords(image, ISSUED)).toBe('Map of the car park');
-    expect(opensArea({ kind: 'area', area: 'messages', text: 'Messages' })).toBe('messages');
+  });
+
+  it('gives two links to one area one action, labelled as the navigation names it', () => {
+    const parts: Part[] = [
+      { kind: 'text', text: 'Remind them from ' },
+      { kind: 'area', area: 'messages', text: 'the messages area' },
+      { kind: 'text', text: ', or schedule it in ' },
+      { kind: 'area', area: 'messages', text: 'Messages' },
+    ];
+
+    expect(areaActions(parts, AREAS)).toEqual([{ area: 'messages', label: 'Messages' }]);
+  });
+
+  it('keeps the order areas are first named in', () => {
+    const parts: Part[] = [
+      { kind: 'area', area: 'menu', text: 'Menu' },
+      { kind: 'area', area: 'guests', text: 'Guests' },
+      { kind: 'area', area: 'menu', text: 'Menu' },
+    ];
+
+    expect(areaActions(parts, AREAS).map((one) => one.area)).toEqual(['menu', 'guests']);
+  });
+
+  it('leaves an area the person cannot see as plain words, with no action', () => {
+    const parts: Part[] = [
+      { kind: 'text', text: 'The totals are in ' },
+      { kind: 'area', area: 'budget', text: 'Budget' },
+    ];
+    const shown = AREAS.filter((area) => area !== 'budget');
+
+    expect(areaActions(parts, shown)).toEqual([]);
+    expect(
+      spokenOf({ question: 'Q', blocks: [{ kind: 'para', parts }], lookedAt: [] }, ISSUED),
+    ).toContain('Budget');
   });
 
   it('shows HTML as the characters written', () => {
@@ -174,7 +211,7 @@ describe('the demo’s states', () => {
   });
 
   it('names no place to buy in Questions only', () => {
-    const words = [AA.draftingOff('1 December'), AA.noCreditsHere, AA.askOwner].join(' ');
+    const words = [AA.draftingOff('1 December'), AA.noCreditsHere, WW.askOwner].join(' ');
     expect(words).not.toMatch(/web|buy|add credits|store/iu);
   });
 

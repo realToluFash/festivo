@@ -20,13 +20,12 @@ import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { useModalOpen } from '../../updateRequired.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
-import { AssistantBody } from './AssistantParts.tsx';
+import { type Areas, AssistantBody, FOCUS_AFTER_MS } from './AssistantParts.tsx';
 import { type Assistant, useAssistantOpener } from './AssistantState.tsx';
 import { AA, PANEL_WIDTH } from './assistantModel.ts';
 
 const DRAG_CLOSES = 120;
 const FLICK_CLOSES = 1;
-const FOCUS_AFTER_MS = 250;
 /** How much of the window the sheet takes while the keys are down: nearly all of a phone, most of an upright tablet. */
 const SHEET_SHARE = { phone: 0.9, portrait: 0.72 } as const;
 
@@ -71,13 +70,13 @@ export function AssistantSheet({
   layout,
   eventName,
   area,
-  onArea,
+  areas,
 }: {
   assistant: Assistant;
   layout: 'phone' | 'portrait';
   eventName: string;
   area: AreaKey;
-  onArea: (area: AreaKey) => void;
+  areas: Areas;
 }) {
   const { height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -177,7 +176,10 @@ export function AssistantSheet({
             assistant={assistant}
             eventName={eventName}
             area={area}
-            onArea={(chosen) => close(() => onArea(chosen))}
+            areas={{
+              shown: areas.shown,
+              onArea: (chosen) => close(() => areas.onArea(chosen)),
+            }}
             onClose={() => close()}
             title={title}
             grabber={
@@ -196,12 +198,12 @@ export function AssistantPanel({
   assistant,
   eventName,
   area,
-  onArea,
+  areas,
 }: {
   assistant: Assistant;
   eventName: string;
   area: AreaKey;
-  onArea: (area: AreaKey) => void;
+  areas: Areas;
 }) {
   const insets = useSafeAreaInsets();
   const keys = useKeysHeight();
@@ -233,7 +235,7 @@ export function AssistantPanel({
         assistant={assistant}
         eventName={eventName}
         area={area}
-        onArea={onArea}
+        areas={areas}
         onClose={() => {
           Keyboard.dismiss();
           setOpen(false);

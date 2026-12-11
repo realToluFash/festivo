@@ -4,6 +4,7 @@ import {
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
+  type TextInputInstance,
   View,
   useWindowDimensions,
 } from 'react-native';
@@ -11,14 +12,17 @@ import {
 import { TextField } from '../../components/Field.tsx';
 import { DoneLine } from '../../components/FormLayers.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
+import { ReadOut } from '../../components/ReadOut.tsx';
 import { Pill } from '../../components/SettingsParts.tsx';
 import { TextAction } from '../../components/SummaryRows.tsx';
 import { Text, type TextHandle } from '../../components/Text.tsx';
+import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
-import { type Assistant, useAssistantOpener } from './AssistantState.tsx';
+import { WW, say } from '../messages/MessagesWords.ts';
+import { type Assistant, useAssistantOpener, useOwnerSentRef } from './AssistantState.tsx';
 import {
   AA,
   type Block,
@@ -26,8 +30,10 @@ import {
   ISSUED,
   OUTCOME_NAMES,
   type Part,
+  SAMPLE_OWNERS,
   SAMPLE_TODAY,
   type Turn,
+  areaActions,
   lookedAt,
   noticeLine,
   partWords,
@@ -41,6 +47,13 @@ const BODY = 16;
 const LINE = Math.ceil(BODY * 1.45);
 /** From here the header scrolls with the conversation, so at the largest sizes nothing is cut off above the keys. */
 const HEAD_SCROLLS_FROM = 1.35;
+export const FOCUS_AFTER_MS = 250;
+
+/** Where an answer's area actions go, and which areas the person's navigation shows. */
+export interface Areas {
+  shown: readonly AreaKey[];
+  onArea: (area: AreaKey) => void;
+}
 
 export function AssistantButton({ assistant }: { assistant: Assistant }) {
   const opener = useAssistantOpener();
@@ -74,8 +87,8 @@ export function UnavailableLine({ assistant }: { assistant: Assistant }) {
 }
 
 /** Plain text (OWASP LLM05) in one Text; an area link follows its paragraph as its own 44 pt action, reached on its own by a screen reader. */
-function Prose({ parts, onArea }: { parts: readonly Part[]; onArea: (area: AreaKey) => void }) {
-  const links = parts.flatMap((part) => (part.kind === 'area' ? [part] : []));
+function Prose({ parts, areas }: { parts: readonly Part[]; areas: Areas }) {
+  const links = areaActions(parts, areas.shown);
 
   return (
     <View style={styles.prose}>
@@ -87,9 +100,9 @@ function Prose({ parts, onArea }: { parts: readonly Part[]; onArea: (area: AreaK
           {links.map((link) => (
             <TextAction
               key={link.area}
-              label={link.text}
+              label={link.label}
               after="arrow"
-              onPress={() => onArea(link.area)}
+              onPress={() => areas.onArea(link.area)}
               testID={`assistant.link.${link.area}`}
             />
           ))}
@@ -99,8 +112,8 @@ function Prose({ parts, onArea }: { parts: readonly Part[]; onArea: (area: AreaK
   );
 }
 
-function BlockView({ block, onArea }: { block: Block; onArea: (area: AreaKey) => void }) {
-  if (block.kind === 'para') return <Prose parts={block.parts} onArea={onArea} />;
+function BlockView({ block, areas }: { block: Block; areas: Areas }) {
+  if (block.kind === 'para') return <Prose parts={block.parts} areas={areas} />;
 
   return (
     <View style={styles.list}>
@@ -110,7 +123,7 @@ function BlockView({ block, onArea }: { block: Block; onArea: (area: AreaKey) =>
             •
           </Text>
           <View style={styles.grow}>
-            <Prose parts={item} onArea={onArea} />
+            <Prose parts={item} areas={areas} />
           </View>
         </View>
       ))}
@@ -128,13 +141,13 @@ function Question({ text }: { text: string }) {
   );
 }
 
-function TurnView({ turn, onArea }: { turn: Turn; onArea: (area: AreaKey) => void }) {
+function TurnView({ turn, areas }: { turn: Turn; areas: Areas }) {
   return (
     <View style={styles.turn} testID="assistant.turn">
       <Question text={turn.question} />
       <View style={styles.answer}>
         {turn.blocks.map((block, at) => (
-          <BlockView key={at} block={block} onArea={onArea} />
+          <BlockView key={at} block={block} areas={areas} />
         ))}
         <View style={styles.looked} testID="assistant.lookedAt">
           <Text size={14} weight="semibold" style={[styles.small, styles.secondary]}>
@@ -176,6 +189,7 @@ function Notice({ assistant, line }: { assistant: Assistant; line: string }) {
 
 function QuestionsOnly({ assistant }: { assistant: Assistant }) {
   const only = assistant.questionsOnly;
+  const sentRef = useOwnerSentRef();
   if (only == null)
     return (
       <Text size={14.5} weight="medium" style={[styles.small, styles.secondary]}>
@@ -192,18 +206,40 @@ function QuestionsOnly({ assistant }: { assistant: Assistant }) {
         <Text size={14.5} weight="medium" style={[styles.small, styles.secondary]}>
           {AA.noCreditsHere}
         </Text>
-      ) : only.asked ? (
-        <DoneLine text={AA.ownerSent(1)} size={14.5} />
+      ) : only.ask === 'sent' ? (
+        <View
+          ref={sentRef}
+          accessible
+          accessibilityLabel={say.ownersAsked(SAMPLE_OWNERS)}
+          testID="assistant.askSent"
+        >
+          <DoneLine text={say.ownersAsked(SAMPLE_OWNERS)} size={14.5} reads={false} />
+        </View>
       ) : (
         <View style={styles.start}>
           <Pill
-            label={AA.askOwner}
+            label={WW.askOwner}
             kind="secondary"
             full={false}
             height={tokens.sizeHit}
+            busy={only.ask === 'asking'}
             onPress={assistant.askOwner}
             testID="assistant.askOwner"
           />
+          {only.ask === 'failed' && (
+            <ReadOut
+              words={WW.askFailed}
+              interrupts
+              accessibilityRole="alert"
+              style={styles.noticeLine}
+              testID="assistant.askFailed"
+            >
+              <Glyph name="alert" size={18} ink={tokens.colorBroken} weight={2.2} />
+              <Text size={14.5} weight="semibold" style={[styles.small, styles.ink, styles.grow]}>
+                {WW.askFailed}
+              </Text>
+            </ReadOut>
+          )}
         </View>
       )}
     </View>
@@ -232,7 +268,7 @@ export function AssistantBody({
   assistant,
   eventName,
   area,
-  onArea,
+  areas,
   onClose,
   title,
   grabber = null,
@@ -240,7 +276,7 @@ export function AssistantBody({
   assistant: Assistant;
   eventName: string;
   area: AreaKey;
-  onArea: (area: AreaKey) => void;
+  areas: Areas;
   onClose: () => void;
   title: Ref<TextHandle>;
   grabber?: ReactNode;
@@ -248,7 +284,12 @@ export function AssistantBody({
   const { fontScale } = useWindowDimensions();
   const scroll = useRef<ScrollViewInstance>(null);
   const line = noticeLine(assistant.notice, assistant.offline);
-  const restartable = showsStartAgain(assistant.turns, assistant.pending) && !assistant.full;
+  const input = useRef<TextInputInstance>(null);
+  const restartable = showsStartAgain(assistant.turns, assistant.pending);
+  const restart = () => {
+    assistant.restart();
+    setTimeout(() => moveScreenReaderFocus(input.current), FOCUS_AFTER_MS);
+  };
 
   const elapsedLine = assistant.pending == null ? null : workingLine(assistant.elapsed, LOCALE);
 
@@ -278,11 +319,7 @@ export function AssistantBody({
           </Text>
         </View>
         {restartable && (
-          <TextAction
-            label={AA.startAgain}
-            onPress={assistant.restart}
-            testID="assistant.startAgain"
-          />
+          <TextAction label={AA.startAgain} onPress={restart} testID="assistant.startAgain" />
         )}
         <Pressable
           onPress={onClose}
@@ -317,7 +354,7 @@ export function AssistantBody({
         </View>
         <QuestionsOnly assistant={assistant} />
         {assistant.turns.map((turn, at) => (
-          <TurnView key={at} turn={turn} onArea={onArea} />
+          <TurnView key={at} turn={turn} areas={areas} />
         ))}
         {assistant.pending != null && (
           <View style={styles.turn}>
@@ -347,7 +384,7 @@ export function AssistantBody({
               kind="secondary"
               full={false}
               height={tokens.sizeHit}
-              onPress={assistant.restart}
+              onPress={restart}
               testID="assistant.full.startAgain"
             />
           </View>
@@ -356,6 +393,7 @@ export function AssistantBody({
             {line != null && <Notice assistant={assistant} line={line} />}
             <View style={styles.form}>
               <TextField
+                ref={input}
                 value={assistant.typed}
                 onChangeText={assistant.type}
                 placeholder={AA.input}

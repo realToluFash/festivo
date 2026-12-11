@@ -12,6 +12,8 @@ import {
 import type { ViewInstance } from 'react-native';
 
 import { readOut } from '../../components/ReadOut.tsx';
+import type { Ask } from '../messages/CheckWaits.ts';
+import { useOwnerAsk } from '../messages/useOwnerAsk.ts';
 
 import {
   AA,
@@ -44,7 +46,7 @@ export interface Assistant {
   retryFor: number;
   offline: boolean;
   full: boolean;
-  questionsOnly: null | { canBuy: boolean; asked: boolean };
+  questionsOnly: null | { canBuy: boolean; ask: Ask };
   outcome: Outcome;
   canSend: boolean;
   tryAgain: boolean;
@@ -60,10 +62,16 @@ export interface Assistant {
 
 const AssistantAt = createContext<Assistant | null>(null);
 const OpenerAt = createContext<RefObject<ViewInstance | null> | null>(null);
+const OwnerSentAt = createContext<RefObject<ViewInstance | null> | null>(null);
 
 /** The header's button, where the screen reader goes back to once the assistant closes. */
 export function useAssistantOpener(): RefObject<ViewInstance | null> | null {
   return useContext(OpenerAt);
+}
+
+/** Ask an owner's sent line, where the screen reader goes once the ask is sent. */
+export function useOwnerSentRef(): RefObject<ViewInstance | null> | null {
+  return useContext(OwnerSentAt);
 }
 
 /** Outside a provider there is no assistant: every other demo's event areas draw as before. */
@@ -84,7 +92,7 @@ export function AssistantProvider({ start, children }: { start: Start; children:
   const [retryFor, setRetryFor] = useState(start.notice === 'busy429' ? RETRY_AFTER_S : 0);
   const [offline, setOffline] = useState(start.offline);
   const [messages, setMessages] = useState(start.messages);
-  const [asked, setAsked] = useState(start.questionsOnly?.asked ?? false);
+  const owner = useOwnerAsk(start.questionsOnly?.asked === true ? 'sent' : 'ready');
   const [outcome, setOutcome] = useState<Outcome>('answered');
   const opener = useRef<ViewInstance>(null);
   const full = isFull(messages);
@@ -158,7 +166,8 @@ export function AssistantProvider({ start, children }: { start: Start; children:
       retryFor,
       offline,
       full,
-      questionsOnly: start.questionsOnly == null ? null : { ...start.questionsOnly, asked },
+      questionsOnly:
+        start.questionsOnly == null ? null : { canBuy: start.questionsOnly.canBuy, ask: owner.ask },
       outcome,
       canSend: askable({ typed, offline, pending, notice, full }),
       tryAgain: offersTryAgain(notice, offline),
@@ -186,7 +195,7 @@ export function AssistantProvider({ start, children }: { start: Start; children:
         setTyped('');
         setRetryFor(0);
       },
-      askOwner: () => setAsked(true),
+      askOwner: owner.onAsk,
       setOffline,
       cycleOutcome: () => setOutcome(nextOutcome),
     };
@@ -203,13 +212,16 @@ export function AssistantProvider({ start, children }: { start: Start; children:
     retryFor,
     offline,
     full,
-    asked,
+    owner.ask,
+    owner.onAsk,
     outcome,
   ]);
 
   return (
     <OpenerAt.Provider value={opener}>
-      <AssistantAt.Provider value={value}>{children}</AssistantAt.Provider>
+      <OwnerSentAt.Provider value={owner.sentRef}>
+        <AssistantAt.Provider value={value}>{children}</AssistantAt.Provider>
+      </OwnerSentAt.Provider>
     </OpenerAt.Provider>
   );
 }

@@ -60,6 +60,9 @@ import { ActionToast } from './ActionToast.tsx';
 import { AssistantButton, UnavailableLine } from '../assistant/AssistantParts.tsx';
 import { AssistantPanel, AssistantSheet } from '../assistant/AssistantFrame.tsx';
 import { useAssistant } from '../assistant/AssistantState.tsx';
+import { formOf } from '../assistant/assistantModel.ts';
+
+const PANE_SIDE = 30;
 
 const PHONE_BAR: readonly (readonly [string, GlyphName])[] = [
   ...PHONE_TABS.map((area) => [AREA_WORDS[area], AREA_GLYPH[area]] as const),
@@ -181,6 +184,8 @@ export function EventFrame({
   const bellPlace = ownBell ? null : lent?.place;
   const phone = shell.layout === 'phone';
   const assistant = useAssistant();
+  const form = assistant == null ? null : formOf(shell.layout);
+  const areas = { shown: AREAS.filter((one) => one !== without), onArea };
   const titleCap = useTitleCap(`${shell.layout}|${area}`, PAGE_TITLE);
   // As the product's frame: an area is capped only once its body's title says the size it drew at (sc-67338, sc-67659).
   const capped = (node: ReactNode) => (
@@ -204,7 +209,23 @@ export function EventFrame({
       />
     );
 
-  if (shell.layout === 'landscape')
+  if (shell.layout === 'landscape') {
+    const pane = capped(
+      fill ? (
+        <View style={styles.grow}>{children}</View>
+      ) : (
+        <ScrollView
+          ref={scrollRef}
+          style={styles.grow}
+          contentContainerStyle={styles.pane}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          {children}
+        </ScrollView>
+      ),
+    );
+
     return (
       <Landscape
         column={null}
@@ -243,41 +264,28 @@ export function EventFrame({
               ),
           }}
         >
-          <View style={styles.beside}>
-            <View style={styles.grow}>
-              {assistant != null && (
+          {assistant == null || form !== 'panel' ? (
+            pane
+          ) : (
+            <View style={styles.beside}>
+              <View style={styles.grow}>
                 <View style={styles.unavailablePane}>
                   <UnavailableLine assistant={assistant} />
                 </View>
-              )}
-              {capped(
-                fill ? (
-                  <View style={styles.grow}>{children}</View>
-                ) : (
-                  <ScrollView
-                    ref={scrollRef}
-                    style={styles.grow}
-                    contentContainerStyle={styles.pane}
-                    keyboardShouldPersistTaps="handled"
-                    showsVerticalScrollIndicator={false}
-                  >
-                    {children}
-                  </ScrollView>
-                ),
-              )}
-            </View>
-            {assistant != null && (
+                {pane}
+              </View>
               <AssistantPanel
                 assistant={assistant}
                 eventName={event.name}
                 area={area}
-                onArea={onArea}
+                areas={areas}
               />
-            )}
-          </View>
+            </View>
+          )}
         </PaneBellAt.Provider>
       </Landscape>
     );
+  }
 
   const back =
     pushed ??
@@ -380,13 +388,13 @@ export function EventFrame({
       {overlay}
       {bellPlace}
       {told}
-      {assistant != null && (
+      {assistant != null && form === 'sheet' && (
         <AssistantSheet
           assistant={assistant}
           layout={phone ? 'phone' : 'portrait'}
           eventName={event.name}
           area={area}
-          onArea={onArea}
+          areas={areas}
         />
       )}
     </View>
@@ -925,7 +933,7 @@ const styles = StyleSheet.create({
   ends: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   unavailablePhone: { paddingHorizontal: tokens.spaceXxl },
   unavailableUpright: { paddingHorizontal: tokens.space5xl },
-  unavailablePane: { paddingHorizontal: 30 },
+  unavailablePane: { paddingHorizontal: PANE_SIDE },
   figures: { fontVariant: ['tabular-nums'] },
   tabBar: {
     position: 'absolute',
@@ -999,7 +1007,12 @@ const styles = StyleSheet.create({
   bellRow: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceLg },
   besideBell: { flex: 1, minWidth: 0, minHeight: tokens.sizeHit, justifyContent: 'center' },
   blocks: { gap: 18 },
-  pane: { paddingTop: 26, paddingHorizontal: 30, paddingBottom: tokens.space6xl * 2, gap: 18 },
+  pane: {
+    paddingTop: 26,
+    paddingHorizontal: PANE_SIDE,
+    paddingBottom: tokens.space6xl * 2,
+    gap: 18,
+  },
   more: { gap: tokens.spaceXl, paddingHorizontal: tokens.spaceXxl, paddingTop: 31 },
   moreTitle: { letterSpacing: 22 * -0.015, lineHeight: 22 * 1.2 },
   moreHead: { minHeight: tokens.sizeHit, flexDirection: 'row', alignItems: 'center' },

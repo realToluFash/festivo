@@ -1,4 +1,5 @@
 import type { AreaKey } from '../events/EventsSample.ts';
+import { AREA_WORDS } from '../events/EventsWords.ts';
 
 export const AA = {
   assistant: 'Assistant',
@@ -25,11 +26,6 @@ export const AA = {
   startAgain: 'Start again',
   draftingOff: (date: string) => `Drafting is off until ${date}, or sooner if credits are added.`,
   noCreditsHere: 'Credits cannot be added in the app.',
-  askOwner: 'Ask an owner',
-  ownerSent: (owners: number) =>
-    owners === 1
-      ? 'The owner has been sent the link to Plan and billing.'
-      : 'The owners have been sent the link to Plan and billing.',
   demoTitle: 'Demo only: the next answer',
   demoOffline: 'Offline',
   demoOnline: 'Back online',
@@ -111,8 +107,18 @@ export function partWords(part: Part, issued: Readonly<Record<string, string>>):
   }
 }
 
-export function opensArea(part: Part): AreaKey | null {
-  return part.kind === 'area' ? part.area : null;
+export interface AreaAction {
+  area: AreaKey;
+  label: string;
+}
+
+/** One action per area in a paragraph or list item, in the order first named, labelled as the navigation names it (never the model's words, OWASP LLM05); an area the person's navigation does not show stays plain words. */
+export function areaActions(parts: readonly Part[], shown: readonly AreaKey[]): AreaAction[] {
+  const areas = parts.flatMap((part) => (part.kind === 'area' ? [part.area] : []));
+
+  return [...new Set(areas)]
+    .filter((area) => shown.includes(area))
+    .map((area) => ({ area, label: AREA_WORDS[area] }));
 }
 
 export function spokenOf(turn: Turn, issued: Readonly<Record<string, string>>): string {
@@ -285,6 +291,9 @@ export function nextOutcome(now: Outcome): Outcome {
 
 export const RETRY_AFTER_S = 6;
 export const ANSWER_AFTER_S = 5;
+
+/** The sample organisation has one owner, so the sent line is the singular one. */
+export const SAMPLE_OWNERS = 1;
 
 export const SAMPLE_TODAY = new Date(Date.UTC(2026, 10, 3));
 export const DRAFTS_BACK = new Date(Date.UTC(2026, 11, 1));
