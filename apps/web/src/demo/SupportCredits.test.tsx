@@ -108,6 +108,103 @@ describe('Credits on Billing in the support console (sc-147455)', () => {
     expect(credits().getByText('96 credits')).toBeDefined();
   });
 
+  it('opens on an approval refused for what is left now, and keeps the request waiting', async () => {
+    await open('approveRefused');
+
+    const ask = await screen.findByRole('alertdialog', { name: 'Approve 400 credits?' });
+    expect(within(ask).getByText('Only 124 credits are left on this line.')).toBeDefined();
+    fireEvent.click(within(ask).getByRole('button', { name: 'Approve it' }));
+    expect(screen.getByRole('alertdialog', { name: 'Approve 400 credits?' })).toBeDefined();
+    fireEvent.click(within(ask).getByRole('button', { name: 'Keep it waiting' }));
+    const card = credits();
+    expect(card.getByRole('button', { name: 'Approve: Credit back · 400 credits…' })).toBeDefined();
+    expect(card.getByText('96 credits')).toBeDefined();
+  });
+
+  it('checks what is left again on Approve, after a credit back made since the request', async () => {
+    await open('approve');
+
+    const line = credits().getAllByRole('button', {
+      name: 'Credit back: WhatsApp · 312 messages, 9 Dec 2026…',
+    })[0];
+    if (line == null) throw new Error('no WhatsApp line');
+    fireEvent.click(line);
+    const dialog = await screen.findByRole('dialog', { name: 'Credit back' });
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Amount, in credits' }), {
+      target: { value: '400' },
+    });
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Reason' }), {
+      target: { value: 'Failed sends, ticket 4262' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Credit back' }));
+    expect(credits().getByText('400 credits added. The balance is 496 credits.')).toBeDefined();
+
+    fireEvent.click(credits().getByRole('button', { name: 'Approve: Credit back · 400 credits…' }));
+    const ask = await screen.findByRole('alertdialog', { name: 'Approve 400 credits?' });
+    fireEvent.click(within(ask).getByRole('button', { name: 'Approve it' }));
+    expect(within(ask).getByText('Only 124 credits are left on this line.')).toBeDefined();
+    expect(credits().getByText('496 credits')).toBeDefined();
+  });
+
+  it('keeps the asker’s reason on a withdrawal and both reasons on a decline in the Audit log', async () => {
+    await open('awaiting');
+
+    fireEvent.click(credits().getByRole('button', { name: 'Withdraw: Grant · 12,000 credits…' }));
+    const withdraw = await screen.findByRole('alertdialog', {
+      name: 'Withdraw your request for 12,000 credits?',
+    });
+    fireEvent.click(within(withdraw).getByRole('button', { name: 'Withdraw it' }));
+    expect(
+      credits().getByText(
+        'Withdrew a grant of 12,000 credits · Soirely support · Balance 96, unchanged · Reason: Credits promised with their Enterprise renewal, ticket 4251',
+      ),
+    ).toBeDefined();
+
+    fireEvent.click(credits().getByRole('button', { name: 'Decline: Grant · 15,000 credits…' }));
+    const decline = await screen.findByRole('alertdialog', { name: 'Decline 15,000 credits?' });
+    fireEvent.change(within(decline).getByRole('textbox', { name: 'Reason' }), {
+      target: { value: 'Not agreed with the account manager' },
+    });
+    fireEvent.click(within(decline).getByRole('button', { name: 'Decline it' }));
+    expect(
+      credits().getByText(
+        'Declined a grant of 15,000 credits · Soirely support · Balance 96, unchanged · Reason: Goodwill after the 3 Dec outage held their invitations for a day, ticket 4248 · Declined because: Not agreed with the account manager',
+      ),
+    ).toBeDefined();
+  });
+
+  it('gives each new request its own row, after one is withdrawn', async () => {
+    await open('awaiting');
+
+    const ask = async (amount: string) => {
+      fireEvent.click(credits().getByRole('button', { name: 'Grant credits…' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Grant credits' });
+      fireEvent.change(within(dialog).getByRole('textbox', { name: 'Amount, in credits' }), {
+        target: { value: amount },
+      });
+      fireEvent.change(within(dialog).getByRole('textbox', { name: 'Reason' }), {
+        target: { value: 'Renewal, ticket 4270' },
+      });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Grant' }));
+    };
+    await ask('20000');
+    fireEvent.click(credits().getByRole('button', { name: 'Decline: Grant · 15,000 credits…' }));
+    const decline = await screen.findByRole('alertdialog', { name: 'Decline 15,000 credits?' });
+    fireEvent.change(within(decline).getByRole('textbox', { name: 'Reason' }), {
+      target: { value: 'Not agreed' },
+    });
+    fireEvent.click(within(decline).getByRole('button', { name: 'Decline it' }));
+    await ask('30000');
+    fireEvent.click(credits().getByRole('button', { name: 'Withdraw: Grant · 20,000 credits…' }));
+    const withdraw = await screen.findByRole('alertdialog', {
+      name: 'Withdraw your request for 20,000 credits?',
+    });
+    fireEvent.click(within(withdraw).getByRole('button', { name: 'Withdraw it' }));
+    expect(
+      credits().getByRole('button', { name: 'Withdraw: Grant · 30,000 credits…' }),
+    ).toBeDefined();
+  });
+
   it('shows the asker no Approve on their own request', async () => {
     await open('ownRequest');
 

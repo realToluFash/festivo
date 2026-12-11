@@ -494,6 +494,11 @@ describe('keysOrBarTop (sc-121298)', () => {
     expect(keysOrBarTop(null, 44, 1376, -20)).toBe(1312);
   });
 
+  // qa8's #151357: refused on the iPad, Send code fell 44 pt under the bar.
+  it("keeps the bar's top over keys last heard at the screen's foot", () => {
+    expect(keysOrBarTop(1376, 44, 1376, 0)).toBe(1332);
+  });
+
   it('finds nothing with neither keys nor a bar', () => {
     expect(keysOrBarTop(null, 0, 1376, 0)).toBeNull();
   });

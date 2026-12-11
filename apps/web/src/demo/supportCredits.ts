@@ -2,7 +2,6 @@ import { CREDITS_WORDS, type LedgerEntry, orgDay } from './credits.ts';
 import type { DemoLink } from './settings.ts';
 import { CHANNEL_NAMES, type HeldChannel, creditsWord, day, whole } from './supportBilling.ts';
 
-/** sc-147455: Support grants credits or credits back failed messages on sc-3952's Billing page; above the catalogue's 10,000 a second agent approves. */
 export const SUPPORT_CREDITS_STATES = [
   'grant',
   'grantInvalid',
@@ -10,6 +9,7 @@ export const SUPPORT_CREDITS_STATES = [
   'creditInvalid',
   'awaiting',
   'approve',
+  'approveRefused',
   'ownRequest',
   'creditsNoBilling',
 ] as const;
@@ -95,7 +95,6 @@ export interface Asked {
   at: string;
 }
 
-/** A line the card adds to the ledger, in the customer's words; a credit back names the line it corrects. */
 export interface Made {
   id: string;
   at: string;
@@ -128,6 +127,25 @@ export function checkCredits(form: CreditForm, left: number | null): CreditError
   return errors;
 }
 
+/** The approval's refusal when earlier credit backs now leave less than a request asks for (Decided, 11 Dec, point 3): the field's words. */
+export function onlyLeft(left: number): string {
+  return left === 0
+    ? 'No credits are left on this line.'
+    : `Only ${creditsWord(left)} ${left === 1 ? 'is' : 'are'} left on this line.`;
+}
+
+/** What is left when Approve finds too little for the request, looked up again on the lines as they are now; null when it fits. */
+export function refusedLeft(
+  asked: Pick<Asked, 'action' | 'credits'>,
+  lines: ReadonlyMap<string, Sent>,
+): number | null {
+  if (asked.action.kind !== 'creditBack') return null;
+  const line = lines.get(asked.action.sent.id);
+  const left = line == null ? 0 : leftOn(line);
+
+  return asked.credits > left ? left : null;
+}
+
 export function actionName(asked: Pick<Asked, 'action' | 'credits'>): string {
   return `${asked.action.kind === 'grant' ? 'Grant' : 'Credit back'} · ${creditsWord(asked.credits)}`;
 }
@@ -142,12 +160,13 @@ export function madeOf(action: Action, credits: number, id: string, at: string):
 
 export type Happened = 'applied' | 'asked' | 'approved' | 'declined' | 'withdrawn';
 
-/** How the organisation's Audit log reads each: its actor is Soirely support, never the agent. */
+/** How the organisation's Audit log reads each: its actor is Soirely support, never the agent. The reason is the asker's; a decline adds its own. */
 export function auditLine(
   happened: Happened,
   asked: Pick<Asked, 'action' | 'credits'>,
   balance: number,
   reason: string,
+  declinedBecause = '',
 ): string {
   const amount = creditsWord(asked.credits);
   const line = asked.action.kind === 'grant' ? '' : ` for ${sentName(asked.action.sent)}`;
@@ -163,7 +182,7 @@ export function auditLine(
     case 'approved':
       return `Approved ${what} · Soirely support · ${moved}${said}`;
     case 'declined':
-      return `Declined ${what} · Soirely support · ${kept}${said}`;
+      return `Declined ${what} · Soirely support · ${kept}${said} · Declined because: ${declinedBecause}`;
     case 'withdrawn':
       return `Withdrew ${what} · Soirely support · ${kept}${said}`;
   }
@@ -229,20 +248,31 @@ export const CREDITS_SUPPORT_WORDS = {
     'Every other staff member with the billing permission is emailed that it waits, with a link to this page.',
 };
 
-/** Sample: an earlier credit back of 100 against Ìrè Events' WhatsApp use on 9 Dec. */
-export const SAMPLE_RETURNED: Readonly<Record<string, number>> = {
-  'used-whatsapp:2026-12-09': 100,
-};
+const WHATSAPP_9_DEC = 'WhatsApp · 312 messages, 9 Dec 2026';
 
-export const SAMPLE_MADE: readonly Made[] = [
-  {
+/** Sample: an earlier credit back of 100 against Ìrè Events' WhatsApp use on 9 Dec; on approveRefused, another of 400 since Ada asked hers, leaving 124. */
+export function sampleReturned(state: SupportCreditsState): Readonly<Record<string, number>> {
+  return { 'used-whatsapp:2026-12-09': state === 'approveRefused' ? 500 : 100 };
+}
+
+export function sampleMade(state: SupportCreditsState): readonly Made[] {
+  const earlier: Made = {
     id: 'sb1',
     at: '2026-12-10T08:15:00Z',
     credits: 100,
     words: CREDITS_WORDS.en.returned,
-    corrects: 'WhatsApp · 312 messages, 9 Dec 2026',
-  },
-];
+    corrects: WHATSAPP_9_DEC,
+  };
+  const since: Made = {
+    id: 'sb2',
+    at: '2026-12-11T10:20:00Z',
+    credits: 400,
+    words: CREDITS_WORDS.en.returned,
+    corrects: WHATSAPP_9_DEC,
+  };
+
+  return state === 'approveRefused' ? [since, earlier] : [earlier];
+}
 
 export function sampleAsked(state: SupportCreditsState, whatsapp: Sent | null): readonly Asked[] {
   const big: Asked = {
@@ -278,6 +308,7 @@ export function sampleAsked(state: SupportCreditsState, whatsapp: Sent | null): 
     case 'awaiting':
       return [mine, big];
     case 'approve':
+    case 'approveRefused':
       return [big, ...back];
     case 'ownRequest':
       return [mine];
@@ -315,6 +346,7 @@ const NAMES: Record<SupportCreditsState, string> = {
   creditInvalid: 'Credit back refused: 600 is above the 524 left, no reason',
   awaiting: 'Awaiting approval: your 12,000 waits, beside another agent’s 15,000',
   approve: 'Another agent’s requests: Approve, and Decline with a reason',
+  approveRefused: 'Approve refused: 400 asked, only 124 left on the line since, the request stays',
   ownRequest: 'Your own request: no Approve, Withdraw',
   creditsNoBilling: 'Staff without the billing permission: the web’s not-found page',
 };

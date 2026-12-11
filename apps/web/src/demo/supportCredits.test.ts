@@ -9,6 +9,8 @@ import {
   creditsStateOf,
   leftOn,
   madeOf,
+  onlyLeft,
+  refusedLeft,
   sentLines,
   sentName,
   waitsForApproval,
@@ -120,8 +122,25 @@ describe('Credits on Billing in the support console (sc-147455)', () => {
     ).toBe(
       'Credited back 400 credits for WhatsApp · 312 messages, 9 Dec 2026 · Soirely support · Balance 96 → 496 · Reason: Failed',
     );
+    expect(auditLine('withdrawn', { ...grant, credits: 12_000 }, 96, 'Renewal')).toBe(
+      'Withdrew a grant of 12,000 credits · Soirely support · Balance 96, unchanged · Reason: Renewal',
+    );
+    expect(auditLine('declined', { ...grant, credits: 15_000 }, 96, 'Renewal', 'Not agreed')).toBe(
+      'Declined a grant of 15,000 credits · Soirely support · Balance 96, unchanged · Reason: Renewal · Declined because: Not agreed',
+    );
     for (const happened of ['applied', 'asked', 'approved', 'declined', 'withdrawn'] as const) {
       expect(auditLine(happened, grant, 96, 'x')).not.toMatch(/Ana Lima|Ada Okafor/u);
     }
+  });
+
+  it('refuses an approval when the line now has less left than asked, reading the line as it is now', () => {
+    const asked = { action: { kind: 'creditBack', sent: LINE } as const, credits: 400 };
+    const now = (returned: number) => new Map([[LINE.id, { ...LINE, returned }]]);
+    expect(refusedLeft(asked, now(LINE.used - 400))).toBeNull();
+    expect(refusedLeft(asked, now(LINE.used - 124))).toBe(124);
+    expect(refusedLeft({ action: { kind: 'grant' }, credits: 15_000 }, now(0))).toBeNull();
+    expect(onlyLeft(124)).toBe('Only 124 credits are left on this line.');
+    expect(onlyLeft(1)).toBe('Only 1 credit is left on this line.');
+    expect(onlyLeft(0)).toBe('No credits are left on this line.');
   });
 });
