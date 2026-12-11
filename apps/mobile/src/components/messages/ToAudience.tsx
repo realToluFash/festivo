@@ -211,7 +211,6 @@ export function ToAudience({
     return () => clearTimeout(later);
   }, [open, first, panel.kind, refs]);
 
-  // Guests that arrive while Choose guests is open, from Try again or a read once back online, make it the To.
   const guestsWere = useRef(guestsLoaded);
 
   useEffect(() => {
