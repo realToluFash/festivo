@@ -5,7 +5,7 @@ appId: host.exp.Exponent
 - openLink: ${METRO_URL}/--/events/${EV}?area=guests
 - extendedWaitUntil: { visible: { id: 'guests\.search' }, timeout: 40000 }
 - waitForAnimationToEnd
-- tapOn: 'Find a guest|Rechercher.*'
+- tapOn: '{{t:guestList.find}}'
 - waitForAnimationToEnd
 - eraseText: 60
 - inputText: ${SEATEDNAME}
@@ -14,16 +14,16 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { id: 'guests\.row\.${SEATED}' }, timeout: 15000 }
 - tapOn: { id: 'guests\.row\.${SEATED}' }
 - extendedWaitUntil: { visible: { id: 'guest\.seat' }, timeout: 20000 }
-- assertVisible: 'Table 1, seat 1'
+- assertVisible: 'Table 1, (?:seat|asiento|place|lugar) 1'
 - assertNotVisible: { id: 'guest\.seat\.change' }
 - takeScreenshot: seated
-- tapOn: 'Find a guest|Rechercher.*|${SEATEDNAME}'
+- tapOn: '{{t:guestList.find}}|${SEATEDNAME}'
 - eraseText: 60
 - inputText: ${UNSEATEDNAME}
 - waitForAnimationToEnd
 - hideKeyboard
 - extendedWaitUntil: { visible: { id: 'guests\.row\.${UNSEATED}' }, timeout: 15000 }
 - tapOn: { id: 'guests\.row\.${UNSEATED}' }
-- extendedWaitUntil: { visible: 'No seat', timeout: 20000 }
+- extendedWaitUntil: { visible: '{{t:seating.noSeat}}', timeout: 20000 }
 - assertNotVisible: { id: 'guest\.seat\.seat' }
 - takeScreenshot: unseated

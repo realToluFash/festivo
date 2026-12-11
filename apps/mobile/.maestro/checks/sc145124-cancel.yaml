@@ -5,7 +5,7 @@ appId: host.exp.Exponent
 - openLink: ${METRO_URL}/--/events/${EV}?area=guests
 - extendedWaitUntil: { visible: { id: 'guests\.search' }, timeout: 40000 }
 - waitForAnimationToEnd
-- tapOn: 'Find a guest|Rechercher.*'
+- tapOn: '{{t:guestList.find}}'
 - waitForAnimationToEnd
 - eraseText: 60
 - inputText: ${GUESTNAME}
@@ -20,5 +20,5 @@ appId: host.exp.Exponent
 - takeScreenshot: before
 - tapOn: { id: 'seating\.bar\.cancel' }
 - waitForAnimationToEnd
-- assertNotVisible: 'Now pick a table for .*'
+- assertNotVisible: '{{t:seating.pickOne}}'
 - takeScreenshot: after

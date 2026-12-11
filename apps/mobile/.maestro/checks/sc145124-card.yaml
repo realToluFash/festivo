@@ -3,10 +3,10 @@ appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
 - openLink: ${METRO_URL}/--/events/${EV}?area=guests
-- tapOn: { text: '.*Guests|.*Invités', index: 0, optional: true }
+- tapOn: { text: '.*{{t:eventNav.guests}}', index: 0, optional: true }
 - extendedWaitUntil: { visible: { id: 'guests\.search' }, timeout: 40000 }
 - waitForAnimationToEnd
-- tapOn: 'Find a guest|Rechercher.*'
+- tapOn: '{{t:guestList.find}}'
 - waitForAnimationToEnd
 - eraseText: 60
 - inputText: ${SEATEDNAME}
@@ -19,10 +19,10 @@ appId: host.exp.Exponent
 - assertVisible: { id: 'guest\.seat\.change' }
 - takeScreenshot: seated
 - openLink: ${METRO_URL}/--/events/${EV}?area=guests
-- tapOn: { text: '.*Guests|.*Invités', index: 0, optional: true }
+- tapOn: { text: '.*{{t:eventNav.guests}}', index: 0, optional: true }
 - extendedWaitUntil: { visible: { id: 'guests\.search' }, timeout: 40000 }
 - waitForAnimationToEnd
-- tapOn: 'Find a guest|Rechercher.*'
+- tapOn: '{{t:guestList.find}}'
 - waitForAnimationToEnd
 - eraseText: 60
 - inputText: ${UNSEATEDNAME}
@@ -35,10 +35,10 @@ appId: host.exp.Exponent
 - assertVisible: { id: 'guest\.seat\.seat' }
 - takeScreenshot: unseated
 - openLink: ${METRO_URL}/--/events/${EV}?area=guests
-- tapOn: { text: '.*Guests|.*Invités', index: 0, optional: true }
+- tapOn: { text: '.*{{t:eventNav.guests}}', index: 0, optional: true }
 - extendedWaitUntil: { visible: { id: 'guests\.search' }, timeout: 40000 }
 - waitForAnimationToEnd
-- tapOn: 'Find a guest|Rechercher.*'
+- tapOn: '{{t:guestList.find}}'
 - waitForAnimationToEnd
 - eraseText: 60
 - inputText: ${NOTCOMINGNAME}
