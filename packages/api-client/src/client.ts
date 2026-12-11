@@ -92,7 +92,12 @@ import {
   type ContactGuest,
   type ImportCounts,
   type ImportedGuests,
+  type ImportedFile,
+  type ImportReversed,
   type ImportRow,
+  type ImportRun,
+  asImportReversed,
+  asImportRun,
   type GuestRoom,
   type PageNeeds,
   type PlaceChoice,
@@ -6573,16 +6578,17 @@ export class ApiClient {
     return typeof body?.added === 'number' ? body.added : guests.length;
   }
 
-  /** Every row or none (sc-3781): `validation_failed` keyed by the file's row (`rows.12.email`), an existing match as `rows.12.listed`, then 403 `plan_limit_reached` or `event_capacity_reached` for the import as a whole. The same `key` after a lost answer answers as the import it created (sc-127254). */
+  /** Every row or none (sc-3781): `validation_failed` keyed by the file's row (`rows.12.email`), an existing match as `rows.12.listed`, then 403 `plan_limit_reached` or `event_capacity_reached` for the import as a whole. The same `key` after a lost answer answers as the import it created (sc-127254). `from` names the run in Imports so far (sc-3783). */
   async importGuests(
     eventId: string,
     rows: readonly ImportRow[],
     counts: ImportCounts,
+    from: ImportedFile,
     key: string,
   ): Promise<ImportedGuests> {
     const body = await this.post<Partial<ImportedGuests>>(
       `${this.guestsPath(eventId)}/import`,
-      { rows, ...counts },
+      { rows, ...counts, ...from },
       { headers: { 'Idempotency-Key': key } },
     );
 
@@ -6591,6 +6597,38 @@ export class ApiClient {
         ? body.created.filter((id): id is string => typeof id === 'string')
         : [],
       updated: typeof body?.updated === 'number' ? body.updated : 0,
+    };
+  }
+
+  /** Imports so far, newest first (sc-3783); 403 without guests.manage. */
+  async importRuns(eventId: string): Promise<ImportRun[]> {
+    const body = await this.get<{ runs?: unknown }>(`${this.guestsPath(eventId)}/imports`);
+
+    return Array.isArray(body?.runs) ? body.runs.map(asImportRun).filter((run) => run != null) : [];
+  }
+
+  /** Removes the guests the run created, as one removal whose erasure is eraseGuestsRemoval's; 409 `import_not_reversible` past its deadline or with nothing left, 409 `import_reversed` once reversed. */
+  async reverseImport(eventId: string, runId: string): Promise<ImportReversed> {
+    const body = await this.post<unknown>(
+      `${this.guestsPath(eventId)}/imports/${encodeURIComponent(runId)}/reversal`,
+      undefined,
+    );
+
+    return asImportReversed(body) ?? unknownReverse();
+  }
+
+  /** Every guest the reverse removed back, and the run as it was; refused 404 once they are erased. */
+  async undoImportReverse(
+    eventId: string,
+    runId: string,
+  ): Promise<{ restored: number; run: ImportRun | null }> {
+    const body = await this.delete<{ restored?: unknown; run?: unknown }>(
+      `${this.guestsPath(eventId)}/imports/${encodeURIComponent(runId)}/reversal`,
+    );
+
+    return {
+      restored: typeof body?.restored === 'number' ? body.restored : 0,
+      run: asImportRun(body?.run),
     };
   }
 
@@ -10838,6 +10876,12 @@ function linkedOrThrow<T>(linked: T | null): T {
   }
 
   return linked;
+}
+
+function unknownReverse(): never {
+  throw new Error(
+    'The API answered Reverse this import in a shape this client does not know. Check GuestImportController in services/api.',
+  );
 }
 
 function together(): never {

@@ -19,7 +19,7 @@ use Psl\Str;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\Request;
 
-/** An import by its Idempotency-Key (sc-127254): one that created its guests answers the same key again as it did, for 24 hours, and creates nothing. A refused import keeps nothing, so the same key is checked afresh. */
+/** An import by its Idempotency-Key (sc-127254): one that created its guests answers the same key again as it did, for 24 hours, and creates nothing. A refused import keeps nothing, so the same key is checked afresh. After the 24 hours its run stays, without its key (sc-3783). */
 final readonly class GuestImports
 {
     public function __construct(
@@ -52,7 +52,8 @@ final readonly class GuestImports
             $earlier = $this->guestImportRepository->findWith($event, $by, $sent->key);
 
             if (null !== $earlier && $earlier->getImportedAt() < $this->since()) {
-                $this->entityManager->remove($earlier);
+                $earlier->setIdempotencyKey(null);
+                $earlier->setFingerprint(null);
                 $this->entityManager->flush();
                 $earlier = null;
             }
@@ -76,20 +77,26 @@ final readonly class GuestImports
         return 'guest-import:' . $event->getId()->toRfc4122() . ':' . $by->getId()->toRfc4122() . ':' . $key;
     }
 
-    /** @param array{created: list<string>, updated: int} $done */
-    public function keep(Event $event, User $by, IdempotencyKey $sent, array $done): void
+    /**
+     * The run, listed in Imports so far (sc-3783), and its key for the retry.
+     *
+     * @param array{read: int, fixed: int, leftOut: int} $counts
+     * @param array{created: list<string>, updated: int} $done
+     */
+    public function keep(Event $event, User $by, IdempotencyKey $sent, string $file, array $counts, array $done): void
     {
-        $this->entityManager->persist(new GuestImport($event, $by, $sent->key, $sent->fingerprint, $this->clock->now(), $done['created'], $done['updated']));
+        $this->entityManager->persist(new GuestImport($event, $by, $sent->key, $sent->fingerprint, $this->clock->now(), $file, $counts, $done['created'], $done['updated']));
     }
 
+    /** The key alone goes: the run stays listed for the life of its event. */
     public function prune(): int
     {
-        return (int) $this->connection->executeStatement('DELETE FROM guest_imports WHERE imported_at < :since', ['since' => $this->since()->format('Y-m-d H:i:s')]);
+        return (int) $this->connection->executeStatement('UPDATE guest_imports SET idempotency_key = NULL, fingerprint = NULL WHERE imported_at < :since AND idempotency_key IS NOT NULL', ['since' => $this->since()->format('Y-m-d H:i:s')]);
     }
 
     public function countPrunable(): int
     {
-        return (int) $this->connection->fetchOne('SELECT COUNT(*) FROM guest_imports WHERE imported_at < :since', ['since' => $this->since()->format('Y-m-d H:i:s')]);
+        return (int) $this->connection->fetchOne('SELECT COUNT(*) FROM guest_imports WHERE imported_at < :since AND idempotency_key IS NOT NULL', ['since' => $this->since()->format('Y-m-d H:i:s')]);
     }
 
     private function since(): DateTimeImmutable
