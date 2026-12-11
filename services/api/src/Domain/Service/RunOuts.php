@@ -203,8 +203,9 @@ final readonly class RunOuts
             }
         }
 
+        $before = ServiceUndo::before(items: [$item]);
         $item->stand(null, true, $now, $by);
-        $this->serviceUndo->recorded($course->getEvent(), 'ask', ServiceUndo::before(items: [$item]), ServiceUndo::none(), $by, $now);
+        $this->serviceUndo->recorded($course->getEvent(), 'ask', $before, ServiceUndo::none(), $by, $now);
 
         return $asked;
     }
