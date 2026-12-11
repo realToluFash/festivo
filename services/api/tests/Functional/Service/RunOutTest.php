@@ -111,6 +111,11 @@ final class RunOutTest extends ServiceTestCase
         $line = Iter\search(Type\vec(Type\mixed_dict())->coerce($summary['kitchen']), static fn (array $one): bool => 'chicken' === $one['key']) ?? self::fail('no kitchen line');
         self::assertSame(['runOut', 2, null], [$line['state'], $line['waiting'], $line['course']]);
         self::assertSame(['kind' => 'runOut', 'waiting' => 2, 'item' => ['key' => 'chicken', 'name' => 'Chicken']], Dict\select_keys($this->runOutAlert() ?? self::fail('no alert'), ['kind', 'waiting', 'item']));
+
+        $queue = $this->as('GET', '/api/events/' . $this->event->getId()->toRfc4122() . '/service/queues');
+        $places = Vec\flat_map(Type\vec(Type\mixed_dict())->coerce($queue['sections']), static fn (array $section): array => Type\vec(Type\mixed_dict())->coerce($section['places']));
+        $place = Iter\search($places, fn (array $one): bool => $this->tableKey() === $one['key']) ?? self::fail('no queue row');
+        self::assertSame(0, Type\mixed_dict()->coerce($place['course'])['kitchen'], 'the queue counts a wait for a choice as How it\'s going does, not on the kitchen');
     }
 
     #[Test]
