@@ -1,6 +1,9 @@
 import {
+  type Basis,
   COST_LINES,
+  CURRENCY,
   type CostLine,
+  DAYS,
   HEADS,
   amounts,
   lineState,
@@ -118,6 +121,7 @@ export interface CategoryOver<A = number> {
 export interface Moved<A = number> {
   name: string;
   category: Category;
+  rate: A;
   from: A;
   to: A;
   delta: A;
@@ -128,8 +132,9 @@ export interface Answer<A = number> {
   delta: A;
   settled: A;
   ifAll: A;
-  headsFrom: number;
-  headsTo: number;
+  /** The count the change moves: heads if all come, or days. */
+  countFrom: number;
+  countTo: number;
   moved: readonly Moved<A>[];
   unknown: readonly string[];
   overCeiling: boolean;
@@ -137,36 +142,41 @@ export interface Answer<A = number> {
   categoriesOver: readonly CategoryOver<A>[];
 }
 
-/** sc-86: new guests have not replied, so only the upper figure moves, by each per-head cost's rate. */
+export type Per = Extract<Basis, 'perHead' | 'perDay'>;
+
+/** sc-86: new guests have not replied, so guests added move only the upper figure; days move both. Each line moves by its rate. */
 export function whatIf(
   added: number,
   lines: readonly CostLine[] = COST_LINES,
   ceilings: Partial<Record<CeilingKey, number>> = CEILINGS,
+  per: Per = 'perHead',
 ): Answer {
   const ceiling = ceilings.whole ?? null;
-  const perHead = lines.filter((line) => line.basis === 'perHead');
-  const moved = perHead
+  const counted = lines.filter((line) => line.basis === per);
+  const moved = counted
     .filter((line) => lineState(line) === 'priced' && added > 0)
     .map((line) => {
       const from = amounts(line).ifAll;
-      const delta = (line.rate ?? 0) * added;
+      const rate = line.rate ?? 0;
+      const delta = rate * added;
 
-      return { name: line.name, category: line.category, from, to: from + delta, delta };
+      return { name: line.name, category: line.category, rate, from, to: from + delta, delta };
     });
   const delta = moved.reduce((sum, one) => sum + one.delta, 0);
   const sum = totals(lines);
   const ifAll = sum.ifAll + delta;
+  const from = per === 'perHead' ? HEADS.ifAllCome : DAYS;
 
   return {
     delta,
-    settled: sum.settled,
+    settled: per === 'perHead' ? sum.settled : sum.settled + delta,
     ifAll,
-    headsFrom: HEADS.ifAllCome,
-    headsTo: HEADS.ifAllCome + added,
+    countFrom: from,
+    countTo: from + added,
     moved,
     unknown:
       added > 0
-        ? perHead.filter((line) => lineState(line) === 'notPriced').map((line) => line.name)
+        ? counted.filter((line) => lineState(line) === 'notPriced').map((line) => line.name)
         : [],
     overCeiling: ceiling != null && ifAll > ceiling,
     ceiling,
@@ -186,8 +196,8 @@ export function whatIf(
 }
 
 /** The headline in whole units; a change under one unit in the minor unit, so a rise never reads +£0 (pm, 7 Nov). */
-export function headline(delta: number): string {
-  return delta < 100 ? money(delta) : whole(delta);
+export function headline(delta: number, currency = CURRENCY): string {
+  return delta < 100 ? money(delta, currency) : whole(delta, currency);
 }
 
 /** sc-72618's huge event (sc-71226 bullet 1): GBP, 100 guests all Coming, one per_head line at 999999999999999.99. */
@@ -202,11 +212,20 @@ export function hugeWhatIf(added: number): Answer<bigint> {
     delta,
     settled,
     ifAll: settled + delta,
-    headsFrom: HUGE.heads,
-    headsTo: HUGE.heads + added,
+    countFrom: HUGE.heads,
+    countTo: HUGE.heads + added,
     moved:
       added > 0
-        ? [{ name: HUGE.line, category: 'catering', from: settled, to: settled + delta, delta }]
+        ? [
+            {
+              name: HUGE.line,
+              category: 'catering',
+              rate: HUGE.rate,
+              from: settled,
+              to: settled + delta,
+              delta,
+            },
+          ]
         : [],
     unknown: [],
     overCeiling: false,

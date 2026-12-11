@@ -151,6 +151,20 @@ export function chairPoints(it: Item): Point[] {
   return [{ x: 0, y: 0 }];
 }
 
+/** A chair's tap target on a Tables card, centred from the drawing's centre: as wide as CHAIR_HIT allows without reaching the next chair, as on the Floor plan, never smaller than the chair drawn. */
+export function chairTarget(it: Item, seat: number, s: number): Point & { side: number } {
+  const at = chairPoints(it).map((p) => turn(p, it.rot));
+  const own = at[seat] ?? { x: 0, y: 0 };
+  const nearest = Math.min(
+    ...at.filter((_, i) => i !== seat).map((p) => Math.hypot(p.x - own.x, p.y - own.y) * s),
+  );
+  return {
+    x: own.x * s,
+    y: own.y * s,
+    side: Math.max(2 * CHAIR_R * s, Math.min(CHAIR_HIT, nearest)),
+  };
+}
+
 export function turn(p: Point, deg: number): Point {
   const a = (deg * Math.PI) / 180;
   return { x: p.x * Math.cos(a) - p.y * Math.sin(a), y: p.x * Math.sin(a) + p.y * Math.cos(a) };
@@ -228,6 +242,23 @@ export function wordsBox(x: number, y: number, words: string, size: number, star
 export function lettersBox(x: number, y: number, words: string, size: number, start: boolean): Box {
   const b = wordsBox(x, y, words, size, start);
   return { ...b, y: y - size / 2 - 2, h: size + 4 };
+}
+
+export const TIP_RIGHT = 26;
+export const TIP_DOWN = 30;
+
+/** The drag label's top left: right of and below its point, on the other side where that would cut it, against the edge where neither side fits (sc-150266). */
+export function tipPlace(at: Point, w: number, h: number, area: Box): Point {
+  return {
+    x: tipSide(at.x, w, TIP_RIGHT, area.x, area.x + area.w),
+    y: tipSide(at.y, h, TIP_DOWN, area.y, area.y + area.h),
+  };
+}
+
+function tipSide(at: number, size: number, gap: number, start: number, end: number): number {
+  if (at + gap + size <= end) return Math.max(start, at + gap);
+  if (at - gap - size >= start) return at - gap - size;
+  return Math.max(start, end - size);
 }
 
 /** A colleague's ring as drawn: its centre, the outer edge's half-width and half-height (a round one's are its radius), and the stroke's width inward. */
@@ -774,8 +805,18 @@ export function zoomStep(view: View, up: boolean, w: number, h: number): View {
   return zoomAbout(view, ((next / 100) * 0.5) / view.s, w / 2, h / 2);
 }
 
-export function centreOn(p: Point, s: number, w: number, h: number): View {
-  return { s, ox: w / 2 - p.x * s, oy: h / 2 - p.y * s };
+export function centreOn(
+  p: Point,
+  s: number,
+  w: number,
+  h: number,
+  from: { right?: number; bottom?: number } = {},
+): View {
+  return {
+    s,
+    ox: (from.right == null ? w / 2 : w - from.right) - p.x * s,
+    oy: (from.bottom == null ? h / 2 : h - from.bottom) - p.y * s,
+  };
 }
 
 export function metres(cm: number): string {

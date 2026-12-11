@@ -1,11 +1,12 @@
 import { type Action, reduce } from './SeatingActs.ts';
-import { type Point, free } from './SeatingGeometry.ts';
+import { free } from './SeatingGeometry.ts';
 import {
   type Layout,
   NO_FIELDS,
   type Seating,
   type SeatingState,
   type ViewName,
+  type Zoom,
   itemOf,
   partyOf,
   partySize,
@@ -159,9 +160,16 @@ function added(
   return { ...m, items: [...m.items, one] };
 }
 
-const at = (s: number, x: number, y: number): { s: number; centre: Point } => ({
+const at = (s: number, x: number, y: number): Zoom => ({
   s,
   centre: { x, y },
+});
+
+const BY_WALL = 44;
+
+const byWall = (s: number, x: number, y: number, from: NonNullable<Zoom['from']>): Zoom => ({
+  ...at(s, x, y),
+  from,
 });
 
 function chosen(m: Seating, id: string, extra: Partial<Seating> = {}): Seating {
@@ -490,6 +498,33 @@ function tablet(state: SeatingState, b: Seating): Seating {
         ghost: itemOf(b, 't10'),
         zoom: at(0.5, 1800, 1200),
         tip: { words: say.where('19.80 m', '13.80 m'), at: { x: 1980, y: 1380 } },
+        save: 'saving',
+      });
+    case 'dragRight':
+      return chosen(moved(b, 't5', { x: 2260 }), 't5', {
+        ghost: itemOf(b, 't5'),
+        zoom: byWall(0.3, 2260, 620, { right: BY_WALL }),
+        tip: { words: say.where('22.60 m', '6.20 m'), at: { x: 2260, y: 620 } },
+        save: 'saving',
+      });
+    case 'dragBottom':
+      return chosen(moved(b, 't10', { y: 1660 }), 't10', {
+        ghost: itemOf(b, 't10'),
+        zoom: byWall(0.3, 1980, 1660, { bottom: BY_WALL }),
+        tip: { words: say.where('19.80 m', '16.60 m'), at: { x: 1980, y: 1660 } },
+        save: 'saving',
+      });
+    case 'dragCorner':
+      return chosen(moved(b, 't10', { x: 2260, y: 1660 }), 't10', {
+        ghost: itemOf(b, 't10'),
+        zoom: byWall(0.3, 2260, 1660, { right: BY_WALL, bottom: BY_WALL }),
+        tip: { words: say.where('22.60 m', '16.60 m'), at: { x: 2260, y: 1660 } },
+        save: 'saving',
+      });
+    case 'resizeRight':
+      return chosen(moved(b, 't9', { x: 2180, y: 1380, w: 400 }), 't9', {
+        zoom: byWall(0.5, 2380, 1380, { right: BY_WALL }),
+        tip: { words: say.widthTip('400 cm'), at: { x: 2380, y: 1380 } },
         save: 'saving',
       });
     case 'resize':

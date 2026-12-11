@@ -378,8 +378,8 @@ function AnswerPanel<A>({
                       text={W.moved(
                         shown.row(one.from),
                         shown.row(one.to),
-                        answer.headsFrom,
-                        answer.headsTo,
+                        answer.countFrom,
+                        answer.countTo,
                       )}
                       figures={[shown.row(one.from), shown.row(one.to)]}
                     />,
