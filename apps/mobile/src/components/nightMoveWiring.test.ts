@@ -1,0 +1,76 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+const read = (name: string) => readFileSync(join('src', 'components', name), 'utf8');
+const view = read('NightView.tsx');
+const cards = read('NightCards.tsx');
+const sheet = read('NightMove.tsx');
+const chosen = cards.slice(
+  cards.indexOf('export function ChosenPanel'),
+  cards.indexOf('function Panel'),
+);
+
+describe('Move on the night (sc-3894)', () => {
+  it('shows Move on a chosen Later item only where a place is offered, the places gated on manage', () => {
+    expect(chosen).toMatch(
+      /\{move\.places\.length > 0 && \(\s*<Big\s+label=\{t\('night\.move'\)\}/u,
+    );
+    expect(view).toMatch(/nightMovePlaces\(shown\.items, chosen, manage\)/u);
+  });
+
+  it('opens the sheet in place of the item’s presses, in every layout', () => {
+    expect(chosen).toMatch(/if \(move\.step != null\)[\s\S]*<NightMoveSheet/u);
+    expect(view.match(/\{panel\}/gu)).toHaveLength(2);
+  });
+
+  it('applies the place with moveRequest, and takes the schedule the API answers', () => {
+    expect(view).toMatch(
+      /const request = moveRequest\(shown\.items, was\.itemId, moving\.place\);[\s\S]*api\.moveScheduleItem\(eventId, was\.itemId, request\.place, request\.seen\)/u,
+    );
+    expect(view).toMatch(/\(result\) => \{[\s\S]*night\.took\(result\.schedule\)/u);
+  });
+
+  it('on a 412 takes the schedule as it stands and shows the list again, marked stale', () => {
+    expect(view).toMatch(
+      /refusal\.kind === 'stale'\) \{\s*night\.took\(refusal\.schedule\);\s*setMoving\(\{ \.\.\.was, stale: true, refused: null \}\)/u,
+    );
+    expect(sheet).toMatch(/\{step\.stale && \([\s\S]*t\('night\.moveStale'\)/u);
+  });
+
+  it('shows the refusal with only the way out when a start falls outside', () => {
+    const outside = sheet.slice(
+      sheet.indexOf("step.kind === 'outside'"),
+      sheet.indexOf('{step.stale'),
+    );
+
+    expect(outside).toMatch(/t\('night\.moveOutsideWhy'\)/u);
+    expect(outside).toMatch(/night\.move\.cancel/u);
+    expect(outside).not.toMatch(/night\.move\.confirm/u);
+  });
+
+  it('stacks Move above the way out', () => {
+    expect(sheet).toMatch(
+      /<View style=\{styles\.actions\}>\s*<PrimaryButton[\s\S]*testID="night\.move\.confirm"[\s\S]*<SecondaryButton[\s\S]*testID="night\.move\.cancel"/u,
+    );
+  });
+
+  it('offers Undo in the toast, which says how many moved, and sends the move’s undo back', () => {
+    expect(view).toMatch(
+      /<PageToast\s+words=\{t\('night\.moved', \{ count: moved\.count \}\)\}[\s\S]*action=\{\{ label: t\('toast\.undo'\), onPress: \(\) => undoMove\(moved\) \}\}/u,
+    );
+    expect(view).toMatch(/api\.undoScheduleMove\(eventId, done\.undo\)/u);
+  });
+
+  it('says why Undo was refused, naming the item that changed', () => {
+    expect(view).toMatch(/undoRefusedTitle\(error, pressedOn\.current\)/u);
+    expect(view).toMatch(/<UndoRefusedAlert title=\{notUndone\}/u);
+    expect(cards).toMatch(/t\('night\.moveUndoRefused', \{ title \}\)/u);
+  });
+
+  it('moves screen-reader focus to each step, and reads out the undo', () => {
+    expect(sheet).toMatch(/moveScreenReaderFocus\(top\.current\), SETTLED_MS/u);
+    expect(view).toMatch(/say\(t\('night\.moveUndone'\)\)/u);
+  });
+});

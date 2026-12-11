@@ -8,6 +8,7 @@ import {
   withPresses,
 } from '@soirely/api-client';
 import {
+  moveRequest,
   nightDayOf,
   nightTracks,
   nightView,
@@ -38,6 +39,15 @@ import {
   subWords,
   trackLabel,
 } from '../kit/night.ts';
+import {
+  type NightMoved,
+  type NightMoving,
+  movedKey,
+  moveRefusalOf,
+  nightMovePlaces,
+  nightMoveStep,
+  undoRefusedTitle,
+} from '../kit/nightMove.ts';
 import { nightPressQueue, storedPresses } from '../kit/nightPresses.ts';
 import { pressedCardsOf, runOfShowCardOf } from '../kit/runOfShowCard.ts';
 import {
@@ -63,10 +73,13 @@ import {
   NightStrip,
   NothingToday,
   TrackMenu,
+  UndoRefusedAlert,
   ViewOnly,
   nightStyles,
 } from './NightCards.tsx';
+import { type NightChosenMove } from './NightMove.tsx';
 import { useReadOut } from './ReadOut.tsx';
+import { PageToast } from './Summary.tsx';
 import { SETTLED_MS, Screen } from './Screen.tsx';
 import { bodyEdges } from './bodyEdges.ts';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
@@ -170,6 +183,15 @@ export function useNight(eventId: string) {
     void flush();
   }, [read, flush]);
 
+  const took = useCallback(
+    (schedule: Schedule) => {
+      if (!live.current) return;
+      setLoad({ kind: 'loaded', schedule });
+      reached();
+    },
+    [reached],
+  );
+
   useEffect(() => {
     live.current = true;
     read();
@@ -245,6 +267,7 @@ export function useNight(eventId: string) {
     sent,
     press,
     tryNow,
+    took,
     dismiss: () => setLost(null),
   };
 }
@@ -292,6 +315,7 @@ export function NightView({
 
   return (
     <Shown
+      eventId={eventId}
       night={night}
       schedule={night.load.kind === 'loaded' ? night.load.schedule : null}
       kind={kind}
@@ -305,6 +329,7 @@ export function NightView({
 }
 
 function Shown({
+  eventId,
   night,
   schedule,
   kind,
@@ -314,6 +339,7 @@ function Shown({
   onEndNow,
   track: first,
 }: {
+  eventId: string;
   night: ReturnType<typeof useNight>;
   schedule: Schedule | null;
   kind: LayoutKind;
@@ -337,7 +363,10 @@ function Shown({
   const today = nightDayOf(now);
   const [trackKey, setTrackKey] = useState<string | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
-  const [moving, setMoving] = useState(false);
+  const [moving, setMoving] = useState<NightMoving | null>(null);
+  const [moveBusy, setMoveBusy] = useState(false);
+  const [moved, setMoved] = useState<NightMoved | null>(null);
+  const [notUndone, setNotUndone] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [said, setSaid] = useState<{ words: string; count: number } | null>(null);
   const [back, setBack] = useState<{ id: string } | null>(null);
@@ -416,15 +445,79 @@ function Shown({
   const close = () => {
     if (chosen != null) setBack({ id: chosen });
     setChosen(null);
-    setMoving(false);
+    setMoving(null);
   };
   useOpenSheet(sheetOpen, close);
+  const say = (words: string) => setSaid((was) => ({ words, count: (was?.count ?? 0) + 1 }));
+  const moveStep =
+    shown == null || moving == null || moving.itemId !== chosen
+      ? null
+      : nightMoveStep(shown, moving);
+  const backOut = () => (moveStep == null ? close() : setMoving(null));
+  const applyMove = () => {
+    if (shown == null || moving?.place == null || moveStep?.kind !== 'changes' || moveBusy) return;
+    const was = moving;
+    const request = moveRequest(shown.items, was.itemId, moving.place);
+
+    setMoveBusy(true);
+    void api.moveScheduleItem(eventId, was.itemId, request.place, request.seen).then(
+      (result) => {
+        setMoveBusy(false);
+        night.took(result.schedule);
+        setNotUndone(null);
+        setMoved({ undo: result.undo, count: result.moved, key: movedKey(result.undo) });
+        setBack({ id: was.itemId });
+        setChosen(null);
+        setMoving(null);
+      },
+      (error: unknown) => {
+        setMoveBusy(false);
+        const refusal = moveRefusalOf(error, shown);
+
+        if (refusal.kind === 'stale') {
+          night.took(refusal.schedule);
+          setMoving({ ...was, stale: true, refused: null });
+        } else if (refusal.kind === 'outside') setMoving({ ...was, refused: refusal.outside });
+        else night.tryNow();
+      },
+    );
+  };
+  const undoMove = (done: NightMoved) => {
+    setNotUndone(null);
+    void api.undoScheduleMove(eventId, done.undo).then(
+      (now) => {
+        night.took(now);
+        say(t('night.moveUndone'));
+      },
+      (error: unknown) => {
+        const changed = undoRefusedTitle(error, pressedOn.current);
+
+        night.tryNow();
+        if (changed == null) return;
+        setNotUndone(changed);
+        say(t('night.moveUndoRefused', { title: changed }));
+      },
+    );
+  };
+  const move: NightChosenMove = {
+    places: shown == null || chosen == null ? [] : nightMovePlaces(shown.items, chosen, manage),
+    step: moveStep,
+    busy: moveBusy,
+    onOpen: () => {
+      if (chosen != null) setMoving({ itemId: chosen, place: null, stale: false, refused: null });
+    },
+    onPlace: (place) => {
+      if (chosen != null) setMoving({ itemId: chosen, place, stale: false, refused: null });
+    },
+    onMove: applyMove,
+    onLeave: () => setMoving(null),
+  };
   const act = (how: ScheduleItemPress, item: NightShownItem) => {
     if (shown == null || track == null) return;
     carded.current.add(track.key);
     if (how === 'skip' && item.id === chosen) setBack({ id: item.id });
     setChosen(null);
-    setMoving(false);
+    setMoving(null);
     void night.press(how, item).then((pressed) => {
       const words = pressSaid(pressed, withPresses(shown, [pressed]), track.key, now, t);
 
@@ -437,7 +530,7 @@ function Shown({
     start: (item) => act('start', item),
     choose: (item) => {
       setChosen(item.id);
-      setMoving(false);
+      setMoving(null);
     },
     row: (itemId, node) => {
       if (node == null) rows.current.delete(itemId);
@@ -451,8 +544,7 @@ function Shown({
         view={view}
         locale={locale}
         manage={manage}
-        moving={moving}
-        onMove={setMoving}
+        move={move}
         onClose={close}
         acts={acts}
       />
@@ -507,6 +599,9 @@ function Shown({
             onDismiss={night.dismiss}
           />
         )}
+        {notUndone != null && (
+          <UndoRefusedAlert title={notUndone} onDismiss={() => setNotUndone(null)} />
+        )}
         {shown == null ? (
           <NightSkeleton layout={kind} />
         ) : view == null ? (
@@ -536,13 +631,13 @@ function Shown({
           statusBarTranslucent
           navigationBarTranslucent
           supportedOrientations={['landscape', 'portrait']}
-          onRequestClose={close}
+          onRequestClose={backOut}
         >
           <EscapeAsBack />
           <View
             style={[nightStyles.scrim, phone ? nightStyles.scrimPhone : nightStyles.scrimDialog]}
             accessibilityViewIsModal
-            onAccessibilityEscape={close}
+            onAccessibilityEscape={backOut}
           >
             <Pressable
               style={StyleSheet.absoluteFill}
@@ -562,6 +657,15 @@ function Shown({
             )}
           </View>
         </Modal>
+      )}
+      {moved != null && (
+        <PageToast
+          words={t('night.moved', { count: moved.count })}
+          id={moved.key}
+          action={{ label: t('toast.undo'), onPress: () => undoMove(moved) }}
+          onClose={() => setMoved(null)}
+          bottom={Math.max(insets.bottom, tokens.spaceLg)}
+        />
       )}
     </View>
   );

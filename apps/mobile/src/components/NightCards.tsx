@@ -20,6 +20,7 @@ import {
 import type { LayoutKind } from '../layout/classify.ts';
 import { tokens } from '../theme/tokens.ts';
 import { SecondaryButton } from './Buttons.tsx';
+import { type NightChosenMove, NightMoveSheet } from './NightMove.tsx';
 import { Text } from './Text.tsx';
 
 type Shown = NightView<NightShownItem>;
@@ -276,6 +277,23 @@ export function LostAlert({
         </Text>
       </View>
       <SecondaryButton label={t('night.dismiss')} onPress={onDismiss} testID="night.dismiss" />
+    </View>
+  );
+}
+
+export function UndoRefusedAlert({ title, onDismiss }: { title: string; onDismiss: () => void }) {
+  const { t } = useTranslation();
+
+  return (
+    <View style={styles.alert} accessibilityRole="alert" testID="night.move.notUndone">
+      <Text size={14} weight="semibold" style={[styles.attention, styles.grow]}>
+        {t('night.moveUndoRefused', { title })}
+      </Text>
+      <SecondaryButton
+        label={t('night.dismiss')}
+        onPress={onDismiss}
+        testID="night.move.notUndone.dismiss"
+      />
     </View>
   );
 }
@@ -746,8 +764,7 @@ export function ChosenPanel({
   view,
   locale,
   manage,
-  moving,
-  onMove,
+  move,
   onClose,
   acts,
 }: {
@@ -755,23 +772,17 @@ export function ChosenPanel({
   view: Shown;
   locale: string;
   manage: boolean;
-  moving: boolean;
-  onMove: (moving: boolean) => void;
+  move: NightChosenMove;
   onClose: () => void;
   acts: NightActs;
 }) {
   const { t } = useTranslation();
   const { item } = row;
 
-  if (moving)
+  if (move.step != null)
     return (
       <Panel title={t('night.moveNamed', { title: item.title })} onClose={onClose}>
-        <SecondaryButton
-          label={t('night.leaveIt')}
-          onPress={() => onMove(false)}
-          testID="night.leaveIt"
-          stacked
-        />
+        <NightMoveSheet title={item.title} step={move.step} locale={locale} move={move} />
       </Panel>
     );
 
@@ -804,13 +815,15 @@ export function ChosenPanel({
             testID={`night.chosen.skip.${item.id}`}
             outlined
           />
-          <Big
-            label={t('night.move')}
-            said={pressLabels(item.title, t).move}
-            onPress={() => onMove(true)}
-            testID={`night.chosen.move.${item.id}`}
-            outlined
-          />
+          {move.places.length > 0 && (
+            <Big
+              label={t('night.move')}
+              said={pressLabels(item.title, t).move}
+              onPress={move.onOpen}
+              testID={`night.chosen.move.${item.id}`}
+              outlined
+            />
+          )}
         </>
       )}
     </Panel>
