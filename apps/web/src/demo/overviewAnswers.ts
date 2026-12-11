@@ -491,7 +491,6 @@ export interface OverviewStart {
   /** A Member with no messages.manage: sc-3982's Explains only line, and never sc-3994's chip. */
   explainsOnly: boolean;
   draftChip: Allowance | null;
-  /** sc-3982's Questions only box; canBuy is billing.manage, which the Owner this state renders has. */
   questionsOnly: null | { canBuy: boolean };
   asked: Ask | null;
 }
