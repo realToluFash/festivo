@@ -6,8 +6,8 @@ export interface ChosenPrinter {
 }
 
 interface TicketPrint {
-  /** The system's print dialogue: true once it reports the job sent, false on Cancel. */
-  print(html: string, widthMm: number, jobName: string): Promise<boolean>;
+  /** The system's print dialogue, one ticket's document to each page: true once it reports the job sent, false on Cancel. */
+  print(pages: string[], widthMm: number, jobName: string): Promise<boolean>;
   /** iOS only: the AirPrint printer picker; null when it closes with none chosen. */
   pickPrinter(): Promise<ChosenPrinter | null>;
   /** iOS only: asks iOS for local network access by reaching the printer, and says how iOS answered. */
