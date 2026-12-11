@@ -37,12 +37,14 @@ export function undoRefusal(error: unknown): RefusalKey {
     : 'seating.notSaved';
 }
 
-export function seatedKey(
-  others: number,
-  apart: boolean,
-): 'seating.seatedOne' | 'seating.seatedApart' | 'seating.seatedParty' {
-  if (others === 0) return 'seating.seatedOne';
-  return apart ? 'seating.seatedApart' : 'seating.seatedParty';
+/** Null when nobody moved: the guest was picked onto their own place (sc-145124). */
+export function seatedKey(moved: {
+  moves: readonly unknown[];
+  apart: boolean;
+}): 'seating.seatedOne' | 'seating.seatedApart' | 'seating.seatedParty' | null {
+  if (moved.moves.length === 0) return null;
+  if (moved.moves.length === 1) return 'seating.seatedOne';
+  return moved.apart ? 'seating.seatedApart' : 'seating.seatedParty';
 }
 
 /** The tables, rows and seats a picked party fits at whole, which the room card lights. */
