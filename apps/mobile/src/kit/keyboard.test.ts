@@ -11,6 +11,7 @@ import {
   focusWaitsForArrival,
   hiddenAtFoot,
   keysOnScreen,
+  keysOrBarTop,
   keysReach,
   stepAvoidsKeys,
   stepFoot,
@@ -480,5 +481,20 @@ describe('a step and the keys (sc-82164)', () => {
     expect(stepAvoidsKeys('ios', false)).toBe(false);
     expect(stepAvoidsKeys('android', true)).toBe(false);
     expect(stepAvoidsKeys('android', false)).toBe(false);
+  });
+});
+
+describe('keysOrBarTop (sc-121298)', () => {
+  it('reads the keys where iOS reports them', () => {
+    expect(keysOrBarTop(900, 44, 1376, 0)).toBe(900);
+  });
+
+  it("takes the bar's top while iOS says the keys are down and the bar stays", () => {
+    expect(keysOrBarTop(null, 44, 1376, 0)).toBe(1332);
+    expect(keysOrBarTop(null, 44, 1376, -20)).toBe(1312);
+  });
+
+  it('finds nothing with neither keys nor a bar', () => {
+    expect(keysOrBarTop(null, 0, 1376, 0)).toBeNull();
   });
 });
