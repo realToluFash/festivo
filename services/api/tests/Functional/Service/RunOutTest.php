@@ -156,6 +156,49 @@ final class RunOutTest extends ServiceTestCase
     }
 
     #[Test]
+    public function runningOutOfTheStandingSubstituteIsAcceptedAndEndsTheStandingChoice(): void
+    {
+        $this->flag('Adaeze Obi', ['peanuts']);
+        $this->arrive('Adaeze Obi', 'Bola Ade');
+        $this->fire();
+        $this->itemState('chicken', 'runOut');
+        $this->replace('chicken', 'beef');
+        $raised = $this->alertOn('chicken')['id'] ?? self::fail('no alert');
+
+        $this->itemState('beef', 'runOut');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame('runOut', $this->item('beef')['state']);
+        self::assertNull($this->item('chicken')['standing'], 'running out of Beef ends Serve Beef');
+        self::assertNotContains('beef', Vec\map(Type\vec(Type\mixed_dict())->coerce($this->panel('chicken')['choices']), static fn (array $one): mixed => $one['key']));
+        self::assertSame(['beef'], $this->orderOf('Bola Ade')['waitingForChoice'], 'a guest already changed to Beef keeps it and waits on it');
+        self::assertSame(1, $this->alertOn('beef')['waiting'] ?? null);
+
+        self::mockTime(new DateTimeImmutable('2027-03-06T19:05:00Z'));
+        $this->arrive('Chidi Eze');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame(['chicken'], $this->orderOf('Chidi Eze')['waitingForChoice'], 'a late arrival waits for a choice');
+        self::assertNotSame($raised, $this->alertOn('chicken')['id'] ?? null, 'and raises the alert again');
+
+        $this->post('/course/' . $this->courseId() . '/items/available', ['item' => 'beef', 'expected' => null]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertNull($this->item('chicken')['standing'], 'Mark available again on Beef leaves it ended');
+    }
+
+    #[Test]
+    public function aStandingServeWithoutOutlastsAnotherItemRunningOut(): void
+    {
+        $this->arrive('Adaeze Obi');
+        $this->fire();
+        $this->itemState('chicken', 'runOut');
+        $this->replace('chicken', null);
+
+        $this->itemState('beef', 'runOut');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $standing = Type\mixed_dict()->coerce($this->item('chicken')['standing']);
+        self::assertSame([null, false], [$standing['with'], $standing['ask']]);
+    }
+
+    #[Test]
     public function aBulkChoiceThatChangesNobodyNowStillStands(): void
     {
         $this->flag('Adaeze Obi', ['peanuts']);
@@ -743,6 +786,12 @@ final class RunOutTest extends ServiceTestCase
     private function runOutAlert(): ?array
     {
         return Iter\search(Type\vec(Type\mixed_dict())->coerce($this->summary()['alerts']), static fn (array $one): bool => 'runOut' === $one['kind']);
+    }
+
+    /** @return ?array<array-key, mixed> */
+    private function alertOn(string $item): ?array
+    {
+        return Iter\search(Type\vec(Type\mixed_dict())->coerce($this->summary()['alerts']), static fn (array $one): bool => 'runOut' === $one['kind'] && $item === Type\mixed_dict()->coerce($one['item'])['key']);
     }
 
     /** @param list<string> $allergens */

@@ -192,6 +192,11 @@ class ServiceItem
         $this->standing = ['with' => $with, 'ask' => $ask, 'at' => $at->format(\DATE_RFC3339_EXTENDED), 'by' => $by->getId()->toRfc4122()];
     }
 
+    public function endStanding(): void
+    {
+        $this->standing = null;
+    }
+
     /** @param list<string> $guests
      *  @param list<string> $quiet those of them asked at their tables, who raise no alert by starting to wait */
     public function waiting(array $guests, array $quiet, DateTimeImmutable $at): void
@@ -212,15 +217,19 @@ class ServiceItem
         $this->changedBy = $by;
     }
 
-    /** @return array{state: string, readyIn: ?int, changedAt: ?string, changedBy: ?string, preparingSince: ?string} what undo puts back */
+    /** @return array{state: string, readyIn: ?int, changedAt: ?string, changedBy: ?string, preparingSince: ?string, standing: ?StoredStanding} what undo puts back */
     public function snapshot(): array
     {
-        return ['state' => $this->state->value, 'readyIn' => $this->readyIn, 'changedAt' => $this->changedAt?->format(\DATE_RFC3339_EXTENDED), 'changedBy' => $this->changedBy?->getId()->toRfc4122(), 'preparingSince' => $this->preparingSince?->format(\DATE_RFC3339_EXTENDED)];
+        return ['state' => $this->state->value, 'readyIn' => $this->readyIn, 'changedAt' => $this->changedAt?->format(\DATE_RFC3339_EXTENDED), 'changedBy' => $this->changedBy?->getId()->toRfc4122(), 'preparingSince' => $this->preparingSince?->format(\DATE_RFC3339_EXTENDED), 'standing' => $this->standing];
     }
 
-    /** @param array{state: string, readyIn: ?int, changedAt: ?string, changedBy: ?string, preparingSince?: ?string} $snapshot */
+    /** @param array{state: string, readyIn: ?int, changedAt: ?string, changedBy: ?string, preparingSince?: ?string, standing?: ?StoredStanding} $snapshot */
     public function restore(array $snapshot, ?User $changedBy): void
     {
+        if (Iter\contains_key($snapshot, 'standing')) {
+            $this->standing = $snapshot['standing'];
+        }
+
         $since = $snapshot['preparingSince'] ?? null;
         $this->preparingSince = null === $since ? null : new DateTimeImmutable($since);
         $this->state = ItemState::from($snapshot['state']);
