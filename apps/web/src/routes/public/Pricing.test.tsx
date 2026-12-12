@@ -175,6 +175,118 @@ describe('Pricing (sc-131639)', () => {
     expect(screen.getByText('No country matches “Atlantis”.')).toBeDefined();
   });
 
+  describe('the Country picker’s keys (sc-153875)', () => {
+    function picker(): HTMLInputElement {
+      answering((country) => pricing(country));
+      open(['en-GB']);
+
+      return screen.getByRole<HTMLInputElement>('combobox', { name: 'Country' });
+    }
+
+    const press = (field: HTMLElement, key: string) => fireEvent.keyDown(field, { key });
+    const type = (field: HTMLElement, value: string) => {
+      fireEvent.click(field);
+      fireEvent.change(field, { target: { value } });
+    };
+
+    function expectClosedOn(field: HTMLInputElement, name: string) {
+      expect(field.value).toBe(name);
+      expect(screen.queryByRole('listbox')).toBeNull();
+      expect(field.getAttribute('aria-activedescendant')).toBeNull();
+    }
+
+    it.each<[string, string, (field: HTMLElement) => void]>([
+      [
+        'Enter',
+        'France',
+        (field) => {
+          type(field, 'fra');
+          press(field, 'Enter');
+        },
+      ],
+      [
+        'a click',
+        'France',
+        (field) => {
+          type(field, 'fra');
+          fireEvent.click(screen.getByRole('option', { name: 'France' }));
+        },
+      ],
+      [
+        'Escape',
+        'United Kingdom',
+        (field) => {
+          fireEvent.click(field);
+          press(field, 'ArrowDown');
+          press(field, 'ArrowDown');
+          press(field, 'Escape');
+        },
+      ],
+      [
+        'leaving the field',
+        'United Kingdom',
+        (field) => {
+          type(field, 'ger');
+          fireEvent.blur(field);
+        },
+      ],
+    ])('keep the country on Enter once %s has closed the list', (_, name, closeList) => {
+      const field = picker();
+
+      closeList(field);
+      expectClosedOn(field, name);
+
+      press(field, 'Enter');
+      press(field, 'Enter');
+      expectClosedOn(field, name);
+    });
+
+    it('open the list on Down with no country highlighted, then start at the first', () => {
+      const field = picker();
+      type(field, 'fra');
+      press(field, 'Escape');
+
+      press(field, 'ArrowDown');
+      expect(screen.getByRole('listbox')).toBeDefined();
+      expect(field.getAttribute('aria-activedescendant')).toBeNull();
+
+      press(field, 'ArrowDown');
+      const [first] = screen.getAllByRole('option');
+      expect(field.getAttribute('aria-activedescendant')).toBe(first?.id);
+
+      press(field, 'Enter');
+      expectClosedOn(field, 'Afghanistan');
+    });
+
+    it('scroll the list no further than the highlighted country needs', () => {
+      const scrolled: [string, unknown][] = [];
+      Element.prototype.scrollIntoView = function scrollIntoView(this: Element, how) {
+        scrolled.push([this.id, how]);
+      };
+
+      try {
+        const field = picker();
+        fireEvent.click(field);
+        expect(scrolled).toEqual([]);
+
+        for (const key of ['ArrowDown', 'ArrowDown', 'ArrowUp']) {
+          press(field, key);
+          expect(scrolled.at(-1)).toEqual([
+            field.getAttribute('aria-activedescendant'),
+            { block: 'nearest' },
+          ]);
+        }
+        expect(scrolled).toHaveLength(3);
+
+        type(field, 'a');
+        type(field, 'al');
+        expect(scrolled).toHaveLength(5);
+      } finally {
+        Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+      }
+    });
+  });
+
   it('shows the refusal in place of the prices and buttons where the plans are not sold, and keeps the rows', async () => {
     answering((country) =>
       pricing(country, {
