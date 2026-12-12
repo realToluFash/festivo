@@ -118,7 +118,10 @@ def stop_group(child):
             continue
         except ProcessLookupError:
             break
-    child.communicate()
+    try:
+        child.communicate(timeout=STOP_GRACE)
+    except subprocess.TimeoutExpired:
+        pass
 
 
 def install_packages(path, role):
