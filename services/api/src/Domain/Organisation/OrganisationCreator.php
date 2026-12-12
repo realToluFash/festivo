@@ -26,6 +26,7 @@ final readonly class OrganisationCreator
 
     public function __construct(
         private OrganisationFounder $organisationFounder,
+        private OrganisationRules $organisationRules,
         private RateLimiterFactoryInterface $organisationCreateAccountLimiter,
         private Auditor $auditor,
         private EntityManagerInterface $entityManager,
@@ -43,6 +44,12 @@ final readonly class OrganisationCreator
 
             if ($peek->getRemainingTokens() <= 0) {
                 return ApiException::tooManyAttempts('limits.organisations', $peek->getRetryAfter());
+            }
+
+            $notSold = $this->organisationRules->notSold($countryCode);
+
+            if (null !== $notSold) {
+                return ApiException::validation([$notSold]);
             }
 
             try {

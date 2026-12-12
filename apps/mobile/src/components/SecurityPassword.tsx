@@ -381,11 +381,25 @@ export function SetPasswordScreen({
     onClose,
   );
 
-  async function sendCode(): Promise<void> {
+  async function sendCode(): Promise<boolean> {
     setOther(null);
     const seconds = await setting.send();
-    if (seconds == null) setOther({ message: t('passwordCard.setSendFailed') });
-    else setWait(seconds);
+    if (seconds == null) {
+      setOther({ message: t('passwordCard.setSendFailed') });
+      return false;
+    }
+
+    setWait(seconds);
+    return true;
+  }
+
+  async function sendAgain(): Promise<void> {
+    keysStayDown();
+    setCodeSays(null);
+    if (!(await sendCode())) return;
+    code.current = '';
+    setExpired(false);
+    setSent((count) => count + 1);
   }
 
   // Sent once, as the screen opens; Send a new code sends again.
@@ -577,13 +591,7 @@ export function SetPasswordScreen({
         }
         off={wait > 0 || busy}
         figures
-        onPress={() => {
-          code.current = '';
-          setCodeSays(null);
-          setExpired(false);
-          setSent((count) => count + 1);
-          void sendCode();
-        }}
+        onPress={() => void sendAgain()}
         consequence={t('verifyEmail.resendNote')}
         testID="security.code.resend"
       />

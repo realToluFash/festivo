@@ -5,7 +5,7 @@ import {
   StoppedRefusal as ProductRefusal,
   StoppedSlot as ProductSlot,
 } from '../components/MessagesStopped.tsx';
-import { DeliveryMark } from './MessagesParts.tsx';
+import { DeliveryMark } from './DeliveryMark.tsx';
 import type { SendingStopped } from './useSendingStopped.ts';
 
 export const StoppedNotice = ProductNotice;

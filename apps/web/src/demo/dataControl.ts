@@ -1,3 +1,5 @@
+import { countryChoices } from '@soirely/domain';
+
 import { AS_ADMIN, instantWords, type ReaderZone, runAfter, zoneFor } from './dataSettings.ts';
 import { type WriteSwitch, writePressed, writeSettled } from './guestsWrite.ts';
 import { SAMPLE } from './rules.ts';
@@ -152,10 +154,61 @@ export const HUB_STATES = [
   'assistant_free',
   'assistant_save_failed',
   'assistant_save_refused',
+  'assistant_not_offered',
+  'assistant_admin_not_offered',
+  'assistant_not_offered_hk',
+  'assistant_not_offered_es',
+  'assistant_not_offered_fr',
+  'assistant_not_offered_pt',
 ];
 
 const ASSISTANT_OFF: ReadonlySet<string> = new Set(['assistant_off', 'assistant_admin_off']);
-export const ASSISTANT_AS_ADMIN: readonly string[] = ['assistant_admin_on', 'assistant_admin_off'];
+export const ASSISTANT_AS_ADMIN: readonly string[] = [
+  'assistant_admin_on',
+  'assistant_admin_off',
+  'assistant_admin_not_offered',
+];
+
+export type NotOfferedLang = 'en' | 'es' | 'fr' | 'pt';
+
+/** sc-159250's line, proposed for [en]; es, fr and pt are the demo's proposals for [l10n]. fr and pt name the country in brackets, as en or a preposition would have to agree with it. */
+const NOT_OFFERED_LINES: Record<NotOfferedLang, (country: string) => string> = {
+  en: (country) =>
+    `The assistant isn’t offered to organisations in ${country}, because Anthropic, the AI provider it runs on, doesn’t serve it there.`,
+  es: (country) =>
+    `El asistente no se ofrece a organizaciones en ${country}, porque Anthropic, el proveedor de IA con el que funciona, no da servicio allí.`,
+  fr: (country) =>
+    `L’assistant n’est pas proposé aux organisations de ce pays (${country}), car Anthropic, le fournisseur d’IA sur lequel il repose, n’y est pas disponible.`,
+  pt: (country) =>
+    `O assistente não é oferecido a organizações deste país (${country}), porque a Anthropic, o fornecedor de IA em que funciona, não presta serviço lá.`,
+};
+
+export interface NotOffered {
+  country: string;
+  lang: NotOfferedLang;
+}
+
+/** The organisation's country is not on Anthropic's list (sc-159250): CN in the sample, HK in one state, the line in the reader's language in three. */
+export function assistantNotOffered(state: string): NotOffered | null {
+  const lang = (['es', 'fr', 'pt'] as const).find(
+    (one) => state === `assistant_not_offered_${one}`,
+  );
+  const known =
+    lang != null ||
+    ['assistant_not_offered', 'assistant_admin_not_offered', 'assistant_not_offered_hk'].includes(
+      state,
+    );
+  if (!known) return null;
+
+  return { country: state === 'assistant_not_offered_hk' ? 'HK' : 'CN', lang: lang ?? 'en' };
+}
+
+/** The country named as Settings › General names it, in the reader's language (CLDR). */
+export function notOfferedLine({ country, lang }: NotOffered): string {
+  const name = countryChoices(lang).find((one) => one.code === country)?.name ?? country;
+
+  return NOT_OFFERED_LINES[lang](name);
+}
 
 export const ASSISTANT_SAVE_MS = 600;
 

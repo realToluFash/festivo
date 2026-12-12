@@ -20,7 +20,12 @@ final class CountryTableTest extends TestCase
         yield 'Cuba' => ['CU', false];
         yield 'Syria' => ['SY', false];
         yield 'Belarus' => ['BY', false];
+        yield 'Venezuela, on Paddle\'s list' => ['VE', false];
+        yield 'Iraq, on Paddle\'s list' => ['IQ', false];
+        yield 'Sint Maarten, once the Netherlands Antilles' => ['SX', false];
         yield 'Nigeria, a row' => ['NG', true];
+        yield 'Ukraine, sold though Paddle blocks five of its regions' => ['UA', true];
+        yield 'the United Kingdom, a row' => ['GB', true];
         yield 'Brazil, no row' => ['BR', true];
     }
 

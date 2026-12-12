@@ -6,6 +6,7 @@ namespace App\Domain\Guest;
 
 use App\Audit\Auditor;
 use App\Domain\Guest\Link\InvitationLinks;
+use App\Domain\Guest\Nigeria\PeopleInNigeria;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\GuestGroup;
@@ -29,11 +30,12 @@ final readonly class GuestListCopier
      *
      * @param array<string, GuestGroup> $groups the copy's groups by the original's group id, as {@see copyGroups} made them
      *
-     * @return int the guests copied, each once, their companions not counted
+     * @return array{copied: int, nigerianMobiles: int} the guests copied, each once, their companions not counted; and those of them with a `+234` number
      */
-    public function copy(Event $original, Event $copy, User $by, array $groups): int
+    public function copy(Event $original, Event $copy, User $by, array $groups): array
     {
         $copied = 0;
+        $nigerianMobiles = 0;
 
         foreach ($this->guestListPages->hosts($original) as $page) {
             $copiedHosts = [];
@@ -45,6 +47,7 @@ final readonly class GuestListCopier
                 $copiedHosts[$guest->getId()->toRfc4122()] = $copiedGuest;
                 $this->added($copiedGuest, $by);
                 ++$copied;
+                $nigerianMobiles += PeopleInNigeria::isNigerian($guest->getMobile()) ? 1 : 0;
             }
 
             foreach ($page['companions'] as $guest) {
@@ -58,7 +61,7 @@ final readonly class GuestListCopier
             $this->entityManager->flush();
         }
 
-        return $copied;
+        return ['copied' => $copied, 'nigerianMobiles' => $nigerianMobiles];
     }
 
     /**

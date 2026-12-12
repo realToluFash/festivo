@@ -1,4 +1,4 @@
-import { deviceRegion, newOrganisationEntered } from '@soirely/domain';
+import { deviceRegion, isNotSold, newOrganisationEntered } from '@soirely/domain';
 import { getCalendars, getLocales } from 'expo-localization';
 import { useIsFocused } from 'expo-router';
 import { setStatusBarStyle } from 'expo-status-bar';
@@ -63,8 +63,10 @@ import {
   typed,
   scrollsToPick,
 } from '../kit/createWalk.ts';
-import { Bars, NavAction, Progress, WalkButton } from './CreateWalkParts.tsx';
+import { Bars, NavAction, Progress, Refusal, WalkButton } from './CreateWalkParts.tsx';
+import { notReleasedLine } from '../kit/notReleased.ts';
 import { TermsLine } from './TermsLine.tsx';
+import { TermsRefused } from './TermsRefused.tsx';
 import {
   Brings,
   type CardFrame,
@@ -126,7 +128,7 @@ export function CreateWalkWindow<Made>({
   currencies: Currencies | null;
   /** sc-563's refusal, in place of the steps when the walk is `managed`. */
   managedBanner?: ReactNode;
-  /** The effective date of the Terms in force, whose line Ready to create it? shows over Create organisation (sc-150522); null while they are not published. */
+  /** The effective date of the Terms in force, whose line Ready to create it? shows over Create organisation (sc-150522); null while they are not published, or unread, until a refusal names them (sc-158263). */
   terms?: string | null;
   create: (walk: Walk) => Promise<WalkAnswer<Made>>;
   onCancel: () => void;
@@ -160,6 +162,8 @@ export function CreateWalkWindow<Made>({
   const [answer, setAnswer] = useState<object | undefined>(undefined);
   const [scrolled, setScrolled] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
+  // A country not sold chosen by a tap since the step opened: its line is said; opened on it from the device, it is not.
+  const [linePicked, setLinePicked] = useState(false);
   const [landed, setLanded] = useState(false);
   const [present, setPresent] = useState(open);
   if (open && !present) setPresent(true);
@@ -194,6 +198,7 @@ export function CreateWalkWindow<Made>({
   const focusing = useRef<ReturnType<typeof setTimeout> | null>(null);
   const holding = useRef<TextInputInstance | null>(null);
   const creating = walk.sent === 'creating';
+  const [termsTold, setTermsTold] = useState<object | undefined>(undefined);
   const searching = walk.query.trim() !== '';
   const leaves = useLeaveAsk(
     open && !creating && newOrganisationEntered(walk),
@@ -350,6 +355,7 @@ export function CreateWalkWindow<Made>({
     setTurning((now) => turnTo(now, next));
     setScrolled(false);
     setSearchFocused(false);
+    setLinePicked(false);
     playing.current = 'waiting';
     move.setValue(0);
     // Android can lose a native glide's end, which kept the step it left on screen (qa3, #39178).
@@ -379,7 +385,11 @@ export function CreateWalkWindow<Made>({
         return;
       }
       if (!live) return;
-      goTo(answered(walk, answer));
+      if (answer.kind === 'termsRefused') setTermsTold({});
+      const next = answered(walk, answer);
+      goTo(next);
+      // An app whose list is older than the API's sends a country not sold: back on step 2, the line is said as it returns.
+      if (next.step === 2 && isNotSold(next.country)) setLinePicked(true);
     });
 
     return () => {
@@ -424,6 +434,7 @@ export function CreateWalkWindow<Made>({
     setWalk(() => next);
     setAnswer({});
     if (walk.step === 1) focusChecked(field);
+    else if (isNotSold(walk.country)) search.current?.focus();
     else focusRefused(search);
   };
 
@@ -444,7 +455,9 @@ export function CreateWalkWindow<Made>({
         : t('createOrganisation.create')
       : t('steps.continue');
   const placed = footPlace({ phone, width, height, keysUp, step: walk.step });
-  const lined = walk.step === 3 && terms != null;
+  const lined = walk.step === 3 && (walk.termsNamed ?? terms) != null;
+  const told = walk.step === 3 && walk.sent === 'terms';
+  const line = walk.step === 2 ? notReleasedLine(walk.country, t) : null;
   const phoneFoot = (
     <View
       style={[
@@ -455,9 +468,19 @@ export function CreateWalkWindow<Made>({
         placed === 'scrolls' && styles.footScrolled,
       ]}
     >
-      {walk.step === 2 && walk.country != null && !(searchFocused && keysUp) && (
+      {line != null && (
+        <Refusal
+          words={line}
+          size={14}
+          answer={walk.country}
+          announce={linePicked}
+          testID="createWalk.notAvailable"
+        />
+      )}
+      {line == null && walk.step === 2 && walk.country != null && !(searchFocused && keysUp) && (
         <Brings walk={walk} naming={naming} />
       )}
+      {told && <TermsRefused answer={termsTold} gap="sm" />}
       {lined && <TermsLine name={walk.name.trim()} testID="createWalk.terms" />}
       <WalkButton
         takesFocus={!talkBack}
@@ -500,8 +523,13 @@ export function CreateWalkWindow<Made>({
           field={live ? search : spare}
           toPick={scrollsToPick(shownWalk.toPick, opening.toPick, { phone, readerOn })}
           quiet={live && quiet && opening.focus === 'search'}
+          line={notReleasedLine(shownWalk.country, t)}
+          announce={linePicked}
           onQuery={(query) => setWalk((now) => ({ ...now, query }))}
-          onPick={(code) => setWalk((now) => picked(now, code))}
+          onPick={(code) => {
+            setWalk((now) => picked(now, code));
+            setLinePicked(true);
+          }}
           onSearchFocused={(focused) => {
             setSearchFocused(focused);
             if (focused && live) taken();
@@ -703,6 +731,7 @@ export function CreateWalkWindow<Made>({
                       {managed ? refusal : steps}
                     </View>
                     <View style={[styles.wideFoot, managed && styles.hidden]}>
+                      {told && <TermsRefused answer={termsTold} />}
                       {lined && (
                         <TermsLine name={walk.name.trim()} testID="createWalk.terms" flush />
                       )}

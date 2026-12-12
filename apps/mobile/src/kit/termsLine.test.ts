@@ -2,7 +2,7 @@ import { createInstance, type TFunction } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import en from '../i18n/locales/en.json';
-import { termsAddress, termsPieces, termsSpoken, termsUnits } from './termsLine.ts';
+import { termsPieces, termsSpoken, termsUnits } from './termsLine.ts';
 
 let t: TFunction;
 
@@ -59,10 +59,4 @@ describe('termsUnits', () => {
       { text: ', ', ink: 'plain' },
     ]);
   });
-});
-
-it('opens the web’s /terms in the app’s language', () => {
-  expect(termsAddress('https://app.soirely.com', 'pt')).toBe(
-    'https://app.soirely.com/terms?lang=pt',
-  );
 });

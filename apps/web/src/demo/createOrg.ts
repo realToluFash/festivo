@@ -7,7 +7,7 @@ import {
   type WalkAnswer,
   freshWalk as productWalk,
 } from '../components/createWalk.ts';
-import { LAGOS, NIGERIAN_BROWSER, notAvailableLine } from './notAvailable.ts';
+import { CUBAN_BROWSER, HAVANA, notAvailableLine } from './notAvailable.ts';
 import type { NotAvailableOpening } from './NotAvailableWalk.tsx';
 import type { DemoLink } from './settings.ts';
 
@@ -148,25 +148,25 @@ export function walkOf(state: CreateState, t: TFunction): DemoWalk | null {
     case 'back-country':
       return { ...named, step: 2, country: 'BR', landing: 'question', inList: true };
     case 'country-not-available':
-      return { ...named, step: 2, country: 'NG', inList: true, notAvailable: 'picked' };
+      return { ...named, step: 2, country: 'CU', inList: true, notAvailable: 'picked' };
     case 'country-not-available-search':
-      return { ...named, step: 2, country: 'NG', query: 'nig', notAvailable: 'search' };
+      return { ...named, step: 2, country: 'CU', query: 'cub', notAvailable: 'search' };
     case 'country-not-available-device':
       return {
-        ...productWalk({ country: deviceCountry(NIGERIAN_BROWSER), zone: LAGOS }),
+        ...productWalk({ country: deviceCountry(CUBAN_BROWSER), zone: HAVANA }),
         name: NEW_ORG.name,
         step: 2,
         notAvailable: 'device',
       };
     case 'country-not-available-continue':
-      return { ...named, step: 2, country: 'NG', inList: true, notAvailable: 'continue' };
+      return { ...named, step: 2, country: 'CU', inList: true, notAvailable: 'continue' };
     case 'country-not-available-refused':
       return {
         ...named,
         step: 2,
-        country: 'NG',
+        country: 'CU',
         inList: true,
-        countryRefused: notAvailableLine('NG'),
+        countryRefused: notAvailableLine('CU'),
         notAvailable: 'refused',
       };
     case 'ready':
@@ -186,7 +186,7 @@ export function walkOf(state: CreateState, t: TFunction): DemoWalk | null {
   }
 }
 
-const CREATING_MS = 1200;
+export const CREATING_MS = 1200;
 
 /** What pressing Create organisation answers in the demo, after a moment: too many for now holds until 10:41, and anything else creates Lumen Feiras. */
 export function sampleSend(walk: Walk): Promise<WalkAnswer<typeof NEW_ORG>> {
@@ -227,11 +227,11 @@ export const CREATE_PAGES: readonly { name: string; states: readonly DemoLink[] 
     ],
   },
   {
-    name: 'Step 2 · Nigeria, not available (sc-150613)',
+    name: 'Step 2 · a country Soirely isn’t available in (sc-150613, sc-158854)',
     states: [
-      createLink('country-not-available', 'Nigeria picked from the list: the line'),
-      createLink('country-not-available-search', 'Nigeria picked from a search for “nig”'),
-      createLink('country-not-available-device', 'An English (Nigeria) browser: opens on Nigeria'),
+      createLink('country-not-available', 'Cuba picked from the list: the line'),
+      createLink('country-not-available-search', 'Cuba picked from a search for “cub”'),
+      createLink('country-not-available-device', 'A Spanish (Cuba) browser: opens on Cuba'),
       createLink('country-not-available-continue', 'Continue pressed: stays, Search countries'),
       createLink('country-not-available-refused', 'An older app refused at Create: back on step 2'),
     ],

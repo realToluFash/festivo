@@ -244,8 +244,8 @@ const READ_EVERY_MS = 30_000;
 const SAID_AFTER_FOCUS_MS = 1500;
 /** A menu or sheet has closed and the field can take focus again. */
 const SETTLED_MS = 400;
-/** After the ten seconds end, the worker has handed the message to the sender. */
-const COUNTDOWN_SETTLES_MS = 1500;
+/** After the ten seconds end, Soirely has waited its three seconds for a Cancel on its way and the worker has handed the message to the sender (sc-134137). */
+const COUNTDOWN_SETTLES_MS = 4500;
 
 export interface PageBack {
   label: string;
@@ -450,6 +450,7 @@ export function EventMessages({
     id: string;
     written: Written;
     sendsAt: string | null;
+    countdownShownAt?: string | null;
     follows: string | null;
   } | null>(null);
   /** The Cancel that did not stop a message, said with it until the next send (sc-134174); `tries` says a repeat again. */
@@ -953,11 +954,16 @@ export function EventMessages({
             : null));
   const countingId = countingOn?.id;
   const countingSendsAt = countingOn?.sendsAt ?? null;
+  const countingShownAt = countingOn?.countdownShownAt ?? null;
 
   useEffect(() => {
     if (countingId == null) return undefined;
     // Read here, not while drawing: the countdown sets its end as it is first drawn, after this screen.
-    const ends = countdownDeadline({ id: countingId, sendsAt: countingSendsAt });
+    const ends = countdownDeadline({
+      id: countingId,
+      sendsAt: countingSendsAt,
+      countdownShownAt: countingShownAt,
+    });
     if (ends == null) return undefined;
     const later = setTimeout(
       again,
@@ -965,7 +971,7 @@ export function EventMessages({
     );
 
     return () => clearTimeout(later);
-  }, [countingId, countingSendsAt, again]);
+  }, [countingId, countingSendsAt, countingShownAt, again]);
 
   const park = () => {
     if (draft != null && draft.follows == null) setParked(draft);

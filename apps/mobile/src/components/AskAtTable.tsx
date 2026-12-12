@@ -186,10 +186,7 @@ export function AskOpen({
               {guest.name ?? t('service.floor.seat', { seat: guest.seat })}
             </Text>
             <Text size={14} style={styles.secondary}>
-              {t('service.next.kitchenSeat', {
-                table: blockName(t, ask.table),
-                seat: t('service.floor.seat', { seat: guest.seat }),
-              })}
+              {t('service.next.requestSeat', { table: blockName(t, ask.table), seat: guest.seat })}
             </Text>
             <Flags guest={guest} />
             <AskChoices

@@ -46,6 +46,13 @@
         </testsuite>
     </testsuites>
 
+    <!-- A test that waits minutes on purpose runs only when its group is asked for by name (sc-3987). -->
+    <groups>
+        <exclude>
+            <group>slow</group>
+        </exclude>
+    </groups>
+
     <source ignoreSuppressionOfDeprecations="true"
             ignoreIndirectDeprecations="true"
             restrictNotices="true"

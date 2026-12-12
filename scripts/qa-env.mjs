@@ -21,7 +21,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { homedir, hostname, networkInterfaces, tmpdir } from 'node:os';
+import { cpus, homedir, hostname, loadavg, networkInterfaces, tmpdir } from 'node:os';
 import { basename, dirname, extname, join, posix, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -578,15 +578,27 @@ export function api30Image(arch = process.arch) {
   return `system-images;android-30;google_apis;${emulatorAbi(arch)}`;
 }
 
+// One per machine too: Android 15 sends a Back on a menu to the background (sc-104924).
+export const API35_EMULATOR = { name: 'Soirely_QA_Phone_API35', device: 'pixel_8', ramMb: 4096 };
+
+export function api35Image(arch = process.arch) {
+  return `system-images;android-35;google_apis;${emulatorAbi(arch)}`;
+}
+
 export function emulatorFor(args) {
   if (args.includes('--api30')) return { open: 'api30', shut: 'phone' };
+  if (args.includes('--api35')) return { open: 'api35', shut: 'phone' };
   return args.includes('--tablet')
     ? { open: 'tablet', shut: 'phone' }
     : { open: 'phone', shut: 'tablet' };
 }
 
 export const emulatorNamed = (open, emulators = CONFIG.emulators) =>
-  open === 'api30' ? API30_EMULATOR.name : emulators[open].name;
+  open === 'api30'
+    ? API30_EMULATOR.name
+    : open === 'api35'
+      ? API35_EMULATOR.name
+      : emulators[open].name;
 
 // The emulator refuses a second instance of an AVD, and says only that it exited.
 export function avdHolder(devices, nameOn, name, ours) {
@@ -601,7 +613,7 @@ export function avdHolder(devices, nameOn, name, ours) {
 
 export const heldAvdMessage = (name, { serial, tester }) =>
   `${name} is already running on ${serial}${tester ? `, tester ${tester}'s console` : ''}. ` +
-  'One per machine: wait for it to finish, or open your own phone without --api30.';
+  'One per machine: wait for it to finish, or open your own phone without --api30 or --api35.';
 
 // An emulator's 127.0.0.1 is itself; reversed, these reach the host's, as on a simulator.
 export function reversedPorts(ports, env = process.env) {
@@ -1741,7 +1753,11 @@ function createEmulators() {
   const existing = (capture(tools.emulator, ['-list-avds'], { env: tools.env }) ?? '').split('\n');
   setUpLocalEmulators(
     tools,
-    [...Object.values(CONFIG.emulators), { ...API30_EMULATOR, image: api30Image() }],
+    [
+      ...Object.values(CONFIG.emulators),
+      { ...API30_EMULATOR, image: api30Image() },
+      { ...API35_EMULATOR, image: api35Image() },
+    ],
     existing,
   );
 }
@@ -4899,6 +4915,27 @@ export const apiStateOf = (apiState, mercureState = 'running') => {
   return api === 'stopped' && mercureState.trim() !== 'running' ? 'offline' : api;
 };
 
+export const API_BACK_MS = 10 * 60_000;
+
+const NOT_BACK = {
+  api: 'api did not answer /api/health',
+  mercure: 'mercure did not report healthy',
+};
+
+// `healthy` says true, or what is not back: false means the api, and a list names each service.
+const notBack = (answer) => (answer === true ? [] : Array.isArray(answer) ? answer : ['api']);
+
+export const loadLine = (load, count) => `load ${load.toFixed(1)} on ${count} CPUs`;
+
+function hostLoad() {
+  return loadLine(loadavg()[0], cpus().length);
+}
+
+export function loadWarning(load = loadavg()[0], count = cpus().length) {
+  if (!(load > 0) || !(count > 0) || load <= count) return null;
+  return `Host ${loadLine(load, count)}: a timeout in this batch may be the host, not the product.`;
+}
+
 // A check holds Event View's reads by pausing the API once the list has loaded. Each move waits
 // for the one before it. The state is read from Docker on the first move and after a failed one,
 // since a killed batch or a half-done move leaves the container in a state nobody recorded.
@@ -4910,6 +4947,7 @@ export function apiControl({
   run,
   read,
   healthy = async () => true,
+  load = hostLoad,
   unreached = (moves) => moves(),
   workers = () => [],
 }) {
@@ -4940,6 +4978,7 @@ export function apiControl({
   };
   const move = (to) =>
     queued(async () => {
+      const deadline = Date.now() + API_BACK_MS;
       const restore = to === 'up' && dbHeld;
       if (restore) await database('up');
       state ??= apiStateOf(...(await read()));
@@ -4947,7 +4986,8 @@ export function apiControl({
       const through = moves.length > 1 ? unreached : (only) => only();
       await through(async () => {
         for (const args of moves) {
-          if (!(await run(args))) {
+          // Under load `up --wait` gives up early: the readiness wait below decides.
+          if (!(await run(args, Math.max(0, deadline - Date.now()))) && args[0] !== 'up') {
             state = undefined;
             throw new Error(`docker compose ${args.join(' ')} failed`);
           }
@@ -4961,9 +5001,14 @@ export function apiControl({
                   : 'up';
         }
       });
-      if ((moves.length || restore) && state === 'up' && !(await healthy())) {
-        state = undefined;
-        throw new Error('the api came back but never answered /api/health');
+      if ((moves.length || restore) && state === 'up') {
+        const missing = notBack(await healthy(Math.max(0, deadline - Date.now())));
+        if (missing.length) {
+          state = undefined;
+          const line = `${missing.map((service) => NOT_BACK[service]).join(' and ')} within ${API_BACK_MS / 60_000} min (${load()})`;
+          console.error(`\n${line}`);
+          throw new Error(line);
+        }
       }
     });
   return { move, db: (to) => queued(() => database(to)), state: () => state };
@@ -4991,10 +5036,41 @@ export async function answers(url, { ms = 60_000, every = 500, get = fetch } = {
   }
 }
 
+async function mercureHealthy(root, ms) {
+  for (const deadline = Date.now() + ms; ; await pause(2000)) {
+    const health = capture('docker', ['compose', 'ps', 'mercure', '--format', '{{.Health}}'], {
+      cwd: root,
+    });
+    if (health?.trim() === 'healthy') return true;
+    if (Date.now() >= deadline) return false;
+  }
+}
+
+export async function bothBack(checks) {
+  const names = Object.keys(checks);
+  const back = await Promise.all(names.map((name) => checks[name]()));
+  return names.filter((_, index) => !back[index]);
+}
+
 const composeApi = (root, onAndroid) =>
   apiControl({
-    run: (args) => runAsync('docker', ['compose', ...args], { cwd: root }),
-    healthy: () => answers(`${CONFIG.urls.api}/api/health`),
+    // `up --wait` waits on a healthcheck for minutes: it gets what is left of the move's 10.
+    run: (args, leftMs) =>
+      runAsync(
+        'docker',
+        [
+          'compose',
+          ...(args[0] === 'up' && leftMs !== undefined
+            ? [...args, '--wait-timeout', String(Math.max(1, Math.ceil(leftMs / 1000)))]
+            : args),
+        ],
+        { cwd: root },
+      ),
+    healthy: (ms) =>
+      bothBack({
+        api: () => answers(`${CONFIG.urls.api}/api/health`, { ms }),
+        mercure: () => mercureHealthy(root, ms),
+      }),
     workers: () => servicesAfterMigrations(composeServices(root)),
     read: () =>
       ['api', 'mercure'].map(
@@ -5155,6 +5231,27 @@ export function startHelper({
 }) {
   // The key the last /totp was asked for: a check turns its two-factor off again from onFlowComplete.
   const setupKey = { held: null, disabling: null };
+  // One move per state, however many asks it takes to see it end; the ask after reads its outcome.
+  const moves = new Map();
+  const apiAsk = async (to) => {
+    if (!moves.has(to)) {
+      // A finished move nobody asked after must not answer for a later one.
+      moves.clear();
+      const entry = { error: null };
+      entry.done = holdClocks(heard, apiState.move(to)).then(
+        () => {},
+        (error) => {
+          entry.error = error;
+        },
+      );
+      moves.set(to, entry);
+    }
+    const entry = moves.get(to);
+    if (!(await within(waitMs, entry.done))) return false;
+    moves.delete(to);
+    if (entry.error) throw entry.error;
+    return true;
+  };
   const server = createServer(async (request, response) => {
     heard.at = Date.now();
     const url = new URL(request.url ?? '/', 'http://helper');
@@ -5188,7 +5285,7 @@ export function startHelper({
         // The disable takes 30 to 60 s, longer than one answer: the first ask starts it, later asks
         // wait on the same one, so nothing else starts while it is still turning two-factor off.
         setupKey.disabling ??= (async () => {
-          await apiState.move('up');
+          await holdClocks(heard, apiState.move('up'));
           await turnTwoFactorOff(setupKey.held);
         })();
         const disabling = setupKey.disabling;
@@ -5242,7 +5339,7 @@ export function startHelper({
       }
       if (url.pathname === '/language') {
         const locale = url.searchParams.get('to');
-        if (!(await within(8000, apiState.move('up')))) return reply(200, { wait: true });
+        if (!(await apiAsk('up'))) return reply(200, { wait: true, api: true });
         await setLocale(locale);
         return reply(200, { language: locale });
       }
@@ -5250,7 +5347,7 @@ export function startHelper({
         const to = url.searchParams.get('to');
         if (!API_STATES.includes(to))
           throw new Error(`no API state ${to}: ${API_STATES.join(', ')}`);
-        if (!(await within(8000, apiState.move(to)))) return reply(200, { wait: true });
+        if (!(await apiAsk(to))) return reply(200, { wait: true, api: true });
         return reply(200, { api: to });
       }
       if (url.pathname === '/db') {
@@ -5264,7 +5361,7 @@ export function startHelper({
         if (!changeMembership && url.searchParams.get('change') === 'clear')
           return reply(200, { membership: 'clear' });
         if (!changeMembership) throw new Error('this batch makes no membership change');
-        if (!(await within(8000, apiState.move('up')))) return reply(200, { wait: true });
+        if (!(await apiAsk('up'))) return reply(200, { wait: true, api: true });
         return reply(
           200,
           await changeMembership(url.searchParams.get('change'), url.searchParams.get('org')),
@@ -5275,7 +5372,7 @@ export function startHelper({
         const to = url.searchParams.get('to');
         if (to !== 'here' && to !== 'gone')
           throw new Error(`no colleague change ${to}: here, gone`);
-        if (!(await within(8000, apiState.move('up')))) return reply(200, { wait: true });
+        if (!(await apiAsk('up'))) return reply(200, { wait: true, api: true });
         return reply(
           200,
           to === 'here'
@@ -5291,11 +5388,8 @@ export function startHelper({
           table: url.searchParams.get('table') ?? '',
           guest: url.searchParams.get('guest') ?? '',
         });
-        if (
-          !SERVICE_CHANGES_HELD.includes(url.searchParams.get('change')) &&
-          !(await within(8000, apiState.move('up')))
-        )
-          return reply(200, { wait: true });
+        if (!SERVICE_CHANGES_HELD.includes(url.searchParams.get('change')) && !(await apiAsk('up')))
+          return reply(200, { wait: true, api: true });
         const failure = runSql(statement);
         if (failure)
           throw new Error(`service ${url.searchParams.get('change')} failed: ${failure}`);
@@ -5307,7 +5401,7 @@ export function startHelper({
           throw new Error(`whose schedule? /schedule?event=<id> gave ${event}`);
         const want = Number(url.searchParams.get('done') ?? '0');
         const place = url.searchParams.get('place');
-        if (!(await within(8000, apiState.move('up')))) return reply(200, { wait: true });
+        if (!(await apiAsk('up'))) return reply(200, { wait: true, api: true });
         for (const deadline = Date.now() + 8000; ; await pause(1000)) {
           const { items: all } = await readSchedule(event);
           const items = place === null ? all : all.filter((item) => item.place === place);
@@ -5318,7 +5412,7 @@ export function startHelper({
         }
       }
       if (url.pathname === '/started') {
-        if (!(await within(8000, apiState.move('up')))) return reply(200, { wait: true });
+        if (!(await apiAsk('up'))) return reply(200, { wait: true, api: true });
         begun.push(url.searchParams.get('check'));
         return reply(200, {});
       }
@@ -5352,6 +5446,23 @@ export const runBudgetMs = (runs) => (3 + 4 * runs) * 60_000;
 export const maestroBudgetMs = (runs, driverMs) => runBudgetMs(runs) + driverMs;
 export const STALL_MS = 5 * 60_000;
 
+// The run budget and the stall stop stand still while the harness waits on the API.
+export async function holdClocks(heard, work) {
+  if ((heard.holds = (heard.holds ?? 0) + 1) === 1) heard.holdSince = Date.now();
+  try {
+    return await work;
+  } finally {
+    if (--heard.holds === 0) {
+      heard.heldMs = (heard.heldMs ?? 0) + Date.now() - heard.holdSince;
+      heard.holdSince = null;
+      heard.at = Date.now();
+    }
+  }
+}
+
+export const heldFor = (heard, now = Date.now()) =>
+  (heard.heldMs ?? 0) + (heard.holdSince ? now - heard.holdSince : 0);
+
 export function runAsync(command, args, { cwd, env, timeoutMs, stall }) {
   return new Promise((done) => {
     const child = spawn(command, args, { cwd, stdio: 'inherit', env: { ...process.env, ...env } });
@@ -5359,13 +5470,23 @@ export function runAsync(command, args, { cwd, env, timeoutMs, stall }) {
       console.error(`\n${command} ${why}: stopped.`);
       child.kill('SIGKILL');
     };
+    const began = Date.now();
+    const heldAtStart = stall ? heldFor(stall.heard) : 0;
     const timer =
       timeoutMs &&
-      setTimeout(() => stop(`still running after ${timeoutMs / 60_000} minutes`), timeoutMs);
+      setInterval(
+        () => {
+          const held = stall ? heldFor(stall.heard) - heldAtStart : 0;
+          if (Date.now() - began - held < timeoutMs) return;
+          stop(`still running after ${timeoutMs / 60_000} minutes`);
+        },
+        Math.min(timeoutMs, 1_000),
+      );
     const watchdog =
       stall &&
       setInterval(
         () => {
+          if (stall.heard.holds > 0) return;
           if (Date.now() - stall.heard.at < stall.ms) return;
           stall.stalled = true;
           stop(`has not reached the harness for ${Math.round(stall.ms / 1000)} s`);
@@ -5373,7 +5494,7 @@ export function runAsync(command, args, { cwd, env, timeoutMs, stall }) {
         Math.min(stall.ms, 10_000),
       );
     const finish = (ok) => {
-      clearTimeout(timer);
+      clearInterval(timer);
       clearInterval(watchdog);
       done(ok);
     };
@@ -5435,6 +5556,8 @@ async function batch(args) {
     );
   }
 
+  const busy = loadWarning();
+  if (busy) console.log(busy);
   await clearForBatch(onAndroid, device);
   if (onAndroid) warnUnauthorized(androidTools());
 
@@ -5745,51 +5868,83 @@ export function rerunHints(name, failures, { args, email, secret, rest = {} }) {
 // --ready finishes Complete your profile and founds one organisation; --two-factor also turns it on.
 // --no-organisation founds one too, since the profile is only completed by founding, then deletes it.
 // --second-owner makes a second account an Owner of that organisation, and implies --ready.
+// --role <seeded role> does the same with that role (administrator, member, …) instead.
+const SEEDED_ROLES = ['owner', 'administrator', 'member'];
+
 export function accountKind(args) {
   const asked = (flag) => args.includes(flag);
+  const at = args.indexOf('--role');
+  const role = at === -1 ? null : args[at + 1];
+  if (at !== -1 && (!role || role.startsWith('--'))) {
+    throw new Error('--role needs a role: --role member');
+  }
+  if (role && !SEEDED_ROLES.includes(role)) {
+    throw new Error(`--role ${role} is not a role: ${SEEDED_ROLES.join(', ')}`);
+  }
+  if (role && asked('--second-owner')) {
+    throw new Error('--role cannot go with --second-owner: --role owner is the same');
+  }
   const clash = ['--ready', '--two-factor', '--second-owner'].filter(asked);
+  if (role) clash.push('--role');
   if (asked('--no-organisation') && clash.length > 0) {
     throw new Error(`--no-organisation cannot go with ${clash.join(' or ')}: pick one`);
   }
   const passed = args.filter(
-    (a) => !['--ready', '--two-factor', '--no-organisation', '--second-owner'].includes(a),
+    (a, i) =>
+      !['--ready', '--two-factor', '--no-organisation', '--second-owner', '--role'].includes(a) &&
+      !(at !== -1 && i === at + 1),
   );
-  const secondOwner = asked('--second-owner');
-  if (asked('--no-organisation')) return { kind: 'no-organisation', passed, secondOwner };
-  if (asked('--two-factor')) return { kind: 'two-factor', passed, secondOwner };
-  return { kind: asked('--ready') || secondOwner ? 'ready' : 'plain', passed, secondOwner };
+  const secondRole = role ?? (asked('--second-owner') ? 'owner' : null);
+  const secondOwner = secondRole === 'owner';
+  if (asked('--no-organisation'))
+    return { kind: 'no-organisation', passed, secondOwner, secondRole };
+  if (asked('--two-factor')) return { kind: 'two-factor', passed, secondOwner, secondRole };
+  return {
+    kind: asked('--ready') || secondRole ? 'ready' : 'plain',
+    passed,
+    secondOwner,
+    secondRole,
+  };
 }
 
 export async function inviteAndAccept({ inviter, org, seededAs, email, session, proof }) {
   const { roles } = await inviter(`/api/orgs/${org}/roles`, { method: 'GET' });
-  const roleId = roles.find((r) => r.seededAs === seededAs).id;
+  const roleId = roles.find((r) => r.seededAs === seededAs)?.id;
+  if (!roleId) {
+    throw new Error(
+      `no role seeded as ${seededAs}: ${roles
+        .map((r) => r.seededAs)
+        .filter(Boolean)
+        .join(', ')}`,
+    );
+  }
   const body = proof === undefined ? { email, roleId } : { email, roleId, proof };
   const { invitation } = await inviter(`/api/orgs/${org}/members/invite`, { body });
   await session(`/api/invitations/${invitation.id}/accept`, {});
 }
 
 // Before two-factor goes on, so the password alone is the proof an Owner invitation asks for.
-export async function secondOwner({ owner, password, second }) {
+export async function secondOwner({ owner, password, second, role = 'owner' }) {
   const { organisations } = await owner('/api/orgs', { method: 'GET' });
   const { id } = organisations.find((o) => o.name === ACCOUNT_ORGANISATION) ?? {};
   if (!id) throw new Error(`the account owns no ${ACCOUNT_ORGANISATION} to add an owner to`);
-  const { proof } = await owner('/api/auth/proof', { body: { password } });
+  const { proof } = role === 'owner' ? await owner('/api/auth/proof', { body: { password } }) : {};
   const made = await second();
   await inviteAndAccept({
     inviter: owner,
     org: id,
-    seededAs: 'owner',
+    seededAs: role,
     email: made.email,
     session: made.session,
     proof,
   });
-  return { email: made.email, password: made.password };
+  return { email: made.email, password: made.password, role };
 }
 
 async function account(args) {
   const root = qaWorktree();
   const env = { SOIRELY_API_URL: CONFIG.urls.api, MAILPIT_URL: CONFIG.urls.mailpit };
-  const { kind, passed, secondOwner: withSecond } = accountKind(args);
+  const { kind, passed, secondRole } = accountKind(args);
   if (kind === 'plain') {
     run('node', ['scripts/qa-account.mjs', ...args], { cwd: root, env });
     return;
@@ -5800,12 +5955,15 @@ async function account(args) {
     accessToken: token,
     sessionId,
   } = await founder(root, ACCOUNT_ORGANISATION, passed);
-  const second = withSecond
+  const second = secondRole
     ? await secondOwner({
+        role: secondRole,
         owner: (path, options) => api(path, { ...options, token }),
         password,
         second: async () => {
-          const made = await founder(root, 'QA Second Owner');
+          const made = await founder(root, 'QA Second Account');
+          // Memberships open oldest first: its own organisation would be the one it signs in to.
+          await leaveNoOrganisation(made.accessToken);
           return { ...made, session: (path, o) => api(path, { ...o, token: made.accessToken }) };
         },
       })
@@ -5932,17 +6090,18 @@ export function readyReport({
   organisation = true,
   second = null,
 }) {
+  const kind = second?.role ?? 'owner';
   const lines = [
     `  email        ${email}`,
     `  password     ${password}`,
     ...(secret ? [`  TOTP_SECRET  ${secret}`] : []),
     `  accessToken  ${accessToken}`,
     `  sessionId    ${sessionId}`,
-    ...(second ? [`  2nd owner    ${second.email} / ${second.password}`] : []),
+    ...(second ? [`  ${`2nd ${kind}`.padEnd(12)} ${second.email} / ${second.password}`] : []),
   ];
   return (
     `\n▸ registered, profile complete, ${organisation ? 'owning QA Organisation' : 'in no organisation'}` +
-    `${second ? ' with a second owner' : ''}${secret ? ', two-factor on' : ''}` +
+    `${second ? ` with a second ${kind}` : ''}${secret ? ', two-factor on' : ''}` +
     `\n\n${lines.join('\n')}\n\nbatch <name> <check>… EMAIL=${email} PASSWORD=${password}` +
     `${secret ? ` TOTP_SECRET=${secret}` : ''}\n`
   );

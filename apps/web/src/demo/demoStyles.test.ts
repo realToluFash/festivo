@@ -186,6 +186,7 @@ const SHARED: readonly Family[] = [
     prefix: 'mg',
     sheets: [
       REFLOW,
+      'deliveryMark.css',
       'makeLive.css',
       'messages.css',
       'messagesChoose.css',
@@ -200,6 +201,11 @@ const SHARED: readonly Family[] = [
       'messagesWaits.css',
     ],
     part: 'Messages (MessagesParts), and its waits on Make live (EventMakeLive)',
+  },
+  {
+    prefix: 'mgc',
+    sheets: [REFLOW, 'messagesChoose.css'],
+    part: 'who Send reminder left out (LeftOutLine), which steps down at 320 px',
   },
   {
     prefix: 'mgt',

@@ -46,6 +46,10 @@
     "withEmail": "Se connecter par e-mail",
     "doorCode": "Saisissez un code d’accès"
   },
+  "legal": {
+    "terms": "Terms",
+    "privacy": "Privacy"
+  },
   "layouts": {
     "title": "Mises en page",
     "intro": "Cet écran existe pour démontrer que les trois variantes s’affichent. Il est supprimable en une seule validation.",
@@ -218,6 +222,7 @@
     "emailBlank": "Saisissez votre adresse e-mail.",
     "emailShape": "Cela ne ressemble pas à une adresse e-mail. Vérifiez qu’elle contient un @ et un domaine.",
     "countryBlank": "Choisissez un pays.",
+    "countryNotReleased": "Soirely isn’t available in this country.",
     "invalid": "Données non valides"
   },
   "oauth": {
@@ -845,7 +850,8 @@
     "termsLine": "En créant {{organisation}}, vous acceptez les {{terms}} de Soirely pour cette organisation, y compris l’accord de traitement des données.",
     "termsLineYours": "En créant votre organisation, vous acceptez les {{terms}} de Soirely pour elle, y compris l’accord de traitement des données.",
     "termsWord": "Conditions",
-    "termsHint": "Ouvre les Conditions de Soirely."
+    "termsHint": "Ouvre les Conditions de Soirely.",
+    "termsRefused": "Rien n’a été créé. Créer votre organisation vaut acceptation des Conditions de Soirely : relisez-les, puis réessayez."
   },
   "roles": {
     "owner": "Propriétaire",
@@ -874,6 +880,7 @@
     "promoteConfirm": "La définir comme principale",
     "promoteKeep": "Garder {{old}}",
     "promoting": "Changement en cours…",
+    "adding": "Ajout en cours…",
     "removeTitle": "Retirer cette adresse ?",
     "removeTitlePhone": "Retirer ce numéro ?",
     "removeBody": "Soirely ne lui enverra plus rien. Vous pourrez l’ajouter plus tard, avec un nouveau code.",
@@ -3322,7 +3329,7 @@
     "moves_other": "Déplace {{count, number}} éléments :",
     "moves_many": "Déplace {{count, number}} d’éléments :",
     "moveChangeSaid": "{{title}}, de {{from}} à {{to}}",
-    "moveCancel": "Annuler · Échap",
+    "moveCancel": "Annuler",
     "moveStale": "Quelqu’un a modifié le programme après l’affichage de cette liste. Rien n’a été déplacé. Voici ce qui se déplace maintenant.",
     "movePlacesChanged": "Quelqu’un a modifié le programme après l’affichage de cette liste. Rien n’a été déplacé. Voici les emplacements actuels.",
     "moveNoPlaceLeft": "Il n’y a plus de place pour lui.",

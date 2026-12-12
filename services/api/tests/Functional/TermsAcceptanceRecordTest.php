@@ -51,7 +51,7 @@ final class TermsAcceptanceRecordTest extends ApiTestCase
         self::getContainer()->set(TermsInForce::class, new TermsInForce(self::EFFECTIVE_ON));
         $this->owner = self::service(UserRegistrar::class)->register('folake@ire.events', 'Folake Adeyemi', self::PASSWORD)->user;
         self::onboard($this->owner, withOrganisation: false);
-        $this->organisation = $this->found('Ìrè Events', self::EFFECTIVE_ON);
+        $this->organisation = $this->found('Ìrè Events');
     }
 
     #[Test]
@@ -67,7 +67,8 @@ final class TermsAcceptanceRecordTest extends ApiTestCase
         new PhoneNumber($caller, '+2348031234567', true, 'NG');
         $organisation = new Organisation('By Phone', 'NG', 'NGN', 'Africa/Lagos', 'office@example.com', 'en');
 
-        self::service(TermsAcceptanceRecorder::class)->record($organisation, $caller, $caller->getName(), self::EFFECTIVE_ON);
+        $recorder = self::service(TermsAcceptanceRecorder::class);
+        $recorder->record($organisation, $caller, $caller->getName(), $recorder->accepted(self::EFFECTIVE_ON) ?? self::fail('no Terms in force'));
         self::em()->flush();
 
         $record = $this->recordWhere('phone_number', '+2348031234567');
@@ -125,7 +126,8 @@ final class TermsAcceptanceRecordTest extends ApiTestCase
     #[Test]
     public function anOrganisationThatRecordedNoneKeepsNothingWhenPurged(): void
     {
-        $unrecorded = $this->found('No Terms', null);
+        $unrecorded = $this->found('No Terms');
+        self::em()->getConnection()->executeStatement('DELETE FROM terms_acceptances WHERE organisation_id = :id', ['id' => $unrecorded->getId()->toRfc4122()]);
         $this->deleteOrganisation($unrecorded);
         self::mockTime(new DateTimeImmutable(self::PURGED_AT));
 
@@ -209,9 +211,9 @@ final class TermsAcceptanceRecordTest extends ApiTestCase
         self::assertResponseIsSuccessful();
     }
 
-    private function found(string $name, ?string $termsAccepted): Organisation
+    private function found(string $name): Organisation
     {
-        $organisation = self::service(OrganisationFounder::class)->found($this->owner, $name, 'NG', 'Africa/Lagos', $termsAccepted);
+        $organisation = self::service(OrganisationFounder::class)->found($this->owner, $name, 'NG', 'Africa/Lagos', self::EFFECTIVE_ON);
         self::em()->flush();
 
         return $organisation;

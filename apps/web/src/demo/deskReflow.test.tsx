@@ -1,6 +1,6 @@
 import { readdirSync } from 'node:fs';
 
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -15,6 +15,8 @@ const WAIT = { timeout: 8000 };
 const SHEET = stylesheet(import.meta.dirname, 'deskReflow.css');
 const AT_320 = mediaBlock('(width <= 40rem)', SHEET);
 const DESK = '.today.desk:not(.dp-fit)';
+const MESSAGES = stylesheet(import.meta.dirname, 'messages.css');
+const COMPOSER_NARROW = MESSAGES.slice(MESSAGES.indexOf('@container mg-composer (width < 28rem)'));
 
 async function shellOf(path: string): Promise<HTMLElement> {
   render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />);
@@ -58,6 +60,45 @@ describe('every desk page at 400% zoom, 320 CSS px (sc-32279)', () => {
     expect(cssRule(`${DESK} .st-top`, AT_320)).toContain('padding-inline: 0;');
     expect(cssRule(`${DESK} .mg-list`, AT_320)).toContain('padding-inline: var(--spaceXl);');
     expect(cssRule(`${DESK} .mg-in`, AT_320)).toContain('padding-inline: var(--spaceXl);');
+    expect(cssRule(`${DESK} .mgc-left-line`, AT_320)).toContain(
+      'grid-template-columns: auto minmax(0, 1fr);',
+    );
+    expect(cssRule(`${DESK} .mgc-left-line > .desk-text`, AT_320)).toContain('grid-column: 2;');
+  });
+
+  it(
+    'steps the composer’s label down beside send wherever the composer is narrow, Insert and Preview keeping their row, in the language ?locale= names (sc-159620)',
+    SLOW,
+    async () => {
+      expect(cssRule('.mg-composer', MESSAGES)).toContain('container: mg-composer / inline-size;');
+      expect(cssRule('.mg-tools:has(> .mg-goes-page)', COMPOSER_NARROW)).toContain(
+        'grid-template-columns: auto minmax(0, 1fr) auto;',
+      );
+      expect(cssRule('.mg-tools > .mg-goes-page', COMPOSER_NARROW)).toContain(
+        'grid-column: 1 / 3;',
+      );
+
+      const shell = await shellOf('/demo/events/evt-wed-4/messages?state=write&locale=fr');
+      const tools = await within(shell).findByText('S’affiche sur leur page', {}, WAIT);
+
+      expect(tools.closest('.mg-tools')?.getAttribute('lang')).toBe('fr');
+      expect(within(shell).getByRole('button', { name: 'Prévisualiser' })).toBeDefined();
+      expect(within(shell).getByRole('button', { name: /Insérer/u })).toBeDefined();
+    },
+  );
+
+  it('keeps the Invitation hint’s hyphenated word on one line (sc-159620)', SLOW, async () => {
+    const shell = await shellOf('/demo/events/evt-wed-4/messages?state=inviteWrite&locale=fr');
+    const whole = await within(shell).findByText(
+      'e-mail',
+      { selector: '.mg-goes-page > .mg-whole' },
+      WAIT,
+    );
+
+    expect(whole.closest('.mg-goes-page')?.textContent).toBe(
+      'Affiché sur la page de chaque invité, dans Messages. Jamais envoyé par e-mail ni par SMS.',
+    );
+    expect(cssRule('.mg-whole', MESSAGES)).toContain('white-space: nowrap;');
   });
 
   it('wraps Seating’s switches inside the room, each word whole on its 44 px option, and steps what floats under the views down a row (sc-91763)', () => {

@@ -32,30 +32,52 @@ describe('a countdown counted from when it shows (sc-134137)', () => {
     countdownShows(message);
 
     expect(countdownDeadline(message)).toBe(at(1_010_000));
-    expect(countdownDeadline({ ...message, sendsAt: at(1_010_400) })).toBe(at(1_010_000));
+    expect(
+      countdownDeadline({ ...message, sendsAt: at(1_014_000), countdownShownAt: at(1_004_000) }),
+    ).toBe(at(1_010_000));
   });
 
-  it('never ends later than Soirely’s time', () => {
+  it('starts at 10 whatever Soirely’s time for it said before a page showed it (Decided, 12 Dec)', () => {
     vi.useFakeTimers({ now: 2_000_000 });
     const message = { id: 'short', sendsAt: at(2_006_000) };
+
+    countdownShows(message);
+
+    expect(countdownDeadline(message)).toBe(at(2_010_000));
+  });
+
+  it('ends no later than Soirely’s time for one another page showed first', () => {
+    vi.useFakeTimers({ now: 2_000_000 });
+    const message = { id: 'seen', sendsAt: at(2_006_000), countdownShownAt: at(1_996_000) };
 
     countdownShows(message);
 
     expect(countdownDeadline(message)).toBe(at(2_006_000));
   });
 
-  it('follows Soirely’s time when it is sooner than the one counted here, and starts again for another Send now', () => {
+  it('keeps its own end when the report moves Soirely’s time later, and starts again for another Send now', () => {
     vi.useFakeTimers({ now: 3_000_000 });
-    const message = { id: 'again', sendsAt: at(3_020_000) };
+    const message = { id: 'again', sendsAt: at(3_020_000), countdownShownAt: null };
     countdownShows(message);
 
-    expect(countdownDeadline({ ...message, sendsAt: at(3_008_000) })).toBe(at(3_008_000));
+    const reported = { ...message, sendsAt: at(3_017_000), countdownShownAt: at(3_007_000) };
+    expect(countdownDeadline(reported)).toBe(at(3_010_000));
+    expect(countdownDeadline({ ...reported, sendsAt: at(3_030_000) })).toBe(at(3_010_000));
 
     vi.setSystemTime(3_060_000);
-    const next = { ...message, sendsAt: at(3_080_000) };
+    const next = { ...message, sendsAt: at(3_080_000), countdownShownAt: null };
     expect(countdownDeadline(next)).toBe(at(3_080_000));
     countdownShows(next);
     expect(countdownDeadline(next)).toBe(at(3_070_000));
+
+    vi.setSystemTime(3_120_000);
+    const reportedElsewhere = {
+      ...message,
+      sendsAt: at(3_128_000),
+      countdownShownAt: at(3_118_000),
+    };
+    expect(countdownDeadline({ ...next, countdownShownAt: at(3_061_000) })).toBe(at(3_070_000));
+    expect(countdownDeadline(reportedElsewhere)).toBe(at(3_128_000));
   });
 
   it('holds while a Cancel is on its way, through the countdown showing again, until let go', () => {
@@ -67,6 +89,18 @@ describe('a countdown counted from when it shows (sc-134137)', () => {
 
     holdCountdown(message, null);
     expect(countdownHeld(message)).toBeUndefined();
+  });
+
+  it('holds through the report moving Soirely’s time later', () => {
+    vi.useFakeTimers({ now: 6_000_000 });
+    const message = { id: 'held reported', sendsAt: at(6_020_000), countdownShownAt: null };
+    countdownShows(message);
+
+    holdCountdown(message, 1, 5_000);
+
+    expect(
+      countdownHeld({ ...message, sendsAt: at(6_017_000), countdownShownAt: at(6_007_000) }),
+    ).toBe(1);
   });
 
   it('does not hold a later Send now on the same message', () => {
@@ -90,6 +124,44 @@ describe('what a countdown reads, on the web and in the app (sc-134137)', () => 
     expect(countdownReads(message)).toBe(10);
     vi.setSystemTime(at('2026-12-01T09:00:13.500Z'));
     expect(countdownReads(message)).toBe(1);
+  });
+
+  it('reads 10 when it first shows fourteen seconds after the press, and never goes back up once Soirely hears of it (Decided, 12 Dec)', () => {
+    vi.useFakeTimers({ now: at('2026-12-01T09:30:14Z') });
+    const message = { id: 'm_slow', sendsAt: '2026-12-01T09:30:20Z', countdownShownAt: null };
+
+    countdownShows(message);
+    expect(countdownReads(message)).toBe(10);
+
+    vi.setSystemTime(at('2026-12-01T09:30:17Z'));
+    const reported = {
+      ...message,
+      sendsAt: '2026-12-01T09:30:25Z',
+      countdownShownAt: '2026-12-01T09:30:15Z',
+    };
+    expect(countdownReads(reported)).toBe(7);
+
+    vi.setSystemTime(at('2026-12-01T09:30:23.500Z'));
+    expect(countdownReads(reported)).toBe(1);
+  });
+
+  it('never goes back up when read again from the send answer after a reported one (lead on PR #6397)', () => {
+    vi.useFakeTimers({ now: at('2026-12-01T10:00:02Z') });
+    const sent = { id: 'm_stale', sendsAt: '2026-12-01T10:00:20Z' };
+    countdownShows(sent);
+
+    vi.setSystemTime(at('2026-12-01T10:00:04Z'));
+    expect(countdownReads(sent)).toBe(8);
+    const reported = {
+      ...sent,
+      sendsAt: '2026-12-01T10:00:15Z',
+      countdownShownAt: '2026-12-01T10:00:03Z',
+    };
+    expect(countdownDeadline(reported)).toBe('2026-12-01T10:00:12.000Z');
+
+    expect(countdownReads(sent)).toBe(8);
+    expect(countdownReads(reported)).toBe(8);
+    expect(countdownDeadline(sent)).toBe('2026-12-01T10:00:12.000Z');
   });
 
   it('holds while a Cancel is on its way, and carries on from the time left when it fails', () => {

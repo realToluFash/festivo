@@ -46,3 +46,6 @@ packages/api-client/.openapi.json
 apps/mobile/.maestro/checks/sc105404/state.json
 apps/mobile/.maestro/checks/sc36034/state.json
 apps/mobile/.maestro/checks/sc36034/team-product.state.json
+
+# Watchman writes these while it syncs a query; they are machine-local.
+.watchman-cookie-*

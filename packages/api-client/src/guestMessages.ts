@@ -90,6 +90,8 @@ export interface GuestMessageSummary {
   goes: 'now' | 'countdown' | 'later';
   goesAt: string | null;
   sendsAt: string | null;
+  /** When Soirely first heard a page show its countdown; null until then (sc-134137). */
+  countdownShownAt: string | null;
   wentAt: string | null;
   /** How many guests it is on the page of: its check's count in its ten seconds, who matches now while Scheduled, the guests it went to once it has gone, null when it never went; null on a list's row, where nothing shows it (sc-117928, sc-3963). */
   people: number | null;

@@ -1,0 +1,15 @@
+# sc-154140: signed in, the door code's event step shows Join as {name} and no fields, upright and on its side. Vars: CODE. Screenshots: join-up, join-side.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/d/${CODE}
+- extendedWaitUntil:
+    { visible: '(?:Join as|Unirse como|Rejoindre en tant que|Juntar-se como) .*', timeout: 30000 }
+- assertNotVisible: { id: 'redeem.name.field' }
+- assertNotVisible: { id: 'redeem.event.number' }
+- takeScreenshot: join-up
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd: { timeout: 4000 }
+- assertVisible: '(?:Join as|Unirse como|Rejoindre en tant que|Juntar-se como) .*'
+- takeScreenshot: join-side
+- setOrientation: PORTRAIT

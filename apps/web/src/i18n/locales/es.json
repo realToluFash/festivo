@@ -918,6 +918,15 @@
     "newTo": "¿Aún no tiene cuenta?",
     "copyright": "© {{year}} Soirely"
   },
+  "legal": {
+    "terms": "Terms",
+    "privacy": "Privacy",
+    "termsUnpublished": "Soirely’s Terms are not published yet.",
+    "privacyUnpublished": "Soirely’s Privacy notice is not published yet.",
+    "footerLinks": "Legal and language",
+    "termsNewTab": "Condiciones, se abre en una pestaña nueva",
+    "privacyNewTab": "Privacidad, se abre en una pestaña nueva"
+  },
   "register": {
     "title": "Cree su cuenta",
     "intro": "A continuación, le enviamos un código por correo para comprobar que la dirección es suya.",
@@ -1222,6 +1231,7 @@
     "creating": "Creando…",
     "whatTitle": "¿Cómo se llama?",
     "whereTitle": "¿Dónde tiene su sede?",
+    "notAvailable": "Soirely isn’t available in this country.",
     "readyTitle": "¿Todo listo para crearla?",
     "stepOf": "Paso {{step, number}} de {{steps, number}}",
     "search": "Buscar países",
@@ -1242,7 +1252,8 @@
   "termsAtFounding": {
     "named": "Al crear <name>{{organisation}}</name>, acepta las <terms>Condiciones</terms> de Soirely para esta organización, incluido el acuerdo de tratamiento de datos.",
     "yours": "Al crear su organización, acepta las <terms>Condiciones</terms> de Soirely para ella, incluido el acuerdo de tratamiento de datos.",
-    "newTab": "(se abre en una pestaña nueva)"
+    "newTab": "(se abre en una pestaña nueva)",
+    "refused": "No se ha creado nada. Al crear su organización acepta las Condiciones de Soirely; revíselas y vuelva a intentarlo."
   },
   "roles": {
     "owner": "Propietario",
@@ -2134,6 +2145,9 @@
     "removeInAccount": "Quitarla en Cuenta",
     "removeInAccountPhone": "Quitarlo en Cuenta",
     "promoting": "Haciendo principal…",
+    "adding": "Añadiendo…",
+    "loadingEmails": "Cargando sus direcciones de correo electrónico…",
+    "loadingPhones": "Cargando sus números de teléfono…",
     "removing": "Quitando…"
   },
   "join": {
@@ -5522,7 +5536,7 @@
     "outside_one": "No se ha movido nada. {{count, number}} elemento empezaría fuera del horario del evento:",
     "outside_other": "No se ha movido nada. {{count, number}} elementos empezarían fuera del horario del evento:",
     "outside_many": "No se ha movido nada. {{count, number}} de elementos empezarían fuera del horario del evento:",
-    "outsideWhy": "Los inicios deben estar entre las {{earliest}} y las {{end}}, y antes de las {{time}} de la mañana siguiente. No se ha movido nada.",
+    "outsideWhy": "Los inicios deben estar entre {{earliest}} y {{end}}, y antes de las {{time}} de la mañana siguiente. No se ha movido nada.",
     "outsideNight": "Los elementos de un día empiezan antes de las {{time}} de la mañana siguiente. No se ha movido nada.",
     "moved_one": "{{count, number}} elemento movido.",
     "moved_other": "{{count, number}} elementos movidos.",

@@ -11,16 +11,16 @@ final class Version20261212220000 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return 'When Soirely support stopped an organisation\'s messages to guests, staff and clients (sc-156159).';
+        return 'Keeps on each guest message when Soirely first heard a page show its countdown, so its ten seconds run from then and a report again never moves them (sc-134137).';
     }
 
     public function up(Schema $schema): void
     {
-        $this->addSql('ALTER TABLE organisations ADD messages_stopped_at TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL');
+        $this->addSql('ALTER TABLE guest_messages ADD countdown_shown_at TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL');
     }
 
     public function down(Schema $schema): void
     {
-        $this->addSql('ALTER TABLE organisations DROP messages_stopped_at');
+        $this->addSql('ALTER TABLE guest_messages DROP countdown_shown_at');
     }
 }

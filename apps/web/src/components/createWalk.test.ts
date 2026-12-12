@@ -74,6 +74,16 @@ describe('the step checks', () => {
     expect(stepRefused({ ...named, step: 2 }, t)).toBeNull();
   });
 
+  it('keeps a country not sold on step 2 with its reason, and lets a sold one on (sc-158854)', () => {
+    expect(stepRefused({ ...named, country: 'CU', step: 2 }, t)).toEqual({
+      nameRefused: null,
+      countryRefused: 'Soirely isn’t available in this country.',
+    });
+    expect(stepRefused({ ...named, country: 'NG', step: 2 }, t)).toBeNull();
+    expect(stepRefused({ ...named, country: 'GB', step: 2 }, t)).toBeNull();
+    expect(stepRefused({ ...named, country: 'CU', step: 1 }, t)).toBeNull();
+  });
+
   it('shrinks the card’s name from 40 characters', () => {
     expect(shrinks('x'.repeat(39))).toBe(false);
     expect(shrinks('x'.repeat(40))).toBe(true);
@@ -100,6 +110,16 @@ describe('the answer', () => {
       newOrganisationLimit(answered(sending, { kind: 'limited', until: null }).lifts, 'en-GB', t)
         .body,
     ).toBeNull();
+  });
+
+  it('tells a press refused for the Terms which they are, on Ready, focus on Create (sc-158263)', () => {
+    expect(answered(sending, { kind: 'termsRefused', terms: '2027-01-15' })).toMatchObject({
+      step: 3,
+      creating: false,
+      answer: 'terms',
+      termsNamed: '2027-01-15',
+      landing: 'create',
+    });
   });
 
   it('says it did not work on Ready, focus on Create', () => {

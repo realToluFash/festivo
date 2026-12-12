@@ -48,6 +48,9 @@ import { GGW } from './guestGroups.ts';
 import { RMW, removable, staysBecause } from './guestRemove.ts';
 import { RDW, remindable } from './guestsRemind.ts';
 import { CardStep, Chevron, Head, RowWords, TextAction } from '../components/SettingsParts.tsx';
+import { ReceiptRows } from './ReplyReceiptRows.tsx';
+import { DemoOnly } from './SingleSignOnParts.tsx';
+import { receiptWaitingLine } from './replyReceiptRows.ts';
 
 export interface GuestActions {
   onRecord: () => void;
@@ -179,7 +182,15 @@ export function GuestView({
               <MarkLead reply={guest.reply} />
               <RowWords title={REPLY_WORDS[guest.reply]} lines={[replyTail(guest, replyBy)]} />
             </li>
+            {manages && guest.receipts != null && (
+              <ReceiptRows receipts={guest.receipts} lang={guest.receiptLang} />
+            )}
           </ul>
+          {manages && guest.receiptDue != null && (
+            <DemoOnly>
+              <p>{receiptWaitingLine(guest.receiptDue)}</p>
+            </DemoOnly>
+          )}
           {acts && !closed && (
             <button
               type="button"

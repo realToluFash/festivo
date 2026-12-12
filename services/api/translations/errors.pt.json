@@ -164,8 +164,8 @@
     "schedule_item_limit": "Este programa tem {max} itens, o máximo que um evento pode ter. Elimine um para adicionar outro.",
     "item_started": "Este item já começou.",
     "place_not_offered": "Este item não pode ser movido para aí.",
-    "move_outside": "Esta mudança deixaria um item fora do horário do evento.",
-    "move_undo_stale": "Um item mudou depois da mudança, por isso a mudança mantém-se.",
+    "move_outside": "Este movimento deixaria um item fora do horário do evento.",
+    "move_undo_stale": "Um item mudou depois do movimento, por isso este mantém-se.",
     "item_not_started": "Este item ainda não começou, por isso não pode ser concluído.",
     "item_finished": "Este item já foi concluído.",
     "track_busy": "Já está outro item em curso neste espaço. Conclua-o primeiro.",
@@ -233,5 +233,6 @@
     "contact_required": "Introduza o endereço de e-mail ou o número de telemóvel.",
     "contact_invalid": "Introduza um endereço de e-mail, ou um número de telemóvel com o indicativo do país.",
     "team_moved": "{lead} acabou de passar {name} para {station}.",
-    "station_not_worked": "O acesso de {name} não inclui {station}."
+    "station_not_worked": "O acesso de {name} não inclui {station}.",
+    "terms_not_accepted": "Os Termos em vigor não foram aceites."
 }

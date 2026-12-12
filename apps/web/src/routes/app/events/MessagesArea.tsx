@@ -3267,6 +3267,9 @@ function useMessage(
 /** How long to wait before each read of a message the server has yet to send; the hub re-reads it when it goes, so after these it waits for the hub alone. */
 const READS_WHILE_SENDING = [1500, 3000, 6000, 12000, 24000];
 
+/** Long enough for a screen reader to finish the queued line before who it reached replaces it. */
+const SAID_APART = 1_500;
+
 /** Its ten seconds are over and the server has yet to send it: it reads as Sending, with no Cancel left to press (sc-131925). */
 function going(message: GuestMessageDetails, ended: string | null): boolean {
   return message.state === 'countdown' && ended != null && countdownDeadline(message) === ended;
@@ -3472,19 +3475,32 @@ function MessagePane({
   }, [waiting]);
 
   const was = useRef(new Map<string, GuestMessageState>());
+  const countedDown = useRef(new Set<string>());
+  const reachedLater = useRef(0);
   const states = read
-    .map((one) => (one == null || one === 'failed' ? '' : `${one.id}:${one.state}`))
+    .map((one) => (one == null || one === 'failed' ? '' : `${one.id}:${one.state}:${one.sending}`))
     .join(' ');
-  const sayQueued = useEffectEvent(() => {
+  /** The page's status region is a send's one voice: the queued line once it goes, and who it reached once it reads as sent (sc-144027). */
+  const saySending = useEffectEvent(() => {
     for (const one of read) {
       if (one == null || one === 'failed') continue;
-      if (was.current.get(one.id) === 'countdown' && one.state === 'sent')
-        desk.say(queuedWords(one, t));
+      const queued = was.current.get(one.id) === 'countdown' && one.state === 'sent';
+      if (queued) desk.say(queuedWords(one, t));
+      if (one.state === 'countdown') countedDown.current.add(one.id);
+      else if (one.state !== 'sent') countedDown.current.delete(one.id);
+      else if (!one.sending && countedDown.current.delete(one.id)) {
+        const { reached, of } = reachedOf(one);
+        const words = t('eventMessages.reached', { count: reached, total: of });
+        window.clearTimeout(reachedLater.current);
+        if (queued) reachedLater.current = window.setTimeout(() => desk.say(words), SAID_APART);
+        else desk.say(words);
+      }
       was.current.set(one.id, one.state);
     }
   });
 
-  useEffect(() => sayQueued(), [states]);
+  useEffect(() => saySending(), [states]);
+  useEffect(() => () => window.clearTimeout(reachedLater.current), []);
 
   const countdown =
     last?.state === 'countdown' && last.sendsAt != null ? (
@@ -3598,7 +3614,13 @@ function MessagePane({
         </header>
       )}
       {!covered && (
-        <ol className="mg-stream" role="log" aria-label={title} ref={newestMarkedInView}>
+        <ol
+          className="mg-stream"
+          role="log"
+          aria-live="off"
+          aria-label={title}
+          ref={newestMarkedInView}
+        >
           {dayRule(message)}
           {message.kind === 'invitation' ? (
             <InvitationSaid

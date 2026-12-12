@@ -145,9 +145,19 @@ descriptions stay on each tool's `#[AssistantTool]`, and its contexts on its
 the server resolves for each context with every permission held, and
 `AssistantToolContextsTest` fails when they differ.
 
-| Context     | Prompt file                                           | Sections it sends                          | Model                                    | Resources                                                         | Tools       | May propose |
-| ----------- | ----------------------------------------------------- | ------------------------------------------ | ---------------------------------------- | ----------------------------------------------------------------- | ----------- | ----------- |
-| `organiser` | `services/api/src/Enum/AssistantContext/organiser.md` | `today.md`, `language.md`, `looking-at.md` | `ASSISTANT_MODEL`, at `ASSISTANT_EFFORT` | `soirely://events/{eventId}`, `soirely://events/{eventId}/guests` | `get_event` | nothing     |
+| Context     | Prompt file                                           | Sections it sends                          | Model                                                                        | Resources                                                         | Tools       | May propose |
+| ----------- | ----------------------------------------------------- | ------------------------------------------ | ---------------------------------------------------------------------------- | ----------------------------------------------------------------- | ----------- | ----------- |
+| `organiser` | `services/api/src/Enum/AssistantContext/organiser.md` | `today.md`, `language.md`, `looking-at.md` | `claude-haiku-5-5` (medium), falling back to `claude-sonnet-5-5` (low), 20 s | `soirely://events/{eventId}`, `soirely://events/{eventId}/guests` | `get_event` | nothing     |
+
+**Models.** Each context names its own model and effort, a fallback on another tier, and a
+timeout per attempt, in `AssistantContext::models()` (sc-3987); no environment variable and no
+request names a model, and a body with `model` in it is refused. The SDK makes no retries of
+its own. A turn whose primary answers 429, 5xx or 529, or runs out of time, is asked once
+more on the fallback, and when that fails too the API answers `assistant_busy` with the
+provider's `Retry-After`. A refusal or any other 4xx is never retried. The interaction
+records the model that took the turn last and `fell_back`. PHP's time limit rises for an
+assisted turn only, to its context's two timeouts plus 20 s; every other request keeps 30 s.
+A row changes only with an evaluation report in the same pull request.
 
 **A prompt's version** is the SHA-256 of the context's file and its sections' files,
 concatenated in that order as they sit, before any placeholder is filled:
@@ -162,14 +172,13 @@ least 10 questions, each on an invented fixture, with properties code decides fr
 answer, its tool calls and the fixture (no model grades), and sc-3985's three injection
 cases. `just assistant-eval organiser` sends each question as the product sends it, the
 same prompt files and tools, the fixture standing in for the database, to Anthropic with the
-owner's test key (`docs/ops/assistant-credentials.md`) and the stack's `ASSISTANT_MODEL`
-and `ASSISTANT_EFFORT`. It writes one report to `services/api/evaluations/reports/` and
+owner's test key (`docs/ops/assistant-credentials.md`) and the context's primary model and
+effort. It writes one report to `services/api/evaluations/reports/` and
 prints its path. Each question's entry gives its outcome (right only when every check
 passes, wrong, refused, or failed with no answer), each response's `usage` with cache
 writes and reads, its cost at `Price`'s rates, and its time to an answer; the report ends
 with one comparison row. To compare settings, run it once per setting with
-`ASSISTANT_MODEL` and `ASSISTANT_EFFORT` set on the command line, which it hands to the
-container. `--ceiling=<usd>` sends nothing more once the run's tally reaches it,
+`--model=<model>` and `--effort=<effort>`. `--ceiling=<usd>` sends nothing more once the run's tally reaches it,
 `--project=<factor>` stops after five questions when their cost × the set × the factor is
 over the ceiling, and `--twice=<question>` sends one question twice to see whether the
 second reads the cache (sc-141594). A story's ceiling covers all its runs, reruns and cache

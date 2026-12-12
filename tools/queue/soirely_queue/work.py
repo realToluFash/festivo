@@ -395,6 +395,8 @@ def plan_items(stories, testers, here):
     """A story a person on this machine is to test, owned by them in Ready For QA or In QA,
     or reaching Ready For QA labelled `manual qa`: one plan for the testers to write, until
     a plan claims it for them. Back in Ready For QA after that claim, it is planned again."""
+    if not R.MANUAL_TESTING:
+        return []
     items = []
     for story in stories:
         if story["done"] or story["state"] not in PLANNING:
@@ -447,9 +449,10 @@ def review_items(stories, prs):
                                REVIEW, story))
         for pr in open_prs:
             design = design_pr(pr)
-            # On a follow-up the lead cannot send red checks back; the builder is woken.
-            if pr["checks"] == "pending" or pr["checks"] == "red" and (follow_up(story)
-                                                                       or design):
+            # A story is In Review from the moment its pull request opens. The lead reads
+            # only a green head that merges; red checks and a conflict wake the builder,
+            # and a conflict keeps the checks of the head it had before main moved.
+            if pr["checks"] != "green" or pr.get("mergeable") == "conflicting":
                 continue
             verdict = latest_verdict(pr)
             sha = pr["head_sha"]
@@ -468,8 +471,7 @@ def review_items(stories, prs):
             items.append(_item(f"lead:review:#{pr['number']}@{sha[:7]}:{moment}",
                                "lead", ["lead"], "review",
                                f"review sc-{story['id']}, {'design ' if design else ''}"
-                               f"PR #{pr['number']} at {sha[:7]}: {why}"
-                               f"{', checks red' if pr['checks'] == 'red' else ''}",
+                               f"PR #{pr['number']} at {sha[:7]}: {why}",
                                REVIEW, story, pr))
     # A review item already shows every open thread; otherwise a reply in an open thread
     # is work of its own, whatever state the story is in.

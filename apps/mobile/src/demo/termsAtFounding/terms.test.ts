@@ -6,9 +6,14 @@ import { SAMPLE_NAME } from '../createOrg/CreateWalk.ts';
 import {
   FOUNDED_LANDING,
   NAME_100,
+  REFUSED_WORDS,
+  REFUSED_WORDS_PT,
   askedViewOf,
   TERMS_WORDS_PT,
+  termsAskOf,
   termsModeOf,
+  termsPressed,
+  termsRefusal,
   termsNameOf,
   termsOf,
   termsSentence,
@@ -74,6 +79,7 @@ describe('the Terms line at founding (sc-150522)', () => {
     const line = read('src', 'demo', 'termsAtFounding', 'TermsLine.tsx');
 
     expect(window.indexOf('{line}')).toBeLessThan(window.indexOf('{primary}'));
+    expect(window).toMatch(/const shown = accepting\.line;/u);
     expect(window).toMatch(/const line = shown && <TermsLine/u);
     expect(line).toMatch(/pathname: '\/demo\/legal-link', params: \{ doc: 'terms' \}/u);
     expect(line).toMatch(/accessibilityRole="link"/u);
@@ -95,9 +101,9 @@ describe('the Terms line at founding (sc-150522)', () => {
     const step = read('app', 'demo', '(steps)', 'organisation.tsx');
 
     expect(step).toMatch(
-      /\{lined && <TermsLine name="" testID="demo\.organisation\.terms" \/>\}\s*<PrimaryButton label="Continue"/u,
+      /\{ask\.line && <TermsLine name="" testID="demo\.organisation\.terms" \/>\}\s*<PrimaryButton\s+label=\{refusing != null \? 'Saving…' : 'Continue'\}/u,
     );
-    expect(step.match(/const lined = termsModeOf\(terms\) !== 'unpublished';/gu)).toHaveLength(2);
+    expect(step.match(/useState\(\(\) => termsAskOf\(termsModeOf\(terms\)\)\)/gu)).toHaveLength(2);
   });
 
   it('opens the founding fields once Start my own organisation instead withdraws the request, or at once for ?state=withdrawn (#154223)', () => {
@@ -129,9 +135,113 @@ describe('the Terms line at founding (sc-150522)', () => {
     expect(founding.indexOf('<Field label="Country"')).toBeLessThan(founding.indexOf('<TermsLine'));
     expect(founding).not.toMatch(/foot=|InsideField/u);
     expect(founding).toMatch(
-      /\{lined && <TermsLine name="" testID="demo\.organisation\.terms" \/>\}\s*<PrimaryButton\s+label=\{saving \? 'Saving…' : 'Save and continue'\}/u,
+      /\{ask\.line && <TermsLine name="" testID="demo\.organisation\.terms" \/>\}\s*<PrimaryButton\s+label=\{saving \? 'Saving…' : 'Save and continue'\}/u,
     );
     expect(founding).toMatch(/router\.replace\(FOUNDED_LANDING\)/u);
     expect(FOUNDED_LANDING).toBe('/demo/today');
+  });
+});
+
+describe('a press that did not accept the Terms in force (sc-158263)', () => {
+  const plain = { line: true, told: false, refuses: false };
+
+  it('reads ?terms=changed, missing and refused, keeping line, long and unpublished as they were', () => {
+    expect(termsModeOf('changed')).toBe('changed');
+    expect(termsModeOf('missing')).toBe('missing');
+    expect(termsModeOf('refused')).toBe('refused');
+    expect(termsModeOf('long')).toBe('line');
+    expect(termsModeOf('other')).toBeNull();
+    expect(termsOf('refused')).toEqual({ mode: 'refused', name: SAMPLE_NAME });
+  });
+
+  it('shows the line before the press unless unpublished or not loaded, and refuses only the first press of changed and missing', () => {
+    expect(termsAskOf(null)).toEqual(plain);
+    expect(termsAskOf('line')).toEqual(plain);
+    expect(termsAskOf('unpublished')).toEqual({ line: false, told: false, refuses: false });
+    expect(termsAskOf('changed')).toEqual({ line: true, told: false, refuses: true });
+    expect(termsAskOf('missing')).toEqual({ line: false, told: false, refuses: true });
+    expect(termsAskOf('refused')).toEqual({ line: true, told: true, refuses: false });
+  });
+
+  it('answers a refused press with the words over the line, even one not shown before, and founds on the next', () => {
+    const refusal = termsRefusal(termsAskOf('missing'));
+
+    expect(refusal).toEqual({ line: true, told: true, refuses: false });
+    expect(termsRefusal(termsAskOf('changed'))).toEqual(refusal);
+    expect(termsRefusal(refusal ?? plain)).toBeNull();
+    expect(termsRefusal(termsAskOf('refused'))).toBeNull();
+    expect(termsRefusal(termsAskOf('line'))).toBeNull();
+    expect(termsRefusal(termsAskOf('unpublished'))).toBeNull();
+  });
+
+  it('keeps the words until the next press', () => {
+    expect(termsPressed(termsAskOf('refused'))).toEqual(plain);
+    expect(termsPressed(termsAskOf('missing'))).toEqual(termsAskOf('missing'));
+  });
+
+  it('takes the words away on every press of both Your organisation forms, before the fields are checked', () => {
+    const step = read('app', 'demo', '(steps)', 'organisation.tsx');
+
+    for (const handler of ['found', 'next']) {
+      const body = step.match(
+        new RegExp(`function ${handler}\\(\\): void \\{([\\s\\S]*?)\\n  \\}`, 'u'),
+      )?.[1];
+
+      expect(body?.trimStart().startsWith('setAsk(termsPressed(ask));')).toBe(true);
+      expect(body?.match(/termsPressed/gu)).toHaveLength(1);
+    }
+  });
+
+  it('says nothing was created and asks to check the Terms, never as the failure says it', () => {
+    expect(REFUSED_WORDS).toBe(
+      'Nothing was created. Creating your organisation accepts Soirely’s Terms, so check them, then try again.',
+    );
+    expect(REFUSED_WORDS).not.toMatch(/did not work/u);
+    expect(REFUSED_WORDS_PT).toBe(
+      'Não foi criado nada. Ao criar a sua organização aceita os Termos da Soirely, por isso consulte-os e tente de novo.',
+    );
+    expect(`${REFUSED_WORDS}${REFUSED_WORDS_PT}`).not.toMatch(/—/u);
+  });
+
+  it('draws the words as an attention notice read out with each refusal', () => {
+    const told = read('src', 'demo', 'termsAtFounding', 'TermsRefused.tsx');
+
+    expect(told).toMatch(
+      /<Notice tone="attention" mark="!" body=\{REFUSED_WORDS\} answer=\{answer\} \/>/u,
+    );
+  });
+
+  it('sets the words 12 over the line in a foot whose own gap is less', () => {
+    const told = read('src', 'demo', 'termsAtFounding', 'TermsRefused.tsx');
+    const window = read('src', 'demo', 'termsAtFounding', 'TermsReadyWindow.tsx');
+
+    expect(told).toMatch(/overXs: \{ marginBottom: tokens\.spaceLg - tokens\.spaceXs \}/u);
+    expect(told).toMatch(/overSm: \{ marginBottom: tokens\.spaceLg - tokens\.spaceSm \}/u);
+    expect(window).toMatch(/foot: \{\s*gap: tokens\.spaceSm,/u);
+    expect(window).toMatch(/wideFoot: \{[^}]*gap: tokens\.spaceXl \}/u);
+  });
+
+  it('holds the name while Continue reads Saving…', () => {
+    const step = read('app', 'demo', '(steps)', 'organisation.tsx');
+    const own = step.slice(step.indexOf('function OwnOrganisation('));
+
+    expect(own).toMatch(/submitting=\{refusing != null\}\s*testID="demo\.organisation"/u);
+  });
+
+  it('puts the words over the line, the line over the button, on all three founding screens', () => {
+    const window = read('src', 'demo', 'termsAtFounding', 'TermsReadyWindow.tsx');
+    const step = read('app', 'demo', '(steps)', 'organisation.tsx');
+
+    expect(window).toMatch(
+      /\{told && <TermsRefused answer=\{refused\} gap="sm" \/>\}\s*\{line\}\s*\{primary\}/u,
+    );
+    expect(window).toMatch(
+      /\{told && <TermsRefused answer=\{refused\} \/>\}\s*\{shown && <TermsLine name=\{walk\.name\} testID=\{LINE_ID\} flush \/>\}/u,
+    );
+    expect(
+      step.match(
+        /\{ask\.told && <TermsRefused answer=\{told\} gap="xs" \/>\}\s*\{ask\.line && <TermsLine name="" testID="demo\.organisation\.terms" \/>\}\s*<PrimaryButton/gu,
+      ),
+    ).toHaveLength(2);
   });
 });

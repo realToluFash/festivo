@@ -9,7 +9,7 @@ export function CountedRow({
   message,
   children,
 }: {
-  message: Pick<GuestMessageRow, 'id' | 'sendsAt' | 'state'>;
+  message: Pick<GuestMessageRow, 'id' | 'sendsAt' | 'countdownShownAt' | 'state'>;
   children: (counting: CountdownNow | null) => ReactNode;
 }) {
   const counts = message.state === 'countdown';

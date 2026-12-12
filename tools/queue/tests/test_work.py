@@ -127,6 +127,20 @@ class Review(unittest.TestCase):
     def test_checks_still_running_are_not_ready(self):
         self.assertEqual(work.review_items([story()], [pr(checks="pending")]), [])
 
+    def test_red_checks_in_review_wake_the_developer_and_not_the_lead(self):
+        red = pr(checks="red")
+        self.assertEqual(work.review_items([story()], [red]), [])
+        self.assertEqual([(i["kind"], i["roles"]) for i in work.developer_items([story()], [red])],
+                         [("checks-red", ["dev"])])
+        self.assertEqual(len(work.review_items([story()], [pr()])), 1)
+
+    def test_a_green_head_that_conflicts_with_main_wakes_the_developer_and_not_the_lead(self):
+        conflicting = dict(pr(), mergeable="conflicting")
+        self.assertEqual(work.review_items([story()], [conflicting]), [])
+        self.assertEqual([(i["kind"], i["roles"])
+                          for i in work.developer_items([story()], [conflicting])],
+                         [("conflict", ["dev"])])
+
     def test_in_review_with_no_pull_request_is_flagged_unless_one_merged(self):
         self.assertEqual(len(work.review_items([story()], [])), 1)
         self.assertEqual(work.review_items([story()], [pr(state="merged")]), [])
@@ -1537,6 +1551,7 @@ def by_person(id_, text, at=None):
     return {**comment(id_, text, at=at), "author": "member-1"}
 
 
+@mock.patch.object(roles, "MANUAL_TESTING", True)
 class People(unittest.TestCase):
     def test_a_header_names_a_person_as_author_or_addressee(self):
         self.assertEqual(roles.header(f"[qa] (from {PERSON})\nbody"),
@@ -1594,6 +1609,24 @@ class People(unittest.TestCase):
         self.assertEqual(roles.last_tester(s), "qa2")
         self.assertIsNone(roles.planner(s))
         self.assertFalse(roles.kept_for_person(s, TESTERS))
+
+
+@mock.patch.object(roles, "MANUAL_TESTING", False)
+class NoManualTester(unittest.TestCase):
+    def test_nothing_is_planned_or_kept_for_a_person_while_manual_testing_is_off(self):
+        labelled = story(1, "Ready For QA", labels=["manual qa"])
+        owned = {**story(2, "Ready For QA"), "owners": ["member-1"]}
+        claimed = story(3, "Ready For QA", comments=[
+            comment(1, f"[{PERSON}] (from qa)\nsteps\n\nQA claim: {PERSON}")])
+        free = story(4, "Ready For QA")
+        self.assertEqual(work.plan_items([labelled, owned, claimed], TESTERS, "stack-mac"), [])
+        items = work.queue_items([labelled, owned, claimed, free], testers=TESTERS)
+        self.assertEqual({i["story_id"] for i in items if i["kind"] == "story"}, {1, 2, 3, 4})
+
+    def test_needs_ios_still_routes_a_story_while_manual_testing_is_off(self):
+        s = story(1, "Ready For QA", labels=["needs ios"])
+        self.assertFalse(roles.can_take("qa2", s, lambda: False))
+        self.assertTrue(roles.can_take("qa2", s, lambda: True))
 
 
 class DemoNotMerged(unittest.TestCase):

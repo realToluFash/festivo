@@ -18,6 +18,8 @@ def decide(role, branch, dirty, story=None):
     if dirty:
         return "leave-dirty"
     if branch is None:
+        if role in roles.TESTERS and story and story["state"] == "In QA":
+            return "fetch-only"
         return "move-to-main"
     if branch == "main":
         return "fast-forward"

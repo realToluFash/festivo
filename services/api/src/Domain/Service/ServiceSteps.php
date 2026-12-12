@@ -260,8 +260,8 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
     /** The tray stays its waiter's with every mark it has; while paused, nothing on it moves until Carry on. */
     public function pause(ServiceTray $tray, bool $paused, Expected $expected, Grants $grants, User $by): void
     {
-        $this->requireTray($tray, $grants, $by, whilePaused: true);
-        $this->write($tray->getEvent(), [$tray], function (DateTimeImmutable $now) use ($tray, $paused, $expected, $by): void {
+        $this->write($tray->getEvent(), [$tray], function (DateTimeImmutable $now) use ($tray, $paused, $expected, $by, $grants): void {
+            $this->requireTray($tray, $grants, $by, whilePaused: true);
             $plates = $this->servicePlateRepository->findOnTray($tray);
             $this->serviceExpectations->plates($tray->getEvent(), $expected, $plates, $tray);
 
@@ -337,8 +337,8 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
 
     public function mark(ServiceTray $tray, ServicePlate $plate, string $itemKey, ?ItemMark $mark, Expected $expected, Grants $grants, User $by): void
     {
-        $this->requireTray($tray, $grants, $by);
-        $this->write($tray->getEvent(), [$tray, $plate], function (DateTimeImmutable $now) use ($tray, $plate, $itemKey, $mark, $expected, $by): void {
+        $this->write($tray->getEvent(), [$tray, $plate], function (DateTimeImmutable $now) use ($tray, $plate, $itemKey, $mark, $expected, $by, $grants): void {
+            $this->requireTray($tray, $grants, $by);
             $this->serviceExpectations->plates($tray->getEvent(), $expected, [$plate], $tray);
 
             if ($plate->getTray() !== $tray || PlateStage::Dishing !== $plate->getStage()) {
@@ -371,8 +371,8 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
 
     public function check(ServiceTray $tray, Expected $expected, Grants $grants, User $by): void
     {
-        $this->requireTray($tray, $grants, $by);
-        $this->write($tray->getEvent(), [$tray], function (DateTimeImmutable $now) use ($tray, $expected, $by): void {
+        $this->write($tray->getEvent(), [$tray], function (DateTimeImmutable $now) use ($tray, $expected, $by, $grants): void {
+            $this->requireTray($tray, $grants, $by);
             $plates = $this->servicePlateRepository->findOnTray($tray);
             $this->serviceExpectations->plates($tray->getEvent(), $expected, $plates, $tray);
 
@@ -402,8 +402,8 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
 
     public function takeOff(ServiceTray $tray, ServicePlate $plate, Expected $expected, Grants $grants, User $by): void
     {
-        $this->requireTray($tray, $grants, $by);
-        $this->write($tray->getEvent(), [$tray, $plate], function (DateTimeImmutable $now) use ($tray, $plate, $expected, $by): void {
+        $this->write($tray->getEvent(), [$tray, $plate], function (DateTimeImmutable $now) use ($tray, $plate, $expected, $by, $grants): void {
+            $this->requireTray($tray, $grants, $by);
             $this->serviceExpectations->plates($tray->getEvent(), $expected, [$plate], $tray);
 
             if ($plate->getTray() !== $tray || !$plate->getStage()->allows(PlateStep::TakeOff)) {
@@ -418,8 +418,8 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
 
     public function takeToTable(ServiceTray $tray, Expected $expected, Grants $grants, User $by): void
     {
-        $this->requireTray($tray, $grants, $by);
-        $this->write($tray->getEvent(), [$tray], function (DateTimeImmutable $now) use ($tray, $expected, $by): void {
+        $this->write($tray->getEvent(), [$tray], function (DateTimeImmutable $now) use ($tray, $expected, $by, $grants): void {
+            $this->requireTray($tray, $grants, $by);
             $plates = $this->servicePlateRepository->findOnTray($tray);
             $this->serviceExpectations->plates($tray->getEvent(), $expected, $plates, $tray);
 
@@ -433,8 +433,8 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
 
     public function tick(ServiceTray $tray, ServicePlate $plate, Expected $expected, Grants $grants, User $by): void
     {
-        $this->requireTray($tray, $grants, $by);
-        $this->write($tray->getEvent(), [$tray, $plate], function (DateTimeImmutable $now) use ($tray, $plate, $expected, $by): void {
+        $this->write($tray->getEvent(), [$tray, $plate], function (DateTimeImmutable $now) use ($tray, $plate, $expected, $by, $grants): void {
+            $this->requireTray($tray, $grants, $by);
             $this->serviceExpectations->plates($tray->getEvent(), $expected, [$plate], $tray);
 
             if ($plate->getTray() !== $tray || PlateStage::OnItsWay !== $plate->getStage()) {
@@ -450,9 +450,8 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
     /** @return array{ticked: int, left: int} every plate On its way but a flagged guest's, who is ticked by their own name */
     public function allServed(ServiceTray $tray, Expected $expected, Grants $grants, User $by): array
     {
-        $this->requireTray($tray, $grants, $by);
-
-        return $this->write($tray->getEvent(), [$tray], function (DateTimeImmutable $now) use ($tray, $expected, $by): array {
+        return $this->write($tray->getEvent(), [$tray], function (DateTimeImmutable $now) use ($tray, $expected, $by, $grants): array {
+            $this->requireTray($tray, $grants, $by);
             $onTray = $this->servicePlateRepository->findOnTray($tray);
             $this->serviceExpectations->plates($tray->getEvent(), $expected, $onTray, $tray);
             $onItsWay = Vec\filter($onTray, static fn (ServicePlate $plate): bool => PlateStage::OnItsWay === $plate->getStage());

@@ -15,6 +15,7 @@ import {
   FIRST_ROWS,
   FROM_CONTACTS_ADDED,
   GUESTS,
+  KWAME_RECEIPT,
   PAUSED_COUNTS,
   PAUSED_GUESTS,
   PAUSED_NO_REPLY,
@@ -34,6 +35,7 @@ import { REPLY_WORD, type ReplyKind, W, say } from './GuestsWords.ts';
 import { hasAllergy, needsOf } from './GuestNeeds.ts';
 import { EXPORT_STATES } from './GuestExportModel.ts';
 import { withOptOuts } from './OptOuts.ts';
+import type { Receipt } from './ReplyReceipt.ts';
 import { type HowAgreed, hostAgreed } from './WhatsAppConsent.ts';
 
 export const LIST_STATES = [
@@ -135,6 +137,17 @@ export const GUEST_STATES = [
   'askAgain',
   'askAgainWont',
   'replyFromLink',
+  'receiptSending',
+  'receiptDelivered',
+  'receiptBounced',
+  'receiptFailed',
+  'receiptOptedOut',
+  'receiptNoEmail',
+  'receiptTwo',
+  'receiptWaiting',
+  'receiptLoading',
+  'receiptFr',
+  'receiptPt',
   'remindMaybe',
   'remindNotComing',
   'remindWalkIn',
@@ -1298,6 +1311,58 @@ export const KWAME_SAVED = needsOf({
   note: 'Sits with his grandmother; she needs the step-free way in.',
 });
 
+type ReceiptOnKwame =
+  | 'receiptSending'
+  | 'receiptDelivered'
+  | 'receiptBounced'
+  | 'receiptFailed'
+  | 'receiptOptedOut'
+  | 'receiptTwo'
+  | 'receiptWaiting'
+  | 'receiptFr'
+  | 'receiptPt';
+
+/** sc-4328's rows on the clock's day: Kwame changed his reply at 09:31 and the receipt went at 09:36, unless the state says otherwise. */
+function receiptGuest(g: SampleGuest, state: ReceiptOnKwame): SampleGuest {
+  const went = (more: Omit<Receipt, 'id' | 'on' | 'at'>, at = '09:36'): Receipt => ({
+    id: `kwame-${state}`,
+    on: TODAY,
+    at,
+    ...more,
+  });
+  const today = { ...g, when: TODAY };
+
+  switch (state) {
+    case 'receiptSending':
+      return { ...today, receipts: [went({ state: 'sending' }, '09:41')] };
+    case 'receiptDelivered':
+      return { ...today, receipts: [went({ state: 'delivered' })] };
+    case 'receiptBounced':
+      return { ...today, receipts: [went({ state: 'bounced', why: 'doesntExist' })] };
+    case 'receiptFailed':
+      return { ...today, receipts: [went({ state: 'failed' })] };
+    case 'receiptOptedOut':
+      return withOptOuts(
+        { ...today, receipts: [went({ state: 'notSent', why: 'unsubscribed' })] },
+        { email: '2026-10-22' },
+      );
+    case 'receiptTwo':
+      return { ...today, receipts: [KWAME_RECEIPT, went({ state: 'delivered' })] };
+    case 'receiptWaiting':
+      return { ...today, receipts: [KWAME_RECEIPT], receiptDue: '09:44' };
+    case 'receiptFr':
+    case 'receiptPt':
+      return {
+        ...today,
+        receiptLang: state === 'receiptFr' ? 'fr' : 'pt',
+        receipts: [
+          { ...KWAME_RECEIPT, state: 'bounced', why: 'doesntExist' },
+          went({ state: 'notSent', why: 'addressBouncing' }),
+        ],
+      };
+  }
+}
+
 export function guestsAt(state: GuestsState | null): SampleGuest[] {
   const swap = (key: string, change: (g: SampleGuest) => SampleGuest) =>
     GUESTS.map((g) => (g.key === key ? change(g) : g));
@@ -1354,6 +1419,23 @@ export function guestsAt(state: GuestsState | null): SampleGuest[] {
       return swap('lucia', (g) => ({ ...g, askAgain: { kind: 'wont' } }));
     case 'replyFromLink':
       return swap('sophie', (g) => ({ ...g, via: 'emailLink' }));
+    case 'receiptSending':
+    case 'receiptDelivered':
+    case 'receiptBounced':
+    case 'receiptFailed':
+    case 'receiptOptedOut':
+    case 'receiptTwo':
+    case 'receiptWaiting':
+    case 'receiptFr':
+    case 'receiptPt':
+      return swap('kwame', (g) => receiptGuest(g, state));
+    case 'receiptNoEmail':
+      return swap('lucia', (g) => ({
+        ...g,
+        receipts: [
+          { id: 'lucia-r1', state: 'notSent', on: '2026-10-18', at: '20:17', why: 'noEmail' },
+        ],
+      }));
     case 'onTheDay':
     case 'secondDay':
     case 'remindWalkIn':
@@ -1552,6 +1634,8 @@ export function guestOf(state: GuestsState | null): string | null {
     case 'languageSet':
     case 'replyFromLink':
       return 'sophie';
+    case 'receiptNoEmail':
+      return 'lucia';
     case 'remindMaybe':
       return 'folasade';
     case 'remindNotComing':
@@ -1670,6 +1754,7 @@ export function areaStart(state: GuestsState | null): AreaStart {
     case 'contactsAdded':
       return { ...base, toast: 'manyAdded', added: 23 };
     case 'guestLoading':
+    case 'receiptLoading':
       return { ...base, guestPhase: 'loading' };
     case 'notFound':
       return { ...base, guestPhase: 'notFound' };

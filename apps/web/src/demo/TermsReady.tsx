@@ -18,16 +18,23 @@ import { Ask } from '../components/SettingsParts.tsx';
 import { keepFocusIn } from '../dialogFocus.ts';
 import { currentLocale } from '../i18n/index.ts';
 import { LayersContext, useLayer } from '../layers.ts';
-import { SAMPLE_CURRENCIES, sampleSend } from './createOrg.ts';
+import { CREATING_MS, SAMPLE_CURRENCIES, sampleSend } from './createOrg.ts';
 import { SAMPLE } from './rules.ts';
 import { TermsLine } from './TermsLine.tsx';
-import type { TermsMode } from './termsAtFounding.ts';
+import {
+  type TermsAsk,
+  type TermsMode,
+  TERMS_REFUSED,
+  linedAtOpening,
+  refusesFirst,
+} from './termsAtFounding.ts';
 import '../components/createWalk.css';
 
 /** Step 3 of the walk as the product draws it, with sc-150522's line over Create organisation; the product's walk has no place for it yet, so the demo draws this step alone. */
 export function TermsReady({
   start,
   terms,
+  ask = null,
   onClose,
   onCreated,
   onBack = onClose,
@@ -35,6 +42,8 @@ export function TermsReady({
 }: {
   start: Walk;
   terms: TermsMode;
+  /** sc-158263: a press that did not accept the Terms in force is refused once, then founds. */
+  ask?: TermsAsk | null;
   onClose: () => void;
   onCreated: () => void;
   /** Where Back goes; sc-150522's demo closes the walk, sc-150613's goes back to its own step 2. */
@@ -50,6 +59,7 @@ export function TermsReady({
         <Panel
           start={start}
           terms={terms}
+          ask={ask}
           onClose={onClose}
           onCreated={onCreated}
           onBack={onBack}
@@ -62,6 +72,7 @@ export function TermsReady({
 function Panel({
   start,
   terms,
+  ask,
   onClose,
   onCreated,
   onBack,
@@ -69,6 +80,7 @@ function Panel({
 }: {
   start: Walk;
   terms: TermsMode;
+  ask: TermsAsk | null;
   onClose: () => void;
   onCreated: () => void;
   onBack: () => void;
@@ -88,7 +100,10 @@ function Panel({
   const create = useRef<HTMLButtonElement>(null);
   const picked = countries.find((one) => one.code === walk.country) ?? null;
   const lineId = `${id}-terms`;
-  const shown = terms === 'line';
+  const [lined, setLined] = useState(linedAtOpening(ask));
+  const [refused, setRefused] = useState(ask === 'refused');
+  const refuses = useRef(refusesFirst(ask));
+  const shown = terms === 'line' && lined;
   const email = SAMPLE.email;
 
   const made = useRef(onCreated);
@@ -102,6 +117,19 @@ function Panel({
   const send = useRef((from: Walk): void => {
     if (sending.current) return;
     sending.current = true;
+
+    if (refuses.current) {
+      refuses.current = false;
+      window.setTimeout(() => {
+        sending.current = false;
+        if (!live.current) return;
+        setWalk({ ...from, creating: false });
+        setLined(true);
+        setRefused(true);
+        setTries((now) => now + 1);
+      }, CREATING_MS);
+      return;
+    }
 
     void sampleSend(from).then((answer) => {
       sending.current = false;
@@ -121,16 +149,18 @@ function Panel({
 
     const from = { ...walk, creating: true };
     setWalk({ ...from, answer: null });
+    setRefused(false);
     panel.current?.focus();
     send.current(from);
   }
 
   const opened = useRef(start);
+  const toldAtOpening = useRef(ask === 'refused');
 
   useLayoutEffect(() => {
     live.current = true;
     if (opened.current.creating) send.current(opened.current);
-    else if (opened.current.answer != null) create.current?.focus();
+    else if (opened.current.answer != null || toldAtOpening.current) create.current?.focus();
     else question.current?.focus();
 
     return () => {
@@ -223,6 +253,11 @@ function Panel({
             <p className="cw-defaults">{t('createOrganisation.defaults', { email })}</p>
           </div>
           <div className={shown ? 'cw-foot tf-foot' : 'cw-foot'}>
+            {refused && (
+              <Notice key={tries} kind="attention">
+                {TERMS_REFUSED}
+              </Notice>
+            )}
             {shown && <TermsLine name={walk.name} id={lineId} />}
             {walk.creating ? (
               <button ref={create} type="button" className="cw-button" disabled aria-busy="true">
