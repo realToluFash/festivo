@@ -319,7 +319,6 @@ function waitsOn(guest: ServiceGuestRead, item: string): boolean {
   return (guest.order?.waitingForChoice ?? []).includes(item);
 }
 
-/** Whether the guest is asked about the item now: an ask not ended, while they still wait for a choice on it. */
 export function askedAbout(
   course: ServiceCourseRead,
   guest: ServiceGuestRead,
@@ -332,7 +331,6 @@ export function askedAbout(
   return ask != null && waitsOn(guest, item) ? ask : null;
 }
 
-/** The guest's own answer on the item that stands now, if the last choice for them was theirs. */
 export function ownAnswer(
   order: ServiceOrderRead | null,
   item: string,
@@ -360,7 +358,6 @@ export interface SeatAsk {
   guest: ServiceGuestRead;
   item: { key: string; name: string | null };
   ask: ServiceAskRead;
-  /** Null while the guest is still to answer. */
   answer: { with: string | null; changeable: boolean } | null;
 }
 
