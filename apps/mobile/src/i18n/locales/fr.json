@@ -4060,8 +4060,8 @@
       "replace": "Une connexion est nécessaire pour choisir. Rien n’est gardé pour être envoyé plus tard.",
       "markAvailable": "Une connexion est nécessaire pour remettre {{item}} à disposition. Rien n’est gardé pour être envoyé plus tard.",
       "runOut": "Une connexion est nécessaire pour marquer {{item}} comme épuisé. Rien n’est gardé pour être envoyé plus tard.",
-      "ask": "Needs a connection to ask. Nothing is kept to send later.",
-      "answer": "Needs a connection to record an answer. Nothing is kept to send later."
+      "ask": "Une connexion est nécessaire pour demander. Rien n’est gardé pour être envoyé plus tard.",
+      "answer": "Une connexion est nécessaire pour enregistrer une réponse. Rien n’est gardé pour être envoyé plus tard."
     },
     "next": {
       "title": "Suivant",
@@ -4618,18 +4618,18 @@
         "saidAvailable": "{{item}} est de nouveau disponible.",
         "dishing": "{{name}} : l’assiette est déjà en dressage, le choix ne change donc pas.",
         "noManage": "Seul le maître d’hôtel choisit ce que les invités reçoivent à la place. Rien n’a changé.",
-        "askEach": "Ask each guest",
-        "askOne": "Ask {{name}}",
-        "asking": "Asking at the table",
-        "confirmAsk_one": "Ask {{count, number}} guest at their table?",
-        "confirmAsk_other": "Ask {{count, number}} guests at their tables?",
-        "confirmAskLater": "Ask guests still to come at their tables?",
-        "stayAsked": "Guests already asked at their tables stay asked",
-        "askCount_one": "{{chosen, number}} of {{count, number}} guest has chosen at the table",
-        "askCount_other": "{{chosen, number}} of {{count, number}} guests have chosen at the table",
-        "saidAsking": "{{name}}: asking at the table.",
-        "confirmAsk_many": "Ask {{count, number}} guests at their tables?",
-        "askCount_many": "{{chosen, number}} of {{count, number}} guests have chosen at the table"
+        "askEach": "Demander à chaque invité",
+        "askOne": "Demander à {{name}}",
+        "asking": "Demande à table",
+        "confirmAsk_one": "Demander à {{count, number}} invité à sa table ?",
+        "confirmAsk_other": "Demander à {{count, number}} invités à leur table ?",
+        "confirmAskLater": "Demander à table aux invités à venir ?",
+        "stayAsked": "Les invités déjà questionnés à table ne changent pas",
+        "askCount_one": "{{chosen, number}} sur {{count, number}} invité a choisi à table",
+        "askCount_other": "{{chosen, number}} sur {{count, number}} invités ont choisi à table",
+        "saidAsking": "{{name}} : demande à table.",
+        "confirmAsk_many": "Demander à {{count, number}} d’invités à leur table ?",
+        "askCount_many": "{{chosen, number}} sur {{count, number}} d’invités ont choisi à table"
       }
     },
     "queue": {
@@ -4782,25 +4782,25 @@
       "owedInstead": "Due : {{substitute}} remplace {{item}}, en premier sur votre prochain plateau.",
       "now": "Désormais : {{item}}",
       "without": "Sans {{item}}",
-      "heldAsking": "{{item}} has run out · asking at the table"
+      "heldAsking": "{{item}} épuisé · question en cours à table"
     },
     "ask": {
-      "kicker": "Ask at the table",
-      "title_one": "{{table}} · {{item}} has run out · ask {{count, number}} guest",
-      "title_many": "{{table}} · {{item}} has run out · ask {{count, number}} guests",
-      "title_other": "{{table}} · {{item}} has run out · ask {{count, number}} guests",
-      "openTitle": "Ask at {{table}}",
-      "ranOut": "{{item}} has run out",
-      "intro": "Seat order. One tap records the guest’s answer.",
-      "now": "Now",
-      "none": "No asks open.",
-      "available": "{{item}} is available again",
-      "dishing": "{{name}}’s plate is Dishing now, so it can’t change. Nothing changed.",
+      "kicker": "Demander à table",
+      "title_one": "{{table}} · {{item}} épuisé · demander à {{count, number}} invité",
+      "title_many": "{{table}} · {{item}} épuisé · demander à {{count, number}} d’invités",
+      "title_other": "{{table}} · {{item}} épuisé · demander à {{count, number}} invités",
+      "openTitle": "{{table}} : demander à table",
+      "ranOut": "{{item}} épuisé",
+      "intro": "Dans l’ordre des places. Un appui enregistre la réponse de l’invité.",
+      "now": "Désormais",
+      "none": "Aucune question en cours.",
+      "available": "{{item}} est de nouveau disponible",
+      "dishing": "{{name}} : l’assiette est déjà en dressage, la réponse ne peut plus changer. Rien n’a changé.",
       "said": "{{name}}: {{choice}}",
-      "change": "Change",
-      "changeSaid": "Change {{name}}’s answer",
-      "cancel": "Cancel",
-      "cancelSaid": "Cancel, keep {{name}}’s answer"
+      "change": "Modifier",
+      "changeSaid": "Modifier la réponse de {{name}}",
+      "cancel": "Annuler",
+      "cancelSaid": "Annuler et garder la réponse de {{name}}"
     }
   },
   "myNight": {

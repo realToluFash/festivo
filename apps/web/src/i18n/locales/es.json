@@ -8513,8 +8513,8 @@
       "runOut": "Se necesita conexión para marcar {{item}} como agotado. No se guarda nada para enviarlo después.",
       "markAvailable": "Se necesita conexión para volver a marcar {{item}} como disponible. No se guarda nada para enviarlo después.",
       "replace": "Se necesita conexión para elegir. No se guarda nada para enviarlo después.",
-      "ask": "Needs a connection to ask. Nothing is kept to send later.",
-      "answer": "Needs a connection to record an answer. Nothing is kept to send later."
+      "ask": "Se necesita conexión para preguntar. No se guarda nada para enviarlo después.",
+      "answer": "Se necesita conexión para registrar una respuesta. No se guarda nada para enviarlo después."
     },
     "floor": {
       "title": "Sala",
@@ -8924,21 +8924,21 @@
         "saidNow": "{{name}}: ahora {{item}}.",
         "saidWithout": "{{name}}: sin {{item}}.",
         "saidAvailable": "{{item}} vuelve a estar disponible.",
-        "askEach": "Ask each guest",
-        "askName": "Ask {{name}}",
-        "asking": "Asking at the table",
-        "confirmAsk_one": "Ask {{count, number}} guest at their table?",
-        "confirmAsk_other": "Ask {{count, number}} guests at their tables?",
-        "confirmAsk_many": "Ask {{count, number}} guests at their tables?",
-        "confirmAskLater": "Ask guests still to come at their tables?",
-        "askCount_one": "{{chosen, number}} of {{count, number}} guest has chosen at the table",
-        "askCount_other": "{{chosen, number}} of {{count, number}} guests have chosen at the table",
-        "askCount_many": "{{chosen, number}} of {{count, number}} guests have chosen at the table",
-        "staysAsked": "Guests already asked at their tables stay asked",
-        "saidAsk_one": "Ask each guest: {{count, number}} guest asked. Applies to guests still to come.",
-        "saidAsk_other": "Ask each guest: {{count, number}} guests asked. Applies to guests still to come.",
-        "saidAsk_many": "Ask each guest: {{count, number}} guests asked. Applies to guests still to come.",
-        "saidAskOne": "Asking {{name}} at the table."
+        "askEach": "Preguntar a cada invitado",
+        "askName": "Preguntar a {{name}}",
+        "asking": "Preguntando en la mesa",
+        "confirmAsk_one": "¿Preguntar a {{count, number}} invitado en su mesa?",
+        "confirmAsk_other": "¿Preguntar a {{count, number}} invitados en sus mesas?",
+        "confirmAsk_many": "¿Preguntar a {{count, number}} de invitados en sus mesas?",
+        "confirmAskLater": "¿Preguntar en su mesa a los invitados que vengan después?",
+        "askCount_one": "{{chosen, number}} de {{count, number}} invitado ha elegido en la mesa",
+        "askCount_other": "{{chosen, number}} de {{count, number}} invitados han elegido en la mesa",
+        "askCount_many": "{{chosen, number}} de {{count, number}} de invitados han elegido en la mesa",
+        "staysAsked": "Los invitados ya preguntados en su mesa no cambian",
+        "saidAsk_one": "Preguntar a cada invitado: {{count, number}} invitado preguntado. Se aplica a los invitados que vengan después.",
+        "saidAsk_other": "Preguntar a cada invitado: {{count, number}} invitados preguntados. Se aplica a los invitados que vengan después.",
+        "saidAsk_many": "Preguntar a cada invitado: {{count, number}} de invitados preguntados. Se aplica a los invitados que vengan después.",
+        "saidAskOne": "Preguntando a {{name}} en la mesa."
       }
     },
     "queue": {
