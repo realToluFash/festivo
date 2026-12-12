@@ -59,6 +59,7 @@ export function ConsultationMonth({
             <View {...hidden} style={styles.heads}>
               {names.map((name, index) => (
                 <Text
+                  accessible={false}
                   key={index}
                   size={12}
                   weight="semibold"
@@ -241,6 +242,7 @@ function Piece({
           ]}
         />
         <Text
+          accessible={false}
           size={size}
           weight="semibold"
           numberOfLines={1}
@@ -268,6 +270,7 @@ function Piece({
     >
       {meeting ? <MeetingShape side={wide ? 12 : 10} /> : <EventSquare />}
       <Text
+        accessible={false}
         size={size}
         weight="medium"
         numberOfLines={1}
@@ -301,7 +304,7 @@ function Key({ kinds }: { kinds: readonly MonthLine['kind'][] }) {
       {kinds.map((kind) => (
         <View key={kind} style={styles.keyItem}>
           <KindShape kind={kind} />
-          <Text size={12} weight="semibold" style={styles.secondary}>
+          <Text accessible={false} size={12} weight="semibold" style={styles.secondary}>
             {KIND_WORD[kind]}
           </Text>
         </View>
