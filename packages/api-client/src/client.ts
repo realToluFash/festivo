@@ -3511,8 +3511,7 @@ export class ApiClient {
     return page;
   }
 
-  /** sc-390: the caller its Owner, as `organisations()` lists it. Refused `too_many_attempts` past five an hour. */
-  /** `termsAccepted` is the effective date of the Terms the walk showed over Create organisation (sc-150522). */
+  /** sc-390: the caller its Owner, as `organisations()` lists it. Refused `too_many_attempts` past five an hour. `termsAccepted` is the effective date of the Terms the walk showed over Create organisation (sc-150522). */
   async createOrganisation(organisation: {
     name: string;
     countryCode: string;
