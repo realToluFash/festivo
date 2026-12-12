@@ -2395,12 +2395,12 @@ export const SEATING_STATES = [
   },
   {
     key: 'paperCardHangul',
-    name: 'Paper: a table card, 30 Korean characters, A4, shrunk to 64 pt (sc-134110)',
+    name: 'Paper: a table card, 30 Korean characters, A4, whole at 72 pt (sc-134110)',
     group: 'Print and paper',
   },
   {
     key: 'paperCardHangulLetter',
-    name: 'Paper: a table card, 30 Korean characters, US Letter, shrunk to 64 pt (sc-134110)',
+    name: 'Paper: a table card, 30 Korean characters, US Letter, whole at 72 pt (sc-134110)',
     group: 'Print and paper',
   },
   { key: 'autoBefore', name: 'Auto-seat by group, before a run', group: AUTO_GROUP },
