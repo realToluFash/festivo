@@ -578,15 +578,27 @@ export function api30Image(arch = process.arch) {
   return `system-images;android-30;google_apis;${emulatorAbi(arch)}`;
 }
 
+// One per machine too: Android 15 sends a Back on a menu to the background (sc-104924).
+export const API35_EMULATOR = { name: 'Soirely_QA_Phone_API35', device: 'pixel_8', ramMb: 4096 };
+
+export function api35Image(arch = process.arch) {
+  return `system-images;android-35;google_apis;${emulatorAbi(arch)}`;
+}
+
 export function emulatorFor(args) {
   if (args.includes('--api30')) return { open: 'api30', shut: 'phone' };
+  if (args.includes('--api35')) return { open: 'api35', shut: 'phone' };
   return args.includes('--tablet')
     ? { open: 'tablet', shut: 'phone' }
     : { open: 'phone', shut: 'tablet' };
 }
 
 export const emulatorNamed = (open, emulators = CONFIG.emulators) =>
-  open === 'api30' ? API30_EMULATOR.name : emulators[open].name;
+  open === 'api30'
+    ? API30_EMULATOR.name
+    : open === 'api35'
+      ? API35_EMULATOR.name
+      : emulators[open].name;
 
 // The emulator refuses a second instance of an AVD, and says only that it exited.
 export function avdHolder(devices, nameOn, name, ours) {
@@ -601,7 +613,7 @@ export function avdHolder(devices, nameOn, name, ours) {
 
 export const heldAvdMessage = (name, { serial, tester }) =>
   `${name} is already running on ${serial}${tester ? `, tester ${tester}'s console` : ''}. ` +
-  'One per machine: wait for it to finish, or open your own phone without --api30.';
+  'One per machine: wait for it to finish, or open your own phone without --api30 or --api35.';
 
 // An emulator's 127.0.0.1 is itself; reversed, these reach the host's, as on a simulator.
 export function reversedPorts(ports, env = process.env) {
@@ -1718,7 +1730,11 @@ function createEmulators() {
   const existing = (capture(tools.emulator, ['-list-avds'], { env: tools.env }) ?? '').split('\n');
   setUpLocalEmulators(
     tools,
-    [...Object.values(CONFIG.emulators), { ...API30_EMULATOR, image: api30Image() }],
+    [
+      ...Object.values(CONFIG.emulators),
+      { ...API30_EMULATOR, image: api30Image() },
+      { ...API35_EMULATOR, image: api35Image() },
+    ],
     existing,
   );
 }
