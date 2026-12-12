@@ -58,14 +58,14 @@ final class PeopleInNigeriaTest extends ApiTestCase
         $connection->executeStatement('UPDATE organisations SET deleted_at = NOW() WHERE id = :id', ['id' => $gone->getId()->toRfc4122()]);
         $connection->executeStatement('UPDATE guests SET erased_at = NOW() WHERE id = :id', ['id' => $erased->getId()->toRfc4122()]);
 
-        [$count, $critical] = $this->count(' ' . $own->getId()->toRfc4122() . ', ');
+        [$count, $critical] = $this->tally(' ' . $own->getId()->toRfc4122() . ', ');
 
         self::assertSame(150, $count);
         self::assertSame(['People in Nigeria on guest lists are at 150; at 200 Soirely Ltd is of major importance to the NDPC (sc-127912).'], $critical);
 
         $connection->executeStatement("UPDATE guests SET mobile = '+447700900002' WHERE mobile = '+2348030000001'");
 
-        [$count, $critical] = $this->count($own->getId()->toRfc4122());
+        [$count, $critical] = $this->tally($own->getId()->toRfc4122());
 
         self::assertSame(149, $count);
         self::assertSame([], $critical);
@@ -77,8 +77,8 @@ final class PeopleInNigeriaTest extends ApiTestCase
         $this->guest($this->event($this->organisation('Soirely Staff'), 'Staff test'), '+2348090000006');
         self::em()->flush();
 
-        self::assertSame([1, []], $this->count(null));
-        self::assertSame([1, []], $this->count(''));
+        self::assertSame([1, []], $this->tally(null));
+        self::assertSame([1, []], $this->tally(''));
     }
 
     #[Test]
@@ -98,7 +98,7 @@ final class PeopleInNigeriaTest extends ApiTestCase
     }
 
     /** @return array{int, list<string>} the count, and the critical lines it logged */
-    private function count(?string $ownOrganisations): array
+    private function tally(?string $ownOrganisations): array
     {
         $logger = new RecordingLogger();
         $count = new PeopleInNigeria(self::service(Connection::class), $logger, $ownOrganisations)->count();
