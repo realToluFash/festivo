@@ -1780,8 +1780,8 @@ const styles = StyleSheet.create({
   start: { alignSelf: 'flex-start' },
   /** One point tall, and its margin takes back the room's gap above it, so the page ends where List's does (lead, PR #6339). */
   planEnd: { height: 1, marginTop: -(tokens.spaceMd + 1) },
-  /** At the head's top right, where no arrow key from Close can reach it. */
-  panelBack: { position: 'absolute', top: 0, right: 0, width: 1, height: 1 },
+  /** At the head's top start, so Android's own order puts it before Close and a Tab from Close goes on into the panel (lead, PR #6520). */
+  panelBack: { position: 'absolute', top: 0, start: 0, width: 1, height: 1 },
   accent: { color: tokens.colorAccentText },
   secondary: { color: tokens.colorInkSecondary },
   broken: { color: tokens.colorBrokenText },

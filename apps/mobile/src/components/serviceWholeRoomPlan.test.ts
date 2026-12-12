@@ -132,7 +132,7 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
     );
   });
 
-  it('on its side, takes Shift-Tab from the docked panel’s Close back to the plan’s last table, through a stop inside the panel that names Close as its next (qa, #160561)', () => {
+  it('on its side, takes Shift-Tab from the docked panel’s Close back to the plan’s last table, through a stop inside the panel that names Close as its next, and sits before Close so Tab from Close goes on into the panel (qa, #160561; lead, PR #6520)', () => {
     const panel = source.slice(source.indexOf('function Panel('));
 
     expect(source).toMatch(
@@ -151,8 +151,9 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
       /\{beforeClose\}\s*<SecondaryButton\s*ref=\{closeRef\}[\s\S]*?\{\.\.\.closeHeard\}/u,
     );
     expect(source).toMatch(
-      /panelBack: \{ position: 'absolute', top: 0, right: 0, width: 1, height: 1 \}/u,
+      /panelBack: \{ position: 'absolute', top: 0, start: 0, width: 1, height: 1 \}/u,
     );
+    expect(source).toMatch(/panelHead: \{ flexDirection: 'row', alignItems: 'flex-start',/u);
   });
 
   it('gives a table the keyboard’s focus back once its panel closes on its side, and the card hands it back upright (sc-146603)', () => {
