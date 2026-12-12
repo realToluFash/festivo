@@ -6683,8 +6683,10 @@
       "size": "{{width}} × {{roomLength}}",
       "tables_one": "1 table",
       "tables_other": "{{count, number}} tables",
+      "tables_many": "{{count, number}} tables",
       "seats_one": "1 seat",
       "seats_other": "{{count, number}} seats",
+      "seats_many": "{{count, number}} seats",
       "counts": "{{tables}} · {{seats}}",
       "label": "{{name}}, {{width}} by {{roomLength}}, {{tables}}, {{seats}}"
     }
