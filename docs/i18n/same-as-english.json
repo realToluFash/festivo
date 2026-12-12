@@ -138,6 +138,7 @@
     "mobile:howServiceWent.minutes"
   ],
   "fr": [
+    "mobile:assistant.title",
     "web:enquiries.erase.dates",
     "mobile:enquiries.erased.dates",
     "mobile:seating.summaryTables_one",
