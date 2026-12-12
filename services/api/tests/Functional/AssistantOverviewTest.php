@@ -16,6 +16,9 @@ use App\Entity\UsageRecord;
 use App\Entity\User;
 use App\Enum\EventRole;
 use App\Enum\EventType;
+use App\Enum\GuestInvitationMethod;
+use App\Enum\GuestReply;
+use App\Enum\GuestReplySource;
 use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
 use App\Tests\ApiTestCase;
@@ -156,6 +159,38 @@ final class AssistantOverviewTest extends ApiTestCase
     }
 
     #[Test]
+    public function guestsInNumbersRepliesAreTheHeadcountsWithAHeldCompanionNeverCountedAsNoReply(): void
+    {
+        $now = new DateTimeImmutable();
+        $silent = $this->listed('Silent host');
+        $silent->invite(GuestInvitationMethod::Email, $now, null);
+        $coming = $this->listed('Coming host');
+        $coming->invite(GuestInvitationMethod::Email, $now, null);
+        $coming->reply(GuestReply::Coming, $now, GuestReplySource::Host);
+        $this->listed('Not yet invited');
+        self::em()->persist(Guest::companionOf($silent, null, null, 1, null));
+        self::em()->persist(Guest::companionOf($silent, null, null, 2, null));
+        self::em()->flush();
+        self::em()->clear();
+
+        $this->chat($this->event, self::uris($this->event, ['/guests/counts']));
+        $reply = Type\shape(['counts' => Type\shape(['reply' => Type\dict(Type\string(), Type\int())], true)], true)->coerce($this->read('/guests/counts'))['counts']['reply'];
+        $this->client->request('GET', '/api/events/' . $this->event->getId()->toRfc4122() . '/headcount');
+        $headcount = Json\typed((string) $this->client->getResponse()->getContent(), Type\shape(['headcount' => Type\shape(['counts' => Type\dict(Type\string(), Type\mixed())], true)], true))['headcount']['counts'];
+
+        self::assertSame([
+            'invited' => $headcount['invited'],
+            'coming' => $headcount['accepted'],
+            'notComing' => $headcount['declined'],
+            'maybe' => $headcount['maybe'],
+            'noReply' => $headcount['awaitingReply'],
+            'held' => $headcount['held'],
+            'notYetInvited' => $headcount['notYetInvited'],
+        ], $reply);
+        self::assertSame(['invited' => 4, 'coming' => 1, 'notComing' => 0, 'maybe' => 0, 'noReply' => 1, 'held' => 2, 'notYetInvited' => 1], $reply);
+    }
+
+    #[Test]
     public function theTimelineSendsEachDateMarkedAndNoNote(): void
     {
         $this->chat($this->event, self::uris($this->event, ['/timeline']));
@@ -271,6 +306,14 @@ final class AssistantOverviewTest extends ApiTestCase
 
         self::em()->flush();
         self::em()->clear();
+    }
+
+    private function listed(string $name): Guest
+    {
+        $guest = Guest::listed($this->event, $name, Str\lowercase($name), null, null, null, Uuid::v4()->toRfc4122(), Str\slice(Uuid::v4()->toRfc4122(), 0, 8));
+        self::em()->persist($guest);
+
+        return $guest;
     }
 
     private function anEvent(Organisation $organisation): Event

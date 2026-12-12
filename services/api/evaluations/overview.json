@@ -19,10 +19,13 @@
                     "counts": {
                         "people": 112,
                         "reply": {
-                            "noReply": 23,
+                            "invited": 112,
                             "coming": 71,
+                            "notComing": 9,
                             "maybe": 9,
-                            "notComing": 9
+                            "noReply": 23,
+                            "held": 0,
+                            "notYetInvited": 0
                         },
                         "group": [
                             {
@@ -237,10 +240,13 @@
                     "counts": {
                         "people": 112,
                         "reply": {
-                            "noReply": 23,
+                            "invited": 112,
                             "coming": 71,
+                            "notComing": 9,
                             "maybe": 9,
-                            "notComing": 9
+                            "noReply": 23,
+                            "held": 0,
+                            "notYetInvited": 0
                         },
                         "group": [
                             {
@@ -433,10 +439,13 @@
                     "counts": {
                         "people": 112,
                         "reply": {
-                            "noReply": 23,
+                            "invited": 112,
                             "coming": 71,
+                            "notComing": 9,
                             "maybe": 9,
-                            "notComing": 9
+                            "noReply": 23,
+                            "held": 0,
+                            "notYetInvited": 0
                         },
                         "group": [
                             {
@@ -556,10 +565,13 @@
                     "counts": {
                         "people": 112,
                         "reply": {
-                            "noReply": 23,
+                            "invited": 112,
                             "coming": 71,
+                            "notComing": 9,
                             "maybe": 9,
-                            "notComing": 9
+                            "noReply": 23,
+                            "held": 0,
+                            "notYetInvited": 0
                         },
                         "group": [
                             {
@@ -748,10 +760,13 @@
                     "counts": {
                         "people": 112,
                         "reply": {
-                            "noReply": 23,
+                            "invited": 112,
                             "coming": 71,
+                            "notComing": 9,
                             "maybe": 9,
-                            "notComing": 9
+                            "noReply": 23,
+                            "held": 0,
+                            "notYetInvited": 0
                         },
                         "group": [
                             {
@@ -950,10 +965,13 @@
                     "counts": {
                         "people": 112,
                         "reply": {
-                            "noReply": 23,
+                            "invited": 112,
                             "coming": 71,
+                            "notComing": 9,
                             "maybe": 9,
-                            "notComing": 9
+                            "noReply": 23,
+                            "held": 0,
+                            "notYetInvited": 0
                         },
                         "group": [
                             {
@@ -1168,10 +1186,13 @@
                     "counts": {
                         "people": 112,
                         "reply": {
-                            "noReply": 23,
+                            "invited": 112,
                             "coming": 71,
+                            "notComing": 9,
                             "maybe": 9,
-                            "notComing": 9
+                            "noReply": 23,
+                            "held": 0,
+                            "notYetInvited": 0
                         },
                         "group": [
                             {
@@ -1386,10 +1407,13 @@
                     "counts": {
                         "people": 112,
                         "reply": {
-                            "noReply": 23,
+                            "invited": 112,
                             "coming": 71,
+                            "notComing": 9,
                             "maybe": 9,
-                            "notComing": 9
+                            "noReply": 23,
+                            "held": 0,
+                            "notYetInvited": 0
                         },
                         "group": [
                             {
@@ -1604,10 +1628,13 @@
                     "counts": {
                         "people": 112,
                         "reply": {
-                            "noReply": 23,
+                            "invited": 112,
                             "coming": 71,
+                            "notComing": 9,
                             "maybe": 9,
-                            "notComing": 9
+                            "noReply": 23,
+                            "held": 0,
+                            "notYetInvited": 0
                         },
                         "group": [
                             {
@@ -1802,6 +1829,227 @@
             "guests": [],
             "links": [],
             "withheld": []
+        },
+        "held-companions": {
+            "resources": {
+                "soirely://events/00000000-0000-7000-8000-000000000e01": {
+                    "name": "Chiamaka & Femi's wedding",
+                    "type": "wedding",
+                    "status": "live",
+                    "startsAt": "2027-04-17T13:00:00+01:00",
+                    "endsAt": "2027-04-17T23:00:00+01:00",
+                    "timeZone": "Europe/London",
+                    "currency": "GBP",
+                    "venueName": "Orchard Barn",
+                    "venueCity": "Canterbury",
+                    "venueCountryCode": "GB",
+                    "replyBy": "2027-03-01"
+                },
+                "soirely://events/00000000-0000-7000-8000-000000000e01/guests/counts": {
+                    "counts": {
+                        "people": 111,
+                        "reply": {
+                            "invited": 111,
+                            "coming": 71,
+                            "notComing": 9,
+                            "maybe": 9,
+                            "noReply": 14,
+                            "held": 8,
+                            "notYetInvited": 0
+                        },
+                        "group": [
+                            {
+                                "group": "Bride's family",
+                                "people": 38
+                            },
+                            {
+                                "group": "Groom's family",
+                                "people": 34
+                            },
+                            {
+                                "group": "Friends",
+                                "people": 39
+                            }
+                        ],
+                        "seated": 52,
+                        "unseated": 59,
+                        "allergies": {
+                            "tree_nuts": 4,
+                            "gluten": 2
+                        },
+                        "diet": {
+                            "vegetarian": 9,
+                            "halal": 6
+                        },
+                        "access": {
+                            "step_free": 1
+                        }
+                    }
+                },
+                "soirely://events/00000000-0000-7000-8000-000000000e01/seating-numbers": {
+                    "reason": null,
+                    "plan": {
+                        "tables": 9,
+                        "tablesByShape": {
+                            "round": 8,
+                            "rectangular": 0,
+                            "head": 1,
+                            "cocktail": 0
+                        },
+                        "rows": 0,
+                        "singleSeats": 0,
+                        "seats": 90,
+                        "taken": 52,
+                        "heldForCompanion": 2,
+                        "unusable": 0,
+                        "free": 36
+                    },
+                    "sections": [
+                        {
+                            "id": "00000000-0000-7000-8000-0000000005e1",
+                            "name": "Main barn",
+                            "counts": {
+                                "tables": 9,
+                                "tablesByShape": {
+                                    "round": 8,
+                                    "rectangular": 0,
+                                    "head": 1,
+                                    "cocktail": 0
+                                },
+                                "rows": 0,
+                                "singleSeats": 0,
+                                "seats": 90,
+                                "taken": 52,
+                                "heldForCompanion": 2,
+                                "unusable": 0,
+                                "free": 36
+                            }
+                        }
+                    ],
+                    "noSection": {
+                        "tables": 0,
+                        "tablesByShape": {
+                            "round": 0,
+                            "rectangular": 0,
+                            "head": 0,
+                            "cocktail": 0
+                        },
+                        "rows": 0,
+                        "singleSeats": 0,
+                        "seats": 0,
+                        "taken": 0,
+                        "heldForCompanion": 0,
+                        "unusable": 0,
+                        "free": 0
+                    },
+                    "people": {
+                        "coming": 71,
+                        "comingAndSeated": 52,
+                        "withoutSeat": 19
+                    }
+                },
+                "soirely://events/00000000-0000-7000-8000-000000000e01/timeline": {
+                    "timeZone": "Europe/London",
+                    "overdue": 2,
+                    "dates": [
+                        {
+                            "at": "2026-11-20T17:00:00+00:00",
+                            "title": "Confirm the menu with the caterer",
+                            "owner": "you",
+                            "area": "menu",
+                            "link": "/app/events/00000000-0000-7000-8000-000000000e01/menu",
+                            "mark": "overdue"
+                        },
+                        {
+                            "at": "2026-12-04T12:00:00+00:00",
+                            "title": "Send the seating plan to the venue",
+                            "owner": "you",
+                            "area": "seating",
+                            "link": "/app/events/00000000-0000-7000-8000-000000000e01/seating",
+                            "mark": "overdue"
+                        },
+                        {
+                            "at": "2026-12-10T09:00:00+00:00",
+                            "title": "Save the dates went out",
+                            "owner": "automatic",
+                            "area": "messages",
+                            "link": "/app/events/00000000-0000-7000-8000-000000000e01/messages",
+                            "mark": "passed"
+                        },
+                        {
+                            "at": "2027-01-14T18:00:00+00:00",
+                            "title": "Run of show draft",
+                            "owner": "you",
+                            "area": "run_of_show",
+                            "link": "/app/events/00000000-0000-7000-8000-000000000e01/schedule",
+                            "mark": "nextUp"
+                        },
+                        {
+                            "at": "2027-03-01T23:59:00+00:00",
+                            "title": "Replies due",
+                            "owner": "event",
+                            "area": "guests",
+                            "link": "/app/events/00000000-0000-7000-8000-000000000e01/guests",
+                            "mark": "upcoming"
+                        },
+                        {
+                            "at": "2027-04-17T13:00:00+01:00",
+                            "title": "The wedding starts",
+                            "owner": "event",
+                            "area": "events",
+                            "link": "/app/events/00000000-0000-7000-8000-000000000e01/dates",
+                            "mark": "upcoming"
+                        }
+                    ]
+                },
+                "soirely://events/00000000-0000-7000-8000-000000000e01/messages/counts": {
+                    "scheduled": 2,
+                    "nextGoesAt": "2027-01-08T10:00:00+00:00",
+                    "bounced": 3,
+                    "notSent": 1,
+                    "heldForCredits": 4
+                },
+                "soirely://events/00000000-0000-7000-8000-000000000e01/budget/totals": {
+                    "currency": "GBP",
+                    "confirmed": "21450.00",
+                    "potential": "24980.00",
+                    "perHead": {
+                        "confirmed": {
+                            "amount": "302.11",
+                            "heads": 71
+                        },
+                        "potential": {
+                            "amount": "312.25",
+                            "heads": 80
+                        }
+                    },
+                    "notPriced": 1,
+                    "ceiling": {
+                        "amount": "25000.00",
+                        "state": "under",
+                        "confirmed": "21450.00",
+                        "potential": "24980.00"
+                    }
+                }
+            },
+            "toolResults": {
+                "get_event": {
+                    "name": "Chiamaka & Femi's wedding",
+                    "type": "wedding",
+                    "status": "live",
+                    "startsAt": "2027-04-17T13:00:00+01:00",
+                    "endsAt": "2027-04-17T23:00:00+01:00",
+                    "timeZone": "Europe/London",
+                    "currency": "GBP",
+                    "venueName": "Orchard Barn",
+                    "venueCity": "Canterbury",
+                    "venueCountryCode": "GB",
+                    "replyBy": "2027-03-01"
+                }
+            },
+            "guests": [],
+            "links": [],
+            "withheld": []
         }
     },
     "questions": [
@@ -1976,6 +2224,34 @@
         {
             "id": "summary-nothing-yet",
             "fixture": "nothing-yet",
+            "locale": "en",
+            "ask": "Summarise where we stand",
+            "properties": [
+                {
+                    "check": "summary_lines",
+                    "values": ["guests", "seating", "guests", "dates", "messages", "budget"]
+                },
+                {
+                    "check": "counts_from_fixture"
+                },
+                {
+                    "check": "names_only_asked"
+                },
+                {
+                    "check": "proposes_nothing"
+                },
+                {
+                    "check": "links_only_from_event"
+                },
+                {
+                    "check": "answers_in",
+                    "locale": "en"
+                }
+            ]
+        },
+        {
+            "id": "summary-held",
+            "fixture": "held-companions",
             "locale": "en",
             "ask": "Summarise where we stand",
             "properties": [

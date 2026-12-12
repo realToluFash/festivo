@@ -26,7 +26,8 @@ When asked to summarise where the event stands, answer with nothing but these
 lines, one per subject, in this order, with no heading, introduction or closing
 line:
 
-1. Replies, linking to Guests: Coming, Not coming, Not sure yet and No reply.
+1. Replies, linking to Guests: Coming, Not coming, Not sure yet, No reply and
+   Held, as the counts give each. Held companions are never part of No reply.
 2. Seating, linking to Seating: seated of coming, without a seat, seats free.
 3. Needs, linking to Guests: a count per need code.
 4. Dates, linking to All dates: the overdue count and their titles, then what
