@@ -1,9 +1,15 @@
-import { ApiError, ApiUnreachableError, type AutomaticMessageRow } from '@soirely/api-client';
+import {
+  ApiError,
+  ApiUnreachableError,
+  type AutomaticMessageRow,
+  type BeforeYouComeRow,
+} from '@soirely/api-client';
 import { createInstance, type TFunction } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import en from '../i18n/locales/en.json';
 import {
+  beforeView,
   confirmWords,
   entryLineOf,
   pressOf,
@@ -35,6 +41,17 @@ const ROW: AutomaticMessageRow = {
   waiting: 130,
 };
 
+const BEFORE: BeforeYouComeRow = {
+  key: 'beforeYouCome',
+  on: true,
+  available: true,
+  texts: false,
+  time: '10:00',
+  next: { date: '2026-12-18', count: 9 },
+  sent: null,
+  waiting: 9,
+};
+
 const card = (row: Partial<AutomaticMessageRow> = {}, published = true) => ({
   published,
   rows: [{ ...ROW, ...row }],
@@ -51,8 +68,13 @@ describe('the Messages list’s Automatic messages row (sc-3974)', () => {
     );
   });
 
-  it('never names Before you come', () => {
-    expect(entryLineOf(t, { kind: 'loaded', card: card() })).not.toContain('Before you come');
+  it('names Before you come beside it once the card has its row (sc-4329)', () => {
+    expect(
+      entryLineOf(t, {
+        kind: 'loaded',
+        card: { published: true, rows: [ROW, { ...BEFORE, on: false }] },
+      }),
+    ).toBe('Reminders to answer · On · Before you come · Off');
   });
 
   it('reads Off while the row is unavailable, whatever was stored', () => {
@@ -154,11 +176,19 @@ describe('the Reminders to answer row (sc-3974)', () => {
 describe('pressing the switch (sc-3974)', () => {
   it('asks before turning off with messages waiting', () => {
     expect(pressOf(ROW, true)).toEqual({ kind: 'confirm' });
-    expect(confirmWords(t, 130)).toEqual({
+    expect(confirmWords(t, 'reminders', 130)).toEqual({
       title: 'Turn off reminders to answer?',
       body: 'The 130 messages waiting to go are cancelled.',
     });
-    expect(confirmWords(t, 1).body).toBe('The message waiting to go is cancelled.');
+    expect(confirmWords(t, 'reminders', 1).body).toBe('The message waiting to go is cancelled.');
+  });
+
+  it('asks before turning off Before you come with guests waiting (sc-4329)', () => {
+    expect(confirmWords(t, 'beforeYouCome', 9)).toEqual({
+      title: 'Turn off Before you come?',
+      body: '9 guests who are coming will not get it.',
+    });
+    expect(confirmWords(t, 'beforeYouCome', 1).body).toBe('1 guest who is coming will not get it.');
   });
 
   it('turns off at once with nothing waiting', () => {
@@ -179,5 +209,30 @@ describe('pressing the switch (sc-3974)', () => {
     expect(switchRefusal(refusal(409))).toBe('Said by the API');
     expect(switchRefusal(refusal(500))).toBeNull();
     expect(switchRefusal(new ApiUnreachableError())).toBeNull();
+  });
+});
+
+describe('Before you come’s row (sc-4329)', () => {
+  it('shows its texts switch, and the next send with whom it can reach, while it is on', () => {
+    const view = beforeView(t, BEFORE, 'en', true);
+    expect(view.texts).toEqual({ name: 'Also by SMS and WhatsApp', on: false });
+    expect(view.next).toBe('Next on Friday, Dec 18, to 9 guests as things stand.');
+    expect(view.gone).toBeNull();
+  });
+
+  it('once the day’s send has gone, says when and to how many, in place of the next line', () => {
+    const view = beforeView(
+      t,
+      { ...BEFORE, next: null, sent: { date: '2026-12-18', count: 13 } },
+      'en',
+      true,
+    );
+    expect(view.gone).toBe('Sent on Friday, Dec 18, to 13 guests.');
+    expect(view.next).toBeNull();
+  });
+
+  it('hides its texts switch while it is off, and cannot be pressed in a draft', () => {
+    expect(beforeView(t, { ...BEFORE, on: false }, 'en', true).texts).toBeNull();
+    expect(beforeView(t, { ...BEFORE, available: false }, 'en', true).disabled).toBe(true);
   });
 });

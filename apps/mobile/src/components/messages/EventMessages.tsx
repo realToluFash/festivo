@@ -210,7 +210,13 @@ import { useAudienceMatch } from './useAudienceMatch.ts';
 import { PhoneBar } from './PhoneBar.tsx';
 import { OverFrame } from '../FrameOverlay.tsx';
 import { Pushed } from './Pushed.tsx';
-import { AutomaticSent, sentChannels, sentTitle, sentWhen } from './AutomaticSent.tsx';
+import {
+  AutomaticSent,
+  automaticName,
+  sentChannels,
+  sentTitle,
+  sentWhen,
+} from './AutomaticSent.tsx';
 import { InvitationSaid } from './Invitation.tsx';
 import { HeldPage } from './HeldPage.tsx';
 import {
@@ -1769,7 +1775,7 @@ export function EventMessages({
   const sentItem = (row: AutomaticSendRow) =>
     item({
       id: `automatic.${row.id}`,
-      title: sentTitle(t),
+      title: sentTitle(t, row.name),
       line: [
         sentChannels(t, row.channels),
         row.sending
@@ -2183,8 +2189,8 @@ export function EventMessages({
             if (one.automatic != null)
               return t('eventMessages.held.fromAutomatic', {
                 name:
-                  one.automatic === 'reminders'
-                    ? t('eventMessages.automatic.reminders')
+                  one.automatic === 'reminders' || one.automatic === 'beforeYouCome'
+                    ? automaticName(one.automatic, t)
                     : one.automatic,
               });
             const row = rows.find((message) => message.id === one.messageId);
@@ -2204,7 +2210,7 @@ export function EventMessages({
           <AutomaticTile eventId={event.id} />
           <View style={styles.grow}>
             <Text ref={headRef} size={phone ? 26 : 18} weight="bold" accessibilityRole="header">
-              {sentTitle(t)}
+              {sentTitle(t, open.row.name)}
             </Text>
             <Text size={14} weight="medium" style={styles.secondary}>
               {`${sentChannels(t, open.row.channels)} · ${sentWhen(open.row.sentAt, event.timeZone)}`}
@@ -2214,6 +2220,7 @@ export function EventMessages({
         <AutomaticSent
           send={sentSend?.id === open.row.id ? sentSend : null}
           timeZone={event.timeZone}
+          name={open.row.name}
           failed={
             sentFailed === open.row.id ? (
               <Failed
