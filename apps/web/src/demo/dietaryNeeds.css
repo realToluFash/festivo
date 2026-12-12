@@ -237,3 +237,62 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* The section's own read failing: the first read leaves no figures and Try again; a later one keeps them under a line saying when they are from. */
+.dn-failed,
+.dn-stale {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceSm) var(--spaceLg);
+}
+
+.dn-failed-words,
+.dn-stale-words {
+  display: inline-flex;
+  flex: 1 1 16rem;
+  align-items: flex-start;
+  gap: var(--spaceXs);
+  margin: 0;
+  font: var(--typeBodyStrong);
+}
+
+.dn-failed-words {
+  color: var(--colorBrokenText);
+}
+
+.dn-stale-words {
+  color: var(--colorInkSecondary);
+}
+
+.dn-failed-words svg,
+.dn-stale-words svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.dn-stale-slot:empty {
+  display: none;
+}
+
+/* A later read's Try again while it runs: the arrow becomes a turning ring and the pill stops answering, so a slow read does not look ignored. */
+.dn-retry:disabled {
+  cursor: progress;
+}
+
+.dn-spin {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  box-sizing: border-box;
+  border: 2px solid var(--colorBorder);
+  border-top-color: var(--colorAccent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dn-spin {
+    animation: none;
+  }
+}

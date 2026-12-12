@@ -1,5 +1,17 @@
+import { LINES, type Line } from '../budget/BudgetSample.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
+import {
+  BA,
+  type BudgetReply,
+  type CostCard,
+  NOT_KNOWN_LINES,
+  NO_DAY_LINES,
+  Q_HUGE,
+  Q_REMOVE,
+  budgetReplyOf,
+  spokenCard,
+} from './budgetAsk.ts';
 
 export const AA = {
   assistant: 'Assistant',
@@ -87,6 +99,7 @@ export interface Turn {
   question: string;
   blocks: readonly Block[];
   lookedAt: readonly string[];
+  cost?: CostCard | null;
 }
 
 /** A guest reference (sc-3984's g7) reads as the guest's name, or as "a guest you can't see" when it does not resolve for this person or this conversation never issued it. */
@@ -127,7 +140,9 @@ export function spokenOf(turn: Turn, issued: Readonly<Record<string, string>>): 
     block.kind === 'para' ? [line(block.parts)] : block.items.map(line),
   );
 
-  return [...lines, `${AA.lookedAt} ${lookedAt(turn.lookedAt).join(', ')}`].join(' ');
+  const card = turn.cost == null ? [] : [spokenCard(turn.cost)];
+
+  return [...lines, ...card, `${AA.lookedAt} ${lookedAt(turn.lookedAt).join(', ')}`].join(' ');
 }
 
 export function messagesIn(turns: readonly Turn[], toolTurns = 0): number {
@@ -316,6 +331,16 @@ export const ASSISTANT_STATES = [
   'questionsOnlyAsk',
   'questionsOnlyAsked',
   'off',
+  'budget',
+  'onComputer',
+  'costAnswered',
+  'costDays',
+  'costNoChange',
+  'costNotKnown',
+  'costUnmatched',
+  'costRefused',
+  'costWorking',
+  'costNoRead',
 ] as const;
 export type AssistantState = (typeof ASSISTANT_STATES)[number];
 
@@ -340,6 +365,8 @@ export interface Start {
   questionsOnly: null | { canBuy: boolean; asked: boolean };
   off: boolean;
   unavailable: boolean;
+  area: AreaKey;
+  budget: null | { seesBudget: boolean; lines: readonly Line[] };
 }
 
 const CLOSED: Start = {
@@ -354,7 +381,37 @@ const CLOSED: Start = {
   questionsOnly: null,
   off: false,
   unavailable: false,
+  area: 'guests',
+  budget: null,
 };
+
+export function turnOf(question: string, reply: BudgetReply): Turn {
+  return {
+    question,
+    blocks: reply.words.map((text) => ({ kind: 'para', parts: [{ kind: 'text', text }] })),
+    lookedAt: reply.lookedAt,
+    cost: reply.cost,
+  };
+}
+
+export function budgetTurnOf(question: string, start: Start): Turn | null {
+  if (start.budget == null) return null;
+  const reply = budgetReplyOf(question, start.budget.seesBudget, start.budget.lines);
+
+  return reply == null ? null : turnOf(question, reply);
+}
+
+function inBudget(lines: readonly Line[], question: string | null, seesBudget = true): Start {
+  const open: Start = {
+    ...CLOSED,
+    open: true,
+    area: seesBudget ? 'budget' : 'guests',
+    budget: { seesBudget, lines },
+  };
+  const turn = question == null ? null : budgetTurnOf(question, open);
+
+  return turn == null ? open : { ...open, turns: [turn], messages: messagesIn([turn]) };
+}
 
 export function startOf(state: AssistantState): Start {
   const open = { ...CLOSED, open: true };
@@ -397,6 +454,26 @@ export function startOf(state: AssistantState): Start {
       return { ...open, questionsOnly: { canBuy: false, asked: true } };
     case 'off':
       return { ...CLOSED, off: true };
+    case 'budget':
+      return inBudget(LINES, null);
+    case 'onComputer':
+      return inBudget(LINES, BA.draftAsked);
+    case 'costAnswered':
+      return inBudget(LINES, BA.costChips[0]);
+    case 'costDays':
+      return inBudget(LINES, BA.costChips[1]);
+    case 'costNoChange':
+      return inBudget(NO_DAY_LINES, BA.costChips[1]);
+    case 'costNotKnown':
+      return inBudget(NOT_KNOWN_LINES, BA.costChips[0]);
+    case 'costUnmatched':
+      return inBudget(LINES, Q_REMOVE);
+    case 'costRefused':
+      return inBudget(LINES, Q_HUGE);
+    case 'costWorking':
+      return { ...inBudget(LINES, null), pending: BA.costChips[0], working: 4, messages: 1 };
+    case 'costNoRead':
+      return inBudget(LINES, BA.costChips[0], false);
   }
 }
 

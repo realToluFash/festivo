@@ -14,7 +14,7 @@ import time
 
 from . import (actions, agents, controls, dashboard, digests, github, launchd, logins, machine,
                payloads, permissions, remote, roles, runlog, runner, runtimes, sessions, settings,
-               shared, store, sync, systemd, update, work)
+               shared, store, sync, systemd, terminals, update, work)
 from . import text as T
 from . import views as V
 from .ledger import Printer
@@ -736,6 +736,10 @@ def clip(line, width):
     return line if len(line) <= width else line[:width - 1] + "…"
 
 
+# The live sessions `sq web` has open in a terminal, on this machine.
+TERMINALS = terminals.Desk()
+
+
 def settings_view():
     try:
         return 200, settings.read()
@@ -750,14 +754,29 @@ def control(platform, path, asked, by):
         return controls.change(home(), asked, by)
     if path == "/settings/undo":
         return controls.undo(home(), asked, by)
+    if path in terminals.PATHS and path != "/terminal/open":
+        return TERMINALS.act(path, asked)
     db = open_db()
     try:
         if path in controls.QUEUE:
             return controls.queue_act(db, home(), path, asked, by)
+        if path == "/terminal/open":
+            return open_terminal(db, platform, asked, by)
         return controls.act(db, home(), platform, str(asked.get("action") or ""),
                             asked.get("role") and str(asked["role"]), by)
     finally:
         db.close()
+
+
+def open_terminal(db, platform, asked, by):
+    session = str(asked.get("session") or "")
+    found = terminals.attach(db, home(), platform, session)
+    status, said = (409, {"error": found}) if isinstance(found, str) else \
+        TERMINALS.open(session, *found, asked.get("cols"), asked.get("rows"))
+    runlog.append(home(), controls.LOG, {
+        "at": time.time(), "action": "terminal/open", "session": session, "from": by,
+        "said": said.get("error") or "opened", "failed": status != 200})
+    return status, said
 
 
 def queue_view(role):
