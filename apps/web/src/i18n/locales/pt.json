@@ -1222,7 +1222,7 @@
     "creating": "A criar…",
     "whatTitle": "Como se chama?",
     "whereTitle": "Onde está sediada?",
-    "notAvailable": "{{country}}: a Soirely não está disponível neste país.",
+    "notAvailable": "Soirely isn’t available in this country.",
     "readyTitle": "Tudo pronto para a criar?",
     "stepOf": "Passo {{step, number}} de {{steps, number}}",
     "search": "Pesquisar países",
