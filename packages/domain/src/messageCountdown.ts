@@ -16,16 +16,16 @@ const heldHere = new Map<
   { at: number; shown: Shown | null; upTo: number; until: number }
 >();
 
-/** The same countdown, or another Send now on the same message: one Soirely heard of at another time, or, before any page reported it, at another time of its own. */
+/** The same countdown, or another Send now on the same message, answered alike whatever the caller holds: one heard of after this one would have gone, or, unreported, with a time of its own, is another. */
 function shownOf(message: Counting) {
   const shown = shownHere.get(message.id);
   const reported = message.countdownShownAt ?? null;
   if (shown == null || message.sendsAt == null) return null;
-  if (shown.reported != null) return reported === shown.reported ? shown : null;
   if (reported == null) return Date.parse(message.sendsAt) === shown.from ? shown : null;
-  shown.reported = reported;
+  const same =
+    shown.reported == null ? Date.parse(reported) <= shown.from : reported === shown.reported;
 
-  return shown;
+  return same ? shown : null;
 }
 
 /** The countdown is on the screen: its ten seconds start now, unless it showed here already. One that another page already showed ends no later than Soirely's time for it. */

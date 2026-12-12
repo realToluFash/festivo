@@ -145,6 +145,25 @@ describe('what a countdown reads, on the web and in the app (sc-134137)', () => 
     expect(countdownReads(reported)).toBe(1);
   });
 
+  it('never goes back up when read again from the send answer after a reported one (lead on PR #6397)', () => {
+    vi.useFakeTimers({ now: at('2026-12-01T10:00:02Z') });
+    const sent = { id: 'm_stale', sendsAt: '2026-12-01T10:00:20Z' };
+    countdownShows(sent);
+
+    vi.setSystemTime(at('2026-12-01T10:00:04Z'));
+    expect(countdownReads(sent)).toBe(8);
+    const reported = {
+      ...sent,
+      sendsAt: '2026-12-01T10:00:15Z',
+      countdownShownAt: '2026-12-01T10:00:03Z',
+    };
+    expect(countdownDeadline(reported)).toBe('2026-12-01T10:00:12.000Z');
+
+    expect(countdownReads(sent)).toBe(8);
+    expect(countdownReads(reported)).toBe(8);
+    expect(countdownDeadline(sent)).toBe('2026-12-01T10:00:12.000Z');
+  });
+
   it('holds while a Cancel is on its way, and carries on from the time left when it fails', () => {
     vi.useFakeTimers({ now: at('2026-12-01T10:00:00Z') });
     const message = { id: 'm_held', sendsAt: '2026-12-01T10:00:20Z' };
