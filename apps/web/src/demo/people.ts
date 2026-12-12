@@ -583,8 +583,8 @@ export const LONG_ADDRESSES = {
 
 /** An outsider added by mobile number, whose groups stay whole. */
 const MOBILE_ON: OnEvent = {
-  id: '+2348031234567',
-  name: '+234 803 123 4567',
+  id: '+447700900601',
+  name: '+44 7700 900601',
   initials: '',
   tone: 6,
   role: 'Can view',

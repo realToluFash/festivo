@@ -41,20 +41,20 @@ describe('the roster (sc-3906)', () => {
 
   it('checks the name, the number’s length for its country and the email’s shape', () => {
     expect(problemsOf(draft({}), true)).toEqual({ name: RW.blank });
-    expect(problemsOf(draft({ name: 'Kemi', number: '0803 111' }), true).number).toBe(
-      'That number looks too short for Nigeria. Check it and try again.',
+    expect(problemsOf(draft({ name: 'Kemi', number: '07700 9' }), true).number).toBe(
+      'That number looks too short for United Kingdom. Check it and try again.',
     );
-    expect(problemsOf(draft({ name: 'Kemi', number: '0803 111 0013 44556' }), true).number).toBe(
-      'That number looks too long for Nigeria. Check it and try again.',
+    expect(problemsOf(draft({ name: 'Kemi', number: '07700 900513 44556' }), true).number).toBe(
+      'That number looks too long for United Kingdom. Check it and try again.',
     );
     expect(problemsOf(draft({ name: 'Kemi', email: 'kemi@' }), true).email).toBe(RW.emailShape);
     expect(problemsOf(draft({ name: 'Kemi', email: 'kemi@' }), false)).toEqual({});
   });
 
   it('warns on Add for a number another entry uses, compared as E.164', () => {
-    const shared = sharesNumber(sample(), draft({ name: 'Funmi', number: '0803111 0009' }), null);
+    const shared = sharesNumber(sample(), draft({ name: 'Funmi', number: '07700900 509' }), null);
     expect(shared?.name).toBe('Kunle Ajayi');
-    expect(sharesNumber(sample(), draft({ name: 'Funmi', number: '0803 111 0099' }), null)).toBe(
+    expect(sharesNumber(sample(), draft({ name: 'Funmi', number: '07700 900599' }), null)).toBe(
       null,
     );
   });
@@ -64,7 +64,7 @@ describe('the roster (sc-3906)', () => {
       ...sample(),
       { ...byId('kunle'), id: 'early', name: 'Zainab Early', shift: '15:00 to 23:00' },
     ];
-    expect(sharesNumber(entries, draft({ name: 'X', number: '0803 111 0009' }), null)?.name).toBe(
+    expect(sharesNumber(entries, draft({ name: 'X', number: '07700 900509' }), null)?.name).toBe(
       'Zainab Early',
     );
   });
@@ -75,18 +75,23 @@ describe('the roster (sc-3906)', () => {
     const ada = byId('ada');
     const entries = [...sample(), { ...tolu, id: 'twin', name: 'Twin', mobile: kunle.mobile }];
     expect(sharesNumber(entries, draftOf(kunle), kunle)).toBe(null);
-    expect(sharesNumber(entries, { ...draftOf(tolu), number: '0803 111 0008' }, tolu)?.name).toBe(
+    expect(sharesNumber(entries, { ...draftOf(tolu), number: '07700 900508' }, tolu)?.name).toBe(
       'Grace Udo',
     );
-    expect(sharesNumber(entries, { ...draftOf(ada), number: '0803 111 0008' }, ada)?.name).toBe(
+    expect(sharesNumber(entries, { ...draftOf(ada), number: '07700 900508' }, ada)?.name).toBe(
       'Grace Udo',
     );
+  });
+
+  it('opens Edit on a number in Ofcom’s drama range as the United Kingdom, the number kept', () => {
+    expect(draftOf(byId('kunle'))).toMatchObject({ country: 'GB', number: '07700 900509' });
+    expect(draftOf(null).country).toBe('GB');
   });
 
   it('links a member by number or email, and keeps the typed name', () => {
     const typed = draft({ name: 'Mara Obi', email: 'Amara.Obi@ireevents.com' });
     expect(memberOf(typed)).toBe('Amara Obi');
-    expect(memberOf(draft({ name: 'Mara', number: '0803 555 0142' }))).toBe('Amara Obi');
+    expect(memberOf(draft({ name: 'Mara', number: '07700 900142' }))).toBe('Amara Obi');
     expect(entryFrom(typed, null).name).toBe('Mara Obi');
   });
 
