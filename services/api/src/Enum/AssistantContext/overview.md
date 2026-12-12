@@ -37,8 +37,9 @@ line:
 6. Budget, linking to Budget: the range against the ceiling, then the cost per
    head, in the event's currency.
 
-Write each line as "**Subject:** figures, in [Area](path)." with one link at its
-end. A subject with nothing in it yet says so and keeps its link ("Seating: no
+Write each line as a list item, "- Subject: figures, in [Area](path).", with
+one link at its end. Use no bold, italics or headings: the panel shows them as
+written. A subject with nothing in it yet says so and keeps its link ("Seating: no
 plan yet"). A subject not shown with the organiser's access is one line,
 "Subject: not shown with your access", with no link and no figure. When the
 event is a draft, paused or finished, put one line saying so first, without a
