@@ -576,6 +576,29 @@ final class ConsultationsTest extends ApiTestCase
     }
 
     #[Test]
+    public function aCancellationNotYetDeliveredWhenItsEnquiryIsDeletedNeverReachesTheBell(): void
+    {
+        $member = $this->joined('kemi@ire.events', 'Kemi Bello', SeededRole::Member);
+        $admin = $this->joined('tunde@ire.events', 'Tunde Afolabi', SeededRole::Admin);
+        self::mockTime(new DateTimeImmutable('2030-11-13T08:00:00Z'));
+        $enquiry = $this->enquiry($this->owner, $member);
+        $cancelled = $this->rows($this->book($admin, $enquiry, [...$this->ahead(), 'ledBy' => $this->membershipOf($member)->getId()->toRfc4122()]))[0]['id'];
+        $this->work();
+        $this->send($admin, 'POST', $this->path($enquiry) . '/consultations/' . $cancelled . '/cancel');
+        self::assertResponseIsSuccessful();
+
+        $this->send($this->owner, 'DELETE', $this->path($enquiry));
+        self::assertResponseStatusCodeSame(204);
+        $this->work();
+
+        $bell = $this->send($member, 'GET', '/api/notifications');
+        self::assertSame([], $bell['items'], Json\encode($bell));
+        $connection = self::service(Connection::class);
+        self::assertSame(['cancelled'], $connection->fetchFirstColumn("SELECT status FROM scheduled_notifications WHERE type = :type AND payload ->> 'kind' = 'cancelled'", ['type' => ConsultationNotice::NAME]), 'stopped as no longer due, not failed on rendering a client who is gone');
+        self::assertSame(0, Type\int()->coerce($connection->fetchOne('SELECT COUNT(*) FROM notification_deliveries WHERE type = :type AND status = :failed', ['type' => ConsultationNotice::NAME, 'failed' => 'failed'])));
+    }
+
+    #[Test]
     public function tellWritesTheBookedMessageUntilWhatTheClientWasToldChangesAndAPlaceOrLinkAddedLaterIsNoChange(): void
     {
         $member = $this->joined('kemi@ire.events', 'Kemi Bello', SeededRole::Member);
