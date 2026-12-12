@@ -10,6 +10,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { PrimaryButton, QuietButton, SecondaryButton } from '../Buttons.tsx';
 import { Glyph } from '../Glyph.tsx';
 import { ShapeMark } from '../StatusMark.tsx';
+import { MessagesStopNotice } from '../MessagesStop.tsx';
 import { Text } from '../Text.tsx';
 import { UnreachableMark } from './StaffNotices.tsx';
 
@@ -64,6 +65,7 @@ export function BriefingCard({
   openCopy,
   openSend,
   sending,
+  stopRefused,
   openRules,
   openPreview,
   result,
@@ -83,6 +85,8 @@ export function BriefingCard({
   openSend: (scope: BriefingTextScope) => void;
   /** The scope whose check is loading. */
   sending: BriefingTextScope | null;
+  /** The stop's refusal of Send the briefing or Send to changed (sc-156159), under them and before Copy link. */
+  stopRefused: ReactNode;
   openRules: () => void;
   openPreview: (() => void) | null;
   /** A send's result, and who it held for credits, each with their own Copy link. */
@@ -146,6 +150,7 @@ export function BriefingCard({
           </View>
         )}
       </View>
+      {acts && (unsent > 0 || changed > 0) && <MessagesStopNotice testID="briefing.stop.notice" />}
       {acts && (
         <View style={styles.acts}>
           {unsent > 0 && (
@@ -168,6 +173,7 @@ export function BriefingCard({
               testID="briefing.changed"
             />
           )}
+          {stopRefused != null && <View style={styles.wholeRow}>{stopRefused}</View>}
           <SecondaryButton
             ref={openCopyRef}
             label={t('staffLink.copy')}
@@ -236,6 +242,7 @@ const styles = StyleSheet.create({
   tallyOne: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   word: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   acts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceMd },
+  wholeRow: { flexBasis: '100%' },
   result: {
     gap: tokens.spaceSm,
     padding: tokens.spaceLg,

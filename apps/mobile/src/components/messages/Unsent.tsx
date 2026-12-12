@@ -16,12 +16,14 @@ import Svg, { Circle } from 'react-native-svg';
 import { api } from '../../api.ts';
 import { cancelWent } from '../../kit/focusAtZero.ts';
 import { currentLocale } from '../../i18n/index.ts';
+import { caughtWholeLines } from '../../kit/messagesStop.ts';
 import { REFUSAL_KEY, type SaveRefusal, laterWhen } from '../../kit/scheduledMessages.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { useZoneCity } from '../../zoneCities.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Glyph, type GlyphName } from '../Glyph.tsx';
 import { MessageGlyph } from '../MessageMarks.tsx';
+import { useOrganisationName } from '../MessagesStop.tsx';
 import { readOut } from '../ReadOut.tsx';
 import {
   moveScreenReaderFocus,
@@ -424,6 +426,7 @@ export function Unsent({
   title: string;
 }) {
   const { t } = useTranslation();
+  const organisation = useOrganisationName();
   const [asking, setAsking] = useState(false);
   const busy = useRef(false);
   const keepRef = useRef<ViewInstance>(null);
@@ -564,6 +567,10 @@ export function Unsent({
     );
 
   const cancelled = message.state === 'cancelled';
+  const caught =
+    cancelled && message.reason === 'messages_stopped'
+      ? caughtWholeLines(t, message, organisation, currentLocale(), held.timeZone)
+      : null;
 
   return (
     <View style={styles.stream} testID={cancelled ? 'messages.cancelled' : 'messages.tooLate'}>
@@ -573,7 +580,13 @@ export function Unsent({
         look="greyed"
         line={cancelled ? undefined : t('eventMessages.notSentTooLate')}
       />
-      {cancelled ? (
+      {caught != null ? (
+        <SystemLine
+          glyph="x"
+          text={caught.line}
+          {...(caught.more == null ? {} : { more: caught.more })}
+        />
+      ) : cancelled ? (
         <SystemLine
           glyph="x"
           text={t('eventMessages.cancelledBy', {
