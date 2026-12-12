@@ -17,7 +17,14 @@ import { Glyph } from '../../components/Glyph.tsx';
 import { useKeyboardTop } from '../../components/keyboardWatch.ts';
 import { ReadOut } from '../../components/ReadOut.tsx';
 import { Pill } from '../../components/SettingsParts.tsx';
-import { Ask, CardSays, OnCard, SummaryCard } from '../../components/Summary.tsx';
+import {
+  Ask,
+  CardSays,
+  GlassStep,
+  OnCard,
+  StepButton,
+  SummaryCard,
+} from '../../components/Summary.tsx';
 import { Text } from '../../components/Text.tsx';
 import { Title } from '../../components/Title.tsx';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
@@ -49,6 +56,8 @@ import {
   whatGoes,
   SHAPE_CHOICES,
 } from './SeatingModel.ts';
+import { LW } from './SeatingLayouts.ts';
+import { LayoutPreview, LayoutsPanel } from './SeatingLayoutsPanel.tsx';
 import { ArrangePanel, SeatPanel } from './SeatingPanel.tsx';
 import { Sheets } from './SeatingSheets.tsx';
 import {
@@ -536,7 +545,7 @@ function RoomOutside({
           {roomLine(m)}
         </Text>
       )}
-      {(ready || m.load === 'start') && m.bar != null && (
+      {(ready || m.load === 'start' || m.load === 'layouts') && m.bar != null && (
         <View style={styles.stripLine}>
           <Bars m={m} go={go} />
         </View>
@@ -615,6 +624,23 @@ function RoomArea({
         </View>
       </View>
     );
+  else if (m.load === 'layouts')
+    inside = (
+      <>
+        <View style={styles.centred} testID="seating.layouts.preview">
+          <LayoutPreview
+            m={m}
+            width={Math.max(0, (size?.w ?? 480) - 2 * tokens.space3xl)}
+            height={Math.max(0, (size?.h ?? 360) - 2 * tokens.space3xl - 120)}
+          />
+        </View>
+        {!out && m.bar != null && (
+          <View style={styles.startBars}>
+            <Bars m={m} go={go} />
+          </View>
+        )}
+      </>
+    );
   else if (m.load === 'start')
     inside = (
       <>
@@ -685,7 +711,13 @@ function RoomArea({
   );
 }
 
-function PanelBody({ m, go }: { m: Seating; go: Go }) {
+function PanelBody({ m, go, upright }: { m: Seating; go: Go; upright: boolean }) {
+  if (m.load === 'layouts')
+    return (
+      <View style={styles.panelGap}>
+        <LayoutsPanel m={m} go={go} upright={upright} />
+      </View>
+    );
   if (m.load === 'loading')
     return (
       <View style={styles.panelGap} accessible accessibilityLabel={W.loading}>
@@ -720,25 +752,28 @@ function PanelBody({ m, go }: { m: Seating; go: Go }) {
   );
 }
 
-/** No plan yet. Offline, the card's one step gives its place to why: a white step cannot be off on the card, and a hidden one with no reason reads as gone (ux, 12 Dec 2026, #154509). */
+/** No plan yet: Start the plan, and Start from a layout under it in glass, whether or not any is saved (sc-158852). Offline both give their place to why: a white step cannot be off on the card, and a hidden one with no reason reads as gone (ux, 12 Dec 2026, #154509). */
 function NoPlanCard({ m, go, event }: { m: Seating; go: Go; event: EventShown }) {
   return (
-    <SummaryCard
-      height={200}
-      backdrop={<CardBackdrop event={event} />}
-      step={
-        m.offline
-          ? null
-          : {
-              label: W.startPlan,
-              onPress: () => go({ type: 'openStart' }),
-              testID: 'seating.startPlan',
-            }
-      }
-    >
+    <SummaryCard height={200} backdrop={<CardBackdrop event={event} />}>
       <CardSays text={W.noPlan} heading />
       <OnCard text={W.noPlanLine} />
-      {m.offline && <OnCard text={W.changesNeedConnection} strong />}
+      {m.offline ? (
+        <OnCard text={W.changesNeedConnection} strong />
+      ) : (
+        <View style={styles.steps}>
+          <StepButton
+            label={W.startPlan}
+            onPress={() => go({ type: 'openStart' })}
+            testID="seating.startPlan"
+          />
+          <GlassStep
+            label={LW.startFrom}
+            onPress={() => go({ type: 'openLayouts' })}
+            testID="seating.startFromLayout"
+          />
+        </View>
+      )}
     </SummaryCard>
   );
 }
@@ -746,7 +781,11 @@ function NoPlanCard({ m, go, event }: { m: Seating; go: Go; event: EventShown })
 function HeadParts({ m, go }: { m: Seating; go: Go }) {
   const shell = useShell();
   const quiet =
-    m.load === 'noPlan' || m.load === 'loading' || m.load === 'failed' || m.load === 'start';
+    m.load === 'noPlan' ||
+    m.load === 'loading' ||
+    m.load === 'failed' ||
+    m.load === 'start' ||
+    m.load === 'layouts';
   return (
     <>
       {m.offline && <OfflinePill at={OFFLINE_AT} />}
@@ -889,7 +928,7 @@ export function SeatingTablet({
   const out = atAccessibilitySizes(useWindowDimensions().fontScale);
   const [held, setHeld] = useState(false);
   const panel = m.load !== 'failed' && m.load !== 'noPlan';
-  const panelBody = <PanelBody m={m} go={go} />;
+  const panelBody = <PanelBody m={m} go={go} upright={layout !== 'landscape'} />;
   const keysTop = useKeyboardTop();
   const roomBox = useRef<ViewInstance>(null);
   const panelScroll = useRef<ScrollViewInstance>(null);
@@ -1106,6 +1145,14 @@ const styles = StyleSheet.create({
   roomGrows: { flexGrow: 1 },
   centred: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: tokens.space3xl },
   noPlan: { width: 420, maxWidth: '100%' },
+  steps: {
+    marginTop: 'auto',
+    paddingTop: tokens.spaceXs,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: tokens.spaceSm,
+  },
   hint: { maxWidth: 300, textAlign: 'center', lineHeight: 15 * 1.45 },
   topLeft: { position: 'absolute', left: tokens.spaceXl, top: tokens.spaceXl },
   topRight: { position: 'absolute', right: tokens.spaceXl, top: tokens.spaceXl },
