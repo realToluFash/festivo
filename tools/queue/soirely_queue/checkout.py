@@ -3,7 +3,9 @@ model: it costs nothing, and it never throws away work."""
 
 import json
 import pathlib
+import os
 import re
+import signal
 import subprocess
 import time
 
@@ -100,6 +102,55 @@ def stack_build(path):
     except (OSError, ValueError):
         return None
 
+INSTALL_TIMEOUT = 600
+STOP_GRACE = 10
+
+
+def stop_group(child):
+    """Ends the install and everything under it. SIGTERM first: `docker run` hands it to the
+    composer container, which a SIGKILL of the client would leave running."""
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        try:
+            os.killpg(child.pid, sig)
+            child.communicate(timeout=STOP_GRACE)
+            return
+        except subprocess.TimeoutExpired:
+            continue
+        except ProcessLookupError:
+            break
+    try:
+        child.communicate(timeout=STOP_GRACE)
+    except subprocess.TimeoutExpired:
+        pass
+
+
+def install_packages(path, role):
+    """Brings a role stack's PHP packages up to the lock a move to main gained, or returns what
+    went wrong. The stack bind-mounts this checkout, so its API crash-loops until they match."""
+    script = pathlib.Path(path) / "scripts" / "php-packages.mjs"
+    from . import agents
+    if not script.exists() or role not in agents.role_stacks():
+        return None
+    failed = ("The PHP packages could not be installed after the checkout moved, so the stack's "
+              "API may be crash-looping. `node scripts/php-packages.mjs` {}")
+    try:
+        child = subprocess.Popen(["node", "scripts/php-packages.mjs"], cwd=path, text=True,
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                 start_new_session=True)
+    except OSError as error:
+        return failed.format(f"could not run: {error}")
+    try:
+        out, err = child.communicate(timeout=INSTALL_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        stop_group(child)
+        return failed.format(f"did not finish in {INSTALL_TIMEOUT} seconds.")
+    finally:
+        child.stdout.close()
+        child.stderr.close()
+    if child.returncode:
+        return failed.format(f"said: {(err or out).strip()[-400:]}")
+    return None
+
 
 def prepare(path, role, story=None, sleep=time.sleep):
     """Returns `(main_sha, note)`; the note is what the worker is told, or None."""
@@ -111,6 +162,7 @@ def prepare(path, role, story=None, sleep=time.sleep):
     if action == "leave-dirty":
         return main, ("Your checkout has changes nobody committed, so it was not brought up to "
                       "main. Look at them first: they may be an earlier run's work.")
+    before = git(path, "rev-parse", "HEAD", check=False).stdout.strip()
     moved, stopped = clear_way(path) if action != "fetch-only" else ([], None)
     note = None
     if action == "move-to-main":
@@ -135,6 +187,8 @@ def prepare(path, role, story=None, sleep=time.sleep):
             "them before you rely on either: " + "; ".join(moved))]))
     built = stack_build(path) if role in roles.TESTERS else None
     head = git(path, "rev-parse", "HEAD").stdout.strip()
+    if head != before:
+        note = "\n".join(filter(None, [note, install_packages(path, role)]))
     if built and not head.startswith(built):
         stopped = "\n".join(filter(None, [stopped, STALE_STACK.format(built=built, head=head[:7])]))
     note = "\n".join(filter(None, [note, stopped])) or None
