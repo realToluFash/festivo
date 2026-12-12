@@ -160,8 +160,24 @@ const LOOKS = new Set<Action['type']>([
   'dismissBar',
 ]);
 
+/** Offline, a form stays open with what was typed in it, and nothing in it is sent (ux, 12 Dec 2026, #154413). */
+const WRITES = new Set<Action['type']>([
+  'confirm',
+  'roomDraft',
+  'roomApply',
+  'sectionName',
+  'sectionColour',
+  'sectionAdd',
+  'sectionApply',
+  'openStart',
+  'startDraft',
+  'startPlan',
+  'apply',
+]);
+
 /** A deep link holds its moment (Saving…, Preparing…) until the first thing the person does; Undo lasts until the next thing they do. */
 export function reduce(m: Seating, a: Action): Seating {
+  if (m.offline && WRITES.has(a.type)) return m;
   const next = stillListed(m, act(TIMERS.has(a.type) ? m : { ...m, held: false }, a));
   if (LOOKS.has(a.type) || a.type === 'undo' || next.undo !== m.undo || m.undo == null) return next;
   return { ...next, undo: null, bar: next.bar?.undo === true ? null : next.bar };
@@ -557,7 +573,7 @@ function parseFeet(text: string): number | null {
 function applyField(m: Seating, key: string): Seating {
   const it = itemOf(m, m.chosen);
   const text = m.fields.drafts[key];
-  if (it == null || text == null) return m;
+  if (it == null || text == null || m.offline) return m;
   const done = (change: Partial<Item>, extra: Partial<Seating['fields']> = {}) => {
     const next = patch(cleared(m, key), it.id, (one) => ({ ...one, ...change }));
     const now = itemOf(next, it.id) ?? it;
@@ -1012,7 +1028,7 @@ function act(m: Seating, a: Action): Seating {
     case 'ask':
       return { ...m, ask: a.ask, pop: null };
     case 'confirm':
-      return m.offline ? m : confirm(m);
+      return confirm(m);
     case 'mark':
       return mark(m, a.id, a.chair);
     case 'startPlacing':
@@ -1062,35 +1078,30 @@ function act(m: Seating, a: Action): Seating {
       return base;
     }
     case 'roomDraft':
-      return m.offline ? m : { ...m, roomDraft: { ...m.roomDraft, [a.key]: a.text } };
+      return { ...m, roomDraft: { ...m.roomDraft, [a.key]: a.text } };
     case 'roomApply':
-      return m.offline ? m : applyRoom(m);
+      return applyRoom(m);
     case 'sectionName':
-      return m.offline ? m : { ...m, sectionForm: { ...m.sectionForm, name: a.name, error: null } };
+      return { ...m, sectionForm: { ...m.sectionForm, name: a.name, error: null } };
     case 'sectionColour': {
-      if (m.offline) return m;
       const next = { ...m, sectionForm: { ...m.sectionForm, colour: a.colour } };
       return m.arrange === 'sectionEdit' ? sectionApply(next) : next;
     }
     case 'sectionAdd':
-      return m.offline ? m : sectionSubmit(m);
+      return sectionSubmit(m);
     case 'sectionApply':
-      return m.offline ? m : sectionApply(m);
+      return sectionApply(m);
     case 'snap':
       return { ...m, snap: !m.snap };
     case 'openStart':
-      return m.offline
-        ? m
-        : { ...m, load: 'start', start: { name: '', width: '', length: '', errors: {} } };
+      return { ...m, load: 'start', start: { name: '', width: '', length: '', errors: {} } };
     case 'startDraft':
-      return m.offline
-        ? m
-        : {
-            ...m,
-            start: { ...m.start, [a.key]: a.text, errors: { ...m.start.errors, [a.key]: '' } },
-          };
+      return {
+        ...m,
+        start: { ...m.start, [a.key]: a.text, errors: { ...m.start.errors, [a.key]: '' } },
+      };
     case 'startPlan':
-      return m.offline ? m : startPlan(m);
+      return startPlan(m);
     case 'pick': {
       if (m.picked === a.id) return { ...m, picked: null, bar: null, lit: [] };
       const party = partyOf(m, a.id);

@@ -487,7 +487,7 @@ export function FieldBox({
           onSubmitEditing={onDone}
           accessibilityHint={unit}
           accessibilityLabel={label}
-          style={unit == null ? undefined : styles.withUnit}
+          style={[unit != null && styles.withUnit, off === true && styles.offInk]}
           testID={testID}
         />
         {unit != null && (
@@ -662,6 +662,7 @@ const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   ink: { color: tokens.colorInk },
   secondary: { color: tokens.colorInkSecondary },
+  offInk: { color: tokens.colorInkTertiary },
   onDark: { color: tokens.colorInkOnDark },
   pressed: { opacity: tokens.opacityPressed },
   noSwatch: { borderWidth: 2, borderStyle: 'dashed', borderColor: tokens.colorFieldBorder },

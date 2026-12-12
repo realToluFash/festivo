@@ -1417,6 +1417,22 @@ describe('offline with a form open on a tablet (sc-5034, #154413, #154509)', () 
     expect([confirmed.ask, confirmed.items]).toEqual([{ kind: 'deletePlan' }, ask.items]);
   });
 
+  it.each([
+    ['Enter', { type: 'apply', key: 'Name' }],
+    ['tapping the floor', { type: 'tapFloor', at: { x: 10, y: 10 } }],
+    ['choosing another table', { type: 'tapItem', id: 't6' }],
+  ] as const)('saves no half-typed table field on %s after the drop', (_, leave) => {
+    const typed = run(
+      startOf('offlineSectionDrops', 'landscape'),
+      { type: 'tapItem', id: 't4' },
+      { type: 'draft', key: 'Name', text: 'Renamed' },
+      { type: 'offline' },
+    );
+    const left = run(typed, leave);
+    expect([left.offline, left.save, item(left, 't4').name]).toEqual([true, typed.save, 'Table 4']);
+    expect(left.fields.errors).toEqual({});
+  });
+
   it('cannot start a plan offline, and keeps what the Start form holds', () => {
     const none = startOf('offlineNoPlan', 'landscape');
     expect([none.load, none.offline]).toEqual(['noPlan', true]);

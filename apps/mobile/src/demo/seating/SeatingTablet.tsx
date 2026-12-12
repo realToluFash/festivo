@@ -535,7 +535,7 @@ function RoomOutside({
           {roomLine(m)}
         </Text>
       )}
-      {ready && m.bar != null && (
+      {(ready || m.load === 'start') && m.bar != null && (
         <View style={styles.stripLine}>
           <Bars m={m} go={go} />
         </View>
@@ -622,7 +622,7 @@ function RoomArea({
             {W.appearsHere}
           </Text>
         </View>
-        {m.bar != null && (
+        {!out && m.bar != null && (
           <View style={styles.startBars}>
             <Bars m={m} go={go} />
           </View>

@@ -218,15 +218,8 @@ function settled(m: Seating): Seating {
   return { ...m, undo: null, bar: null, lit: [], save: 'saved', held: true };
 }
 
-/** Offline as the plan is on a tablet: the pill, and the white bar's line over the room (sc-5034). */
-function offline(m: Seating): Seating {
-  return {
-    ...m,
-    offline: true,
-    people: [],
-    bar: { kind: 'white', words: W.changesNeedConnection, glyph: 'offline' },
-  };
-}
+/** Offline as the connection dropping leaves it, so a state opened offline and one that drops show the same (sc-5034). */
+const offline = (m: Seating): Seating => run(m, { type: 'offline' });
 
 /** Add a section, half typed: the name a dropped connection must not lose (#154413). */
 function windowSi(b: Seating): Seating {
@@ -280,13 +273,7 @@ function tablet(state: SeatingState, b: Seating): Seating {
       return { ...b, readOnly: true, people: [FOLAKE] };
     case 'offline':
     case 'backOnline':
-      return {
-        ...b,
-        offline: true,
-        comingBack: state === 'backOnline',
-        people: [],
-        bar: { kind: 'white', words: W.changesNeedConnection, glyph: 'offline' },
-      };
+      return { ...offline(b), comingBack: state === 'backOnline' };
     case 'offlineNoPlan':
       return offline({ ...b, load: 'noPlan' });
     case 'offlineStart':
