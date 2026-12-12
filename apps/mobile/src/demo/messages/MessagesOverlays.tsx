@@ -195,6 +195,11 @@ export function TellGuests({
   onRun: (run: TellRun) => void;
 }) {
   const [note, setNote] = useState(run.note);
+  const scroll = useRef<ScrollView>(null);
+  const refusedPress = stop.refused ? (stop.stop?.refused ?? 0) : 0;
+  useEffect(() => {
+    if (refusedPress > 0) scroll.current?.scrollTo({ y: 0, animated: false });
+  }, [refusedPress]);
   const figures = change.figures ?? STANDARD;
   const shown = run.figures === 'shown';
   const title = tellTitle(change, run);
@@ -411,6 +416,7 @@ export function TellGuests({
   return (
     <Sheet open={open} onClose={onNotNow} opener={opener} headingTakesFocus testID="messages.tell">
       <ScrollView
+        ref={scroll}
         style={styles.tellScroll}
         contentContainerStyle={styles.sheetBody}
         keyboardShouldPersistTaps="handled"
