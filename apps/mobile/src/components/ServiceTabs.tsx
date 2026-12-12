@@ -142,7 +142,7 @@ export function ServiceTabs({
                       }
                     : undefined
                 }
-                barRef={barStart}
+                barRef={chosen === 'service' ? barStart : undefined}
               />
             </View>
           )}
