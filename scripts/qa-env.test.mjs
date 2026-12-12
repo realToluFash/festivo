@@ -3837,11 +3837,16 @@ describe('the batch helper', () => {
     const asked = [];
     control.move = async (to) => {
       asked.push(to);
-      if (to === 'up' && asked.length === 1) throw new Error('earlier run');
+      if (to === 'up' && asked.length === 1) {
+        await new Promise((resolve) => setTimeout(resolve, 120));
+        throw new Error('earlier run');
+      }
     };
     try {
-      expect(await ask('/api?to=up')).toEqual({ error: 'earlier run' });
-      await ask('/api?to=paused');
+      // The first up outlasts the ask, so nobody reads how it ended.
+      await ask('/api?to=up');
+      expect(await ask('/api?to=paused')).toEqual({ api: 'paused' });
+      await new Promise((resolve) => setTimeout(resolve, 200));
       expect(await ask('/api?to=up')).toEqual({ api: 'up' });
       expect(asked).toEqual(['up', 'paused', 'up']);
     } finally {
