@@ -362,10 +362,12 @@ def queue_items(stories, moves=None, now=None, epics=None, ios=None, released=No
     return list(merged.values())
 
 
-def held_items(stories):
+def held_items(stories, prs=None, moves=None, now=0, ios=None):
     """A story left In QA under a tester's claim is that tester's before anything new in Ready
-    For QA, to test or to give back with `unclaim`, so no tester strands one and moves on."""
-    items = []
+    For QA, to test or to give back with `unclaim`, so no tester strands one and moves on.
+    A story left In Progress with no open pull request is its builder's the same way, and
+    comes back each day it stays so."""
+    items = held_builds(stories, prs or [], moves or {}, now, ios)
     for story in stories:
         if story["done"] or story["state"] != "In QA":
             continue
@@ -375,6 +377,26 @@ def held_items(stories):
                                [tester], "held",
                                f"sc-{story['id']} is In QA under your claim with no report",
                                QUEUE - 1, story))
+    return items
+
+
+def held_builds(stories, prs, moves, now, ios=None):
+    has_ios = machine.has_xcode if ios is None else lambda: ios
+    building = {pr["story_id"] for pr in prs if pr["state"] == "open" and pr.get("story_id")}
+    items = []
+    for story in stories:
+        if story["done"] or story.get("archived") or story["state"] != "In Progress" \
+                or story["id"] in building or "translation" in story["labels"]:
+            continue
+        if (story["id"], HELD_AT_MERGE, story["moved_at"]) in moves:
+            continue
+        role = R.builder_of(story["labels"])
+        if not R.can_take(role, story, has_ios):
+            continue
+        items.append(_item(
+            f"{role}:held:sc-{story['id']}:{story['moved_at']}:{int(now // DAY)}", role, [role],
+            "held", f"sc-{story['id']} is In Progress under your claim with no pull request",
+            QUEUE - 1, story))
     return items
 
 
@@ -876,7 +898,7 @@ def derive(stories, prs, main_run=None, last_runs=None, busy_roles=(), now=0,
         inbox_items(stories, handled, testers) + developer_items(stories, prs)
         + demo_items(stories, prs)
         + unblocked_items(stories, prs, translated, raised)
-        + review_items(stories, prs) + held_items(stories) + plan_items(stories, testers, here)
+        + review_items(stories, prs) + held_items(stories, prs, moves, now) + plan_items(stories, testers, here)
         + queue_items(stories, moves, now, epics, released=released, unlinked=unlinked,
                       testers=testers, prs=prs)
         + main_items(main_run)
