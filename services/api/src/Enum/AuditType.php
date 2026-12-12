@@ -283,6 +283,7 @@ enum AuditType: string
         'enquiry.deleted' => self::Organisation,
         'enquiry.won' => self::Organisation,
         'enquiry.event_deleted' => self::Organisation,
+        'enquiry.event_restored' => self::Organisation,
         'organisation.created' => self::Organisation,
         'organisation.plan_changed' => self::Organisation,
         'organisation.subscription_status_changed' => self::Organisation,
