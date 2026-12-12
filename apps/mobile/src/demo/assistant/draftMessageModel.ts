@@ -1,6 +1,15 @@
 import { READER_ZONE, sampleEvent } from '../events/EventsSample.ts';
+import { todayIn } from '../events/ReplyBy.ts';
 import { WEDDING } from '../guests/GuestsSample.ts';
-import { MESSAGE_MOST, SUBJECT_MOST, lengthOf } from '../messages/MessagesModel.ts';
+import {
+  type Action,
+  MESSAGE_MOST,
+  type Messages,
+  SUBJECT_MOST,
+  lengthOf,
+  onItsWay,
+  writing,
+} from '../messages/MessagesModel.ts';
 import type { Token } from '../messages/MessagesSample.ts';
 import { ADDABLE, type Audience, chipWords, countOf } from '../messages/ToAudience.ts';
 import { BOOK, type Book, type Condition } from '../messages/ToSample.ts';
@@ -58,16 +67,6 @@ export interface ChipsIn {
   firstDay: string | null;
   lastDay: string | null;
   notReplied: number;
-}
-
-/** The day in a time zone, as YYYY-MM-DD, so the chips turn over at the event's midnight, not the viewer's. */
-export function dayIn(at: Date, timeZone: string): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(at);
 }
 
 /** This story's chips: at most one, the reminder until the first day begins, the thank-you from the last day on. */
@@ -202,6 +201,64 @@ export function typedIn(fields: Fields | null): boolean {
 
 export function sameFields(one: Fields, other: Fields): boolean {
   return JSON.stringify(one) === JSON.stringify(other);
+}
+
+/** New message's words at every step of writing it (write, Preview, Check), or null: no new message, or one already on its way. */
+export function composerFields(m: Pick<Messages, 'draft' | 'thread'>): Fields | null {
+  const draft = m.draft;
+  if (draft == null || m.thread?.base != null || draft.at != null) return null;
+  if (!writing(draft) || onItsWay(draft)) return null;
+
+  return {
+    audience: audienceOfTo(draft.to, draft.audience),
+    subject: draft.subject,
+    body: draft.body,
+  };
+}
+
+/** What puts a draft in New message: the message being written takes it, and a message on its way is left to go while a new one takes it. */
+export function fillActions(fields: Fields): Action[] {
+  return [
+    { type: 'newMessage', leaveOnItsWay: true },
+    { type: 'audience', audience: fields.audience },
+    { type: 'subject', text: fields.subject },
+    { type: 'body', text: fields.body },
+  ];
+}
+
+export interface UndoIn {
+  card: CardAt;
+  used: Fields | null;
+  holding: Fields | null;
+  shown: boolean;
+}
+
+/** Undo is offered while New message is on screen holding exactly what the draft put there. */
+export function undoableOf(said: UndoIn): boolean {
+  return (
+    said.card === 'replaced' &&
+    said.used != null &&
+    said.holding != null &&
+    said.shown &&
+    sameFields(said.holding, said.used)
+  );
+}
+
+/** Undo arms once New message holds the draft, and lapses for good at the next change, even one typed back. */
+export function latchUndo(
+  card: CardAt,
+  armed: boolean,
+  undoable: boolean,
+): { card: CardAt; armed: boolean } {
+  if (undoable) return { card, armed: true };
+  if (!armed) return { card, armed };
+
+  return { card: card === 'replaced' ? 'opened' : card, armed: false };
+}
+
+/** The chips belong to the empty conversation: gone once a draft or a question has been asked. */
+export function draftChipsShown(said: { asked: boolean; chips: number; talked: boolean }): boolean {
+  return !said.asked && !said.talked && said.chips > 0;
 }
 
 export const NOT_REPLIED: Audience = {
@@ -346,25 +403,27 @@ export function draftStartOf(state: DraftState): DraftStart {
   }
 }
 
-/** The demo's fixed clocks, one either side of the sample wedding's first day. */
+/** The demo's fixed clocks: before the sample wedding's first day, and on its last. */
 export const DRAFT_CLOCK = {
   reminder: new Date('2026-11-02T10:00:00Z'),
-  thanks: new Date('2026-11-06T10:00:00Z'),
+  thanks: new Date('2026-11-07T18:00:00Z'),
 } as const;
 
-/** The sample wedding's days, turned over at the event's midnight. */
+/** The sample wedding's days from its own start and end, each turned over at the event's midnight. */
 export function chipsIn(
   start: DraftStart,
   now: Date = DRAFT_CLOCK[start.chip],
   timeZone: string = sampleEvent(WEDDING)?.timeZone ?? READER_ZONE,
 ): ChipsIn {
+  const wedding = sampleEvent(WEDDING);
+
   return {
     manage: start.manage,
     draftingOn: start.draftingOn,
     closed: false,
-    today: dayIn(now, timeZone),
-    firstDay: '2026-11-05',
-    lastDay: '2026-11-05',
+    today: todayIn(now, timeZone),
+    firstDay: wedding == null ? null : todayIn(new Date(wedding.startsAt), timeZone),
+    lastDay: wedding == null ? null : todayIn(new Date(wedding.endsAt), timeZone),
     notReplied: notRepliedCount(),
   };
 }

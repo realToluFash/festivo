@@ -376,10 +376,10 @@ export function AssistantBody({
         </View>
         {!(draft?.manage === true && draft.draftingOn) && <QuestionsOnly assistant={assistant} />}
         {run != null && <RunTalk run={run} />}
+        {draft != null && <DraftTurn draft={draft} />}
         {assistant.turns.map((turn, at) => (
           <TurnView key={at} turn={turn} areas={areas} />
         ))}
-        {draft != null && <DraftTurn draft={draft} />}
         {assistant.pending != null && (
           <View style={styles.turn}>
             <Question text={assistant.pending} />
@@ -419,7 +419,12 @@ export function AssistantBody({
           </View>
         ) : (
           <>
-            {draft != null && <DraftChips draft={draft} />}
+            {draft != null && (
+              <DraftChips
+                draft={draft}
+                talked={assistant.turns.length > 0 || assistant.pending != null}
+              />
+            )}
             {line != null && <Notice assistant={assistant} line={line} />}
             {run != null && <RunChips run={run} />}
             <View style={styles.form}>

@@ -63,10 +63,21 @@ describe('the drafting chips (sc-3994)', () => {
 
   it('turns the chips over at the event’s midnight, not the viewer’s', () => {
     const start = { manage: true, draftingOn: true, chip: 'reminder' as const };
-    const at = new Date('2026-11-04T23:30:00Z');
+    const eve = new Date('2026-11-04T23:30:00Z');
+    const lastEve = new Date('2026-11-06T23:30:00Z');
 
-    expect(draftChips(chipsIn(start, at, 'Europe/London'))).toEqual(['reminder']);
-    expect(draftChips(chipsIn(start, at, 'Africa/Lagos'))).toEqual(['thanks']);
+    expect(draftChips(chipsIn(start, eve, 'Europe/London'))).toEqual(['reminder']);
+    expect(draftChips(chipsIn(start, eve, 'Africa/Lagos'))).toEqual([]);
+    expect(draftChips(chipsIn(start, lastEve, 'Europe/London'))).toEqual([]);
+    expect(draftChips(chipsIn(start, lastEve, 'Africa/Lagos'))).toEqual(['thanks']);
+  });
+
+  it('offers the sample wedding no chip on its middle day', () => {
+    const start = { manage: true, draftingOn: true, chip: 'thanks' as const };
+    const said = chipsIn(start, new Date('2026-11-06T10:00:00Z'));
+
+    expect(said).toMatchObject({ firstDay: '2026-11-05', lastDay: '2026-11-07' });
+    expect(draftChips(said)).toEqual([]);
   });
 
   it('offers the sample wedding the reminder before its day and the thank-you after', () => {

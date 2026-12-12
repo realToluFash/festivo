@@ -12,15 +12,20 @@ import { tokens } from '../../theme/tokens.ts';
 import { TokenWords } from '../messages/MessageMarks.tsx';
 import type { DraftMessage } from './DraftState.tsx';
 import { AA } from './assistantModel.ts';
-import { DM, audienceLine, bodyOf, leftOutOf } from './draftMessageModel.ts';
+import { DM, audienceLine, bodyOf, draftChipsShown, leftOutOf } from './draftMessageModel.ts';
 
 const BODY = 16;
 const LINE = Math.ceil(BODY * 1.45);
 const SMALL = 14.5;
 
 /** sc-3994's chips, above the input in the empty conversation, with the cost line under them. */
-export function DraftChips({ draft }: { draft: DraftMessage }) {
-  if (draft.asked != null || draft.chips.length === 0) return null;
+export function DraftChips({ draft, talked }: { draft: DraftMessage; talked: boolean }) {
+  const shown = draftChipsShown({
+    asked: draft.asked != null,
+    chips: draft.chips.length,
+    talked,
+  });
+  if (!shown) return null;
 
   return (
     <View style={styles.chips} testID="draft.chips">

@@ -26,9 +26,10 @@ import {
   draftChips,
   fieldsOf,
   overviewChips,
+  latchUndo,
   proposedFor,
-  sameFields,
   typedIn,
+  undoableOf,
 } from './draftMessageModel.ts';
 
 const LOCALE = 'en-GB';
@@ -108,18 +109,10 @@ export function DraftProvider({
   }, [start]);
   const holding = link?.fields ?? null;
 
-  /** Undo holds until New message is next changed, or left, and once it has lapsed it stays lapsed. */
-  const undoable =
-    card === 'replaced' &&
-    used != null &&
-    holding != null &&
-    link?.shown === true &&
-    sameFields(holding, used);
-  if (undoable && !armed) setArmed(true);
-  if (!undoable && armed) {
-    setArmed(false);
-    if (card === 'replaced') setCard('opened');
-  }
+  const undoable = undoableOf({ card, used, holding, shown: link?.shown === true });
+  const latched = latchUndo(card, armed, undoable);
+  if (latched.armed !== armed) setArmed(latched.armed);
+  if (latched.card !== card) setCard(latched.card);
   const shown: CardAt = card === 'replaced' && !undoable ? 'opened' : card;
 
   const seed = useEffectEvent((now: ComposerLink) => {

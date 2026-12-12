@@ -1,6 +1,6 @@
 import { type Allowance, ALLOWANCE, costLine } from './assistantDraft.ts';
 import { type Draft, type Segment, type Token, TOKENS, draftOf, plainOf } from './messages.ts';
-import { TODAY_IDS, sampleEvent } from './events.ts';
+import { TODAY_IDS, sampleEvent, wallOf } from './events.ts';
 import { MESSAGE_MOST, SUBJECT_MOST, lengthOf } from './messagesRefusals.ts';
 import {
   type Audience,
@@ -73,25 +73,27 @@ export function draftChips(said: ChipsIn): Chip[] {
   return [];
 }
 
-/** The demo's fixed clocks, one either side of the sample wedding's first day. */
+/** The demo's fixed clocks: before the sample wedding's first day, and on its last. */
 export const DRAFT_CLOCK = {
   reminder: new Date('2026-11-02T10:00:00Z'),
-  thanks: new Date('2026-11-06T10:00:00Z'),
+  thanks: new Date('2026-11-07T18:00:00Z'),
 } as const;
 
-/** The sample wedding's days, turned over at the event's midnight. */
+/** The sample wedding's days from its own start and end, each turned over at the event's midnight. */
 export function chipsIn(
   start: Pick<DraftStart, 'manage' | 'draftingOn' | 'chip'>,
   now: Date = DRAFT_CLOCK[start.chip],
   timeZone: string = sampleEvent(TODAY_IDS.wed)?.timeZone ?? 'Europe/London',
 ): ChipsIn {
+  const wedding = sampleEvent(TODAY_IDS.wed);
+
   return {
     manage: start.manage,
     draftingOn: start.draftingOn,
     closed: false,
     today: dayIn(now, timeZone),
-    firstDay: '2026-11-05',
-    lastDay: '2026-11-05',
+    firstDay: wedding == null ? null : wallOf(wedding.startsAt, timeZone).date,
+    lastDay: wedding == null ? null : wallOf(wedding.endsAt, timeZone).date,
     notReplied: countOf(NOT_REPLIED, BOOK.groups) ?? 0,
   };
 }
