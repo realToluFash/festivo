@@ -10,7 +10,14 @@ import { ManagedBanner } from './managed.tsx';
 import { NIGERIAN_BROWSER, notAvailableLine, startingCountry } from './notAvailable.ts';
 import { NotAvailableLine } from './NotAvailableLine.tsx';
 import { TermsLine } from './TermsLine.tsx';
-import type { TermsMode } from './termsAtFounding.ts';
+import { Notice as Refusal } from '../components/Notice.tsx';
+import {
+  type TermsAsk,
+  type TermsMode,
+  TERMS_REFUSED,
+  linedAtOpening,
+  refusesFirst,
+} from './termsAtFounding.ts';
 import {
   type Answer,
   Answers,
@@ -472,10 +479,13 @@ export type Arrival = 'Google' | 'Apple';
 /** What the page offers before the organisation fields: the company at the address's domain, or an invitation. */
 export type Offer = 'company' | 'invitation';
 
-/** The page's own states for sc-150522: a name typed, and the Terms not published yet. */
-const TERMS_STATES: Record<string, { organisation: string; terms: TermsMode }> = {
+/** The page's own states for sc-150522, a name typed and the Terms not published yet, and sc-158263's press that did not accept the Terms in force. */
+const TERMS_STATES: Record<string, { organisation: string; terms: TermsMode; ask?: TermsAsk }> = {
   'terms-typed': { organisation: NEW_ORG.name, terms: 'line' },
   'terms-unpublished': { organisation: NEW_ORG.name, terms: 'unpublished' },
+  'terms-changed': { organisation: NEW_ORG.name, terms: 'line', ask: 'changed' },
+  'terms-missing': { organisation: NEW_ORG.name, terms: 'line', ask: 'missing' },
+  'terms-refused': { organisation: NEW_ORG.name, terms: 'line', ask: 'refused' },
 };
 
 /** sc-150613's states: opened in an English (Nigeria) browser, Save and continue pressed there, and pressed with a blank organisation name and a short number too (three lines at once, frame 19). */
@@ -520,6 +530,10 @@ export function Details({
   const [organisation, setOrganisation] = useState(
     opening?.organisation ?? (nigerian?.saved === true && !three ? SAMPLE.organisation : ''),
   );
+  const termsAsk = opening?.ask ?? null;
+  const [lined, setLined] = useState(linedAtOpening(termsAsk));
+  const [refused, setRefused] = useState(termsAsk === 'refused');
+  const refuses = useRef(refusesFirst(termsAsk));
   const terms = opening?.terms ?? 'line';
   const [startedOn] = useState(() =>
     startingCountry(nigerian == null ? navigator.languages : NIGERIAN_BROWSER, SAMPLE.country),
@@ -537,6 +551,7 @@ export function Details({
   );
   const [busy, after] = useBusy();
   const founds = !managed && !accepted && offer !== 'company';
+  const termsShown = founds && terms === 'line' && lined;
   const nameField = useRef<HTMLInputElement>(null);
   const organisationField = useRef<HTMLInputElement>(null);
   const countryField = useRef<HTMLSelectElement>(null);
@@ -579,6 +594,7 @@ export function Details({
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     if (busy || offer === 'company') return;
+    setRefused(false);
 
     const found = detailsLines(name, founds ? organisation : null, number, phone.code);
     setLines(found);
@@ -599,6 +615,12 @@ export function Details({
 
     const landing = managed ? NO_ORGANISATION : undefined;
     after(() => {
+      if (founds && terms === 'line' && refuses.current) {
+        refuses.current = false;
+        setLined(true);
+        setRefused(true);
+        return;
+      }
       if (number.trim() === '') {
         void navigate(landing ?? '/demo/today');
         return;
@@ -749,12 +771,13 @@ export function Details({
 
         {offer !== 'company' && (
           <div className="tf-close">
-            {founds && terms === 'line' && <TermsLine id="terms-line" />}
+            {refused && <Refusal kind="attention">{TERMS_REFUSED}</Refusal>}
+            {termsShown && <TermsLine id="terms-line" />}
             <button
               className="button button-primary demo-wide"
               type="submit"
               aria-busy={busy && pressed == null}
-              aria-describedby={founds && terms === 'line' ? 'terms-line' : undefined}
+              aria-describedby={termsShown ? 'terms-line' : undefined}
               {...offButton(pressed != null)}
             >
               {busy && pressed == null ? 'Saving…' : 'Save and continue'}

@@ -874,6 +874,56 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     ],
   },
   {
+    page: 'A press that did not accept the Terms · sc-158263',
+    boards: [
+      {
+        title: 'Ready to create it? · refused: the Terms changed, ask again',
+        what: 'Nothing was created, over the line; the next press creates',
+        href: '/demo/today?create=ready&terms=refused',
+      },
+      {
+        title: 'Ready to create it? · Terms changed while open',
+        what: 'Press Create organisation to be refused',
+        href: '/demo/today?create=ready&terms=changed',
+      },
+      {
+        title: 'Ready to create it? · Terms not loaded',
+        what: 'No line; press to be refused, and the line shows',
+        href: '/demo/today?create=ready&terms=missing',
+      },
+      {
+        title: 'Your organisation · refused: the Terms changed, ask again',
+        what: 'Nothing was created, over the line; Continue carries on',
+        href: '/demo/organisation?terms=refused',
+      },
+      {
+        title: 'Your organisation · Terms changed while open',
+        what: 'Press Continue to be refused',
+        href: '/demo/organisation?terms=changed',
+      },
+      {
+        title: 'Your organisation · Terms not loaded',
+        what: 'No line; press Continue to be refused, and the line shows',
+        href: '/demo/organisation?terms=missing',
+      },
+      {
+        title: 'Request withdrawn · refused: the Terms changed, ask again',
+        what: 'Nothing was created, over the line; Save and continue founds',
+        href: '/demo/organisation?state=withdrawn&terms=refused',
+      },
+      {
+        title: 'Request withdrawn · Terms changed while open',
+        what: 'Press Save and continue to be refused',
+        href: '/demo/organisation?state=withdrawn&terms=changed',
+      },
+      {
+        title: 'Request withdrawn · Terms not loaded',
+        what: 'No line; press Save and continue to be refused, and the line shows',
+        href: '/demo/organisation?state=withdrawn&terms=missing',
+      },
+    ],
+  },
+  {
     page: 'Nigeria is not available · sc-150613',
     boards: [
       {
