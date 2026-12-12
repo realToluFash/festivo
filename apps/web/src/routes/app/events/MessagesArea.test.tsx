@@ -5554,7 +5554,30 @@ describe('New message opened by Send reminder (sc-3981)', () => {
     expect(document.querySelector('.mgc-left')?.contains(document.activeElement)).toBe(false);
   });
 
-  it('opens the picker on Change, and drops the line once To no longer holds the guests it chose', async () => {
+  it('opens the picker on Change with the chosen guests ticked, and adds back a guest it left out', async () => {
+    await opened({ replied: 1, notInvited: 0 }, ['g_kwame']);
+    await waitFor(() => expect(leftOut()).toContain('1 guest who has replied was left out.'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+
+    const ticked = (name: string) =>
+      (screen.getByRole('checkbox', { name }) as HTMLInputElement).checked;
+    await screen.findByRole('checkbox', { name: 'Ada Obi' });
+    expect(ticked('Kwame Mensah')).toBe(true);
+    expect(ticked('Ada Obi')).toBe(false);
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Ada Obi' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole('list', { name: 'Chosen guests' })).getByText('Ada Obi'),
+      ).toBeTruthy(),
+    );
+    await waitFor(() => expect(leftOut()).toBe(''));
+  });
+
+  it('drops the line once To no longer holds the guests it chose', async () => {
     await opened({ replied: 2, notInvited: 0 });
     await waitFor(() => expect(leftOut()).toContain('2 guests who have replied were left out.'));
 

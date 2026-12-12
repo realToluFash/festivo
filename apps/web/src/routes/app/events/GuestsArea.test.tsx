@@ -7343,6 +7343,15 @@ describe('Send reminder from the bar and from a guest’s details (sc-3981)', ()
     expect(within(invitation()).queryByRole('button', { name: /^Send reminder/u })).toBeNull();
   });
 
+  it('offers Send reminder on a guest’s details to a member with messages.manage but not guests.manage', async () => {
+    await details(
+      EMEKA,
+      OWNER_PERMISSIONS.filter((one) => one !== 'guests.manage'),
+    );
+
+    expect(within(invitation()).getByRole('button', { name: /^Send reminder/u })).toBeTruthy();
+  });
+
   it('offers no Send reminder on a guest’s details without messages.manage, or on a Draft', async () => {
     await details(EMEKA, NO_MESSAGES);
     expect(screen.queryByRole('button', { name: /^Send reminder/u })).toBeNull();
