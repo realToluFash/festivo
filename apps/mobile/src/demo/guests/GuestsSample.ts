@@ -4,12 +4,20 @@ import { type Needs, needsOf } from './GuestNeeds.ts';
 import type { ReplyKind } from './GuestsWords.ts';
 import type { OptOuts } from './OptOuts.ts';
 import type { WhatsAppConsent } from './WhatsAppConsent.ts';
+import type { Receipt, RowLang } from './ReplyReceipt.ts';
 
 /** The boards' sample (guests-a-spec.md §17), not spec: the wedding counted as Messaging B counts it. */
 export const READER = 'Folake Adeyemi';
 export const COLLEAGUE = 'Ana Souza';
 export const REPLY_BY = '2026-11-04';
 export const TODAY = '2026-11-03';
+
+export const KWAME_RECEIPT: Receipt = {
+  id: 'kwame-r1',
+  state: 'delivered',
+  on: '2026-10-02',
+  at: '18:27',
+};
 export const OFFLINE_AS_OF = '09:32';
 export const WEDDING = 'evt-wed-4';
 
@@ -85,6 +93,11 @@ export interface SampleGuest {
   needs?: Needs;
   /** sc-1291: the email answer link the reply was confirmed from; none is the page itself, which shows no source. */
   via?: 'emailLink';
+  /** sc-4328: each reply receipt that fell due, sent or not (sc-3942's delivery record, AC, not yet built). */
+  receipts?: readonly Receipt[];
+  receiptLang?: RowLang;
+  /** sc-4328: a receipt still in its 5 minutes, when it goes; the demo says so, the product shows nothing. */
+  receiptDue?: string;
 }
 
 export type AskAgain = { kind: 'will' | 'asked'; day: string } | { kind: 'wont' };
@@ -178,6 +191,7 @@ export const GUESTS: readonly SampleGuest[] = [
     email: 'kwame.mensah@outlook.com',
     phone: '+44 7700 900412',
     group: 'Groom’s side',
+    receipts: [KWAME_RECEIPT],
   }),
   guest('lucia', 'Lucía Ortega', 'maybe', {
     when: '2026-10-18',

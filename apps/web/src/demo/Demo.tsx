@@ -140,6 +140,8 @@ import { ServiceFirePage } from './ServiceFire.tsx';
 import { AutomaticMessagesPage } from './AutomaticMessages.tsx';
 import { AUTO_STATES, AUTO_STATE_WHAT } from './automaticMessages.ts';
 import { BeforeYouCome } from './BeforeYouCome.tsx';
+import { ReplyReceipt } from './ReplyReceipt.tsx';
+import { RR_AT, RR_STATES, RR_STATE_WHAT } from './replyReceipt.ts';
 import { BYC_AT, BYC_PREVIEWS, BYC_PREVIEW_WHAT } from './beforeYouCome.ts';
 import { FIRE_STATES, FIRE_STATE_WHAT } from './serviceFire.ts';
 import { HowServiceWentPage } from './HowServiceWent.tsx';
@@ -476,6 +478,7 @@ export default function Demo() {
       <Route path="how-service-went" element={<HowServiceWentPage />} />
       <Route path="automatic-messages" element={<AutomaticMessagesPage />} />
       <Route path="before-you-come" element={<BeforeYouCome />} />
+      <Route path="reply-receipt" element={<ReplyReceipt />} />
       <Route path="service-room" element={<ServiceRoomPage />} />
       <Route path="later" element={<Later />} />
       <Route path="*" element={<NotFound />} />
@@ -1122,6 +1125,13 @@ const AUTO_PAGES = [
     states: BYC_PREVIEWS.map((state) => ({
       to: `${BYC_AT}?state=${state}`,
       name: BYC_PREVIEW_WHAT[state],
+    })),
+  },
+  {
+    name: 'The email a guest gets after replying (sc-4328)',
+    states: RR_STATES.map((state) => ({
+      to: `${RR_AT}?state=${state}`,
+      name: RR_STATE_WHAT[state],
     })),
   },
 ];

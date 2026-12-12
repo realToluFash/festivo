@@ -2,7 +2,8 @@ import { Link } from 'react-router';
 
 import { KIND_ORDER, MW, type AutoSendView, autoSendOf, legendWord } from './messages.ts';
 import { BILLING_AT } from './MessagesHeld.tsx';
-import { DeliveryMark, LeadMark, Legend, ReachBar } from './MessagesParts.tsx';
+import { DeliveryMark } from './DeliveryMark.tsx';
+import { LeadMark, Legend, ReachBar } from './MessagesParts.tsx';
 import { Head } from './MessagesThread.tsx';
 import type { BeforeSentKey, Unreached } from './messages.ts';
 

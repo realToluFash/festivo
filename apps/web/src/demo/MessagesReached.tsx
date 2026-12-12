@@ -45,9 +45,10 @@ import {
   whoOf,
 } from './messages.ts';
 import { useInbox } from './messagesContext.ts';
+import { DeliveryMark } from './DeliveryMark.tsx';
 import { StoppedAbove, StoppedSlot } from './SendingStopped.tsx';
 import { RESEND_AT, STOPPED_FOCUS, useSendingStopped } from './useSendingStopped.ts';
-import { DeliveryMark, Legend, ReachBar, WhyNot } from './MessagesParts.tsx';
+import { Legend, ReachBar, WhyNot } from './MessagesParts.tsx';
 import { MessagesBell } from './MessagesBell.tsx';
 import { Field } from '../components/SettingsParts.tsx';
 import { keepAsked, keptAsked } from './whatsAppSend.ts';

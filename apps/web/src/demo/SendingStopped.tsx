@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { Notice } from '../components/Notice.tsx';
-import { DeliveryMark } from './MessagesParts.tsx';
+import { DeliveryMark } from './DeliveryMark.tsx';
 import { noticeWords } from './sendingStopped.ts';
 import { STOPPED_FOCUS, type SendingStopped } from './useSendingStopped.ts';
 import './sendingStopped.css';
