@@ -497,7 +497,8 @@
       return { status = 200, headers = { ["Content-Type"] = "application/json" },
                body = { data = { currency_code = b.currency_code, details = details }, meta = { request_id = "development" } } }
 
-# The invoice PDF: Paddle answers with a short-lived URL, which the API then fetches.
+# The invoice PDF: Paddle answers with a short-lived URL, which the API fetches for an email and which Download
+# hands to the browser or the app. The host is `smocker`, which only the API's container resolves (sc-118997).
 - request:
     method: GET
     path:
@@ -518,6 +519,18 @@
     headers:
       Content-Type: [application/pdf]
     body: "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n"
+
+# Paddle's notifications, which the nightly run lists with status=failed to report webhooks that were never
+# delivered (`PaddleApi::undeliveredEvents()`). None failed, in Paddle's paginated shape, so the run answers on every stack.
+- request:
+    method: GET
+    path: /paddle/notifications
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"data": [], "meta": {"request_id": "development", "pagination": {"per_page": 200, "next": null, "has_more": false, "estimated_total": 0}}}
 
 # Listing a customer's transactions: the hourly contracts run looks for the invoices of contract saves that did
 # not finish (sc-121152). None by default, so the run on every stack has an answer; QA serves its own to test it.
