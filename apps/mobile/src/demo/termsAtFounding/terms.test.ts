@@ -4,7 +4,9 @@ import { describe, expect, it } from 'vitest';
 
 import { SAMPLE_NAME } from '../createOrg/CreateWalk.ts';
 import {
+  FOUNDED_LANDING,
   NAME_100,
+  askedViewOf,
   TERMS_WORDS_PT,
   termsModeOf,
   termsNameOf,
@@ -89,12 +91,47 @@ describe('the Terms line at founding (sc-150522)', () => {
     );
   });
 
-  it('puts the line over Continue, or Save and continue after a withdrawn request (#154223), on Your organisation, never naming it (pm, #153042), and none while unpublished', () => {
+  it('puts the line over Continue on Your organisation, never naming it (pm, #153042), and none while unpublished', () => {
     const step = read('app', 'demo', '(steps)', 'organisation.tsx');
 
     expect(step).toMatch(
-      /\{lined && <TermsLine name="" testID="demo\.organisation\.terms" \/>\}\s*<PrimaryButton\s+label=\{withdrawn != null \? 'Save and continue' : 'Continue'\}/u,
+      /\{lined && <TermsLine name="" testID="demo\.organisation\.terms" \/>\}\s*<PrimaryButton label="Continue"/u,
     );
-    expect(step).toMatch(/const lined = termsModeOf\(terms\) !== 'unpublished';/u);
+    expect(step.match(/const lined = termsModeOf\(terms\) !== 'unpublished';/gu)).toHaveLength(2);
+  });
+
+  it('opens the founding fields once Start my own organisation instead withdraws the request, or at once for ?state=withdrawn (#154223)', () => {
+    expect(askedViewOf('waiting', undefined)).toBe('waiting');
+    expect(askedViewOf('waiting', {})).toBe('founding');
+    expect(askedViewOf('withdrawn', undefined)).toBe('founding');
+    expect(askedViewOf(undefined, {})).toBeNull();
+    expect(askedViewOf('managed', {})).toBeNull();
+  });
+
+  it('swaps waiting for the fields inside one step, the heading taking the tap, as complete-profile.tsx does', () => {
+    const step = read('app', 'demo', '(steps)', 'organisation.tsx');
+
+    expect(step).toMatch(/const asked = askedViewOf\(state, withdrawn\);/u);
+    expect(step).toMatch(/<WaitingToJoin onWithdrawn=\{\(\) => setWithdrawn\(\{\}\)\} \/>/u);
+    expect(step).toMatch(/setTimeout\(onWithdrawn, WAIT_MS\)/u);
+    expect(step).toMatch(/<Heading title="Your organisation" answer=\{withdrawn\} \/>/u);
+    expect(step.match(/<DemoScreen\b/gu)).toHaveLength(3);
+  });
+
+  it('lays the fields out as the product does after a withdrawn request: labels over them, the line over Save and continue under Country, landing on Today', () => {
+    const step = read('app', 'demo', '(steps)', 'organisation.tsx');
+    const founding = step.slice(
+      step.indexOf('function FoundOrganisation('),
+      step.indexOf('function OwnOrganisation('),
+    );
+
+    expect(founding).toMatch(/<Field\s+label="Organisation name"/u);
+    expect(founding.indexOf('<Field label="Country"')).toBeLessThan(founding.indexOf('<TermsLine'));
+    expect(founding).not.toMatch(/foot=|InsideField/u);
+    expect(founding).toMatch(
+      /\{lined && <TermsLine name="" testID="demo\.organisation\.terms" \/>\}\s*<PrimaryButton\s+label=\{saving \? 'Saving…' : 'Save and continue'\}/u,
+    );
+    expect(founding).toMatch(/router\.replace\(FOUNDED_LANDING\)/u);
+    expect(FOUNDED_LANDING).toBe('/demo/today');
   });
 });
