@@ -70,11 +70,9 @@ describe('every desk page at a phone’s width is headed by the product’s bar 
       const order = [...bar.children].filter((one) =>
         one.matches('.sw, .today-org, .dp-menu, .desk-bell'),
       );
-      expect(order.map((one) => one.className.split(' ')[0])).toEqual([
-        order[0]?.className.split(' ')[0],
-        'dp-menu',
-        'desk-bell',
-      ]);
+      const classes = order.map((one) => one.className.split(' ')[0]);
+      expect(['sw', 'today-org']).toContain(classes[0]);
+      expect(classes.slice(1)).toEqual(['dp-menu', 'desk-bell']);
     },
   );
 
