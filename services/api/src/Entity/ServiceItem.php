@@ -217,19 +217,15 @@ class ServiceItem
         $this->changedBy = $by;
     }
 
-    /** @return array{state: string, readyIn: ?int, changedAt: ?string, changedBy: ?string, preparingSince: ?string, standing: ?StoredStanding} what undo puts back */
+    /** @return array{state: string, readyIn: ?int, changedAt: ?string, changedBy: ?string, preparingSince: ?string} what undo puts back */
     public function snapshot(): array
     {
-        return ['state' => $this->state->value, 'readyIn' => $this->readyIn, 'changedAt' => $this->changedAt?->format(\DATE_RFC3339_EXTENDED), 'changedBy' => $this->changedBy?->getId()->toRfc4122(), 'preparingSince' => $this->preparingSince?->format(\DATE_RFC3339_EXTENDED), 'standing' => $this->standing];
+        return ['state' => $this->state->value, 'readyIn' => $this->readyIn, 'changedAt' => $this->changedAt?->format(\DATE_RFC3339_EXTENDED), 'changedBy' => $this->changedBy?->getId()->toRfc4122(), 'preparingSince' => $this->preparingSince?->format(\DATE_RFC3339_EXTENDED)];
     }
 
-    /** @param array{state: string, readyIn: ?int, changedAt: ?string, changedBy: ?string, preparingSince?: ?string, standing?: ?StoredStanding} $snapshot */
+    /** @param array{state: string, readyIn: ?int, changedAt: ?string, changedBy: ?string, preparingSince?: ?string} $snapshot */
     public function restore(array $snapshot, ?User $changedBy): void
     {
-        if (Iter\contains_key($snapshot, 'standing')) {
-            $this->standing = $snapshot['standing'];
-        }
-
         $since = $snapshot['preparingSince'] ?? null;
         $this->preparingSince = null === $since ? null : new DateTimeImmutable($since);
         $this->state = ItemState::from($snapshot['state']);

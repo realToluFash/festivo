@@ -446,6 +446,19 @@ final class RunOutTest extends ServiceTestCase
     }
 
     #[Test]
+    public function runOutHasNoUndo(): void
+    {
+        $this->arrive('Adaeze Obi');
+        $this->fire();
+        $this->itemState('chicken', 'runOut');
+        $item = $this->item('chicken');
+
+        $this->post('/undo', ['subject' => Type\string()->coerce($item['id']), 'expected' => ['item' => 'runOut']]);
+        $this->assertRefused(409, ErrorCode::Conflict->type());
+        self::assertSame('runOut', $this->item('chicken')['state']);
+    }
+
+    #[Test]
     public function aChoiceNamingAnItemNotOfTheCourseARunOutItemOrAGuestItNeverReachedIsRefused(): void
     {
         $this->arrive('Adaeze Obi');

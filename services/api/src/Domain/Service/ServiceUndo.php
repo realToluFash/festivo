@@ -65,7 +65,7 @@ final readonly class ServiceUndo
         }
 
         foreach ($before['items'] as $id => $snapshot) {
-            /** @var array{state: string, readyIn: ?int, changedAt: ?string, changedBy: ?string, preparingSince?: ?string, standing?: ?array{with: ?string, ask?: bool, at: string, by: string}} $snapshot */
+            /** @var array{state: string, readyIn: ?int, changedAt: ?string, changedBy: ?string} $snapshot */
             $changedBy = null === $snapshot['changedBy'] ? null : $this->userRepository->find(Uuid::fromString($snapshot['changedBy']));
             $this->serviceItemRepository->find(Uuid::fromString($id))?->restore($snapshot, $changedBy);
         }
