@@ -1,0 +1,8 @@
+# sc-87600: Today when its events answer 500 (the proxy refuses them): cover and tabs stay, the failed box under the cover.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/
+- extendedWaitUntil: { visible: '{{t:eventsScreen.failedLoad}}', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: today-failed
+- assertVisible: { id: 'today.retry' }

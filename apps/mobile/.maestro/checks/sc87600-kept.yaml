@@ -1,0 +1,20 @@
+# sc-87600 (tablet, ${ORIENT}): Today loaded, then its events refused (500) and the app brought back: failed with the sidebar keeping its list; then held 20 s: loading with the list kept.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runScript: { file: sc87600/mode.js, env: { MODE: 'off' } }
+- openLink: ${METRO_URL}/--/
+- extendedWaitUntil: { visible: '{{t:todayScreen.thisWeek}}', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: loaded
+- runScript: { file: sc87600/mode.js, env: { MODE: '500' } }
+- runFlow: sc87600/away.yaml
+- extendedWaitUntil: { visible: '{{t:eventsScreen.failedLoad}}', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: failed-kept
+- runScript: { file: sc87600/mode.js, env: { MODE: 'delay:20000' } }
+- tapOn: { id: 'today.retry' }
+- extendedWaitUntil: { visible: '{{t:pending.loading}}', timeout: 10000 }
+- takeScreenshot: loading-kept
+- extendedWaitUntil: { visible: '{{t:todayScreen.thisWeek}}', timeout: 40000 }
+- runScript: { file: sc87600/mode.js, env: { MODE: 'off' } }

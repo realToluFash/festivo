@@ -1,0 +1,52 @@
+# sc-87600: Today failed (the proxy refuses the events with 500): Search, the bell, Events and Today's own tab, Try again failing then succeeding, then a pick in the switcher with the 500 on.
+appId: host.exp.Exponent
+---
+- runScript: { file: sc87600/mode.js, env: { MODE: '500' } }
+- openLink: ${METRO_URL}/--/
+- runFlow: sc87600/away.yaml
+- extendedWaitUntil: { visible: '{{t:eventsScreen.failedLoad}}', timeout: 30000 }
+- takeScreenshot: away-failed
+- tapOn: { id: 'today.search' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { notVisible: { id: 'today.retry' }, timeout: 5000 }
+- takeScreenshot: search
+- tapOn: { id: 'search.cancel' }
+- extendedWaitUntil: { visible: '{{t:eventsScreen.failedLoad}}', timeout: 30000 }
+- tapOn: '{{t:notifications.bell}}.*'
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { notVisible: { id: 'today.retry' }, timeout: 5000 }
+- takeScreenshot: bell
+- tapOn: { point: '15%,8%' }
+- extendedWaitUntil: { visible: '{{t:eventsScreen.failedLoad}}', timeout: 30000 }
+- tapOn: { id: 'tab-events' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { notVisible: { id: 'today.retry' }, timeout: 5000 }
+- takeScreenshot: events-tab
+- tapOn: { point: '17%,94%' }
+- extendedWaitUntil: { visible: '{{t:eventsScreen.failedLoad}}', timeout: 30000 }
+- tapOn: { id: 'tab-today' }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: 'today.retry' }
+- takeScreenshot: today-tab
+- tapOn: { id: 'today.retry' }
+- extendedWaitUntil: { visible: '{{t:eventsScreen.failedLoad}}', timeout: 30000 }
+- takeScreenshot: retry-fails
+- runScript: { file: sc87600/mode.js, env: { MODE: 'off' } }
+- tapOn: { id: 'today.retry' }
+- extendedWaitUntil: { visible: '{{t:todayScreen.thisWeek}}', timeout: 30000 }
+- takeScreenshot: retry-loads
+- runScript: { file: sc87600/mode.js, env: { MODE: '500' } }
+- tapOn: { id: 'home.switchOrganisation' }
+- extendedWaitUntil: { visible: { id: 'switcher.heading' }, timeout: 15000 }
+- tapOn: { id: 'switcher.tile.01a26850-11d5-7d61-9e4e-54418a97ec9b' }
+- extendedWaitUntil: { visible: '{{t:eventsScreen.failedLoad}}', timeout: 30000 }
+- takeScreenshot: picked-failed
+- runScript: { file: sc87600/mode.js, env: { MODE: 'delay:6000' } }
+- tapOn: { id: 'home.switchOrganisation' }
+- extendedWaitUntil: { visible: { id: 'switcher.heading' }, timeout: 15000 }
+- tapOn: { id: 'switcher.tile.01a2684f-ca9d-72fa-8a5d-9def3aecff5a' }
+- extendedWaitUntil: { visible: '{{t:pending.loading}}', timeout: 10000 }
+- takeScreenshot: picked-loading
+- extendedWaitUntil: { visible: '{{t:todayScreen.thisWeek}}', timeout: 30000 }
+- takeScreenshot: picked-loaded
+- runScript: { file: sc87600/mode.js, env: { MODE: 'off' } }

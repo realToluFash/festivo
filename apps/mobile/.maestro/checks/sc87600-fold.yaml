@@ -1,0 +1,20 @@
+# sc-87600: Today loaded and scrolled past its fold, then its events refused (500) and the app brought back: the cover at full height with no band; then Try again lands loaded and a tap where the band sat opens nothing.
+appId: host.exp.Exponent
+---
+- runScript: { file: sc87600/mode.js, env: { MODE: 'off' } }
+- openLink: ${METRO_URL}/--/
+- extendedWaitUntil: { visible: '{{t:todayScreen.thisWeek}}', timeout: 30000 }
+- swipe: { start: '50%,80%', end: '50%,20%', duration: 600 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: 'today.search' }
+- takeScreenshot: scrolled
+- runScript: { file: sc87600/mode.js, env: { MODE: '500' } }
+- runFlow: sc87600/away.yaml
+- extendedWaitUntil: { visible: '{{t:eventsScreen.failedLoad}}', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: failed-after-fold
+- runScript: { file: sc87600/mode.js, env: { MODE: 'off' } }
+- tapOn: { id: 'today.retry' }
+- extendedWaitUntil: { visible: '{{t:todayScreen.thisWeek}}', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: retry-landed

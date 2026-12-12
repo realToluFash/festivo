@@ -1,0 +1,12 @@
+# sc-87600 (tablet, ${ORIENT}): Today while its events take 20 s (the proxy holds them): empty under the cover, then Loading under the cover, then loaded.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/
+- extendedWaitUntil: { visible: { id: 'home.switchOrganisation' }, timeout: 5000 }
+- takeScreenshot: today-loading-first
+- extendedWaitUntil: { visible: '{{t:pending.loading}}', timeout: 20000 }
+- takeScreenshot: today-loading
+- extendedWaitUntil:
+    { visible: '{{t:todayScreen.thisWeek}}|{{t:todayScreen.firstTitle}}', timeout: 40000 }
+- takeScreenshot: today-loading-landed

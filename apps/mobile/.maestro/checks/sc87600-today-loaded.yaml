@@ -1,0 +1,8 @@
+# sc-87600: Today with its events loaded (the proxy passes the read), for the regression and the cover's words.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/
+- extendedWaitUntil:
+    { visible: '{{t:todayScreen.thisWeek}}|{{t:todayScreen.firstTitle}}', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: today-loaded
