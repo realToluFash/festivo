@@ -699,7 +699,7 @@ function tablet(state: SeatingState, b: Seating): Seating {
     case 'tables':
       return { ...seat, view: 'Tables' };
     case 'tablesPicked':
-      return { ...kwame, view: 'Tables', lit: ['t8'] };
+      return { ...kwame, view: 'Tables' };
     case 'list':
       return { ...seat, view: 'List' };
     case 'listOpen':
