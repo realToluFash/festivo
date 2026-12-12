@@ -34,6 +34,7 @@ import {
   reduce,
   roomSharedWords,
   startOf,
+  upperLiveOf,
   withRate,
 } from './BudgetModel.ts';
 import { LINES, REMOVED_PAYER, TODAY, type PayerKey } from './BudgetSample.ts';
@@ -108,6 +109,13 @@ export function BudgetScreen({
     const timer = setTimeout(() => go({ type: 'liveChange', words }), LIVE_MS);
     return () => clearTimeout(timer);
   }, [live, locale]);
+
+  useEffect(() => {
+    const arriving = upperLiveOf(state, locale);
+    if (arriving == null) return undefined;
+    const timer = setTimeout(() => go({ type: 'headsChange', ...arriving }), LIVE_MS);
+    return () => clearTimeout(timer);
+  }, [state, locale]);
 
   const ceilingLive = m.ceilingLive;
   useEffect(() => {
