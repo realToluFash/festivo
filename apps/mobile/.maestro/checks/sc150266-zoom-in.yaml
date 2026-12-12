@@ -1,0 +1,9 @@
+# sc-150266: on a Floor plan open in Arrange, zoom in ${TIMES} steps with the zoom pill's plus, then a screenshot. Vars: TIMES.
+appId: host.exp.Exponent
+---
+- repeat:
+    times: ${TIMES}
+    commands:
+      - tapOn: { point: '913,740' }
+      - waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: zoomed

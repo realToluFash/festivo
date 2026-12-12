@@ -1,0 +1,7 @@
+# sc-150266: on a Floor plan already open in Arrange, one slow drag (written per run by the tester), recorded while it is held.
+appId: host.exp.Exponent
+---
+- swipe:
+    start: 870, 332
+    end: 935, 520
+    duration: 6000
