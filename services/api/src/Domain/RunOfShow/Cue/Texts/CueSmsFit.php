@@ -24,8 +24,8 @@ final class CueSmsFit
     /**
      * The fields give way in the order given, a character at a time, each ending in "…". A first round keeps each to its first 10 characters; only a text still over cuts them shorter, in the same order. A text that would otherwise go as GSM-7 ends them in "..." instead, since "…" would make the whole text Unicode. A cut no shorter than its field whole is not made.
      *
-     * @param array<string, ?string>                  $fields
-     * @param list<string>                            $order
+     * @param array<string, ?string>                   $fields
+     * @param list<string>                             $order
      * @param callable(array<string, ?string>): string $text
      */
     public static function within(array $fields, array $order, callable $text): string

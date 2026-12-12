@@ -6,6 +6,7 @@ namespace App\Entity;
 
 use App\Enum\CueCorrection;
 use DateTimeImmutable;
+use DateTimeZone;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Uid\Uuid;
@@ -102,7 +103,7 @@ class CueText
     public function sentAt(DateTimeImmutable $at, DateTimeImmutable $saidStartsAt): void
     {
         $this->sent = true;
-        $this->saidStartsAt = $saidStartsAt;
+        $this->saidStartsAt = $saidStartsAt->setTimezone(new DateTimeZone('UTC'));
         $this->settledAt = $at;
         $this->hold = null;
     }

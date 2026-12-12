@@ -47,7 +47,7 @@ use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\HttpClient\Response\MockResponse;
 
-/** Text me 10 minutes before I'm on (sc-14611): the code, its caps and refusals, the credits set aside, the texts as the night moves, and the number's erasure. */
+/** Text me 10 minutes before I'm on (sc-14611): the code, its caps and refusals, the credits set aside, the texts as the night moves, their one correction when a cue moves later (sc-14700), and the number's erasure. */
 final class CueTextsTest extends ApiTestCase
 {
     use ClockSensitiveTrait;
@@ -1017,6 +1017,258 @@ final class CueTextsTest extends ApiTestCase
         self::assertSame([], self::service(RecordingWhatsAppSender::class)->templates);
     }
 
+    #[Test]
+    public function anEditTenMinutesLaterAfterTheTextSendsOneCorrectionOnItsChannel(): void
+    {
+        $token = $this->tokenFor('Tunde');
+        $this->turnOn($token, self::NIGERIAN, 'NG');
+        $this->runAt('2027-03-06T12:50:00Z');
+
+        $this->edit('Welcome', ['startsAt' => '2027-03-06T14:10']);
+        $this->runAt('2027-03-06T12:51:00Z');
+
+        self::assertSame([['soirely_cue_later', 'en', ['Ìrè Events', 'Tunde', 'Welcome', '14:10'], $token]], $this->corrections());
+        self::assertSame(['sent', 'held', 'held'], Vec\map($this->texts($token)['cues'], static fn (array $cue): mixed => $cue['text']), 'the cue page is unchanged');
+    }
+
+    #[Test]
+    public function aMoveThatPutsTheCueLaterAfterTheTextSendsOneCorrection(): void
+    {
+        $this->turnOn($this->tokenFor('Tunde'), self::NIGERIAN, 'NG');
+        $this->runAt('2027-03-06T12:50:00Z');
+
+        $this->moveToEnd('Welcome');
+        $this->runAt('2027-03-06T12:51:00Z');
+
+        self::assertSame([['Welcome', '14:30']], Vec\map($this->corrections(), static fn (array $sent): array => [$sent[2][2], $sent[2][3]]), 'Welcome now follows Ceremony, which moved up to 14:00');
+    }
+
+    #[Test]
+    public function aCueGetsOneCorrectionAtMostWhateverChangesAfterIt(): void
+    {
+        $this->turnOn($this->tokenFor('Tunde'), self::NIGERIAN, 'NG');
+        $this->runAt('2027-03-06T12:50:00Z');
+        $this->edit('Welcome', ['startsAt' => '2027-03-06T14:10']);
+        $this->runAt('2027-03-06T12:51:00Z');
+
+        $this->edit('Welcome', ['startsAt' => '2027-03-06T14:40']);
+        $this->runAt('2027-03-06T12:52:00Z');
+
+        self::assertCount(1, $this->corrections());
+    }
+
+    #[Test]
+    #[TestWith(['2027-03-06T14:09'])]
+    #[TestWith(['2027-03-06T14:05'])]
+    public function noCorrectionForAChangeUnderTenMinutes(string $startsAt): void
+    {
+        $this->turnOn($this->tokenFor('Tunde'), self::NIGERIAN, 'NG');
+        $this->runAt('2027-03-06T12:50:00Z');
+
+        $this->edit('Welcome', ['startsAt' => $startsAt]);
+        $this->runAt('2027-03-06T12:51:00Z');
+
+        self::assertSame([], $this->corrections());
+    }
+
+    #[Test]
+    public function noCorrectionForAChangeEarlier(): void
+    {
+        $this->turnOn($this->tokenFor('Tunde'), self::NIGERIAN, 'NG');
+        $this->edit('Welcome', ['startsAt' => '2027-03-06T14:20']);
+        $this->runAt('2027-03-06T13:10:00Z');
+        self::assertContains('Welcome', $this->textedCues());
+
+        $this->edit('Welcome', ['startsAt' => '2027-03-06T14:15']);
+        $this->runAt('2027-03-06T13:11:00Z');
+
+        self::assertSame([], $this->corrections());
+    }
+
+    #[Test]
+    public function noCorrectionForAnItemRunningOverNorForAnEditThatLeavesTheCueWhereItWas(): void
+    {
+        $this->ownedBy('Welcome', 'Bisi');
+        $this->ownedBy('Ceremony', 'Tunde');
+        $this->turnOn($this->tokenFor('Tunde'), self::NIGERIAN, 'NG');
+        self::mockTime(new DateTimeImmutable('2027-03-06T13:00:00Z'));
+        $this->pressed('Welcome', 'start');
+        $this->runAt('2027-03-06T13:20:00Z');
+        self::assertContains('Ceremony', $this->textedCues());
+
+        $this->runAt('2027-03-06T13:45:00Z');
+        $this->edit('Ceremony', ['note' => 'Rings from the best man']);
+        $this->runAt('2027-03-06T13:46:00Z');
+
+        self::assertSame([], $this->corrections(), 'Welcome running 15 minutes over moved Ceremony, not the edit');
+    }
+
+    #[Test]
+    public function noCorrectionOnceTheCueIsSkipped(): void
+    {
+        $this->turnOn($this->tokenFor('Tunde'), self::NIGERIAN, 'NG');
+        $this->runAt('2027-03-06T12:50:00Z');
+        $this->edit('Welcome', ['startsAt' => '2027-03-06T14:20']);
+
+        $this->pressed('Welcome', 'skip');
+        $this->runAt('2027-03-06T12:51:00Z');
+
+        self::assertSame([], $this->corrections());
+        self::assertSame('dropped', $this->correctionOf('Welcome'));
+    }
+
+    #[Test]
+    public function aCorrectionDueWhileTheOwnersOtherCueRunsGoesWhenItEnds(): void
+    {
+        $this->ownedBy('Welcome', 'Bisi');
+        $this->ownedBy('Ceremony', 'Tunde');
+        $this->turnOn($this->tokenFor('Tunde'), self::NIGERIAN, 'NG');
+        self::mockTime(new DateTimeImmutable('2027-03-06T13:00:00Z'));
+        $this->pressed('Welcome', 'start');
+        $this->runAt('2027-03-06T13:20:00Z');
+        self::mockTime(new DateTimeImmutable('2027-03-06T13:21:00Z'));
+        $this->pressed('Toasts', 'start');
+
+        $this->edit('Ceremony', ['startsAt' => '2027-03-06T15:00']);
+        $this->runAt('2027-03-06T13:22:00Z');
+        self::assertSame([], $this->corrections(), 'Toasts is running');
+
+        self::mockTime(new DateTimeImmutable('2027-03-06T13:25:00Z'));
+        $this->pressed('Toasts', 'done');
+        $this->runAt('2027-03-06T13:26:00Z');
+
+        self::assertSame([['Ceremony', '15:00']], Vec\map($this->corrections(), static fn (array $sent): array => [$sent[2][2], $sent[2][3]]));
+    }
+
+    #[Test]
+    public function aCorrectionDueWhileTheOwnersOtherCueRunsIsDroppedOnceItsOwnCueHasStarted(): void
+    {
+        $this->ownedBy('Welcome', 'Bisi');
+        $this->ownedBy('Ceremony', 'Tunde');
+        $this->turnOn($this->tokenFor('Tunde'), self::NIGERIAN, 'NG');
+        self::mockTime(new DateTimeImmutable('2027-03-06T13:00:00Z'));
+        $this->pressed('Welcome', 'start');
+        $this->runAt('2027-03-06T13:20:00Z');
+        self::mockTime(new DateTimeImmutable('2027-03-06T13:21:00Z'));
+        $this->pressed('Toasts', 'start');
+        $this->edit('Ceremony', ['startsAt' => '2027-03-06T15:00']);
+        $this->runAt('2027-03-06T13:22:00Z');
+
+        self::mockTime(new DateTimeImmutable('2027-03-06T13:24:00Z'));
+        $this->pressed('Welcome', 'done');
+        $this->pressed('Ceremony', 'start');
+        self::mockTime(new DateTimeImmutable('2027-03-06T13:25:00Z'));
+        $this->pressed('Toasts', 'done');
+        $this->runAt('2027-03-06T13:26:00Z');
+
+        self::assertSame([], $this->corrections());
+        self::assertSame('dropped', $this->correctionOf('Ceremony'));
+    }
+
+    #[Test]
+    public function aCorrectionTheCreditsDoNotCoverIsHeldAndGoesOnceTheyReturn(): void
+    {
+        $this->turnOn($this->tokenFor('Tunde'), self::NIGERIAN, 'NG');
+        $this->runAt('2027-03-06T12:50:00Z');
+        $this->setCredits(0);
+        $this->spendIncluded();
+        $held = $this->holds('whatsapp');
+        $this->edit('Welcome', ['startsAt' => '2027-03-06T14:20']);
+
+        $this->runAt('2027-03-06T12:51:00Z');
+        self::assertSame([], $this->corrections());
+        self::assertSame(['pending', 'credits'], $this->correctionDelivery());
+        self::assertSame($held, $this->holds('whatsapp'), 'nothing is set aside for a correction');
+
+        $this->setCredits(100000);
+        $this->runAt('2027-03-06T12:52:00Z');
+
+        self::assertCount(1, $this->corrections());
+        self::assertSame('sent', $this->correctionDelivery()[0]);
+    }
+
+    #[Test]
+    public function aCorrectionStillHeldForCreditsWhenItsCueIsDueIsRecordedTooLate(): void
+    {
+        $this->ownedBy('Welcome', 'Bisi');
+        $this->ownedBy('Ceremony', 'Tunde');
+        $this->turnOn($this->tokenFor('Tunde'), self::NIGERIAN, 'NG');
+        self::mockTime(new DateTimeImmutable('2027-03-06T13:00:00Z'));
+        $this->pressed('Welcome', 'start');
+        $this->runAt('2027-03-06T13:20:00Z');
+        $this->setCredits(0);
+        $this->spendIncluded();
+        $this->edit('Ceremony', ['startsAt' => '2027-03-06T14:45']);
+        $this->runAt('2027-03-06T13:21:00Z');
+
+        self::mockTime(new DateTimeImmutable('2027-03-06T13:44:00Z'));
+        $this->pressed('Welcome', 'done');
+        $this->pressed('Ceremony', 'start');
+        $this->setCredits(100000);
+        $this->runAt('2027-03-06T13:46:00Z');
+
+        self::assertSame([], $this->corrections());
+        self::assertSame('too_late', $this->correctionDelivery()[0]);
+    }
+
+    #[Test]
+    #[TestWith(['stop'])]
+    #[TestWith(['replace'])]
+    #[TestWith(['finished'])]
+    public function noCorrectionOnceTextsHaveStopped(string $how): void
+    {
+        $token = $this->tokenFor('Tunde');
+        $this->turnOn($token, self::NIGERIAN, 'NG');
+        $this->runAt('2027-03-06T12:50:00Z');
+        $this->edit('Welcome', ['startsAt' => '2027-03-06T14:20']);
+
+        match ($how) {
+            'stop' => $this->post('/api/cue-links/texts/stop', ['token' => $token]),
+            'replace' => $this->as('POST', '/api/events/' . $this->eventId . '/cue-links/replace', ['owner' => 'Tunde']),
+            default => self::service(Connection::class)->executeStatement("UPDATE events SET status = 'ended', ended_at = :now WHERE id = :id", ['now' => '2027-03-06 12:50:00', 'id' => $this->eventId]),
+        };
+        self::em()->clear();
+        $this->runAt('2027-03-06T12:51:00Z');
+
+        self::assertSame([], $this->corrections());
+    }
+
+    #[Test]
+    public function theCorrectionGoesBySmsWithinThreePartsAsTheTextDid(): void
+    {
+        $token = $this->tokenFor('Tunde');
+        $this->turnOn($token, self::AMERICAN, 'US');
+        $this->runAt('2027-03-06T12:50:00Z');
+
+        $this->edit('Welcome', ['startsAt' => '2027-03-06T14:10']);
+        $this->runAt('2027-03-06T12:51:00Z');
+
+        $sent = Vec\values(Vec\filter(self::service(RecordingTextMessageSender::class)->sent, static fn (array $sent): bool => Str\contains($sent['body'], 'Welcome')));
+        self::assertCount(2, $sent, 'the text, then its correction');
+        $body = $sent[1]['body'];
+        self::assertStringStartsWith('Ìrè Events: Tunde, Welcome is now about 14:10.', $body);
+        self::assertStringContainsString('/c/' . $token, $body);
+        self::assertLessThanOrEqual(3, SmsSegmentCounter::count($body)->parts);
+        self::assertSame([], self::service(RecordingWhatsAppSender::class)->templates);
+    }
+
+    #[Test]
+    public function theCorrectionGoesInTheLanguageOfTheTextItCorrects(): void
+    {
+        $token = $this->tokenFor('Tunde');
+        $this->sendCode($token, self::NIGERIAN, 'NG', 'fr');
+        $this->post('/api/cue-links/texts/verify', ['token' => $token, 'code' => $this->codeTo(self::NIGERIAN)]);
+        self::assertSame(204, $this->statusCode(), $this->raw());
+        $this->runAt('2027-03-06T12:50:00Z');
+
+        $this->edit('Welcome', ['startsAt' => '2027-03-06T14:10']);
+        $this->runAt('2027-03-06T12:51:00Z');
+
+        $templates = self::service(RecordingWhatsAppSender::class)->templates;
+        self::assertSame(['soirely_cue_soon_place', 'soirely_cue_later'], Vec\map($templates, static fn (array $sent): string => $sent['message']->name));
+        self::assertSame(['fr', 'fr'], Vec\map($templates, static fn (array $sent): string => $sent['message']->language));
+    }
+
     private function turnOn(#[SensitiveParameter] string $token, string $number, string $country): void
     {
         $this->sendCode($token, $number, $country);
@@ -1025,9 +1277,72 @@ final class CueTextsTest extends ApiTestCase
         self::assertSame(204, $this->statusCode(), $this->raw());
     }
 
-    private function sendCode(#[SensitiveParameter] string $token, string $number, string $country): void
+    private function sendCode(#[SensitiveParameter] string $token, string $number, string $country, string $locale = 'en'): void
     {
-        $this->post('/api/cue-links/texts/code', ['token' => $token, 'number' => $number, 'countryCode' => $country, 'locale' => 'en']);
+        $this->post('/api/cue-links/texts/code', ['token' => $token, 'number' => $number, 'countryCode' => $country, 'locale' => $locale]);
+    }
+
+    /** @param array<string, mixed> $changes over the item as it now stands, its start as the event's local time */
+    private function edit(string $title, array $changes): void
+    {
+        $item = Iter\search($this->scheduleItems(), static fn (array $one): bool => $title === $one['title']) ?? self::fail('no item ' . $title);
+        $body = [
+            'title' => $item['title'],
+            'startsAt' => Str\slice(Type\string()->coerce($item['startsAt']), 0, 16),
+            'lengthMinutes' => $item['lengthMinutes'],
+            'place' => $item['place'],
+            'ownerName' => $item['ownerName'],
+            'note' => $item['note'],
+        ];
+        $who = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no user');
+        $this->client->request('PUT', '/api/events/' . $this->eventId . '/schedule/items/' . $this->items[$title], server: [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_AUTHORIZATION' => 'Bearer ' . self::service(JWTTokenManagerInterface::class)->create($who),
+            'HTTP_IF_MATCH' => '"' . Type\int()->coerce($item['version']) . '"',
+        ], content: Json\encode([...$body, ...$changes]));
+        self::assertSame(200, $this->statusCode(), $this->raw());
+    }
+
+    private function moveToEnd(string $title): void
+    {
+        $items = $this->scheduleItems();
+        $place = (Iter\search($items, static fn (array $one): bool => $title === $one['title']) ?? self::fail('no item ' . $title))['place'];
+        $seen = Vec\map(
+            Vec\filter($items, static fn (array $one): bool => $place === $one['place']),
+            static fn (array $one): array => ['id' => Type\string()->coerce($one['id']), 'version' => Type\int()->coerce($one['version'])],
+        );
+        $this->as('POST', '/api/events/' . $this->eventId . '/schedule/items/' . $this->items[$title] . '/moves', ['to' => 'end', 'after' => null, 'seen' => $seen]);
+        self::assertSame(200, $this->statusCode(), $this->raw());
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function scheduleItems(): array
+    {
+        $answer = $this->as('GET', '/api/events/' . $this->eventId . '/schedule');
+
+        return Type\shape(['items' => Type\vec(Type\dict(Type\string(), Type\mixed()))], true)->coerce($answer['schedule'] ?? null)['items'];
+    }
+
+    /** @return list<array{0: string, 1: string, 2: list<mixed>, 3: ?string}> each WhatsApp correction's template, language, body and button, in the order sent */
+    private function corrections(): array
+    {
+        return Vec\map(
+            Vec\values(Vec\filter(self::service(RecordingWhatsAppSender::class)->templates, static fn (array $sent): bool => 'soirely_cue_later' === $sent['message']->name)),
+            static fn (array $sent): array => [$sent['message']->name, $sent['message']->language, $sent['message']->body, $sent['message']->button],
+        );
+    }
+
+    private function correctionOf(string $title): mixed
+    {
+        return self::service(Connection::class)->fetchOne('SELECT correction FROM cue_texts WHERE item_id = ?', [$this->items[$title]]);
+    }
+
+    /** @return array{0: mixed, 1: mixed} the correction's delivery status, and what it is held for */
+    private function correctionDelivery(): array
+    {
+        $row = self::service(Connection::class)->fetchNumeric("SELECT status, held FROM notification_deliveries WHERE type = 'run_of_show.cue_later'") ?: self::fail('no correction was queued');
+
+        return [$row[0] ?? null, $row[1] ?? null];
     }
 
     private function ownedBy(string $title, string $owner): void

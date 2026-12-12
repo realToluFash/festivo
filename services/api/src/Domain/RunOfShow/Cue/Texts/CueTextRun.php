@@ -216,15 +216,14 @@ final readonly class CueTextRun
 
         $item = $text->getItem();
         $cue = null === $item ? null : $byItem[$item->getId()->toRfc4122()] ?? null;
-        $gone = null === $cue || $cue['running'];
 
         if (CueCorrection::Queued === $correction) {
-            $this->cueTextQueue->sendBy($text, $gone ? $now->modify('-1 second') : $cue['startsAt']);
+            $this->cueTextQueue->sendBy($text, null === $cue || $cue['running'] ? $now->modify('-1 second') : $cue['startsAt']);
 
             return false;
         }
 
-        if ($gone) {
+        if (null === $cue || $cue['running']) {
             $text->correct(CueCorrection::Dropped);
 
             return true;

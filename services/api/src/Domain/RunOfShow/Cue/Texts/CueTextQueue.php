@@ -18,6 +18,7 @@ use App\Enum\NotificationDeliveryStatus;
 use App\Enum\NotificationPriority;
 use App\Enum\ScheduledNotificationStatus;
 use DateTimeImmutable;
+use DateTimeZone;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Types\Types;
 use Psl\Json;
@@ -38,7 +39,7 @@ final readonly class CueTextQueue
         return $this->connection->transactional(function () use ($text, $number, $item, $name, $startsAt, $now): bool {
             $claimed = $this->connection->executeStatement(
                 'UPDATE cue_texts SET sent = true, settled_at = :now, hold = NULL, said_starts_at = :said WHERE id = :id AND settled_at IS NULL AND hold IS NOT NULL',
-                ['now' => $now, 'said' => $startsAt, 'id' => $text->getId()->toRfc4122()],
+                ['now' => $now, 'said' => $startsAt->setTimezone(new DateTimeZone('UTC')), 'id' => $text->getId()->toRfc4122()],
                 ['now' => Types::DATETIME_IMMUTABLE, 'said' => Types::DATETIME_IMMUTABLE],
             );
 
@@ -71,7 +72,7 @@ final readonly class CueTextQueue
                 return false;
             }
 
-            $this->insert(CueCorrectionNotice::NAME, $text, null, $number, $item, $name, $startsAt, $now, $startsAt);
+            $this->insert(CueCorrectionNotice::NAME, $text, null, $number, $item, $name, $startsAt, $now, $startsAt->setTimezone(new DateTimeZone('UTC')));
 
             return true;
         });
@@ -82,7 +83,7 @@ final readonly class CueTextQueue
     {
         $this->connection->executeStatement(
             'UPDATE notification_deliveries SET send_by = :by WHERE type = :type AND source_id = :text AND status = :pending AND send_by IS DISTINCT FROM :by',
-            ['by' => $by, 'type' => CueCorrectionNotice::NAME, 'text' => $text->getId()->toRfc4122(), 'pending' => NotificationDeliveryStatus::Pending->value],
+            ['by' => $by->setTimezone(new DateTimeZone('UTC')), 'type' => CueCorrectionNotice::NAME, 'text' => $text->getId()->toRfc4122(), 'pending' => NotificationDeliveryStatus::Pending->value],
             ['by' => Types::DATETIME_IMMUTABLE],
         );
     }
