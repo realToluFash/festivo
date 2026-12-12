@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { __setSessionState } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { routes } from '../../index.tsx';
+import { cssRule, stylesheet } from '../../../test-styles.ts';
 
 const IRE = membership({ id: 'org_1', name: 'Ìrè Events' });
 
@@ -281,7 +282,7 @@ describe('How service went (sc-4029)', () => {
     for (const line of [
       'No course was fired.',
       'Nothing ran out.',
-      'No guest had a flag.',
+      'No flagged guest was due an order.',
       'This event had no tables.',
       'No requests were raised.',
     ])
@@ -365,6 +366,14 @@ describe('How service went (sc-4029)', () => {
     await waitFor(() => expect(sent).toContain('GET /api/events/ev_1'));
     await screen.findByRole('heading', { level: 1 });
     expect(sent).not.toContain(`${SERVICE}/how-it-went`);
+  });
+
+  it('breaks the table’s cells at spaces only, never inside a word', () => {
+    const sheet = stylesheet(import.meta.dirname, 'howServiceWent.css');
+
+    expect(cssRule('.went-table th,\n.went-table td', sheet)).toContain(
+      'overflow-wrap: break-word;',
+    );
   });
 });
 

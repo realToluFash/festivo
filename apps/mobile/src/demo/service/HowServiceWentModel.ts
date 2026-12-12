@@ -57,7 +57,7 @@ export const EMPTY = {
   sentBack: 'No course was fired.',
   kitchen: 'No item was preparing.',
   ranOut: 'Nothing ran out.',
-  flags: 'No guest had a flag.',
+  flags: 'No flagged guest was due an order.',
   sections: 'This event had no tables.',
   nobodyOnSection: 'Nobody worked this section.',
   requests: 'No requests were raised.',

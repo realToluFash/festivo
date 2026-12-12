@@ -124,7 +124,7 @@
 .went-table td {
   padding: var(--spaceMd) var(--spaceLg);
   border-bottom: var(--borderDivider);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   text-align: left;
   vertical-align: top;
 }
