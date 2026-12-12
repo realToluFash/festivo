@@ -10,7 +10,6 @@ import type { Action } from './SeatingActs.ts';
 import { free } from './SeatingGeometry.ts';
 import {
   type Seating,
-  editable,
   hexOf,
   isPickedChair,
   itemOf,
@@ -38,13 +37,14 @@ export function tile(m: Seating, it: Item) {
 
 function ChairActions({ m, go, it, chair }: { m: Seating; go: Go; it: Item; chair: number }) {
   const state = it.chairs[chair]?.state;
-  if (!editable(m) || state == null) return null;
+  if (!seatable(m) || state == null) return null;
   return (
     <View style={styles.actions}>
       {state === 'taken' && (
         <TextAction
           label={W.unseat}
           onPress={() => go({ type: 'unseat', id: it.id, chair })}
+          off={m.offline}
           testID="seating.sheet.unseat"
         />
       )}
@@ -52,12 +52,14 @@ function ChairActions({ m, go, it, chair }: { m: Seating; go: Go; it: Item; chai
         <TextAction
           label={W.moveTo}
           onPress={() => go({ type: 'sheet', sheet: { kind: 'move', id: it.id, chair } })}
+          off={m.offline}
           testID="seating.sheet.moveTo"
         />
       )}
       <TextAction
         label={state === 'unusable' ? W.markUsable : W.markUnusable}
         onPress={() => go({ type: 'mark', id: it.id, chair })}
+        off={m.offline}
         testID="seating.sheet.mark"
       />
     </View>
