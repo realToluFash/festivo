@@ -31,5 +31,6 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - tapOn: { id: 'seating\.item\.${TABLE}' }
 - scrollUntilVisible: { element: { id: 'seating\.field\.across' }, timeout: 10000 }
+- extendedWaitUntil: { visible: { id: 'seating\.field\.across' }, timeout: 10000 }
 - waitForAnimationToEnd
 - takeScreenshot: arrange-chosen
