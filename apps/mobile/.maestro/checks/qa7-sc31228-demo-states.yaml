@@ -1,0 +1,51 @@
+# sc-31228 (qa7): the app demo /demo/consultations at ownerBooking, cancelConfirm, closeLostCount, calendarEventsAndMilestones, notifications and feed, one screen each.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/consultations?state=ownerBooking
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*{{t:any:calendar.consultation}}.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- assertVisible: '.*{{t:any:calendar.consultation}}.*'
+- takeScreenshot: demo-ownerBooking
+- openLink: ${METRO_URL}/--/demo/consultations?state=cancelConfirm
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*{{t:any:calendar.consultation}}.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- assertVisible: '.*{{t:any:calendar.consultation}}.*'
+- takeScreenshot: demo-cancelConfirm
+- openLink: ${METRO_URL}/--/demo/consultations?state=closeLostCount
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*{{t:any:calendar.consultation}}.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- assertVisible: '.*{{t:any:calendar.consultation}}.*'
+- takeScreenshot: demo-closeLostCount
+- openLink: ${METRO_URL}/--/demo/consultations?state=calendarEventsAndMilestones
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*{{t:any:calendar.consultation}}.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- assertVisible: '.*{{t:any:calendar.consultation}}.*'
+- takeScreenshot: demo-calendarEventsAndMilestones
+- openLink: ${METRO_URL}/--/demo/consultations?state=notifications
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*{{t:any:calendar.consultation}}.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- assertVisible: '.*{{t:any:calendar.consultation}}.*'
+- takeScreenshot: demo-notifications
+- openLink: ${METRO_URL}/--/demo/consultations?state=feed
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*{{t:any:calendar.consultation}}.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- assertVisible: '.*{{t:any:calendar.consultation}}.*'
+- takeScreenshot: demo-feed

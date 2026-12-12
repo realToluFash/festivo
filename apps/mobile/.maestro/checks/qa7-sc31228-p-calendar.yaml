@@ -1,0 +1,36 @@
+# sc-31228 (qa7): the Calendar's month with consultations, and its subscribe panel, beside the demo's calendarEventsAndMilestones and feed.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/calendar
+- extendedWaitUntil:
+    visible:
+      id: calendar.month
+    timeout: 30000
+- waitForAnimationToEnd
+- assertVisible:
+    id: calendar.month
+- takeScreenshot: calendar-top
+- scroll
+- waitForAnimationToEnd
+- assertVisible:
+    id: calendar.month
+- takeScreenshot: calendar-foot
+- scrollUntilVisible:
+    element:
+      id: calendarFeed.open
+    direction: UP
+- tapOn:
+    id: calendarFeed.open
+- extendedWaitUntil:
+    visible:
+      id: calendarFeed.sheet
+    timeout: 15000
+- waitForAnimationToEnd
+- assertVisible:
+    id: calendarFeed.sheet
+- takeScreenshot: feed-top
+- scroll
+- waitForAnimationToEnd
+- assertVisible:
+    id: calendarFeed.sheet
+- takeScreenshot: feed-foot
