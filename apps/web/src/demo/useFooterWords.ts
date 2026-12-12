@@ -2,13 +2,12 @@ import { narrowLocale } from '@soirely/domain';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 
-/** The composer's footer row in the product's own words, in the shown language or the one `?locale=` names, so the row can be checked at 320 px in every language (sc-159620). */
+/** The composer's footer row in the product's own words, in English unless `?locale=` names another language, so the row can be checked at 320 px in every language (sc-159620). */
 export function useFooterWords() {
   const [params] = useSearchParams();
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const asked = params.get('locale');
-  const lng =
-    asked == null ? narrowLocale(i18n.resolvedLanguage ?? i18n.language) : narrowLocale(asked);
+  const lng = asked == null ? 'en' : narrowLocale(asked);
 
   return {
     lang: lng,
