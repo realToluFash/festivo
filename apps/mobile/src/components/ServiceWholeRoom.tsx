@@ -54,13 +54,13 @@ import { KEY_FLAGGED, KEY_REQUEST, keyLine, keyWords } from '../kit/roomKey.ts';
 import { SETTLED_MS } from '../kit/keyboard.ts';
 import {
   PANEL_CLOSE,
+  PLAN_END,
   TAB_BAR,
   focusChain,
   intoPlan,
-  lower,
+  pastPlanEnd,
   planStops,
   roomViews,
-  strayed,
   topStops,
   viewStop,
 } from '../kit/planFocus.ts';
@@ -518,17 +518,23 @@ function Room({
     left.current = { stop: key, at: Date.now() };
   }
 
-  function tileFocused(key: string): void {
+  function planEndFocused(): void {
     const from =
       left.current != null && Date.now() - left.current.at < STRAY_MS ? left.current.stop : null;
     left.current = null;
     const drawn = stops.filter((stop) => stopNode(stop)?.isConnected === true);
-    const was = from == null ? null : stopNode(from);
-    const now = stopNode(key);
-    const down =
-      was != null && now != null && lower(was.getBoundingClientRect(), now.getBoundingClientRect());
-    if (strayed(drawn, from, key, down)) moveKeysBack(stopNode(drawn.at(-1)!));
+    const to = pastPlanEnd(drawn, from);
+    if (to != null) moveKeysBack(stopNode(to));
   }
+  const planEnd = Platform.OS === 'android' && stops.length > 0 && (
+    <Pressable
+      ref={tileRef(PLAN_END)}
+      onFocus={planEndFocused}
+      importantForAccessibility="no-hide-descendants"
+      style={styles.planEnd}
+      testID="room.plan.end"
+    />
+  );
 
   const offlineAt = offlineLines(
     shape,
@@ -588,7 +594,6 @@ function Room({
       open={open?.key ?? null}
       tileRef={tileRef}
       onOpen={(key) => openPanel(key)}
-      onFocus={tileFocused}
       onBlur={tileBlurred}
     />
   ) : (
@@ -632,7 +637,6 @@ function Room({
       tables={tables}
       read={read}
       tileRef={tileRef}
-      onFocus={tileFocused}
       onBlur={tileBlurred}
       onGo={(alert) =>
         openPanel(alert.table, alert.kind === 'request' ? alert.request : null, `go.${alert.id}`)
@@ -671,6 +675,7 @@ function Room({
           <Fragment key={block}>{blocks[block]}</Fragment>
         ),
       )}
+      {planEnd}
     </View>
   ) : (
     <View style={styles.room} testID="room">
@@ -687,6 +692,7 @@ function Room({
           {openTable == null && read.manage && alertsCard}
         </View>
       )}
+      {planEnd}
     </View>
   );
 
@@ -922,7 +928,6 @@ function Plan({
   open,
   tileRef,
   onOpen,
-  onFocus,
   onBlur,
 }: {
   read: FloorRead;
@@ -931,7 +936,7 @@ function Plan({
   open: string | null;
   tileRef: (key: string) => (node: ViewInstance | null) => void;
   onOpen: (key: string) => void;
-  onFocus: (key: string) => void;
+  /** Heard so that `PLAN_END` knows Tab came from the plan's last stop (sc-146603). */
   onBlur: (key: string) => void;
 }) {
   const { t } = useTranslation();
@@ -958,7 +963,6 @@ function Plan({
                     ref={tileRef(table.key)}
                     nativeID={tileId(table.key)}
                     onPress={() => onOpen(table.key)}
-                    onFocus={() => onFocus(table.key)}
                     onBlur={() => onBlur(table.key)}
                     accessibilityRole="button"
                     accessibilityLabel={tableSaid(t, table, request)}
@@ -1191,7 +1195,6 @@ function Alerts({
   tables,
   read,
   tileRef,
-  onFocus,
   onBlur,
   onGo,
   onGive,
@@ -1203,8 +1206,7 @@ function Alerts({
   tables: readonly FloorTable[];
   read: FloorRead;
   tileRef: (key: string) => (node: ViewInstance | null) => void;
-  /** Heard from every button, so a focus the ScrollView sends back into the plan from the last one is caught (sc-146603). */
-  onFocus: (key: string) => void;
+  /** Heard from every button, so that `PLAN_END` knows Tab came from the last one (sc-146603). */
   onBlur: (key: string) => void;
   onGo: (alert: RoomAlertRead & { table: string }) => void;
   onGive: (alert: RoomAlertRead) => void;
@@ -1212,7 +1214,7 @@ function Alerts({
   onChoose: (alert: RunOutAlert, from: ViewInstance | null) => void;
 }) {
   const { t } = useTranslation();
-  const heard = (key: string) => ({ onFocus: () => onFocus(key), onBlur: () => onBlur(key) });
+  const heard = (key: string) => ({ onBlur: () => onBlur(key) });
   const nameOf = (key: string) => {
     const table = tables.find((one) => one.key === key);
 
@@ -1621,6 +1623,7 @@ const styles = StyleSheet.create({
   tight: { gap: 4 },
   wrap: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
   start: { alignSelf: 'flex-start' },
+  planEnd: { height: 1 },
   accent: { color: tokens.colorAccentText },
   secondary: { color: tokens.colorInkSecondary },
   broken: { color: tokens.colorBrokenText },
@@ -1775,7 +1778,7 @@ function ChooseButton({
 }: {
   alert: RunOutAlert;
   stopRef: (node: ViewInstance | null) => void;
-  heard: { onFocus: () => void; onBlur: () => void };
+  heard: { onBlur: () => void };
   onChoose: (alert: RunOutAlert, from: ViewInstance | null) => void;
 }) {
   const { t } = useTranslation();

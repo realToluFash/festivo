@@ -824,8 +824,7 @@ describe('a button or link taking keyboard focus moves on from the landing toast
       text.slice(tag.index, tagEnd(text, tag.index)),
     );
   };
-  const tellsControlTaken = (markup: string) =>
-    ['{controlTaken}', '{controlTakenThen(onFocus)}'].includes(propValue(markup, 'onFocus') ?? '');
+  const tellsControlTaken = (markup: string) => propValue(markup, 'onFocus') === '{controlTaken}';
 
   it("in every one of the kit's buttons, a notice's link and the step's top bar", () => {
     const kit = [

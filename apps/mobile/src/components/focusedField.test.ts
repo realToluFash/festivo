@@ -184,16 +184,3 @@ describe('typing in the focused field (sc-74540)', () => {
     expect(typed).toHaveBeenCalledTimes(2);
   });
 });
-
-describe('a kit button that hears its own focus too (sc-146603)', () => {
-  it('tells the control was taken, then calls its handler', async () => {
-    const store = await freshStore();
-    const heard: string[] = [];
-    store.watchControlTaken(() => heard.push('taken'));
-
-    store.controlTakenThen(() => heard.push('own'))();
-    store.controlTakenThen(undefined)();
-
-    expect(heard).toEqual(['taken', 'own', 'taken']);
-  });
-});

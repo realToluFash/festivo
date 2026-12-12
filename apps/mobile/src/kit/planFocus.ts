@@ -23,14 +23,17 @@ export function intoPlan(top: readonly string[], stops: readonly string[]): stri
   return top.length > 0 && stops.length > 0 ? [...top, stops[0]!] : [];
 }
 
-/** Ends on a stop it names: React Native's ScrollView trades a Tab bound outside it for a view inside it. */
+/** A stop at the end of the page's ScrollView, between the plan and its way out. React Native's ScrollView trades a Tab bound outside it for whatever view inside it lies further on, so the plan's last stop names this one, which hands focus on itself. */
+export const PLAN_END = 'plan.end';
+
+/** The plan's run, ending on the way out through `PLAN_END`. */
 export function planStops(
   views: readonly RoomView[],
   order: readonly string[],
   after: readonly string[],
   exit: string,
 ): string[] {
-  return [...views.map(viewStop), ...order, ...after, exit];
+  return [...views.map(viewStop), ...order, ...after, PLAN_END, exit];
 }
 
 /** Each drawn stop's next drawn one, by its native tag; a stop not drawn is passed over. */
@@ -48,30 +51,11 @@ export function focusChain(
   return next;
 }
 
-export interface Span {
-  top: number;
-  bottom: number;
-}
+/** Where `PLAN_END` hands focus on: out, when it came from the stop before it, and otherwise back to that stop, as Shift-Tab from the way out arrives there. */
+export function pastPlanEnd(drawn: readonly string[], from: string | null): string | null {
+  const end = drawn.indexOf(PLAN_END);
+  if (end < 1) return null;
+  const before = drawn[end - 1]!;
 
-/** Where Android's FocusFinder looks when Tab leaves a ScrollView: lower down the page. */
-export function lower(from: Span, to: Span): boolean {
-  return to.top > from.top && to.bottom > from.bottom;
-}
-
-/** Focus that came straight from the stop before the exit to any other stop but the exit was sent back into the plan by the ScrollView. Shift-Tab reaches the stop one back, so landing there counts only when it lies lower down, where the ScrollView looks: neither key can be told from the other there, and Tab has to leave. */
-export function strayed(
-  stops: readonly string[],
-  from: string | null,
-  to: string,
-  down = false,
-): boolean {
-  const exit = stops.length - 1;
-
-  return (
-    exit >= 1 &&
-    from === stops[exit - 1] &&
-    to !== from &&
-    (to !== stops[exit - 2] || down) &&
-    to !== stops[exit]
-  );
+  return from === before ? (drawn[end + 1] ?? null) : before;
 }

@@ -3,7 +3,7 @@ import { Animated, Pressable, StyleSheet, View, type ViewInstance } from 'react-
 
 import { tokens } from '../theme/tokens.ts';
 import { CONTROL_TEXT_SIZE } from './Field.tsx';
-import { controlTaken, controlTakenThen } from './focusedField.ts';
+import { controlTaken } from './focusedField.ts';
 import { useOneHeight } from './OneHeight.tsx';
 import { Text } from './Text.tsx';
 import { GrownWords } from './Title.tsx';
@@ -36,7 +36,6 @@ export function PrimaryButton({
   accessibilityLabel,
   accessibilityHint,
   ref,
-  onFocus,
   onBlur,
   testID,
 }: {
@@ -51,7 +50,6 @@ export function PrimaryButton({
   accessibilityLabel?: string;
   accessibilityHint?: string | undefined;
   ref?: Ref<ViewInstance> | undefined;
-  onFocus?: (() => void) | undefined;
   onBlur?: (() => void) | undefined;
   testID: string;
 }) {
@@ -82,7 +80,7 @@ export function PrimaryButton({
       accessibilityHint={accessibilityHint}
       accessibilityRole="button"
       accessibilityState={{ disabled: inactive, busy }}
-      onFocus={controlTakenThen(onFocus)}
+      onFocus={controlTaken}
       onBlur={onBlur}
       testID={testID}
     >
@@ -109,7 +107,6 @@ export function SecondaryButton({
   room,
   accessibilityLabel,
   ref,
-  onFocus,
   onBlur,
   testID,
 }: {
@@ -131,7 +128,6 @@ export function SecondaryButton({
   /** When the visible label leans on its row, as "Unlink" does beside "Google". */
   accessibilityLabel?: string;
   ref?: Ref<ViewInstance> | undefined;
-  onFocus?: (() => void) | undefined;
   onBlur?: (() => void) | undefined;
   testID: string;
 }) {
@@ -157,7 +153,7 @@ export function SecondaryButton({
       accessibilityLabel={accessibilityLabel}
       accessibilityRole={link ? 'link' : 'button'}
       accessibilityState={{ disabled: off }}
-      onFocus={controlTakenThen(onFocus)}
+      onFocus={controlTaken}
       onBlur={onBlur}
       testID={testID}
     >

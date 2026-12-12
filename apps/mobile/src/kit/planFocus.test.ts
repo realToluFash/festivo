@@ -5,12 +5,12 @@ import {
   PAGE_TOP,
   PANEL_CLOSE,
   TAB_BAR,
+  PLAN_END,
   focusChain,
   intoPlan,
-  lower,
+  pastPlanEnd,
   planStops,
   roomViews,
-  strayed,
   topStops,
 } from './planFocus.ts';
 
@@ -58,15 +58,60 @@ const READ: FloorRead = {
 const ORDER = planOrder(roomSections(READ, 'en'));
 const GO = ['go.1', 'go.2', 'go.3'];
 
-/** A model of FocusFinder and React Native's ScrollView, not the platform: a device's Tab is QA's proof. */
+interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+type Place = string | readonly [stop: string, x: number, w: number];
+
+/** A page drawn as rows top to bottom, each stop 120 wide and 150 apart unless placed; the page's order is the rows'. */
+function drawn(...rows: readonly (readonly Place[])[]): { page: string[]; at: Map<string, Rect> } {
+  const at = new Map<string, Rect>();
+  rows.forEach((row, line) =>
+    row.forEach((place, step) => {
+      const [stop, x, w] = typeof place === 'string' ? [place, step * 150, 120] : place;
+      at.set(stop, { x, y: line * 100, w, h: 60 });
+    }),
+  );
+
+  return { page: [...at.keys()], at };
+}
+
+/** FocusOrderingHelper.cpp's isCandidate and isBetterCandidate, for Tab and Shift-Tab. */
+function isCandidate(from: Rect, to: Rect, back: boolean): boolean {
+  if (back)
+    return (
+      ((from.y + from.h > to.y + to.h || from.y >= to.y + to.h) && from.y > to.y) ||
+      ((from.x + from.w > to.x + to.w || from.x >= to.x + to.w) && from.x > to.x)
+    );
+
+  return (
+    ((from.y < to.y || from.y + from.h <= to.y) && from.y + from.h < to.y + to.h) ||
+    ((from.x < to.x || from.x + from.w <= to.x) && from.x + from.w < to.x + to.w)
+  );
+}
+
+function isBetter(from: Rect, now: Rect, to: Rect, back: boolean): boolean {
+  if (!isCandidate(from, to, back)) return false;
+  const sameRow = to.y < from.y + from.h && to.y + to.h > from.y;
+  const by = sameRow
+    ? to.x - now.x || to.x + to.w - (now.x + now.w)
+    : to.y - now.y || to.y + to.h - (now.y + now.h);
+
+  return (back ? -by : by) < 0;
+}
+
+/** A model of FocusFinder and React Native's ScrollView, not the platform: a device's Tab is QA's proof. A next named outside the page is traded for the view inside it that the ScrollView's search picks. */
 function press(
-  page: readonly string[],
-  outside: readonly string[],
+  screen: { page: readonly string[]; at: ReadonlyMap<string, Rect>; outside: readonly string[] },
   next: ReadonlyMap<string, string>,
   from: string,
   back: boolean,
 ): string {
-  const screen = [...page, ...outside];
+  const { page, at, outside } = screen;
   const before = [...next].find(([, to]) => to === from)?.[0];
   let answer: string;
   if (!back && next.has(from)) answer = next.get(from)!;
@@ -75,32 +120,42 @@ function press(
     const pointedAt = new Set(next.values());
     const chained = (stop: string) => next.has(stop) || pointedAt.has(stop);
     const sorted: string[] = [];
-    for (const stop of screen) {
+    for (const stop of [...page, ...outside]) {
       if (!chained(stop)) sorted.push(stop);
       else if (!pointedAt.has(stop)) {
-        for (let at: string | undefined = stop; at != null; at = next.get(at)) sorted.push(at);
+        for (let on: string | undefined = stop; on != null; on = next.get(on)) sorted.push(on);
       }
     }
-    const at = sorted.indexOf(from);
-    answer = sorted[(at + (back ? sorted.length - 1 : 1)) % sorted.length]!;
+    const on = sorted.indexOf(from);
+    answer = sorted[(on + (back ? sorted.length - 1 : 1)) % sorted.length]!;
   }
   if (!page.includes(from) || page.includes(answer)) return answer;
-  const on = page.indexOf(from);
+  const source = at.get(from)!;
+  let found: string | undefined;
+  for (const stop of page) {
+    if (stop === from) continue;
+    const rect = at.get(stop)!;
+    if (
+      found == null ? isCandidate(source, rect, back) : isBetter(source, at.get(found)!, rect, back)
+    )
+      found = stop;
+  }
 
-  return (back ? page.slice(0, on).at(-1) : page[on + 1]) ?? answer;
+  return found ?? answer;
 }
 
+const HEARD = [...ORDER, ...GO, 'go.only'];
+
+/** Tab or Shift-Tab pressed `presses` times; a landing on `PLAN_END` is handed on at once, as the room does, by the last stop heard leaving. */
 function walk(
-  screen: { page: readonly string[]; outside?: readonly string[] },
+  screen: { page: readonly string[]; at: ReadonlyMap<string, Rect>; outside?: readonly string[] },
   stops: readonly string[],
   from: string,
   presses: number,
   back = false,
-  sendOn = true,
   top: readonly string[] = [],
-  heard: readonly string[] = [...ORDER, ...GO],
 ): string[] {
-  const outside = screen.outside ?? [];
+  const outside = screen.outside ?? [TAB_BAR];
   const tags = new Map([...screen.page, ...outside].map((stop, at) => [stop, at + 1]));
   const byTag = new Map([...tags].map(([stop, tag]) => [tag, stop]));
   const next = new Map(
@@ -108,130 +163,125 @@ function walk(
       [...focusChain(run, tags)].map(([stop, tag]) => [stop, byTag.get(tag)!] as const),
     ),
   );
+  const shown = stops.filter((stop) => tags.has(stop));
   const seen = [from];
   for (let at = 0; at < presses; at += 1) {
     const was = seen.at(-1)!;
-    const landed = press(screen.page, outside, next, was, back);
-    const listens = heard.includes(was) && heard.includes(landed);
-    const down = screen.page.indexOf(landed) > screen.page.indexOf(was);
-    seen.push(sendOn && listens && strayed(stops, was, landed, down) ? stops.at(-1)! : landed);
+    const landed = press({ ...screen, outside }, next, was, back);
+    seen.push(landed === PLAN_END ? pastPlanEnd(shown, HEARD.includes(was) ? was : null)! : landed);
   }
 
   return seen;
 }
 
-/** Sections A and B side by side, each wrapping onto rows, Alerts' buttons beside and below. */
-const UPRIGHT = {
-  page: [
-    'header.back',
-    'bar.fire',
-    'view.going',
-    'Table 1',
-    'Table 6',
-    'Table 2',
-    'go.1',
-    'go.2',
-    'view.plan',
-    'Table 7',
-    'Table 10',
-    'view.list',
-    'Table 8',
-    'Row A',
-    'Table 12',
-    'go.3',
-  ],
-  outside: [TAB_BAR],
-};
+const END_ROW: Place[] = [[PLAN_END, 0, 800]];
 
-/** The page scrolls under the header; Alerts' last button sits above the plan's last rows. */
-const ON_ITS_SIDE = {
-  page: [
-    'header.back',
-    'bar.fire',
-    'Table 1',
-    'Table 2',
-    'Table 8',
-    'view.plan',
-    'Table 6',
-    'view.list',
-    'go.1',
-    'Table 10',
-    'view.going',
-    'go.2',
-    'go.3',
-    'Row A',
-    'Table 7',
-    'Table 12',
+/** Upright: Back and the bar's buttons further right, the views, sections A and B side by side (lead, PR #6339). */
+const UPRIGHT_TOP: Place[][] = [
+  [
+    ['header.back', 0, 60],
+    ['bar.fire', 400, 100],
+    ['bar.end', 520, 100],
+    ['bar.thresholds', 640, 140],
   ],
-  outside: [TAB_BAR],
-};
+  ['view.going', 'view.plan', 'view.list'],
+  ['Table 1', 'Table 2', 'Table 6', 'Table 7'],
+  ['Table 10', 'Row A', 'Table 8', 'Table 12'],
+];
 
-/** On its side with one alert, its Go to table above the plan's last table and nothing between them on screen. */
-const ONE_ALERT_ABOVE_LAST = {
-  page: [
-    ...ON_ITS_SIDE.page.filter((stop) => !GO.includes(stop) && stop !== 'Table 12'),
-    'go.1',
-    'Table 12',
+const UPRIGHT = drawn(...UPRIGHT_TOP, ['go.1'], ['go.2'], ['go.3'], END_ROW);
+
+const UPRIGHT_ONE = drawn(...UPRIGHT_TOP, ['go.only'], END_ROW);
+
+const UPRIGHT_NARROW_LAST = drawn(
+  [
+    ['header.back', 0, 60],
+    ['bar.fire', 400, 100],
+    ['bar.end', 520, 100],
   ],
-  outside: [TAB_BAR],
-};
+  ['view.going', 'view.plan', 'view.list'],
+  ['Table 1', 'Table 2', 'Table 6', 'Table 7'],
+  ['Table 10', 'Row A', 'Table 8'],
+  [['Table 12', 0, 60]],
+  END_ROW,
+);
 
-/** On its side with one alert, its Go to table under the plan's last table. */
-const ONE_ALERT_UNDER_LAST = {
-  page: [...ON_ITS_SIDE.page.filter((stop) => !GO.includes(stop)), 'go.1'],
-  outside: [TAB_BAR],
-};
+/** On its side with three alerts beside the plan, and When to suggest the next course open: its steppers at the right edge (lead, PR #6339). */
+const ON_ITS_SIDE = drawn(
+  [
+    ['header.back', 0, 60],
+    ['bar.fire', 600, 100],
+    ['bar.end', 720, 100],
+    ['bar.thresholds', 840, 140],
+  ],
+  [
+    ['step.down', 1100, 40],
+    ['step.up', 1160, 40],
+  ],
+  ['view.going', 'view.plan', 'view.list'],
+  ['Table 1', 'Table 2', 'Table 10', ['go.1', 900, 140]],
+  ['Row A', 'Table 6', 'Table 7', ['go.2', 900, 140]],
+  ['Table 8', 'Table 12', ['go.3', 900, 140]],
+  END_ROW,
+);
+
+const ONE_ABOVE_WIDE_LAST = drawn(
+  ['view.going', 'view.plan', 'view.list'],
+  ['Table 1', 'Table 2', 'Table 10', 'Row A', ['go.only', 900, 140]],
+  ['Table 6', 'Table 7', 'Table 8', ['Table 12', 450, 600]],
+  END_ROW,
+);
 
 /** On its side with the panel docked beside the page: Alerts gives way to it, and the last table has tables to its right. */
 const DOCKED = {
-  page: [
-    'header.back',
-    'bar.fire',
-    'view.going',
-    'view.plan',
-    'view.list',
-    'Table 1',
-    'Table 2',
-    'Table 6',
-    'Table 10',
-    'Row A',
-    'Table 12',
-    'Table 7',
-    'Table 8',
-  ],
+  ...drawn(
+    ['view.going', 'view.plan', 'view.list'],
+    ['Table 1', 'Table 2', 'Table 10', 'Row A'],
+    ['Table 6', 'Table 12', 'Table 7', 'Table 8'],
+    END_ROW,
+  ),
   outside: [PANEL_CLOSE, 'panel.take', TAB_BAR],
 };
 
 const PLAN = planStops(roomViews(true), ORDER, GO, TAB_BAR);
+const ONE = planStops(roomViews(true), ORDER, ['go.only'], TAB_BAR);
+const NONE = planStops(roomViews(true), ORDER, [], TAB_BAR);
 const DOCKED_PLAN = planStops(roomViews(true), ORDER, [], PANEL_CLOSE);
 const TOP_STOPS = ['header.back', 'bar.fire', 'bar.end', 'bar.thresholds'];
+const withoutEnd = (stops: readonly string[]) => stops.filter((stop) => stop !== PLAN_END);
 
-/** As the tablet sorted it on Plan: Fire starter before the plan's chain, End service after it (qa8, #151847). */
-const BAR_SPLIT = { page: [...UPRIGHT.page, 'bar.end'], outside: [TAB_BAR] };
+/** The bar sorted as the tablet had it on Plan: Fire starter first, End service after the plan (qa8, #151847). */
+const BAR_SPLIT = drawn(
+  ['header.back', 'bar.fire'],
+  ['view.going', 'view.plan', 'view.list'],
+  ORDER,
+  ['bar.end'],
+  END_ROW,
+);
 
-/** As the tablet sorted it on Plan, When to suggest the next course after End service (qa6, #154970). */
-const THRESHOLDS_LAST = {
-  page: [...UPRIGHT.page.slice(0, 2), 'bar.end', 'bar.thresholds', ...UPRIGHT.page.slice(2)],
-  outside: [TAB_BAR],
-};
-
-/** What When to suggest opens and a cue draws, after it on the page: each course's − and +, then Not now and Fire now. */
+/** When to suggest the next course after End service, and what it opens and a cue draws under it: each course's − and +, then Not now and Fire now (qa6, #154970; lead, PR #6283). */
 const UNDER_THRESHOLDS = ['step.down', 'step.up', 'cue.later', 'cue.go'];
+const THRESHOLDS_LAST = drawn(
+  ['header.back', 'bar.fire', 'bar.end', 'bar.thresholds'],
+  ['view.going', 'view.plan', 'view.list'],
+  ORDER,
+  END_ROW,
+);
+const STEPS_AND_CUE = drawn(
+  ['header.back', 'bar.fire', 'bar.end', 'bar.thresholds'],
+  UNDER_THRESHOLDS,
+  ['view.going', 'view.plan', 'view.list'],
+  ORDER,
+  END_ROW,
+);
 
-/** As THRESHOLDS_LAST, with the steppers open and a cue up (lead, PR #6283). */
-const STEPS_AND_CUE = {
-  page: [
-    ...THRESHOLDS_LAST.page.slice(0, 4),
-    ...UNDER_THRESHOLDS,
-    ...THRESHOLDS_LAST.page.slice(4),
-  ],
-};
-
-/** As the tablet sorted it on Plan, When to suggest the next course beside Fire starter (qa8, #152286). */
-const THRESHOLDS_BY_FIRE = {
-  page: [...UPRIGHT.page.slice(0, 2), 'bar.thresholds', ...UPRIGHT.page.slice(2), 'bar.end'],
-  outside: [TAB_BAR],
-};
+const THRESHOLDS_BY_FIRE = drawn(
+  ['header.back', 'bar.fire', 'bar.thresholds'],
+  ['view.going', 'view.plan', 'view.list'],
+  ORDER,
+  ['bar.end'],
+  END_ROW,
+);
 
 describe('Tab on Plan with a hardware keyboard (sc-146603)', () => {
   it('orders the plan as its tiles show it: tables by number, then rows, a section at a time, No section last', () => {
@@ -247,9 +297,13 @@ describe('Tab on Plan with a hardware keyboard (sc-146603)', () => {
     ]);
   });
 
+  it('ends the plan’s run on the stop at the page’s end, then the way out', () => {
+    expect(PLAN.slice(-5)).toEqual([...GO, PLAN_END, TAB_BAR]);
+  });
+
   it.each([
     ['upright', UPRIGHT],
-    ['on its side', ON_ITS_SIDE],
+    ['on its side, the steppers open', ON_ITS_SIDE],
   ])(
     'takes the views, every table in the plan’s order, Alerts, then leaves for the tab bar, %s',
     (_, screen) => {
@@ -267,14 +321,43 @@ describe('Tab on Plan with a hardware keyboard (sc-146603)', () => {
 
   it.each([
     ['upright', UPRIGHT],
-    ['on its side', ON_ITS_SIDE],
-  ])('takes them back in the reverse order with Shift-Tab, %s', (_, screen) => {
-    expect(walk(screen, PLAN, 'Table 12', 10, true)).toEqual([
+    ['on its side, the steppers open', ON_ITS_SIDE],
+  ])('takes them back in the reverse order with Shift-Tab, from the tab bar, %s', (_, screen) => {
+    expect(walk(screen, PLAN, TAB_BAR, 14, true)).toEqual([
+      TAB_BAR,
+      ...[...GO].reverse(),
       ...[...ORDER].reverse(),
       'view.list',
       'view.plan',
       'view.going',
     ]);
+  });
+
+  it.each([
+    ['upright, three alerts', UPRIGHT, PLAN, 'go.3'],
+    ['upright, one alert', UPRIGHT_ONE, ONE, 'go.only'],
+    [
+      'upright, no alerts, the last table narrow at the left',
+      UPRIGHT_NARROW_LAST,
+      NONE,
+      'Table 12',
+    ],
+    ['on its side, the steppers open', ON_ITS_SIDE, PLAN, 'go.3'],
+  ])(
+    'without the stop at the page’s end the ScrollView sends Tab from the last stop back up the page, and with it Tab reaches the tab bar, %s',
+    (_, screen, stops, last) => {
+      const [, strayed] = walk(screen, withoutEnd(stops), last, 1);
+
+      expect(strayed).not.toBe(TAB_BAR);
+      expect(screen.page).toContain(strayed);
+      expect(walk(screen, stops, last, 1)).toEqual([last, TAB_BAR]);
+    },
+  );
+
+  it('with one alert above a wide last table, Shift-Tab goes from its Go to table to that table, and from the tab bar to it', () => {
+    expect(walk(ONE_ABOVE_WIDE_LAST, ONE, 'go.only', 1, true)).toEqual(['go.only', 'Table 12']);
+    expect(walk(ONE_ABOVE_WIDE_LAST, ONE, TAB_BAR, 1, true)).toEqual([TAB_BAR, 'go.only']);
+    expect(walk(ONE_ABOVE_WIDE_LAST, ONE, 'Table 12', 2)).toEqual(['Table 12', 'go.only', TAB_BAR]);
   });
 
   it('leaves the last table for the docked panel, and goes on through the panel and out', () => {
@@ -283,8 +366,9 @@ describe('Tab on Plan with a hardware keyboard (sc-146603)', () => {
       'Table 12',
       PANEL_CLOSE,
       'panel.take',
-      'tab.bar',
+      TAB_BAR,
     ]);
+    expect(walk(DOCKED, DOCKED_PLAN, PANEL_CLOSE, 1, true)).toEqual([PANEL_CLOSE, 'Table 12']);
   });
 
   it('names each stop above the plan by its place, Back first', () => {
@@ -292,7 +376,7 @@ describe('Tab on Plan with a hardware keyboard (sc-146603)', () => {
   });
 
   it('goes on from Back to Fire starter and End service, however Android sorted the bar against the plan', () => {
-    expect(walk(BAR_SPLIT, PLAN, 'header.back', 2, false, true, TOP_STOPS)).toEqual([
+    expect(walk(BAR_SPLIT, PLAN, 'header.back', 2, false, TOP_STOPS)).toEqual([
       'header.back',
       'bar.fire',
       'bar.end',
@@ -300,7 +384,7 @@ describe('Tab on Plan with a hardware keyboard (sc-146603)', () => {
   });
 
   it('goes back from When to suggest the next course to End service, then Fire starter and Back', () => {
-    expect(walk(THRESHOLDS_BY_FIRE, PLAN, 'bar.thresholds', 3, true, true, TOP_STOPS)).toEqual([
+    expect(walk(THRESHOLDS_BY_FIRE, PLAN, 'bar.thresholds', 3, true, TOP_STOPS)).toEqual([
       'bar.thresholds',
       'bar.end',
       'bar.fire',
@@ -311,7 +395,7 @@ describe('Tab on Plan with a hardware keyboard (sc-146603)', () => {
   it('leads from the bar’s last button, When to suggest the next course, to the first view chip', () => {
     const top = intoPlan(TOP_STOPS, PLAN);
 
-    expect(walk(THRESHOLDS_LAST, PLAN, 'header.back', 5, false, true, top)).toEqual([
+    expect(walk(THRESHOLDS_LAST, PLAN, 'header.back', 5, false, top)).toEqual([
       'header.back',
       'bar.fire',
       'bar.end',
@@ -324,7 +408,7 @@ describe('Tab on Plan with a hardware keyboard (sc-146603)', () => {
   it('takes the steppers and the cue between When to suggest and the plan, forward and back', () => {
     const top = intoPlan([...TOP_STOPS, ...UNDER_THRESHOLDS], PLAN);
 
-    expect(walk(STEPS_AND_CUE, PLAN, 'header.back', 8, false, true, top)).toEqual([
+    expect(walk(STEPS_AND_CUE, PLAN, 'header.back', 8, false, top)).toEqual([
       'header.back',
       'bar.fire',
       'bar.end',
@@ -335,7 +419,7 @@ describe('Tab on Plan with a hardware keyboard (sc-146603)', () => {
       'cue.go',
       'view.going',
     ]);
-    expect(walk(STEPS_AND_CUE, PLAN, 'view.going', 5, true, true, top)).toEqual([
+    expect(walk(STEPS_AND_CUE, PLAN, 'view.going', 5, true, top)).toEqual([
       'view.going',
       'cue.go',
       'cue.later',
@@ -348,11 +432,11 @@ describe('Tab on Plan with a hardware keyboard (sc-146603)', () => {
   it('passes over the steppers and the cue when neither is drawn', () => {
     const top = intoPlan([...TOP_STOPS, ...UNDER_THRESHOLDS], PLAN);
 
-    expect(walk(THRESHOLDS_LAST, PLAN, 'bar.thresholds', 1, false, true, top)).toEqual([
+    expect(walk(THRESHOLDS_LAST, PLAN, 'bar.thresholds', 1, false, top)).toEqual([
       'bar.thresholds',
       'view.going',
     ]);
-    expect(walk(THRESHOLDS_LAST, PLAN, 'view.going', 1, true, true, top)).toEqual([
+    expect(walk(THRESHOLDS_LAST, PLAN, 'view.going', 1, true, top)).toEqual([
       'view.going',
       'bar.thresholds',
     ]);
@@ -364,9 +448,9 @@ describe('Tab on Plan with a hardware keyboard (sc-146603)', () => {
   ])(
     'reaches the tab bar with Shift-Tab from Back, and Alerts’ last button from the tab bar, %s',
     (_, screen) => {
-      const top = intoPlan(TOP_STOPS, PLAN);
+      const top = intoPlan([...TOP_STOPS, ...UNDER_THRESHOLDS], PLAN);
 
-      expect(walk(screen, PLAN, 'header.back', 2, true, true, top)).toEqual([
+      expect(walk(screen, PLAN, 'header.back', 2, true, top)).toEqual([
         'header.back',
         TAB_BAR,
         'go.3',
@@ -374,65 +458,9 @@ describe('Tab on Plan with a hardware keyboard (sc-146603)', () => {
     },
   );
 
-  it('without Alerts’ buttons heard, Tab from the last Go to table on its side runs back into the plan, as the review found', () => {
-    expect(walk(ON_ITS_SIDE, PLAN, 'go.3', 2, false, true, [], ORDER)).toEqual([
-      'go.3',
-      'Row A',
-      'Table 6',
-    ]);
-  });
-
-  it.each([
-    ['above', ONE_ALERT_ABOVE_LAST],
-    ['under', ONE_ALERT_UNDER_LAST],
-  ])(
-    'with one alert, its Go to table %s the last table, Tab goes from it to the tab bar and Shift-Tab back from the tab bar to it',
-    (_, screen) => {
-      const one = planStops(roomViews(true), ORDER, ['go.1'], TAB_BAR);
-
-      expect(walk(screen, one, 'Table 12', 2, false, true, [], [...ORDER, 'go.1'])).toEqual([
-        'Table 12',
-        'go.1',
-        TAB_BAR,
-      ]);
-      expect(walk(screen, one, TAB_BAR, 1, true, true, [], [...ORDER, 'go.1'])).toEqual([
-        TAB_BAR,
-        'go.1',
-      ]);
-    },
-  );
-
-  it('with one alert, Shift-Tab goes from its Go to table back to the last table when that table is above it, and on to the tab bar when it is lower down, where Tab’s stray lands', () => {
-    const one = planStops(roomViews(true), ORDER, ['go.1'], TAB_BAR);
-    const heard = [...ORDER, 'go.1'];
-
-    expect(walk(ONE_ALERT_UNDER_LAST, one, 'go.1', 1, true, true, [], heard)).toEqual([
-      'go.1',
-      'Table 12',
-    ]);
-    expect(walk(ONE_ALERT_ABOVE_LAST, one, 'go.1', 1, true, true, [], heard)).toEqual([
-      'go.1',
-      TAB_BAR,
-    ]);
-  });
-
   it('runs the stops above the plan into it only when both are drawn', () => {
     expect(intoPlan(['a', 'b'], ['c', 'd'])).toEqual(['a', 'b', 'c']);
     expect(intoPlan([], ['c'])).toEqual([]);
-  });
-
-  it('without the plan run ending on a stop it names, leaves the page’s ScrollView back into the plan, as QA found', () => {
-    const bare = planStops(roomViews(true), ORDER, [], PANEL_CLOSE).slice(0, -1);
-
-    const inPlan = (stops: string[]) => stops.slice(1).some((stop) => ORDER.includes(stop));
-
-    expect(inPlan(walk(ON_ITS_SIDE, bare, 'Table 12', 6, false, false))).toBe(true);
-    expect(walk(DOCKED, bare, 'Table 12', 1, false, false)).toEqual(['Table 12', 'Table 7']);
-  });
-
-  it('goes on from a table to the next in the plan’s order, wherever focus came back to', () => {
-    expect(walk(UPRIGHT, PLAN, 'Row A', 1)).toEqual(['Row A', 'Table 6']);
-    expect(walk(ON_ITS_SIDE, PLAN, 'Table 10', 1)).toEqual(['Table 10', 'Row A']);
   });
 
   it('passes over a stop not yet drawn, so the chain still runs end to end', () => {
@@ -447,28 +475,13 @@ describe('Tab on Plan with a hardware keyboard (sc-146603)', () => {
     expect([...chain]).toEqual([['a', 3]]);
   });
 
-  it('counts a focus as strayed only when it comes from the stop before the exit and is neither that stop, one back nor the exit', () => {
-    const stops = ['a', 'b', 'c', 'exit'];
+  it('hands the stop at the page’s end on to the way out when focus came from the stop before it, and back to that stop otherwise', () => {
+    const stops = ['a', 'b', PLAN_END, 'exit'];
 
-    expect(strayed(stops, 'c', 'a')).toBe(true);
-    expect(strayed(stops, 'c', 'b')).toBe(false);
-    expect(strayed(stops, 'c', 'c')).toBe(false);
-    expect(strayed(stops, 'c', 'exit')).toBe(false);
-    expect(strayed(stops, 'b', 'a')).toBe(false);
-    expect(strayed(stops, null, 'a')).toBe(false);
-  });
-
-  it('counts a focus on the stop one back as strayed only when it lies lower down, where the ScrollView sends Tab', () => {
-    const stops = ['a', 'b', 'c', 'exit'];
-
-    expect(strayed(stops, 'c', 'b', true)).toBe(true);
-    expect(strayed(stops, 'c', 'b', false)).toBe(false);
-    expect(strayed(stops, 'c', 'exit', true)).toBe(false);
-  });
-
-  it('takes a stop as lower down only when it starts and ends below the one focus left', () => {
-    expect(lower({ top: 0, bottom: 40 }, { top: 60, bottom: 100 })).toBe(true);
-    expect(lower({ top: 60, bottom: 100 }, { top: 0, bottom: 40 })).toBe(false);
-    expect(lower({ top: 0, bottom: 40 }, { top: 0, bottom: 40 })).toBe(false);
+    expect(pastPlanEnd(stops, 'b')).toBe('exit');
+    expect(pastPlanEnd(stops, null)).toBe('b');
+    expect(pastPlanEnd(stops, 'a')).toBe('b');
+    expect(pastPlanEnd(['a', PLAN_END], 'a')).toBeNull();
+    expect(pastPlanEnd([PLAN_END, 'exit'], null)).toBeNull();
   });
 });
