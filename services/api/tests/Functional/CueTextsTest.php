@@ -1086,7 +1086,7 @@ final class CueTextsTest extends ApiTestCase
         $this->edit('Welcome', ['startsAt' => '2027-03-06T14:12']);
         $this->runAt('2027-03-06T12:52:00Z');
 
-        self::assertSame([['Welcome', '14:12']], Vec\map($this->corrections(), static fn (array $sent): array => [$sent[2][2], $sent[2][3]]));
+        self::assertSame([['Welcome', '14:10']], Vec\map($this->corrections(), static fn (array $sent): array => [$sent[2][2], $sent[2][3]]), '14:12, rounded down to 5 minutes as the run view shows it');
     }
 
     #[Test]
@@ -1139,7 +1139,7 @@ final class CueTextsTest extends ApiTestCase
         $this->edit('Welcome', ['lengthMinutes' => 49]);
         $this->runAt('2027-03-06T13:40:00Z');
 
-        self::assertSame([['Ceremony', '14:49']], Vec\map($this->corrections(), static fn (array $sent): array => [$sent[2][2], $sent[2][3]]), 'Ceremony was expected at 14:39 and the edit put it at 14:49');
+        self::assertSame([['Ceremony', '14:45']], Vec\map($this->corrections(), static fn (array $sent): array => [$sent[2][2], $sent[2][3]]), 'Ceremony was expected at 14:39 and the edit put it at 14:49, rounded down to 5 minutes');
     }
 
     #[Test]
@@ -1309,15 +1309,16 @@ final class CueTextsTest extends ApiTestCase
         self::assertSame([], $this->corrections(), 'Toasts is running');
         $this->as('POST', '/api/events/' . $this->eventId . '/schedule/moves/undo', ['undo' => $moved['undo'] ?? null]);
         self::assertSame(200, $this->statusCode(), $this->raw());
-        self::mockTime(new DateTimeImmutable('2027-03-06T12:53:00Z'));
+        self::mockTime(new DateTimeImmutable('2027-03-06T13:01:00Z'));
         $this->pressed('Toasts', 'done');
-        $this->runAt('2027-03-06T12:54:00Z');
+        $this->runAt('2027-03-06T13:02:00Z');
 
         self::assertSame([], $this->corrections(), '+30 for the Move, -30 for its Undo');
         self::assertNull($this->correctionOf('Welcome'), 'not recorded too late: the cue keeps its one correction');
 
+        self::mockTime(new DateTimeImmutable('2027-03-06T13:03:00Z'));
         $this->moveToEnd('Welcome');
-        $this->runAt('2027-03-06T12:55:00Z');
+        $this->runAt('2027-03-06T13:04:00Z');
 
         self::assertSame([['Welcome', '14:30']], Vec\map($this->corrections(), static fn (array $sent): array => [$sent[2][2], $sent[2][3]]));
     }
