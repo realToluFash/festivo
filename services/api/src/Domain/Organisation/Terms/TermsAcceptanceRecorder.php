@@ -24,15 +24,7 @@ final readonly class TermsAcceptanceRecorder
     ) {
     }
 
-    /**
-     * Before anything is persisted: a refusal here must leave nothing to flush.
-     *
-     * @param ?string $termsAccepted the effective date of the Terms the screen showed
-     *
-     * @return ?DateTimeImmutable the Terms accepted, or null while none are in force
-     *
-     * @throws ApiException
-     */
+    /** Called before anything is persisted, so a refusal leaves nothing to flush. */
     public function accepted(?string $termsAccepted): ?DateTimeImmutable
     {
         $effectiveOn = $this->termsInForce->effectiveOn;
