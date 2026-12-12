@@ -17,6 +17,7 @@ import { dateLocale } from '../i18n/index.ts';
 import { type GuestReplies, guestRepliedLine, guestReplyBy } from '../kit/replyBy.ts';
 import type { Shown } from '../kit/eventsList.ts';
 import { markOf } from '../kit/guestRows.ts';
+import { receiptLinesOf } from '../kit/receiptLines.ts';
 import {
   type WhatsAppRowWords,
   whatsAppReadingOf,
@@ -451,9 +452,7 @@ export function GuestDetails({
                   />
                 ),
               },
-              ...(manages && guest.replyReceipts != null
-                ? receiptItems(guest.replyReceipts, timeZone, locale, t)
-                : []),
+              ...receiptItems(receiptLinesOf(guest.replyReceipts, manages, timeZone, locale, t), t),
             ]}
           />
           {records && (
