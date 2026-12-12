@@ -1,4 +1,4 @@
-# sc-154774 qa7: after both prunes, the bell's badge and list still load on the phone. Needs: the signed-in account has an unread bell item titled 'QA sc154774 item' (the badge reads "Notifications, N unread" only then); insert it into the notifications table of the stack's database for that user.
+# sc-154774 qa7: after both prunes, the bell's badge and list still load on the phone. Needs: the signed-in account has an unread bell item titled 'QA sc154774 item' (the badge reads "Notifications, N unread" only then); insert it into the stack's notification_items table for that user, leaving read_at null: INSERT INTO notification_items (id, user_id, category, title, lines, muted, created_at) VALUES (gen_random_uuid(), '<user id>', 'messages', 'QA sc154774 item', '[]', false, now());
 appId: host.exp.Exponent
 ---
 - extendedWaitUntil:
