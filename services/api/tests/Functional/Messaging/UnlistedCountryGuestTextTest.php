@@ -58,7 +58,7 @@ final class UnlistedCountryGuestTextTest extends ApiTestCase
         $this->organisation = self::service(OrganisationFounder::class)->found($this->owner, 'Ìrè Events', 'NG', 'Africa/Lagos');
         self::em()->flush();
         $this->eventId = $this->live();
-        self::service(Connection::class)->executeStatement('UPDATE billing_accounts SET credit_balance = 100000');
+        self::service(Connection::class)->executeStatement('UPDATE billing_accounts SET credit_balance = 100000 WHERE id = (SELECT billing_account_id FROM subscriptions WHERE organisation_id = ?)', [$this->organisation->getId()->toRfc4122()]);
     }
 
     #[Test]
@@ -172,7 +172,7 @@ final class UnlistedCountryGuestTextTest extends ApiTestCase
         self::assertSame([$state, $reason, null], [$told[0]['state'] ?? null, $told[0]['reason'] ?? null, $told[0]['held'] ?? null], Json\encode($told));
         self::assertSame([self::AUSTRALIAN], Vec\map(self::service(RecordingTextMessageSender::class)->sent, static fn (array $one): string => $one['to']));
         self::assertSame([10], $this->creditsPerUnit());
-        self::assertSame(0, Type\int()->coerce(self::service(Connection::class)->fetchOne('SELECT credits_held FROM billing_accounts')));
+        self::assertSame(0, Type\int()->coerce(self::service(Connection::class)->fetchOne('SELECT credits_held FROM billing_accounts WHERE id = (SELECT billing_account_id FROM subscriptions WHERE organisation_id = ?)', [$this->organisation->getId()->toRfc4122()])));
     }
 
     /** @return array<string, mixed> */
@@ -218,7 +218,7 @@ final class UnlistedCountryGuestTextTest extends ApiTestCase
 
     private function balance(): int
     {
-        return Type\int()->coerce(self::service(Connection::class)->fetchOne('SELECT credit_balance FROM billing_accounts'));
+        return Type\int()->coerce(self::service(Connection::class)->fetchOne('SELECT credit_balance FROM billing_accounts WHERE id = (SELECT billing_account_id FROM subscriptions WHERE organisation_id = ?)', [$this->organisation->getId()->toRfc4122()]));
     }
 
     private function at(string $moment): void
