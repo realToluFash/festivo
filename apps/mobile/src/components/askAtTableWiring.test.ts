@@ -31,3 +31,27 @@ describe('a guest’s choices to a screen reader (sc-59426)', () => {
     );
   });
 });
+
+describe('a guest’s choices fill their seat (sc-59426)', () => {
+  it('stretches the group, whatever the block around it aligns its children to', () => {
+    expect(block(ask, 'AskChoices')).toContain('style={styles.choices}');
+    expect(ask).toMatch(/\n {2}choices: \{[^}]*alignSelf: 'stretch'/u);
+  });
+});
+
+describe('an ask’s card on Next (sc-59426)', () => {
+  it('draws “Ask at the table” as a filled pill, as the demo does', () => {
+    expect(block(ask, 'AskCard')).toContain('<AskKicker />');
+    expect(block(ask, 'AskKicker')).toContain('<View style={styles.kicker}>');
+    expect(ask).toMatch(/\n {2}kicker: \{[^}]*backgroundColor: tokens\.colorAttentionTint/u);
+  });
+
+  it('marks the open one Open beside the pane, and holds the ask inside it when opened in place', () => {
+    const card = block(ask, 'AskCard');
+    const next = read('./NextScreen.tsx');
+
+    expect(card).toContain('{current && !inPlace && <OpenMark />}');
+    expect(card).toContain('<View style={styles.inPlace}>{children}</View>');
+    expect(next).toContain("{layout === 'portrait' && open ? askPane : null}");
+  });
+});

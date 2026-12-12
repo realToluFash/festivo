@@ -198,6 +198,28 @@ final class PartedSheetTest extends TestCase
     }
 
     #[Test]
+    public function aReferenceBesideAnUprightOrALevelCutEndsAPointInsideItsPartOnTheSameGridInEveryLanguage(): void
+    {
+        $crowd = Vec\map(Vec\range(0, 24), static fn (int $n): array => [600.0 + 140.0 * ($n % 5), 2500.0 + 140.0 * Math\div($n, 5)]);
+        $hemmed = [[4490.0, 1898.0], [4710.0, 1898.0], [4600.0, 1788.0], [1490.0, 2102.0], [1710.0, 2102.0], [1600.0, 2212.0]];
+        $small = [...$crowd, ...$hemmed, [2978.0, 1000.0], [4600.0, 1898.0], [1600.0, 2102.0], [3022.0, 3000.0]];
+        $ids = Vec\sort(Vec\map(Vec\keys($small), static fn (int $n): string => 'q' . ($n + 1)));
+
+        $english = null;
+        foreach (Vec\keys(self::WORDS) as $language) {
+            [$cols, $rows, $pages] = $this->sheet(6000, 4000, [], [], reader: $language, small: $small) ?? self::fail($language . ': refused');
+            self::assertSame([2, 2], [$cols, $rows], $language . ': the grid it took before the gap');
+            foreach ($pages as $page) {
+                $this->assertReferencesInPart($page);
+            }
+            self::assertSame($ids, Vec\sort(Vec\flat_map($pages, static fn (PartPage $page): array => Vec\map($page->refs, static fn (Ref $ref): string => $ref->id))), $language . ': each reference on one page');
+            $cut = Vec\map($pages, static fn (PartPage $page): array => [$page->cell->letter, (string) $page->fit->s, Vec\map($page->own, static fn (PlanItem $item): string => $item->id)]);
+            $english ??= $cut;
+            self::assertSame($english, $cut, $language . ': each part holds the same items at the same scale');
+        }
+    }
+
+    #[Test]
     public function aMatchLinesNameAlongAnEdgeFullOfThePartsSeatsTakesTheFirstSpotClearOfTheReferences(): void
     {
         $edge = Vec\map(Vec\range(0, 9), static fn (int $n): array => [998.0, 50.0 + 100.0 * $n]);
@@ -230,7 +252,7 @@ final class PartedSheetTest extends TestCase
     }
 
     /**
-     * The plan as each language prints it, every page held to sc-149337's rules: each reference inside its part, on one page and in one key; no match line's name over one; own items ending at the strip; and one grid, one scale and the same items on each part in every language.
+     * The plan as each language prints it, every page held to sc-149337's rules: each reference 1 pt inside its part, on one page and in one key; no match line's name over one; own items ending at the strip; and one grid, one scale and the same items on each part in every language.
      *
      * @param list<int>                 $grid
      * @param list<array{float, float}> $at
@@ -272,16 +294,16 @@ final class PartedSheetTest extends TestCase
         foreach ($page->refs as $ref) {
             $what = 'Part ' . $page->cell->letter . ' ' . $ref->text;
             if ($page->frame->x0 < $page->part->x0) {
-                self::assertGreaterThanOrEqual($page->part->x0, $ref->box->x0, $what);
+                self::assertGreaterThanOrEqual($page->part->x0 + 1.0, $ref->box->x0, $what);
             }
             if ($page->frame->x1 > $page->part->x1) {
-                self::assertLessThanOrEqual($page->part->x1, $ref->box->x1, $what);
+                self::assertLessThanOrEqual($page->part->x1 - 1.0, $ref->box->x1, $what);
             }
             if ($page->frame->y0 < $page->part->y0) {
-                self::assertGreaterThanOrEqual($page->part->y0, $ref->box->y0, $what);
+                self::assertGreaterThanOrEqual($page->part->y0 + 1.0, $ref->box->y0, $what);
             }
             if ($page->frame->y1 > $page->part->y1) {
-                self::assertLessThanOrEqual($page->part->y1, $ref->box->y1, $what);
+                self::assertLessThanOrEqual($page->part->y1 - 1.0, $ref->box->y1, $what);
             }
         }
     }
@@ -403,11 +425,12 @@ final class PartedSheetTest extends TestCase
      * @param list<Closure(list<PlanItem>, float, float, float, float): Key|array{Closure(list<PlanItem>, float, float, float, float): Key, list<FeatureMark>}> $others   other languages' keys, beside English's, each with its features' names where they differ
      * @param list<FeatureMark>                                                                                                                                 $features in centimetres, named in English
      * @param ?array{float, float}                                                                                                                              $table    a round table of 2.4 m and 12 chairs, centred here
+     * @param list<array{float, float}>                                                                                                                         $small    round tables of 40 cm and 4 chairs, centred here, after the seats
      * @param ?string                                                                                                                                           $reader   the language that reads it, beside the other three of en, es, fr and pt; null for English and $others
      *
      * @return ?array{int, int, list<PartPage>}
      */
-    private function sheet(int $roomW, int $roomL, array $at, array $others, bool $otherReads = false, array $features = [], ?array $table = null, ?string $reader = null): ?array
+    private function sheet(int $roomW, int $roomL, array $at, array $others, bool $otherReads = false, array $features = [], ?array $table = null, ?string $reader = null, array $small = []): ?array
     {
         $items = Vec\map_with_key($at, static fn (int $n, array $xy): PlanItem => new PlanItem('s' . ($n + 1), null, 'Seat ' . ($n + 1), 'Seat ' . ($n + 1), null, $xy[0], $xy[1], 0, 0, 0, [new Point(0.0, 0.0)], '0/1'));
         $solids = Dict\from_entries(Vec\map($items, static fn (PlanItem $item): array => [$item->id, Solid::boxed(Box::around($item->x, $item->y, 44.0, 44.0))]));
@@ -415,6 +438,12 @@ final class PartedSheetTest extends TestCase
             $chairs = Vec\map(Vec\range(0, 11), static fn (int $n): Point => new Point(150.0 * Math\cos($n * Math\PI / 6), 150.0 * Math\sin($n * Math\PI / 6)));
             $items = [new PlanItem('t1', TableShape::Round, 'Table 1', 'Table 1', null, $table[0], $table[1], 0, 240, 240, $chairs, '0/12'), ...$items];
             $solids['t1'] = Solid::round($table[0], $table[1], 172.0);
+        }
+        foreach ($small as $n => [$x, $y]) {
+            $id = 'q' . ($n + 1);
+            $chairs = [new Point(0.0, -42.0), new Point(42.0, 0.0), new Point(0.0, 42.0), new Point(-42.0, 0.0)];
+            $items[] = new PlanItem($id, TableShape::Round, 'Table ' . ($n + 1), 'Table ' . ($n + 1), null, $x, $y, 0, 40, 40, $chairs, '0/4');
+            $solids[$id] = Solid::round($x, $y, 64.0);
         }
         $refs = ItemReferences::of($items, 'en');
         $partNameIn = static fn (string $name): Closure => static fn (string $letter): string => $name . $letter;

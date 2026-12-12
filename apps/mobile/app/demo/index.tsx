@@ -872,6 +872,66 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     ],
   },
   {
+    page: 'Nigeria is not available · sc-150613',
+    boards: [
+      {
+        title: 'Where is it based? · Nigeria picked',
+        what: 'The line under the search; on the phone, over Continue in the box’s place',
+        href: '/demo/today?create=country-not-available',
+      },
+      {
+        title: 'Where is it based? · found by searching',
+        what: '“nig”: Nigeria picked from the results, the line shown at once',
+        href: '/demo/today?create=country-not-available-search',
+      },
+      {
+        title: 'Where is it based? · a device set to Nigeria',
+        what: 'Opens on Nigeria with the line already there, not announced',
+        href: '/demo/today?create=country-not-available-device',
+      },
+      {
+        title: 'Where is it based? · Continue with Nigeria',
+        what: 'Stays on step 2, focus on Search countries, the list at its top',
+        href: '/demo/today?create=country-not-available-continue',
+      },
+      {
+        title: 'Where is it based? · refused at Create',
+        what: 'An older app’s 422 brings the walk back here, the list at Nigeria',
+        href: '/demo/today?create=country-not-available-refused',
+      },
+      {
+        title: 'Your organisation · Nigeria chosen',
+        what: 'The red edge and the line; Continue moves nothing, focus on Country',
+        href: '/demo/organisation?country=NG',
+      },
+      {
+        title: 'Your organisation · a device set to Nigeria',
+        what: 'Opens on Nigeria with the line already there',
+        href: '/demo/organisation?region=NG',
+      },
+      {
+        title: 'Your organisation · Save and continue with Nigeria',
+        what: 'Saves nothing, the screen stays filled in',
+        href: '/demo/organisation?state=withdrawn&country=NG',
+      },
+      {
+        title: 'Organisation details · changing to Nigeria',
+        what: 'An organisation in the UK: the line under Country, Save sends nothing',
+        href: '/demo/settings/organisation?state=countryNotAvailable',
+      },
+      {
+        title: 'Organisation details · in the UK, before the change',
+        what: 'Pick Nigeria under Country to see it refused',
+        href: '/demo/settings/organisation?state=countryChange',
+      },
+      {
+        title: 'Organisation details · already in Nigeria',
+        what: 'Ire Events keeps Nigeria: no line, and other changes save',
+        href: '/demo/settings/organisation?state=countryKept',
+      },
+    ],
+  },
+  {
     page: 'Settings · B Confetti',
     boards: [
       {

@@ -16,6 +16,11 @@ export function topStops(count: number): string[] {
   return Array.from({ length: count }, (_, at) => (at === 0 ? PAGE_TOP : `page.${at}`));
 }
 
+/** The stops above the plan, ending on the plan's first so the bar's last button names a next of its own. */
+export function intoPlan(top: readonly string[], stops: readonly string[]): string[] {
+  return top.length > 0 && stops.length > 0 ? [...top, stops[0]!] : [];
+}
+
 /** Ends on a stop it names: React Native's ScrollView trades a Tab bound outside it for a view inside it. */
 export function planStops(
   views: readonly RoomView[],

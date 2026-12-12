@@ -148,6 +148,15 @@ the organisation writes the organisation's name and the date on it, through
 No endpoint returns the contact. To answer a person's access request, look for it as it
 was taken: `SELECT * FROM terms_acceptances WHERE email_address = '…'`, or `phone_number`.
 
+### What outlives a restore
+
+A restore from a backup would bring back whatever a host deleted after it was taken. So each
+deleter calls `DeletionRecorder::deleted()`, and each way back calls `putBack()`, before its
+own flush (sc-156088). The row it writes to `unsent_deletions` commits with the change and
+goes once the private bucket holds the entry. `deploy/restore.sh` replays the entries through
+`app:replay-deletions`, one `DeletionReplayerInterface` per kind. `deploy/README.md`,
+**Restoring**, lists what the record covers.
+
 ## Audit
 
 One call, through `Auditor::record()`. It picks up the request's correlation id and IP

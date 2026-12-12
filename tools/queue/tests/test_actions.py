@@ -2334,6 +2334,11 @@ class PermissionAsks(Base):
         with self.assertRaisesRegex(actions.Refused, "not a permission rule"):
             self.ask(rule="sudo everything")
 
+    def test_an_mcp_server_rule_is_asked_for(self):
+        self.ask(rule="mcp__playwright")
+        self.assertEqual(self.fake.comments[-1][0], 4992)
+        self.assertIn("Rule: mcp__playwright", self.fake.comments[-1][1])
+
     def test_nobody_merges_a_change_to_the_granted_rules(self):
         self.fake.add(1, "In Review", ["ops"])
         store.put_pr(self.db, pr("pass"))

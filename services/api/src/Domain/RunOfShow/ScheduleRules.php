@@ -33,7 +33,7 @@ final readonly class ScheduleRules
     ) {
     }
 
-    /** @param array{title: string, startsAt: ?string, lengthMinutes?: ?int, place?: ?string, ownerName?: ?string, ownerRole?: ?string, note?: ?string, fixedTime?: bool, showToGuests?: bool, courseId?: ?string} $body */
+    /** @param array{title: string, startsAt: ?string, lengthMinutes?: ?int, place?: ?string, ownerName?: ?string, ownerRole?: ?string, note?: ?string, fixedTime?: bool, showToGuests?: bool, courseId?: ?string, ...} $body */
     public function details(Event $event, array $body): ItemDetails
     {
         $violations = [];
@@ -64,6 +64,25 @@ final readonly class ScheduleRules
         return new ItemDetails($title, $startsAt, $length, $place, $ownerName, $ownerRole, $note, $body['fixedTime'] ?? false, $body['showToGuests'] ?? false);
     }
 
+    /** A start Undo sends back (sc-3894): refused as the form refuses it, and off the item's own event day too. */
+    public function undone(Event $event, string $typed, string $day): DateTimeImmutable
+    {
+        $violations = [];
+        $start = $this->start($event, $typed, $violations);
+
+        if (null !== $start && EventDay::of($start) !== $day) {
+            $violations[] = $this->violation('startsAt', 'validation.schedule_start_outside', $this->window($event));
+        }
+
+        return [] === $violations && null !== $start ? $start : throw ApiException::validation($violations);
+    }
+
+    /** A place among ties Undo sends back: no track holds more items than an event. */
+    public function undoneTieOrder(int $sent, string $field = 'tieOrder'): int
+    {
+        return $sent >= 0 && $sent < ScheduleItem::PER_EVENT_MAXIMUM ? $sent : throw ApiException::validation([$this->violation($field, 'validation.invalid_shape')]);
+    }
+
     /** The first moment an item may start: set-up, before the event's own start. */
     public static function earliest(Event $event): DateTimeImmutable
     {
@@ -90,18 +109,29 @@ final readonly class ScheduleRules
             return null;
         }
 
-        $zone = new DateTimeZone($event->getTimeZone());
-        $at = LocalTimeResolver::resolve($parsed, $zone);
-        $earliest = self::earliest($event);
-        $end = $event->getEndsAt();
-
-        if ($at < $earliest || $at > $end) {
-            $violations[] = $this->violation('startsAt', 'validation.schedule_start_outside', ['{earliest}' => $this->written($earliest, $zone), '{end}' => $this->written($end, $zone)]);
+        if (!self::fits($event, $parsed)) {
+            $violations[] = $this->violation('startsAt', 'validation.schedule_start_outside', $this->window($event));
 
             return null;
         }
 
         return $parsed;
+    }
+
+    /** @param DateTimeImmutable $wallClock a start as the event's clock reads it */
+    public static function fits(Event $event, DateTimeImmutable $wallClock): bool
+    {
+        $at = LocalTimeResolver::resolve($wallClock, new DateTimeZone($event->getTimeZone()));
+
+        return $at >= self::earliest($event) && $at <= $event->getEndsAt();
+    }
+
+    /** @return array{'{earliest}': string, '{end}': string} the event's times as its form's refusal writes them */
+    public function window(Event $event): array
+    {
+        $zone = new DateTimeZone($event->getTimeZone());
+
+        return ['{earliest}' => $this->written(self::earliest($event), $zone), '{end}' => $this->written($event->getEndsAt(), $zone)];
     }
 
     /** Day and time on the 24-hour clock, as every time Soirely writes (sc-30243). */

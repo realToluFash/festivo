@@ -163,6 +163,7 @@ export function GuestCover({
   name,
   line,
   step,
+  also = null,
   layout,
   nameRef,
 }: {
@@ -172,6 +173,8 @@ export function GuestCover({
   name: string;
   line: string | null;
   step: { label: string; onPress: () => void } | null;
+  /** sc-155983: Send reminder, in glass beside Record a reply; on a narrow card it wraps under it. */
+  also?: { label: string; onPress: () => void; testID: string } | null;
   layout: Layout;
   nameRef?: Ref<TextHandle>;
 }) {
@@ -190,9 +193,12 @@ export function GuestCover({
       </View>
       <CardSays text={name} heading ref={nameRef} />
       {line != null && <OnCard text={line} />}
-      {step != null && (
-        <View style={styles.foot}>
-          <StepButton label={step.label} onPress={step.onPress} testID="guest.card.step" />
+      {(step != null || also != null) && (
+        <View style={[styles.foot, styles.steps]}>
+          {step != null && (
+            <StepButton label={step.label} onPress={step.onPress} testID="guest.card.step" />
+          )}
+          {also != null && <GlassStep {...also} />}
         </View>
       )}
     </SummaryCard>

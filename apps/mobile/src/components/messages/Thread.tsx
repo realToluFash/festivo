@@ -574,7 +574,12 @@ export function CheckCard({
           accessibilityState={{ disabled: busy || waiting, busy }}
           testID="messages.check.go"
         >
-          <Text size={16} weight="semibold" accessible={false} style={styles.onAccent}>
+          <Text
+            size={16}
+            weight="semibold"
+            accessible={false}
+            style={busy || waiting ? styles.secondary : styles.onAccent}
+          >
             {send}
           </Text>
         </Pressable>

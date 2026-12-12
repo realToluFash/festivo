@@ -60,6 +60,8 @@ export interface GuestActions {
   onAgree: () => void;
   onLetChange: () => void;
   onConversation: () => void;
+  /** sc-155983: Send reminder, opening New message with this guest chosen. */
+  onRemind: () => void;
   onBack: () => void;
 }
 
@@ -120,6 +122,7 @@ export function GuestPage({
   refFor,
   actions,
   seat,
+  remind = false,
 }: {
   event: Shown;
   guest: SampleGuest | null;
@@ -145,6 +148,8 @@ export function GuestPage({
   actions: GuestActions;
   /** sc-145124: the Seat card (sc-4027), where the product's details put it, before Reply. */
   seat?: ReactNode;
+  /** sc-155983: the guest has no reply, the reader holds messages.manage and the event can send. */
+  remind?: boolean;
 }) {
   const shows = guestPageShows(phase, g != null);
   if (shows === 'notFound') return <NotFound onBack={actions.onBack} />;
@@ -186,6 +191,11 @@ export function GuestPage({
         name={g.name}
         line={card.line}
         step={card.step}
+        also={
+          remind
+            ? { label: W.sendReminder, onPress: actions.onRemind, testID: 'guest.card.remind' }
+            : null
+        }
         layout={layout}
         nameRef={nameRef}
       />

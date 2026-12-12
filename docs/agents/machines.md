@@ -749,6 +749,10 @@ holding one. `WebFetch` must name a host: `apply` refuses `domain:*` and a whole
 domain such as `domain:*.com`. It has no list of public suffixes, so `domain:*.co.uk`
 gets through; whoever reviews `permissions.json` catches that one.
 
+An MCP rule is the exception to "bare means the whole tool": `mcp__<server>` names a server
+and grants every tool on it, so read one as broadly as `Bash(*)`. `mcp__<server>__<tool>` is
+the narrower form and should be preferred. Wildcards in either are refused.
+
 **No Claude settings file is written by anyone.** Each worker is started with its role's
 applied rules as `--allowedTools`, and with `--disallowedTools` for what no worker may do
 whatever it was granted: the owner's `sq` commands, `just agents`, `systemctl --user`, and

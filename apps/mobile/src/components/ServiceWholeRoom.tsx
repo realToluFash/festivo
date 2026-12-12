@@ -56,6 +56,7 @@ import {
   PAGE_TOP,
   PANEL_CLOSE,
   focusChain,
+  intoPlan,
   planStops,
   roomViews,
   strayed,
@@ -502,7 +503,7 @@ function Room({
 
     return at >= 0 ? (topRefs[at]?.current ?? null) : (tiles.current.get(stop) ?? null);
   };
-  useFocusChain([stops, pageTop], stopNode);
+  useFocusChain([stops, intoPlan(pageTop, stops)], stopNode);
   const left = useRef<{ stop: string; at: number } | null>(null);
 
   function tileBlurred(key: string): void {

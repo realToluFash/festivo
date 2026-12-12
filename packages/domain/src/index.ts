@@ -103,6 +103,7 @@ export * from './statusLook.ts';
 export * from './roomSize.ts';
 export * from './runOfShow.ts';
 export * from './runTimes.ts';
+export * from './runMove.ts';
 export * from './runWords.ts';
 export * from './night.ts';
 export * from './todayRun.ts';

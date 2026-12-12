@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useRef } from 'react';
 import { Glyph } from '../components/Glyph.tsx';
 import { useDialogKeys } from '../dialogFocus.ts';
 import { type MoveStep, type Place, MW, placeWords } from './runMove.ts';
-import './runMove.css';
+import '../routes/app/events/runMove.css';
 
 /** sc-3894's Move, one step at a time: the places, then the changed times with Move and Cancel · Esc, or the refusal with Cancel · Esc only. The Schedule holds it in a dialog, the night in its panel. */
 export function MoveSteps({

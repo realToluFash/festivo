@@ -12,6 +12,10 @@
   color: var(--colorAttentionText);
 }
 
+:is(.dn, .dn-top, .dn-course-warns) svg {
+  flex: none;
+}
+
 .dn-top-words {
   flex: 1 1 14rem;
   margin: 0;
@@ -251,7 +255,6 @@
 
 .dn-failed-words svg,
 .dn-stale-words svg {
-  flex: none;
   margin-top: 2px;
 }
 

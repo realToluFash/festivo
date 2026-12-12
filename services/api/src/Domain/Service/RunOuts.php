@@ -36,6 +36,8 @@ use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
+ * @phpstan-import-type RunOutRecord from ServiceItem
+ *
  * @phpstan-type Item array{key: string, name: ?string}
  * @phpstan-type Refused array{why: 'allergen', flag: string}|array{why: 'notStated'}
  */
@@ -310,7 +312,7 @@ final readonly class RunOuts
         $choices = Vec\filter($courseItems, static fn (array $one): bool => $one['key'] !== $itemKey && ItemState::RunOut !== ($states[$one['key']] ?? ItemState::Ready));
         $plates = $this->servicePlateRepository->findOfCourse($course);
         $waiting = self::waitingOn($item, $plates);
-        $replacements = Vec\filter($this->serviceReplacementRepository->findOfCourse($course), static fn (ServiceReplacement $one): bool => $one->getItemKey() === $itemKey);
+        $replacements = Vec\filter($this->serviceReplacementRepository->findOfCourse($course), static fn (ServiceReplacement $one): bool => $one->getItemKey() === $itemKey && self::isOfRunOut($one, $record));
         $guests = [
             ...Vec\map(Vec\values($waiting), static fn (array $theirs): Guest => $theirs[0]->getGuest()),
             ...Vec\map($replacements, static fn (ServiceReplacement $one): Guest => $one->getGuest()),
@@ -505,7 +507,13 @@ final readonly class RunOuts
         $this->serviceUndo->recorded($item->getEvent(), $byGuest ? 'answer' : 'replace', $before, ServiceUndo::none(), $by, $now);
     }
 
-    /** @param ?Item $with for a guest already changed, while every plate it changed is still at To serve */
+    /** @param RunOutRecord $record */
+    private static function isOfRunOut(ServiceReplacement $replacement, array $record): bool
+    {
+        return $replacement->getAt() >= new DateTimeImmutable($record['at']);
+    }
+
+    /** @param ?Item $with for a guest changed since the item last ran out, while every plate it changed is still at To serve */
     private function chooseAgain(ServiceItem $item, string $guestId, ?array $with, ?ServiceAsk $ask, bool $byGuest, DateTimeImmutable $now, User $by): void
     {
         $itemKey = $item->getItemKey();
@@ -514,6 +522,12 @@ final readonly class RunOuts
 
         if (null === $replacement) {
             throw $this->invalid('guest', 'service.replacement_guest_invalid');
+        }
+
+        $record = $item->runOut();
+
+        if (null === $record || !self::isOfRunOut($replacement, $record)) {
+            throw $this->invalid('guest', 'service.replacement_final');
         }
 
         $plates = Vec\filter_nulls(Vec\map($replacement->getPlates(), fn (string $id): ?ServicePlate => $this->servicePlateRepository->find(Uuid::fromString($id))));

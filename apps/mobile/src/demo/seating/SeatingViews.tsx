@@ -82,6 +82,7 @@ import {
   partySize,
   partyWho,
   seatOfPick,
+  seatable,
   sectionName,
   sectionOf,
   shapeWord,
@@ -476,10 +477,6 @@ function Revealed({
       {children}
     </View>
   );
-}
-
-function seatable(m: Seating): boolean {
-  return !m.readOnly && m.load === 'ready';
 }
 
 /** sc-4016's List: With space, Full and All with counts; every fact the room shows as text, a row opening to its chairs. */
