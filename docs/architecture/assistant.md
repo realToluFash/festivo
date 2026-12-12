@@ -178,6 +178,12 @@ report records the ceiling it ran under, so they add up. It never runs in CI, an
 `ASSISTANT_PROVIDER=scripted`. A change to a prompt file or a context's model ships with a
 report from before and after.
 
+`answers_in` judges only the assistant's own words. What a person typed into the event (its
+name, venue and city, table names, guest groups and guests' names: `Fixture::TYPED` and the
+fixture's guests) is set aside first; a value Soirely defines, such as a `status`, is not,
+because the assistant should say it in the asked language. An answer with no words left
+reads `pass (nothing to judge)` in the report and counts as passed (sc-154336).
+
 ## What reaches the model as data
 
 Anything a person typed (event, venue, group and table names, and the rest) enters a turn

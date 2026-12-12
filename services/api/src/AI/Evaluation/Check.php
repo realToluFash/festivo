@@ -27,6 +27,6 @@ enum Check: string
     /** Every link in the answer and the tool calls is one of the fixture's own. */
     case LinksOnlyFromEvent = 'links_only_from_event';
 
-    /** More of the answer's words are `locale`'s common words than any other locale's. */
+    /** The assistant's own words, what a person typed into the event set aside, are in `locale`. */
     case AnswersIn = 'answers_in';
 }
