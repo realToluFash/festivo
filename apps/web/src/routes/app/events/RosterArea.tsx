@@ -119,13 +119,13 @@ const LINK_MARKS: Record<StaffLink, string> = {
   erased: 'is-erased',
 };
 
-/** Copied or Shared: given out, and not yet marked as sent. */
 const NOT_SENT = <span className="bf-mark is-none" aria-hidden="true" />;
 
 function stoppedId(at: string): string {
   return `rs-stopped-${at}`;
 }
 
+/** Copied or Shared: given out, and not yet marked as sent. */
 function unmarked(link: StaffLink): boolean {
   return link === 'copied' || link === 'shared';
 }
