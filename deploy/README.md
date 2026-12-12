@@ -97,6 +97,9 @@ port and `REDIS_PASSWORD`; this path does not set it.
   address no internet caller comes from (sc-87247). A refused bounce never reaches the rate check,
   so the rate alert cannot catch a wrong value: **after each deploy, send a test webhook
   from the provider and confirm it is recorded.**
+- **Billing** (`PADDLE_API_BASE`, `PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET`,
+  `PADDLE_CLIENT_TOKEN`, sc-159404): all four or none. On production the pre-flight refuses
+  Paddle's sandbox and a half-set group; `docs/ops/billing-credentials.md` says who makes each.
 - Every other provider's credentials are in `deploy/env.example`, one per line. A
   variable that `env.example` does not list is read by nothing, and the pre-flight
   refuses it: `MERCURE_JWT_SECRET` is gone from the repository for that reason.
@@ -108,7 +111,8 @@ production, and `deploy/preflight.sh` refuses any other value. A QA deploy:
 
 - **may leave these empty, which turns them off**: the mail webhook
   (`MAIL_WEBHOOK_SECRET`, `MAIL_WEBHOOK_ALLOWED_RANGES`), storage, SMS, WhatsApp, Google
-  sign-in, Apple sign-in and the assistant. The pre-flight names each one it found off.
+  sign-in, Apple sign-in, the assistant and billing (the four `PADDLE_` keys, which are
+  otherwise all set or all empty). The pre-flight names each one it found off.
   It still refuses every other empty key, `APP_HOST`, `API_HOST`, `ACME_EMAIL`,
   `MAILER_DSN` and the generated secrets among them.
 - **catches every email in Mailpit** on the server, which relays nothing. Set

@@ -13,7 +13,7 @@ ok() { printf 'ok    %s\n' "$1"; }
 fail() { printf 'FAIL  %s\n' "$1"; failed=1; }
 
 # Keys left empty on purpose: empty means off, no limit, or a documented fallback.
-optional=" EXPO_ACCESS_TOKEN MINIMUM_APP_VERSION_IOS MINIMUM_APP_VERSION_ANDROID TERMS_EFFECTIVE_DATE SOIRELY_SCHEME CORS_EXPO_WEB_ORIGIN RP_HOST SOIRELY_ANDROID_CERT_SHA256 SOIRELY_APPLE_APP_ID DEPLOY_KIND INBOX_HOST INBOX_PASSWORD AXIOM_TOKEN OAUTH_GOOGLE_APP_CLIENT_ID "
+optional=" EXPO_ACCESS_TOKEN MINIMUM_APP_VERSION_IOS MINIMUM_APP_VERSION_ANDROID TERMS_EFFECTIVE_DATE SOIRELY_SCHEME CORS_EXPO_WEB_ORIGIN RP_HOST SOIRELY_ANDROID_CERT_SHA256 SOIRELY_APPLE_APP_ID DEPLOY_KIND INBOX_HOST INBOX_PASSWORD AXIOM_TOKEN OAUTH_GOOGLE_APP_CLIENT_ID PADDLE_API_BASE PADDLE_API_KEY PADDLE_WEBHOOK_SECRET PADDLE_CLIENT_TOKEN "
 
 # The channels a QA deploy (DEPLOY_KIND=qa) may leave off, by leaving their keys empty (sc-127942).
 channels="mail webhook:MAIL_WEBHOOK_SECRET MAIL_WEBHOOK_ALLOWED_RANGES
@@ -22,13 +22,14 @@ SMS:SMS_CODES_ACCOUNT_SID SMS_CODES_API_KEY_SID SMS_CODES_API_KEY_SECRET SMS_COD
 WhatsApp:WHATSAPP_PHONE_NUMBER_ID WHATSAPP_ACCESS_TOKEN WHATSAPP_APP_SECRET
 Google sign-in:@OAUTH_GOOGLE_
 Apple sign-in:@OAUTH_APPLE_
-assistant:ASSISTANT_API_KEY"
+assistant:ASSISTANT_API_KEY
+billing:PADDLE_API_BASE PADDLE_API_KEY PADDLE_WEBHOOK_SECRET PADDLE_CLIENT_TOKEN"
 
 # Values generated per environment, which must never come from the repository.
 secrets="APP_SECRET MERCURE_PUBLISHER_KEY MERCURE_SUBSCRIBER_KEY JWT_PASSPHRASE TWO_FACTOR_KEY GUEST_COMPLAINT_KEY
 POSTGRES_PASSWORD REDIS_PASSWORD INBOX_PASSWORD MAIL_WEBHOOK_SECRET STORAGE_SECRET SMS_CODES_API_KEY_SECRET SMS_CODES_AUTH_TOKEN SMS_EVENTS_API_KEY_SECRET SMS_EVENTS_AUTH_TOKEN
 WHATSAPP_ACCESS_TOKEN WHATSAPP_WEBHOOK_VERIFY_TOKEN WHATSAPP_APP_SECRET VAPID_PRIVATE_KEY
-OAUTH_GOOGLE_WEB_CLIENT_SECRET OAUTH_APPLE_WEB_PRIVATE_KEY ASSISTANT_API_KEY AXIOM_TOKEN"
+OAUTH_GOOGLE_WEB_CLIENT_SECRET OAUTH_APPLE_WEB_PRIVATE_KEY ASSISTANT_API_KEY AXIOM_TOKEN PADDLE_API_KEY PADDLE_WEBHOOK_SECRET"
 
 # The keys of one channel's entry in $channels: its names, and each @PREFIX expanded from env.example.
 keys_of_channel() {
@@ -119,6 +120,32 @@ if [ "$qa" = 1 ]; then
     done
     [ "$off" = 1 ] && ok "$name is off (QA)"
   done <<<"$channels"
+fi
+
+# Billing is all four or none; production never talks to Paddle's sandbox (sc-159404).
+paddle_keys="PADDLE_API_BASE PADDLE_API_KEY PADDLE_WEBHOOK_SECRET PADDLE_CLIENT_TOKEN"
+if [ "$qa" = 0 ]; then
+  paddle_set=0 paddle_empty=()
+  for key in $paddle_keys; do
+    if [ -n "$(value_of "$key")" ]; then paddle_set=$(( paddle_set + 1 )); else paddle_empty+=("$key"); fi
+  done
+  paddle_ok=1
+  if [ "$(value_of PADDLE_API_BASE)" = https://sandbox-api.paddle.com ]; then
+    fail "PADDLE_API_BASE is Paddle's sandbox: production bills against https://api.paddle.com or not at all"; paddle_ok=0
+  elif [ -n "$(value_of PADDLE_API_BASE)" ] && [ "$(value_of PADDLE_API_BASE)" != https://api.paddle.com ]; then
+    fail "PADDLE_API_BASE is not https://api.paddle.com"; paddle_ok=0
+  fi
+  if [[ "$(value_of PADDLE_CLIENT_TOKEN)" == test_* ]]; then
+    fail "PADDLE_CLIENT_TOKEN starts with test_, which is Paddle's sandbox: use the live client-side token"; paddle_ok=0
+  fi
+  if [ "$paddle_set" != 0 ] && [ "$paddle_set" != 4 ]; then
+    fail "billing is half set: ${paddle_empty[*]} is empty, and the four Paddle keys are all set or all empty"; paddle_ok=0
+  fi
+  if [ "$paddle_ok" = 1 ] && [ "$paddle_set" = 0 ]; then
+    ok "billing is off: the four Paddle keys are empty"
+  elif [ "$paddle_ok" = 1 ]; then
+    ok "billing is on, against https://api.paddle.com"
+  fi
 fi
 
 # No variable that nothing reads (sc-1612), MERCURE_JWT_SECRET among them.

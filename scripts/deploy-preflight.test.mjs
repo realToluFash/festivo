@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -272,6 +273,95 @@ describe('the pre-flight', () => {
         /^AXIOM_URL=https:\/\/eu-central-1\.aws\.edge\.axiom\.co\/v1\/ingest\/soirely$/m,
       );
       expect(readFileSync('deploy/env.example', 'utf8')).toMatch(/^AXIOM_ENABLED=false /m);
+    });
+  });
+  describe('billing (sc-159404)', () => {
+    const paddleKeys = [
+      'PADDLE_API_BASE',
+      'PADDLE_API_KEY',
+      'PADDLE_WEBHOOK_SECRET',
+      'PADDLE_CLIENT_TOKEN',
+    ];
+    const live = {
+      PADDLE_API_BASE: 'https://api.paddle.com',
+      PADDLE_API_KEY: randomUUID(),
+      PADDLE_WEBHOOK_SECRET: randomUUID(),
+      PADDLE_CLIENT_TOKEN: 'live_token',
+    };
+    const env = (values) =>
+      Object.entries(values)
+        .map(([key, value]) => `${key}=${value}\n`)
+        .join('');
+    const fails = (lines) =>
+      lines.filter((line) => line.startsWith('FAIL  ') && /PADDLE|billing/.test(line));
+
+    it('lists the four keys under a Billing heading in env.example', () => {
+      const example = readFileSync('deploy/env.example', 'utf8');
+      expect(example).toMatch(/^# ── Billing /m);
+      for (const key of paddleKeys) expect(example).toMatch(new RegExp(`^${key}=`, 'm'));
+    });
+
+    it('says billing is off in production when all four are empty', () => {
+      const lines = preflight(env(Object.fromEntries(paddleKeys.map((key) => [key, '']))));
+      expect(lines).toContain('ok    billing is off: the four Paddle keys are empty');
+      expect(fails(lines)).toEqual([]);
+    });
+
+    it('says billing is on in production when all four are live', () => {
+      const lines = preflight(env(live));
+      expect(lines).toContain('ok    billing is on, against https://api.paddle.com');
+      expect(fails(lines)).toEqual([]);
+    });
+
+    it('refuses the sandbox base, another base and a test_ client token', () => {
+      expect(
+        fails(preflight(env({ ...live, PADDLE_API_BASE: 'https://sandbox-api.paddle.com' }))),
+      ).toEqual([
+        "FAIL  PADDLE_API_BASE is Paddle's sandbox: production bills against https://api.paddle.com or not at all",
+      ]);
+      expect(fails(preflight(env({ ...live, PADDLE_API_BASE: 'https://example.com' })))).toEqual([
+        'FAIL  PADDLE_API_BASE is not https://api.paddle.com',
+      ]);
+      expect(fails(preflight(env({ ...live, PADDLE_CLIENT_TOKEN: 'test_abc' })))).toEqual([
+        "FAIL  PADDLE_CLIENT_TOKEN starts with test_, which is Paddle's sandbox: use the live client-side token",
+      ]);
+    });
+
+    it.each(paddleKeys)('refuses a production deploy with only %s empty', (key) => {
+      expect(fails(preflight(env({ ...live, [key]: '' })))).toEqual([
+        expect.stringContaining(`${key} is empty`),
+      ]);
+    });
+
+    it('refuses one set key with the other three empty', () => {
+      const lines = preflight(
+        env({
+          ...Object.fromEntries(paddleKeys.map((key) => [key, ''])),
+          PADDLE_API_KEY: randomUUID(),
+        }),
+      );
+      expect(fails(lines)).toEqual([expect.stringContaining('billing is half set')]);
+    });
+
+    it('names each key a deploy without Paddle keys lacks', () => {
+      expect(fails(preflight('APP_HOST=x\n'))).toEqual(
+        paddleKeys.map((key) => `FAIL  ${key} is set`),
+      );
+    });
+
+    it('lets a QA deploy leave all four empty, and say so', () => {
+      const lines = preflight(
+        `DEPLOY_KIND=qa\nINBOX_HOST=i\nINBOX_PASSWORD=p\n${env(Object.fromEntries(paddleKeys.map((key) => [key, ''])))}`,
+      );
+      expect(lines).toContain('ok    billing is off (QA)');
+      expect(fails(lines)).toEqual([]);
+    });
+
+    it('does not refuse sandbox values under qa', () => {
+      const lines = preflight(
+        `DEPLOY_KIND=qa\nINBOX_HOST=i\nINBOX_PASSWORD=p\n${env({ ...live, PADDLE_API_BASE: 'https://sandbox-api.paddle.com', PADDLE_CLIENT_TOKEN: 'test_x' })}`,
+      );
+      expect(fails(lines)).toEqual([]);
     });
   });
 });
