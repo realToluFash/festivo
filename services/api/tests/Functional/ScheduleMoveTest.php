@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Domain\Organisation\OrganisationFounder;
+use App\Domain\RunOfShow\ScheduleEditor;
 use App\Domain\User\UserRegistrar;
+use App\Entity\AuditEntry;
 use App\Entity\Event;
 use App\Entity\Membership;
 use App\Entity\MenuCourse;
@@ -140,6 +142,11 @@ final class ScheduleMoveTest extends ApiTestCase
 
         self::assertSame(200, $this->statusCode());
         self::assertSame(['Dinner' => '19:00', 'Speeches' => '20:00', 'Toast' => '20:00', 'First dance' => '20:30', 'Cake' => '20:45'], $this->starts());
+        $toast = Vec\filter(
+            self::em()->getRepository(AuditEntry::class)->findBy(['action' => ScheduleEditor::CHANGED]),
+            fn (AuditEntry $entry): bool => $entry->getSubjectId()->toRfc4122() === $this->idOf('Toast'),
+        );
+        self::assertEqualsCanonicalizing([['tieOrder' => [1, 0]], ['tieOrder' => [0, 1]]], Vec\map($toast, static fn (AuditEntry $entry): array => $entry->getChanges()));
     }
 
     #[Test]

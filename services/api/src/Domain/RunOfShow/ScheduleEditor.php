@@ -312,7 +312,11 @@ final readonly class ScheduleEditor
             }
 
             foreach ($back as [$item, $start, $tieOrder]) {
-                $item->placeAmongTies($tieOrder);
+                if ($tieOrder !== $item->getTieOrder()) {
+                    $this->auditor->record(self::CHANGED, 'ScheduleItem', $item->getId(), Actor::User, $by->getId(), $by->getName(), ['tieOrder' => [$item->getTieOrder(), $tieOrder]]);
+                    $item->placeAmongTies($tieOrder);
+                }
+
                 $item->setChangedBy($by);
 
                 if ($start->format('Y-m-d H:i') !== $item->getStartsAt()->format('Y-m-d H:i')) {
