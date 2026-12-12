@@ -33,6 +33,7 @@ import {
   type FireResult,
   type FloorRead,
   type HowItsGoingRead,
+  type HowServiceWentRead,
   type QueueBoardRead,
   type QueueMove,
   type SectionQueueRead,
@@ -46,6 +47,7 @@ import {
   MEMBERS_MOST,
   MILESTONE_OWNERS,
   type ServerClock,
+  type ServiceEndedLine,
   type ServiceRoom,
   serverClock,
 } from '@soirely/domain';
@@ -5730,6 +5732,34 @@ export class ApiClient {
       `${this.servicePath(eventId)}/how-its-going`,
       signal == null ? undefined : { signal },
     );
+  }
+
+  /** How service went (sc-4029), for service.manage or reports.read: 409 `service_not_ended` until it has. */
+  async howServiceWent(eventId: string): Promise<HowServiceWentRead> {
+    return this.get<HowServiceWentRead>(`${this.servicePath(eventId)}/how-it-went`);
+  }
+
+  /** Overview's line once service has ended, null until then. */
+  async serviceEnded(eventId: string): Promise<ServiceEndedLine | null> {
+    const { ended } = await this.get<{ ended: ServiceEndedLine | null }>(
+      `${this.servicePath(eventId)}/ended`,
+    );
+
+    return ended;
+  }
+
+  /** The eight CSV files in a zip, in the request's language; `name` is the server's name for it. */
+  async howServiceWentCsv(
+    eventId: string,
+  ): Promise<{ name: string | null; bytes: Uint8Array<ArrayBuffer> }> {
+    const response = await this.answered(`${this.servicePath(eventId)}/how-it-went/csv`, {
+      method: 'GET',
+    });
+
+    return {
+      name: downloadName(response.headers.get('Content-Disposition')),
+      bytes: new Uint8Array(await response.arrayBuffer()),
+    };
   }
 
   /** Queue on Service (sc-36033): each section's queue with what its tags read; 403 without service.manage. */
