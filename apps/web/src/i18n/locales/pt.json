@@ -5169,6 +5169,7 @@
       "number_cannot_receive_texts": "o número não recebe SMS ({{code}})",
       "phone_off": "telemóvel desligado ou sem rede ({{code}})",
       "blocked_by_network": "bloqueado pelo operador ({{code}})",
+      "no_country_price": "não é possível enviar SMS para este país",
       "no_reason_given": "nenhum motivo indicado"
     },
     "cost_one": "1 por SMS ou WhatsApp, com {{credits, number}} dos seus créditos.",
@@ -8013,6 +8014,7 @@
     "inboxFull": "A caixa de correio está cheia",
     "refusedIt": "O serviço de e-mail recusou-o",
     "smsNumberNotInUse": "Número não atribuído ({{code}})",
+    "smsNoCountryPrice": "Não é possível enviar SMS para este país",
     "smsNumberCannotReceiveTexts": "O número não recebe SMS ({{code}})",
     "smsPhoneOff": "Telemóvel desligado ou sem rede ({{code}})",
     "smsBlockedByNetwork": "Bloqueado pelo operador ({{code}})",
@@ -9855,6 +9857,7 @@
     "sending": "A enviar…",
     "notNow": "Agora não",
     "suppressed": "Este número bloqueou as mensagens de {{host}}. Para as voltar a permitir, envie START para o número de onde vinham.",
+    "noCountryPrice": "Não é possível enviar avisos para este país. Mantenha este ecrã aberto.",
     "today": "Demasiados códigos hoje para esta ligação.",
     "link": "Demasiados códigos para esta ligação. Peça uma nova a {{host}}.",
     "unreachable": "Não foi possível contactar o {{number}}. Verifique o número.",

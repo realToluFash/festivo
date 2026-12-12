@@ -5170,6 +5170,7 @@
       "number_cannot_receive_texts": "number cannot receive texts ({{code}})",
       "phone_off": "phone off or out of signal ({{code}})",
       "blocked_by_network": "blocked by their network ({{code}})",
+      "no_country_price": "texts cannot be sent to this country",
       "no_reason_given": "no reason given"
     },
     "cost_one": "1 by text or WhatsApp, using {{credits, number}} of your credits.",
@@ -5380,6 +5381,7 @@
     "waitingUntil": "Waiting until {{time}}, their time",
     "stoppedTexts": "Stopped texts",
     "smsNumberNotInUse": "Number not in use ({{code}})",
+    "smsNoCountryPrice": "Texts cannot be sent to this country",
     "smsNumberCannotReceiveTexts": "Number cannot receive texts ({{code}})",
     "smsPhoneOff": "Phone off or out of signal ({{code}})",
     "smsBlockedByNetwork": "Blocked by their network ({{code}})",

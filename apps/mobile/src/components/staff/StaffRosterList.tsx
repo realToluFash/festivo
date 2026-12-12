@@ -208,7 +208,7 @@ export function StaffRosterList({
     setBulkBusy('text');
     setBulkFailed(false);
     try {
-      const answer = await api.textStaffLinks(eventId);
+      const answer = await api.textStaffLinks(eventId, bulkCheck?.rates);
       ++ticket.current;
       held.current = answer.staff;
       setSeen((was) => (was.kind === 'shown' ? { ...was, staff: answer.staff } : was));
@@ -263,14 +263,14 @@ export function StaffRosterList({
       let result: StaffTextResult;
       let heldIds: string[];
       if (typeof scope === 'string') {
-        const answer = await api.sendBriefingTexts(eventId, scope);
+        const answer = await api.sendBriefingTexts(eventId, scope, brief.check?.rates);
         ++ticket.current;
         held.current = answer.staff;
         setSeen((was) => (was.kind === 'shown' ? { ...was, staff: answer.staff } : was));
         result = answer.result;
         heldIds = answer.heldPeople.map(({ id }) => id);
       } else {
-        const answer = await api.sendBriefingTextAgain(eventId, scope.id);
+        const answer = await api.sendBriefingTextAgain(eventId, scope.id, brief.check?.rates);
         took(answer.staff);
         result = answer.result;
         heldIds = answer.heldPeople.map(({ id }) => id);

@@ -29,6 +29,8 @@ export interface StaffTextCheck {
   credits: { used: number; after: number };
   waitForCredits: number;
   quiet: { people: number; until: string | null } | null;
+  /** The prices this check was worked out at, sealed (sc-148721): given back on the press, so no text is held above them. */
+  rates: string | null;
 }
 
 /** What a press started, each person in one count only. */
@@ -81,6 +83,7 @@ export function asStaffTextCheck(raw: unknown): StaffTextCheck | null {
       quiet === null
         ? null
         : { people: quiet.people as number, until: quiet.until as string | null },
+    rates: typeof raw.rates === 'string' ? raw.rates : null,
   };
 }
 
@@ -180,6 +183,7 @@ export type StaffNoticeFailure =
   | 'number_cannot_receive_texts'
   | 'phone_off'
   | 'blocked_by_network'
+  | 'no_country_price'
   | 'no_reason_given';
 
 const NOTICE_FAILURES: readonly StaffNoticeFailure[] = [
@@ -188,6 +192,7 @@ const NOTICE_FAILURES: readonly StaffNoticeFailure[] = [
   'number_cannot_receive_texts',
   'phone_off',
   'blocked_by_network',
+  'no_country_price',
   'no_reason_given',
 ];
 
@@ -248,6 +253,8 @@ export interface StaffEntry {
   /** Their last text of the link still sending or waiting (sc-77904); `until` is "HH:mm" their time. */
   linkText: StaffLinkText | null;
   linkTextNotDeliveredAt: string | null;
+  /** Why that text never went, where its number's country has no price to send at (sc-148721). */
+  linkTextNotDeliveredReason: 'no_country_price' | 'no_reason_given' | null;
   textsStopped: boolean;
   briefing: StaffBriefing;
   briefingCopy: StaffBriefingCopy | null;
@@ -520,6 +527,7 @@ export function asStaffEntry(raw: unknown): StaffEntry | null {
     linkAt,
     linkVia,
     linkTextNotDeliveredAt,
+    linkTextNotDeliveredReason = null,
     textsStopped,
     briefing,
     contactsErased,
@@ -556,6 +564,9 @@ export function asStaffEntry(raw: unknown): StaffEntry | null {
     (linkVia !== null && linkVia !== 'text') ||
     linkText === undefined ||
     !text(linkTextNotDeliveredAt) ||
+    (linkTextNotDeliveredReason !== null &&
+      linkTextNotDeliveredReason !== 'no_country_price' &&
+      linkTextNotDeliveredReason !== 'no_reason_given') ||
     typeof textsStopped !== 'boolean' ||
     !BRIEFINGS.includes(briefing as StaffBriefing) ||
     briefingCopy === undefined ||
@@ -584,6 +595,7 @@ export function asStaffEntry(raw: unknown): StaffEntry | null {
     linkVia,
     linkText,
     linkTextNotDeliveredAt,
+    linkTextNotDeliveredReason,
     textsStopped,
     briefing: briefing as StaffBriefing,
     briefingCopy,

@@ -220,7 +220,7 @@ export function TextMeCard({
       return set({ entering: false, cantSend: true, press: null, said: t('cueTexts.cantSend') });
     if (refusal === 'soon') return set({ entering: false, press: null });
 
-    set({ refusal, press: null });
+    set({ entering: true, sent: false, refusal, numberLine: null, press: null });
     focusNext.current = 'number';
   }
 
@@ -333,7 +333,12 @@ export function TextMeCard({
                 focusNext.current = 'change';
               },
               (refusal, error) => {
-                if (refusal === 'credits' || refusal === 'kept' || refusal === 'soon')
+                if (
+                  refusal === 'credits' ||
+                  refusal === 'kept' ||
+                  refusal === 'soon' ||
+                  refusal === 'country'
+                )
                   return afterRefusal(refusal, error);
                 if (unanswered(error)) return set({ press: 'noAnswer' });
 
@@ -349,12 +354,6 @@ export function TextMeCard({
               },
               (refusal, error) => {
                 if (refusal == null && !unanswered(error)) return wait(error);
-                if (refusal === 'suppressed' || refusal === 'today' || refusal === 'link') {
-                  set({ entering: true, sent: false, refusal, numberLine: null, press: null });
-                  focusNext.current = 'number';
-                  return;
-                }
-
                 afterRefusal(refusal, error);
               },
             )
@@ -516,11 +515,13 @@ function NumberForm({
   const refusal =
     local.refusal === 'suppressed'
       ? t('cueTexts.suppressed', { host })
-      : local.refusal === 'today'
-        ? t('cueTexts.today')
-        : local.refusal === 'link'
-          ? t('cueTexts.link', { host })
-          : null;
+      : local.refusal === 'country'
+        ? t('cueTexts.noCountryPrice')
+        : local.refusal === 'today'
+          ? t('cueTexts.today')
+          : local.refusal === 'link'
+            ? t('cueTexts.link', { host })
+            : null;
   const wrong = local.numberLine ?? refusal;
   const channel: CueTextChannel | null =
     whatsAppFirst == null ? null : whatsAppFirst ? 'whatsapp' : 'sms';

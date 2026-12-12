@@ -1439,6 +1439,7 @@ function ComposePane({
         follows: first.follows?.id ?? null,
         channels,
         ...(without.length > 0 ? { without } : {}),
+        ...(check.rates == null ? {} : { rates: check.rates }),
         goes: 'countdown',
       })
       .then((sent) =>
@@ -2047,6 +2048,7 @@ function InviteCompose({
         goes: 'countdown',
         kind: 'invitation',
         again,
+        ...(check.rates == null ? {} : { rates: check.rates }),
       })
       .then((sent) =>
         onSent({

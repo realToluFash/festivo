@@ -44,6 +44,7 @@ const entry = (over: Partial<StaffEntry> = {}): StaffEntry => ({
   linkText: null,
   linkVia: null,
   linkTextNotDeliveredAt: null,
+  linkTextNotDeliveredReason: null,
   textsStopped: false,
   briefing: 'none',
   briefingCopy: null,
@@ -62,6 +63,7 @@ const check = (over: Partial<StaffTextCheck> = {}): StaffTextCheck => ({
   credits: { used: 62, after: 1438 },
   waitForCredits: 0,
   quiet: null,
+  rates: null,
   ...over,
 });
 
@@ -136,6 +138,7 @@ describe('Text links to {n}', () => {
 
   it('reads the line for the next step once nobody is owed one', () => {
     expect(owedCount([entry({ link: 'sent' })])).toBe(0);
+    expect(owedCount([entry({ linkTextNotDeliveredReason: 'no_country_price' })])).toBe(0);
     expect(t('staffText.allSent')).toBe('Everyone with a mobile number has been sent a link.');
   });
 });
@@ -155,6 +158,17 @@ describe('the lines a text adds', () => {
     expect(
       rowLinkWord(t, word, entry({ linkTextNotDeliveredAt: '2030-11-14T19:12:00+01:00' }), 'en-GB'),
     ).toBe('No link yet · Text not delivered · 19:12');
+    expect(
+      rowLinkWord(
+        t,
+        word,
+        entry({
+          linkTextNotDeliveredAt: '2030-11-14T19:12:00+01:00',
+          linkTextNotDeliveredReason: 'no_country_price',
+        }),
+        'en-GB',
+      ),
+    ).toBe('No link yet · Not delivered: texts cannot be sent to this country.');
     expect(rowLinkWord(t, word, entry({ textsStopped: true }), 'en-GB')).toBe(
       'No link yet · Stopped texts',
     );

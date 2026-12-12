@@ -69,6 +69,7 @@ describe('a delivery’s words', () => {
   it('reads a reason it has no words for as could not send', () => {
     expect(notSentKey('provider_blocked')).toBe('cannotEmailAddress');
     expect(notSentKey('too_late')).toBe('notSentTooLate');
+    expect(notSentKey('no_country_price')).toBe('smsNoCountryPrice');
     expect(notSentKey('failed')).toBe('couldNotSendEmail');
     expect(notSentKey(null)).toBe('couldNotSendEmail');
   });
@@ -81,6 +82,18 @@ describe('a delivery’s words', () => {
     expect(smsFailureKey('failed')).toBeNull();
     expect(smsFailureKey('provider_blocked')).toBeNull();
     expect(smsFailureKey(null)).toBeNull();
+  });
+
+  it('reads a text with no price for its country as failed, in words that need no code', () => {
+    expect(smsFailed({ channel: 'sms', state: 'not_sent', reason: 'no_country_price' })).toBe(true);
+    expect(smsFailureLine('no_country_price', null)).toEqual({
+      key: 'smsNoCountryPrice',
+      code: null,
+    });
+    expect(smsFailureLine('no_reason_given', null)).toEqual({
+      key: 'smsNoReasonGiven',
+      code: null,
+    });
   });
 
   it('reads a text Soirely chose not to send as not sent, and any other unsent or bounced text as failed', () => {

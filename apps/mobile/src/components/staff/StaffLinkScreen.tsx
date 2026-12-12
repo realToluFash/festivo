@@ -290,7 +290,7 @@ export function StaffLinkScreen({
     setBusy('text');
     setTextFailed(false);
     try {
-      const answer = await api.textStaffLink(eventId, entry.id);
+      const answer = await api.textStaffLink(eventId, entry.id, textCheck?.rates);
       took(answer.staff);
       setTextCheck(null);
       const words = resultLine(t, answer.result, entry.fullName);

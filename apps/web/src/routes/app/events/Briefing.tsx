@@ -285,16 +285,17 @@ export function useBriefing({
   async function sendNow() {
     if (checking?.costs == null || sending) return;
     const { target } = checking;
+    const { rates } = checking.costs;
     setSending(true);
     setSendFailed(false);
     try {
       let sent: { result: StaffTextResult; heldPeople: { id: string; fullName: string }[] };
       if (typeof target === 'string') {
-        const answer = await api.sendBriefingTexts(event.id, target);
+        const answer = await api.sendBriefingTexts(event.id, target, rates);
         onRoster(answer.staff);
         sent = answer;
       } else {
-        const answer = await api.sendBriefingTextAgain(event.id, target.id);
+        const answer = await api.sendBriefingTextAgain(event.id, target.id, rates);
         onEntry(answer.staff);
         sent = answer;
       }

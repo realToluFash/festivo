@@ -124,7 +124,11 @@ function textable(entry: StaffEntry): boolean {
 }
 
 function owed(entry: StaffEntry): boolean {
-  return textable(entry) && (entry.link === 'none' || unmarked(entry.link));
+  return (
+    textable(entry) &&
+    entry.linkTextNotDeliveredReason !== 'no_country_price' &&
+    (entry.link === 'none' || unmarked(entry.link))
+  );
 }
 
 function textedLines(result: StaffTextResult, t: TFunction): string[] {
@@ -510,18 +514,18 @@ function Roster({
 
   async function textNow() {
     if (checking == null || pressing) return;
-    const { entry } = checking;
+    const { entry, check } = checking;
     setPressing(true);
     try {
       if (entry == null) {
-        const answer = await api.textStaffLinks(event.id);
+        const answer = await api.textStaffLinks(event.id, check.rates);
         onStaff(answer.staff);
         setChecking(null);
         const lines = textedLines(answer.result, t);
         if (lines.length > 0) say(lines);
         focusAfter.current = 'rs-roster';
       } else {
-        const answer = await api.textStaffLink(event.id, entry.id);
+        const answer = await api.textStaffLink(event.id, entry.id, check.rates);
         relinked(answer.staff);
         setChecking(null);
         say([textedLine(answer.result, entry, t)]);
@@ -1177,6 +1181,10 @@ function textLine(entry: StaffEntry, times: StaffTimes, t: TFunction): string | 
   if (entry.linkText?.state === 'held') return t('roster.textHeld');
   if (entry.linkText?.state === 'waits')
     return t('roster.textWaits', { time: entry.linkText.until ?? '' });
+  if (entry.linkTextNotDeliveredReason != null)
+    return t('notices.failed', {
+      reason: t(`notices.reason.${entry.linkTextNotDeliveredReason}`),
+    });
   if (entry.linkTextNotDeliveredAt != null)
     return t('roster.textNotDelivered', {
       time: clockWords(entry.linkTextNotDeliveredAt, times),
