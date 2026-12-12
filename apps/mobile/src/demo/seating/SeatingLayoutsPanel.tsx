@@ -219,7 +219,7 @@ export function LayoutsPanel({ m, go }: { m: Seating; go: Go }) {
       <Text size={14} weight="semibold" style={styles.secondary}>
         {LW.legend}
       </Text>
-      <View accessibilityRole="radiogroup" accessibilityLabel={LW.legend} style={styles.cards}>
+      <View accessibilityRole="radiogroup" style={styles.cards}>
         {byName(p.saved).map((layout) => (
           <LayoutCard key={layout.id} m={m} go={go} layout={layout} red={red} />
         ))}
