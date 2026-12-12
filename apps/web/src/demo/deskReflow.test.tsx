@@ -58,6 +58,10 @@ describe('every desk page at 400% zoom, 320 CSS px (sc-32279)', () => {
     expect(cssRule(`${DESK} .st-top`, AT_320)).toContain('padding-inline: 0;');
     expect(cssRule(`${DESK} .mg-list`, AT_320)).toContain('padding-inline: var(--spaceXl);');
     expect(cssRule(`${DESK} .mg-in`, AT_320)).toContain('padding-inline: var(--spaceXl);');
+    expect(cssRule(`${DESK} .mgc-left-line`, AT_320)).toContain(
+      'grid-template-columns: auto minmax(0, 1fr);',
+    );
+    expect(cssRule(`${DESK} .mgc-left-line > .desk-text`, AT_320)).toContain('grid-column: 2;');
   });
 
   it('wraps Seating’s switches inside the room, each word whole on its 44 px option, and steps what floats under the views down a row (sc-91763)', () => {
