@@ -26,7 +26,7 @@ final readonly class ReplyReceiptRows
             <<<'SQL'
                 SELECT id, status, not_sent_reason, channel, provider_report, provider_code, provider_reported_at, finished_at, created_at
                 FROM notification_deliveries
-                WHERE type = :type AND recipient_kind = :kind AND recipient_id = :guest AND collapsed_into IS NULL
+                WHERE type = :type AND split_part(source_id, ':', 1) = :guest AND recipient_kind = :kind AND recipient_id = :guest AND collapsed_into IS NULL
                 ORDER BY created_at DESC, id DESC
                 SQL,
             ['type' => ReplyReceipt::NAME, 'kind' => NotificationAudienceKind::Guest->value, 'guest' => $guest->getId()->toRfc4122()],
