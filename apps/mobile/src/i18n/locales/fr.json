@@ -7196,6 +7196,6 @@
     "offline": "Vous êtes hors ligne. Votre question a été conservée.",
     "full": "Cette conversation est pleine. Recommencez pour poser d’autres questions.",
     "startAgain": "Recommencer",
-    "draftingOff": "Drafting is off until {{date}}, or sooner if credits are added."
+    "draftingOff": "La rédaction est désactivée jusqu’au {{date}}, ou plus tôt si des crédits sont ajoutés."
   }
 }
