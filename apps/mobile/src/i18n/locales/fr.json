@@ -6021,7 +6021,16 @@
     "notDeletedOffline": "Rien n’a été supprimé. Vérifiez votre connexion et réessayez.",
     "savedNotLoaded": "Vos audiences enregistrées n’ont pas pu être chargées.",
     "guestsNotLoaded": "Les invités n’ont pas pu être chargés.",
-    "checkConnection": "Vérifiez votre connexion et réessayez."
+    "checkConnection": "Vérifiez votre connexion et réessayez.",
+    "invite": {
+      "title": "Invitation",
+      "soirelysOwn": "Les mots de Soirely, dans la langue de chaque invité, avec son propre lien",
+      "sentWhenLive": "Invitation envoyée quand {{name}} a publié l’événement et choisi Les envoyer.",
+      "noteFrom": "Un mot signé {{hosts}}",
+      "nowInvited_one": "{{count, number}} invité est désormais Avec invitation, par le message de Soirely.",
+      "nowInvited_many": "{{count, number}} d’invités sont désormais Avec invitation, par le message de Soirely.",
+      "nowInvited_other": "{{count, number}} invités sont désormais Avec invitation, par le message de Soirely."
+    }
   },
   "eventBudget": {
     "liveMark": "En direct",

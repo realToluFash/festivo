@@ -34,3 +34,17 @@ it.each(LOCALE_CODES)('%s has a label for each event type', (locale) => {
 
   expect(missing, `eventTypes.${missing.join(', eventTypes.')} missing from ${locale}`).toEqual([]);
 });
+
+const INVITATION_KEYS = ['title', 'soirelysOwn', 'sentWhenLive', 'noteFrom', 'nowInvited_other'];
+
+it.each(LOCALE_CODES)('%s has the Invitation conversation’s words (sc-152467)', (locale) => {
+  const catalogue = JSON.parse(
+    readFileSync(join(import.meta.dirname, 'locales', `${locale}.json`), 'utf8'),
+  ) as { eventMessages?: { invite?: Record<string, unknown> } };
+
+  const missing = INVITATION_KEYS.filter(
+    (key) => typeof catalogue.eventMessages?.invite?.[key] !== 'string',
+  );
+
+  expect(missing, `eventMessages.invite.${missing.join(', ')} missing from ${locale}`).toEqual([]);
+});
