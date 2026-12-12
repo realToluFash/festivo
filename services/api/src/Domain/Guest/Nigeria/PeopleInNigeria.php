@@ -11,10 +11,6 @@ use Psl\Vec;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Uid\Uuid;
 
-/**
- * The people in Nigeria whose data Soirely holds, as distinct +234 mobiles on guest lists (sc-150600).
- * At 200 in six months Soirely Ltd is of major importance to the NDPC (sc-127912); the alert comes 50 early.
- */
 final readonly class PeopleInNigeria
 {
     public const int ALERT_AT = 150;
