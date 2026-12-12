@@ -172,6 +172,7 @@ final class OrganisationExportTest extends ApiTestCase
         'invoices' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
         'provider_app_attempts' => "sign-in credentials (sc-611's rule)",
         'support_grants' => "Soirely's own records",
+        'terms_acceptances' => "Soirely's own records: its evidence of who accepted its Terms, whose contact details no endpoint returns (sc-154600)",
         'text_stops' => "Soirely's own records",
         'text_stop_lifts' => 'a keyed hash only, in no export',
         'staff_stop_links' => 'a keyed hash only, in no export: a staff text\'s stop link, which names a number, not a person (sc-77904)',
