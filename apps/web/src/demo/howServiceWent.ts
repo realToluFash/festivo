@@ -73,7 +73,7 @@ export const NOTE = {
   flags: 'Counts only. A diet rules nothing out.',
   sections:
     'A person’s figures do not add up to their section’s: two people can serve one table, and a guest served by both counts for each.',
-  requests: 'Still open means open when service ended.',
+  requests: 'Still open means not done or declined yet.',
 } as const;
 
 export const COLS = {
