@@ -680,8 +680,8 @@ itself (`host:emulator:<port>`), since adb only scans for emulators as it starts
 ## An authenticator on the Android emulators
 
 A story that asks for a TOTP code needs an authenticator that takes an `otpauth://` link. Aegis
-3.4.3 (F-Droid build, versionCode 82) is installed on the QA2 phone and tablet and the QA4
-tablet, on tolu-linux. The Mac's `Soirely_QA_Phone` and `Soirely_QA_Tablet` do **not** have it
+3.4.3 (F-Droid build, versionCode 82) is installed on the QA2 phone and tablet on tolu-linux
+and on the QA4 tablet on the owner's Windows laptop (`emulator-5578` here). The Mac's `Soirely_QA_Phone` and `Soirely_QA_Tablet` do **not** have it
 yet: nobody with a shell on the Mac has installed it (sc-41420). Until they do, a TOTP story
 on the Mac has no authenticator there, so install it with the steps below first.
 
