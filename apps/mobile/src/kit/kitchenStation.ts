@@ -17,6 +17,7 @@ import {
   UNDO_MINUTES,
   formatTimeOfDay,
   heldUpMinutes,
+  listFormat,
   refusalKey,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
@@ -441,7 +442,7 @@ export function shownStationNames(
   station: string,
   locale: string,
 ): string {
-  return new Intl.ListFormat(locale, { type: 'conjunction' }).format(
+  return listFormat(locale, { type: 'conjunction' }).format(
     shownStations(list, station).map((one) => one.name),
   );
 }

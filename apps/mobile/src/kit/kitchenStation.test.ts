@@ -701,6 +701,12 @@ describe('the stations the screen shows and its title names (sc-36034)', () => {
     expect(shownStationNames(two, GRILL, 'es')).toBe('Grill y Fryer');
   });
 
+  it('join in the copy’s English on a phone set to American', () => {
+    const three = list([PASS, GRILL, COLD]);
+
+    expect(shownStationNames(three, GRILL, 'en-US')).toBe('Pass, Grill and Fryer');
+  });
+
   it('are the one picked when it is not theirs, and their own when they are on one', () => {
     expect(shownStationNames(list([GRILL, COLD]), PASS, 'en')).toBe('Pass');
     expect(shownStationNames(list([GRILL]), GRILL, 'en')).toBe('Grill');
