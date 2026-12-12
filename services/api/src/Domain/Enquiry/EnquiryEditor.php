@@ -228,11 +228,13 @@ final readonly class EnquiryEditor
         }
 
         $now = $this->clock->now();
-        $this->recordChange(self::DELETED, $enquiry, $viewer, occurredAt: $now);
-        $this->deletionRecorder->deleted(RecordedDeletionKind::Enquiry, [$enquiry->getId()], $now, $viewer->user->getId());
-        $this->consultationEditor->deleteWith($enquiry);
-        $this->entityManager->remove($enquiry);
-        $this->entityManager->flush();
+        $this->entityManager->wrapInTransaction(function () use ($enquiry, $viewer, $now): void {
+            $this->recordChange(self::DELETED, $enquiry, $viewer, occurredAt: $now);
+            $this->deletionRecorder->deleted(RecordedDeletionKind::Enquiry, [$enquiry->getId()], $now, $viewer->user->getId());
+            $this->consultationEditor->deleteWith($enquiry);
+            $this->entityManager->remove($enquiry);
+            $this->entityManager->flush();
+        });
     }
 
     private function mayEdit(Enquiry $enquiry, EnquiryViewer $viewer): void
