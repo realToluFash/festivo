@@ -46,6 +46,10 @@
     "withEmail": "Iniciar sesión con su correo",
     "doorCode": "Introduzca un código de acceso"
   },
+  "legal": {
+    "terms": "Terms",
+    "privacy": "Privacy"
+  },
   "layouts": {
     "title": "Diseños",
     "intro": "Esta pantalla existe para demostrar que las tres variantes se representan. Se puede eliminar en una sola confirmación.",

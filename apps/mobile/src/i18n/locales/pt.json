@@ -46,6 +46,10 @@
     "withEmail": "Iniciar sessão com e-mail",
     "doorCode": "Introduza um código de acesso"
   },
+  "legal": {
+    "terms": "Terms",
+    "privacy": "Privacy"
+  },
   "layouts": {
     "title": "Disposições",
     "intro": "Este ecrã existe para demonstrar que as três variantes são apresentadas. Pode ser removido numa única consolidação.",

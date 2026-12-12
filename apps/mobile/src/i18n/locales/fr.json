@@ -46,6 +46,10 @@
     "withEmail": "Se connecter par e-mail",
     "doorCode": "Saisissez un code d’accès"
   },
+  "legal": {
+    "terms": "Terms",
+    "privacy": "Privacy"
+  },
   "layouts": {
     "title": "Mises en page",
     "intro": "Cet écran existe pour démontrer que les trois variantes s’affichent. Il est supprimable en une seule validation.",
