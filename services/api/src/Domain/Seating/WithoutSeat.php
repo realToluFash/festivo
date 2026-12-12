@@ -37,7 +37,7 @@ final readonly class WithoutSeat
         $leadOf = static fn (Guest $guest): Guest => $guest->getHost() ?? $guest;
         $without = Vec\filter(
             $waiting,
-            static fn (Guest $guest): bool => !$guest->isErased() && !Iter\contains_key($seated, $guest->getId()->toRfc4122()) && GuestReply::Coming === $leadOf($guest)->getReply(),
+            static fn (Guest $guest): bool => !Iter\contains_key($seated, $guest->getId()->toRfc4122()) && GuestReply::Coming === $leadOf($guest)->getReply(),
         );
 
         /** @var list<non-empty-list<Guest>> */
