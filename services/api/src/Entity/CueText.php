@@ -6,7 +6,6 @@ namespace App\Entity;
 
 use App\Enum\CueCorrection;
 use DateTimeImmutable;
-use DateTimeZone;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Uid\Uuid;
@@ -39,9 +38,9 @@ class CueText
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
     private bool $sent = false;
 
-    /** The expected start the text gave, unrounded: what a correction is measured from (sc-14700). */
-    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
-    private ?DateTimeImmutable $saidStartsAt = null;
+    /** What the organiser's changes since the text went have added to its cue's expected start, later plus and earlier minus; an overrun adds nothing (sc-14700). */
+    #[ORM\Column(type: Types::INTEGER, options: ['default' => 0])]
+    private int $laterBySeconds = 0;
 
     #[ORM\Column(type: Types::STRING, length: 16, nullable: true, enumType: CueCorrection::class)]
     private ?CueCorrection $correction = null;
@@ -100,10 +99,9 @@ class CueText
         return $this->sent;
     }
 
-    public function sentAt(DateTimeImmutable $at, DateTimeImmutable $saidStartsAt): void
+    public function sentAt(DateTimeImmutable $at): void
     {
         $this->sent = true;
-        $this->saidStartsAt = $saidStartsAt->setTimezone(new DateTimeZone('UTC'));
         $this->settledAt = $at;
         $this->hold = null;
     }
@@ -133,20 +131,24 @@ class CueText
         $this->borrowed = false;
     }
 
-    public function getSaidStartsAt(): ?DateTimeImmutable
+    /** Adds one change's shift to the total, and makes the correction due once the total is the given amount later or more. */
+    public function shifted(int $seconds, int $dueAtSeconds): void
     {
-        return $this->saidStartsAt;
+        $this->laterBySeconds += $seconds;
+
+        if (null === $this->correction && $this->laterBySeconds >= $dueAtSeconds) {
+            $this->correction = CueCorrection::Due;
+        }
+    }
+
+    public function getLaterBySeconds(): int
+    {
+        return $this->laterBySeconds;
     }
 
     public function getCorrection(): ?CueCorrection
     {
         return $this->correction;
-    }
-
-    /** Sent, and with no correction yet: a cue gets one at most. */
-    public function mayBeCorrected(): bool
-    {
-        return $this->sent && null !== $this->saidStartsAt && null === $this->correction;
     }
 
     public function correct(CueCorrection $correction): void

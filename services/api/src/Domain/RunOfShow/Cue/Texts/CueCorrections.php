@@ -6,7 +6,6 @@ namespace App\Domain\RunOfShow\Cue\Texts;
 
 use App\Domain\RunOfShow\ExpectedStarts;
 use App\Entity\Event;
-use App\Enum\CueCorrection;
 use App\Enum\EventPhase;
 use App\Repository\CueTextRepository;
 use App\Repository\ScheduleItemRepository;
@@ -15,7 +14,7 @@ use DateTimeZone;
 use Psr\Clock\ClockInterface;
 
 /**
- * Whether an edit or a Move (sc-3893, sc-3894) puts a texted cue 10 minutes or more later than its text said, so that its one correction falls due (sc-14700). The expected starts are taken either side of the change itself, so an item running over, which moves them with no edit, never counts; nor does a change earlier.
+ * What each edit, Move or Undo of a Move (sc-3893, sc-3894) does to a texted cue: its expected start just after the change minus just before it, added to the cue's total since its text went, and its one correction falls due once that total is 10 minutes later (sc-14700). Both starts are taken at the same moment either side of the change, so an item running over, which moves them with no change, never counts.
  */
 final readonly class CueCorrections
 {
@@ -45,15 +44,14 @@ final readonly class CueCorrections
 
         foreach ($this->cueTextRepository->findCorrectableOn($event) as $text) {
             $id = $text->getItem()?->getId()->toRfc4122();
-            $said = $text->getSaidStartsAt();
             $was = null === $id ? null : $before[$id] ?? null;
             $now = null === $id ? null : $after[$id] ?? null;
 
-            if (null === $said || null === $was || null === $now || $now <= $was || $now < $said->modify('+' . self::LATER_MINUTES . ' minutes')) {
+            if (null === $was || null === $now) {
                 continue;
             }
 
-            $text->correct(CueCorrection::Due);
+            $text->shifted($now->getTimestamp() - $was->getTimestamp(), self::LATER_MINUTES * 60);
         }
     }
 

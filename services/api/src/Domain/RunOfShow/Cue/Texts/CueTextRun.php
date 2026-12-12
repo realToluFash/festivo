@@ -170,7 +170,7 @@ final readonly class CueTextRun
             if ($running) {
                 $this->cueTexts->giveBack($text);
             } elseif ($this->cueTextQueue->queue($text, $number, $cue['item'], $name, $cue['startsAt'], $now)) {
-                $text->sentAt($now, $cue['startsAt']);
+                $text->sentAt($now);
                 ++$sent;
             } else {
                 $this->entityManager->refresh($text);

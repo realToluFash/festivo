@@ -38,9 +38,9 @@ final readonly class CueTextQueue
     {
         return $this->connection->transactional(function () use ($text, $number, $item, $name, $startsAt, $now): bool {
             $claimed = $this->connection->executeStatement(
-                'UPDATE cue_texts SET sent = true, settled_at = :now, hold = NULL, said_starts_at = :said WHERE id = :id AND settled_at IS NULL AND hold IS NOT NULL',
-                ['now' => $now, 'said' => $startsAt->setTimezone(new DateTimeZone('UTC')), 'id' => $text->getId()->toRfc4122()],
-                ['now' => Types::DATETIME_IMMUTABLE, 'said' => Types::DATETIME_IMMUTABLE],
+                'UPDATE cue_texts SET sent = true, settled_at = :now, hold = NULL WHERE id = :id AND settled_at IS NULL AND hold IS NOT NULL',
+                ['now' => $now, 'id' => $text->getId()->toRfc4122()],
+                ['now' => Types::DATETIME_IMMUTABLE],
             );
 
             if (1 !== $claimed) {

@@ -26,7 +26,7 @@ final class CueTextRepository extends ServiceEntityRepository
     }
 
     /**
-     * Sent texts on the event's items with no correction yet, measured from the start they gave (sc-14700).
+     * Sent texts on the event's items with no correction yet (sc-14700).
      *
      * @return list<CueText>
      */
@@ -36,7 +36,6 @@ final class CueTextRepository extends ServiceEntityRepository
             ->join('t.item', 'i')
             ->where('i.event = :event')
             ->andWhere('t.sent = true')
-            ->andWhere('t.saidStartsAt IS NOT NULL')
             ->andWhere('t.correction IS NULL')
             ->setParameter('event', $event)
             ->getQuery()

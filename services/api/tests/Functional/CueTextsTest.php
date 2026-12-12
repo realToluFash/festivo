@@ -1074,6 +1074,75 @@ final class CueTextsTest extends ApiTestCase
     }
 
     #[Test]
+    public function changesThatAddUpToTenMinutesLaterSendOneCorrectionOnTheSecond(): void
+    {
+        $this->turnOn($this->tokenFor('Tunde'), self::NIGERIAN, 'NG');
+        $this->runAt('2027-03-06T12:50:00Z');
+
+        $this->edit('Welcome', ['startsAt' => '2027-03-06T14:06']);
+        $this->runAt('2027-03-06T12:51:00Z');
+        self::assertSame([], $this->corrections(), '6 minutes later so far');
+
+        $this->edit('Welcome', ['startsAt' => '2027-03-06T14:12']);
+        $this->runAt('2027-03-06T12:52:00Z');
+
+        self::assertSame([['Welcome', '14:12']], Vec\map($this->corrections(), static fn (array $sent): array => [$sent[2][2], $sent[2][3]]));
+    }
+
+    #[Test]
+    public function aMoveItsUndoAndAnEditOfSixMinutesEachSendNone(): void
+    {
+        $this->edit('Ceremony', ['lengthMinutes' => 6]);
+        $this->turnOn($this->tokenFor('Tunde'), self::NIGERIAN, 'NG');
+        $this->runAt('2027-03-06T12:50:00Z');
+
+        $moved = $this->moveToEnd('Welcome');
+        self::assertSame('2027-03-06T14:06', $this->startOf('Welcome'), 'Welcome now follows a 6-minute Ceremony');
+        $this->as('POST', '/api/events/' . $this->eventId . '/schedule/moves/undo', ['undo' => $moved['undo'] ?? null]);
+        self::assertSame(200, $this->statusCode(), $this->raw());
+        self::assertSame('2027-03-06T14:00', $this->startOf('Welcome'));
+        $this->edit('Welcome', ['startsAt' => '2027-03-06T14:06']);
+        $this->runAt('2027-03-06T12:51:00Z');
+
+        self::assertSame([], $this->corrections(), '+6, -6 for the Undo, +6');
+    }
+
+    #[Test]
+    public function anOverrunNeverCountsTowardTheTenMinutes(): void
+    {
+        $this->ownedBy('Welcome', 'Bisi');
+        $this->ownedBy('Ceremony', 'Tunde');
+        $this->turnOn($this->tokenFor('Tunde'), self::NIGERIAN, 'NG');
+        self::mockTime(new DateTimeImmutable('2027-03-06T13:00:00Z'));
+        $this->pressed('Welcome', 'start');
+        $this->runAt('2027-03-06T13:20:00Z');
+        self::assertContains('Ceremony', $this->textedCues());
+
+        $this->runAt('2027-03-06T13:39:00Z');
+        $this->edit('Welcome', ['lengthMinutes' => 40]);
+        $this->runAt('2027-03-06T13:40:00Z');
+
+        self::assertSame([], $this->corrections(), 'Welcome ran 9 minutes over, then the edit moved Ceremony 1 minute later');
+    }
+
+    #[Test]
+    public function aChangeOfTenMinutesAfterAnOverrunGivesTheExpectedStartOverrunIncluded(): void
+    {
+        $this->ownedBy('Welcome', 'Bisi');
+        $this->ownedBy('Ceremony', 'Tunde');
+        $this->turnOn($this->tokenFor('Tunde'), self::NIGERIAN, 'NG');
+        self::mockTime(new DateTimeImmutable('2027-03-06T13:00:00Z'));
+        $this->pressed('Welcome', 'start');
+        $this->runAt('2027-03-06T13:20:00Z');
+
+        $this->runAt('2027-03-06T13:39:00Z');
+        $this->edit('Welcome', ['lengthMinutes' => 49]);
+        $this->runAt('2027-03-06T13:40:00Z');
+
+        self::assertSame([['Ceremony', '14:49']], Vec\map($this->corrections(), static fn (array $sent): array => [$sent[2][2], $sent[2][3]]), 'Ceremony was expected at 14:39 and the edit put it at 14:49');
+    }
+
+    #[Test]
     #[TestWith(['2027-03-06T14:09'])]
     #[TestWith(['2027-03-06T14:05'])]
     public function noCorrectionForAChangeUnderTenMinutes(string $startsAt): void
@@ -1319,7 +1388,8 @@ final class CueTextsTest extends ApiTestCase
         self::assertSame(200, $this->statusCode(), $this->raw());
     }
 
-    private function moveToEnd(string $title): void
+    /** @return array<array-key, mixed> the answer, with its `undo` */
+    private function moveToEnd(string $title): array
     {
         $items = $this->scheduleItems();
         $place = (Iter\search($items, static fn (array $one): bool => $title === $one['title']) ?? self::fail('no item ' . $title))['place'];
@@ -1327,8 +1397,17 @@ final class CueTextsTest extends ApiTestCase
             Vec\filter($items, static fn (array $one): bool => $place === $one['place']),
             static fn (array $one): array => ['id' => Type\string()->coerce($one['id']), 'version' => Type\int()->coerce($one['version'])],
         );
-        $this->as('POST', '/api/events/' . $this->eventId . '/schedule/items/' . $this->items[$title] . '/moves', ['to' => 'end', 'after' => null, 'seen' => $seen]);
+        $moved = $this->as('POST', '/api/events/' . $this->eventId . '/schedule/items/' . $this->items[$title] . '/moves', ['to' => 'end', 'after' => null, 'seen' => $seen]);
         self::assertSame(200, $this->statusCode(), $this->raw());
+
+        return $moved;
+    }
+
+    private function startOf(string $title): string
+    {
+        $item = Iter\search($this->scheduleItems(), static fn (array $one): bool => $title === $one['title']) ?? self::fail('no item ' . $title);
+
+        return Str\slice(Type\string()->coerce($item['startsAt']), 0, 16);
     }
 
     /** @return list<array<string, mixed>> */
