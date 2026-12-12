@@ -20,8 +20,9 @@ appId: host.exp.Exponent
       # Next moves focus to Password: at AX5 in a warm batch a tap on Password after the
       # scroll left focus in Email, and the password overwrote the address (sc-67202).
       - pressKey: Enter
-# On a remote Android emulator the keyboard typed part of the address twice (sc-3785),
-# so it is read back and typed again if it is not the address.
+# On a remote Android emulator the keyboard typed part of the address twice (sc-3785), every
+# time over the adb link, so retyping did not help (sc-83909). The address is pasted instead,
+# and still read back in case the paste misses.
 - runFlow:
     when:
       platform: Android
@@ -32,7 +33,8 @@ appId: host.exp.Exponent
             - tapOn:
                 id: 'signIn.email'
             - eraseText: 120
-            - inputText: ${EMAIL}
+            - setClipboard: ${EMAIL}
+            - pasteText
             - copyTextFrom:
                 id: 'signIn.email'
             - assertTrue: ${maestro.copiedText == EMAIL}
