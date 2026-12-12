@@ -21,11 +21,11 @@ appId: host.exp.Exponent
     id: personalisation.save
 - takeScreenshot: saving
 - extendedWaitUntil:
-    visible: 'Saved\. Every screen is in your colours now\.'
+    visible: '{{t:personalisation.saved}}'
     timeout: 45000
 - runFlow: ../developer-menu-close.yaml
 - waitForAnimationToEnd
-- assertNotVisible: '.*was not saved.*'
+- assertNotVisible: '(?:.* was not saved\. Your colours stay .*|No se ha guardado .*|Votre choix, .* n’a pas été enregistré.*|A escolha de .* não foi guardada.*)'
 - assertNotVisible: '.*PushNotificationIOS.*'
 - assertNotVisible: '.*native module.*'
 - assertVisible:
