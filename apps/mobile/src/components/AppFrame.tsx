@@ -411,7 +411,7 @@ export function AppFrame({
     [],
   );
   const currencies = useCountryCurrencies(creating);
-  const terms = useTermsInForce();
+  const terms = useTermsInForce(creating);
   const [created, setCreated] = useState<{
     id: string;
     name: string;

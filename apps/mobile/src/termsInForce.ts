@@ -2,37 +2,25 @@ import { useEffect, useState } from 'react';
 
 import { api } from './api.ts';
 
-let read: string | null | undefined;
-let asked: Promise<string | null> | null = null;
-
-/** The effective date of the Terms in force (sc-150522), read once and kept; null while they are not published, unread, or if the read failed, when founding shows no line. A failed read is asked again on the next mount. */
-export function useTermsInForce(): string | null {
-  const [effectiveOn, setEffectiveOn] = useState(read ?? null);
+/** The effective date of the Terms in force (sc-150522), asked afresh each time `open` turns true and never kept between openings, so a date the owner changes reaches the next opening. Null while unpublished, unread, or when the read failed: founding then shows no line and accepts nothing. */
+export function useTermsInForce(open = true): string | null {
+  const [effectiveOn, setEffectiveOn] = useState<string | null>(null);
 
   useEffect(() => {
-    if (read !== undefined) return;
-    asked ??= api.termsInForce().then(
-      (terms) => {
-        read = terms.effectiveOn;
-        return read;
-      },
-      (failure: unknown) => {
-        asked = null;
-        throw failure;
-      },
-    );
+    if (!open) return;
     let live = true;
-    asked.then(
-      (answer) => {
-        if (live) setEffectiveOn(answer);
+    api.termsInForce().then(
+      (terms) => {
+        if (live) setEffectiveOn(terms.effectiveOn);
       },
       () => {},
     );
 
     return () => {
       live = false;
+      setEffectiveOn(null);
     };
-  }, []);
+  }, [open]);
 
-  return effectiveOn ?? read ?? null;
+  return effectiveOn;
 }
