@@ -38,6 +38,7 @@ describe('the enquiry’s page as it becomes an event (sc-31232)', () => {
     expect(create.closest('.enq-made-head')).toBe(title.closest('.enq-made-head'));
     expect(close.closest('.enq-made-head')).toBeNull();
     expect(inOrder(rest, close)).toBe(true);
+    expect(close.classList.contains('enq-lose')).toBe(true);
     expect(create.getAttribute('href')).toBe('/demo/events/new?from=enquiry&state=filled');
     expect(
       screen.getByText(

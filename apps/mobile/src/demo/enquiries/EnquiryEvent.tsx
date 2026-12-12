@@ -133,17 +133,17 @@ function Page({
       testID="enquiryEvent.create"
     />
   );
-  const closeButton = (height: number, full: boolean) => (
+  const closeButton = (
     <Pill
       label={W.closeAsLost}
-      kind="secondary"
+      kind="dangerQuiet"
       onPress={() => {
         if (state !== 'lost-has-event') return tellOwn(W.closeAsLost);
         setStale(false);
         toTitle();
       }}
-      height={height}
-      full={full}
+      height={tokens.sizeHitPhonePrimary}
+      full={false}
       testID="enquiryEvent.closeAsLost"
     />
   );
@@ -253,11 +253,7 @@ function Page({
             />
           </DemoOnly>
         )}
-        {shown === 'open' && (
-          <View style={tablet && styles.start}>
-            {closeButton(tokens.sizeHitPhonePrimary, !tablet)}
-          </View>
-        )}
+        {shown === 'open' && <View style={styles.start}>{closeButton}</View>}
       </ScrollView>
       {making > 0 && (
         <NewEventScreen

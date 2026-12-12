@@ -16,6 +16,7 @@ import {
 } from './enquiryToEvent.ts';
 import { CURRENCY_CHOICES } from './events.ts';
 import { ORG_DEFAULTS } from './newEvent.ts';
+import '../routes/app/enquiries/enquiries.css';
 import './enquiryEvent.css';
 
 type Status = 'open' | 'won' | 'lost';
@@ -98,7 +99,7 @@ export function EnquiryEvent({ state }: { state: EnquiryEventState }) {
       <button
         ref={closer}
         type="button"
-        className="button enq-close"
+        className="button enq-lose enq-close"
         onClick={() => {
           if (state !== 'lost-has-event') return tell(ENQUIRY_WORDS.ownDesign(W.closeAsLost));
           setStale(false);
