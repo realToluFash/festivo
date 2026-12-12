@@ -521,11 +521,11 @@ export interface Messages {
   toUnloaded?: readonly Unloaded[];
   toAddresses?: boolean;
   soirelyStop?: SoirelyStop;
-  /** Where Soirely's stop last refused a Send: the composer, a guest's answer box, or Who it reached's Resend or one person's send. */
+  /** Where Soirely's stop last refused a Send: the composer, a guest's answer box, Tell guests, or Who it reached's Resend or one person's send. */
   stopRefusedIn?: StopRefusedIn;
 }
 
-export type StopRefusedIn = GuestKey | 'composer' | 'resend' | `person.${PersonKey}`;
+export type StopRefusedIn = GuestKey | 'composer' | 'resend' | 'tell' | `person.${PersonKey}`;
 
 /** Who it reached's sends (sc-156159): a stop refuses each where it was pressed, and nothing is sent or spent. */
 function stopRefused(m: Messages, where: StopRefusedIn, press = onConfirmPress): Messages | null {
@@ -534,10 +534,17 @@ function stopRefused(m: Messages, where: StopRefusedIn, press = onConfirmPress):
   return refusedBy(m, m.soirelyStop, where);
 }
 
+/** A scheduled message is still waiting while it is open in Edit (`was`) or in Send now's check (`at`), as well as at rest. */
+function stillWaiting(draft: Draft): boolean {
+  return (
+    draft.step === 'scheduled' || draft.was != null || (draft.step === 'check' && draft.at != null)
+  );
+}
+
 /** A refusal tells the page of the stop, and the stop has already cancelled every message still waiting. */
 function refusedBy(m: Messages, stop: SoirelyStop, where: StopRefusedIn): Messages {
   const caught = (draft: Draft): Draft =>
-    draft.step === 'scheduled' ? { ...draft, ...CAUGHT } : draft;
+    stillWaiting(draft) ? { ...draft, ...CAUGHT, was: null } : draft;
 
   return {
     ...m,
@@ -1716,14 +1723,22 @@ export function reduce(m: Messages, action: Action): Messages {
     case 'markWaiting':
       return { ...m, done: m.done.filter((key) => key !== action.key) };
     case 'telling':
-      return { ...m, telling: action.open };
+      return { ...unrefused(m), telling: action.open };
     case 'offerTell':
-      return { ...m, telling: true, change: action.change };
+      return { ...unrefused(m), telling: true, change: action.change };
     case 'notNow':
-      return { ...m, telling: false, untold: true, tell: RUN };
+      return { ...unrefused(m), telling: false, untold: true, tell: RUN };
     case 'tellSent':
     case 'tellAllTold':
-      return { ...m, telling: false, untold: false, tell: RUN, changeRow: rowOf(m.change) };
+      return (
+        stopRefused(m, 'tell') ?? {
+          ...m,
+          telling: false,
+          untold: false,
+          tell: RUN,
+          changeRow: rowOf(m.change),
+        }
+      );
     case 'tellRun':
       return { ...m, tell: action.run };
     case 'dismissUntold':

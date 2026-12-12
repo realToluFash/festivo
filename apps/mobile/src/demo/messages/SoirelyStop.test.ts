@@ -320,3 +320,64 @@ describe('a refusal tells the page, and the waiting message shows as caught (sc-
     expect(run(refused, { type: 'sendNow' }).draft?.step).toBe('cancelled');
   });
 });
+
+describe('a scheduled message left part way is still waiting, so a refusal catches it (sc-156159)', () => {
+  const lucia = [
+    { type: 'open', open: { kind: 'guest', key: 'lucia' } },
+    { type: 'answer', key: 'lucia', text: 'Yes, there is parking.' },
+  ] as const satisfies readonly Action[];
+
+  it('catches one left open in Edit, so Save does not schedule it again', () => {
+    const m = startOf('messagesStoppedAtSend', false);
+    const id = m.kept.find((one) => one.draft.at != null)?.id ?? '';
+    const refused = run(m, { type: 'openThread', id }, { type: 'editScheduled' }, ...lucia);
+    expect(refused.stopRefusedIn).toBe('lucia');
+    const saved = run(refused, { type: 'openThread', id }, { type: 'saveScheduled' });
+    expect(saved.draft?.step).toBe('cancelled');
+    expect(saved.draft?.caught).toBe(true);
+  });
+
+  it('catches one left in Send now’s check, so keeping it does not schedule it again', () => {
+    const m = startOf('messagesStoppedAtSend', false);
+    const id = m.kept.find((one) => one.draft.at != null)?.id ?? '';
+    const refused = run(m, { type: 'openThread', id }, { type: 'sendNow' }, ...lucia);
+    expect(refused.stopRefusedIn).toBe('lucia');
+    const kept = run(refused, { type: 'openThread', id }, { type: 'keepScheduled' });
+    expect(kept.draft?.step).toBe('cancelled');
+    expect(kept.draft?.caught).toBe(true);
+  });
+});
+
+describe('Tell guests while stopped (sc-156159, pm #157864)', () => {
+  const telling = (): Messages => ({ ...startOf('messagesStopped', false), telling: true });
+
+  it('refuses Send: the sheet stays open, nothing is told, and the refusal is in the sheet', () => {
+    const m = telling();
+    const refused = run(m, { type: 'tellSent' });
+    expect(refused.telling).toBe(true);
+    expect(refused.untold).toBe(m.untold);
+    expect(refused.changeRow).toBe(m.changeRow);
+    expect(refused.stopRefusedIn).toBe('tell');
+    expect(refused.soirelyStop?.refused).toBe(1);
+    expect(run(refused, { type: 'tellSent' }).soirelyStop?.refused).toBe(2);
+  });
+
+  it('refuses the all-told Send the same way', () => {
+    const refused = run(telling(), { type: 'tellAllTold' });
+    expect(refused.telling).toBe(true);
+    expect(refused.stopRefusedIn).toBe('tell');
+  });
+
+  it('takes the refusal away with Not now, so the next sheet opens without it', () => {
+    const closed = run(telling(), { type: 'tellSent' }, { type: 'notNow' });
+    expect(closed.telling).toBe(false);
+    expect(closed.stopRefusedIn).toBeUndefined();
+    expect(noticeOf(closed.soirelyStop)).not.toBeNull();
+  });
+
+  it('tells as before when nothing is stopped', () => {
+    const sent = run({ ...startOf('write', false), telling: true }, { type: 'tellSent' });
+    expect(sent.telling).toBe(false);
+    expect(sent.stopRefusedIn).toBeUndefined();
+  });
+});

@@ -108,6 +108,7 @@ import { LoadingBlock, Row, Section, TextAction } from '../../components/Summary
 import { type MessagesState, startOf } from '../messages/MessagesModel.ts';
 import { reduceReach } from '../messages/Reach.ts';
 import { TellGuests } from '../messages/MessagesOverlays.tsx';
+import { onConfirmPress } from '../messages/SoirelyStop.ts';
 import { Untold } from '../messages/MessagesList.tsx';
 import { LONG_FINISHED, PLACE, SAMPLE_EVENT_ID, TELL } from '../messages/MessagesSample.ts';
 import { tellChange } from '../messages/TellChange.ts';
@@ -731,6 +732,10 @@ export function EventScreen({
     else setTold(words);
   };
   const tellSent = () => {
+    if (onConfirmPress(m.soirelyStop) === 'refuse') {
+      dispatch({ type: 'tellSent' });
+      return;
+    }
     const pressed = pressSend(m.tell);
     if (pressed.kind === 'run') {
       dispatch({ type: 'tellRun', run: pressed.run });
@@ -751,6 +756,7 @@ export function EventScreen({
       onNotNow={() => dispatch({ type: 'notNow' })}
       onRun={onTellRun}
       before={tellMoved}
+      stop={{ stop: m.soirelyStop, refused: m.stopRefusedIn === 'tell' }}
     />
   );
   const banner = messagesHere && m.untold && m.change.what.length > 0 && (
