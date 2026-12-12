@@ -14,6 +14,8 @@ use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Iter;
 use Psl\Json;
+use Psl\Math;
+use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 
@@ -25,7 +27,12 @@ final class SeatingFullFloorTest extends ApiTestCase
     /** @mago-expect lint:no-literal-password */
     private const string PASSWORD = 'a decent passphrase';
 
+    /** What every add answers within (sc-126260): the median holds a table past the full floor to it, so one stall on a shared runner is not a red (sc-155328). */
     private const float WITHIN_S = 2.0;
+
+    private const float ONE_TABLE_WITHIN_S = 5.0;
+
+    private const int PAST_THE_FULL_FLOOR = 20;
 
     /** Half the stack's 128 MB, so a request fits beside everything else a worker holds. */
     private const int REQUEST_MEMORY_BYTES = 64 * 1024 * 1024;
@@ -35,6 +42,12 @@ final class SeatingFullFloorTest extends ApiTestCase
     private Organisation $organisation;
 
     private string $eventId;
+
+    /** @var list<array{name: string, seconds: float}> */
+    private array $adds = [];
+
+    /** @var non-negative-int|null */
+    private ?int $fullAt = null;
 
     protected function setUp(): void
     {
@@ -53,23 +66,23 @@ final class SeatingFullFloorTest extends ApiTestCase
     public function addTableKeepsAddingRoundTablesPastAFullFloorAndSoDoTheOtherAdds(): void
     {
         $tables = [];
-        $fullAt = null;
 
-        while (null === $fullAt || Iter\count($tables) < $fullAt + 20) {
+        while (null === $this->fullAt || Iter\count($tables) < $this->fullAt + self::PAST_THE_FULL_FLOOR) {
             $table = $this->added('tables', 'tableId', ['shape' => 'round']);
             self::assertSame('Table ' . (Iter\count($tables) + 1), $table['name']);
 
-            if ([] !== $tables && null === $fullAt && [3000, 2000] === [$table['xCm'], $table['yCm']]) {
-                $fullAt = Iter\count($tables);
+            if ([] !== $tables && null === $this->fullAt && [3000, 2000] === [$table['xCm'], $table['yCm']]) {
+                $this->fullAt = Iter\count($tables);
             }
 
             $tables[] = $table;
             self::assertLessThan(250, Iter\count($tables), 'the floor never filled');
         }
 
-        self::assertGreaterThanOrEqual(170, $fullAt);
-        self::assertLessThanOrEqual(190, $fullAt);
-        self::assertSame(Vec\fill(20, [3000, 2000]), Vec\map(Vec\slice($tables, $fullAt), static fn (array $table): array => [$table['xCm'], $table['yCm']]), 'every table past the full floor sits at the centre');
+        self::assertGreaterThanOrEqual(170, $this->fullAt);
+        self::assertLessThanOrEqual(190, $this->fullAt);
+        self::assertSame(Vec\fill(self::PAST_THE_FULL_FLOOR, [3000, 2000]), Vec\map(Vec\slice($tables, $this->fullAt), static fn (array $table): array => [$table['xCm'], $table['yCm']]), 'every table past the full floor sits at the centre');
+        self::assertLessThan(self::WITHIN_S, $this->medianPastTheFullFloor(), 'a table past the full floor is slow: ' . $this->timings());
 
         $row = $this->added('rows', 'rowId');
         $this->added('seats', 'seatId');
@@ -98,7 +111,6 @@ final class SeatingFullFloorTest extends ApiTestCase
         $answer = $this->as($this->owner, 'POST', $this->plan() . '/' . $path, $body, null === $version ? null : '"' . Type\int()->coerce($version) . '"');
         $took = \microtime(true) - $started;
         self::assertSame(201, $this->statusCode(), Json\encode($answer));
-        self::assertLessThan(self::WITHIN_S, $took, $path . ' took ' . $took . ' s');
         self::assertLessThan(self::REQUEST_MEMORY_BYTES, \memory_get_peak_usage() - $before, $path . ' took too much memory');
         $list = match ($key) {
             'tableId' => 'tables',
@@ -109,11 +121,32 @@ final class SeatingFullFloorTest extends ApiTestCase
 
         foreach (Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($seating['plan'][$list] ?? null) as $one) {
             if ($one['id'] === $answer[$key]) {
+                $name = Type\string()->coerce($one['name'] ?? $one['label'] ?? null);
+                $this->adds[] = ['name' => 'rowId' === $key ? 'Row ' . $name : $name, 'seconds' => $took];
+                self::assertLessThan('tables' === $path ? self::ONE_TABLE_WITHIN_S : self::WITHIN_S, $took, $path . ' is slow: ' . $this->timings());
+
                 return $one;
             }
         }
 
         self::fail('the answer has no ' . $list . ' item ' . Json\encode($answer[$key] ?? null));
+    }
+
+    private function medianPastTheFullFloor(): ?float
+    {
+        return null === $this->fullAt ? null : Math\median(Vec\map(Vec\slice($this->adds, $this->fullAt, self::PAST_THE_FULL_FLOOR), static fn (array $add): float => $add['seconds']));
+    }
+
+    private function timings(): string
+    {
+        $median = $this->medianPastTheFullFloor();
+        $slowest = Vec\take(Vec\sort($this->adds, static fn (array $a, array $b): int => $b['seconds'] <=> $a['seconds']), 5);
+
+        return Str\format(
+            'median past the full floor %s; slowest adds %s',
+            null === $median ? 'not reached' : Str\format('%.2f s', $median),
+            Str\join(Vec\map($slowest, static fn (array $add): string => Str\format('%s %.2f s', $add['name'], $add['seconds'])), ', '),
+        );
     }
 
     private function newEvent(): string
