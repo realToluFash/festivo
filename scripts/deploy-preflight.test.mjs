@@ -5,12 +5,19 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-const preflight = (env) => {
+const preflight = (env, backupEnv) => {
   const dir = mkdtempSync(join(tmpdir(), 'deploy-preflight-'));
   const envFile = join(dir, '.env');
   writeFileSync(envFile, env, { mode: 0o600 });
+  const backupEnvFile = join(dir, 'backup.env');
+  if (backupEnv !== undefined) writeFileSync(backupEnvFile, backupEnv, { mode: 0o600 });
   const { stdout } = spawnSync('bash', ['deploy/preflight.sh'], {
-    env: { PATH: process.env.PATH, DEPLOY_ENV_FILE: envFile, DEPLOY_SECRETS_DIR: dir },
+    env: {
+      PATH: process.env.PATH,
+      DEPLOY_ENV_FILE: envFile,
+      DEPLOY_SECRETS_DIR: dir,
+      BACKUP_ENV_FILE: backupEnvFile,
+    },
     encoding: 'utf8',
   });
   return stdout.split('\n');
@@ -48,6 +55,13 @@ describe('the pre-flight', () => {
     expect(preflight('APP_HOST=app.example.test # the web\n').join('\n')).not.toContain(
       'holds only a comment',
     );
+  });
+
+  it('fails a backup.env key holding only a comment, which compose reads as its value', () => {
+    expect(preflight('', 'BACKUP_ENDPOINT=   # empty on AWS\n')).toContain(
+      'FAIL  BACKUP_ENDPOINT holds only a comment, which compose reads as its value: move the comment to its own line in deploy/backup.env',
+    );
+    expect(preflight('', 'BACKUP_ENDPOINT=\n').join('\n')).not.toContain('holds only a comment');
   });
 
   it('fails a required key left empty', () => {
