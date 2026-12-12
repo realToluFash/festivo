@@ -63,8 +63,17 @@ jobs:
         env:
           BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
           HEAD: ${{ github.sha }}
+          EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
+
+          # On a pull request HEAD is GitHub's merge of the branch into main,
+          # and its first parent is the main it was merged into. The event's
+          # base.sha can be a main from before that, and then every commit
+          # main gained since counts as this pull request's change.
+          if [ "${EVENT}" = "pull_request" ] && git rev-parse -q --verify "${HEAD}^2" > /dev/null; then
+            BASE="$(git rev-parse "${HEAD}^1")"
+          fi
 
           # A force-push or a first commit leaves no usable base. Everything
           # runs rather than nothing — a filter that cannot tell what changed
