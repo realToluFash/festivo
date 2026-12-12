@@ -1,4 +1,4 @@
-# Needs ${METRO_URL}, ${EV}, ${SEC}, ${K10}, ${FOOT} (the last place in SEC's queue: "Seat 11" on qa4's fixture, else the last table's name), ${L}; as a service.manage member on a tablet, service started.
+# Needs ${METRO_URL}, ${EV}, ${SEC}, ${K10}, ${FOOT} (the key of the last place in SEC's queue), ${L}; as a service.manage member on a tablet, service started.
 # sc-36033: on a tablet, a section picked in How it's going's Sections shows its Queue beside it (landscape) or under it (portrait); Build the queue places a table and Cancel leaves it.
 appId: host.exp.Exponent
 ---
@@ -13,8 +13,8 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { id: queue.panel }, timeout: 15000 }
 - waitForAnimationToEnd: { timeout: 3000 }
 - takeScreenshot: lead-${L}-populated
-- scrollUntilVisible: { element: { text: '${FOOT}' }, timeout: 30000, centerElement: true }
-- assertVisible: { text: '${FOOT}' }
+- scrollUntilVisible: { element: { id: 'queue.row.${FOOT}' }, timeout: 30000, centerElement: true }
+- assertVisible: { id: 'queue.row.${FOOT}' }
 - takeScreenshot: lead-${L}-populated-foot
 - scrollUntilVisible: { element: { id: queue.build }, direction: UP, timeout: 15000 }
 - tapOn: { id: queue.build }
