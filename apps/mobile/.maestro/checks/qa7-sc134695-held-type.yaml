@@ -1,7 +1,6 @@
-# sc-134695 (qa7): New's Send held 15 s (under the app's 20 s wait); a key typed on the held message while the buttons are still greyed. Needs ${METRO_URL}, ${EV1}, ${PROXY_URL} (the local delay proxy, until sc-144135).
+# sc-134695 (qa7): New's Send held 15 s (under the app's 20 s wait); a key typed on the held message is dropped, and the buttons stay greyed. Needs ${METRO_URL}, ${EV1}, and QA_API_URL through `node scripts/qa-slow-proxy.mjs --target <api url> --method POST --path '^/api/events/[^/]+/messages$' --delay 15000`.
 appId: host.exp.Exponent
 ---
-- evalScript: ${http.get(PROXY_URL + '/set/pass')}
 - openLink: ${METRO_URL}/--/events/${EV1}?area=messages
 - extendedWaitUntil: { visible: { id: messages.mini }, timeout: 40000 }
 - tapOn: { id: messages.mini }
@@ -10,14 +9,13 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - tapOn: { id: messages.send }
 - extendedWaitUntil: { visible: { id: messages.check.go, enabled: true }, timeout: 30000 }
-- evalScript: ${http.get(PROXY_URL + '/set/delay15')}
 - tapOn: { id: messages.check.go }
 - assertVisible: { id: messages.check.go, enabled: false }
 - inputText: 'q'
+- assertVisible: { id: messages.body, text: 'Coats go upstairs\.' }
 - assertVisible: { id: messages.check.go, enabled: false }
 - takeScreenshot: t1-typed-while-held
 - extendedWaitUntil: { visible: { id: messages.countdown }, timeout: 40000 }
 - takeScreenshot: t2-countdown
 - tapOn: { id: messages.countdown.cancel }
 - extendedWaitUntil: { visible: { id: messages.send }, timeout: 30000 }
-- evalScript: ${http.get(PROXY_URL + '/set/pass')}
