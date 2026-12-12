@@ -1,33 +1,6 @@
 import { deviceCountry } from '@soirely/domain';
 
-/** countries.yaml's `sold: false` rows (sc-158854): Paddle's list, read 12 Dec 2026, and the six under sanctions; the product's list follows when it is built. */
-const NOT_AVAILABLE: ReadonlySet<string> = new Set([
-  'AF',
-  'AQ',
-  'MM',
-  'CF',
-  'CD',
-  'HT',
-  'IQ',
-  'LY',
-  'ML',
-  'NI',
-  'SO',
-  'SS',
-  'SD',
-  'VE',
-  'YE',
-  'ZW',
-  'CW',
-  'SX',
-  'BQ',
-  'BY',
-  'CU',
-  'IR',
-  'KP',
-  'RU',
-  'SY',
-]);
+import { rowOf } from './pricing.ts';
 
 export const NOT_AVAILABLE_LINE = 'Soirely isn’t available in this country.';
 
@@ -35,7 +8,7 @@ export const CUBAN_BROWSER = ['es-CU'] as const;
 export const HAVANA = 'America/Havana';
 
 export function isNotAvailable(code: string | null | undefined): boolean {
-  return NOT_AVAILABLE.has((code ?? '').trim().toUpperCase());
+  return !rowOf((code ?? '').trim().toUpperCase()).sold;
 }
 
 export function notAvailableLine(code: string | null): string | null {

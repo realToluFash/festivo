@@ -167,6 +167,16 @@ describe('Pricing (sc-131639)', () => {
     }
   });
 
+  it('resolves an en-IQ browser to Iraq, on Paddle’s list, and shows it neither prices nor the offer', async () => {
+    await open('/demo/pricing?state=not-sold-iq');
+
+    expect(screen.queryByText(/Founding offer/)).toBeNull();
+    for (const name of ['Free', 'Enterprise']) {
+      expect(plan(name).getByText('Soirely’s plans are not sold in Iraq.')).toBeDefined();
+      expect(plan(name).queryByRole('link')).toBeNull();
+    }
+  });
+
   it('drops the offer from 1 Apr 2027, with nothing in its place', async () => {
     await open('/demo/pricing?state=after-offer');
 
