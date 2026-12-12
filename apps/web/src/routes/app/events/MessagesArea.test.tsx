@@ -1419,6 +1419,44 @@ describe('Messages at a desk (sc-3942)', () => {
       expect(screen.queryByText(OFFLINE)).toBeNull();
     });
 
+    it('keeps It went in one live region as the message turns to sent, so it is said once (sc-151896)', async () => {
+      let refuse: (() => void) | undefined;
+      const reads = { state: 'countdown', sendsAt: soon() } as {
+        state: 'countdown' | 'sent';
+        sendsAt: string;
+      };
+      const press = sendNew(
+        [
+          () =>
+            new Promise<Response>((_, reject) => {
+              refuse = () => reject(new TypeError('offline'));
+            }),
+        ],
+        reads,
+      );
+      const cancel = await press();
+      const regions = new Set<Element>();
+      const watch = new MutationObserver(() => {
+        for (const one of document.querySelectorAll('.mg-not-cancelled')) regions.add(one);
+      });
+      watch.observe(document.body, { childList: true, subtree: true });
+
+      vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+      fireEvent.click(cancel);
+      await waitFor(() => expect(refuse).toBeDefined());
+      vi.setSystemTime(Date.now() + 21_000);
+      refuse?.();
+      await screen.findByText(WENT);
+      reads.state = 'sent';
+
+      await screen.findByRole('button', { name: 'Who it reached' }, { timeout: 4_000 });
+      watch.disconnect();
+      vi.useRealTimers();
+
+      expect(screen.getByText(WENT)).toBeTruthy();
+      expect(regions.size).toBe(1);
+    });
+
     it('keeps the connection line and Cancel when a Cancel’s wait ends with seconds left (sc-151896)', async () => {
       let refuse: (() => void) | undefined;
       const press = sendNew(
