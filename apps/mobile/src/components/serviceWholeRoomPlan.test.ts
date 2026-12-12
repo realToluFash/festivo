@@ -52,7 +52,10 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
       source.indexOf('function Panel('),
     );
 
-    expect(source).toMatch(/alerts\.flatMap\(alertStops\)/u);
+    expect(source).toMatch(
+      /alerts\.flatMap\(\(alert\) => alertStop\(alert, onTeam != null\) \?\? \[\]\)/u,
+    );
+    expect(alerts).toMatch(/const stop = alertStop\(alert, onTeam != null\);/u);
     for (const stop of ['give', 'choose', 'team', 'go'])
       expect(alerts).toMatch(new RegExp(`tileRef\\(\`${stop}\\.\\$\\{alert\\.id\\}\`\\)`, 'u'));
     expect(source).toMatch(/closeRef=\{tileRef\(PANEL_CLOSE\)\}/u);
@@ -75,11 +78,14 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
       /const to = pastPlanEnd\(drawnStops\(\), from\);\s*if \(to != null\) moveKeysBack\(stopNode\(to\)\);/u,
     );
     expect(source).toMatch(
-      /ref=\{tileRef\(PLAN_END\)\}\s*onFocus=\{planEndFocused\}\s*onBlur=\{\(\) => setEndOpen\(false\)\}\s*focusable=\{endOpen\}/u,
+      /ref=\{tileRef\(PLAN_END\)\}\s*onFocus=\{planEndFocused\}\s*onBlur=\{\(\) => setFocusedStop\(null\)\}\s*focusable=\{endOpen\}/u,
     );
-    expect(source).toMatch(/setEndOpen\(planEndOpen\(drawnStops\(\), key\)\);/u);
+    expect(source).toMatch(/const endOpen = planEndOpen\(stops, focusedStop\);/u);
     expect(source).toMatch(
-      /endClosing\.current = setTimeout\(\(\) => setEndOpen\(false\), STRAY_MS\);/u,
+      /clearTimeout\(endClosing\.current \?\? undefined\);\s*setFocusedStop\(key\);/u,
+    );
+    expect(source).toMatch(
+      /endClosing\.current = setTimeout\(\(\) => setFocusedStop\(null\), STRAY_MS\);/u,
     );
     expect(source).toMatch(/planEnd: \{ height: 1, marginTop: -\(tokens\.spaceMd \+ 1\) \}/u);
     expect(source).toMatch(/room: \{ gap: tokens\.spaceMd \}/u);

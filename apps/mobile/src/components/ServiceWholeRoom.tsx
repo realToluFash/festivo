@@ -500,7 +500,8 @@ function Room({
   };
   const order = planOrder(sections);
   const docked = !column && openTable != null;
-  const afterPlan = read.manage && !docked ? alerts.flatMap(alertStops) : [];
+  const afterPlan =
+    read.manage && !docked ? alerts.flatMap((alert) => alertStop(alert, onTeam != null) ?? []) : [];
   const stops =
     view === 'plan' && hasPlan
       ? planStops(roomViews(read.manage), order, afterPlan, docked ? PANEL_CLOSE : TAB_BAR)
@@ -514,20 +515,21 @@ function Room({
   };
   useFocusChain([stops, intoPlan(pageTop, stops)], stopNode);
   const left = useRef<{ stop: string; at: number } | null>(null);
-  const [endOpen, setEndOpen] = useState(false);
+  const [focusedStop, setFocusedStop] = useState<string | null>(null);
+  const endOpen = planEndOpen(stops, focusedStop);
   const endClosing = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => clearTimeout(endClosing.current ?? undefined), []);
   const drawnStops = () => stops.filter((stop) => stopNode(stop)?.isConnected === true);
 
   function tileFocused(key: string): void {
     clearTimeout(endClosing.current ?? undefined);
-    setEndOpen(planEndOpen(drawnStops(), key));
+    setFocusedStop(key);
   }
 
   function tileBlurred(key: string): void {
     left.current = { stop: key, at: Date.now() };
     clearTimeout(endClosing.current ?? undefined);
-    endClosing.current = setTimeout(() => setEndOpen(false), STRAY_MS);
+    endClosing.current = setTimeout(() => setFocusedStop(null), STRAY_MS);
   }
 
   function planEndFocused(): void {
@@ -542,7 +544,7 @@ function Room({
     <Pressable
       ref={tileRef(PLAN_END)}
       onFocus={planEndFocused}
-      onBlur={() => setEndOpen(false)}
+      onBlur={() => setFocusedStop(null)}
       focusable={endOpen}
       importantForAccessibility="no-hide-descendants"
       style={styles.planEnd}
@@ -1203,9 +1205,15 @@ function List({
   );
 }
 
-/** Every button an alert in Alerts may show; the Tab chain keeps the one Alerts drew. */
-function alertStops(alert: RoomAlertRead): string[] {
-  return ['give', 'choose', 'team', 'go'].map((kind) => `${kind}.${alert.id}`);
+/** The one button Alerts draws for an alert, named as its stop in the Tab chain. */
+function alertStop(alert: RoomAlertRead, team: boolean): string | null {
+  if (alert.kind === 'paused') return `give.${alert.id}`;
+  if (alert.kind === 'runOut') return `choose.${alert.id}`;
+  if (team && alertButton(alert, true) === 'team' && alertTeamPlace(alert, '') != null)
+    return `team.${alert.id}`;
+  if (alertButton(alert) === 'goToTable' && 'table' in alert) return `go.${alert.id}`;
+
+  return null;
 }
 
 function Alerts({
@@ -1266,6 +1274,7 @@ function Alerts({
         </Text>
       ) : (
         alerts.map((alert, at) => {
+          const stop = alertStop(alert, onTeam != null);
           const guest = alert.kind === 'allergy' ? guestOf(alert.guestId) : undefined;
 
           return (
@@ -1297,7 +1306,7 @@ function Alerts({
                       {word}
                     </Text>
                   ))}
-                {alert.kind === 'paused' ? (
+                {stop === `give.${alert.id}` ? (
                   <View style={styles.start}>
                     <PrimaryButton
                       ref={tileRef(`give.${alert.id}`)}
@@ -1307,7 +1316,7 @@ function Alerts({
                       testID={`room.give.${alert.id}`}
                     />
                   </View>
-                ) : alert.kind === 'runOut' ? (
+                ) : alert.kind === 'runOut' && stop === `choose.${alert.id}` ? (
                   <View style={styles.start}>
                     <ChooseButton
                       alert={alert}
@@ -1316,9 +1325,7 @@ function Alerts({
                       onChoose={onChoose}
                     />
                   </View>
-                ) : alertButton(alert, onTeam != null) === 'team' &&
-                  onTeam != null &&
-                  alertTeamPlace(alert, '') != null ? (
+                ) : stop === `team.${alert.id}` && onTeam != null ? (
                   <View style={styles.start}>
                     <SecondaryButton
                       ref={tileRef(`team.${alert.id}`)}
@@ -1329,7 +1336,7 @@ function Alerts({
                     />
                   </View>
                 ) : (
-                  alertButton(alert) === 'goToTable' &&
+                  stop === `go.${alert.id}` &&
                   'table' in alert && (
                     <View style={styles.start}>
                       <SecondaryButton

@@ -451,6 +451,14 @@ describe('Tab on Plan with a hardware keyboard (sc-146603)', () => {
     expect(planEndOpen([PLAN_END, 'exit'], null)).toBe(false);
   });
 
+  it('opens the stop at the page’s end beside a last table that keeps focus while Alerts goes, docked or cleared', () => {
+    const withAlert = planStops([], ['t11', 't12'], ['go.a1'], TAB_BAR);
+
+    expect(planEndOpen(withAlert, 't12')).toBe(false);
+    expect(planEndOpen(planStops([], ['t11', 't12'], [], PANEL_CLOSE), 't12')).toBe(true);
+    expect(planEndOpen(planStops([], ['t11', 't12'], [], TAB_BAR), 't12')).toBe(true);
+  });
+
   it('names each stop above the plan by its place, Back first', () => {
     expect(topStops(3)).toEqual([PAGE_TOP, 'page.1', 'page.2']);
   });
