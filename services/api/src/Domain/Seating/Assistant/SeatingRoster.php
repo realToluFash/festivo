@@ -49,7 +49,8 @@ final readonly class SeatingRoster
         $tables = FloorGeometry::inReadingOrder($this->seatingTableRepository->findInPlan($plan));
         $assignments = $this->seatAssignmentRepository->findInPlan($plan);
         $features = $this->seatingFeatureRepository->findInPlan($plan);
-        $waiting = Vec\filter($this->guestRepository->findOnList($event), static fn (Guest $guest): bool => !$guest->isErased() && GuestSeater::mayBeSeated($guest));
+        $listed = Vec\filter($this->guestRepository->findOnList($event), static fn (Guest $guest): bool => !$guest->isErased());
+        $waiting = Vec\filter($listed, GuestSeater::mayBeSeated(...));
         $seated = Dict\from_entries(Vec\map($assignments, static fn (SeatAssignment $at): array => [$at->getGuest()->getId()->toRfc4122(), true]));
         $leadOf = static fn (Guest $guest): Guest => $guest->getHost() ?? $guest;
         $without = Vec\filter($waiting, static fn (Guest $guest): bool => !Iter\contains_key($seated, $guest->getId()->toRfc4122()) && GuestReply::Coming === $leadOf($guest)->getReply());
@@ -79,6 +80,7 @@ final readonly class SeatingRoster
             $this->seatingNotes->on($event),
             Vec\map($waiting, static fn (Guest $guest): string => $guest->getId()->toRfc4122()),
             Vec\keys($seated),
+            Vec\map($listed, static fn (Guest $guest): string => $guest->getId()->toRfc4122()),
             null !== $this->proposalReader->standing($event, $tables, $assignments, $waiting),
         );
     }

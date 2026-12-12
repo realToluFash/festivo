@@ -20,7 +20,6 @@ use App\Enum\ProposalField;
 use App\Enum\SeatingNoteKind;
 use App\Enum\ToolAccess;
 use App\Http\Exception\ApiException;
-use App\Repository\GuestRepository;
 use Psl\Dict;
 use Psl\Iter;
 use Psl\Type;
@@ -43,7 +42,6 @@ final readonly class SeatProposer
     public function __construct(
         private ToolReach $toolReach,
         private SeatingRoster $seatingRoster,
-        private GuestRepository $guestRepository,
     ) {
     }
 
@@ -169,7 +167,7 @@ final readonly class SeatProposer
                     continue;
                 }
 
-                $out([$reference], $one['tableId'], $this->whyNotWaiting($roster, $eventId, $guestId));
+                $out([$reference], $one['tableId'], self::whyNotWaiting($roster, $guestId));
             }
         }
 
@@ -270,12 +268,10 @@ final readonly class SeatProposer
         return false;
     }
 
-    private function whyNotWaiting(Roster $roster, Uuid $eventId, ?string $guestId): string
+    private static function whyNotWaiting(Roster $roster, ?string $guestId): string
     {
-        $guest = null === $guestId ? null : $this->guestRepository->find($guestId);
-
         return match (true) {
-            null === $guest || $guest->isErased() || !$guest->getEvent()->getId()->equals($eventId) => ProposalChecker::OUT_OF_REACH,
+            null === $guestId || !Iter\contains($roster->onList, $guestId) => ProposalChecker::OUT_OF_REACH,
             Iter\contains($roster->seated, $guestId) => self::ALREADY_SEATED,
             default => self::NOT_COMING,
         };

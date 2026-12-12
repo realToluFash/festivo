@@ -19,6 +19,7 @@ final readonly class Roster
      * @param list<SeatingNote>           $notes
      * @param list<string>                $mayBeSeated      every guest id on the list who may be seated
      * @param list<string>                $seated           every guest id with a seat on the plan
+     * @param list<string>                $onList           every guest id on the event's list
      * @param bool                        $autoSeatProposes whether Auto-seat by group has a proposal on the plan (sc-4019)
      */
     public function __construct(
@@ -29,6 +30,7 @@ final readonly class Roster
         public array $notes,
         public array $mayBeSeated,
         public array $seated,
+        public array $onList,
         public bool $autoSeatProposes,
     ) {
     }
