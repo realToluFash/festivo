@@ -14,6 +14,7 @@ import en from '../i18n/locales/en.json';
 
 import {
   changeSaid,
+  goneLandsOn,
   moveRefusalOf,
   nightChosenRow,
   movedTitles,
@@ -120,6 +121,8 @@ describe('Move on a chosen Later item', () => {
         stale: false,
         refused: null,
         offline: false,
+        title: '',
+        track: [],
         seen: '',
       }),
     ).toMatchObject({ kind: 'places' });
@@ -129,6 +132,8 @@ describe('Move on a chosen Later item', () => {
       stale: false,
       refused: null,
       offline: false,
+      title: '',
+      track: [],
       seen: '',
     });
 
@@ -159,6 +164,8 @@ describe('Move on a chosen Later item', () => {
       stale: false,
       refused: null,
       offline: false,
+      title: '',
+      track: [],
       seen: '',
     });
 
@@ -174,6 +181,8 @@ describe('Move on a chosen Later item', () => {
       stale: false,
       refused: null,
       offline: false,
+      title: '',
+      track: [],
       seen: '',
     };
 
@@ -205,6 +214,8 @@ describe('Move on a chosen Later item', () => {
       stale: true,
       refused: null,
       offline: false,
+      title: '',
+      track: [],
       seen: '',
     };
     const noneLeft = schedule([
@@ -260,6 +271,8 @@ describe('Move on a chosen Later item', () => {
       stale: false,
       refused: null,
       offline: false,
+      title: '',
+      track: [],
       seen: '',
     });
 
@@ -303,6 +316,8 @@ describe('what a refused move shows', () => {
         stale: true,
         refused: null,
         offline: false,
+        title: '',
+        track: [],
         seen: '',
       }),
     ).toMatchObject({
@@ -332,6 +347,8 @@ describe('what a refused move shows', () => {
         stale: false,
         refused: refusal.outside,
         offline: false,
+        title: '',
+        track: [],
         seen: '',
       }),
     ).toMatchObject({ kind: 'outside', outside: refusal.outside });
@@ -442,5 +459,32 @@ describe('the chosen panel while Move is open (sc-3894)', () => {
     expect(
       rowOf([speeches(done), dance({ startedAt: '2030-11-15T20:28' }), cake(), toast()], false),
     ).toBeNull();
+  });
+});
+
+describe('Move on an item deleted under it (sc-3894, #154583)', () => {
+  const laterOf = (items: ScheduleItem[]) => {
+    const now = at('2030-11-15T20:30');
+    const [track] = nightTracks(items.map(runItemOf), now);
+
+    return track == null ? [] : nightView(track, now, 'Europe/London').later;
+  };
+
+  it('says so on its own title, and leaves to the item that followed it in Later', () => {
+    const left = night().items.filter((one) => one.id !== 'cake');
+    const step = moveStepOf(schedule(left), moveOpened(night().items, 'cake', null));
+
+    expect(step).toEqual({ kind: 'deleted', title: 'Cake cutting', back: 'toast' });
+    expect(nightMoveShown(step!)).toBe('deleted');
+    expect(goneLandsOn(laterOf(left), 'toast')).toBe('toast');
+  });
+
+  it('leaves to Later’s heading when the item beside it has no row in Later', () => {
+    const left = night().items.filter((one) => one.id !== 'cake' && one.id !== 'toast');
+    const step = moveStepOf(schedule(left), moveOpened(night().items, 'cake', null));
+
+    expect(step).toMatchObject({ kind: 'deleted', back: 'dance' });
+    expect(goneLandsOn(laterOf(left), 'dance')).toBeNull();
+    expect(goneLandsOn(laterOf(left), null)).toBeNull();
   });
 });

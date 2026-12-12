@@ -21,7 +21,8 @@ describe('Move on the night (sc-3894)', () => {
   });
 
   it('opens the sheet in place of the item’s presses, in every layout', () => {
-    expect(chosen).toMatch(/if \(move\.step != null\)[\s\S]*<NightMoveSheet/u);
+    expect(chosen).toMatch(/if \(move\.step != null\)[\s\S]*<MovePanel/u);
+    expect(cards).toMatch(/export function MovePanel[\s\S]*<NightMoveSheet/u);
     expect(view.match(/\{panel\}/gu)).toHaveLength(2);
   });
 
@@ -56,6 +57,27 @@ describe('Move on the night (sc-3894)', () => {
     expect(view).toMatch(
       /const backOut = \(\) => \(moveStep == null \|\| !inLater \? close\(\) : setMoving\(null\)\);/u,
     );
+  });
+
+  it('keeps Move open on its title when its item is deleted under it, and leaving lands beside it', () => {
+    expect(view).toMatch(/const deleted = moveStep\?\.kind === 'deleted' \? moveStep : null;/u);
+    expect(view).toMatch(/\(chosenRow != null \|\| deleted != null\)/u);
+    expect(view).toMatch(/<MovePanel title=\{moving\.title\} step=\{deleted\}/u);
+    expect(view).toMatch(
+      /if \(deleted != null\) setBack\(\{ id: goneLandsOn\(view\?\.later \?\? \[\], deleted\.back\) \}\);/u,
+    );
+    expect(view).toMatch(/\?\? laterHeading\.current/u);
+    expect(cards).toMatch(/ref=\{heading\}/u);
+    expect(view).toMatch(/heading=\{laterHeading\}/u);
+    const gone = sheet.slice(
+      sheet.indexOf("step.kind === 'deleted'"),
+      sheet.indexOf("step.kind === 'outside'"),
+    );
+    expect(gone).toMatch(
+      /accessibilityRole="alert"[\s\S]*t\('night\.moveDeleted', \{ title: step\.title \}\)/u,
+    );
+    expect(gone).toMatch(/testID="night\.leaveIt"/u);
+    expect(gone).not.toMatch(/night\.move\.confirm/u);
   });
 
   it('keeps the step pressed, from the schedule it was pressed on, until Move’s answer, so the host’s own move is not marked stale', () => {

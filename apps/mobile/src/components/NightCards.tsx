@@ -1,5 +1,5 @@
-import { type LaterRow, type NightView, timeSlot } from '@soirely/domain';
-import type { ReactNode } from 'react';
+import { type LaterRow, type MoveStep, type NightView, timeSlot } from '@soirely/domain';
+import type { ReactNode, RefObject } from 'react';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useTranslation } from 'react-i18next';
@@ -21,7 +21,7 @@ import type { LayoutKind } from '../layout/classify.ts';
 import { tokens } from '../theme/tokens.ts';
 import { SecondaryButton } from './Buttons.tsx';
 import { type NightChosenMove, NightMoveSheet } from './NightMove.tsx';
-import { Text } from './Text.tsx';
+import { Text, type TextHandle } from './Text.tsx';
 
 type Shown = NightView<NightShownItem>;
 type Row = LaterRow<NightShownItem>;
@@ -323,6 +323,7 @@ export function NightCards({
   endNow,
   chosen,
   acts,
+  heading,
   onEndNow,
 }: {
   view: Shown;
@@ -333,6 +334,8 @@ export function NightCards({
   endNow: boolean;
   chosen: string | null;
   acts: NightActs;
+  /** Later's heading, where leaving a deleted item's Move lands when nothing beside it has a row there. */
+  heading: RefObject<TextHandle | null>;
   onEndNow: () => void;
 }) {
   const { t } = useTranslation();
@@ -384,6 +387,7 @@ export function NightCards({
       manage={manage}
       chosen={chosen}
       acts={acts}
+      heading={heading}
     />
   );
 
@@ -641,6 +645,7 @@ function LaterCard({
   manage,
   chosen,
   acts,
+  heading,
 }: {
   view: Shown;
   label: string;
@@ -648,13 +653,20 @@ function LaterCard({
   manage: boolean;
   chosen: string | null;
   acts: NightActs;
+  heading: RefObject<TextHandle | null>;
 }) {
   const { t } = useTranslation();
 
   return (
     <View style={styles.card} testID="night.later">
       <View>
-        <Text size={13} weight="semibold" style={styles.secondary} accessibilityRole="header">
+        <Text
+          ref={heading}
+          size={13}
+          weight="semibold"
+          style={styles.secondary}
+          accessibilityRole="header"
+        >
           {t('runView.then').toLocaleUpperCase(locale)}
         </Text>
         <Text size={13} style={styles.secondary}>
@@ -759,6 +771,29 @@ function LaterLine({
   );
 }
 
+/** The chosen item's Move; its title outlives the item when it is deleted under Move (#154583). */
+export function MovePanel({
+  title,
+  step,
+  locale,
+  move,
+  onClose,
+}: {
+  title: string;
+  step: MoveStep;
+  locale: string;
+  move: NightChosenMove;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <Panel title={t('night.moveNamed', { title })} onClose={onClose}>
+      <NightMoveSheet title={title} step={step} locale={locale} move={move} />
+    </Panel>
+  );
+}
+
 export function ChosenPanel({
   row,
   view,
@@ -781,9 +816,13 @@ export function ChosenPanel({
 
   if (move.step != null)
     return (
-      <Panel title={t('night.moveNamed', { title: item.title })} onClose={onClose}>
-        <NightMoveSheet title={item.title} step={move.step} locale={locale} move={move} />
-      </Panel>
+      <MovePanel
+        title={item.title}
+        step={move.step}
+        locale={locale}
+        move={move}
+        onClose={onClose}
+      />
     );
 
   const action = startAction(view, manage);

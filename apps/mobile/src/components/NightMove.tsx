@@ -100,6 +100,29 @@ export function NightMoveSheet({
       </View>
     );
 
+  if (step.kind === 'deleted')
+    return (
+      <View style={styles.steps}>
+        <View
+          ref={top}
+          accessible
+          accessibilityRole="alert"
+          style={styles.flag}
+          testID="night.move.deleted"
+        >
+          <Text size={14} style={styles.attention}>
+            {t('night.moveDeleted', { title: step.title })}
+          </Text>
+        </View>
+        <SecondaryButton
+          label={t('night.leaveIt')}
+          onPress={move.onLeave}
+          testID="night.leaveIt"
+          stacked
+        />
+      </View>
+    );
+
   if (step.kind === 'outside')
     return (
       <View style={styles.steps}>

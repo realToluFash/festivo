@@ -60,8 +60,18 @@ export function nightChosenRow<I extends NightItem>(
     : (view.later.find((row) => row.item.id === chosen) ?? null);
 }
 
+/** Where leaving a deleted item's Move lands: its neighbour's row in Later, else Later's heading (null), since Now and Next have no row there (#154583). */
+export function goneLandsOn<I extends NightItem>(
+  later: readonly LaterRow<I>[],
+  back: string | null,
+): string | null {
+  return back != null && later.some((row) => row.item.id === back) ? back : null;
+}
+
 /** What the sheet moves focus for: a new step, place or 412, not each render of the same one. */
 export function nightMoveShown(step: MoveStep): string {
+  if (step.kind === 'deleted') return 'deleted';
+
   return step.kind === 'places'
     ? `places.${step.changed ? 'changed' : ''}`
     : `${step.kind}.${placeKey(step.place)}.${step.kind === 'changes' && step.stale ? 'stale' : ''}.${step.kind === 'changes' && step.offline ? 'offline' : ''}`;

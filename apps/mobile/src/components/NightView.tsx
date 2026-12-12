@@ -49,6 +49,7 @@ import {
   type NotUndone,
   movedKey,
   moveRefusalOf,
+  goneLandsOn,
   nightChosenRow,
   nightMovePlaces,
   movedTitles,
@@ -73,6 +74,7 @@ import { usePhaseOf } from './Events.tsx';
 import {
   type NightActs,
   ChosenPanel,
+  MovePanel,
   LostAlert,
   NightCards,
   NightHead,
@@ -385,8 +387,10 @@ function Shown({
   const undoAgain = useRef(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [said, setSaid] = useState<{ words: string; count: number } | null>(null);
-  const [back, setBack] = useState<{ id: string } | null>(null);
+  /** Lands on Later's heading when `id` is null or has no row there. */
+  const [back, setBack] = useState<{ id: string | null } | null>(null);
   const rows = useRef(new Map<string, ViewInstance>());
+  const laterHeading = useRef<TextHandle | null>(null);
   const track =
     tracks.find((one) => one.key === trackKey) ??
     tracks.find((one) => todayTrackParam(one) === first) ??
@@ -396,7 +400,19 @@ function Shown({
   const label = track == null ? '' : trackLabel(track, today, locale, t);
   const chosenRow = nightChosenRow(view, items, chosen, moving);
   const inLater = view?.later.some((row) => row.item.id === chosen) ?? false;
-  const sheetOpen = kind !== 'tabletLandscape' && chosenRow != null;
+  const moveShown = movePressed != null && movePressed.moving === moving ? movePressed.on : shown;
+  const moveUpdate =
+    moveShown == null || moving == null || moving.id !== chosen
+      ? moving
+      : moveUpdated(moveShown, moving);
+
+  if (moveUpdate !== moving) setMoving(moveUpdate);
+  const moveStep =
+    moveShown == null || moveUpdate == null || moveUpdate.id !== chosen
+      ? null
+      : moveStepOf(moveShown, moveUpdate);
+  const deleted = moveStep?.kind === 'deleted' ? moveStep : null;
+  const sheetOpen = kind !== 'tabletLandscape' && (chosenRow != null || deleted != null);
   const sheetShown = useModalOpen(sheetOpen);
   const manage = event != null && roleHolds(event, 'run_of_show.manage');
   const endNow = event != null && endNowFor(items, now, event, phase === 'happening_now');
@@ -405,7 +421,10 @@ function Shown({
   useEffect(() => {
     if (back == null) return undefined;
     const later = setTimeout(
-      () => moveScreenReaderFocus(rows.current.get(back.id) ?? null),
+      () =>
+        moveScreenReaderFocus(
+          (back.id == null ? undefined : rows.current.get(back.id)) ?? laterHeading.current,
+        ),
       SETTLED_MS,
     );
 
@@ -460,23 +479,13 @@ function Shown({
   useReadOut(said?.words ?? null, { quietAtMount: true, answer: said?.count });
 
   const close = () => {
-    if (chosen != null) setBack({ id: chosen });
+    if (deleted != null) setBack({ id: goneLandsOn(view?.later ?? [], deleted.back) });
+    else if (chosen != null) setBack({ id: chosen });
     setChosen(null);
     setMoving(null);
   };
   useOpenSheet(sheetOpen, close);
   const say = (words: string) => setSaid((was) => ({ words, count: (was?.count ?? 0) + 1 }));
-  const moveShown = movePressed != null && movePressed.moving === moving ? movePressed.on : shown;
-  const moveUpdate =
-    moveShown == null || moving == null || moving.id !== chosen
-      ? moving
-      : moveUpdated(moveShown, moving);
-
-  if (moveUpdate !== moving) setMoving(moveUpdate);
-  const moveStep =
-    moveShown == null || moveUpdate == null || moveUpdate.id !== chosen
-      ? null
-      : moveStepOf(moveShown, moveUpdate);
   const backOut = () => (moveStep == null || !inLater ? close() : setMoving(null));
   const applyMove = () => {
     if (shown == null || moving?.place == null || moveStep?.kind !== 'changes' || moveBusy) return;
@@ -609,6 +618,8 @@ function Shown({
         onClose={close}
         acts={acts}
       />
+    ) : deleted != null && moving != null ? (
+      <MovePanel title={moving.title} step={deleted} locale={locale} move={move} onClose={close} />
     ) : null;
 
   return (
@@ -680,6 +691,7 @@ function Shown({
             endNow={endNow}
             chosen={chosen}
             acts={acts}
+            heading={laterHeading}
             onEndNow={onEndNow}
           />
         )}
