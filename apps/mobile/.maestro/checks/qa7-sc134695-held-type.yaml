@@ -8,6 +8,12 @@ appId: host.exp.Exponent
 - inputText: 'Coats go upstairs.'
 - waitForAnimationToEnd
 - tapOn: { id: messages.send }
+- extendedWaitUntil: { visible: { id: messages.check.go }, timeout: 5000, optional: true }
+- runFlow:
+    when:
+      notVisible: { id: messages.check.go }
+    commands:
+      - tapOn: { id: messages.send }
 - extendedWaitUntil: { visible: { id: messages.check.go, enabled: true }, timeout: 30000 }
 - tapOn: { id: messages.check.go }
 - assertVisible: { id: messages.check.go, enabled: false }
