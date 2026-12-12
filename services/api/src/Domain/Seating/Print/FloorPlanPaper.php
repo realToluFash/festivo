@@ -382,6 +382,7 @@ final readonly class FloorPlanPaper
             if (null === $one) {
                 $acrossOf = static fn (float $w): float => $w * self::PT_MM - 2 * self::SIDE_PT * self::PT_MM;
                 $heads = $widest();
+                $partNameIn = fn (string $language): Closure => fn (string $letter): string => $this->word('part_name', $language, ['letter' => $letter]);
                 $wordings = [];
                 $topsAt = [];
                 $undersAt = [];
@@ -394,7 +395,7 @@ final readonly class FloorPlanPaper
                     $itemsThere = $language === $locale ? $inOrder : $inOrderIn($language);
                     $wordRefs = $language === $locale ? $refs : ItemReferences::of($itemsThere, $language);
                     $namedThere = $namedIn($language);
-                    $wordings[] = new Wording($itemsThere, $wordRefs, $language === $locale ? $keyAt : $keyIn($wordRefs, $language), $marksOf($namedThere)(1.0));
+                    $wordings[] = new Wording($itemsThere, $wordRefs, $language === $locale ? $keyAt : $keyIn($wordRefs, $language), $partNameIn($language), $marksOf($namedThere)(1.0));
                     $scaleWides[] = 6 + InstrumentSans::width($this->word('scale', $language), self::LEGEND_TYPE_PT) * PlanKey::BOLD;
                     $partHeads = Vec\map(Vec\range(0, 8), fn (int $at): string => $this->word('part_head', $language, ['document' => $head->title, 'part' => $this->word('part_name', $language, ['letter' => PartedSheet::letter($at)])]));
                     $topsAt[] = static fn (float $w): float => Math\maxva(0.0, ...Vec\map($partHeads, static fn (string $heading): float => self::headTop($heading, $head->line, $head->made, $acrossOf($w))));
@@ -415,7 +416,6 @@ final readonly class FloorPlanPaper
                     $plan->getLengthCm(),
                     self::most(...$topsAt),
                     self::most(...$undersAt),
-                    fn (string $letter): string => $this->word('part_name', $locale, ['letter' => $letter]),
                     Dict\from_entries(Vec\map($tables, static fn (SeatingTable $table): array => [$table->getId()->toRfc4122(), self::spacesOf($table)])),
                     static fn (float $s): float => self::SCALE_CM * $s + Math\maxva(0.0, ...$scaleWides),
                     $deadline,

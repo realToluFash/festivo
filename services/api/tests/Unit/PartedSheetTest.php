@@ -10,6 +10,7 @@ use App\Domain\Seating\Print\Model\Box;
 use App\Domain\Seating\Print\Model\Chip;
 use App\Domain\Seating\Print\Model\FeatureMark;
 use App\Domain\Seating\Print\Model\Key;
+use App\Domain\Seating\Print\Model\KeyRow;
 use App\Domain\Seating\Print\Model\MatchLine;
 use App\Domain\Seating\Print\Model\PartPage;
 use App\Domain\Seating\Print\Model\PlanItem;
@@ -36,6 +37,16 @@ use Psl\Vec;
 /** How a plan too dense for one page is cut into parts (sc-124567), the same in every language (sc-144352), each part page naming the features it draws (sc-145401). */
 final class PartedSheetTest extends TestCase
 {
+    /** Each language's word before a part's letter, its name for no section and its key's heading. */
+    private const array WORDS = [
+        'en' => ['Part ', 'No section', 'Tables, rows and seats'],
+        'es' => ['Parte ', 'Sin zona', 'Mesas, filas y asientos'],
+        'fr' => ['Partie ', 'Aucune zone', 'Tables, rangées et places'],
+        'pt' => ['Parte ', 'Sem zona', 'Mesas, filas e lugares'],
+    ];
+
+    private const string WIDEST = 'Partie ';
+
     #[Test]
     public function aWideRoomSplitsSideBySideAndASeatOnTheEdgeBelongsToTheEarlierLetter(): void
     {
@@ -171,48 +182,89 @@ final class PartedSheetTest extends TestCase
         $at = Vec\map(Vec\range(0, 19), static fn (int $n): array => $wide
             ? [100.0 + 190.0 * ($n % 10), 200.0 + 600.0 * Math\div($n, 10)]
             : [200.0 + 600.0 * Math\div($n, 10), 100.0 + 290.0 * ($n % 10)]);
-        [$cols, $rows, $pages] = $this->sheet($roomW, $roomL, $at, [], table: [$x, $y]) ?? self::fail('refused');
-
-        self::assertSame($grid, [$cols, $rows]);
-        [$first, $second] = $pages;
-        self::assertContains('t1', Vec\map($first->own, static fn (PlanItem $item): string => $item->id), 'the earlier letter owns a table on the cut');
-        self::assertContains('t1', Vec\map($second->grey, static fn (PlanItem $item): string => $item->id), 'the next part draws it grey');
-        $centre = $first->fit->at($x, $y);
-        self::assertGreaterThan(
-            $wide ? $first->part->x1 + PartedSheet::BLEED : $first->part->y1 + PartedSheet::BLEED,
-            ($wide ? $centre->x : $centre->y) + 150 * $first->fit->s,
-            'its chairs reach past the strip at this scale',
-        );
-        $table = Iter\search($first->refs, static fn (Ref $ref): bool => 't1' === $ref->id) ?? self::fail('no reference');
-        self::assertFalse($table->inside, 'labelled beside it, not on its top across the cut');
-        foreach ($pages as $page) {
-            $this->assertReferencesInPart($page);
-            $this->assertMatchNamesClear($page);
-            $this->assertOwnItemsEndAtTheStrip($page);
+        foreach ($this->inEveryLanguage($grid, $roomW, $roomL, $at, [$x, $y]) as $language => $pages) {
+            [$first, $second] = $pages;
+            self::assertContains('t1', Vec\map($first->own, static fn (PlanItem $item): string => $item->id), $language . ': the earlier letter owns a table on the cut');
+            self::assertContains('t1', Vec\map($second->grey, static fn (PlanItem $item): string => $item->id), $language . ': the next part draws it grey');
+            $centre = $first->fit->at($x, $y);
+            self::assertGreaterThan(
+                $wide ? $first->part->x1 + PartedSheet::BLEED : $first->part->y1 + PartedSheet::BLEED,
+                ($wide ? $centre->x : $centre->y) + 150 * $first->fit->s,
+                $language . ': its chairs reach past the strip at this scale',
+            );
+            $table = Iter\search($first->refs, static fn (Ref $ref): bool => 't1' === $ref->id) ?? self::fail($language . ': no reference');
+            self::assertFalse($table->inside, $language . ': labelled beside it, not on its top across the cut');
         }
-        $placed = Vec\flat_map($pages, static fn (PartPage $page): array => Vec\map($page->refs, static fn (Ref $ref): string => $ref->id));
-        self::assertCount(21, Dict\unique($placed));
-        self::assertCount(21, $placed, 'each reference on one page');
     }
 
     #[Test]
     public function aMatchLinesNameAlongAnEdgeFullOfThePartsSeatsTakesTheFirstSpotClearOfTheReferences(): void
     {
         $edge = Vec\map(Vec\range(0, 9), static fn (int $n): array => [998.0, 50.0 + 100.0 * $n]);
-        $sheet = $this->sheet(2000, 1000, [...self::seats(), ...$edge], []) ?? self::fail('refused');
-        [$cols, $rows, $pages] = $sheet;
 
-        self::assertSame([2, 1], [$cols, $rows], 'the grid main chooses');
-        $a = $pages[0];
-        self::assertCount(1, $a->matches);
-        $this->assertMatchNamesClear($a);
-        $spots = $this->spotsOf($a, $a->matches[0]);
-        $seats = Vec\map($a->own, static fn (PlanItem $item): Box => PartedSheet::onPaper(Box::around($item->x, $item->y, 44.0, 44.0), $a->fit));
-        foreach ($spots as $spot) {
-            self::assertTrue(Iter\any($seats, $spot->crosses(...)), 'every spot along the edge has one of Part A\'s seats under it');
+        foreach ($this->inEveryLanguage([2, 1], 2000, 1000, [...self::seats(), ...$edge]) as $language => $pages) {
+            $a = $pages[0];
+            self::assertCount(1, $a->matches);
+            $spots = $this->spotsOf($a, $a->matches[0]);
+            $seats = Vec\map($a->own, static fn (PlanItem $item): Box => PartedSheet::onPaper(Box::around($item->x, $item->y, 44.0, 44.0), $a->fit));
+            foreach ($spots as $spot) {
+                self::assertTrue(Iter\any($seats, $spot->crosses(...)), $language . ': every spot along the edge has one of Part A\'s seats under it');
+            }
+            $first = Iter\search($spots, fn (Box $spot): bool => $this->clearOfReferences($a, $spot)) ?? self::fail($language . ': no spot');
+            self::assertEqualsWithDelta($first->y0, $this->matchBoxOf($a->matches[0], self::WIDEST)->y0, 0.01, $language . ': the first spot clear of the references, a seat under it or not');
         }
-        $first = Iter\search($spots, fn (Box $spot): bool => $this->clearOfReferences($a, $spot)) ?? self::fail('no spot');
-        self::assertEqualsWithDelta($first->y0, $this->matchBoxOf($a->matches[0])->y0, 0.01, 'the first spot clear of the references, a seat under it or not');
+    }
+
+    #[Test]
+    public function aMatchLinesNameTakesTheSpotTheWidestLanguagesNameIsClearAtInEveryLanguage(): void
+    {
+        $at = [...self::seats(), [998.0, 562.0]];
+        $down = /** @param list<PartPage> $pages */ static fn (array $pages): float => $pages[0]->matches[0]->label->y - ($pages[0]->part->y0 + $pages[0]->part->y1) / 2;
+
+        [, , $alone] = $this->sheet(2000, 1000, $at, []) ?? self::fail('refused');
+        self::assertEqualsWithDelta(0.0, $down($alone), 0.01, '"Part B" alone is clear of the seat at the middle');
+
+        foreach ($this->inEveryLanguage([2, 1], 2000, 1000, $at) as $language => $pages) {
+            self::assertLessThan(-1.0, $down($pages), $language . ': "Partie B" is not, so the name moves up in every language');
+        }
+    }
+
+    /**
+     * The plan as each language prints it, every page held to sc-149337's rules: each reference inside its part, on one page and in one key; no match line's name over one; own items ending at the strip; and one grid, one scale and the same items on each part in every language.
+     *
+     * @param list<int>                 $grid
+     * @param list<array{float, float}> $at
+     * @param ?array{float, float}      $table
+     *
+     * @return array<string, list<PartPage>>
+     */
+    private function inEveryLanguage(array $grid, int $roomW, int $roomL, array $at, ?array $table = null): array
+    {
+        $printed = [];
+        $english = null;
+        $ids = Vec\sort([...(null === $table ? [] : ['t1']), ...Vec\map(Vec\keys($at), static fn (int $n): string => 's' . ($n + 1))]);
+        foreach (self::WORDS as $language => [$name]) {
+            [$cols, $rows, $pages] = $this->sheet($roomW, $roomL, $at, [], table: $table, reader: $language) ?? self::fail($language . ': refused');
+            self::assertSame($grid, [$cols, $rows], $language . ': the same grid in every language');
+            foreach ($pages as $page) {
+                $this->assertReferencesInPart($page);
+                $this->assertMatchNamesClear($page, $name);
+                $this->assertOwnItemsEndAtTheStrip($page);
+            }
+            self::assertSame($ids, Vec\sort(Vec\flat_map($pages, static fn (PartPage $page): array => Vec\map($page->refs, static fn (Ref $ref): string => $ref->id))), $language . ': each reference on one page');
+            foreach ($pages as $page) {
+                $refs = Vec\map($page->refs, static fn (Ref $ref): string => $ref->text);
+                $keyed = Vec\filter_nulls(Vec\map($page->key->rows, static fn (KeyRow $row): ?string => $row->ref));
+                self::assertSame(Vec\sort($refs), Vec\sort($keyed), $language . ': Part ' . $page->cell->letter . ' keys the references on it, so each item is in one key');
+            }
+            self::assertCount(1, Dict\unique(Vec\map($pages, static fn (PartPage $page): string => (string) $page->fit->s)), $language . ': one scale on every part page');
+            $cut = Vec\map($pages, static fn (PartPage $page): array => [$page->cell->letter, (string) $page->fit->s, Vec\map($page->own, static fn (PlanItem $item): string => $item->id)]);
+            $english ??= $cut;
+            self::assertSame($english, $cut, $language . ': each part holds the same items at the same scale');
+            $printed[$language] = $pages;
+        }
+
+        return $printed;
     }
 
     private function assertReferencesInPart(PartPage $page): void
@@ -234,10 +286,10 @@ final class PartedSheetTest extends TestCase
         }
     }
 
-    private function assertMatchNamesClear(PartPage $page): void
+    private function assertMatchNamesClear(PartPage $page, string $name): void
     {
         foreach ($page->matches as $match) {
-            $box = $this->matchBoxOf($match);
+            $box = $this->matchBoxOf($match, $name);
             self::assertTrue($this->clearOfReferences($page, $box), 'Part ' . $page->cell->letter . ': the name of Part ' . $match->letter . ' over a reference or its line');
             foreach ($page->chips as $chip) {
                 self::assertFalse($box->crosses($chip->box()), 'Part ' . $page->cell->letter . ': the name of Part ' . $match->letter . ' over a feature\'s name');
@@ -271,7 +323,7 @@ final class PartedSheetTest extends TestCase
     /** @return list<Box> where a match line's name may sit, in the order tried along its edge */
     private function spotsOf(PartPage $page, MatchLine $match): array
     {
-        $box = $this->matchBoxOf($match);
+        $box = $this->matchBoxOf($match, self::WIDEST);
         $off = PartedSheet::BLEED / 2;
 
         $outward = $match->upright ? $match->from->x >= $page->part->x1 - 0.01 : $match->from->y >= $page->part->y1 - 0.01;
@@ -285,9 +337,9 @@ final class PartedSheetTest extends TestCase
         });
     }
 
-    private function matchBoxOf(MatchLine $match): Box
+    private function matchBoxOf(MatchLine $match, string $name = 'Part '): Box
     {
-        $half = InstrumentSans::width('Part ' . $match->letter, PartedSheet::MATCH_PT) * 1.04 / 2 + 2;
+        $half = InstrumentSans::width($name . $match->letter, PartedSheet::MATCH_PT) * 1.04 / 2 + 2;
 
         return $match->upright ? Box::around($match->label->x, $match->label->y, PartedSheet::MATCH_PT, 2 * $half) : Box::around($match->label->x, $match->label->y, 2 * $half, PartedSheet::MATCH_PT);
     }
@@ -309,11 +361,7 @@ final class PartedSheetTest extends TestCase
             new Box($frame->x0, $frame->y0, $part->x0, $frame->y1),
             new Box($part->x1, $frame->y0, $frame->x1, $frame->y1),
         ], static fn (Box $one): bool => $one->x1 - $one->x0 > 0.5 && $one->y1 - $one->y0 > 0.5);
-        $matchNames = Vec\map($page->matches, static function (MatchLine $match): Box {
-            $half = InstrumentSans::width('Part ' . $match->letter, PartedSheet::MATCH_PT) * 1.04 / 2 + 2;
-
-            return $match->upright ? Box::around($match->label->x, $match->label->y, PartedSheet::MATCH_PT, 2 * $half) : Box::around($match->label->x, $match->label->y, 2 * $half, PartedSheet::MATCH_PT);
-        });
+        $matchNames = Vec\map($page->matches, $this->matchBoxOf(...));
         $refLines = Vec\flat_map($page->refs, static fn ($ref): array => Segment::path($ref->leader ?? []));
         foreach ($page->chips as $n => $chip) {
             $box = $chip->box();
@@ -355,10 +403,11 @@ final class PartedSheetTest extends TestCase
      * @param list<Closure(list<PlanItem>, float, float, float, float): Key|array{Closure(list<PlanItem>, float, float, float, float): Key, list<FeatureMark>}> $others   other languages' keys, beside English's, each with its features' names where they differ
      * @param list<FeatureMark>                                                                                                                                 $features in centimetres, named in English
      * @param ?array{float, float}                                                                                                                              $table    a round table of 2.4 m and 12 chairs, centred here
+     * @param ?string                                                                                                                                           $reader   the language that reads it, beside the other three of en, es, fr and pt; null for English and $others
      *
      * @return ?array{int, int, list<PartPage>}
      */
-    private function sheet(int $roomW, int $roomL, array $at, array $others, bool $otherReads = false, array $features = [], ?array $table = null): ?array
+    private function sheet(int $roomW, int $roomL, array $at, array $others, bool $otherReads = false, array $features = [], ?array $table = null, ?string $reader = null): ?array
     {
         $items = Vec\map_with_key($at, static fn (int $n, array $xy): PlanItem => new PlanItem('s' . ($n + 1), null, 'Seat ' . ($n + 1), 'Seat ' . ($n + 1), null, $xy[0], $xy[1], 0, 0, 0, [new Point(0.0, 0.0)], '0/1'));
         $solids = Dict\from_entries(Vec\map($items, static fn (PlanItem $item): array => [$item->id, Solid::boxed(Box::around($item->x, $item->y, 44.0, 44.0))]));
@@ -368,20 +417,29 @@ final class PartedSheetTest extends TestCase
             $solids['t1'] = Solid::round($table[0], $table[1], 172.0);
         }
         $refs = ItemReferences::of($items, 'en');
-        $english = new Wording($items, $refs, static fn (array $own, float $px, float $w, float $h, float $from): Key => PlanKey::of($own, $refs, $px, $w, $h, $from, [], 'No section', 'Tables, rows and seats', 'en'), $features);
+        $partNameIn = static fn (string $name): Closure => static fn (string $letter): string => $name . $letter;
+        $english = new Wording($items, $refs, static fn (array $own, float $px, float $w, float $h, float $from): Key => PlanKey::of($own, $refs, $px, $w, $h, $from, [], 'No section', 'Tables, rows and seats', 'en'), $partNameIn('Part '), $features);
         $wordings = [];
         foreach ($others as $other) {
             [$keyAt, $named] = \is_array($other) ? $other : [$other, $features];
-            $wordings[] = new Wording($items, $refs, $keyAt, $named);
+            $wordings[] = new Wording($items, $refs, $keyAt, $partNameIn('Part '), $named);
+        }
+        $ordered = $otherReads ? [...$wordings, $english] : [$english, ...$wordings];
+        if (null !== $reader) {
+            $ordered = Vec\map([$reader, ...Vec\filter(Vec\keys(self::WORDS), static fn (string $one): bool => $one !== $reader)], static function (string $language) use ($items, $features, $partNameIn): Wording {
+                [$name, $none, $heading] = self::WORDS[$language];
+                $refs = ItemReferences::of($items, $language);
+
+                return new Wording($items, $refs, static fn (array $own, float $px, float $w, float $h, float $from): Key => PlanKey::of($own, $refs, $px, $w, $h, $from, [], $none, $heading, $language), $partNameIn($name), $features);
+            });
         }
         $sheet = new PartedSheet(
-            $otherReads ? [...$wordings, $english] : [$english, ...$wordings],
+            $ordered,
             $solids,
             $roomW,
             $roomL,
             static fn (float $w): float => 92.0,
             static fn (float $w): float => 108.0,
-            static fn (string $letter): string => 'Part ' . $letter,
         );
 
         return $sheet->layout(595.28, 841.89);
