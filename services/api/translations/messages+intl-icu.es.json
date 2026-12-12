@@ -1103,6 +1103,7 @@
     "how_service_went.diet.other": "Otra dieta",
     "before_you_come.email.subject": "{event} on {date}: before you come",
     "before_you_come.email.opening": "{event} is on {date}. Here is everything you need on the day.",
+    "before_you_come.email.still_need": "Aún tiene pendiente:",
     "before_you_come.email.when": "When",
     "before_you_come.email.when_value": "{date} at {time}",
     "before_you_come.email.where": "Where",

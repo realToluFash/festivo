@@ -21,6 +21,7 @@ use App\Domain\RunOfShow\GuestProgramme;
 use App\Domain\Seating\SharedSeats;
 use App\Entity\Event;
 use App\Entity\Guest;
+use App\Enum\AnswerDue;
 use App\Enum\GuestChannel;
 use App\Enum\GuestPagePhase;
 use App\Enum\GuestReply;
@@ -63,6 +64,7 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
     public function __construct(
         private EventRepository $eventRepository,
         private GuestRepository $guestRepository,
+        private AnswersOwed $answersOwed,
         private GuestEmailUnsubscribe $guestEmailUnsubscribe,
         private GuestReplyWording $guestReplyWording,
         private SharedSeats $sharedSeats,
@@ -216,6 +218,7 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
 
     public function render(NotificationChannel $channel, Recipient $recipient, array $payloads): RenderedNotification
     {
+        $reminders = Vec\filter($payloads, static fn (array $payload): bool => !self::isItsPayload($payload));
         $payloads = Vec\filter($payloads, self::isItsPayload(...));
         $event = $this->event($payloads[0] ?? []) ?? throw new LogicException('Its event went after it was found still due.');
         $guest = $this->guestRepository->findOneInEvent($event->getId(), $recipient->id) ?? throw new LogicException('Its guest went after they were found still due.');
@@ -244,6 +247,7 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
             '',
             $this->trans('before_you_come.email.opening', $words, $locale),
             '',
+            ...$this->stillNeeded($event, $guest, $reminders, $link, $locale),
             $this->trans('before_you_come.email.when', [], $locale),
             $this->trans('before_you_come.email.when_value', $words, $locale),
             '',
@@ -274,6 +278,36 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
             unsubscribe: $this->guestEmailUnsubscribe->url($guest),
             senderName: $this->trans('guest_message.notice.from', ['organisation' => $event->getOrganisation()->getName()], $locale),
         );
+    }
+
+    /**
+     * A Reminders to answer due the same day goes in this email (sc-104): the names and meals it asks for that the guest still owes, under a heading of its own, with the reminder's own link.
+     *
+     * @param list<array<string, mixed>> $reminders
+     *
+     * @return list<string>
+     */
+    private function stillNeeded(Event $event, Guest $guest, array $reminders, string $link, string $locale): array
+    {
+        $now = $this->clock->now();
+        $owed = AnswerDue::ordered(Vec\filter(
+            Vec\flat_map($reminders, fn (array $payload): array => $this->answersOwed->onDay($event, $guest, $payload, $now)),
+            static fn (AnswerDue $due): bool => AnswerDue::Names === $due || AnswerDue::Meals === $due,
+        ));
+
+        if ([] === $owed) {
+            return [];
+        }
+
+        $picksClose = $this->answersOwed->mealsBy($event, $now)[$guest->getId()->toRfc4122()] ?? null;
+        $words = ['picksClose' => null === $picksClose ? '' : $this->day($event, $locale, 'EEEEdMMMMy', $picksClose)];
+
+        return [
+            $this->trans('before_you_come.email.still_need', [], $locale),
+            ...Vec\map($owed, fn (AnswerDue $due): string => '- ' . $this->trans('answer_reminder.many.' . (AnswerDue::Names === $due ? 'names' : 'meals'), $words, $locale)),
+            ...Vec\map(AnswerReminder::buttons($owed), fn (array $button): string => $this->link($button[0], $link . $button[1], $locale)),
+            '',
+        ];
     }
 
     /** @return list<string> */
@@ -381,12 +415,13 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
         return [] === $event->getHosts() ? $event->getOrganisation()->getName() : $this->guestReplyWording->names(Vec\values($event->getHosts()), $locale);
     }
 
-    private function day(Event $event, string $locale, string $skeleton): string
+    private function day(Event $event, string $locale, string $skeleton, ?DateTimeImmutable $at = null): string
     {
+        $at ??= $event->getStartsAt();
         $pattern = IntlDatePatternGenerator::create($locale)?->getBestPattern($skeleton) ?: 'd MMMM y';
         $formatter = IntlDateFormatter::create($locale, IntlDateFormatter::NONE, IntlDateFormatter::NONE, new DateTimeZone($event->getTimeZone()), null, $pattern);
 
-        return $formatter?->format($event->getStartsAt()) ?: $event->getStartsAt()->format('j F Y');
+        return $formatter?->format($at) ?: $at->format('j F Y');
     }
 
     private function time(Event $event, string $locale): string
