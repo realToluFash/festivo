@@ -17,9 +17,11 @@ import { Link } from 'react-router';
 import { api } from '../../../api.ts';
 import { type CopyOutcome, copyIssued, plainItem } from '../../../copyIssued.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
+import { StoppedRefusal } from '../../../components/MessagesStopped.tsx';
 import { Skeleton } from '../../../components/Skeleton.tsx';
 import { Dialog } from '../../../components/SettingsParts.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
+import { refusalWords as stoppedRefusalWords, useMessagesStop } from '../../../messagesStopped.ts';
 import { NightLead, NightShift } from '../../public/MyNight.tsx';
 import { headingOf, weekdayOf } from '../../public/myNight.ts';
 import { StationSelect } from './StationsArea.tsx';
@@ -39,6 +41,8 @@ import {
 import { type StaffTimes, clockWords, rangeWords } from './staffTimes.ts';
 import '../../public/myNight.css';
 import './briefing.css';
+
+const STOPPED_ID = 'bf-stopped';
 
 const BRIEFINGS: readonly StaffBriefing[] = ['read', 'sent', 'changed', 'none'];
 
@@ -138,6 +142,8 @@ export function useBriefing({
   } | null>(null);
   const [sending, setSending] = useState(false);
   const [sendFailed, setSendFailed] = useState(false);
+  const halt = useMessagesStop();
+  const [stopRefusals, setStopRefusals] = useState(0);
   const [result, setResult] = useState<{
     lines: string[];
     held: { id: string; fullName: string }[];
@@ -277,9 +283,19 @@ export function useBriefing({
     }
   }
 
+  function refuseForStop() {
+    setStopRefusals((n) => n + 1);
+    focus(STOPPED_ID);
+  }
+
   function ask(target: Target) {
     setSendFailed(false);
     setResult(null);
+    if (halt.stop != null) {
+      refuseForStop();
+      return;
+    }
+    setStopRefusals(0);
     void loadCheck(target);
   }
 
@@ -316,6 +332,11 @@ export function useBriefing({
       if (isConcluded(error)) {
         setChecking(null);
         alreadyOver();
+        return;
+      }
+      if (halt.learn(error)) {
+        setChecking(null);
+        refuseForStop();
         return;
       }
       setSendFailed(true);
@@ -492,6 +513,14 @@ export function useBriefing({
               {t('roster.dismiss')}
             </button>
           </div>
+        )}
+        {stopRefusals > 0 && checking == null && halt.stop != null && (
+          <StoppedRefusal
+            key={stopRefusals}
+            id={STOPPED_ID}
+            words={stoppedRefusalWords('link', halt.stop.organisation, t)}
+            mark={<span className="bf-mark is-none" aria-hidden="true" />}
+          />
         )}
       </section>
       {over && (

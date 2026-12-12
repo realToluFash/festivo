@@ -41,13 +41,22 @@ export function apiCodeSource(kind: 'email' | 'phone', id?: string): CodeSource 
       };
 }
 
+/** How long a refusal's Retry-After asks to wait, in milliseconds (RFC 9110 §10.2.3): whole seconds or a date; none or unreadable is no wait. */
+export function retryAfterMs(error: unknown, now = Date.now()): number {
+  const header = error instanceof ApiError ? error.response?.headers.get('Retry-After') : null;
+  if (header == null || header.trim() === '') return 0;
+  const seconds = Number(header);
+  if (Number.isFinite(seconds)) return Math.max(0, seconds * 1000);
+  const at = Date.parse(header);
+
+  return Number.isNaN(at) ? 0 : Math.max(0, at - now);
+}
+
 /** A refused resend that says how long to wait, in seconds; null when it says nothing usable. */
 export function retryAfter(error: unknown): number | null {
-  if (!(error instanceof ApiError)) return null;
+  const ms = retryAfterMs(error);
 
-  const seconds = Number(error.response?.headers.get('Retry-After'));
-
-  return Number.isFinite(seconds) && seconds > 0 ? seconds : null;
+  return ms > 0 ? ms / 1000 : null;
 }
 
 /** A refusal that ends the check, as a sign-up that has run out: true once the page has left. */

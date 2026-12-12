@@ -875,7 +875,7 @@ function WaitingInvitation({
   );
 }
 
-/** The invitation accepted on the page, as the product leaves it: joined, and Save and continue goes there; no organisation to name. */
+/** The invitation accepted on the page, as the product's `InvitationRows` leaves it: the row kept, You joined under it, and Save and continue goes there; no organisation to name. */
 function AcceptedInvitation() {
   return (
     <section className="demo-offer" aria-labelledby="invitations-heading">
@@ -884,7 +884,22 @@ function AcceptedInvitation() {
         <p className="demo-muted">You do not need to start an organisation now.</p>
       </div>
       <div className="demo-invitation">
-        <Organisation line={`Joined · ${SAMPLE.role}`} until="Save and continue takes you there." />
+        <Organisation
+          invited
+          line={`Invitation from ${SAMPLE.inviter} · ${SAMPLE.role}`}
+          until={`Works until ${SAMPLE.invitedUntil}`}
+        />
+        <div className="invitation-row-said">
+          <span className="mark mark-done" aria-hidden="true">
+            ✓
+          </span>
+          <div className="invitation-row-joined-saying">
+            <p className="invitation-row-joined">
+              {`You joined ${SAMPLE.organisation} as ${SAMPLE.role}.`}
+            </p>
+            <p className="invitation-row-next">Save and continue takes you there.</p>
+          </div>
+        </div>
       </div>
     </section>
   );

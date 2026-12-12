@@ -6858,6 +6858,8 @@
       "same": "le total ne change donc pas",
       "up": "le montant confirmé augmente donc de {{amount}}",
       "down": "le montant confirmé baisse donc de {{amount}}",
+      "upperUp": "le montant confirmé ne change donc pas et le second montant augmente de {{amount}}",
+      "upperDown": "le montant confirmé ne change donc pas et le second montant baisse de {{amount}}",
       "added": "Coût {{name}} ajouté dans un autre onglet : {{change}}.",
       "addedNoPrice": "Coût {{name}} ajouté sans prix dans un autre onglet : {{change}}.",
       "putBack": "Coût {{name}} remis dans un autre onglet : {{change}}.",
@@ -11396,5 +11398,41 @@
       "other": "Autre",
       "plate": "Changer une assiette"
     }
+  },
+  "messagesStopped": {
+    "title": "Messages are stopped",
+    "body": "Soirely stopped messages from {{organisation}} to guests, staff and clients on {{when}}. Nothing goes by email, text or WhatsApp until Soirely lets them go again. Soirely support tells your owners why.",
+    "when": "{{day}} at {{time}}",
+    "refusedMessage": "Not sent. Soirely stopped messages from {{organisation}}, so nothing was queued and no credits were used. Your message is still here.",
+    "refusedInvitations": "Not sent. Soirely stopped messages from {{organisation}}, so nothing was queued and no credits were used. Your guests stay not yet invited.",
+    "refusedLink": "Not sent. Soirely stopped messages from {{organisation}}, so nothing was queued and no credits were used. Copy link still works.",
+    "rowStatus": "Not sent · Messages stopped",
+    "cancelled": "Cancelled by Soirely at {{time}}, when messages from {{organisation}} were stopped. It will not go later.",
+    "cancelledAt": "{{time}} on {{day}}",
+    "creditsBack": "The credits set aside for it are back in your balance.",
+    "caughtLine": "Text waited until {{time}}, their time, and was cancelled when messages were stopped."
+  },
+  "assistant": {
+    "title": "Assistant",
+    "knows": "Connaît : {{event}} › {{area}}",
+    "close": "Fermer l’assistant",
+    "aiLine": "Ceci est une IA et elle peut se tromper. Elle propose des modifications ; c’est vous qui décidez.",
+    "explainsOnly": "Ici, je peux répondre à des questions, mais je ne rédige ni ne modifie rien.",
+    "input": "Posez une question sur cet événement",
+    "ask": "Demander",
+    "you": "Vous avez demandé",
+    "answered": "L’assistant a répondu",
+    "lookedAt": "A consulté :",
+    "lookedAtNothing": "rien de cet événement",
+    "unseen": "un invité que vous ne pouvez pas voir",
+    "working": "Travail en cours… {{duration}}",
+    "busy": "L’assistant est occupé en ce moment. Votre question a été conservée.",
+    "refused": "L’assistant ne peut pas répondre à cela.",
+    "failed": "L’assistant n’a pas pu répondre. Votre question a été conservée.",
+    "tryAgain": "Réessayer",
+    "unavailable": "L’assistant n’est pas disponible pour le moment.",
+    "offline": "Vous êtes hors ligne. Votre question a été conservée.",
+    "full": "Cette conversation est pleine. Recommencez pour poser d’autres questions.",
+    "startAgain": "Recommencer"
   }
 }

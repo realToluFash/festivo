@@ -38,6 +38,12 @@ final readonly class GuestMessageRelease implements ReleasesDueInterface
         $this->changed($sourceId);
     }
 
+    public function messagesStopped(string $sourceId, DateTimeImmutable $now): void
+    {
+        $this->guestMessageSender->stopped($sourceId, GuestMessage::MESSAGES_STOPPED, $now);
+        $this->changed($sourceId);
+    }
+
     private function changed(string $messageId): void
     {
         $eventId = $this->connection->fetchOne('SELECT event_id FROM guest_messages WHERE id = :id', ['id' => $messageId]);

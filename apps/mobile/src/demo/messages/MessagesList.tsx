@@ -25,6 +25,7 @@ import {
   type Messages,
   type RowId,
   draftLine,
+  draftRowTime,
   draftTitle,
   isScheduled,
   justNow,
@@ -44,7 +45,7 @@ import {
 } from './MessagesSample.ts';
 import { CHANNEL_WORD, W, say } from './MessagesWords.ts';
 import { parkingReachOf } from './ReasonsSample.ts';
-import { STOP_AT, STW } from './SoirelyStop.ts';
+import { STW } from './SoirelyStop.ts';
 import { caseFor, guestOf, readsOnly } from './NoticeStates.ts';
 import { NW } from './NoticeWords.ts';
 import { tapRowOf } from './TapStates.ts';
@@ -178,14 +179,7 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
       title: own == null ? W.newMessage : draftTitle(own.draft, own.thread),
       titleLines: 1,
       line: own == null ? '' : draftLine(own.draft, own.thread, locale),
-      time:
-        draft?.outcome === 'nobody' && draft.at != null
-          ? rowDay(draft.at.date, '', locale)
-          : draft?.caught === true
-            ? rowDay(STOP_AT.date, '', locale)
-            : draft == null || isScheduled(draft) || draft.outcome === 'tooLate'
-              ? ''
-              : draft.time || NOW,
+      time: draftRowTime(draft, locale),
       lead: <GroupTile />,
       tag,
     };

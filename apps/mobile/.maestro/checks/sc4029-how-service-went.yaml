@@ -7,8 +7,8 @@ appId: host.exp.Exponent
     visible:
       id: 'events.page|outside.overview'
     timeout: 30000
-- scrollUntilVisible:
-    element:
+- extendedWaitUntil:
+    visible:
       id: 'events.went'
     timeout: 30000
 - assertVisible:
@@ -16,7 +16,7 @@ appId: host.exp.Exponent
     text: '{{t:howServiceWent.title}}.*'
 - takeScreenshot: went-row
 - tapOn:
-    id: 'events.went'
+    text: '{{t:howServiceWent.title}}.*'
 - extendedWaitUntil:
     visible:
       id: 'went.header'

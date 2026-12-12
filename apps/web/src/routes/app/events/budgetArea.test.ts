@@ -317,4 +317,22 @@ describe('the live line (sc-83, sc-99)', () => {
   it('says nothing when nothing a reader sees moved', () => {
     expect(liveWords(words, budget(), budget(), EN)).toBeNull();
   });
+
+  it('names the upper figure when only it moved, after a cost added in another tab (sc-160227)', () => {
+    const drinks = line({
+      id: 'drinks',
+      label: 'Drinks package',
+      rate: '22.00',
+      quantity: { count: 0, source: 'accepted', reason: null },
+      cost: { confirmed: '0.00', potential: '1012.00' },
+    });
+    const now = budget({ potential: '10056.00', lines: [line(), drinks] });
+
+    expect(liveWords(words, budget(), now, EN)).toBe(
+      'Drinks package was added in another tab, so the settled total is the same and the upper figure went up by £1,012.',
+    );
+    expect(liveWords(words, now, budget(), EN)).toBe(
+      'Drinks package was removed in another tab, so the settled total is the same and the upper figure went down by £1,012.',
+    );
+  });
 });

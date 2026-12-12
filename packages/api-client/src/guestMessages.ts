@@ -55,6 +55,7 @@ export type NotSentReason =
   | 'failed'
   | 'too_late'
   | 'stopped_after_24h'
+  | 'messages_stopped'
   | 'no_country_price'
   | SmsFailureReason;
 
@@ -98,7 +99,7 @@ export interface GuestMessageSummary {
   /** How long after its time a Later message waits for its event before it is Not sent: too late. */
   tooLateAfterHours: number;
   cancelledBy: string | null;
-  reason: 'event_finished' | null;
+  reason: 'event_finished' | 'messages_stopped' | null;
   endedAt: string | null;
   version: number;
   /** Soirely's invitation, whose conversation is named Invitation (sc-3971), or the hosts' own message. */

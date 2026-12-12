@@ -55,10 +55,6 @@ export interface SurfaceHas {
   copyLink?: boolean;
 }
 
-export function noticeWords(organisation: string, when: string): { title: string; body: string } {
-  return { title: HW.title, body: filled(HW.body, { organisation, when }) };
-}
-
 function tailOf(surface: Surface, has: SurfaceHas): string[] {
   switch (surface) {
     case 'composer':
