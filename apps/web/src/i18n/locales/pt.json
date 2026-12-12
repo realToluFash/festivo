@@ -4689,7 +4689,7 @@
     "companionHasArrived": "já chegou uma pessoa que acompanha {{name}}",
     "notChanged_many": "{{count, number}} de convidados sem alterações: {{reasons}}.",
     "sendReminder": "Enviar lembrete",
-    "nobodyToRemind": "Ninguém a quem enviar lembrete.",
+    "nobodyToRemind": "Ninguém a quem enviar um lembrete.",
     "selectedReplied_one": "{{count, number}} convidado selecionado já respondeu.",
     "selectedReplied_other": "{{count, number}} convidados selecionados já responderam.",
     "selectedReplied_many": "{{count, number}} de convidados selecionados já responderam.",

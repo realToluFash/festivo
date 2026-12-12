@@ -38,6 +38,7 @@ import { signOutHere, useSignedIn } from '../signedIn.ts';
 import { tokens } from '../theme/tokens.ts';
 import { FrameTop } from './AppFrame.tsx';
 import { DataTile } from './DataParts.tsx';
+import { LegalLinks } from './LegalLinks.tsx';
 import { PlanTile } from './PlanParts.tsx';
 import { SETTINGS_COLUMN } from './listFrame.ts';
 import { Caps } from './SettingsParts.tsx';
@@ -138,14 +139,19 @@ export function SettingsList({ kind, open }: { kind: LayoutKind; open: SettingsO
           onPress={() => go('account')}
         />
       )}
-      renderFoot={(height) => (
+      renderFoot={(height, beside) => (
         <>
           {demoHere() && (
             <SettingsDemoRow dense={size === 'column'} onDemo={() => router.push('/demo')} />
           )}
-          <SettingsSignOut height={height} onSignOut={signOutHere} />
+          <SettingsSignOut
+            height={height}
+            onSignOut={signOutHere}
+            under={beside ? undefined : <LegalLinks style={styles.legal} />}
+          />
         </>
       )}
+      under={<LegalLinks style={styles.legalUnder} />}
       top={<FrameTop rowStyle={styles.columnTop} />}
       columnStyle={[styles.tabletList, { width }]}
     />
@@ -284,6 +290,8 @@ export function useBackToSettings() {
 }
 
 const styles = StyleSheet.create({
+  legal: { marginTop: tokens.spaceXs },
+  legalUnder: { marginTop: tokens.spaceXl },
   fill: { flex: 1, minWidth: 0 },
   row: { flexDirection: 'row' },
   columnTop: { minHeight: tokens.sizeHit, marginBottom: tokens.spaceLg },

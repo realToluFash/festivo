@@ -46,6 +46,10 @@
     "withEmail": "Sign in with email",
     "doorCode": "Enter a door code"
   },
+  "legal": {
+    "terms": "Terms",
+    "privacy": "Privacy"
+  },
   "layouts": {
     "title": "Layouts",
     "intro": "This screen exists to prove the three branches render. It is removable in one commit.",

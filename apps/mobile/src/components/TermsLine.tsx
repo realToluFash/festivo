@@ -4,13 +4,8 @@ import { Pressable, StyleSheet, type TextStyle, View } from 'react-native';
 
 import { config } from '../config.ts';
 import { currentLocale } from '../i18n/index.ts';
-import {
-  type TermsInk,
-  termsAddress,
-  termsPieces,
-  termsSpoken,
-  termsUnits,
-} from '../kit/termsLine.ts';
+import { legalAddress } from '../kit/legalAddress.ts';
+import { type TermsInk, termsPieces, termsSpoken, termsUnits } from '../kit/termsLine.ts';
 import { tokens } from '../theme/tokens.ts';
 import { Text } from './Text.tsx';
 
@@ -34,7 +29,9 @@ export function TermsLine({
   return (
     <Pressable
       onPress={() =>
-        void openBrowserAsync(termsAddress(config.webBaseUrl, currentLocale())).catch(() => {})
+        void openBrowserAsync(legalAddress(config.webBaseUrl, 'terms', currentLocale())).catch(
+          () => {},
+        )
       }
       style={({ pressed }) => [styles.hit, flush && styles.flush, pressed && styles.pressed]}
       accessibilityRole="link"
