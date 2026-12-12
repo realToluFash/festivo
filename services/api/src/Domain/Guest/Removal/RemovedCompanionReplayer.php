@@ -12,6 +12,7 @@ use App\Entity\User;
 use App\Enum\Actor;
 use App\Enum\RecordedDeletionKind;
 use App\Repository\GuestRepository;
+use App\Repository\KitchenCopyRepository;
 use Doctrine\ORM\EntityManagerInterface;
 
 /** A companion taken off by editing their guest, gone again for good. One the backup holds as arrived goes too: their arrival was undone before the edit could remove them (sc-156285). */
@@ -21,6 +22,7 @@ final readonly class RemovedCompanionReplayer implements DeletionReplayerInterfa
         private GuestRepository $guestRepository,
         private EntityManagerInterface $entityManager,
         private Auditor $auditor,
+        private KitchenCopyRepository $kitchenCopyRepository,
     ) {
     }
 
@@ -44,6 +46,7 @@ final readonly class RemovedCompanionReplayer implements DeletionReplayerInterfa
 
             $hosts[$host->getId()->toRfc4122()] = $host;
             $this->entityManager->remove($companion);
+            $this->kitchenCopyRepository->forget($companion->getEvent(), [$companion->getId()->toRfc4122()]);
             ++$replayed;
         }
 

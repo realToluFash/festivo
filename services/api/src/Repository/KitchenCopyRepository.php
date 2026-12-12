@@ -52,7 +52,7 @@ final class KitchenCopyRepository extends ServiceEntityRepository
     }
 
     /**
-     * An erased guest leaves every copy of their event (GDPR Art. 17): their rows go, a changes page's line for them becomes a count of one, and the counts stay as given.
+     * An erased guest, or a companion removed by editing their guest, leaves every copy of their event (GDPR Art. 17, 28(3)(g)): their rows go, a changes page's line for them becomes a count of one, and the counts stay as given.
      *
      * @param list<string> $guestIds
      */
