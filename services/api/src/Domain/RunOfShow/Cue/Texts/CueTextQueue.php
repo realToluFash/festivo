@@ -59,7 +59,7 @@ final readonly class CueTextQueue
         });
     }
 
-    /** The one correction (sc-14700), claimed and queued in one transaction so it goes once. With no hold: the outbox takes its credits when it goes, and it is too late once its cue's expected start has passed. */
+    /** The one correction (sc-14700), claimed and queued in one transaction so it goes once. With no hold: the outbox takes its credits when it goes, and it is too late once its cue's expected start has passed. One the outbox cancelled as no longer due never went, and makes way for this one. */
     public function correct(CueText $text, CueTextNumber $number, ScheduleItem $item, string $name, DateTimeImmutable $startsAt, DateTimeImmutable $now): bool
     {
         return $this->connection->transactional(function () use ($text, $number, $item, $name, $startsAt, $now): bool {
@@ -71,6 +71,11 @@ final readonly class CueTextQueue
             if (1 !== $claimed) {
                 return false;
             }
+
+            $this->connection->executeStatement(
+                'DELETE FROM scheduled_notifications WHERE id IN (SELECT scheduled_notification_id FROM notification_deliveries WHERE type = :type AND source_id = :text AND status = :cancelled)',
+                ['type' => CueCorrectionNotice::NAME, 'text' => $text->getId()->toRfc4122(), 'cancelled' => NotificationDeliveryStatus::Cancelled->value],
+            );
 
             $this->insert(CueCorrectionNotice::NAME, $text, null, $number, $item, $name, $startsAt, $now, $startsAt->setTimezone(new DateTimeZone('UTC')));
 
