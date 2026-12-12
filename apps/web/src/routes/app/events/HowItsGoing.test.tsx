@@ -391,13 +391,15 @@ describe('How it’s going in a narrow desk window (sc-156471)', () => {
     ]);
   });
 
-  it('sets the counts two by two there, an odd last one across both', () => {
-    expect(cssRule('.hg-counts', narrow)).toContain('flex-direction: column;');
-    expect(cssRule('.hg-count-list', narrow)).toContain('repeat(2, minmax(0, 1fr))');
-    expect(cssRule('.hg-count:last-child:nth-child(odd)', narrow)).toContain(
+  it('sets the counts two by two up to 1056 px, an odd last one across both, and five in a row from 1057 (sc-157847)', () => {
+    const counts = mediaBlock('(40rem < width <= 66rem)', sheet);
+    expect(cssRule('.hg-counts', counts)).toContain('flex-direction: column;');
+    expect(cssRule('.hg-count-list', counts)).toContain('repeat(2, minmax(0, 1fr))');
+    expect(cssRule('.hg-count:last-child:nth-child(odd)', counts)).toContain(
       'grid-column: 1 / -1;',
     );
-    expect(cssRule('.hg-not-here', narrow)).toContain('min-width: 0;');
+    expect(cssRule('.hg-not-here', counts)).toContain('min-width: 0;');
+    expect(cssRule('.hg-count-list', narrow)).toBe('');
   });
 
   it('keeps a waiter’s words beside their initials above a phone', () => {
