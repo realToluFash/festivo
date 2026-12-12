@@ -80,7 +80,7 @@ export interface StationTray {
   needs: { key: string; name: string | null; course: string | null; count: number }[];
   startedAt: string;
   hereSince: string | null;
-  /** Paused by its waiter or a lead, so its disher doesn't wait for it (sc-34107). */
+  /** Paused by its waiter or a lead: under Heading here even once here, so its disher doesn't wait for it (sc-34107). */
   paused: boolean;
   /** The station it heads to, named for a disher on two (sc-36034). */
   station?: string;
@@ -342,7 +342,7 @@ export function stationView(
       paused: tray.paused != null,
     };
 
-    if (since == null) {
+    if (since == null || (read.paused && !isPass)) {
       heading.push(read);
       continue;
     }

@@ -447,6 +447,65 @@ describe('stationView', () => {
     expect(view(given)).toEqual([['Bisi Lawal', false]]);
   });
 
+  it('moves a tray already here back under Heading here while it is paused, and Carry on faces it again (sc-34107)', () => {
+    const p = (id: string, guest: string) =>
+      plate(id, guest, 'main', ['jollof'], { stage: 'dishing', trayId: 'x' });
+    const pause = { at: at(5), by: { id: 'lead', name: 'Ada Lead' } };
+    const unmarkedPass: Parameters<typeof tray>[2] = [
+      { id: PASS, marks: [] },
+      {
+        id: GRILL,
+        marks: [
+          ['p1', 'jollof'],
+          ['p2', 'jollof'],
+        ],
+      },
+    ];
+    const markedHere: Parameters<typeof tray>[2] = [
+      { id: PASS, marks: [] },
+      {
+        id: GRILL,
+        marks: [
+          ['p1', 'jollof', 'on', 4],
+          ['p2', 'jollof'],
+        ],
+      },
+    ];
+    const view = (
+      stops: Parameters<typeof tray>[2],
+      paused: NonNullable<ServiceTray['paused']> | null,
+      shown: string = GRILL,
+    ) => {
+      const { heading, here } = stationView(
+        shown,
+        [
+          read(
+            MAIN,
+            [...ITEMS],
+            [
+              { id: 'a', seat: '1', order: p('p1', 'a') },
+              { id: 'b', seat: '2', order: p('p2', 'b') },
+            ],
+            [tray('x', ['p1', 'p2'], stops, { paused })],
+          ),
+        ],
+        now,
+        say,
+        PASS,
+      );
+      return {
+        heading: heading.map((row) => [row.id, row.paused, row.needs.map((need) => need.count)]),
+        here: here.map((one) => [one.tray.id, one.tray.hereSince]),
+      };
+    };
+
+    expect(view(unmarkedPass, pause)).toEqual({ heading: [['x', true, [2]]], here: [] });
+    expect(view(markedHere, pause)).toEqual({ heading: [['x', true, [1]]], here: [] });
+    expect(view(unmarkedPass, null)).toEqual({ heading: [], here: [['x', at(1)]] });
+    expect(view(markedHere, null)).toEqual({ heading: [], here: [['x', at(1)]] });
+    expect(view(unmarkedPass, pause, PASS)).toEqual({ heading: [], here: [['x', at(1)]] });
+  });
+
   it('has a tray here by its earlier stops, by a mark at this stop, and at the Pass as it starts', () => {
     const byEarlier = tray(
       't',
