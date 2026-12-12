@@ -16,7 +16,7 @@ const NOW = new Date('2026-12-12T09:00:00Z');
 function draw(state: 'countdown' | 'sent') {
   const screen = vi.fn();
   const row = vi.fn();
-  const message = { id: 'm_1', state, sendsAt: '2026-12-12T09:00:10Z' };
+  const message = { id: 'm_1', state, sendsAt: '2026-12-12T09:00:10Z', countdownShownAt: null };
   const Screen = () => {
     screen();
 
