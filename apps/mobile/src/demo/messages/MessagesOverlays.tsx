@@ -2,6 +2,7 @@ import { type RefObject, useEffect, useRef, useState } from 'react';
 import {
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   type TextInputInstance,
   View,
@@ -195,7 +196,7 @@ export function TellGuests({
   onRun: (run: TellRun) => void;
 }) {
   const [note, setNote] = useState(run.note);
-  const scroll = useRef<ScrollView>(null);
+  const scroll = useRef<ScrollViewInstance>(null);
   const refusedPress = stop.refused ? (stop.stop?.refused ?? 0) : 0;
   useEffect(() => {
     if (refusedPress > 0) scroll.current?.scrollTo({ y: 0, animated: false });
