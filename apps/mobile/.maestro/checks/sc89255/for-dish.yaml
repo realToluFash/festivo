@@ -1,0 +1,7 @@
+# sc-89255: selects ${DISH} in Choose for them.
+appId: host.exp.Exponent
+---
+- tapOn:
+    id: menu.choose.${DISH}
+- waitForAnimationToEnd
+- takeScreenshot: dish

@@ -1,0 +1,15 @@
+# sc-614: one demo state, opened by its link and photographed.
+#
+#   S  the demo path after /demo/, e.g. settings/members?state=handover
+#   T  a text pattern the state shows, waited on before the screenshot
+#   N  the screenshot's name
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/${S}
+- extendedWaitUntil:
+    visible:
+      text: ${T}
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: ${N}

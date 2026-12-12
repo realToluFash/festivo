@@ -1,0 +1,39 @@
+# sc-105996 regression of sc-7579 on iOS, release build, signed in already: From contacts opens iOS's contact picker with no Contacts ask and three ticked reach the review list, with a choice of number for a contact with several.
+# Run: release-sign-in.yaml first, then pass EVENT_ID. Uses the simulator's sample contacts John Appleseed and Kate Bell, and a Kemi Badmail with an unreadable email.
+# EVENT_ID may have no guests: guests.add is then the empty list's card step rather than the header button, and appears before the card settles, so the tap waits and is tried once more if the form does not open.
+appId: com.soirely.app
+---
+- openLink: soirely://events/${EVENT_ID}?area=guests
+- extendedWaitUntil: { visible: { id: '(guests\.add|guest\.form\.fromContacts)' }, timeout: 30000 }
+- waitForAnimationToEnd
+- runFlow:
+    when: { visible: { id: 'guests.add' } }
+    commands:
+      - tapOn: { id: 'guests.add' }
+      - waitForAnimationToEnd
+- runFlow:
+    when: { notVisible: { id: 'guest.form.fromContacts' } }
+    commands:
+      - extendedWaitUntil: { visible: { id: 'guests.add' }, timeout: 15000 }
+      - tapOn: { id: 'guests.add' }
+- extendedWaitUntil: { visible: { id: 'guest.form.fromContacts' }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: ios-add-guest
+- tapOn: { id: 'guest.form.fromContacts' }
+- extendedWaitUntil: { visible: '.*Appleseed.*', timeout: 15000 }
+- assertNotVisible: '.*Would Like to Access Your Contacts.*'
+- tapOn: '.*Appleseed.*'
+- tapOn: '.*Kate.*Bell.*'
+- tapOn:
+    text: '.*Kemi.*Badmail.*'
+    index: 0
+- takeScreenshot: ios-picker-three-ticked
+- tapOn: 'Done'
+- extendedWaitUntil: { visible: { id: 'guests.review' }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: ios-review-three
+- assertVisible: '3 people from your contacts.*'
+- tapOn: { id: 'guests.review.0.choose' }
+- waitForAnimationToEnd
+- takeScreenshot: ios-choose-number
+- tapOn: { id: 'guests.sheet.close' }

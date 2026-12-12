@@ -1,0 +1,23 @@
+# sc-108268: leaves Settings › Your account › Your name with a change typed and the keys up, for a TalkBack pass on the ask.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/settings/account
+- scrollUntilVisible:
+    element:
+      id: 'account.name'
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'account.name'
+- extendedWaitUntil:
+    visible:
+      id: 'account.name.field'
+    timeout: 15000
+- tapOn:
+    id: 'account.name.field'
+- inputText: ' Okafor'
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible:
+    text: '.*Okafor'
+- takeScreenshot: keys-up

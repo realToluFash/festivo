@@ -1,0 +1,30 @@
+# sc-138425: ${EV}'s Seating on a tablet in ${ORIENT}, View on List: each tab, then ${ROW} opened in place and closed. Vars: METRO_URL, EV, ORIENT, ROW.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.view\.list' }, timeout: 40000 }
+- tapOn: { id: 'seating\.view\.list' }
+- extendedWaitUntil: { visible: { id: 'seating\.tab\.all' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: list-first
+- tapOn: { id: 'seating\.tab\.space' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.tab\.space', selected: true }
+- takeScreenshot: list-space
+- tapOn: { id: 'seating\.tab\.full' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.tab\.full', selected: true }
+- takeScreenshot: list-full
+- tapOn: { id: 'seating\.tab\.all' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.tab\.all', selected: true }
+- takeScreenshot: list-all
+- tapOn: { id: 'seating\.row\.${ROW}' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.list\.chair\.${ROW}\.1' }
+- takeScreenshot: list-open
+- tapOn: { id: 'seating\.row\.${ROW}' }
+- waitForAnimationToEnd
+- assertNotVisible: { id: 'seating\.list\.chair\.${ROW}\.1' }
+- takeScreenshot: list-closed

@@ -1,0 +1,31 @@
+# sc-133431: working in ORG_A, the API stopped, open an event of B at ?area=messages; once the API is back, tap Try again by id and wait for the move into B. Pass ORG_A, LINK.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- runFlow: sc133431-pick-a.yaml
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=stopped
+- openLink: ${METRO_URL}/--/${LINK}
+- extendedWaitUntil:
+    visible:
+      id: 'events.page.retry'
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: failed
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
+- tapOn:
+    id: 'events.page.retry'
+- extendedWaitUntil:
+    visible: '.*Now working in.*'
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: retried

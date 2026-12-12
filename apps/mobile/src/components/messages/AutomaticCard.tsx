@@ -1,0 +1,465 @@
+import type { AutomaticMessageRow, AutomaticMessages } from '@soirely/api-client';
+import type { EventPhase } from '@soirely/domain';
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
+
+import { api } from '../../api.ts';
+import { dateLocale } from '../../i18n/index.ts';
+import {
+  type AutomaticLoad,
+  confirmWords,
+  draftLine,
+  pressOf,
+  remindersOf,
+  rowView,
+  saidWords,
+  switchRefusal,
+} from '../../kit/automaticMessages.ts';
+import { PHASE_WORD } from '../../kit/makeLive.ts';
+import { meshFor } from '../../kit/today.ts';
+import { tokens } from '../../theme/tokens.ts';
+import { DestructiveButton, QuietButton } from '../Buttons.tsx';
+import { EventThumb } from '../EventThumb.tsx';
+import { Glyph } from '../Glyph.tsx';
+import { MessageGlyph } from '../MessageMarks.tsx';
+import { OnOffSwitch } from '../OnOffSwitch.tsx';
+import { readOut } from '../ReadOut.tsx';
+import { SETTLED_MS } from '../Screen.tsx';
+import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
+import { Sheet } from '../Sheet.tsx';
+import { Text, type TextHandle } from '../Text.tsx';
+import { RefusedLine } from './Composer.tsx';
+
+const KEY = 'eventMessages.automatic';
+
+/** Automatic messages' lead in the Messages list: the group tile's cover with a clock where the group mark sits. */
+export function AutomaticTile({ eventId }: { eventId: string }) {
+  return (
+    <View style={styles.tile}>
+      <EventThumb
+        event={{ id: eventId, mesh: meshFor(eventId), photo: null }}
+        side={40}
+        radius={12}
+      />
+      <View
+        style={styles.tileMark}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        <MessageGlyph name="clock" size={20} ink={tokens.colorInkOnDark} weight={2.4} />
+      </View>
+    </View>
+  );
+}
+
+/** The Automatic messages card and its turn-off confirm: its own screen under the event's name, or Messages' pane in landscape, where `wide` docks the confirm. */
+export function AutomaticCard({
+  eventId,
+  eventName,
+  phase,
+  load,
+  manages,
+  pushed,
+  wide,
+  headRef,
+  onCard,
+  onReplyBy,
+  failed,
+}: {
+  eventId: string;
+  eventName: string;
+  phase: EventPhase;
+  load: AutomaticLoad;
+  manages: boolean;
+  pushed: boolean;
+  wide: boolean;
+  headRef: RefObject<TextHandle | null>;
+  onCard: (card: AutomaticMessages) => void;
+  /** Absent, the unavailable line is not a link: Reply by cannot be changed from here. */
+  onReplyBy?: ((opener: RefObject<ViewInstance | null>) => void) | undefined;
+  failed: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const switchRef = useRef<ViewInstance>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+  const card = load.kind === 'loaded' ? load.card : null;
+  const row = card == null ? null : remindersOf(card);
+
+  const send = (on: boolean) => {
+    setBusy(true);
+    setRefused(null);
+    api.switchAnswerReminders(eventId, on).then(
+      (next) => {
+        setBusy(false);
+        onCard(next);
+        readOut(saidWords(t, on));
+      },
+      (error: unknown) => {
+        setBusy(false);
+        setRefused(switchRefusal(error));
+      },
+    );
+  };
+
+  const press = (pressed: AutomaticMessageRow) => {
+    const what = pressOf(pressed, manages);
+
+    if (what.kind === 'confirm') setConfirming(true);
+    else if (what.kind === 'switch') send(what.on);
+  };
+
+  return (
+    <>
+      {pushed && (
+        <View style={styles.header}>
+          <Text ref={headRef} size={30} weight="bold" accessibilityRole="header">
+            {t(`${KEY}.heading`)}
+          </Text>
+          <View style={styles.eventLine}>
+            <Text size={15} weight="medium" style={styles.secondary}>
+              {eventName}
+            </Text>
+            <Phase phase={phase} />
+          </View>
+        </View>
+      )}
+      {load.kind === 'failed' ? (
+        failed
+      ) : card == null ? (
+        <Loading titled={!pushed} headRef={headRef} />
+      ) : (
+        <View style={styles.card} testID="auto.card">
+          {!pushed && (
+            <Text ref={headRef} size={20} weight="bold" accessibilityRole="header">
+              {t(`${KEY}.heading`)}
+            </Text>
+          )}
+          {!manages && (
+            <View style={styles.why} testID="auto.why">
+              <View
+                style={styles.whyMark}
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+              >
+                <Glyph name="info" size={16} ink={tokens.colorInkSecondary} weight={2.2} />
+              </View>
+              <Text size={14} weight="medium" style={[styles.grow, styles.secondary]}>
+                {t(`${KEY}.noSwitch`)}
+              </Text>
+            </View>
+          )}
+          <DraftInset words={draftLine(t, card)} />
+          {row != null && (
+            <Row
+              row={row}
+              manages={manages}
+              busy={busy}
+              switchRef={switchRef}
+              onPress={() => press(row)}
+              onReplyBy={onReplyBy}
+            />
+          )}
+          {refused != null && <RefusedLine words={refused} />}
+          <Text size={14} style={styles.secondary}>
+            {t(`${KEY}.footerByInvitation`)}
+          </Text>
+        </View>
+      )}
+      <TurnOff
+        open={confirming && row != null}
+        waiting={row?.waiting ?? 0}
+        wide={wide}
+        opener={switchRef}
+        onKeep={() => setConfirming(false)}
+        onOff={() => {
+          setConfirming(false);
+          send(false);
+        }}
+      />
+    </>
+  );
+}
+
+function Phase({ phase }: { phase: EventPhase }) {
+  const { t } = useTranslation();
+  const draft = phase === 'draft';
+
+  return (
+    <View style={[styles.phase, draft && styles.phaseDraft]}>
+      <View
+        style={[styles.phaseMark, draft && styles.ring]}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      />
+      <Text size={13} weight="semibold" style={draft ? undefined : styles.accentText}>
+        {t(PHASE_WORD[phase])}
+      </Text>
+    </View>
+  );
+}
+
+function DraftInset({ words }: { words: string | null }) {
+  if (words == null) return null;
+
+  return (
+    <View style={styles.inset} testID="auto.draft">
+      <View
+        style={styles.ring}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      />
+      <Text size={14} weight="semibold" style={styles.grow}>
+        {words}
+      </Text>
+    </View>
+  );
+}
+
+function Loading({ titled, headRef }: { titled: boolean; headRef: RefObject<TextHandle | null> }) {
+  const { t } = useTranslation();
+
+  return (
+    <View style={styles.card} accessibilityState={{ busy: true }} testID="auto.loading">
+      {titled && (
+        <Text ref={headRef} size={20} weight="bold" accessibilityRole="header">
+          {t(`${KEY}.heading`)}
+        </Text>
+      )}
+      <Text size={14} style={styles.secondary}>
+        {t(`${KEY}.loading`)}
+      </Text>
+      <View
+        style={styles.row}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        <View style={[styles.bone, styles.boneTitle]} />
+        <View style={[styles.bone, styles.boneLine]} />
+        <View style={[styles.bone, styles.boneInset]} />
+      </View>
+    </View>
+  );
+}
+
+function Row({
+  row,
+  manages,
+  busy,
+  switchRef,
+  onPress,
+  onReplyBy,
+}: {
+  row: AutomaticMessageRow;
+  manages: boolean;
+  busy: boolean;
+  switchRef: RefObject<ViewInstance | null>;
+  onPress: () => void;
+  onReplyBy: ((opener: RefObject<ViewInstance | null>) => void) | undefined;
+}) {
+  const { t } = useTranslation();
+  const view = rowView(t, row, dateLocale(), manages);
+  const linkRef = useRef<ViewInstance>(null);
+
+  return (
+    <View style={styles.row} testID="auto.row.reminders">
+      <View style={styles.rowTop}>
+        <Text size={17} weight="semibold" style={styles.grow} accessibilityRole="header">
+          {view.name}
+        </Text>
+        <OnOffSwitch
+          ref={switchRef}
+          on={view.shownOn}
+          words={{ on: t(`${KEY}.on`), off: t(`${KEY}.off`) }}
+          label={view.name}
+          hint={view.hint}
+          disabled={view.disabled}
+          busy={busy}
+          onChange={onPress}
+          testID="auto.switch.reminders"
+        />
+      </View>
+      <Text size={14} style={styles.secondary}>
+        {view.when}
+      </Text>
+      <Text size={14} style={styles.secondary}>
+        {view.limit}
+      </Text>
+      <Text size={14} style={styles.secondary}>
+        {view.time}
+      </Text>
+      {view.next != null && (
+        <View style={styles.inset} testID="auto.next.reminders">
+          <MessageGlyph name="clock" size={16} ink={tokens.colorInk} weight={2.4} />
+          <Text size={14} weight="semibold" style={[styles.grow, styles.figures]}>
+            {view.next}
+          </Text>
+        </View>
+      )}
+      {view.unavailable != null && (
+        <View style={styles.inset} testID="auto.unavailable">
+          <View
+            style={styles.ring}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          />
+          {onReplyBy == null ? (
+            <Text size={14} weight="semibold" style={styles.grow}>
+              {view.unavailable}
+            </Text>
+          ) : (
+            <Pressable
+              ref={linkRef}
+              onPress={() => onReplyBy(linkRef)}
+              accessibilityRole="link"
+              hitSlop={tokens.spaceSm}
+              style={styles.grow}
+              testID="auto.replyBy"
+            >
+              <Text size={14} weight="semibold" style={styles.accentText}>
+                {view.unavailable}
+              </Text>
+            </Pressable>
+          )}
+        </View>
+      )}
+    </View>
+  );
+}
+
+function TurnOff({
+  open,
+  waiting,
+  wide,
+  opener,
+  onKeep,
+  onOff,
+}: {
+  open: boolean;
+  waiting: number;
+  wide: boolean;
+  opener: RefObject<ViewInstance | null>;
+  onKeep: () => void;
+  onOff: () => void;
+}) {
+  const { t } = useTranslation();
+  const keepRef = useRef<ViewInstance>(null);
+  const words = confirmWords(t, waiting);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const later = setTimeout(() => moveScreenReaderFocus(keepRef.current), SETTLED_MS);
+
+    return () => clearTimeout(later);
+  }, [open]);
+
+  return (
+    <Sheet open={open} onClose={onKeep} opener={opener} docked={wide} testID="auto.confirm">
+      {open && (
+        <View style={styles.sheet}>
+          <Text size={22} weight="bold" accessibilityRole="header">
+            {words.title}
+          </Text>
+          <Text size={15} style={styles.secondary}>
+            {words.body}
+          </Text>
+          <View style={styles.sheetActions}>
+            <DestructiveButton
+              label={t(`${KEY}.turnOff`)}
+              onPress={onOff}
+              testID="auto.confirm.off"
+            />
+            <QuietButton
+              ref={keepRef}
+              label={t(`${KEY}.keepOn`)}
+              onPress={onKeep}
+              testID="auto.confirm.keep"
+            />
+          </View>
+        </View>
+      )}
+    </Sheet>
+  );
+}
+
+const styles = StyleSheet.create({
+  tile: { width: 40, height: 40 },
+  tileMark: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: tokens.scrimSheet,
+  },
+  header: { gap: tokens.spaceXs },
+  eventLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceSm },
+  card: {
+    gap: tokens.spaceMd,
+    padding: tokens.spaceLg,
+    borderWidth: 1,
+    borderColor: tokens.colorBorder,
+    borderRadius: tokens.radiusCardPhone,
+    backgroundColor: tokens.colorCard,
+  },
+  row: {
+    gap: tokens.spaceSm,
+    paddingTop: tokens.spaceLg,
+    borderTopWidth: 1,
+    borderTopColor: tokens.colorBorder,
+  },
+  rowTop: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceMd },
+  inset: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceSm,
+    minHeight: 44,
+    paddingHorizontal: tokens.spaceMd,
+    paddingVertical: tokens.spaceSm,
+    borderWidth: 1,
+    borderColor: tokens.colorInsetBorder,
+    borderRadius: tokens.radiusInset,
+    backgroundColor: tokens.colorInset,
+  },
+  ring: {
+    width: 12,
+    height: 12,
+    borderWidth: 2,
+    borderColor: tokens.colorInkSecondary,
+    borderRadius: tokens.radiusPill,
+    backgroundColor: 'transparent',
+  },
+  phase: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceXs,
+    paddingHorizontal: tokens.spaceSm,
+    paddingVertical: tokens.spaceXxs,
+    borderRadius: tokens.radiusPill,
+    backgroundColor: tokens.colorAccentTint,
+  },
+  phaseDraft: { backgroundColor: tokens.colorNeutralFill },
+  phaseMark: {
+    width: 8,
+    height: 8,
+    borderRadius: tokens.radiusPill,
+    backgroundColor: tokens.colorAccent,
+  },
+  bone: { borderRadius: tokens.radiusSmall, backgroundColor: tokens.colorNeutralFill },
+  boneTitle: { width: '40%', height: 20 },
+  boneLine: { width: '80%', height: 14 },
+  boneInset: { width: '100%', height: 44 },
+  sheet: { gap: tokens.spaceMd, padding: tokens.spaceXl },
+  sheetActions: { gap: tokens.spaceSm, marginTop: tokens.spaceSm },
+  why: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
+  whyMark: { paddingTop: 1 },
+  grow: { flex: 1 },
+  secondary: { color: tokens.colorInkSecondary },
+  accentText: { color: tokens.colorAccentText },
+  figures: { fontVariant: ['tabular-nums'] },
+});

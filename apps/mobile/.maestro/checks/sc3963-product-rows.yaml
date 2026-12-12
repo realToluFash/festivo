@@ -1,0 +1,131 @@
+# sc-3963: each seeded scheduled message's row opened in the app, at ${ORIENT}, screenshots named <state>-${LAYOUT}-product. Needs EV1 to EV4 and SCHED, CANC, NOBODY, PFUT, PPAST, FIN, LATE: messages seeded by POST /api/events/<ev>/messages (goes later), EV2 and EV4 paused, EV3 ended, PPAST, LATE and NOBODY's times moved into the past in guest_messages.goes_at and scheduled_notifications.due_at.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV1}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\..*'
+    timeout: 30000
+- openLink: ${METRO_URL}/--/events/${EV1}?area=messages&message=${SCHED}
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 6000
+    optional: true
+- extendedWaitUntil:
+    visible: '.*Parking and the dress code.*'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: scheduled-${LAYOUT}-product
+- tapOn:
+    id: messages.sched.now
+- extendedWaitUntil:
+    visible:
+      id: messages.check
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: sendNow-${LAYOUT}-product
+- scrollUntilVisible:
+    element:
+      id: messages.check.keep
+    timeout: 10000
+- assertVisible:
+    id: messages.check.keep
+- takeScreenshot: sendNow-foot-${LAYOUT}-product
+- tapOn:
+    id: messages.check.keep
+- extendedWaitUntil:
+    visible:
+      id: messages.sched.cancel
+    timeout: 10000
+- tapOn:
+    id: messages.sched.cancel
+- extendedWaitUntil:
+    visible:
+      id: messages.ask.keep
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: cancelAsk-${LAYOUT}-product
+- tapOn:
+    id: messages.ask.keep
+- extendedWaitUntil:
+    visible:
+      id: messages.sched.cancel
+    timeout: 10000
+- takeScreenshot: cancelAsk-kept-${LAYOUT}-product
+- tapOn:
+    id: messages.sched.edit
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.(saveScheduled|body)'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: scheduledEdit-${LAYOUT}-product
+- openLink: ${METRO_URL}/--/events/${EV1}?area=messages&message=${CANC}
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 6000
+    optional: true
+- extendedWaitUntil:
+    visible: '.*The menu.*'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: scheduledCancelled-${LAYOUT}-product
+- openLink: ${METRO_URL}/--/events/${EV1}?area=messages&message=${NOBODY}
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 6000
+    optional: true
+- extendedWaitUntil:
+    visible: '.*Your table.*'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: nobodyDue-${LAYOUT}-product
+- openLink: ${METRO_URL}/--/events/${EV2}?area=messages&message=${PFUT}
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 6000
+    optional: true
+- extendedWaitUntil:
+    visible: '.*Parking and the dress code.*'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: scheduledPaused-${LAYOUT}-product
+- tapOn:
+    id: messages.sched.edit
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.(saveScheduled|body)'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: scheduledPausedEdit-${LAYOUT}-product
+- openLink: ${METRO_URL}/--/events/${EV2}?area=messages&message=${PPAST}
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 6000
+    optional: true
+- extendedWaitUntil:
+    visible: '.*Bring a plate.*'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: scheduledPausedLate-${LAYOUT}-product
+- openLink: ${METRO_URL}/--/events/${EV3}?area=messages&message=${FIN}
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 6000
+    optional: true
+- extendedWaitUntil:
+    visible: '.*Parking and the dress code.*'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: scheduledFinished-${LAYOUT}-product
+- openLink: ${METRO_URL}/--/events/${EV4}?area=messages&message=${LATE}
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 6000
+    optional: true
+- extendedWaitUntil:
+    visible: '.*Parking and the dress code.*'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: scheduledTooLate-${LAYOUT}-product

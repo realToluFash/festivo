@@ -1,0 +1,63 @@
+# sc-3963: during the ten seconds after New message's Send, Write a follow-up shows under the message switched off, a tap opens nothing, and it turns on once the ten seconds end. Needs EV, a live event with guests; screenshots under ${OUT}, named for ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\..*'
+    timeout: 30000
+- runFlow:
+    when:
+      visible:
+        id: messages.mini
+    commands:
+      - tapOn:
+          id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- eraseText: 200
+- inputText: '${TEXT}'
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: messages.check.go
+    timeout: 10000
+- tapOn:
+    id: messages.check.go
+- extendedWaitUntil:
+    visible:
+      id: messages.countdown.cancel
+    timeout: 10000
+- takeScreenshot: ${OUT}/countdown-${LAYOUT}-product
+- assertVisible:
+    text: 'Write a follow-up'
+- tapOn:
+    text: 'Write a follow-up'
+- takeScreenshot: ${OUT}/countdown-tapped-${LAYOUT}-product
+- assertNotVisible:
+    id: messages.body
+- assertVisible:
+    id: messages.countdown.cancel
+- extendedWaitUntil:
+    notVisible:
+      id: messages.countdown.cancel
+    timeout: 20000
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: ${OUT}/countdown-ended-${LAYOUT}-product
+- tapOn:
+    text: 'Write a follow-up'
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- takeScreenshot: ${OUT}/followup-on-${LAYOUT}-product

@@ -1,0 +1,401 @@
+{
+  "$comment": "Whether one row of a guest import is a guest the API creates (sc-3781), and which fields it refuses: the row as the web sends it once the host has fixed it, and the fields refused, empty for none. packages/domain's importRowProblems and the API's GuestImportRules are both tested against these cases, so the client's checks and the server's cannot drift.",
+  "cases": [
+    {
+      "name": "a name alone is a guest",
+      "row": {
+        "row": 2,
+        "fullName": "Ada Obi",
+        "email": null,
+        "mobile": null,
+        "companions": 0,
+        "needs": null,
+        "group": null
+      },
+      "problems": []
+    },
+    {
+      "name": "every column filled in",
+      "row": {
+        "row": 2,
+        "fullName": "Ada Obi",
+        "email": "ada@example.com",
+        "mobile": {
+          "countryCode": "GB",
+          "number": "+447400123456"
+        },
+        "companions": 2,
+        "needs": {
+          "allergies": ["tree_nuts"],
+          "diet": ["vegan"],
+          "note": "Sits near the door"
+        },
+        "group": {
+          "name": "Family"
+        }
+      },
+      "problems": []
+    },
+    {
+      "name": "accented names arrive as typed",
+      "row": {
+        "row": 2,
+        "fullName": "Ìrè Adébáyọ̀ and Tomás Núñez",
+        "email": null,
+        "mobile": null,
+        "companions": 0,
+        "needs": null,
+        "group": null
+      },
+      "problems": []
+    },
+    {
+      "name": "no name",
+      "row": {
+        "row": 2,
+        "fullName": "",
+        "email": null,
+        "mobile": null,
+        "companions": 0,
+        "needs": null,
+        "group": null
+      },
+      "problems": ["fullName"]
+    },
+    {
+      "name": "a name of spaces only",
+      "row": {
+        "row": 2,
+        "fullName": "   ",
+        "email": null,
+        "mobile": null,
+        "companions": 0,
+        "needs": null,
+        "group": null
+      },
+      "problems": ["fullName"]
+    },
+    {
+      "name": "a name of exactly 200 characters",
+      "row": {
+        "row": 2,
+        "fullName": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "email": null,
+        "mobile": null,
+        "companions": 0,
+        "needs": null,
+        "group": null
+      },
+      "problems": []
+    },
+    {
+      "name": "a name over 200 characters",
+      "row": {
+        "row": 2,
+        "fullName": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "email": null,
+        "mobile": null,
+        "companions": 0,
+        "needs": null,
+        "group": null
+      },
+      "problems": ["fullName"]
+    },
+    {
+      "name": "an email without an @",
+      "row": {
+        "row": 2,
+        "fullName": "Ada Obi",
+        "email": "ada.example.com",
+        "mobile": null,
+        "companions": 0,
+        "needs": null,
+        "group": null
+      },
+      "problems": ["email"]
+    },
+    {
+      "name": "an email with two @",
+      "row": {
+        "row": 2,
+        "fullName": "Ada Obi",
+        "email": "ada@@example.com",
+        "mobile": null,
+        "companions": 0,
+        "needs": null,
+        "group": null
+      },
+      "problems": ["email"]
+    },
+    {
+      "name": "an email with a space in it",
+      "row": {
+        "row": 2,
+        "fullName": "Ada Obi",
+        "email": "ada obi@example.com",
+        "mobile": null,
+        "companions": 0,
+        "needs": null,
+        "group": null
+      },
+      "problems": ["email"]
+    },
+    {
+      "name": "no email is fine",
+      "row": {
+        "row": 2,
+        "fullName": "Ada Obi",
+        "email": null,
+        "mobile": null,
+        "companions": 0,
+        "needs": null,
+        "group": null
+      },
+      "problems": []
+    },
+    {
+      "name": "a UK mobile in E.164",
+      "row": {
+        "row": 2,
+        "fullName": "Ada Obi",
+        "email": null,
+        "mobile": {
+          "countryCode": "GB",
+          "number": "+447400123456"
+        },
+        "companions": 0,
+        "needs": null,
+        "group": null
+      },
+      "problems": []
+    },
+    {
+      "name": "a Nigerian mobile in E.164",
+      "row": {
+        "row": 2,
+        "fullName": "Ada Obi",
+        "email": null,
+        "mobile": {
+          "countryCode": "NG",
+          "number": "+2348031234567"
+        },
+        "companions": 0,
+        "needs": null,
+        "group": null
+      },
+      "problems": []
+    },
+    {
+      "name": "a phone too short for its country",
+      "row": {
+        "row": 2,
+        "fullName": "Ada Obi",
+        "email": null,
+        "mobile": {
+          "countryCode": "GB",
+          "number": "+4479111"
+        },
+        "companions": 0,
+        "needs": null,
+        "group": null
+      },
+      "problems": ["mobile"]
+    },
+    {
+      "name": "a phone too long for its country",
+      "row": {
+        "row": 2,
+        "fullName": "Ada Obi",
+        "email": null,
+        "mobile": {
+          "countryCode": "GB",
+          "number": "+44740012345678901"
+        },
+        "companions": 0,
+        "needs": null,
+        "group": null
+      },
+      "problems": ["mobile"]
+    },
+    {
+      "name": "no companions",
+      "row": {
+        "row": 2,
+        "fullName": "Ada Obi",
+        "email": null,
+        "mobile": null,
+        "companions": 0,
+        "needs": null,
+        "group": null
+      },
+      "problems": []
+    },
+    {
+      "name": "ten companions, the most",
+      "row": {
+        "row": 2,
+        "fullName": "Ada Obi",
+        "email": null,
+        "mobile": null,
+        "companions": 10,
+        "needs": null,
+        "group": null
+      },
+      "problems": []
+    },
+    {
+      "name": "eleven companions",
+      "row": {
+        "row": 2,
+        "fullName": "Ada Obi",
+        "email": null,
+        "mobile": null,
+        "companions": 11,
+        "needs": null,
+        "group": null
+      },
+      "problems": ["companions"]
+    },
+    {
+      "name": "fewer than no companions",
+      "row": {
+        "row": 2,
+        "fullName": "Ada Obi",
+        "email": null,
+        "mobile": null,
+        "companions": -1,
+        "needs": null,
+        "group": null
+      },
+      "problems": ["companions"]
+    },
+    {
+      "name": "an allergy code from the list",
+      "row": {
+        "row": 2,
+        "fullName": "Ada Obi",
+        "email": null,
+        "mobile": null,
+        "companions": 0,
+        "needs": {
+          "allergies": ["peanuts", "sesame"],
+          "diet": [],
+          "note": null
+        },
+        "group": null
+      },
+      "problems": []
+    },
+    {
+      "name": "an allergy code that is not on the list",
+      "row": {
+        "row": 2,
+        "fullName": "Ada Obi",
+        "email": null,
+        "mobile": null,
+        "companions": 0,
+        "needs": {
+          "allergies": ["nuts"],
+          "diet": [],
+          "note": null
+        },
+        "group": null
+      },
+      "problems": ["needs"]
+    },
+    {
+      "name": "a diet code that is not on the list",
+      "row": {
+        "row": 2,
+        "fullName": "Ada Obi",
+        "email": null,
+        "mobile": null,
+        "companions": 0,
+        "needs": {
+          "allergies": [],
+          "diet": ["paleo"],
+          "note": null
+        },
+        "group": null
+      },
+      "problems": ["needs"]
+    },
+    {
+      "name": "a note of 500 characters",
+      "row": {
+        "row": 2,
+        "fullName": "Ada Obi",
+        "email": null,
+        "mobile": null,
+        "companions": 0,
+        "needs": {
+          "allergies": [],
+          "diet": [],
+          "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+        },
+        "group": null
+      },
+      "problems": []
+    },
+    {
+      "name": "a note over 500 characters",
+      "row": {
+        "row": 2,
+        "fullName": "Ada Obi",
+        "email": null,
+        "mobile": null,
+        "companions": 0,
+        "needs": {
+          "allergies": [],
+          "diet": [],
+          "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+        },
+        "group": null
+      },
+      "problems": ["needs"]
+    },
+    {
+      "name": "a group made by its name",
+      "row": {
+        "row": 2,
+        "fullName": "Ada Obi",
+        "email": null,
+        "mobile": null,
+        "companions": 0,
+        "needs": null,
+        "group": {
+          "name": "Bride's side"
+        }
+      },
+      "problems": []
+    },
+    {
+      "name": "a group name over 60 characters",
+      "row": {
+        "row": 2,
+        "fullName": "Ada Obi",
+        "email": null,
+        "mobile": null,
+        "companions": 0,
+        "needs": null,
+        "group": {
+          "name": "GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG"
+        }
+      },
+      "problems": ["group"]
+    },
+    {
+      "name": "several problems at once",
+      "row": {
+        "row": 2,
+        "fullName": "",
+        "email": "nope",
+        "mobile": null,
+        "companions": 12,
+        "needs": null,
+        "group": null
+      },
+      "problems": ["fullName", "email", "companions"]
+    }
+  ]
+}

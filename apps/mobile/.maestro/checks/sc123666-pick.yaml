@@ -1,0 +1,23 @@
+# sc-123666: the first suggestion tapped as it shows, no swipe
+appId: host.exp.Exponent
+---
+- runFlow: sc116514/open.yaml
+- scrollUntilVisible:
+    { element: { id: 'eventForm.venue.address' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'eventForm.venue.address' }
+- inputText: 'Hoxton'
+- extendedWaitUntil: { visible: { id: 'eventForm\.venue\.suggestion\..*' }, timeout: 15000 }
+- waitForAnimationToEnd
+- evalScript: ${(function(){var t=Date.now()+1000;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=arrived
+- tapOn: { id: 'eventForm\.venue\.suggestion\..*' }
+- extendedWaitUntil:
+    { visible: { text: 'Hoxton Square.*', id: 'eventForm.venue.address' }, timeout: 8000 }
+- evalScript: ${(function(){var t=Date.now()+1500;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=picked
