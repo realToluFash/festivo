@@ -68,6 +68,7 @@ export function blank(layout: Layout): Seating {
     readOnly: false,
     offline: false,
     comingBack: false,
+    goingOff: false,
     incoming: null,
     country: ORG_COUNTRY,
     units: 'metric',
@@ -217,6 +218,24 @@ function settled(m: Seating): Seating {
   return { ...m, undo: null, bar: null, lit: [], save: 'saved', held: true };
 }
 
+/** Offline as the plan is on a tablet: the pill, and the white bar's line over the room (sc-5034). */
+function offline(m: Seating): Seating {
+  return {
+    ...m,
+    offline: true,
+    people: [],
+    bar: { kind: 'white', words: W.changesNeedConnection, glyph: 'offline' },
+  };
+}
+
+/** Add a section, half typed: the name a dropped connection must not lose (#154413). */
+function windowSi(b: Seating): Seating {
+  return run(run(b, { type: 'arrange', shows: 'sectionAdd' }), {
+    type: 'sectionName',
+    name: 'Window si',
+  });
+}
+
 function tablet(state: SeatingState, b: Seating): Seating {
   const t10Down = moved(b, 't10', { y: 1380 });
   const seat = { ...b, tab: 'Seat' as const };
@@ -268,6 +287,24 @@ function tablet(state: SeatingState, b: Seating): Seating {
         people: [],
         bar: { kind: 'white', words: W.changesNeedConnection, glyph: 'offline' },
       };
+    case 'offlineNoPlan':
+      return offline({ ...b, load: 'noPlan' });
+    case 'offlineStart':
+      return offline({
+        ...b,
+        load: 'start',
+        start: { name: ROOM.name, width: '24', length: '', errors: {} },
+      });
+    case 'offlineRoom':
+      return offline({ ...room, roomDraft: { ...room.roomDraft, width: '26' } });
+    case 'offlineSectionDrops':
+      return { ...windowSi(b), goingOff: true };
+    case 'offlineSectionBack':
+      return { ...offline(windowSi(b)), comingBack: true };
+    case 'offlineSectionEdit':
+      return offline(stageEdit);
+    case 'offlineDeletePlan':
+      return offline({ ...room, ask: { kind: 'deletePlan' } });
     case 'zoomOut':
       return { ...b, zoom: at(0.2, 1200, 900) };
     case 'corner':
@@ -830,6 +867,8 @@ function phone(state: SeatingState, b: Seating): Seating {
     case 'loading':
     case 'failed':
       return { ...b, load: state };
+    case 'offlineNoPlan':
+      return { ...b, load: 'noPlan', offline: true };
     case 'readOnly':
       return { ...b, readOnly: true };
     case 'offline':

@@ -133,7 +133,7 @@ const item = (m: Seating, id: string) => {
 
 describe('the states', () => {
   it('are seating-a-spec §6’s, by the names both demos use', () => {
-    expect(SEATING_STATES).toHaveLength(146);
+    expect(SEATING_STATES).toHaveLength(153);
     expect(new Set(SEATING_STATES).size).toBe(SEATING_STATES.length);
     expect(SEATING_STATES.slice(0, 5)).toEqual([
       'plan',
@@ -1363,6 +1363,72 @@ describe('offline, then back (sc-5034)', () => {
 
   it('stays offline where the connection does not come back on its own', () => {
     expect(startOf('offline', 'phone').comingBack).toBe(false);
+  });
+});
+
+describe('offline with a form open on a tablet (sc-5034, #154413, #154509)', () => {
+  it.each(['portrait', 'landscape'] as const)(
+    'on the %s, a dropped connection leaves Add a section open with what was typed',
+    (layout) => {
+      const m = startOf('offlineSectionDrops', layout);
+      expect([m.offline, m.goingOff, m.arrange, m.sectionForm.name]).toEqual([
+        false,
+        true,
+        'sectionAdd',
+        'Window si',
+      ]);
+      const off = run(m, { type: 'offline' });
+      expect([off.offline, off.goingOff, off.arrange, off.sectionForm.name]).toEqual([
+        true,
+        false,
+        'sectionAdd',
+        'Window si',
+      ]);
+      expect(off.bar?.words).toBe(W.changesNeedConnection);
+      const tried = run(off, { type: 'sectionName', name: 'Window side' }, { type: 'sectionAdd' });
+      expect([tried.sectionForm.name, tried.sections]).toEqual(['Window si', off.sections]);
+      expect(run(off, { type: 'arrange', shows: 'room' }).arrange).toBe('room');
+    },
+  );
+
+  it('keeps the half-typed name when the connection is back, and adds it only when asked', () => {
+    const back = run(startOf('offlineSectionBack', 'landscape'), { type: 'online' });
+    expect([back.offline, back.arrange, back.sectionForm.name]).toEqual([
+      false,
+      'sectionAdd',
+      'Window si',
+    ]);
+    expect(back.sections).toEqual(startOf('plan', 'landscape').sections);
+    const added = run(back, { type: 'sectionName', name: 'Window side' }, { type: 'sectionAdd' });
+    expect(added.sections.map((s) => s.name)).toContain('Window side');
+  });
+
+  it('applies nothing in Room settings, a section or the ask, and keeps them open', () => {
+    const room = startOf('offlineRoom', 'landscape');
+    expect([room.arrange, room.roomDraft.width]).toEqual(['roomSettings', '26']);
+    const left = run(room, { type: 'roomApply' });
+    expect([left.room, left.roomDraft.width]).toEqual([room.room, '26']);
+    const edit = startOf('offlineSectionEdit', 'portrait');
+    expect(run(edit, { type: 'sectionColour', colour: 'Blue' }).sectionForm).toEqual(
+      edit.sectionForm,
+    );
+    const ask = startOf('offlineDeletePlan', 'landscape');
+    const confirmed = run(ask, { type: 'confirm' });
+    expect([confirmed.ask, confirmed.items]).toEqual([{ kind: 'deletePlan' }, ask.items]);
+  });
+
+  it('cannot start a plan offline, and keeps what the Start form holds', () => {
+    const none = startOf('offlineNoPlan', 'landscape');
+    expect([none.load, none.offline]).toEqual(['noPlan', true]);
+    expect(run(none, { type: 'openStart' }).load).toBe('noPlan');
+    const start = startOf('offlineStart', 'portrait');
+    const tried = run(
+      start,
+      { type: 'startDraft', key: 'length', text: '18' },
+      { type: 'startPlan' },
+    );
+    expect([tried.load, tried.start.width, tried.start.length]).toEqual(['start', '24', '']);
+    expect(startOf('offlineNoPlan', 'phone').load).toBe('noPlan');
   });
 });
 

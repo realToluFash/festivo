@@ -45,6 +45,13 @@ export const SEATING_STATES = [
   'readOnly',
   'offline',
   'backOnline',
+  'offlineNoPlan',
+  'offlineStart',
+  'offlineRoom',
+  'offlineSectionDrops',
+  'offlineSectionBack',
+  'offlineSectionEdit',
+  'offlineDeletePlan',
   'zoomOut',
   'corner',
   'roomSettings',
@@ -340,6 +347,8 @@ export interface Seating {
   offline: boolean;
   /** Offline, and the connection comes back on its own a moment after the state opens (sc-5034). */
   comingBack: boolean;
+  /** Online, and the connection drops on its own a moment after the state opens, with whatever is open left open (sc-5034, #154413). */
+  goingOff: boolean;
   /** A colleague's seat on its way, which lands live a moment after the state opens (sc-5034). */
   incoming: Seat | null;
   /** The organisation's country code, as its settings hold it: Print's paper and its line follow it (sc-127585). */

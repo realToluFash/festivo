@@ -120,6 +120,7 @@ export type Action =
   | { type: 'refresh' }
   | { type: 'refreshed' }
   | { type: 'online' }
+  | { type: 'offline' }
   | { type: 'arrive' }
   | { type: 'tryAgain' }
   | { type: 'dismissBar' }
@@ -133,6 +134,7 @@ const TIMERS = new Set<Action['type']>([
   'refreshed',
   'laid',
   'online',
+  'offline',
   'arrive',
 ]);
 const LOOKS = new Set<Action['type']>([
@@ -771,6 +773,17 @@ function applyRoom(m: Seating): Seating {
   return saving({ ...m, room, roomDraft: { ...d, error: null }, outside: [], wallAt: null });
 }
 
+/** The connection drops: whatever is open stays open, with what was typed in it, and nothing is sent (ux, 12 Dec 2026, #154413). */
+function wentOff(m: Seating): Seating {
+  return {
+    ...m,
+    offline: true,
+    goingOff: false,
+    people: [],
+    bar: { kind: 'white', words: W.changesNeedConnection, glyph: 'offline' },
+  };
+}
+
 function startPlan(m: Seating): Seating {
   const s = m.start;
   const width = readRoom(s.width, 'width', m.units);
@@ -999,7 +1012,7 @@ function act(m: Seating, a: Action): Seating {
     case 'ask':
       return { ...m, ask: a.ask, pop: null };
     case 'confirm':
-      return confirm(m);
+      return m.offline ? m : confirm(m);
     case 'mark':
       return mark(m, a.id, a.chair);
     case 'startPlacing':
@@ -1049,30 +1062,35 @@ function act(m: Seating, a: Action): Seating {
       return base;
     }
     case 'roomDraft':
-      return { ...m, roomDraft: { ...m.roomDraft, [a.key]: a.text } };
+      return m.offline ? m : { ...m, roomDraft: { ...m.roomDraft, [a.key]: a.text } };
     case 'roomApply':
-      return applyRoom(m);
+      return m.offline ? m : applyRoom(m);
     case 'sectionName':
-      return { ...m, sectionForm: { ...m.sectionForm, name: a.name, error: null } };
+      return m.offline ? m : { ...m, sectionForm: { ...m.sectionForm, name: a.name, error: null } };
     case 'sectionColour': {
+      if (m.offline) return m;
       const next = { ...m, sectionForm: { ...m.sectionForm, colour: a.colour } };
       return m.arrange === 'sectionEdit' ? sectionApply(next) : next;
     }
     case 'sectionAdd':
-      return sectionSubmit(m);
+      return m.offline ? m : sectionSubmit(m);
     case 'sectionApply':
-      return sectionApply(m);
+      return m.offline ? m : sectionApply(m);
     case 'snap':
       return { ...m, snap: !m.snap };
     case 'openStart':
-      return { ...m, load: 'start', start: { name: '', width: '', length: '', errors: {} } };
+      return m.offline
+        ? m
+        : { ...m, load: 'start', start: { name: '', width: '', length: '', errors: {} } };
     case 'startDraft':
-      return {
-        ...m,
-        start: { ...m.start, [a.key]: a.text, errors: { ...m.start.errors, [a.key]: '' } },
-      };
+      return m.offline
+        ? m
+        : {
+            ...m,
+            start: { ...m.start, [a.key]: a.text, errors: { ...m.start.errors, [a.key]: '' } },
+          };
     case 'startPlan':
-      return startPlan(m);
+      return m.offline ? m : startPlan(m);
     case 'pick': {
       if (m.picked === a.id) return { ...m, picked: null, bar: null, lit: [] };
       const party = partyOf(m, a.id);
@@ -1176,6 +1194,8 @@ function act(m: Seating, a: Action): Seating {
             bar: m.bar?.glyph === 'offline' ? null : m.bar,
           }
         : m;
+    case 'offline':
+      return m.offline ? m : wentOff(m);
     case 'arrive':
       return m.incoming == null || m.offline ? m : landed(m, m.incoming);
     case 'tryAgain':
