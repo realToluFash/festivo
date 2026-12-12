@@ -174,6 +174,8 @@ import { type TonightRow, TonightRows } from '../station/TonightRows.tsx';
 import { isBellState } from '../messages/BellStates.ts';
 import { editsIn, readsOnly } from './Reader.ts';
 import { ReaderWords } from './ReaderWords.tsx';
+import { useDraftMessage } from '../assistant/DraftState.tsx';
+import { type Fields, composerFields, fillActions } from '../assistant/draftMessageModel.ts';
 
 type Mute = 'ok' | 'notLoaded' | 'notSaved';
 
@@ -362,6 +364,32 @@ export function EventScreen({
     return reduceReach(begun, { type: 'offerTell', change });
   });
   const onTellRun = useCallback((run: TellRun) => dispatch({ type: 'tellRun', run }), []);
+  // sc-3994: the assistant's draft reaches New message only through these, and sends nothing.
+  const register = useDraftMessage()?.register;
+  const subjectPending = useRef(false);
+  const sheetHolds = useRef(false);
+  const [subjectAsked, setSubjectAsked] = useState(0);
+  useEffect(() => {
+    if (register == null) return;
+    const fill = (fields: Fields) => {
+      setAt('messages');
+      for (const action of fillActions(fields)) dispatch(action);
+    };
+    register({
+      fields: composerFields({ draft: m.draft, thread: m.thread }),
+      shown: at === 'messages' && m.open?.kind === 'draft',
+      beside: shell.layout === 'landscape',
+      open: fill,
+      set: fill,
+      toSubject: () => {
+        subjectPending.current = true;
+        setSubjectAsked((asked) => asked + 1);
+      },
+      keepFocus: () => {
+        sheetHolds.current = true;
+      },
+    });
+  }, [register, m.draft, m.thread, m.open, at, shell.layout]);
   const [messagesSeen, setMessagesSeen] = useState(messages != null || at === 'messages');
   if (at === 'messages' && !messagesSeen) setMessagesSeen(true);
   const messagesHere = event.id === SAMPLE_EVENT_ID;
@@ -902,6 +930,7 @@ export function EventScreen({
         onChanged={openChanged}
         auto={auto}
         linked={linked && !leftLinked}
+        toSubject={{ asked: subjectAsked, pending: subjectPending, sheetHolds }}
         start={{
           fix: messages === 'fix',
           push: messages === 'bell',

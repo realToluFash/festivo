@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useNavigate } from 'react-router';
 
@@ -10,7 +10,6 @@ import { AW, DRAFTS_BACK, SAMPLE_TODAY, untilWords, workingLine } from './assist
 import {
   type CardAt,
   type Chip,
-  type ChipsIn,
   type DraftStart,
   type Proposed,
   DM,
@@ -20,6 +19,7 @@ import {
   THANKS,
   audienceLine,
   changedSince,
+  chipsIn,
   composerDraft,
   draftChips,
   draftCostLine,
@@ -31,7 +31,7 @@ import {
   typedIn,
 } from './draftMessage.ts';
 import { type Draft, type Segment, tokenWord } from './messages.ts';
-import { BOOK, NOT_REPLIED, countOf } from './messagesTo.ts';
+import { BOOK } from './messagesTo.ts';
 import './assistantPanel.css';
 import './draftMessage.css';
 
@@ -44,19 +44,6 @@ export interface ComposerLink {
   draft: Draft | null;
   open: (draft: Draft) => void;
   set: (draft: Draft) => void;
-}
-
-/** The sample event's days: the reminder shows until 5 Nov begins, the thank-you from 5 Nov on (the event's own time zone). */
-function chipsIn(start: DraftStart): ChipsIn {
-  return {
-    manage: start.manage,
-    draftingOn: start.draftingOn,
-    closed: false,
-    today: start.chip === 'reminder' ? '2026-11-02' : '2026-11-06',
-    firstDay: '2026-11-05',
-    lastDay: '2026-11-05',
-    notReplied: countOf(NOT_REPLIED, BOOK.groups) ?? 0,
-  };
 }
 
 /** A token as Insert makes it in the composer: a chip with a tinted fill and its word, read out as what fills it. */
@@ -215,19 +202,32 @@ export function DraftAside({
   const [typed, setTyped] = useState('');
   const [spoken, setSpoken] = useState('');
   const [questionsAsked, setQuestionsAsked] = useState(false);
+  const [armed, setArmed] = useState(false);
   const titleId = useId();
   const input = useRef<HTMLTextAreaElement>(null);
   const holding = composer?.draft ?? null;
   const open = shared?.open ?? false;
 
-  const said = chipsIn(start);
-  const chips = area === 'messages' ? draftChips(said) : overviewChips(said);
-  const drafting = draftChips(said).length > 0;
-  const cost = drafting ? draftCostLine(start.allowance, LOCALE) : null;
+  const { manage, draftingOn, chip, allowance } = start;
+  const { chips, cost, drafting } = useMemo(() => {
+    const said = chipsIn({ manage, draftingOn, chip });
+    const offered = draftChips(said).length > 0;
 
-  /** Undo holds until New message is next changed, or left. */
+    return {
+      chips: area === 'messages' ? draftChips(said) : overviewChips(said),
+      cost: offered ? draftCostLine(allowance, LOCALE) : null,
+      drafting: offered,
+    };
+  }, [area, manage, draftingOn, chip, allowance]);
+
+  /** Undo holds until New message is next changed, or left, and once it has lapsed it stays lapsed. */
   const undoable =
     card === 'replaced' && used != null && holding != null && !changedSince(holding, used);
+  if (undoable && !armed) setArmed(true);
+  if (!undoable && armed) {
+    setArmed(false);
+    if (card === 'replaced') setCard('opened');
+  }
   const shown: CardAt = card === 'replaced' && !undoable ? 'opened' : card;
 
   const deliver = useEffectEvent(() => {

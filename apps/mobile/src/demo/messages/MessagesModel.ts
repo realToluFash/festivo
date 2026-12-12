@@ -1105,7 +1105,7 @@ export type Action =
   | { type: 'open'; open: Open }
   | { type: 'back' }
   | { type: 'loadAgain' }
-  | { type: 'newMessage' }
+  | { type: 'newMessage'; leaveOnItsWay?: boolean }
   | { type: 'followUp'; base: ManyKey | null }
   | { type: 'openThread'; id: string }
   | { type: 'picking'; open: boolean }
@@ -1379,7 +1379,8 @@ export function reduce(m: Messages, action: Action): Messages {
         m.thread?.base == null &&
         draft != null &&
         draft.at == null &&
-        (writing(draft) || onItsWay(draft));
+        (writing(draft) || onItsWay(draft)) &&
+        !(action.leaveOnItsWay === true && onItsWay(draft));
       const next = keep ? m : fresh(m, null, 'all');
 
       return { ...next, open: { kind: 'draft' }, picking: false };

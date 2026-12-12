@@ -23,6 +23,8 @@ import type { AreaKey } from '../events/EventsSample.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
 import { WW, say } from '../messages/MessagesWords.ts';
 import { type Assistant, useAssistantOpener, useOwnerSentRef } from './AssistantState.tsx';
+import { DraftChips, DraftDemo, DraftTurn } from './DraftParts.tsx';
+import { useDraftMessage } from './DraftState.tsx';
 import {
   AA,
   type Block,
@@ -389,12 +391,17 @@ export function AssistantBody({
   const scroll = useRef<ScrollViewInstance>(null);
   const line = noticeLine(assistant.notice, assistant.offline);
   const input = useRef<TextInputInstance>(null);
+  const shared = useDraftMessage();
+  const draft = shared != null && (area === 'messages' || area === 'overview') ? shared : null;
   const run = useRun();
   const [footHeight, setFootHeight] = useState(0);
   const restartable =
-    showsStartAgain(assistant.turns, assistant.pending) || (run != null && run.asked != null);
+    showsStartAgain(assistant.turns, assistant.pending) ||
+    draft?.asked != null ||
+    (run != null && run.asked != null);
   const restart = () => {
     assistant.restart();
+    draft?.restart();
     run?.restart();
     setTimeout(() => moveScreenReaderFocus(input.current), FOCUS_AFTER_MS);
   };
@@ -412,7 +419,7 @@ export function AssistantBody({
 
   useEffect(() => {
     scroll.current?.scrollToEnd({ animated: true });
-  }, [assistant.turns.length, assistant.pending, line]);
+  }, [assistant.turns.length, assistant.pending, line, draft?.card, draft?.working]);
 
   const head = (
     <View style={styles.head}>
@@ -469,8 +476,9 @@ export function AssistantBody({
             {AA.aiLine}
           </Text>
         </View>
-        <QuestionsOnly assistant={assistant} />
+        {!(draft?.manage === true && draft.draftingOn) && <QuestionsOnly assistant={assistant} />}
         {run != null && <RunTalk run={run} />}
+        {draft != null && <DraftTurn draft={draft} />}
         {assistant.turns.map((turn, at) => (
           <TurnView key={at} turn={turn} areas={areas} />
         ))}
@@ -490,7 +498,7 @@ export function AssistantBody({
           </View>
         )}
         {run != null && <RunDemo run={run} />}
-        <DemoControls assistant={assistant} />
+        {draft == null ? <DemoControls assistant={assistant} /> : <DraftDemo draft={draft} />}
       </ScrollView>
       {run != null && <RunToast run={run} bottom={footHeight + tokens.spaceMd} />}
       <View
@@ -513,6 +521,12 @@ export function AssistantBody({
           </View>
         ) : (
           <>
+            {draft != null && (
+              <DraftChips
+                draft={draft}
+                talked={assistant.turns.length > 0 || assistant.pending != null}
+              />
+            )}
             {line != null && <Notice assistant={assistant} line={line} />}
             {assistant.costChips && area === 'budget' && <CostChips assistant={assistant} />}
             {run != null && <RunChips run={run} />}
