@@ -657,7 +657,7 @@ export function AssistantAside({
               <button
                 ref={startAgain}
                 type="button"
-                className="ap-pill is-secondary"
+                className="ap-pill is-primary"
                 onClick={restart}
               >
                 {AW.startAgain}
