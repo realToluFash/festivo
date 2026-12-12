@@ -222,7 +222,7 @@
     "emailBlank": "Saisissez votre adresse e-mail.",
     "emailShape": "Cela ne ressemble pas à une adresse e-mail. Vérifiez qu’elle contient un @ et un domaine.",
     "countryBlank": "Choisissez un pays.",
-    "countryNotReleased": "Soirely isn’t available in this country.",
+    "countryNotReleased": "Soirely n’est pas disponible dans ce pays.",
     "invalid": "Données non valides"
   },
   "oauth": {
