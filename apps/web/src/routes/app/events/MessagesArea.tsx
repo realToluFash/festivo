@@ -168,6 +168,7 @@ import { WaysPast } from './MessagesWaysPast.tsx';
 import { LaterDialog } from './MessagesLater.tsx';
 import { type Editing, type Held, EditBox, NotSentLine, Unsent } from './MessagesScheduled.tsx';
 import { InvitationCard, InviteCard, InviteInset, NoteBox } from './MessagesInvite.tsx';
+import { WholeWords } from './WholeWords.tsx';
 import { INVITE_CHANNELS, type InviteStep, unreachableOf } from './messagesInvite.ts';
 import './messages.css';
 
@@ -1874,7 +1875,9 @@ function ComposePane({
                 {t('eventMessages.preview')}
               </button>
             )}
-            <span className="mg-goes-page">{t('eventMessages.goesOnTheirPage')}</span>
+            <span className="mg-goes-page">
+              <WholeWords text={t('eventMessages.goesOnTheirPage')} />
+            </span>
             <button
               type="submit"
               className="mg-send"
