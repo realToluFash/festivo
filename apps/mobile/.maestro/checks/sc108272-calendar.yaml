@@ -1,0 +1,26 @@
+# sc-108272: event ${B} opened by a link over calendar; ‹ names calendar's place, not Events, and goes back to calendar. Needs ${A} and ${B}.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/calendar
+- extendedWaitUntil:
+    visible:
+      text: '{{t:calendar.title}}'
+    timeout: 30000
+- takeScreenshot: calendar-under
+- openLink: ${METRO_URL}/--/events/${B}
+- extendedWaitUntil:
+    visible:
+      id: frame.back
+    timeout: 20000
+- assertVisible:
+    id: frame.back
+    text: '.*{{t:calendar.title}}.*'
+- takeScreenshot: calendar-over
+- tapOn:
+    id: frame.back
+- extendedWaitUntil:
+    visible:
+      text: '{{t:calendar.title}}'
+    timeout: 20000
+- takeScreenshot: calendar-back

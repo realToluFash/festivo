@@ -1,0 +1,31 @@
+# Needs API_URL, METRO_URL, LUNCH (one guest) and TOKEN. sc-101394: a guest added after the box drew is in the success line's count.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${LUNCH}/duplicate
+- extendedWaitUntil:
+    visible:
+      id: 'eventDuplicate.date'
+    timeout: 30000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'eventDuplicate.guests'
+    centerElement: true
+    timeout: 20000
+- takeScreenshot: box-unticked
+- tapOn:
+    id: 'eventDuplicate.guests'
+- runScript:
+    file: sc101394-api-count.js
+    env:
+      EVENT: ${LUNCH}
+- takeScreenshot: box-before-create
+- tapOn:
+    id: 'eventDuplicate.create'
+    waitToSettleTimeoutMs: 100
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    notVisible:
+      id: 'eventDuplicate.create'
+    timeout: 20000
+- takeScreenshot: created

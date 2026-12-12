@@ -1,0 +1,19 @@
+# sc-125903: an organisation holding ${HELD}: Lagos picked in General's Time zone list, the list opened again, and ${HELD} still listed.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/organisation
+- extendedWaitUntil: { visible: { id: 'organisation.edit' }, timeout: 30000 }
+- tapOn: { id: 'organisation.edit' }
+- extendedWaitUntil: { visible: { id: 'organisation.timezone' }, timeout: 15000 }
+- tapOn: { id: 'organisation.timezone' }
+- extendedWaitUntil: { visible: { id: 'organisation.timezone.search' }, timeout: 15000 }
+- tapOn: { id: 'organisation.timezone.search' }
+- inputText: 'Lagos'
+- extendedWaitUntil: { visible: { id: 'organisation.timezone.Africa/Lagos' }, timeout: 15000 }
+- tapOn: { id: 'organisation.timezone.Africa/Lagos' }
+- extendedWaitUntil: { visible: { id: 'organisation.timezone' }, timeout: 15000 }
+- takeScreenshot: held-picked-lagos
+- tapOn: { id: 'organisation.timezone' }
+- extendedWaitUntil: { visible: { id: 'organisation.timezone.${HELD}' }, timeout: 15000 }
+- assertVisible: { id: 'organisation.timezone.Africa/Lagos' }
+- takeScreenshot: held-reopened

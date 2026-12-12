@@ -1,0 +1,487 @@
+/* Pricing (sc-131639), in the signed-out frame: Pricing.dc.html, page 41. The design demo draws it from this sheet too. */
+
+.pr-main {
+  padding-top: var(--space6xl);
+}
+
+.pr-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space3xl);
+  width: 100%;
+  max-width: 960px;
+  min-width: 0;
+}
+
+.pr-title {
+  margin: 0;
+  font: var(--typeTitleStep);
+  letter-spacing: var(--typeTitleStepTracking);
+  overflow-wrap: anywhere;
+}
+
+/* The Country picker: a field 320 wide, its list dropping under it over the plans. */
+.pr-country {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXs);
+  width: 100%;
+  max-width: 320px;
+}
+
+.pr-label {
+  font: var(--typeSmallStrong);
+  color: var(--colorInk);
+}
+
+.pr-combo {
+  position: relative;
+}
+
+.pr-combo-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--sizeHit);
+  padding: 0 var(--space5xl) 0 var(--spaceLg);
+  border: var(--borderField);
+  border-radius: var(--radiusField);
+  background: var(--colorCard);
+  color: var(--colorInk);
+  font: var(--typeBody);
+  font-size: 15px;
+}
+
+.pr-combo-input:focus-visible {
+  outline: 2px solid var(--colorAccent);
+  outline-offset: 2px;
+}
+
+.pr-combo-chev {
+  position: absolute;
+  top: 50%;
+  right: var(--spaceLg);
+  color: var(--colorInkSecondary);
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.pr-combo-list {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + var(--spaceXs));
+  right: 0;
+  left: 0;
+  box-sizing: border-box;
+  max-height: 320px;
+  margin: 0;
+  padding: var(--spaceXs);
+  overflow-y: auto;
+  border: var(--borderCard);
+  border-radius: var(--radiusRow);
+  background: var(--colorCard);
+  box-shadow: var(--shadowPopover);
+  list-style: none;
+  animation: pr-drop var(--motionBase) var(--motionEase) both;
+}
+
+@keyframes pr-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pr-combo-list {
+    animation-name: pr-fade;
+  }
+}
+
+@keyframes pr-fade {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+.pr-combo-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spaceSm);
+  min-height: var(--sizeHit);
+  padding: var(--spaceXs) var(--spaceMd);
+  border-radius: var(--radiusSmall);
+  font: var(--typeBody);
+  font-size: 15px;
+  color: var(--colorInk);
+  cursor: pointer;
+}
+
+.pr-combo-option:hover,
+.pr-combo-option.is-active {
+  background: var(--colorNeutralFill);
+}
+
+.pr-combo-tick {
+  flex: none;
+  color: var(--colorAccent);
+}
+
+.pr-combo-none {
+  padding: var(--spaceMd);
+  font: var(--typeBody);
+  color: var(--colorInkSecondary);
+}
+
+/* Free then Enterprise, side by side at a desk, stacked on a phone. */
+.pr-plans {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space3xl);
+  align-items: start;
+}
+
+.pr-plan {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXl);
+  min-width: 0;
+  padding: var(--space3xl);
+  border: var(--borderCard);
+  border-radius: var(--radiusCardDesktop);
+  background: var(--colorCard);
+}
+
+.pr-plan-name {
+  margin: 0;
+  font: var(--typeTitleDialog);
+  letter-spacing: var(--typeTitleDialogTracking);
+}
+
+.pr-price {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXxs);
+}
+
+.pr-price p {
+  margin: 0;
+}
+
+.pr-month {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--spaceXs);
+  font: var(--typeBody);
+  font-size: 15px;
+  color: var(--colorInkSecondary);
+}
+
+.pr-amount {
+  font: var(--typeNumberTile);
+  font-size: 40px;
+  letter-spacing: var(--typeNumberTileTracking);
+  font-variant-numeric: tabular-nums;
+  color: var(--colorInk);
+  white-space: nowrap;
+}
+
+/* An amount in a sentence: the words around it wrap, the amount never does. */
+.pr-whole {
+  white-space: nowrap;
+}
+
+.pr-year {
+  font: var(--typeBodyStrong);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  color: var(--colorInk);
+}
+
+.pr-contract,
+.pr-tax {
+  font: var(--typeBody);
+  color: var(--colorInkSecondary);
+}
+
+.pr-contract {
+  margin-top: var(--spaceXs);
+}
+
+/* The founding offer: an inset in the accent's tint, its title in the accent's ink. */
+.pr-offer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXxs);
+  padding: var(--spaceLg) var(--spaceXl);
+  border: 1px solid var(--colorAccentTintBorder);
+  border-radius: var(--radiusInset);
+  background: var(--colorAccentTint);
+  font: var(--typeBody);
+  color: var(--colorInk);
+}
+
+.pr-offer p {
+  margin: 0;
+}
+
+.pr-offer-title {
+  font-weight: 700;
+  color: var(--colorAccentText);
+}
+
+.pr-offer-price {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.pr-talk {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXs);
+}
+
+.pr-support {
+  margin: 0;
+  font: var(--typeBody);
+  color: var(--colorInkSecondary);
+  text-align: center;
+  user-select: text;
+}
+
+.pr-go {
+  align-self: stretch;
+  text-decoration: none;
+}
+
+/* The page sits in the sign-in column, whose buttons are 40 high; the plans' keep the button's own 44. */
+.pr-plan .button.pr-go {
+  --buttonHit: var(--sizeHit);
+
+  padding-block: var(--spaceSm);
+  font: var(--typeButton);
+  line-height: 1.3;
+}
+
+.pr-not-sold {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceSm);
+  margin: 0;
+  padding: var(--spaceLg) var(--spaceXl);
+  border: var(--borderInset);
+  border-radius: var(--radiusInset);
+  background: var(--colorInset);
+  font: var(--typeBody);
+  font-size: 15px;
+  color: var(--colorInk);
+}
+
+.pr-not-sold-mark {
+  flex: none;
+  margin-top: 2px;
+  color: var(--colorInkSecondary);
+}
+
+/* The rows Compare plans names: the name, and the plan's value at the line's end. */
+.pr-rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  border-top: var(--borderDivider);
+}
+
+.pr-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spaceXxs) var(--spaceLg);
+  min-height: var(--sizeHit);
+  padding: var(--spaceSm) 0;
+  border-bottom: var(--borderDivider);
+  font: var(--typeBody);
+}
+
+.pr-row dt {
+  flex: 1 1 10rem;
+  min-width: 0;
+  color: var(--colorInk);
+  overflow-wrap: break-word;
+}
+
+.pr-row dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--colorInk);
+  text-align: end;
+}
+
+.pr-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  font-weight: 500;
+}
+
+.pr-tick {
+  flex: none;
+  color: var(--colorAccent);
+}
+
+.pr-mark.is-out {
+  color: var(--colorInkSecondary);
+}
+
+.pr-empty {
+  flex: none;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid var(--colorInkSecondary);
+  border-radius: 50%;
+}
+
+.pr-failed {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceSm);
+  padding: var(--spaceXl) var(--space3xl);
+  border: var(--borderCard);
+  border-radius: var(--radiusCardDesktop);
+  background: var(--colorCard);
+  font: var(--typeBody);
+  font-size: 15px;
+}
+
+.pr-failed p {
+  margin: 0;
+}
+
+.pr-failed-mark {
+  flex: none;
+  margin-top: 1px;
+  color: var(--colorBroken);
+}
+
+/* Loading: each line the plan will show, its words as a grey bar of their own size, so nothing moves when the plans come. */
+.pr-bar {
+  display: block;
+  border-radius: var(--radiusSmall);
+  background: var(--colorNeutralFill);
+}
+
+.pr-bar-go {
+  height: var(--sizeHit);
+  border-radius: var(--radiusPill);
+}
+
+.pr-plan-loading p {
+  margin: 0;
+}
+
+.pr-ghost {
+  border-radius: var(--radiusSmall);
+  background: var(--colorNeutralFill);
+  color: transparent;
+  box-decoration-break: clone;
+  user-select: none;
+}
+
+.pr-ghost-amount,
+.pr-ghost-year,
+.pr-ghost-tax,
+.pr-ghost-limit {
+  display: inline-block;
+}
+
+.pr-ghost-amount {
+  width: 5.5rem;
+}
+
+.pr-ghost-year {
+  width: 5rem;
+}
+
+.pr-ghost-tax {
+  width: 9rem;
+}
+
+.pr-ghost-limit {
+  width: 2rem;
+}
+
+.pr-feature {
+  display: inline-grid;
+  justify-items: end;
+  vertical-align: middle;
+}
+
+.pr-feature > * {
+  grid-area: 1 / 1;
+}
+
+.pr-feature-room {
+  visibility: hidden;
+}
+
+.pr-feature-ghost {
+  justify-self: stretch;
+}
+
+.pr-feature-bar {
+  flex: 1;
+}
+
+.pr-ghost-glyph {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+@media (width <= 40rem) {
+  .pr-main {
+    padding-top: var(--space3xl);
+  }
+
+  .pr-title {
+    font: var(--typeTitlePhone);
+    letter-spacing: var(--typeTitlePhoneTracking);
+  }
+
+  .pr-country {
+    max-width: none;
+  }
+
+  .pr-plans {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pr-plan {
+    padding: var(--spaceXl);
+    border-radius: var(--radiusCardPhone);
+  }
+
+  .pr-plan .button.pr-go {
+    --buttonHit: var(--sizeHitPhonePrimary);
+  }
+
+  .pr-plan-loading .pr-bar-go {
+    height: var(--sizeHitPhonePrimary);
+  }
+}
+
+.pr-month-words {
+  flex-basis: 100%;
+}

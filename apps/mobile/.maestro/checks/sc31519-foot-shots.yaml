@@ -1,0 +1,21 @@
+# sc-31519: the Notifications foot in frame, on the demo at rest and the product. Takes TAG.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/settings/notifications
+- waitForAnimationToEnd: { timeout: 6000 }
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil: { visible: 'Guest replies.*', timeout: 30000 }
+- scroll
+- scroll
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: '.*21:00.*08:00.*'
+- takeScreenshot: demo-rest-foot-${TAG}
+- openLink: ${METRO_URL}/--/settings/notifications
+- waitForAnimationToEnd: { timeout: 6000 }
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil: { visible: 'Guest replies.*', timeout: 30000 }
+- scroll
+- scroll
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: '.*21:00.*08:00.*'
+- takeScreenshot: product-foot-${TAG}

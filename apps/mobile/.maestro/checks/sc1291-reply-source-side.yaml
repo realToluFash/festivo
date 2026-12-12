@@ -1,0 +1,11 @@
+# sc-1291, tablet side: sc1291-reply-source with the tablet turned to landscape. Same variables as sc1291-reply-source.yaml.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /landscape
+- waitForAnimationToEnd:
+    timeout: 3000
+- runFlow: sc1291-reply-source.yaml

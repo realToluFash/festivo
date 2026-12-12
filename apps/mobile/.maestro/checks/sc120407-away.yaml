@@ -1,0 +1,9 @@
+# sc-120407: away, as sc120407/away.yaml says.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- runFlow: sc120407/away.yaml

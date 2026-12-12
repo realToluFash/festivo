@@ -1,0 +1,6 @@
+# sc-145612: tap the element with this testID, settle, screenshot. Vars: ID, SHOT.
+appId: host.exp.Exponent
+---
+- tapOn: { id: '${ID}' }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- takeScreenshot: ${SHOT}
