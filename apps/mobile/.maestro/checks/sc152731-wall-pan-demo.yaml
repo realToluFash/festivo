@@ -1,0 +1,208 @@
+# sc-152731: five colleagues on Table 2 by the top wall, tablet in ORIENT (demo): from the opening fit, small drags on empty floor down, up and side to side, then the same at 100%. P names the run.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=presenceStackWall
+- extendedWaitUntil: { visible: { id: seating.view.Floor plan }, timeout: 30000 }
+- tapOn: { id: seating.view.Floor plan, optional: true }
+- tapOn: { id: seating.fit }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-fit-00
+- swipe: { start: '59%,28%', end: '59%,29%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-fit-01d
+- swipe: { start: '59%,28%', end: '59%,29%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-fit-02d
+- swipe: { start: '59%,28%', end: '59%,29%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-fit-03d
+- swipe: { start: '59%,28%', end: '59%,27%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-fit-04u
+- swipe: { start: '59%,28%', end: '59%,27%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-fit-05u
+- swipe: { start: '59%,28%', end: '59%,27%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-fit-06u
+- swipe: { start: '59%,28%', end: '59%,27%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-fit-07u
+- swipe: { start: '59%,28%', end: '59%,27%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-fit-08u
+- swipe: { start: '59%,28%', end: '59%,27%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-fit-09u
+- swipe: { start: '59%,28%', end: '59%,29%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-fit-10d
+- swipe: { start: '59%,28%', end: '59%,29%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-fit-11d
+- swipe: { start: '59%,28%', end: '59%,29%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-fit-12d
+- swipe: { start: '59%,28%', end: '60%,28%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-fit-13r
+- swipe: { start: '59%,28%', end: '60%,28%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-fit-14r
+- swipe: { start: '59%,28%', end: '60%,28%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-fit-15r
+- swipe: { start: '59%,28%', end: '58%,28%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-fit-16l
+- swipe: { start: '59%,28%', end: '58%,28%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-fit-17l
+- swipe: { start: '59%,28%', end: '58%,28%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-fit-18l
+- swipe: { start: '59%,28%', end: '58%,28%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-fit-19l
+- swipe: { start: '59%,28%', end: '58%,28%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-fit-20l
+- swipe: { start: '59%,28%', end: '58%,28%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-fit-21l
+- swipe: { start: '59%,28%', end: '60%,28%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-fit-22r
+- swipe: { start: '59%,28%', end: '60%,28%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-fit-23r
+- swipe: { start: '59%,28%', end: '60%,28%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-fit-24r
+- tapOn: { id: seating.fit }
+- runFlow: sc152731-to-100.yaml
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-z100-00
+- swipe: { start: '59%,28%', end: '59%,29%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-z100-01d
+- swipe: { start: '59%,28%', end: '59%,29%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-z100-02d
+- swipe: { start: '59%,28%', end: '59%,29%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-z100-03d
+- swipe: { start: '59%,28%', end: '59%,27%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-z100-04u
+- swipe: { start: '59%,28%', end: '59%,27%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-z100-05u
+- swipe: { start: '59%,28%', end: '59%,27%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-z100-06u
+- swipe: { start: '59%,28%', end: '59%,27%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-z100-07u
+- swipe: { start: '59%,28%', end: '59%,27%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-z100-08u
+- swipe: { start: '59%,28%', end: '59%,27%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-z100-09u
+- swipe: { start: '59%,28%', end: '59%,29%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-z100-10d
+- swipe: { start: '59%,28%', end: '59%,29%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-z100-11d
+- swipe: { start: '59%,28%', end: '59%,29%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-z100-12d
+- swipe: { start: '59%,28%', end: '60%,28%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-z100-13r
+- swipe: { start: '59%,28%', end: '60%,28%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-z100-14r
+- swipe: { start: '59%,28%', end: '60%,28%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-z100-15r
+- swipe: { start: '59%,28%', end: '58%,28%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-z100-16l
+- swipe: { start: '59%,28%', end: '58%,28%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-z100-17l
+- swipe: { start: '59%,28%', end: '58%,28%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-z100-18l
+- swipe: { start: '59%,28%', end: '58%,28%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-z100-19l
+- swipe: { start: '59%,28%', end: '58%,28%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-z100-20l
+- swipe: { start: '59%,28%', end: '58%,28%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-z100-21l
+- swipe: { start: '59%,28%', end: '60%,28%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-z100-22r
+- swipe: { start: '59%,28%', end: '60%,28%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-z100-23r
+- swipe: { start: '59%,28%', end: '60%,28%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${P}-z100-24r
