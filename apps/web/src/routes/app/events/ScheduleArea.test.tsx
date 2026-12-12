@@ -2107,6 +2107,25 @@ describe('Move on the Schedule (sc-3894)', () => {
     expect(within(dialog()).getByRole('button', { name: 'Move' })).toBeDefined();
   });
 
+  it('on a 412 that renamed the item, heads Move with its new title', async () => {
+    await toTheEnd({
+      [MOVES]: () =>
+        problem('precondition_failed', 412, {
+          schedule: schedule([
+            WELCOME,
+            { ...DINNER, title: 'Supper', version: 2 },
+            DANCE,
+            SPEECHES,
+          ]),
+        }),
+    });
+    await act(async () => {
+      fireEvent.click(within(dialog()).getByRole('button', { name: 'Move' }));
+    });
+
+    expect(within(dialog('Supper')).getByRole('heading', { name: 'Move Supper' })).toBeDefined();
+  });
+
   it('on a 412 that took the place away, shows the places now under the amber line, on the first', async () => {
     await toTheEnd({
       [MOVES]: () => problem('precondition_failed', 412, { schedule: schedule([WELCOME, DINNER]) }),

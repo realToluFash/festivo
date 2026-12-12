@@ -18,6 +18,7 @@ import {
   nightTracks,
   nightView,
   roleHolds,
+  seenAgain,
   serverClock,
   timeSlot,
   todayTrackParam,
@@ -518,7 +519,7 @@ function Shown({
         const stale = (now: Schedule) => {
           night.took(now);
           settle({
-            ...was,
+            ...seenAgain(now.items, was),
             stale: true,
             refused: null,
             offline: false,

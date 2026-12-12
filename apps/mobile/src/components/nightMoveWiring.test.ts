@@ -38,7 +38,9 @@ describe('Move on the night (sc-3894)', () => {
     expect(view).toMatch(
       /refusal\.kind === 'gone'\)\s*void api\.schedule\(eventId\)\.then\(stale,/u,
     );
-    expect(view).toMatch(/night\.took\(now\);\s*settle\(\{\s*\.\.\.was,\s*stale: true,/u);
+    expect(view).toMatch(
+      /night\.took\(now\);\s*settle\(\{\s*\.\.\.seenAgain\(now\.items, was\),\s*stale: true,/u,
+    );
     expect(sheet).toMatch(/\{step\.stale && \([\s\S]*t\('night\.moveStale'\)/u);
     expect(sheet).toMatch(/step\.changed \?[\s\S]*t\('night\.movePlacesChanged'\)/u);
   });

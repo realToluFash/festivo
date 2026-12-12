@@ -14,6 +14,7 @@ import {
   moveStepOf,
   moveUpdated,
   refusedChanges,
+  seenAgain,
 } from '@soirely/domain';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -129,7 +130,12 @@ export function useRunMove({
         return false;
       }
       onSchedule(again);
-      settle({ ...was, stale: true, offline: false, seen: moveSeen(again.items, was.id) });
+      settle({
+        ...seenAgain(again.items, was),
+        stale: true,
+        offline: false,
+        seen: moveSeen(again.items, was.id),
+      });
       return false;
     } finally {
       setPressed(null);
