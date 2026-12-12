@@ -9,6 +9,7 @@ use App\Domain\Guest\GuestNeedsRecord;
 use App\Domain\Guest\Model\GuestNeeds;
 use App\Domain\Guest\Reminder\AskAgainSends;
 use App\Domain\Guest\Reply\GuestAskAgain;
+use App\Domain\Guest\Reply\ReplyReceiptRows;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
 use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Entity\Event;
@@ -37,7 +38,7 @@ use Psl\Vec;
 use Psr\Clock\ClockInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-/** An event's guest list, each companion under their host; the clients sort it by name (sc-1468). Greet as goes to every reader, as how the guest is addressed and not a way to reach them (sc-3960). Without `contacts` the contact, language and needs keys are left out, not sent empty: Language goes with the contact details (sc-3790), needs with guests.manage (sc-3777), and so do the opt-outs (sc-3969) and the WhatsApp agreement (sc-3950). */
+/** An event's guest list, each companion under their host; the clients sort it by name (sc-1468). Greet as goes to every reader, as how the guest is addressed and not a way to reach them (sc-3960). Without `contacts` the contact, language and needs keys are left out, not sent empty: Language goes with the contact details (sc-3790), needs with guests.manage (sc-3777), and so do the opt-outs (sc-3969), the WhatsApp agreement (sc-3950) and a guest's reply receipts (sc-4328). */
 final readonly class GuestSerialiser
 {
     public function __construct(
@@ -50,6 +51,7 @@ final readonly class GuestSerialiser
         private GuestSuppressions $guestSuppressions,
         private WhatsAppConsents $whatsAppConsents,
         private AskAgainSends $askAgainSends,
+        private ReplyReceiptRows $replyReceiptRows,
         private ClockInterface $clock,
         private TranslatorInterface $translator,
     ) {
@@ -276,6 +278,7 @@ final readonly class GuestSerialiser
                 'organisationLanguage' => SupportedLocales::narrow($host->getEvent()->getOrganisation()->getLocale()),
                 'optOuts' => $this->optOuts($host),
                 'whatsAppConsent' => $this->whatsAppConsent($host),
+                'replyReceipts' => $this->replyReceiptRows->of($host),
             ] : [],
             'added' => [
                 'at' => $host->getCreatedAt()->format(\DATE_ATOM),
