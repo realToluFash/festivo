@@ -81,6 +81,7 @@ export const BW = {
   count: (n: number) => `[${n0(n)} of ${n0(RULES_MAX)} characters]`,
   atLimit: `[${n0(RULES_MAX)} of ${n0(RULES_MAX)} characters. That is the limit.]`,
   cut: `That was longer than ${n0(RULES_MAX)} characters, so the end was left out.`,
+  notSaved: 'The rules were not saved. Try again in a moment.',
   saved: '[Saved. The rules are on everyone’s shift page now.]',
   previewWho: 'Whose page',
   previewSearch: '[Search the staff]',
@@ -413,6 +414,8 @@ export interface BriefingStart {
   draft: string | null;
   cut: boolean;
   saved: boolean;
+  /** Save changes is refused, so the failed save's line can be seen: under the box, or above Save changes on a phone on its side with the keys up (sc-138190). */
+  saveFails: boolean;
   copy: 'works' | 'notIssued' | 'refused' | 'slow';
   busy: string | null;
   missed: string | null;
@@ -438,6 +441,7 @@ function start(o: Partial<BriefingStart> & Pick<BriefingStart, 'title' | 'what'>
     draft: null,
     cut: false,
     saved: false,
+    saveFails: false,
     copy: 'works',
     busy: null,
     missed: null,
@@ -548,6 +552,14 @@ const STATES = {
       side: { kind: 'rules', editing: true },
       draft: FULL_RULES,
       cut: true,
+    }),
+  rulesFailed: () =>
+    start({
+      title: 'Save changes fails',
+      what: 'Press Save changes: the line under the box; on a phone on its side with the keys up, above Save changes',
+      side: { kind: 'rules', editing: true },
+      draft: RULES,
+      saveFails: true,
     }),
   rulesSaved: () =>
     start({

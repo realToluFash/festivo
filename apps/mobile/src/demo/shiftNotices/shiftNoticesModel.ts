@@ -769,6 +769,7 @@ export function briefingFor(shift: ShiftStart): BriefingStart {
     draft: null,
     cut: false,
     saved: false,
+    saveFails: false,
     copy: 'works',
     busy: null,
     missed: null,
