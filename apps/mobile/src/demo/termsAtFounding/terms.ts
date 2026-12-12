@@ -89,3 +89,16 @@ export function termsUnits(
 
   return units;
 }
+
+export type AskedView = 'waiting' | 'founding';
+
+/** Your organisation after asking to join (#154223): waiting until Start my own organisation instead withdraws the request, then the founding fields on the same step, as `complete-profile.tsx` swaps them; ?state=withdrawn opens on the fields. */
+export function askedViewOf(state: string | undefined, withdrawn: unknown): AskedView | null {
+  if (state === 'withdrawn') return 'founding';
+  if (state !== 'waiting') return null;
+
+  return withdrawn == null ? 'waiting' : 'founding';
+}
+
+/** Where Save and continue lands once it has founded the organisation. */
+export const FOUNDED_LANDING = '/demo/today';

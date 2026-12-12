@@ -850,6 +850,21 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/organisation?state=managed',
       },
       {
+        title: 'Your organisation · waiting to join, then Start my own',
+        what: 'Withdrawing leaves the fields; the line over Save and continue',
+        href: '/demo/organisation?state=waiting',
+      },
+      {
+        title: 'Your organisation · request withdrawn',
+        what: 'By creating your organisation, … over Save and continue',
+        href: '/demo/organisation?state=withdrawn',
+      },
+      {
+        title: 'Your organisation · request withdrawn, Terms not published',
+        what: 'No line over Save and continue',
+        href: '/demo/organisation?state=withdrawn&terms=unpublished',
+      },
+      {
         title: 'You’re invited · Join Ire Events',
         what: 'Joining founds nothing: no line',
         href: '/demo/invited',
