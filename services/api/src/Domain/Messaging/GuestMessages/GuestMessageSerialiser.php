@@ -252,6 +252,12 @@ final readonly class GuestMessageSerialiser
         ]));
     }
 
+    /** Once a page has shown the countdown, Soirely waits three seconds past its end for a Cancel on its way; until then it goes when due. */
+    private function sendsAt(GuestMessage $message, DateTimeImmutable $dueAt): DateTimeImmutable
+    {
+        return null === $message->getCountdownShownAt() ? $dueAt : GuestMessageSender::countdownEnds($dueAt);
+    }
+
     /**
      * Cancelled and too late are read from the event and the clock, before the worker records them.
      *
@@ -287,7 +293,8 @@ final readonly class GuestMessageSerialiser
             'state' => $state,
             'goes' => $message->getGoes(),
             'goesAt' => $goesAt?->format(DateTimeInterface::ATOM),
-            'sendsAt' => self::COUNTDOWN === $state && null !== $due ? GuestMessageSender::countdownEnds($due['dueAt'])->format(DateTimeInterface::ATOM) : null,
+            'sendsAt' => self::COUNTDOWN === $state && null !== $due ? $this->sendsAt($message, $due['dueAt'])->format(DateTimeInterface::ATOM) : null,
+            'countdownShownAt' => self::COUNTDOWN === $state ? $message->getCountdownShownAt()?->format(DateTimeInterface::ATOM) : null,
             'wentAt' => $message->getWentAt()?->format(DateTimeInterface::ATOM),
             'paused' => self::SCHEDULED === $state && EventPhase::Paused === $phase,
             'tooLateAfterHours' => GuestMessageDue::TOO_LATE_AFTER_HOURS,

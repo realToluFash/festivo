@@ -201,10 +201,10 @@ final readonly class GuestMessageSender
         );
     }
 
-    /** Until a page shows its countdown, it goes twenty seconds after the press, which the host's page says on Soirely's clock. A press said to be later than now is now, and one further back than the host's own ten seconds allow is moved up to them, so a wrong clock never takes those seconds (sc-134137). */
+    /** Until a page shows its countdown, it goes twenty seconds after the press, which the host's page says on Soirely's clock. A press said to be later than now is now, and one more than ten seconds back is ten seconds back, so a wrong clock never takes the host's own ten seconds (sc-134137). */
     public static function unshownUntil(DateTimeImmutable $now, ?DateTimeImmutable $pressedAt): DateTimeImmutable
     {
-        $earliest = $now->sub(new DateInterval(self::COUNTDOWN))->add(new DateInterval(self::CANCEL_ON_ITS_WAY));
+        $earliest = $now->sub(new DateInterval(self::COUNTDOWN));
         $pressed = match (true) {
             null === $pressedAt, $pressedAt > $now => $now,
             $pressedAt < $earliest => $earliest,
@@ -405,7 +405,7 @@ final readonly class GuestMessageSender
                 'again' => $again,
             ], ['created_at' => Types::DATETIME_IMMUTABLE, 'goes_at' => Types::DATETIME_IMMUTABLE, 'again' => Types::BOOLEAN]);
 
-            return new GuestMessageSent($id, [], [], GuestMessage::LATER === $goes ? $dueAt : self::countdownEnds($dueAt));
+            return new GuestMessageSent($id, [], [], $dueAt);
         });
     }
 
