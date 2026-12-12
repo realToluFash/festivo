@@ -168,7 +168,7 @@ export function TermsReadyWindow({
       card={null}
     />
   );
-  const told = accepting.told && <TermsRefused answer={refused} />;
+  const told = accepting.told;
   const line = shown && <TermsLine name={walk.name} testID={LINE_ID} />;
   const primary = (
     <WalkButton
@@ -235,7 +235,7 @@ export function TermsReadyWindow({
               { paddingBottom: insets.bottom + tokens.spaceSm },
             ]}
           >
-            {told}
+            {told && <TermsRefused answer={refused} gap="sm" />}
             {line}
             {primary}
           </View>
@@ -279,7 +279,7 @@ export function TermsReadyWindow({
               </View>
               <View style={styles.shrink}>{step}</View>
               <View style={styles.wideFoot}>
-                {told}
+                {told && <TermsRefused answer={refused} />}
                 {shown && <TermsLine name={walk.name} testID={LINE_ID} flush />}
                 <View style={styles.pair}>
                   {!creating && (

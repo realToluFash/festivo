@@ -211,17 +211,36 @@ describe('a press that did not accept the Terms in force (sc-158263)', () => {
     );
   });
 
+  it('sets the words 12 over the line in a foot whose own gap is less', () => {
+    const told = read('src', 'demo', 'termsAtFounding', 'TermsRefused.tsx');
+    const window = read('src', 'demo', 'termsAtFounding', 'TermsReadyWindow.tsx');
+
+    expect(told).toMatch(/overXs: \{ marginBottom: tokens\.spaceLg - tokens\.spaceXs \}/u);
+    expect(told).toMatch(/overSm: \{ marginBottom: tokens\.spaceLg - tokens\.spaceSm \}/u);
+    expect(window).toMatch(/foot: \{\s*gap: tokens\.spaceSm,/u);
+    expect(window).toMatch(/wideFoot: \{[^}]*gap: tokens\.spaceXl \}/u);
+  });
+
+  it('holds the name while Continue reads Saving…', () => {
+    const step = read('app', 'demo', '(steps)', 'organisation.tsx');
+    const own = step.slice(step.indexOf('function OwnOrganisation('));
+
+    expect(own).toMatch(/submitting=\{refusing != null\}\s*testID="demo\.organisation"/u);
+  });
+
   it('puts the words over the line, the line over the button, on all three founding screens', () => {
     const window = read('src', 'demo', 'termsAtFounding', 'TermsReadyWindow.tsx');
     const step = read('app', 'demo', '(steps)', 'organisation.tsx');
 
-    expect(window).toMatch(/\{told\}\s*\{line\}\s*\{primary\}/u);
     expect(window).toMatch(
-      /\{told\}\s*\{shown && <TermsLine name=\{walk\.name\} testID=\{LINE_ID\} flush \/>\}/u,
+      /\{told && <TermsRefused answer=\{refused\} gap="sm" \/>\}\s*\{line\}\s*\{primary\}/u,
+    );
+    expect(window).toMatch(
+      /\{told && <TermsRefused answer=\{refused\} \/>\}\s*\{shown && <TermsLine name=\{walk\.name\} testID=\{LINE_ID\} flush \/>\}/u,
     );
     expect(
       step.match(
-        /\{ask\.told && <TermsRefused answer=\{told\} \/>\}\s*\{ask\.line && <TermsLine name="" testID="demo\.organisation\.terms" \/>\}\s*<PrimaryButton/gu,
+        /\{ask\.told && <TermsRefused answer=\{told\} gap="xs" \/>\}\s*\{ask\.line && <TermsLine name="" testID="demo\.organisation\.terms" \/>\}\s*<PrimaryButton/gu,
       ),
     ).toHaveLength(2);
   });

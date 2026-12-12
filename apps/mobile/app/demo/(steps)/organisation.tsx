@@ -210,7 +210,7 @@ function FoundOrganisation() {
         )}
       </View>
       <View style={styles.foot}>
-        {ask.told && <TermsRefused answer={told} />}
+        {ask.told && <TermsRefused answer={told} gap="xs" />}
         {ask.line && <TermsLine name="" testID="demo.organisation.terms" />}
         <PrimaryButton
           label={saving ? 'Saving…' : 'Save and continue'}
@@ -300,7 +300,7 @@ function OwnOrganisation() {
       }
       foot={
         <View style={styles.foot}>
-          {ask.told && <TermsRefused answer={told} />}
+          {ask.told && <TermsRefused answer={told} gap="xs" />}
           {ask.line && <TermsLine name="" testID="demo.organisation.terms" />}
           <PrimaryButton
             label={refusing != null ? 'Saving…' : 'Continue'}
@@ -326,6 +326,7 @@ function OwnOrganisation() {
           autoComplete="organization"
           textContentType="organizationName"
           returnKeyType="done"
+          submitting={refusing != null}
           testID="demo.organisation"
         />
         {blank && <Says words="Enter your organisation’s name." />}
