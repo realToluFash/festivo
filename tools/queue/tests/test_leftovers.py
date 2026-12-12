@@ -1,6 +1,8 @@
+import functools
 import json
 import os
 import pathlib
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -13,18 +15,53 @@ from soirely_queue import leftovers, runner, sessions, store
 from .test_runner import ON_ZERO, FakePlatform, config, work
 
 
+UNREADABLE = "this session cannot read processes' environments, so a leftover cannot be seen from it"
+
+
 def orphan(run_dir, seconds):
-    """A `sleep` left behind as on 2 Nov: started through a shell that exits at once, so its
-    parent is no longer anything the run owns, and only the mark ties it to the run."""
+    """A process left behind as on 2 Nov: started through a shell that exits at once, so its
+    parent is no longer anything the run owns, and only the mark ties it to the run. It is this
+    Python rather than `sleep`, because the Mac shows no reader an Apple binary's environment."""
     env = dict(os.environ, **{leftovers.MARK: str(run_dir)})
-    subprocess.run(["sh", "-c", f"sleep {seconds} >/dev/null 2>&1 &"], env=env,
+    sleeper = shlex.join([sys.executable, "-c", f"import time; time.sleep({seconds})"])
+    subprocess.run(["sh", "-c", f"{sleeper} >/dev/null 2>&1 &"], env=env,
                    start_new_session=True, check=True)
     for _ in range(50):
         found = [pid for pid, folder in leftovers.marked().items() if folder == str(run_dir)]
         if found:
             return found
         time.sleep(0.1)
+    if not environments_readable():
+        raise unittest.SkipTest(UNREADABLE)
     raise AssertionError("the orphan never started")
+
+
+@functools.cache
+def environments_readable():
+    """Whether this session can read a marked process's environment at all, asked of the
+    system directly rather than through `leftovers.marked()`."""
+    env = dict(os.environ, **{leftovers.MARK: "probe"})
+    probe = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"], env=env,
+                             start_new_session=True)
+    try:
+        for _ in range(20):
+            if f"{leftovers.MARK}=probe" in environment(probe.pid):
+                return True
+            time.sleep(0.1)
+        return False
+    finally:
+        probe.kill()
+        probe.wait()
+
+
+def environment(pid):
+    if sys.platform == "darwin":
+        return subprocess.run(["ps", "-E", "-ww", "-p", str(pid), "-o", "command="],
+                              capture_output=True, text=True).stdout
+    try:
+        return pathlib.Path(f"/proc/{pid}/environ").read_bytes().decode(errors="replace")
+    except OSError:
+        return ""
 
 
 def gradle_daemon(run_dir):
