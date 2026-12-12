@@ -1,8 +1,8 @@
-# sc-134695 (qa3): on New, a channel tick greys Send to N people while the counts are read again (2 s delay on every request). Needs ${METRO_URL}, ${EV1}, ${LAYOUT}, ${ORIENT}.
+# sc-134695 (qa3): on New, a channel tick greys Send to N people while the counts are read again (2 s delay on every request). Needs ${PROXY_URL} (qa3's delay/refusal proxy), ${METRO_URL}, ${EV1}, ${LAYOUT}, ${ORIENT}.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
-- evalScript: ${http.get('http://127.0.0.1:38491/set/delay')}
+- evalScript: ${http.get(PROXY_URL + '/set/delay')}
 - openLink: ${METRO_URL}/--/events/${EV1}?area=messages
 - extendedWaitUntil: { visible: { id: messages.mini }, timeout: 40000 }
 - tapOn: { id: messages.mini }
@@ -22,4 +22,4 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { id: messages.check.go, enabled: true }, timeout: 20000 }
 - takeScreenshot: tick-after-${LAYOUT}
 - tapOn: { id: messages.check.change }
-- evalScript: ${http.get('http://127.0.0.1:38491/set/pass')}
+- evalScript: ${http.get(PROXY_URL + '/set/pass')}
