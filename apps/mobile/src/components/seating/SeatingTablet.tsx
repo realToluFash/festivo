@@ -246,6 +246,7 @@ export function SeatingTablet({
   const room =
     plan == null ? (
       <NoPlan
+        manages={manages}
         editable={editable}
         starting={starting}
         onStart={() => {
@@ -885,10 +886,12 @@ function SaveLineView({ arrange }: { arrange: ReturnType<typeof useSeatingArrang
 }
 
 function NoPlan({
+  manages,
   editable,
   starting,
   onStart,
 }: {
+  manages: boolean;
   editable: boolean;
   starting: boolean;
   onStart: () => void;
@@ -907,7 +910,7 @@ function NoPlan({
             {t('seating.noPlan')}
           </Text>
           <Text size={15} weight="medium" style={styles.secondary}>
-            {t(editable ? 'seating.noPlanLine' : 'seating.readOnly')}
+            {t(manages ? 'seating.noPlanLine' : 'seating.readOnly')}
           </Text>
           {editable && (
             <Pill
