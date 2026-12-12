@@ -7,7 +7,12 @@ appId: host.exp.Exponent
     env:
       SHOT: station-${L}-top-product
 - scrollUntilVisible:
-    { element: { text: 'Heading here' }, direction: DOWN, centerElement: true, timeout: 20000 }
+    {
+      element: { text: '{{t:station.headingHere}}' },
+      direction: DOWN,
+      centerElement: true,
+      timeout: 20000,
+    }
 - waitForAnimationToEnd
 - extendedWaitUntil: { visible: { id: station.title }, timeout: 5000 }
 - takeScreenshot: station-${L}-heading-product

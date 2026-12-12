@@ -2,7 +2,7 @@
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
-- openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor?tab=service
 - extendedWaitUntil: { visible: { id: 'going.course' }, timeout: 30000 }
 - scrollUntilVisible:
     { element: { id: 'going.give.${ALERT}' }, direction: DOWN, centerElement: true, timeout: 15000 }
