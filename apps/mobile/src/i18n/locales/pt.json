@@ -841,7 +841,11 @@
     "discardTitle": "Descartar esta organização?",
     "discardBody": "Nada é criado e o que introduziu não fica guardado.",
     "discard": "Descartar",
-    "noneYet": "Nenhuma por agora"
+    "noneYet": "Nenhuma por agora",
+    "termsLine": "By creating {{organisation}}, you accept Soirely’s {{terms}} for it, including their Data Processing Agreement.",
+    "termsLineYours": "By creating your organisation, you accept Soirely’s {{terms}} for it, including their Data Processing Agreement.",
+    "termsWord": "Terms",
+    "termsHint": "Opens Soirely’s Terms."
   },
   "roles": {
     "owner": "Proprietário",

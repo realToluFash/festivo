@@ -64,6 +64,7 @@ import {
   scrollsToPick,
 } from '../kit/createWalk.ts';
 import { Bars, NavAction, Progress, WalkButton } from './CreateWalkParts.tsx';
+import { TermsLine } from './TermsLine.tsx';
 import {
   Brings,
   type CardFrame,
@@ -113,6 +114,7 @@ export function CreateWalkWindow<Made>({
   statusBar,
   currencies,
   managedBanner,
+  terms = null,
   create,
   onCancel,
   onCreated,
@@ -124,6 +126,8 @@ export function CreateWalkWindow<Made>({
   currencies: Currencies | null;
   /** sc-563's refusal, in place of the steps when the walk is `managed`. */
   managedBanner?: ReactNode;
+  /** The effective date of the Terms in force, whose line Ready to create it? shows over Create organisation (sc-150522); null while they are not published. */
+  terms?: string | null;
   create: (walk: Walk) => Promise<WalkAnswer<Made>>;
   onCancel: () => void;
   onCreated: (made: Made) => void;
@@ -440,11 +444,13 @@ export function CreateWalkWindow<Made>({
         : t('createOrganisation.create')
       : t('steps.continue');
   const placed = footPlace({ phone, width, height, keysUp, step: walk.step });
+  const lined = walk.step === 3 && terms != null;
   const phoneFoot = (
     <View
       style={[
         walk.managed && styles.hidden,
         styles.foot,
+        lined && styles.footLined,
         { paddingBottom: keysUp ? tokens.spaceLg : insets.bottom + tokens.spaceSm },
         placed === 'scrolls' && styles.footScrolled,
       ]}
@@ -452,6 +458,7 @@ export function CreateWalkWindow<Made>({
       {walk.step === 2 && walk.country != null && !(searchFocused && keysUp) && (
         <Brings walk={walk} naming={naming} />
       )}
+      {lined && <TermsLine name={walk.name.trim()} testID="createWalk.terms" />}
       <WalkButton
         takesFocus={!talkBack}
         label={primaryLabel}
@@ -696,30 +703,35 @@ export function CreateWalkWindow<Made>({
                       {managed ? refusal : steps}
                     </View>
                     <View style={[styles.wideFoot, managed && styles.hidden]}>
-                      {!creating && walk.step > 1 && (
+                      {lined && (
+                        <TermsLine name={walk.name.trim()} testID="createWalk.terms" flush />
+                      )}
+                      <View style={styles.pair}>
+                        {!creating && walk.step > 1 && (
+                          <WalkButton
+                            takesFocus={!talkBack}
+                            label={t('steps.back')}
+                            kind="secondary"
+                            reduced={reduced}
+                            height={tokens.sizeHitPhonePrimary}
+                            size={15}
+                            full={false}
+                            onPress={goBack}
+                            testID="createWalk.back"
+                          />
+                        )}
                         <WalkButton
                           takesFocus={!talkBack}
-                          label={t('steps.back')}
-                          kind="secondary"
+                          label={primaryLabel}
+                          busy={creating}
                           reduced={reduced}
                           height={tokens.sizeHitPhonePrimary}
                           size={15}
                           full={false}
-                          onPress={goBack}
-                          testID="createWalk.back"
+                          onPress={onPrimary}
+                          testID="createWalk.primary"
                         />
-                      )}
-                      <WalkButton
-                        takesFocus={!talkBack}
-                        label={primaryLabel}
-                        busy={creating}
-                        reduced={reduced}
-                        height={tokens.sizeHitPhonePrimary}
-                        size={15}
-                        full={false}
-                        onPress={onPrimary}
-                        testID="createWalk.primary"
-                      />
+                      </View>
                     </View>
                   </View>
                 </View>
@@ -778,7 +790,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.spaceXxl,
     backgroundColor: tokens.colorCard,
   },
-  footScrolled: { paddingTop: 0, paddingBottom: 0, paddingHorizontal: 0 },
+  footLined: {
+    gap: tokens.spaceSm,
+    paddingTop: tokens.spaceSm,
+    borderTopWidth: 1,
+    borderTopColor: tokens.colorBorder,
+  },
+  footScrolled: { paddingTop: 0, paddingBottom: 0, paddingHorizontal: 0, borderTopWidth: 0 },
   scrim: { backgroundColor: tokens.scrimDialog },
   room: {
     flex: 1,
@@ -818,11 +836,6 @@ const styles = StyleSheet.create({
   hidden: { display: 'none' },
   refusal: { paddingTop: tokens.spaceXs },
   refusalPhone: { paddingTop: tokens.spaceXl, paddingHorizontal: tokens.spaceXxl },
-  wideFoot: {
-    marginTop: 'auto',
-    paddingTop: tokens.spaceXs,
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    gap: tokens.spaceLg,
-  },
+  wideFoot: { marginTop: 'auto', paddingTop: tokens.spaceXs, gap: tokens.spaceXl },
+  pair: { flexDirection: 'row', justifyContent: 'flex-end', gap: tokens.spaceLg },
 });

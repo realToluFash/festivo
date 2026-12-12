@@ -841,7 +841,11 @@
     "discardTitle": "Abandonner la création ?",
     "discardBody": "Rien n’est créé et ce que vous avez saisi n’est pas conservé.",
     "discard": "Abandonner",
-    "noneYet": "Aucune pour l’instant"
+    "noneYet": "Aucune pour l’instant",
+    "termsLine": "By creating {{organisation}}, you accept Soirely’s {{terms}} for it, including their Data Processing Agreement.",
+    "termsLineYours": "By creating your organisation, you accept Soirely’s {{terms}} for it, including their Data Processing Agreement.",
+    "termsWord": "Terms",
+    "termsHint": "Opens Soirely’s Terms."
   },
   "roles": {
     "owner": "Propriétaire",

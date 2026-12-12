@@ -42,6 +42,7 @@ import Svg, { Path } from 'react-native-svg';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
+import { useTermsInForce } from '../termsInForce.ts';
 import { usePushTaps } from '../appPush.ts';
 import { useHeldScreen } from '../heldScreenOpens.ts';
 import { type WaitingInvitations, useWaitingInvitations } from '../invitations.ts';
@@ -410,6 +411,7 @@ export function AppFrame({
     [],
   );
   const currencies = useCountryCurrencies(creating);
+  const terms = useTermsInForce();
   const [created, setCreated] = useState<{
     id: string;
     name: string;
@@ -976,9 +978,11 @@ export function AppFrame({
                       />
                     )
                   }
+                  terms={terms}
                   create={(walk) =>
                     createNewOrganisation(
-                      (organisation) => api.createOrganisation(organisation),
+                      (organisation) =>
+                        api.createOrganisation({ ...organisation, termsAccepted: terms }),
                       walk,
                     )
                   }
