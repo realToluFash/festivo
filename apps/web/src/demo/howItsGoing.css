@@ -764,7 +764,7 @@
   }
 
   .hig-scroll .queue-row > .queue-what {
-    flex: 1 1 15rem;
+    flex: 1 1 min(15rem, 100% - 32px - var(--spacePillEnd));
   }
 
   .hig-scroll .queue-controls {
@@ -773,7 +773,7 @@
 
   .hig-scroll .queue-tag {
     max-width: 100%;
-    padding-block: var(--spaceXxs);
+    padding-block: var(--spaceHair);
     font: var(--typePillWrapped);
   }
 

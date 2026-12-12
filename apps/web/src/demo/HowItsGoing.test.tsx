@@ -414,7 +414,10 @@ describe('/demo/how-its-going with Queue on the page (sc-156471)', () => {
     expect(cssRule('.hig-count-list', narrow)).toContain('repeat(2, minmax(0, 1fr))');
     const wide = mediaBlock('(width > 40rem)', sheet);
     expect(cssRule('.hig-scroll .queue-row', wide)).toContain('flex-wrap: wrap');
-    expect(cssRule('.hig-scroll .queue-row > .queue-what', wide)).toContain('flex: 1 1 15rem');
+    expect(cssRule('.hig-scroll .queue-row > .queue-what', wide)).toContain(
+      'flex: 1 1 min(15rem, 100% - 32px - var(--spacePillEnd))',
+    );
+    expect(cssRule('.hig-scroll .queue-tag', wide)).toContain('padding-block: var(--spaceHair)');
     expect(cssRule('.hig-scroll .queue-controls', wide)).toContain('margin-left: auto');
     expect(cssRule('.hig-scroll .queue-build-foot', wide)).toContain('flex-wrap: wrap');
     expect(cssRule('.hig-waiter-line', sheet)).toContain(
