@@ -31,6 +31,7 @@ import {
   ownThreads,
   rowDay,
   sectionsOf,
+  unsent,
 } from './MessagesModel.ts';
 import {
   NOW,
@@ -183,7 +184,7 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
           ? rowDay(draft.at.date, '', locale)
           : draft?.caught === true
             ? rowDay(STOP_AT.date, '', locale)
-            : draft == null || isScheduled(draft) || draft.outcome === 'tooLate'
+            : draft == null || isScheduled(draft) || draft.outcome === 'tooLate' || unsent(draft)
               ? ''
               : draft.time || NOW,
       lead: <GroupTile />,
