@@ -4,6 +4,7 @@ import type { AskConfirm } from '../../components/AskLayer.tsx';
 import { DRAFT_COUNTS, DRAFT_GUESTS } from '../guests/GuestsSample.ts';
 import { formatCount } from '../messages/MessagesSample.ts';
 import { W as MW } from '../messages/MessagesWords.ts';
+import { STOP_SEEN, type SoirelyStop, onSendPress, refusedNow } from '../messages/SoirelyStop.ts';
 import { LIVE, W, liveCounted, sayLive, t } from './EventsWords.ts';
 import type { SampleEvent } from './EventsSample.ts';
 
@@ -28,6 +29,7 @@ export const MAKE_LIVE_STATES = [
   'makeLiveOfferSent',
   'makeLiveOfferNotYet',
   'makeLiveOfferNotSent',
+  'makeLiveOfferMessagesStopped',
   'makeLiveOfferNobody',
   'makeLiveOfferRefused',
   'makeLiveOfferForbidden',
@@ -85,6 +87,7 @@ const SEEDS: Record<MakeLiveState, LiveSeed> = {
   makeLiveOfferSent: HOSTED_LIVE,
   makeLiveOfferNotYet: HOSTED_LIVE,
   makeLiveOfferNotSent: HOSTED_LIVE,
+  makeLiveOfferMessagesStopped: HOSTED_LIVE,
   makeLiveOfferNobody: HOSTED_LIVE,
   makeLiveOfferRefused: HOSTED_LIVE,
   makeLiveOfferForbidden: HOSTED_LIVE,
@@ -384,6 +387,7 @@ export interface MakeLive {
   turn: Turn;
   live: boolean;
   toast: 'madeLive' | 'queued' | null;
+  soirelyStop?: SoirelyStop;
 }
 
 const CLOSED: Turn = { at: 'closed' };
@@ -424,6 +428,7 @@ const STARTS: Record<MakeLiveState, MakeLive> = {
   makeLiveOfferSent: { turn: CLOSED, live: true, toast: 'queued' },
   makeLiveOfferNotYet: LIVE_NOW(CLOSED),
   makeLiveOfferNotSent: LIVE_NOW({ ...OFFER, failed: true }),
+  makeLiveOfferMessagesStopped: { ...LIVE_NOW(OFFER), soirelyStop: STOP_SEEN },
   makeLiveOfferNobody: LIVE_NOW({ at: 'stopped', why: 'nobody' }),
   makeLiveOfferRefused: LIVE_NOW({ at: 'stopped', why: 'nobody' }),
   makeLiveOfferForbidden: LIVE_NOW({ at: 'stopped', why: 'forbidden' }),
@@ -479,9 +484,10 @@ export function reduceMakeLive(s: MakeLive, action: LiveAction, reach: Reach): M
       if (turn.at === 'offer' && turn.sending) return s;
       return { ...s, turn: CLOSED, toast: null };
     case 'send':
-      return turn.at === 'offer' && !turn.sending
-        ? { ...s, turn: { ...turn, sending: true, failed: false } }
-        : s;
+      if (turn.at !== 'offer' || turn.sending) return s;
+      if (s.soirelyStop != null && onSendPress(s.soirelyStop) === 'refuse')
+        return { ...s, soirelyStop: refusedNow(s.soirelyStop) };
+      return { ...s, turn: { ...turn, sending: true, failed: false } };
     case 'sent':
       return turn.at === 'offer' && turn.sending ? { ...s, turn: CLOSED, toast: 'queued' } : s;
     case 'toastClosed':

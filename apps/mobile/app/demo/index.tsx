@@ -1,4 +1,4 @@
-import { BRIEFING_BOARDS } from '../../src/demo/briefing/briefingModel.ts';
+import { BRIEFING_BOARDS, BRIEFING_STOP_BOARDS } from '../../src/demo/briefing/briefingModel.ts';
 import { SHIFT_MESSAGE_BOARDS } from '../../src/demo/shiftNotices/shiftMessagesModel.ts';
 import { SHIFT_NOTICE_BOARDS } from '../../src/demo/shiftNotices/shiftNoticesModel.ts';
 import { type Href, router } from 'expo-router';
@@ -101,6 +101,7 @@ import { AUTO_BOARDS } from '../../src/demo/messages/AutomaticBoards.ts';
 import { isBeforeSentState } from '../../src/demo/messages/BeforeSent.ts';
 import { isSmsState } from '../../src/demo/messages/Sms.ts';
 import { isStopState } from '../../src/demo/messages/StopWriting.ts';
+import { isSoirelyStopState } from '../../src/demo/messages/SoirelyStop.ts';
 import { isReasonState } from '../../src/demo/messages/TrySms.ts';
 import { SEATING_BOARDS } from '../../src/demo/seating/SeatingBoards.ts';
 import { RUN_BOARDS, RUN_READ_BOARDS } from '../../src/demo/runView/runViewModel.ts';
@@ -116,6 +117,7 @@ import { MOVED_BOARDS, TEAM_BOARDS } from '../../src/demo/team/TeamBoards.ts';
 import {
   STAFF_LINK_BOARDS,
   STAFF_ROSTER_BOARDS,
+  STAFF_STOP_BOARDS,
   STAFF_TEXT_BOARDS,
 } from '../../src/demo/staffLink/StaffLinkBoards.ts';
 import { SHIFT_CLOCK_BOARDS, STAFF_HOURS_BOARDS } from '../../src/demo/shiftClock/boards.ts';
@@ -3114,7 +3116,8 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         !isSmsState(state) &&
         !isBellState(state) &&
         !isToState(state) &&
-        !isBeforeSentState(state),
+        !isBeforeSentState(state) &&
+        !isSoirelyStopState(state),
     ).map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
@@ -3156,6 +3159,19 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     boards: MESSAGES_BOARDS.filter(({ state }) => isStopState(state)).map(
       ({ title, what, href }) => ({ title, what, href: href as Href }),
     ),
+  },
+  {
+    page: 'Messages stopped by Soirely (sc-156159)',
+    boards: [
+      ...MESSAGES_BOARDS.filter(({ state }) => isSoirelyStopState(state)),
+      {
+        title: 'Make live · Send invitations, messages stopped by Soirely',
+        what: 'Messages are stopped in the offer; Send them refuses and the guests stay not yet invited',
+        href: '/demo/events/evt-draft-4?state=makeLiveOfferMessagesStopped',
+      },
+      ...STAFF_STOP_BOARDS,
+      ...BRIEFING_STOP_BOARDS,
+    ].map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
     page: 'Seating · A The room',

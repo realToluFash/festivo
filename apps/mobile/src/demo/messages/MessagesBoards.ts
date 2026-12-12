@@ -8,6 +8,22 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   ...BELL_BOARDS,
   ...BEFORE_SENT_BOARDS,
   first: ['first time', 'No conversations; the composer waits'],
+  messagesStopped: [
+    'stopped by Soirely',
+    'Messages are stopped above the composer; Send refuses and keeps the message',
+  ],
+  messagesStoppedAtSend: [
+    'stopped by Soirely while sending',
+    'No notice yet; the check’s Send refuses, then the notice shows',
+  ],
+  messagesStoppedCaught: [
+    'stopped by Soirely, Who it reached',
+    'Not sent: messages stopped · 2, each text cancelled while it waited for 09:00',
+  ],
+  messagesStoppedWhole: [
+    'stopped by Soirely, a scheduled message',
+    'Not sent · Messages stopped; cancelled by Soirely, the credits back',
+  ],
   heldList: [
     'waiting for credits',
     'Six held, in the order held; Credits cannot be added in the app',

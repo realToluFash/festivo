@@ -2,6 +2,7 @@ import { EVENT_OF_KEY, sampleEvent } from '../events/EventsSample.ts';
 import { LINK_CHARS, asSent, smsParts, textCost } from '../events/MakeLive.ts';
 import { ORG, formatCount } from '../messages/MessagesSample.ts';
 import { W, WW, say } from '../messages/MessagesWords.ts';
+import { STOP_SEEN, onSendPress, refusedNow } from '../messages/SoirelyStop.ts';
 import {
   type LinkState,
   type Texting,
@@ -166,6 +167,20 @@ export function checkOf(costs: readonly number[], credits: number, m = 0, k = 0)
 
 export function costOfText(s: LinkState): number {
   return textCostOf(s.who.mobile, s.trail);
+}
+
+export const MESSAGES_STOPPED = 'messagesStopped';
+
+export function stoppedSeed(): LinkState {
+  return { ...textSeed('smsOn'), soirelyStop: STOP_SEEN };
+}
+
+/** Text the link while Soirely has stopped the organisation's messages: refused, and no check opens. */
+export function pressTextLink(s: LinkState): LinkState {
+  if (s.soirelyStop != null && onSendPress(s.soirelyStop) === 'refuse')
+    return { ...s, soirelyStop: refusedNow(s.soirelyStop) };
+
+  return askText(s, true);
 }
 
 export function askText(s: LinkState, open: boolean): LinkState {

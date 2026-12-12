@@ -53,6 +53,7 @@ import { MiniComposer } from './Composers.tsx';
 import { KeysClear } from './KeysClear.tsx';
 import { type Talk, partsOf } from './Conversation.tsx';
 import { MessagesList, rowName } from './MessagesList.tsx';
+import { onSendPress } from './SoirelyStop.ts';
 import {
   type Action,
   type Closed,
@@ -632,6 +633,10 @@ export function MessagesScreen({
     },
     onSend: () => {
       if (draft == null) return;
+      if (onSendPress(m.soirelyStop) === 'refuse') {
+        dispatch({ type: 'send' });
+        return;
+      }
       if (matchesNobody(draft)) {
         toHeadRef.current?.();
         readOut(W.nobodyMatches);

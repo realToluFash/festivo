@@ -1,0 +1,30 @@
+.hs-notice .sw-notice {
+  gap: var(--spaceMd);
+  padding: var(--spaceMd) var(--spaceLg);
+  border-radius: 14px;
+}
+
+.hs-notice-title,
+.hs-notice-body {
+  display: block;
+}
+
+.hs-notice-body {
+  margin-top: var(--spaceHair);
+  color: var(--colorInk);
+  font: 500 14px/1.45 var(--fontFamily);
+}
+
+.hs-refusal {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceXs);
+  margin: 0;
+  color: var(--colorInk);
+  font: 500 14px/1.45 var(--fontFamily);
+}
+
+.hs-refusal > :first-child {
+  flex: none;
+  margin-top: 3px;
+}

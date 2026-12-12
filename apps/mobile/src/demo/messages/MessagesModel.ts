@@ -107,6 +107,18 @@ import {
 } from './ToAudience.ts';
 import { idOf } from './ToSample.ts';
 import { reasonPerson } from './ReasonsSample.ts';
+import {
+  SOIRELY_STOP_STATES,
+  STOP_AT,
+  STOP_SEEN,
+  STOP_UNSEEN,
+  type SoirelyStop,
+  type SoirelyStopState,
+  isSoirelyStopState,
+  onConfirmPress,
+  onSendPress,
+  refusedNow,
+} from './SoirelyStop.ts';
 import { SMS_STATES, smsStart } from './Sms.ts';
 import { BELL_STATES } from './BellStates.ts';
 import {
@@ -264,6 +276,7 @@ export const MESSAGES_STATES = [
   ...BELL_STATES,
   ...HELD_STATES,
   ...NOT_CANCELLED_STATES,
+  ...SOIRELY_STOP_STATES,
   'invitedNote',
   'invitedPlain',
   'invitedLoading',
@@ -343,6 +356,8 @@ export interface Draft {
   paused?: boolean;
   /** sc-3963: Soirely cancelled it because its event finished first. */
   finished?: boolean;
+  /** sc-156159: Soirely cancelled it when the organisation's messages were stopped. */
+  caught?: boolean;
   /** The To choices that match nobody in this sample. */
   zero: readonly ToGroup[];
   /** The fields over their limit at the last Send, kept until each is short enough. */
@@ -505,6 +520,7 @@ export interface Messages {
   toOffline?: boolean;
   toUnloaded?: readonly Unloaded[];
   toAddresses?: boolean;
+  soirelyStop?: SoirelyStop;
 }
 
 export function blankDraft(): Draft {
@@ -731,6 +747,30 @@ function scheduledStart(change: Partial<Draft>): Messages {
   return { ...BASE, kept: [], thread, draft: { ...draft, ...change }, open: { kind: 'draft' } };
 }
 
+const CAUGHT: Partial<Draft> = {
+  step: 'cancelled',
+  cancelledAt: STOP_AT.time,
+  time: STOP_AT.time,
+  cancelledBy: SOIRELY,
+  caught: true,
+};
+
+function soirelyStopStart(state: SoirelyStopState, wide: boolean): Messages {
+  const seen = { sample: 'stopCaught', soirelyStop: STOP_SEEN } as const;
+  const kept = [{ ...SCHED, draft: { ...SCHED.draft, ...CAUGHT } }];
+
+  switch (state) {
+    case 'messagesStopped':
+      return { ...startOf('write', wide), ...seen, kept };
+    case 'messagesStoppedAtSend':
+      return { ...startOf('write', wide), soirelyStop: STOP_UNSEEN };
+    case 'messagesStoppedCaught':
+      return { ...BASE, ...seen, kept, open: { kind: 'reached', of: 'parking' } };
+    case 'messagesStoppedWhole':
+      return { ...scheduledStart(CAUGHT), ...seen, open: wide ? { kind: 'draft' } : null };
+  }
+}
+
 /** Where a `?state=` opens; `wide` is the iPad, where a conversation stays open beside the list. */
 const START_ROW: ChangeRow = {
   what: [W.newStartTime],
@@ -812,6 +852,7 @@ function toMessagesStart(state: ToState): Messages {
 
 export function startOf(state: MessagesState | null, wide: boolean): Messages {
   if (isToState(state)) return toMessagesStart(state);
+  if (isSoirelyStopState(state)) return soirelyStopStart(state, wide);
   const drafted = state == null ? undefined : DRAFTED[state];
   if (drafted != null)
     return {
@@ -1481,14 +1522,14 @@ export function reduce(m: Messages, action: Action): Messages {
     }
     case 'send': {
       const draft = m.draft;
-      if (
-        m.closed != null ||
-        readsOnly(m) ||
-        draft == null ||
-        !canSend(draft) ||
-        matchesNobody(draft)
-      )
-        return m;
+      if (m.closed != null || readsOnly(m) || draft == null || !canSend(draft)) return m;
+      if (m.soirelyStop != null && onSendPress(m.soirelyStop) === 'refuse')
+        return {
+          ...stepped(m, ['preview'], 'write'),
+          picking: false,
+          soirelyStop: refusedNow(m.soirelyStop),
+        };
+      if (matchesNobody(draft)) return m;
       const toRefused = toRefusalOf(draft.audience, bookOf(m).groups);
       if (toRefused != null) return { ...m, picking: false, draft: { ...draft, toRefused } };
       const over = overOf(draft);
@@ -1502,6 +1543,11 @@ export function reduce(m: Messages, action: Action): Messages {
       );
     case 'confirm': {
       if (m.draft?.step !== 'check' || answering(m.draft)) return m;
+      if (m.soirelyStop != null && onConfirmPress(m.soirelyStop) === 'refuse')
+        return {
+          ...withDraft(m, (draft) => ({ ...answered(draft), step: 'write' })),
+          soirelyStop: refusedNow(m.soirelyStop),
+        };
 
       return withDraft(unsaidAll(m), (draft) =>
         draft.step === 'check' && !answering(draft)

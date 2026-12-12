@@ -2,6 +2,7 @@ import type { Finished, Reach, ShiftNotice } from '../shiftNotices/shiftNoticesM
 import type { LinkStatus, Trail } from '../staffLink/StaffLinkModel.ts';
 import { type OnRoster, rosterOrder, sampleRoster } from '../staffLink/StaffRosterModel.ts';
 import { TW } from '../staffLink/StaffTextModel.ts';
+import { STOP_SEEN, type SoirelyStop } from '../messages/SoirelyStop.ts';
 
 /** The briefing on the event's Staff page on every layout (sc-3917, sc-138190, Staffing.dc.html › Tweaks › Briefing, rows two and four), the web's demo rules on the app's roster sample. */
 export type Brief = 'read' | 'sent' | 'none' | 'changed';
@@ -423,6 +424,7 @@ export interface BriefingStart {
   /** 22:40 the night before (sc-3946): every shift starts after 09:00 and the event is not Happening now, so texts wait. */
   quiet: boolean;
   result: { lines: string[]; held: string[] } | null;
+  soirelyStop: SoirelyStop | null;
 }
 
 function start(o: Partial<BriefingStart> & Pick<BriefingStart, 'title' | 'what'>): BriefingStart {
@@ -448,6 +450,7 @@ function start(o: Partial<BriefingStart> & Pick<BriefingStart, 'title' | 'what'>
     sendFails: false,
     quiet: false,
     result: null,
+    soirelyStop: null,
     ...o,
   };
 }
@@ -735,6 +738,12 @@ const STATES = {
       side: { kind: 'check', target: 'all' },
       sendFails: true,
     }),
+  messagesStopped: () =>
+    start({
+      title: 'Messages stopped by Soirely',
+      what: 'Messages are stopped above the send buttons; each refuses with no check, and Copy link still works',
+      soirelyStop: STOP_SEEN,
+    }),
 } satisfies Record<string, () => BriefingStart>;
 
 export type BriefingState = keyof typeof STATES;
@@ -751,13 +760,19 @@ export function briefingStart(state: BriefingState): BriefingStart {
 
 /** The roster under the briefing: no Text links before epic 36 ships, the roster read-only with staff.read only, and Text links to {n} otherwise. */
 export function rosterUnder(state: BriefingState): 'populated' | 'smsReadOnly' | 'smsOn' {
-  if (state === 'notLive') return 'populated';
+  if (state === 'notLive' || state === 'messagesStopped') return 'populated';
 
   return state === 'readOnly' ? 'smsReadOnly' : 'smsOn';
 }
 
-export const BRIEFING_BOARDS = BRIEFING_STATES.map((state) => ({
+const boardOf = (state: BriefingState) => ({
   title: `Briefing · ${STATES[state]().title}`,
   what: STATES[state]().what,
   href: `/demo/events/evt-wed-4?area=staff&staff=${rosterUnder(state)}&briefing=${state}`,
-}));
+});
+
+export const BRIEFING_BOARDS = BRIEFING_STATES.filter((state) => state !== 'messagesStopped').map(
+  boardOf,
+);
+
+export const BRIEFING_STOP_BOARDS = [boardOf('messagesStopped')];

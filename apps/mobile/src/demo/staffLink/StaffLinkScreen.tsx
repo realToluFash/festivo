@@ -24,6 +24,8 @@ import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
 import { QuietLine } from '../../components/messages/QuietLine.tsx';
 import { Notice } from '../../components/Notice.tsx';
+import { refusalOf } from '../messages/SoirelyStop.ts';
+import { StopNotice, StopRefusalLine } from '../messages/SoirelyStopParts.tsx';
 import {
   ISSUE_MS,
   type LinkState,
@@ -54,6 +56,7 @@ import {
 import { RW, keep, personOf, removeKept, restoreKept } from './StaffRosterModel.ts';
 import {
   BALANCE,
+  MESSAGES_STOPPED,
   QUIET_ENDS,
   SENT_MS,
   TW,
@@ -63,9 +66,11 @@ import {
   creditsNow,
   offersText,
   pressText,
+  pressTextLink,
   reportedSent,
   reportedUndelivered,
   setCredits,
+  stoppedSeed,
   textSeed,
   textStateOf,
   textingFor,
@@ -102,6 +107,7 @@ export function StaffLinkRoute() {
           view,
         );
   const first = (): LinkState => {
+    if (person == null && params.state === MESSAGES_STOPPED) return stoppedSeed();
     if (person == null && texted != null) return textSeed(texted);
     const s = fromList();
     if (person == null || credits == null || Number.isNaN(credits)) return s;
@@ -303,6 +309,11 @@ function StaffLink({ first, fromRoster }: { first: () => LinkState; fromRoster: 
 
   const actions = !acts(s) ? null : (
     <View style={styles.actions}>
+      <StopRefusalLine
+        refusal={refusalOf('staffLink')}
+        press={s.soirelyStop?.refused ?? 0}
+        testID="staffLink.soirelyStop.refused"
+      />
       {s.failed && (
         <View style={styles.failed} accessibilityRole="alert" testID="staffLink.failed">
           <Glyph name="alert" size={18} ink={tokens.colorBrokenText} />
@@ -354,11 +365,12 @@ function StaffLink({ first, fromRoster }: { first: () => LinkState; fromRoster: 
           </View>
         </View>
       )}
+      {texts && <StopNotice stop={s.soirelyStop} testID="staffLink.soirelyStop.notice" />}
       {texts && (
         <PrimaryButton
           ref={textOpener}
           label={TW.text}
-          onPress={() => apply(askText(s, true))}
+          onPress={() => apply(pressTextLink(s))}
           testID="staffLink.text"
         />
       )}

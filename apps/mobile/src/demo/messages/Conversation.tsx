@@ -56,12 +56,15 @@ import {
   NOW,
   TELL,
   OTHER_CHANNELS,
+  ORG,
 } from './MessagesSample.ts';
 import { NOTE_SENT, changeTitle } from './TellKinds.ts';
 import { CHANNEL_IN_LINE, CHANNEL_WORD, type ChannelKey, W, say } from './MessagesWords.ts';
 import { Preview } from './Preview.tsx';
 import { previewOf, previewOffOf } from './PreviewModel.ts';
 import { RefusedSave } from './RefusedSave.tsx';
+import { STW, caughtWholeLines, refusalOf } from './SoirelyStop.ts';
+import { StopNotice, StopRefusalLine } from './SoirelyStopParts.tsx';
 import { SW, pausedWaits, sayNobody, scheduledEnd } from './ScheduledSave.ts';
 import { clockNote } from './Sms.ts';
 import { SMSW } from './SmsWords.ts';
@@ -694,10 +697,24 @@ function ownParts(talk: Talk, followUp: string): Own {
         <>
           {earlier}
           {draft.cancelled && talk.wide && <StatusLine text={W.cancelled} />}
+          <StopRefusalLine
+            refusal={refusalOf('composer')}
+            press={m.soirelyStop?.refused ?? 0}
+            end
+            testID="messages.soirelyStop.refused"
+          />
         </>
       ),
       align: 'end',
-      foot: composer(true),
+      foot:
+        m.soirelyStop?.seen === true ? (
+          <View style={styles.stopFoot}>
+            <StopNotice stop={m.soirelyStop} testID="messages.soirelyStop.notice" />
+            {composer(true)}
+          </View>
+        ) : (
+          composer(true)
+        ),
       writing: true,
     };
   if (draft.step === 'preview')
@@ -790,6 +807,7 @@ function ownParts(talk: Talk, followUp: string): Own {
 
 /** How a scheduled message stands: Scheduled, or how it ended. */
 function scheduledWord(draft: Draft, locale: string): string {
+  if (draft.caught === true) return STW.rowStatus;
   if (draft.step === 'cancelled') return W.cancelledTag;
   if (draft.outcome === 'sent') return say.onPageTold(toldBy(draft.channels, locale));
 
@@ -846,7 +864,16 @@ function scheduledParts(talk: Talk, draft: Draft): Parts {
       align: 'start',
       foot: <PreviewBar onEdit={() => dispatch({ type: 'edit' })} onSave={talk.onSaveScheduled} />,
     };
-  if (end === 'cancelled')
+  if (end === 'cancelled' && draft.caught === true) {
+    const caught = caughtWholeLines(draft.channels, ORG, talk.locale);
+    rest = (
+      <SystemLine
+        text={caught.line}
+        {...(caught.more == null ? {} : { more: caught.more })}
+        glyph="x"
+      />
+    );
+  } else if (end === 'cancelled')
     rest = (
       <SystemLine
         text={say.cancelledBy(draft.cancelledBy ?? READER, draft.cancelledAt ?? '')}
@@ -1188,6 +1215,7 @@ export function partsOf(talk: Talk, open: Exclude<Open, null | { kind: 'reached'
 
 const styles = StyleSheet.create({
   goesOverFoot: { marginBottom: tokens.spaceSm },
+  stopFoot: { gap: tokens.spaceSm },
   goes: {
     alignSelf: 'flex-end',
     maxWidth: '86%',
