@@ -1,32 +1,38 @@
-/** What New message's conversation remembers of the check held on a phone: whether the host dragged it, and whether a press on it has failed, so a retry waiting after a failure stays where the failure left it (sc-137714, qa6's #144123 on sc-134695); and whether Send was last refused beside To (sc-31556). */
-export type Hold = { dragged: boolean; failed: boolean; toRefused: boolean };
+/** What New message's conversation remembers of the check held on a phone: whether the host dragged it, and whether a press on it has failed, so a retry waiting after a failure stays where the failure left it (sc-137714, qa6's #144123 on sc-134695); and where Send was last refused (sc-31556). */
+export type Hold = { dragged: boolean; failed: boolean; refusedAt: RefusedAt | null };
 
-export const HOLD_STARTS: Hold = { dragged: false, failed: false, toRefused: false };
+/** Where the line of a refused Send is: beside To, at the composer's head (the line over it, or the Subject's), or at its end under the Message. */
+export type RefusedAt = 'to' | 'head' | 'end';
+
+export const HOLD_STARTS: Hold = { dragged: false, failed: false, refusedAt: null };
 
 export type HoldEvent =
   | { kind: 'drag'; kept: boolean }
   | { kind: 'holdChanged' }
-  | { kind: 'settleAfresh' }
+  | { kind: 'settleAfresh'; refusedAt: RefusedAt | null }
   | { kind: 'sendPressed' }
-  | { kind: 'toRefused' }
+  | { kind: 'refused'; at: RefusedAt }
+  | { kind: 'written' }
   | { kind: 'pressFailed' }
   | { kind: 'pressAgain' };
 
-/** Only a drag made while the check is held, or while the whole page scrolls, is kept, and a check opening drops it, so a drag while writing never keeps a check from opening at its top. A press failing drops the drag, as its line shows at the check's end; pressing again keeps both. */
+/** Only a drag made while the check is held, or while the whole page scrolls, is kept, and a check opening drops it, so a drag while writing never keeps a check from opening at its top. A press failing drops the drag, as its line shows at the check's end; pressing again keeps both. Each refused Send drops the drag and takes the page to its line, until the words change. */
 export function holdAfter(hold: Hold, event: HoldEvent): Hold {
   switch (event.kind) {
     case 'drag':
-      return { ...hold, dragged: event.kept, toRefused: false };
+      return { ...hold, dragged: event.kept, refusedAt: null };
     case 'settleAfresh':
-      return { ...hold, dragged: false, toRefused: false };
+      return { ...hold, dragged: false, refusedAt: event.refusedAt };
     case 'sendPressed':
-      return { ...hold, toRefused: false };
-    case 'toRefused':
-      return { ...hold, dragged: false, toRefused: true };
+      return { ...hold, refusedAt: null };
+    case 'refused':
+      return { ...hold, dragged: false, refusedAt: event.at };
+    case 'written':
+      return hold.refusedAt === 'to' ? hold : { ...hold, refusedAt: null };
     case 'holdChanged':
       return HOLD_STARTS;
     case 'pressFailed':
-      return { dragged: false, failed: true, toRefused: false };
+      return { dragged: false, failed: true, refusedAt: null };
     case 'pressAgain':
       return hold;
   }
@@ -44,12 +50,15 @@ export function settleTo({
   heldAtTop: boolean;
   hold: Hold;
   measured: boolean;
-  /** The whole page scrolls; `footFirst` while the composer's head is what to show, its refusal or the Subject being typed. */
+  /** The whole page scrolls; `footFirst` while the Subject is typed. A refusal's place wins over it, as Send moves the focus only after it settles. */
   sideways?: { footFirst: boolean } | undefined;
 }): SettleTo {
   if ((heldAtTop || sideways != null) && hold.dragged) return 'stays';
-  if (!heldAtTop && sideways != null && hold.toRefused) return 'toHead';
-  if (!heldAtTop && sideways?.footFirst === true) return 'footTop';
+  if (!heldAtTop && sideways != null) {
+    if (hold.refusedAt === 'to') return 'toHead';
+    if (hold.refusedAt === 'head') return 'footTop';
+    if (hold.refusedAt === null && sideways.footFirst) return 'footTop';
+  }
   if (hold.failed) return 'end';
 
   return heldAtTop && measured ? 'checkTop' : 'end';

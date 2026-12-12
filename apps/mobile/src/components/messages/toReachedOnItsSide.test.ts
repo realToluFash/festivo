@@ -41,4 +41,15 @@ describe('New message on a phone on its side with the keys up (sc-31556, on qa6â
       );
     }
   });
+
+  it('counts each refusal by the composer, and settles where its line is', () => {
+    const outside = messages.slice(0, messages.indexOf('function NewPage('));
+    expect(outside).toContain('setSendRefusals((was) => was + 1);');
+    expect(outside.match(/refuseSend\(\{/g)).toHaveLength(7);
+    expect(outside).not.toMatch(/change\(\(was\) => \(\{[^;]*\bline(,|: (t\(|refusalLine))/);
+    expect(page).toContain(
+      "draft.line != null || refused.subject != null ? 'head' : refusedField;",
+    );
+    expect(page).toContain("{ kind: 'refused', at: refusedNow.current }");
+  });
 });

@@ -131,7 +131,14 @@ import {
   unsent,
   writtenOf,
 } from '../../kit/scheduledMessages.ts';
-import { HOLD_STARTS, type Hold, holdAfter, settleTo, toHeadAt } from '../../kit/checkSettle.ts';
+import {
+  HOLD_STARTS,
+  type Hold,
+  holdAfter,
+  type RefusedAt,
+  settleTo,
+  toHeadAt,
+} from '../../kit/checkSettle.ts';
 import { hiddenAtFoot } from '../../kit/keyboard.ts';
 import { onItsSideTyping } from '../../kit/createWalk.ts';
 import { meshFor } from '../../kit/today.ts';
@@ -448,6 +455,7 @@ export function EventMessages({
   const [book, setBook] = useState<AudienceBook | null>(null);
   const [toRefused, setToRefused] = useState<string | null>(null);
   const [toRefusals, setToRefusals] = useState(0);
+  const [sendRefusals, setSendRefusals] = useState(0);
   const [failed, setFailed] = useState<Readonly<Record<Unloaded, boolean>>>({
     saved: false,
     guests: false,
@@ -922,6 +930,12 @@ export function EventMessages({
     });
   };
 
+  /** Send refused by the composer: its line over it or under a field, counted so the same refusal twice shows twice. */
+  const refuseSend = (said: Partial<Draft>) => {
+    setSendRefusals((was) => was + 1);
+    change((was) => ({ ...was, ...said }));
+  };
+
   const nobody = (to: Who) => {
     setCounts((was) => ({ ...was, [whoKey(to)]: 0 }));
     setToRefusals((was) => was + 1);
@@ -932,7 +946,7 @@ export function EventMessages({
 
   const refuse = (problem: Exclude<SendProblem, { kind: 'nobody' | 'lost' }>) => {
     if (problem.kind === 'fields') {
-      change((was) => ({ ...was, step: { kind: 'write' }, refused: problem, cancelled: false }));
+      refuseSend({ step: { kind: 'write' }, refused: problem, cancelled: false });
       const field = problem.subject != null ? subjectRef : bodyRef;
       setTimeout(() => focusChecked(field), 50);
 
@@ -940,7 +954,7 @@ export function EventMessages({
     }
     const line = refusalWords(problem, t);
 
-    change((was) => ({ ...was, step: { kind: 'write' }, line, cancelled: false }));
+    refuseSend({ step: { kind: 'write' }, line, cancelled: false });
   };
 
   const chooseNone = () => {
@@ -961,7 +975,7 @@ export function EventMessages({
     const count = quickOf(to) == null ? countOf(to, counts) : null;
     const refusal = audienceRefusal(to, deletedGroups(to, groups), count);
     if (refusal == null) return false;
-    change((was) => ({ ...was, line: refusalLine(refusal, t) }));
+    refuseSend({ line: refusalLine(refusal, t) });
 
     return true;
   };
@@ -975,11 +989,10 @@ export function EventMessages({
     if (first != null) {
       const still = overLimits(written.subject, written.message);
 
-      change((was) => ({
-        ...was,
+      refuseSend({
         over: (['subject', 'message'] as const).filter((field) => still[field] != null),
         line: null,
-      }));
+      });
       setTimeout(() => focusChecked(first === 'subject' ? subjectRef : bodyRef), 50);
 
       return;
@@ -1015,11 +1028,7 @@ export function EventMessages({
 
         if (problem.kind === 'nobody') nobody(written.to);
         else if (problem.kind === 'lost')
-          change((was) => ({
-            ...was,
-            step: { kind: 'write' },
-            line: t('eventMessages.figuresFailed'),
-          }));
+          refuseSend({ step: { kind: 'write' }, line: t('eventMessages.figuresFailed') });
         else refuse(problem);
       },
     );
@@ -1050,11 +1059,7 @@ export function EventMessages({
 
         if (problem.kind === 'nobody') nobody(written.to);
         else if (problem.kind === 'lost')
-          change((was) => ({
-            ...was,
-            step: { kind: 'write' },
-            line: t('eventMessages.figuresFailed'),
-          }));
+          refuseSend({ step: { kind: 'write' }, line: t('eventMessages.figuresFailed') });
         else refuse(problem);
       },
     );
@@ -1344,12 +1349,11 @@ export function EventMessages({
           const problem = sendProblem(error);
 
           if (problem.kind === 'lost')
-            change((was) => ({
-              ...was,
+            refuseSend({
               step: { kind: 'write' },
               line: t('eventMessages.lost'),
               cancelled: false,
-            }));
+            });
           else if (problem.kind === 'nobody') nobody(written.to);
           else refuse(problem);
         },
@@ -2151,6 +2155,7 @@ export function EventMessages({
           setTimeout(() => moveScreenReaderFocus(sendRef.current), 350);
         }}
         miniTo={chip(draft.written.to)}
+        refusals={sendRefusals}
         to={{
           chip: chip(draft.written.to),
           refused: toRefused,
@@ -2906,6 +2911,7 @@ function NewPage({
   counts,
   limits,
   miniTo,
+  refusals,
   headRef,
   checkRef,
   chipRef,
@@ -2941,6 +2947,8 @@ function NewPage({
   counts: Counts;
   limits: Record<'subject' | 'message', string>;
   miniTo: string;
+  /** How many times the composer has refused Send, so the same refusal twice still shows its line. */
+  refusals: number;
   headRef: RefObject<TextHandle | null>;
   checkRef: RefObject<TextHandle | null>;
   chipRef: RefObject<ViewInstance | null>;
@@ -3013,8 +3021,10 @@ function NewPage({
   const notSent = step.kind === 'check' ? (step.going?.notSent ?? null) : null;
   // Once the check has been dragged it stays where it was left, as the keys go down or the figures land (sc-137714).
   const hold = useRef<Hold>(HOLD_STARTS);
-  const lined = draft.line != null;
-  const refusedSideways = sideways && lined;
+  const refusedField = refused.message != null ? 'end' : null;
+  const refusedAt: RefusedAt | null =
+    draft.line != null || refused.subject != null ? 'head' : refusedField;
+  const refusedNow = useRef(refusedAt);
   const settle = useCallback(() => {
     const { content, height } = sideways ? pageView.current : view.current;
     const { streamAt, footAt, toAt, lineFoot } = pageView.current;
@@ -3026,9 +3036,7 @@ function NewPage({
       heldAtTop,
       hold: hold.current,
       measured: checkAt != null && height > 0,
-      sideways: sideways
-        ? { footFirst: lined || subjectRef.current?.isFocused() === true }
-        : undefined,
+      sideways: sideways ? { footFirst: subjectRef.current?.isFocused() === true } : undefined,
     });
     still.current?.scrollTo({ y: 0, animated: false });
     // A failed press's line is the check's last, over a composer that scrolls too.
@@ -3050,15 +3058,26 @@ function NewPage({
         y: Math.min(checkAt, Math.max(content - height, 0)),
         animated: false,
       });
-  }, [heldAtTop, sideways, lined, reduced, subjectRef]);
+  }, [heldAtTop, sideways, reduced, subjectRef]);
 
   useLayoutEffect(() => {
     hold.current = holdAfter(hold.current, { kind: 'holdChanged' });
   }, [heldAtTop]);
 
   useLayoutEffect(() => {
-    hold.current = holdAfter(hold.current, { kind: 'settleAfresh' });
-  }, [sideways, refusedSideways]);
+    hold.current = holdAfter(hold.current, { kind: 'written' });
+  }, [written]);
+
+  useLayoutEffect(() => {
+    refusedNow.current = refusedAt;
+  }, [refusedAt]);
+
+  useLayoutEffect(() => {
+    hold.current = holdAfter(hold.current, {
+      kind: 'settleAfresh',
+      refusedAt: refusedNow.current,
+    });
+  }, [sideways]);
 
   useLayoutEffect(() => {
     hold.current = holdAfter(hold.current, {
@@ -3066,14 +3085,23 @@ function NewPage({
     });
   }, [notSent]);
 
-  // After the others, as a refusal that closes the check or drops a line starts the hold afresh in the same commit.
+  // After the others, as a refusal that closes the check starts the hold afresh in the same commit.
   const refusalsSeen = useRef(to.refusals);
   useLayoutEffect(() => {
     if (refusalsSeen.current === to.refusals) return;
     refusalsSeen.current = to.refusals;
-    hold.current = holdAfter(hold.current, { kind: 'toRefused' });
+    hold.current = holdAfter(hold.current, { kind: 'refused', at: 'to' });
     settle();
   }, [to.refusals, settle]);
+
+  const sendRefusalsSeen = useRef(refusals);
+  useLayoutEffect(() => {
+    if (sendRefusalsSeen.current === refusals) return;
+    sendRefusalsSeen.current = refusals;
+    if (refusedNow.current == null) return;
+    hold.current = holdAfter(hold.current, { kind: 'refused', at: refusedNow.current });
+    settle();
+  }, [refusals, settle]);
 
   const toHead = (
     <View
