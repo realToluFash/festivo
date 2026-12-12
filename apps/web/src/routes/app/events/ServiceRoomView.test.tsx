@@ -766,12 +766,18 @@ describe('Service room, each request action from the panel', () => {
   );
 });
 
-describe('Service room, the Show switch in a narrow desk window (sc-159873)', () => {
-  it('from 641 px goes onto more lines between buttons, never shrinking one below its words', () => {
-    const own = mediaBlock('(width > 40rem)', ROOM_CSS.slice(ROOM_CSS.indexOf('(sc-159873)')));
-    expect(cssRule('.rk-views', own)).toContain('flex-wrap: wrap');
-    expect(cssRule('.rk-view', own)).toContain('flex: none');
-    expect(cssRule('.rk-view', own)).toContain('max-width: 100%');
-    expect(cssRule('.rk-view', own)).toContain('overflow-wrap: normal');
+describe('Service room, the Show switch in a narrow desk window (sc-159873, sc-160540)', () => {
+  it('at every width goes onto more lines between buttons, never shrinking one below its words', () => {
+    expect(cssRule('.rk-views', ROOM_CSS)).toContain('flex-wrap: wrap');
+    expect(cssRule('.rk-view', ROOM_CSS)).toContain('flex: none');
+    expect(cssRule('.rk-view', ROOM_CSS)).toContain('max-width: 100%');
+    expect(cssRule('.rk-view', ROOM_CSS)).toContain('overflow-wrap: normal');
+    expect(ROOM_CSS).not.toContain('@media (width > 40rem)');
+  });
+
+  it('up to 640 px takes Service’s gutter as its edge', () => {
+    expect(cssRule('.sf .rk-views', mediaBlock('(width <= 40rem)', ROOM_CSS))).toContain(
+      'padding-inline: 0;',
+    );
   });
 });
