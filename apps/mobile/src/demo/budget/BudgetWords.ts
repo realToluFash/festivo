@@ -4,6 +4,7 @@ import type { CeilingState } from './BudgetModel.ts';
 export const W = {
   budget: 'Budget',
   live: 'Live',
+  guestCountsChanged: 'The guest counts changed',
   rangeLine: 'The lower figure is settled; the upper is if everybody still to answer says yes.',
   markPaid: 'Mark paid',
   markingPaid: 'Marking paid…',
@@ -175,6 +176,9 @@ export const say = {
     `${amount} less than scheduled. The difference stays visible; nothing absorbs it.`,
   paymentFor: (vendor: string, what: string, event: string) => `${vendor} · ${what} · ${event}`,
   due: (date: string) => `Due ${date}`,
+  totalSame: (opening: string) => `${opening}, so the total is the same.`,
+  upperMoved: (opening: string, amount: string, up: boolean) =>
+    `${opening}, so the settled total is the same and the upper figure went ${up ? 'up' : 'down'} by ${amount}.`,
   rateChanged: (who: string, cost: string, rate: string, amount: string, up: boolean) =>
     `${who} changed ${cost} to ${rate}, so the settled total went ${up ? 'up' : 'down'} by ${amount}.`,
   shareMoved: (name: string, amount: string, up: boolean) =>

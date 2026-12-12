@@ -133,6 +133,7 @@ import {
   type GuestDataRetentionPage,
   asGuestDataRetentionPage,
 } from './guestDataRetention.ts';
+import { type AssistantAnswer, type AssistantAsk, asAssistantAnswer } from './assistantChat.ts';
 import { type AssistantSwitch, asAssistantSwitch } from './assistantSwitch.ts';
 import { type OrganisationExportPage, asOrganisationExportPage } from './organisationExport.ts';
 import { type TheirDataPage, type TheirStart, asTheirDataPage } from './theirData.ts';
@@ -207,6 +208,12 @@ import {
   type TableShape,
   versionTag,
 } from './seating.ts';
+import {
+  type SeatingLayout,
+  type SeatingLayouts,
+  asSeatingLayout,
+  asSeatingLayouts,
+} from './seatingLayouts.ts';
 import { type SeatingNumbers, asSeatingNumbers } from './seatingPresence.ts';
 import {
   type StaffAnswer,
@@ -1660,6 +1667,9 @@ export interface RequestOptions {
   /** Skip the Authorization header — for sign-in and guest routes. */
   anonymous?: boolean;
 }
+
+const LAYOUT_SHAPE =
+  'The API answered a seating layout in a shape this client does not know. Check SeatingLayoutsController in services/api.';
 
 const DISH_SHAPE =
   'The API answered the menu library in a shape this client does not know. Check DishSerialiser in services/api.';
@@ -3400,6 +3410,21 @@ export class ApiClient {
     );
   }
 
+  /** One turn about an event (sc-3982): refused `assistant_off` (403), `assistant_unavailable` or `assistant_busy` (503), `assistant_refused` (422), 429 with Retry-After, or 500 when it could not answer. */
+  async askAssistant(eventId: string, ask: AssistantAsk): Promise<AssistantAnswer> {
+    const answer = asAssistantAnswer(
+      await this.post<unknown>(`/api/assistant/events/${encodeURIComponent(eventId)}/chat`, ask),
+    );
+
+    if (answer == null) {
+      throw new Error(
+        'The API answered /api/assistant/events/{id}/chat in a shape this client does not know. Check AssistantController in services/api.',
+      );
+    }
+
+    return answer;
+  }
+
   /** Data and control › Assistant (sc-3991): any member reads it. */
   async assistantSwitch(organisationId: string): Promise<AssistantSwitch> {
     return this.readAssistantSwitch(
@@ -4106,6 +4131,65 @@ export class ApiClient {
 
   async deleteSeatingPlan(eventId: string): Promise<Seating> {
     return this.seatingOf(await this.delete<{ seating?: unknown }>(this.seatingPath(eventId)));
+  }
+
+  /** The organisation's saved rooms (sc-4718); refused 403 without seating.manage. */
+  async seatingLayouts(organisationId: string): Promise<SeatingLayouts> {
+    const layouts = asSeatingLayouts(await this.get<unknown>(this.layoutsPath(organisationId)));
+
+    if (layouts == null) throw new Error(LAYOUT_SHAPE);
+
+    return layouts;
+  }
+
+  /** Saves the event's room, never its guests. Refused `validation_failed` on `name`, and 409 `seating_layout_limit`. */
+  async saveSeatingLayout(eventId: string, name: string): Promise<SeatingLayout> {
+    return this.layoutOf(
+      await this.post<{ layout?: unknown }>(
+        `/api/events/${encodeURIComponent(eventId)}/seating-layouts`,
+        { name },
+      ),
+    );
+  }
+
+  /** Refused `validation_failed` on `name`. */
+  async renameSeatingLayout(
+    organisationId: string,
+    layoutId: string,
+    name: string,
+  ): Promise<SeatingLayout> {
+    return this.layoutOf(
+      await this.patch<{ layout?: unknown }>(this.layoutPath(organisationId, layoutId), { name }),
+    );
+  }
+
+  async deleteSeatingLayout(organisationId: string, layoutId: string): Promise<void> {
+    await this.delete<unknown>(this.layoutPath(organisationId, layoutId));
+  }
+
+  /** The event's plan as a copy of the layout, nobody seated. Refused 409 `seating_plan_exists` once the event has a plan. */
+  async startSeatingPlanFromLayout(eventId: string, layoutId: string): Promise<Seating> {
+    return this.seatingOf(
+      await this.post<{ seating?: unknown }>(`${this.seatingPath(eventId)}/from-layout`, {
+        layoutId,
+      }),
+    );
+  }
+
+  private layoutOf(body: { layout?: unknown }): SeatingLayout {
+    const layout = asSeatingLayout(body.layout);
+
+    if (layout == null) throw new Error(LAYOUT_SHAPE);
+
+    return layout;
+  }
+
+  private layoutsPath(organisationId: string): string {
+    return `/api/orgs/${encodeURIComponent(organisationId)}/seating-layouts`;
+  }
+
+  private layoutPath(organisationId: string, layoutId: string): string {
+    return `${this.layoutsPath(organisationId)}/${encodeURIComponent(layoutId)}`;
   }
 
   /** With no colour, the least used. Refused `validation_failed` on `name`, and 409 `seating_section_limit`. */

@@ -39,6 +39,7 @@ import {
   audienceRefusal,
   deletedGroups,
   groupsOf,
+  rowWhen,
 } from '@soirely/domain';
 import { randomUUID } from 'expo-crypto';
 import {
@@ -101,7 +102,6 @@ import {
   messageTitle,
   missedBy,
   rowLine,
-  rowWhen,
   sendKey,
   sendFailed,
   sendProblem,
@@ -211,6 +211,7 @@ import { PhoneBar } from './PhoneBar.tsx';
 import { OverFrame } from '../FrameOverlay.tsx';
 import { Pushed } from './Pushed.tsx';
 import { AutomaticSent, sentChannels, sentTitle, sentWhen } from './AutomaticSent.tsx';
+import { InvitationSaid } from './Invitation.tsx';
 import { HeldPage } from './HeldPage.tsx';
 import {
   CheckCard,
@@ -2533,6 +2534,23 @@ export function EventMessages({
         locked={followTo}
       />
     ) : null;
+    const shownProgress =
+      shown == null ? null : countingDown(shown) ? (
+        <CountingOn
+          message={shown}
+          missed={missed}
+          eventId={event.id}
+          cancelRef={cancelRef}
+          onCancel={() => stopCountdown(shown, shown)}
+          onOver={() => overAfterMissed(shown, shown.id)}
+        />
+      ) : (
+        <SentMessage
+          message={shown}
+          notCancelled={wentLine(shown.id)}
+          onWho={() => setOpen({ kind: 'reached', id: shown.id, of: shown.id })}
+        />
+      );
     const conversation =
       shown == null ? (
         waiting
@@ -2542,6 +2560,19 @@ export function EventMessages({
           {stopLine}
           {footing === 'none' && <MessagesStopNotice testID="messages.stop.notice" />}
         </>
+      ) : open.kind === 'message' && shown.kind === 'invitation' ? (
+        <>
+          <InvitationSaid
+            message={shown}
+            eventId={event.id}
+            hosts={event.hosts}
+            line={linesOf(shown)}
+          >
+            {shownProgress}
+          </InvitationSaid>
+          {!countingDown(shown) && followStream}
+          {stopLine}
+        </>
       ) : open.kind === 'message' ? (
         <>
           <HostMessage
@@ -2550,22 +2581,7 @@ export function EventMessages({
             message={shown.message}
             {...linesOf(shown)}
           >
-            {countingDown(shown) ? (
-              <CountingOn
-                message={shown}
-                missed={missed}
-                eventId={event.id}
-                cancelRef={cancelRef}
-                onCancel={() => stopCountdown(shown, shown)}
-                onOver={() => overAfterMissed(shown, shown.id)}
-              />
-            ) : (
-              <SentMessage
-                message={shown}
-                notCancelled={wentLine(shown.id)}
-                onWho={() => setOpen({ kind: 'reached', id: shown.id, of: shown.id })}
-              />
-            )}
+            {shownProgress}
           </HostMessage>
           {!countingDown(shown) && followStream}
           {stopLine}

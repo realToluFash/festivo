@@ -57,6 +57,10 @@ import { ShapeMark } from '../StatusMark.tsx';
 import { TextAction, TurningMark } from '../SummaryRows.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
 import { BodyTitle } from '../Title.tsx';
+import type { Shown } from '../../kit/eventsList.ts';
+import { CardBackdrop } from '../EventCard.tsx';
+import { CardSays, GlassStep, OnCard, StepButton, SummaryCard } from '../Summary.tsx';
+import { LayoutPreview, LayoutsPanel, useLayoutsPick } from './SeatingLayoutsPick.tsx';
 import { SeatIcon } from './SeatingMarks.tsx';
 import { SeatingArrangePanel } from './SeatingArrangePanel.tsx';
 import { SeatingMiniMap } from './SeatingMiniMap.tsx';
@@ -71,6 +75,7 @@ import { type PlanLive, usePlanPresence } from './usePlanPresence.ts';
 import { type Said, useSeatingArrange } from './useSeatingArrange.ts';
 
 const PANEL_WIDTH = 300;
+const LAYOUT_CAPTION = 60;
 const UPRIGHT_ROOM = 560;
 const UPRIGHT_ROOM_LEAST = 160;
 const UPRIGHT_PANEL_END = tokens.space6xl * 3;
@@ -119,6 +124,7 @@ export function SeatingTablet({
   offlineAt,
   onPrint,
   printOpener,
+  card,
 }: {
   kind: Exclude<LayoutKind, 'phone'>;
   event: OrganisationEvent;
@@ -156,6 +162,8 @@ export function SeatingTablet({
   offlineAt: string | null;
   onPrint: () => void;
   printOpener: RefObject<ViewInstance | null>;
+  /** The event as its cards show it, under the no-plan card's words. */
+  card: Shown | null;
 }) {
   const { t } = useTranslation();
   const out = atAccessibilitySizes(useWindowDimensions().fontScale);
@@ -163,6 +171,8 @@ export function SeatingTablet({
   const offline = offlineAt != null;
   const [view, setView] = useState<SeatingView>('plan');
   const [starting, setStarting] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const [previewBox, setPreviewBox] = useState({ w: 0, h: 0 });
   const [deleting, setDeleting] = useState(false);
   const opener = useRef<ViewInstance>(null);
   const arrange = useSeatingArrange({
@@ -227,6 +237,29 @@ export function SeatingTablet({
     picking: party != null,
   });
   const presence = usePlanPresence(event.id, manages, live);
+  const pick = useLayoutsPick({
+    event,
+    offline,
+    onStarted: (now, name) => {
+      adopt(now);
+      setPicking(false);
+      tell({ tone: 'done', mark: 'tick', words: t('seating.layouts.used', { name }) });
+    },
+    onConflict: () => {
+      setPicking(false);
+      const conflict = () => tell({ tone: 'amber', words: t('seating.layouts.conflict') });
+      api.seating(event.id).then(
+        (now) => {
+          adopt(now);
+          conflict();
+        },
+        () => {
+          reload();
+          conflict();
+        },
+      );
+    },
+  });
   const [peopleOpen, setPeopleOpen] = useState(false);
   const { tell: tellChoice } = presence;
   const ownChoice = tabletChoiceOf(rows, {
@@ -259,16 +292,37 @@ export function SeatingTablet({
 
   const room =
     plan == null ? (
-      <NoPlan
-        manages={manages}
-        editable={editable}
-        offline={offline}
-        starting={starting}
-        onStart={() => {
-          setStarting(true);
-          onTab('arrange');
-        }}
-      />
+      picking ? (
+        <View
+          style={styles.centred}
+          onLayout={(e) =>
+            setPreviewBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })
+          }
+        >
+          <LayoutPreview
+            pick={pick}
+            system={seating.measurementSystem}
+            width={Math.max(0, previewBox.w - 2 * tokens.space3xl)}
+            height={Math.max(0, previewBox.h - 2 * tokens.space3xl - LAYOUT_CAPTION)}
+          />
+        </View>
+      ) : (
+        <NoPlan
+          manages={manages}
+          editable={editable}
+          offline={offline}
+          starting={starting}
+          card={card}
+          onStart={() => {
+            setStarting(true);
+            onTab('arrange');
+          }}
+          onLayouts={() => {
+            pick.begin();
+            setPicking(true);
+          }}
+        />
+      )
     ) : view === 'plan' ? (
       <RoomPlan
         plan={plan}
@@ -344,25 +398,26 @@ export function SeatingTablet({
       {peopleOpen && plan != null && presence.people.length > 0 && !presence.lost && (
         <SeatingPeopleList people={presence.people} onClose={() => setPeopleOpen(false)} />
       )}
-      {(bar != null || arrange.placing != null) && (plan != null || (starting && offline)) && (
-        <View
-          style={[styles.bars, { top: plan == null ? tokens.spaceXl : VIEWS_TOP }]}
-          onLayout={(e) => {
-            const { x, y, width, height } = e.nativeEvent.layout;
-            setBarBox({ top: y, bottom: y + height, right: x + width });
-          }}
-        >
-          {arrange.placing != null ? (
-            <PlacingBar
-              shape={arrange.placing.shape}
-              onCentre={arrange.placeCentre}
-              onStop={arrange.stopPlacing}
-            />
-          ) : (
-            bar
-          )}
-        </View>
-      )}
+      {(bar != null || arrange.placing != null) &&
+        (plan != null || ((starting || picking) && offline)) && (
+          <View
+            style={[styles.bars, { top: plan == null ? tokens.spaceXl : VIEWS_TOP }]}
+            onLayout={(e) => {
+              const { x, y, width, height } = e.nativeEvent.layout;
+              setBarBox({ top: y, bottom: y + height, right: x + width });
+            }}
+          >
+            {arrange.placing != null ? (
+              <PlacingBar
+                shape={arrange.placing.shape}
+                onCentre={arrange.placeCentre}
+                onStop={arrange.stopPlacing}
+              />
+            ) : (
+              bar
+            )}
+          </View>
+        )}
     </View>
   );
 
@@ -383,7 +438,15 @@ export function SeatingTablet({
         />
       )}
       {plan == null ? (
-        starting ? (
+        picking ? (
+          <LayoutsPanel
+            pick={pick}
+            system={seating.measurementSystem}
+            upright={kind !== 'tabletLandscape'}
+            offline={offline}
+            onClose={() => setPicking(false)}
+          />
+        ) : starting ? (
           <StartForm
             event={event}
             seating={seating}
@@ -932,18 +995,23 @@ function SaveLineView({ arrange }: { arrange: ReturnType<typeof useSeatingArrang
   );
 }
 
+/** No plan yet: Start the plan, and Start from a layout beside it in glass (sc-158852). Offline both give their place to why (#154700). */
 function NoPlan({
   manages,
   editable,
   offline,
   starting,
+  card,
   onStart,
+  onLayouts,
 }: {
   manages: boolean;
   editable: boolean;
   offline: boolean;
   starting: boolean;
+  card: Shown | null;
   onStart: () => void;
+  onLayouts: () => void;
 }) {
   const { t } = useTranslation();
 
@@ -955,28 +1023,32 @@ function NoPlan({
         </Text>
       ) : (
         <View style={styles.noPlan}>
-          <Text size={22} weight="bold" accessibilityRole="header">
-            {t('seating.noPlan')}
-          </Text>
-          <Text size={15} weight="medium" style={styles.secondary}>
-            {t(manages ? 'seating.noPlanLine' : 'seating.readOnly')}
-          </Text>
-          {editable && (
-            <Pill
-              label={t('seating.startPlan')}
-              full={false}
-              height={48}
-              onPress={onStart}
-              testID="seating.startPlan"
-            />
-          )}
-          {manages && offline && (
-            <ReadOut words={t('seating.changesNeedConnection')}>
-              <Text size={15} weight="semibold" testID="seating.noPlan.offline">
-                {t('seating.changesNeedConnection')}
-              </Text>
-            </ReadOut>
-          )}
+          <SummaryCard
+            height={200}
+            backdrop={card == null ? undefined : <CardBackdrop event={card} />}
+          >
+            <CardSays text={t('seating.noPlan')} heading />
+            <OnCard text={t(manages ? 'seating.noPlanLine' : 'seating.readOnly')} />
+            {manages && offline && (
+              <ReadOut words={t('seating.changesNeedConnection')} testID="seating.noPlan.offline">
+                <OnCard text={t('seating.changesNeedConnection')} strong />
+              </ReadOut>
+            )}
+            {editable && (
+              <View style={styles.steps}>
+                <StepButton
+                  label={t('seating.startPlan')}
+                  onPress={onStart}
+                  testID="seating.startPlan"
+                />
+                <GlassStep
+                  label={t('seating.layouts.startFrom')}
+                  onPress={onLayouts}
+                  testID="seating.startFromLayout"
+                />
+              </View>
+            )}
+          </SummaryCard>
         </View>
       )}
     </View>
@@ -1295,7 +1367,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   centred: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: tokens.space3xl },
-  noPlan: { width: 420, maxWidth: '100%', gap: tokens.spaceMd, alignItems: 'flex-start' },
+  noPlan: { width: 420, maxWidth: '100%' },
+  steps: {
+    marginTop: 'auto',
+    paddingTop: tokens.spaceXs,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: tokens.spaceSm,
+  },
   hint: { maxWidth: 300, textAlign: 'center', lineHeight: 15 * 1.45 },
   two: { flexDirection: 'row', gap: tokens.spaceMd },
   half: { flex: 1, minWidth: 0 },

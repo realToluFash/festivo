@@ -1,10 +1,11 @@
 import { ApiError, realtimeTopic } from '@soirely/api-client';
-import { neverReached } from '@soirely/domain';
+import { connection, neverReached } from '@soirely/domain';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { api } from '../api.ts';
 import { followTopic } from '../followTopic.ts';
+import { followConnection } from './budgetConnection.ts';
 import { type BudgetFigures, forgetFigures, keepFigures, keptFigures } from './budgetStore.ts';
 
 export type BudgetSeen =
@@ -146,6 +147,13 @@ export function useBudget({
         if (data != null) read(true);
       },
     });
+    const offline = followConnection(connection, {
+      lost: () => {
+        lost.current = true;
+        setSeen((was) => (was.kind === 'shown' && was.live ? { ...was, live: false } : was));
+      },
+      back: () => read(),
+    });
     const away = AppState.addEventListener('change', (next) => {
       if (next === 'background') {
         lost.current = true;
@@ -158,6 +166,7 @@ export function useBudget({
       mounted = false;
       asked.current += 1;
       line.stop();
+      offline();
       away.remove();
     };
   }, [eventId, fetchAll, read]);

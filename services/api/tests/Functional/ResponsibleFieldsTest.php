@@ -53,6 +53,7 @@ use App\Entity\ScheduledPayment;
 use App\Entity\ScheduleItem;
 use App\Entity\SchedulePress;
 use App\Entity\SeatingFeature;
+use App\Entity\SeatingLayout;
 use App\Entity\SeatingPlan;
 use App\Entity\SeatingRow;
 use App\Entity\SeatingSeat;
@@ -171,6 +172,7 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         ScheduledPayment::class . '::cancelledBy' => self::HISTORY,
         ScheduledPayment::class . '::paidBy' => self::HISTORY,
         SeatingFeature::class . '::changedBy' => self::HISTORY,
+        SeatingLayout::class . '::savedBy' => self::HISTORY,
         SeatingPlan::class . '::changedBy' => self::HISTORY,
         SeatingRow::class . '::changedBy' => self::HISTORY,
         SeatingSeat::class . '::changedBy' => self::HISTORY,

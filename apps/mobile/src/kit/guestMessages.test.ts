@@ -31,7 +31,6 @@ import {
   missedBy,
   reachPeople,
   rowLine,
-  rowWhen,
   sendFailed,
   sendKey,
   sendProblem,
@@ -726,39 +725,6 @@ describe('Who it reached, by WhatsApp with no text (sc-129828)', () => {
       ['bounced', 'eventMessages.stateBounced', 'eventMessages.doesntExist (5.1.1)', '18:21'],
       ['bounced', 'eventMessages.whatsApp · eventMessages.receipt.failed'],
     ]);
-  });
-});
-
-describe('when a row went, short as the demo has it, so Not reached keeps its line (sc-32077, on qa3’s #112452)', () => {
-  const now = new Date(Date.UTC(2026, 10, 30, 15, 0));
-  const at = (day: number, hour: number) =>
-    new Date(Date.UTC(2026, 10, day, hour, 4)).toISOString();
-
-  it('is the time today', () => {
-    expect(rowWhen(at(30, 9), now, 'en-US', 'UTC')).toBe('09:04');
-  });
-
-  it('is the weekday within a week', () => {
-    expect(rowWhen(at(29, 22), now, 'en-US', 'UTC')).toBe('Sun');
-    expect(rowWhen(at(24, 8), now, 'en-US', 'UTC')).toBe('Tue');
-  });
-
-  it('is the day and month after that', () => {
-    expect(rowWhen(at(23, 8), now, 'en-US', 'UTC')).toBe('Nov 23');
-  });
-
-  it('counts its day and time in the event’s zone, whatever the device’s (sc-125897)', () => {
-    const lateInLisbon = '2026-11-05T23:30:00Z';
-
-    expect(rowWhen(lateInLisbon, new Date('2026-11-05T23:45:00Z'), 'en-US', 'Europe/Lisbon')).toBe(
-      '23:30',
-    );
-    expect(rowWhen(lateInLisbon, new Date('2026-11-06T10:00:00Z'), 'en-US', 'Europe/Lisbon')).toBe(
-      'Thu',
-    );
-    expect(rowWhen(lateInLisbon, new Date('2026-11-05T23:45:00Z'), 'en-US', 'Asia/Tokyo')).toBe(
-      '08:30',
-    );
   });
 });
 

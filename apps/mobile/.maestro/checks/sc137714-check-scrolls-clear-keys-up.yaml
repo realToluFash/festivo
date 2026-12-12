@@ -1,5 +1,5 @@
-# sc-137714: on a phone, New message's check opened with the keys still up scrolls its last action (Change it, messages.check.change) whole above the composer and the keys, and a tap on it reaches it. Needs EV, a live event with guests who agreed to WhatsApp. Run with --lang pt, where the card is tallest, on the iPhone SE and the Android phone.
-# Maestro counts a view as visible even when the composer or the keys cover it, so scrollUntilVisible stops at once on the iPhone SE with Change it still under them: the check is dragged to its foot by hand instead, and the asserts prove only that Change it is reached and the tap lands on it. That its row is whole above the composer and the keys is read from the screenshot check-change-reached-keys-up.
+# sc-137714: on a phone, New message's check opened with the keys still up scrolls its last action (Change it, messages.check.change) whole above the composer and the keys, and a tap on it reaches it. Opened again with the keys up, it scrolls until Later… (messages.check.later) is in view, and a tap on it opens When it goes (messages.when). Needs EV, a live event with guests who agreed to WhatsApp. Run on the iPhone SE and on the Android phone with Gboard up, in en and with --lang pt, where the card is tallest.
+# Maestro counts a view as visible even when the composer or the keys cover it on iOS, so scrollUntilVisible stops at once on the iPhone SE with Change it still under them: there the check is dragged to its foot by hand from 40% of the screen, which is on the check. On Android with Gboard up 40% is on the composer, so each drag starts from the check itself, whose bounds there are what shows between the To line and the composer. Where the room cannot hold both rows (Decided, 12 Dec), the foot leaves Later… part hidden and the drag towards it stops with Later… in view; that each row is whole when tapped is read from the screenshots check-change-reached-keys-up and check-later-reached-keys-up.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${EV}?area=messages
@@ -34,18 +34,30 @@ appId: host.exp.Exponent
 - assertVisible:
     id: messages.check.to
 - takeScreenshot: check-opened-keys-up
-- repeat:
-    times: 4
+- runFlow:
+    when: { platform: iOS }
     commands:
-      - swipe:
-          start: 50%, 40%
-          end: 50%, 15%
-          duration: 600
+      - repeat:
+          times: 4
+          commands:
+            - swipe:
+                start: 50%, 40%
+                end: 50%, 15%
+                duration: 600
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - repeat:
+          times: 4
+          commands:
+            - swipe:
+                from:
+                  id: messages.check
+                direction: UP
+                duration: 600
 - waitForAnimationToEnd
 - assertVisible:
     id: messages.check.change
-- assertVisible:
-    id: messages.check.later
 - takeScreenshot: check-change-reached-keys-up
 - tapOn:
     id: messages.check.change
@@ -57,3 +69,50 @@ appId: host.exp.Exponent
 - assertVisible:
     text: 'Gates open at five.'
 - takeScreenshot: check-change-tapped-keys-up
+- tapOn:
+    id: messages.body
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check
+    timeout: 15000
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.check.to
+- runFlow:
+    when: { platform: iOS }
+    commands:
+      - repeat:
+          times: 4
+          commands:
+            - swipe:
+                start: 50%, 40%
+                end: 50%, 15%
+                duration: 600
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - repeat:
+          while:
+            notVisible:
+              id: messages.check.later
+          times: 6
+          commands:
+            - swipe:
+                from:
+                  id: messages.check
+                direction: UP
+                duration: 600
+            - waitForAnimationToEnd
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.check.later
+- takeScreenshot: check-later-reached-keys-up
+- tapOn:
+    id: messages.check.later
+- extendedWaitUntil:
+    visible:
+      id: messages.when
+    timeout: 10000
+- takeScreenshot: check-later-tapped-keys-up

@@ -95,6 +95,7 @@ final class OrganisationExportTest extends ApiTestCase
         'seating_seats' => ['id', 'event_id', 'plan_id', 'section_id', 'name', 'unusable', 'x_cm', 'y_cm'],
         'seat_assignments' => ['event_id', 'guest_id', 'full_name', 'table_id', 'row_id', 'seat_id', 'seat'],
         'seating_notes' => ['id', 'event_id', 'guest_id', 'other_guest_id', 'kind'],
+        'seating_layouts' => ['id', 'name', 'room', 'tables', 'seats', 'saved_by', 'created_at'],
         'menu_courses' => ['id', 'event_id', 'position', 'name', 'served_time', 'guests_choose', 'skippable'],
         'menu_course_items' => ['course_id', 'position', 'name'],
         'menu_dishes' => ['id', 'course_id', 'library_dish_id', 'position', 'name', 'description', 'allergens', 'diets', 'cost_minor', 'cost_currency'],
@@ -358,6 +359,7 @@ final class OrganisationExportTest extends ApiTestCase
         $unnamed = Type\string()->coerce($connection->fetchOne("SELECT c.id FROM guests c JOIN guests h ON h.id = c.host_id WHERE h.full_name = 'Plus One Host'"));
         $connection->executeStatement("UPDATE guests SET position = 1000 WHERE full_name = 'Plus One Host'");
         $this->row('seating_notes', ['event_id' => $eventId, 'guest_id' => $guest, 'other_guest_id' => $unnamed, 'kind' => 'apart']);
+        $this->row('seating_layouts', ['organisation_id' => $this->organisation->getId()->toRfc4122(), 'name' => 'Hall A, banquet', 'name_key' => 'hall a, banquet', 'room' => '{"widthCm":2000}', 'tables' => 1, 'seats' => 8, 'saved_by_id' => $this->owner->getId()->toRfc4122(), ...$stamps]);
 
         $library = $this->row('dishes', ['organisation_id' => $this->organisation->getId()->toRfc4122(), 'name' => 'Moi moi', 'allergens' => '["eggs"]', 'diets' => '[]', 'last_price_minor' => 250000, 'last_price_currency' => 'NGN', 'used_by_event' => true, 'archived_at' => '2026-10-15 08:00:00', ...$stamps]);
         $this->row('dish_variants', ['dish_id' => $library, 'name' => 'Small', 'for_children' => true, 'allergens' => '["eggs"]', 'diets' => '[]', 'position' => 1, ...$stamps]);
@@ -401,6 +403,7 @@ final class OrganisationExportTest extends ApiTestCase
         self::assertSame('A', $table('seating_rows')[0]['label']);
         self::assertSame('Lectern', $table('seating_seats')[0]['name']);
         self::assertSame([[$note, $eventId, $guest, $companion, 'together']], Vec\map($table('seating_notes'), static fn (array $row): array => Vec\values($row)), 'a note whose guest is removed or unnamed stays out');
+        self::assertSame(['Hall A, banquet', '{"widthCm": 2000}', 1, 8, 'Folake Adeyemi'], Vec\values(Dict\take(Dict\drop($table('seating_layouts')[0], 1), 5)));
         self::assertSame([$guest, 'Bísí Adéwálé', $table('seating_tables')[0]['id'], 2], [$table('seat_assignments')[0]['guest_id'], $table('seat_assignments')[0]['full_name'], $table('seat_assignments')[0]['table_id'], $table('seat_assignments')[0]['seat']]);
         self::assertSame(['Starters', '19:30', true], [$table('menu_courses')[0]['name'], $table('menu_courses')[0]['served_time'], $table('menu_courses')[0]['guests_choose']]);
         self::assertSame(['Moi moi', $library, 'eggs, fish', 'halal'], [$table('menu_dishes')[0]['name'], $table('menu_dishes')[0]['library_dish_id'], $table('menu_dishes')[0]['allergens'], $table('menu_dishes')[0]['diets']]);
