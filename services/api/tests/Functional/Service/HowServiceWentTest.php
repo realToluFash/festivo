@@ -232,6 +232,33 @@ final class HowServiceWentTest extends ServiceTestCase
     }
 
     #[Test]
+    public function aGuestWhoseOnlyPlateWasSentBackIsNotServedYetWasServedWhatTheirAllergyRulesOut(): void
+    {
+        self::em()->persist(new MenuDish($this->course, null, 'Satay', null, ['peanuts'], [], 1));
+        self::em()->flush();
+        $this->flag('Adaeze Obi', NeedKind::Allergen, ['peanuts']);
+        $this->flag('Bola Ade', NeedKind::Allergen, ['peanuts']);
+        $this->arrive('Adaeze Obi', 'Bola Ade');
+        $this->fire();
+        $this->db()->executeStatement('UPDATE service_plates SET items = :items', ['items' => Json\encode([['key' => 'satay', 'name' => 'Satay']])]);
+        self::em()->clear();
+        $tray = $this->startTray();
+        $this->toTheTable($tray);
+        $this->at('19:10');
+        $this->tick($tray, 'Adaeze Obi');
+        $this->tick($tray, 'Bola Ade');
+        $this->undo($this->orderId('Bola Ade'));
+        $this->at('19:12');
+        $this->post('/plates/' . $this->orderId('Adaeze Obi') . '/sent-back', ['reason' => 'allergyConcern']);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->endService('19:30');
+
+        self::assertSame([['kind' => 'allergen', 'code' => 'peanuts', 'guests' => 2, 'served' => 0, 'ruledOut' => 1]], $this->rows('flags'), 'Bola’s tick was undone, so nothing reached them');
+        self::assertSame(0, $this->rows('courses')[0]['served']);
+        self::assertSame(0, $this->section('Section A')['served']);
+    }
+
+    #[Test]
     public function everybodyWhoWorkedASectionHasALineUnderItWhateverTookThemThere(): void
     {
         $bisi = $this->waiter('bisi@ire.events', 'Bisi Waiter', $this->section);
@@ -364,6 +391,51 @@ final class HowServiceWentTest extends ServiceTestCase
             ['name' => 'Jollof rice', 'station' => 'Pass', 'times' => 2, 'longest' => 1500, 'held' => 1],
             ['name' => 'Plantain', 'station' => 'Pass', 'times' => 1, 'longest' => 300, 'held' => 1],
         ], $this->rows('kitchen')[0]['items'], 'one never marked Ready stops at the last step, however late it is read');
+    }
+
+    #[Test]
+    public function aStepUndoneNeverHappened(): void
+    {
+        $this->arrive('Adaeze Obi', 'Bola Ade');
+        $this->fire();
+        $tray = $this->startTray();
+        $this->toTheTable($tray);
+        $this->at('19:05');
+        $this->itemState('jollof rice', 'preparing');
+        $this->at('19:10');
+        $this->tick($tray, 'Adaeze Obi');
+        $this->endService('19:15');
+
+        $this->at('19:40');
+        $this->itemState('plantain', 'preparing');
+        $this->undo(Type\string()->coerce($this->db()->fetchOne("SELECT id FROM service_items WHERE item_key = 'plantain'")));
+        $this->tick($tray, 'Bola Ade');
+        $this->undo($this->orderId('Bola Ade'));
+
+        self::assertSame([1, 2, 600], Vec\slice($this->mainFigures(), 0, 3));
+        self::assertSame('2027-03-06T20:10:00+01:00', $this->rows('courses')[0]['lastServedAt']);
+        self::assertSame([
+            ['name' => 'Jollof rice', 'station' => 'Pass', 'times' => 1, 'longest' => 600, 'held' => 0],
+        ], $this->rows('kitchen')[0]['items'], 'Plantain was never marked, and Jollof rice stops when service ended, not at a step undone later');
+    }
+
+    #[Test]
+    public function aToFollowPlateARunOutEmptiedStillCounts(): void
+    {
+        $this->arrive('Adaeze Obi');
+        $this->fire();
+        $this->itemState('plantain', 'preparing');
+        $this->put('/plates/' . $this->orderId('Adaeze Obi') . '/choice', ['choice' => 'whatsReadyNow']);
+        $tray = $this->startTray();
+        $this->toTheTable($tray);
+        $this->tick($tray, 'Adaeze Obi');
+        $this->at('19:10');
+        $this->itemState('plantain', 'runOut');
+        $this->replace('plantain', null, 'Adaeze Obi');
+        self::assertSame(0, $this->db()->fetchOne('SELECT COUNT(*) FROM service_plates WHERE NOT is_order'), 'the owed plate is gone');
+        $this->endService('19:30');
+
+        self::assertSame([['bringAfter' => 0, 'toFollow' => 1, 'wrongDish' => 0, 'notRight' => 0, 'dropped' => 0, 'allergyConcern' => 0]], $this->without($this->rows('sentBack'), 'course'));
     }
 
     #[Test]
@@ -614,6 +686,12 @@ final class HowServiceWentTest extends ServiceTestCase
             $this->post('/trays/' . $id . '/plates/' . $plate . '/served');
             self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
         }
+    }
+
+    private function undo(string $subject): void
+    {
+        $this->post('/undo', ['subject' => $subject]);
+        self::assertSame(204, $this->statusCode(), Json\encode($this->last()));
     }
 
     private function replace(string $item, ?string $with, string $guest): void
