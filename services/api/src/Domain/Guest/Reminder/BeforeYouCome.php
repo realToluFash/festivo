@@ -122,7 +122,6 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
         return false;
     }
 
-    /** Never once the event has started: one held for credits or a pause till then is dropped, not sent late. */
     public function tooLateAt(DateTimeImmutable $dueAt, ?EventTimes $event): ?DateTimeImmutable
     {
         return $event?->startsAt;
@@ -281,8 +280,6 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
     }
 
     /**
-     * A Reminders to answer due the same day goes in this email (sc-104): the names and meals it asks for that the guest still owes, under a heading of its own, with the reminder's own link.
-     *
      * @param list<array<string, mixed>> $reminders
      *
      * @return list<string>
