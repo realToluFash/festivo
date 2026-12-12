@@ -18,6 +18,7 @@ import { SelectRow } from '../../../src/demo/SelectRow.tsx';
 import { COUNTRY_BLANK, startCountry } from '../../../src/demo/signUpChecks.ts';
 import { tokens } from '../../../src/theme/tokens.ts';
 import { TermsLine } from '../../../src/demo/termsAtFounding/TermsLine.tsx';
+import { TermsRefused } from '../../../src/demo/termsAtFounding/TermsRefused.tsx';
 import { COUNTRIES, type Country } from '../../../src/demo/countries.ts';
 import { NotAvailableLine } from '../../../src/demo/countryNotAvailable/NotAvailableLine.tsx';
 import {
@@ -27,9 +28,13 @@ import {
 } from '../../../src/demo/countryNotAvailable/rules.ts';
 import {
   FOUNDED_LANDING,
+  type TermsAsk,
   askedViewOf,
+  termsAskOf,
   termsModeOf,
   termsNameOf,
+  termsPressed,
+  termsRefusal,
 } from '../../../src/demo/termsAtFounding/terms.ts';
 
 const WAIT_MS = 600;
@@ -102,29 +107,42 @@ function WaitingToJoin({ onWithdrawn }: { onWithdrawn: () => void }) {
   );
 }
 
-/** After withdrawing, laid out as the product's `FoundOrganisation`: labels over the fields, and Save and continue in the content under Country with sc-150522's line over it, naming no organisation (pm, #153042), unless ?terms=unpublished. */
+/** After withdrawing, laid out as the product's `FoundOrganisation`: labels over the fields, and Save and continue in the content under Country with sc-150522's line over it, naming no organisation (pm, #153042), unless ?terms=unpublished; a save refused for the Terms (sc-158263) keeps every field, its words over the line. */
 function FoundOrganisation() {
   const params = useLocalSearchParams<{ region?: string; terms?: string; country?: string }>();
   const { region, terms } = params;
-  const lined = termsModeOf(terms) !== 'unpublished';
+  const [ask, setAsk] = useState(() => termsAskOf(termsModeOf(terms)));
+  const [told, setTold] = useState<object | undefined>(undefined);
   const opening = detailsStart(region, params.country);
-  const [name, setName] = useState(opening.announce ? SAMPLE.organisation : '');
+  // sc-158263's states are about a press that reached the API, so they open with a name to press with.
+  const [name, setName] = useState(() =>
+    ask.refuses || ask.told ? termsNameOf(terms) : opening.announce ? SAMPLE.organisation : '',
+  );
   const [country, setCountry] = useState(() => opening.code ?? startCountry(region)?.code ?? '');
   const [announce, setAnnounce] = useState(opening.announce);
   const [answer, setAnswer] = useState<object | undefined>(undefined);
   const refused = notAvailableLine(country);
   const [blank, setBlank] = useState(false);
   const [noCountry, setNoCountry] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [press, setPress] = useState<{ refusal: TermsAsk | null } | null>(null);
+  const saving = press != null;
   const field = useRef<TextInputInstance>(null);
   const picker = useRef<ViewInstance>(null);
 
   useEffect(() => {
-    if (!saving) return;
-    const timer = setTimeout(() => router.replace(FOUNDED_LANDING), WAIT_MS);
+    if (press == null) return;
+    const timer = setTimeout(() => {
+      if (press.refusal == null) {
+        router.replace(FOUNDED_LANDING);
+        return;
+      }
+      setAsk(press.refusal);
+      setTold({});
+      setPress(null);
+    }, WAIT_MS);
 
     return () => clearTimeout(timer);
-  }, [saving]);
+  }, [press]);
 
   function found(): void {
     const nameBlank = name.trim() === '';
@@ -137,7 +155,10 @@ function FoundOrganisation() {
     }
     if (first === 'name') focusChecked(field);
     else if (first === 'country') focusPicker(picker);
-    else setSaving(true);
+    else {
+      setAsk(termsPressed(ask));
+      setPress({ refusal: termsRefusal(ask) });
+    }
   }
 
   return (
@@ -191,7 +212,8 @@ function FoundOrganisation() {
         )}
       </View>
       <View style={styles.foot}>
-        {lined && <TermsLine name="" testID="demo.organisation.terms" />}
+        {ask.told && <TermsRefused answer={told} />}
+        {ask.line && <TermsLine name="" testID="demo.organisation.terms" />}
         <PrimaryButton
           label={saving ? 'Saving…' : 'Save and continue'}
           onPress={found}
@@ -203,7 +225,7 @@ function FoundOrganisation() {
   );
 }
 
-/** The organisation on its own step: its name, and its country set from the phone's region; Continue founds it, so sc-150522's Terms line sits over it, naming no organisation (pm, #153042), unless ?terms=unpublished. */
+/** The organisation on its own step: its name, and its country set from the phone's region; Continue founds it, so sc-150522's Terms line sits over it, naming no organisation (pm, #153042), unless ?terms=unpublished; a Continue refused for the Terms (sc-158263) stays on the step, its words over the line. */
 function OwnOrganisation() {
   const params = useLocalSearchParams<{
     via?: string;
@@ -217,7 +239,9 @@ function OwnOrganisation() {
   const [name, setName] = useState(() =>
     terms != null ? termsNameOf(terms) : opening.announce ? SAMPLE.organisation : '',
   );
-  const lined = termsModeOf(terms) !== 'unpublished';
+  const [ask, setAsk] = useState(() => termsAskOf(termsModeOf(terms)));
+  const [told, setTold] = useState<object | undefined>(undefined);
+  const [refusing, setRefusing] = useState<TermsAsk | null>(null);
   const [country, setCountry] = useState<Country | null>(() =>
     opening.code == null
       ? startCountry(region)
@@ -230,6 +254,17 @@ function OwnOrganisation() {
   const [noCountry, setNoCountry] = useState(false);
   const field = useRef<TextInputInstance>(null);
   const picker = useRef<ViewInstance>(null);
+
+  useEffect(() => {
+    if (refusing == null) return;
+    const timer = setTimeout(() => {
+      setAsk(refusing);
+      setTold({});
+      setRefusing(null);
+    }, WAIT_MS);
+
+    return () => clearTimeout(timer);
+  }, [refusing]);
 
   function next(): void {
     const nameBlank = name.trim() === '';
@@ -248,6 +283,12 @@ function OwnOrganisation() {
       focusPicker(picker);
       return;
     }
+    const refusal = termsRefusal(ask);
+    setAsk(termsPressed(ask));
+    if (refusal != null) {
+      setRefusing(refusal);
+      return;
+    }
     router.push({ pathname: '/demo/mobile', params: { via: via ?? 'email' } });
   }
 
@@ -261,8 +302,14 @@ function OwnOrganisation() {
       }
       foot={
         <View style={styles.foot}>
-          {lined && <TermsLine name="" testID="demo.organisation.terms" />}
-          <PrimaryButton label="Continue" onPress={next} testID="demo.continue" />
+          {ask.told && <TermsRefused answer={told} />}
+          {ask.line && <TermsLine name="" testID="demo.organisation.terms" />}
+          <PrimaryButton
+            label="Continue"
+            onPress={next}
+            busy={refusing != null}
+            testID="demo.continue"
+          />
         </View>
       }
     >

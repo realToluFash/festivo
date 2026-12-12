@@ -25,12 +25,13 @@ import { useLayout } from '../../layout/useLayout.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { TermsLine } from './TermsLine.tsx';
-import type { TermsMode } from './terms.ts';
+import { TermsRefused } from './TermsRefused.tsx';
+import { type TermsAsk, type TermsMode, termsAskOf, termsPressed, termsRefusal } from './terms.ts';
 
 const PANEL = 760;
 const LINE_ID = 'createWalk.terms';
 
-/** Step 3 of the walk as the product draws it, with sc-150522's line over Create organisation: full screen on the phone, one panel over a scrim on the iPad. The product's window has no place for the line yet, so the demo draws this step alone; Back, Cancel and Android's Back close it, except while creating; with `asksDiscard`, Cancel asks first. */
+/** Step 3 of the walk as the product draws it, with sc-150522's line over Create organisation: full screen on the phone, one panel over a scrim on the iPad. The product's window has no place for the line yet, so the demo draws this step alone; Back, Cancel and Android's Back close it, except while creating; with `asksDiscard`, Cancel asks first. A press refused for the Terms (sc-158263) leaves step 3 as it was, its words over the line. */
 export function TermsReadyWindow({
   walk: opened,
   terms,
@@ -73,7 +74,9 @@ export function TermsReadyWindow({
   const live = useRef(true);
   const question = useRef<TextHandle>(null);
   const creating = walk.sent === 'creating';
-  const shown = terms === 'line';
+  const [accepting, setAccepting] = useState(() => termsAskOf(terms));
+  const [refused, setRefused] = useState<object | undefined>(undefined);
+  const shown = accepting.line;
   const stepWords = t('steps.stepOf', { step: 3, steps: STEPS });
 
   const sent = useRef({ create, onCreated });
@@ -82,9 +85,15 @@ export function TermsReadyWindow({
     sent.current = { create, onCreated };
   });
 
-  const send = useRef((from: Walk): void => {
+  const send = useRef((from: Walk, refusal: TermsAsk | null): void => {
     void sent.current.create(from).then((said) => {
       if (!live.current) return;
+      if (refusal != null) {
+        setWalk({ ...from, sent: 'idle' });
+        setAccepting(refusal);
+        setRefused({});
+        return;
+      }
       if (said.kind === 'created') {
         sent.current.onCreated(said.made);
         return;
@@ -100,14 +109,16 @@ export function TermsReadyWindow({
 
     const from: Walk = { ...walk, sent: 'creating' };
     setWalk(from);
-    send.current(from);
+    setAccepting(termsPressed(accepting));
+    send.current(from, termsRefusal(accepting));
   }
 
-  const first = useRef(opened);
+  const first = useRef({ walk: opened, terms });
 
   useEffect(() => {
     live.current = true;
-    if (first.current.sent === 'creating') send.current(first.current);
+    const { walk: opening, terms: mode } = first.current;
+    if (opening.sent === 'creating') send.current(opening, termsRefusal(termsAskOf(mode)));
 
     return () => {
       live.current = false;
@@ -157,6 +168,7 @@ export function TermsReadyWindow({
       card={null}
     />
   );
+  const told = accepting.told && <TermsRefused answer={refused} />;
   const line = shown && <TermsLine name={walk.name} testID={LINE_ID} />;
   const primary = (
     <WalkButton
@@ -223,6 +235,7 @@ export function TermsReadyWindow({
               { paddingBottom: insets.bottom + tokens.spaceSm },
             ]}
           >
+            {told}
             {line}
             {primary}
           </View>
@@ -266,6 +279,7 @@ export function TermsReadyWindow({
               </View>
               <View style={styles.shrink}>{step}</View>
               <View style={styles.wideFoot}>
+                {told}
                 {shown && <TermsLine name={walk.name} testID={LINE_ID} flush />}
                 <View style={styles.pair}>
                   {!creating && (
