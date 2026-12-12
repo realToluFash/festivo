@@ -20,5 +20,7 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { id: 'floor.ask.cancel.${GUEST}.${ITEM}' }, timeout: 10000 }
 - waitForAnimationToEnd: { timeout: 2000 }
 - takeScreenshot: floor-${L}-askChange-product
+- scrollUntilVisible:
+    { element: { id: 'floor.ask.cancel.${GUEST}.${ITEM}' }, timeout: 20000, centerElement: true }
 - tapOn: { id: 'floor.ask.cancel.${GUEST}.${ITEM}' }
 - extendedWaitUntil: { visible: { id: 'floor.ask.change.${GUEST}.${ITEM}' }, timeout: 10000 }
