@@ -556,7 +556,7 @@ const STATES = {
   rulesFailed: () =>
     start({
       title: 'Save changes fails',
-      what: 'The line under the box; on a phone on its side with the keys up, above Save changes',
+      what: 'Press Save changes: the line under the box; on a phone on its side with the keys up, above Save changes',
       side: { kind: 'rules', editing: true },
       draft: RULES,
       saveFails: true,

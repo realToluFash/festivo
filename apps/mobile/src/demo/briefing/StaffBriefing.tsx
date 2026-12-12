@@ -112,6 +112,7 @@ export function useBriefing(
   const [cut, setCut] = useState(opening.cut);
   const [saved, setSaved] = useState(opening.saved);
   const [notSaved, setNotSaved] = useState(false);
+  const [savingRules, setSavingRules] = useState(false);
   const [busy, setBusy] = useState(opening.busy);
   const [missed, setMissed] = useState(opening.missed);
   const [handHeld, setHandHeld] = useState(opening.handHeld);
@@ -521,6 +522,7 @@ export function useBriefing(
               cut={cut}
               saved={saved}
               failed={notSaved}
+              saving={savingRules}
               onEdit={() => {
                 setDraft(rules);
                 setSaved(false);
@@ -530,7 +532,13 @@ export function useBriefing(
               onType={typed}
               onSave={() => {
                 if (first.saveFails) {
-                  setNotSaved(true);
+                  if (savingRules) return;
+                  setNotSaved(false);
+                  setSavingRules(true);
+                  setTimeout(() => {
+                    setSavingRules(false);
+                    setNotSaved(true);
+                  }, ISSUE_MS);
                   return;
                 }
                 setRules(draft.trim());
@@ -851,6 +859,7 @@ function RulesPanel({
   cut,
   saved,
   failed,
+  saving,
   onEdit,
   onType,
   onSave,
@@ -866,6 +875,7 @@ function RulesPanel({
   saved: boolean;
   /** Save changes was refused: the line goes under the box, or on a phone on its side with the keys up, in the count's place above Save changes until the next keystroke (sc-138190). */
   failed: boolean;
+  saving: boolean;
   onEdit: () => void;
   onType: (next: string) => void;
   onSave: () => void;
@@ -881,7 +891,13 @@ function RulesPanel({
       : null;
   const notSavedAside = failed && sideways != null;
   const save = (
-    <PrimaryButton label={BW.save} onPress={onSave} paired={!phone} testID="briefing.rules.save" />
+    <PrimaryButton
+      label={BW.save}
+      busy={saving}
+      onPress={onSave}
+      paired={!phone}
+      testID="briefing.rules.save"
+    />
   );
 
   return (
@@ -935,7 +951,7 @@ function RulesPanel({
                 <FieldError message={BW.notSaved} />
               </View>
             )}
-            {!notSavedAside && count != null && (
+            {!notSavedAside && count != null && !(sideways != null && cut) && (
               <View style={styles.inline} testID="briefing.rules.count">
                 {count.limit && <Glyph name="warn" size={16} ink={tokens.colorAttentionText} />}
                 <Text size={14} style={count.limit ? styles.attention : styles.secondary}>
