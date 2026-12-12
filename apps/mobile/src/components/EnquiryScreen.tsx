@@ -197,7 +197,7 @@ export function EnquiryScreen({
         <LoadingBlock words={t('pending.loading')} />
       );
 
-    const alone = kind === 'phone' && (load.kind === 'failed' || load.kind === 'notFound');
+    const alone = load.kind === 'failed' || load.kind === 'notFound';
 
     return (
       <AppFrame
