@@ -1989,6 +1989,27 @@ describe('Move on the Schedule (sc-3894)', () => {
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     });
 
+    it('leaves another item’s Move alone when the hub brings a move cancelled while it was pressed', async () => {
+      let answer: (response: Response) => void = () => undefined;
+      const sent = await toTheEnd({
+        'POST /api/events/ev_1/schedule/subscriptions': hub,
+        [MOVES]: () => new Promise<Response>((done) => (answer = done)),
+      });
+      await waitFor(() => expect(scheduled()).toHaveLength(1));
+      fireEvent.click(within(dialog()).getByRole('button', { name: 'Move' }));
+      await waitFor(() => expect(sent.some(({ line }) => line === MOVES)).toBe(true));
+      fireEvent.click(within(dialog()).getByRole('button', { name: 'Cancel · Esc' }));
+      scheduled()[0]!.publish(schedule(MOVED));
+      fireEvent.click(await screen.findByRole('button', { name: 'Move Speeches' }));
+
+      expect(within(dialog('Speeches')).queryByRole('alert')).toBeNull();
+
+      await act(async () => answer(await movedAnswer()));
+
+      expect(within(dialog('Speeches')).queryByRole('alert')).toBeNull();
+      expect(await screen.findByText('2 items moved.')).toBeDefined();
+    });
+
     it('shows the amber line when the hub changes the track while the list is open', async () => {
       await toTheEnd({ 'POST /api/events/ev_1/schedule/subscriptions': hub });
       await waitFor(() => expect(scheduled()).toHaveLength(1));
@@ -2068,6 +2089,20 @@ describe('Move on the Schedule (sc-3894)', () => {
         .map((one) => one.textContent),
     ).toEqual(['Cancel · Esc']);
     await waitFor(() => expect(document.activeElement).toBe(line));
+  });
+
+  it('keeps a Move cancelled while it was pressed closed when the request then fails', async () => {
+    let fail: (why: Error) => void = () => undefined;
+    const sent = await toTheEnd({
+      [MOVES]: () => new Promise<Response>((_, refuse) => (fail = refuse)),
+    });
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Move' }));
+    await waitFor(() => expect(sent.some(({ line }) => line === MOVES)).toBe(true));
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Cancel · Esc' }));
+
+    await act(async () => fail(new TypeError('Failed to fetch')));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('keeps the list when Move never reaches the API, and Move tries again', async () => {

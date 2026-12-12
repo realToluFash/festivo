@@ -1,5 +1,5 @@
 import { ApiError, ERROR_TYPE_PREFIX, type Schedule, type ScheduleItem } from '@soirely/api-client';
-import { moveRequest } from '@soirely/domain';
+import { moveOpened, moveRequest, moveStepOf } from '@soirely/domain';
 import { init, t } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
 
@@ -11,8 +11,6 @@ import {
   movedTitles,
   nightMovePlaces,
   nightMoveShown,
-  nightMoveStep,
-  nightMoving,
   notUndoneOf,
   notUndoneWords,
   placeWords,
@@ -108,8 +106,8 @@ describe('Move on a chosen Later item', () => {
 
   it('opens on the places, and choosing one lists every change sorted by new start', () => {
     expect(
-      nightMoveStep(night(), {
-        itemId: 'cake',
+      moveStepOf(night(), {
+        id: 'cake',
         place: null,
         stale: false,
         refused: null,
@@ -117,8 +115,8 @@ describe('Move on a chosen Later item', () => {
         seen: '',
       }),
     ).toMatchObject({ kind: 'places' });
-    const step = nightMoveStep(night(), {
-      itemId: 'cake',
+    const step = moveStepOf(night(), {
+      id: 'cake',
       place: { kind: 'after', id: 'speeches', title: 'Speeches' },
       stale: false,
       refused: null,
@@ -147,8 +145,8 @@ describe('Move on a chosen Later item', () => {
       cake(),
       toast(),
     ]);
-    const step = nightMoveStep(fixed, {
-      itemId: 'cake',
+    const step = moveStepOf(fixed, {
+      id: 'cake',
       place: { kind: 'after', id: 'speeches', title: 'Speeches' },
       stale: false,
       refused: null,
@@ -163,7 +161,7 @@ describe('Move on a chosen Later item', () => {
 
   it('goes back to the places once the chosen one is no longer offered, never listing another place’s times', () => {
     const chosen = {
-      itemId: 'toast',
+      id: 'toast',
       place: { kind: 'after', id: 'dance', title: 'First dance' } as const,
       stale: false,
       refused: null,
@@ -171,19 +169,16 @@ describe('Move on a chosen Later item', () => {
       seen: '',
     };
 
-    expect(nightMoveStep(night(), chosen)).toMatchObject({ kind: 'changes' });
+    expect(moveStepOf(night(), chosen)).toMatchObject({ kind: 'changes' });
     expect(
-      nightMoveStep(
-        schedule([speeches({ startedAt: '2030-11-15T19:46' }), cake(), toast()]),
-        chosen,
-      ),
+      moveStepOf(schedule([speeches({ startedAt: '2030-11-15T19:46' }), cake(), toast()]), chosen),
     ).toEqual({
       kind: 'places',
       places: [{ kind: 'after', id: 'speeches', title: 'Speeches' }],
       changed: false,
     });
     expect(
-      nightMoveStep(
+      moveStepOf(
         schedule([
           speeches({ startedAt: '2030-11-15T19:46' }),
           dance(),
@@ -197,7 +192,7 @@ describe('Move on a chosen Later item', () => {
 
   it('after a change, shows the places under the amber line, even when none is left', () => {
     const changed = {
-      itemId: 'toast',
+      id: 'toast',
       place: { kind: 'after', id: 'dance', title: 'First dance' } as const,
       stale: true,
       refused: null,
@@ -211,7 +206,7 @@ describe('Move on a chosen Later item', () => {
       toast(),
     ]);
 
-    expect(nightMoveStep(noneLeft, changed)).toEqual({ kind: 'places', places: [], changed: true });
+    expect(moveStepOf(noneLeft, changed)).toEqual({ kind: 'places', places: [], changed: true });
     expect(nightMoveShown({ kind: 'places', places: [], changed: true })).not.toBe(
       nightMoveShown({ kind: 'places', places: [], changed: false }),
     );
@@ -228,7 +223,7 @@ describe('Move on a chosen Later item', () => {
     const after = { kind: 'after', id: 'dance', title: 'First dance' } as const;
 
     expect(nightMovePlaces(tied.items, 'cue', true)).toContainEqual(after);
-    expect(nightMoveStep(tied, nightMoving(tied.items, 'cue', after))).toMatchObject({
+    expect(moveStepOf(tied, moveOpened(tied.items, 'cue', after))).toMatchObject({
       kind: 'changes',
       changes: [],
     });
@@ -251,8 +246,8 @@ describe('Move on a chosen Later item', () => {
       item('rolls', 'Breakfast rolls', '2030-11-16T04:15', 30),
       item('sunrise', 'Sunrise set', '2030-11-16T04:45', 60),
     ]);
-    const step = nightMoveStep(late, {
-      itemId: 'sunrise',
+    const step = moveStepOf(late, {
+      id: 'sunrise',
       place: { kind: 'start' },
       stale: false,
       refused: null,
@@ -294,8 +289,8 @@ describe('what a refused move shows', () => {
     expect(refusal).toEqual({ kind: 'stale', schedule: now });
     if (refusal.kind !== 'stale') return;
     expect(
-      nightMoveStep(refusal.schedule, {
-        itemId: 'cake',
+      moveStepOf(refusal.schedule, {
+        id: 'cake',
         place: { kind: 'after', id: 'speeches', title: 'Speeches' },
         stale: true,
         refused: null,
@@ -323,8 +318,8 @@ describe('what a refused move shows', () => {
     });
     if (refusal.kind !== 'outside') return;
     expect(
-      nightMoveStep(night(), {
-        itemId: 'cake',
+      moveStepOf(night(), {
+        id: 'cake',
         place: { kind: 'end' },
         stale: false,
         refused: refusal.outside,
@@ -332,6 +327,12 @@ describe('what a refused move shows', () => {
         seen: '',
       }),
     ).toMatchObject({ kind: 'outside', outside: refusal.outside });
+    expect(
+      moveStepOf(night(), {
+        ...moveOpened(night().items, 'cake', { kind: 'after', id: 'speeches', title: 'Speeches' }),
+        refused: [],
+      }),
+    ).toMatchObject({ kind: 'changes' });
   });
 
   it('reads the schedule again on a 409, and keeps the list when the request never reached the API', () => {
@@ -339,8 +340,8 @@ describe('what a refused move shows', () => {
     expect(moveRefusalOf(problem(409, 'place_not_offered'), night())).toEqual({ kind: 'gone' });
     expect(moveRefusalOf(new Error('offline'), night())).toEqual({ kind: 'offline' });
     expect(
-      nightMoveStep(night(), {
-        ...nightMoving(night().items, 'cake', { kind: 'after', id: 'speeches', title: 'Speeches' }),
+      moveStepOf(night(), {
+        ...moveOpened(night().items, 'cake', { kind: 'after', id: 'speeches', title: 'Speeches' }),
         offline: true,
       }),
     ).toMatchObject({ kind: 'changes', offline: true });

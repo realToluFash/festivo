@@ -5,14 +5,21 @@ import {
   type ScheduleItem,
   asSchedule,
 } from '@soirely/api-client';
-import { type MovePlace, moveRequest, moveSeen } from '@soirely/domain';
-import { useRef, useState } from 'react';
+import {
+  type MoveOpen,
+  type MovePlace,
+  moveOpened,
+  moveRequest,
+  moveSeen,
+  moveStepOf,
+  refusedChanges,
+} from '@soirely/domain';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
 import { Toast } from '../../../components/Toast.tsx';
 import { useHandOver } from '../../../layers.ts';
-import { type Moving, moveStepOf, opened } from './runMove.ts';
 
 interface Moved {
   key: number;
@@ -37,16 +44,21 @@ export function useRunMove({
   landAfter: (id: string, refused: boolean) => HTMLElement | null;
 }) {
   const { t } = useTranslation();
-  const [moving, setMoving] = useState<Moving | null>(null);
-  /** The hub can bring the host's own move before its answer, so the step pressed stays as it was until then. */
-  const [pressedOn, setPressedOn] = useState<Schedule | null>(null);
-  const busy = pressedOn != null;
+  const [moving, setMoving] = useState<MoveOpen | null>(null);
+  /** The hub can bring the host's own move before its answer, so the Move pressed keeps the schedule it was pressed on until then. */
+  const [pressed, setPressed] = useState<{ moving: MoveOpen; on: Schedule } | null>(null);
+  const busy = pressed != null;
   const [moved, setMoved] = useState<Moved | null>(null);
   const [notUndone, setNotUndone] = useState<string | null>(null);
   const presses = useRef(0);
   const undoing = useRef(false);
   const handOver = useHandOver();
-  const shown = pressedOn ?? schedule;
+  const openNow = useRef(moving);
+
+  useEffect(() => {
+    openNow.current = moving;
+  }, [moving]);
+  const shown = pressed != null && pressed.moving === moving ? pressed.on : schedule;
   const step = moving == null ? null : moveStepOf(shown, moving);
   const seen = moving == null ? '' : moveSeen(shown.items, moving.id);
 
@@ -55,44 +67,52 @@ export function useRunMove({
     setMoving({ ...moving, seen, stale: true, offline: false });
 
   function open(item: ScheduleItem, place: MovePlace | null) {
-    setMoving(opened(schedule.items, item.id, place));
+    setMoving(moveOpened(schedule.items, item.id, place));
     setNotUndone(null);
   }
 
   function choose(place: MovePlace) {
-    if (moving != null) setMoving(opened(schedule.items, moving.id, place));
+    if (moving != null) setMoving(moveOpened(schedule.items, moving.id, place));
   }
 
   function cancel() {
     setMoving(null);
   }
 
+  /** True when the move was applied and its Move is still the one open: the answer to a Move closed or replaced since changes nothing on screen but the toast. */
   async function apply(): Promise<boolean> {
     if (moving == null || step?.kind !== 'changes' || busy) return false;
-    const { place, seen } = moveRequest(schedule.items, moving.id, step.place);
-    setPressedOn(schedule);
+    const was = moving;
+    const { place, seen } = moveRequest(schedule.items, was.id, step.place);
+    const settle = (next: MoveOpen | null) => setMoving((now) => (now === was ? next : now));
+    setPressed({ moving: was, on: schedule });
     try {
-      const answer = await api.moveScheduleItem(eventId, moving.id, place, seen);
+      const answer = await api.moveScheduleItem(eventId, was.id, place, seen);
       onSchedule(answer.schedule);
       presses.current += 1;
-      const title = schedule.items.find((one) => one.id === moving.id)?.title;
+      const title = schedule.items.find((one) => one.id === was.id)?.title;
       setMoved({
         key: presses.current,
-        id: moving.id,
+        id: was.id,
         count: answer.moved,
         undo: answer.undo,
         titles: Object.fromEntries([
-          ...(title == null ? [] : [[moving.id, title]]),
+          ...(title == null ? [] : [[was.id, title]]),
           ...step.changes.map((one) => [one.id, one.title]),
         ]),
       });
       onSaid('');
-      setMoving(null);
-      return true;
+      const still = openNow.current === was;
+      settle(null);
+      return still;
     } catch (error) {
       const now = error instanceof ApiError ? asSchedule(error.problem.schedule) : null;
       if (error instanceof ApiError && error.code === 'move_outside') {
-        setMoving({ ...moving, refused: error.problem.movedOutside ?? [], offline: false });
+        settle({
+          ...was,
+          refused: refusedChanges(schedule.items, error.problem.movedOutside ?? []),
+          offline: false,
+        });
         return false;
       }
       const again =
@@ -102,14 +122,14 @@ export function useRunMove({
             ? await api.schedule(eventId).catch(() => null)
             : null;
       if (again == null) {
-        setMoving({ ...moving, offline: true });
+        settle({ ...was, offline: true });
         return false;
       }
       onSchedule(again);
-      setMoving({ ...moving, stale: true, offline: false, seen: moveSeen(again.items, moving.id) });
+      settle({ ...was, stale: true, offline: false, seen: moveSeen(again.items, was.id) });
       return false;
     } finally {
-      setPressedOn(null);
+      setPressed(null);
     }
   }
 

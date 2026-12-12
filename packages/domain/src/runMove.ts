@@ -211,3 +211,82 @@ function lastStarted(track: readonly ScheduleItem[]): number {
 
   return last;
 }
+
+/** An open Move: its item, the place chosen, and what came back from the API since. */
+export interface MoveOpen {
+  id: string;
+  place: MovePlace | null;
+  /** A 412, a 409 or a live update came back: what shows is the schedule as it now stands. */
+  stale: boolean;
+  /** The API's 422: each item it would start outside the event's times. */
+  refused: MoveChange[] | null;
+  /** Move was pressed and the request never reached the API. */
+  offline: boolean;
+  /** The track's versions what shows was worked out from. */
+  seen: string;
+}
+
+export type MoveStep =
+  | { kind: 'places'; places: MovePlace[]; changed: boolean }
+  | {
+      kind: 'changes';
+      place: MovePlace;
+      changes: MoveChange[];
+      collisions: RunCollision<ScheduleItem & { planned: string }>[];
+      stale: boolean;
+      offline: boolean;
+    }
+  | { kind: 'outside'; place: MovePlace; outside: MoveChange[] };
+
+export function moveOpened(
+  items: readonly ScheduleItem[],
+  id: string,
+  place: MovePlace | null,
+): MoveOpen {
+  return { id, place, stale: false, refused: null, offline: false, seen: moveSeen(items, id) };
+}
+
+/** The 422's list as changes, each from the start it had when Move was pressed. */
+export function refusedChanges(
+  items: readonly ScheduleItem[],
+  refused: readonly { id: string; title: string; startsAt: string }[],
+): MoveChange[] {
+  return refused.map((one) => ({
+    id: one.id,
+    title: one.title,
+    from: wallOfZoned(items.find((item) => item.id === one.id)?.startsAt ?? one.startsAt),
+    to: wallOfZoned(one.startsAt),
+  }));
+}
+
+/** What the open Move shows from the schedule as it stands; null once the item is gone, or has no place left with nothing changed to say so. A chosen place no longer offered goes back to the places. */
+export function moveStepOf(schedule: Schedule, moving: MoveOpen): MoveStep | null {
+  const items = schedule.items;
+  const item = items.find((one) => one.id === moving.id);
+
+  if (item == null) return null;
+  if (moving.place != null && moving.refused != null && moving.refused.length > 0)
+    return { kind: 'outside', place: moving.place, outside: moving.refused };
+  const place = offeredPlace(items, item.id, moving.place);
+
+  if (place == null) {
+    const places = movePlaces(items, item.id);
+
+    return places.length === 0 && !moving.stale
+      ? null
+      : { kind: 'places', places, changed: moving.stale };
+  }
+  const changes = moveChanges(items, item.id, place);
+  const outside = movedOutside(schedule, item, changes);
+
+  return outside.length > 0
+    ? { kind: 'outside', place, outside }
+    : {
+        kind: 'changes',
+        place,
+        changes,
+        collisions: moveCollisions(schedule, item.id, changes),
+        stale: moving.stale,
+        offline: moving.offline,
+      };
+}

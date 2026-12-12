@@ -1,15 +1,15 @@
-import { type MoveChange, type MovePlace, collisionWords, formatWallClock } from '@soirely/domain';
+import {
+  type MoveChange,
+  type MovePlace,
+  type MoveStep,
+  collisionWords,
+  formatWallClock,
+} from '@soirely/domain';
 import { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import {
-  type NightMoveStep,
-  changeSaid,
-  nightMoveShown,
-  placeKey,
-  placeWords,
-} from '../kit/nightMove.ts';
+import { changeSaid, nightMoveShown, placeKey, placeWords } from '../kit/nightMove.ts';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
 import { SETTLED_MS } from './Screen.tsx';
@@ -18,7 +18,7 @@ import { Text } from './Text.tsx';
 
 export interface NightChosenMove {
   places: readonly MovePlace[];
-  step: NightMoveStep | null;
+  step: MoveStep | null;
   busy: boolean;
   onOpen: () => void;
   onPlace: (place: MovePlace) => void;
@@ -33,7 +33,7 @@ export function NightMoveSheet({
   move,
 }: {
   title: string;
-  step: NightMoveStep;
+  step: MoveStep;
   locale: string;
   move: NightChosenMove;
 }) {

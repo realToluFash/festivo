@@ -13,6 +13,7 @@ import {
 } from '@soirely/api-client';
 import {
   type LaterRow,
+  type MoveStep,
   type NightTrack,
   type NightView,
   canMove,
@@ -59,7 +60,6 @@ import { useHubTopics } from './useHubTopics.ts';
 import { MovedHere } from './MovedHere.tsx';
 import { MoveSteps } from './RunMove.tsx';
 import { useRunMove } from './useRunMove.tsx';
-import type { MoveStep } from './runMove.ts';
 import { useHandOver } from '../../../layers.ts';
 import '../../../components/SettingsParts.css';
 import '../../../components/eventsDesk.css';

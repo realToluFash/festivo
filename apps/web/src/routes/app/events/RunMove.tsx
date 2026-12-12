@@ -1,4 +1,10 @@
-import { type MoveChange, type MovePlace, collisionWords, formatWallClock } from '@soirely/domain';
+import {
+  type MoveChange,
+  type MovePlace,
+  type MoveStep,
+  collisionWords,
+  formatWallClock,
+} from '@soirely/domain';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -7,7 +13,7 @@ import { Glyph } from '../../../components/Glyph.tsx';
 import { useDialogKeys } from '../../../dialogFocus.ts';
 import { dateLocale } from '../../../i18n/index.ts';
 import { said } from './runArea.ts';
-import { type MoveStep, placeWords } from './runMove.ts';
+import { placeWords } from './runMove.ts';
 import './runMove.css';
 
 const NEXT_MORNING = '2000-01-01T05:00';

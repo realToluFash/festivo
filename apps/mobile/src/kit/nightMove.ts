@@ -8,40 +8,12 @@ import {
 import {
   type MoveChange,
   type MovePlace,
-  type RunCollision,
+  type MoveStep,
   formatWallClock,
-  moveChanges,
-  moveCollisions,
   movePlaces,
-  moveSeen,
-  movedOutside,
-  offeredPlace,
-  wallOfZoned,
+  refusedChanges,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-
-export interface NightMoving {
-  itemId: string;
-  place: MovePlace | null;
-  /** A 412, a 409 or a live update came back: what shows is the schedule as it now stands. */
-  stale: boolean;
-  /** The 422's own list, when the API refused what the device worked out as fitting. */
-  refused: MoveChange[] | null;
-  offline: boolean;
-  seen: string;
-}
-
-export type NightMoveStep =
-  | { kind: 'places'; places: MovePlace[]; changed: boolean }
-  | {
-      kind: 'changes';
-      place: MovePlace;
-      changes: MoveChange[];
-      collisions: RunCollision<ScheduleItem & { planned: string }>[];
-      stale: boolean;
-      offline: boolean;
-    }
-  | { kind: 'outside'; place: MovePlace; outside: MoveChange[] };
 
 export type MoveRefusal =
   | { kind: 'stale'; schedule: Schedule }
@@ -69,55 +41,8 @@ export function nightMovePlaces(
   return manage ? movePlaces(items, itemId) : [];
 }
 
-export function nightMoving(
-  items: readonly ScheduleItem[],
-  itemId: string,
-  place: MovePlace | null,
-): NightMoving {
-  return {
-    itemId,
-    place,
-    stale: false,
-    refused: null,
-    offline: false,
-    seen: moveSeen(items, itemId),
-  };
-}
-
-/** What the open Move shows from the schedule as it stands; null once the item is gone, or has no place left with nothing changed to say so. A chosen place Move no longer offers goes back to the places. */
-export function nightMoveStep(schedule: Schedule, moving: NightMoving): NightMoveStep | null {
-  const items = schedule.items;
-  const item = items.find((one) => one.id === moving.itemId);
-
-  if (item == null) return null;
-  if (moving.place != null && moving.refused != null && moving.refused.length > 0)
-    return { kind: 'outside', place: moving.place, outside: moving.refused };
-  const place = offeredPlace(items, item.id, moving.place);
-
-  if (place == null) {
-    const places = movePlaces(items, item.id);
-
-    return places.length === 0 && !moving.stale
-      ? null
-      : { kind: 'places', places, changed: moving.stale };
-  }
-  const changes = moveChanges(items, item.id, place);
-  const outside = movedOutside(schedule, item, changes);
-
-  return outside.length > 0
-    ? { kind: 'outside', place, outside }
-    : {
-        kind: 'changes',
-        place,
-        changes,
-        collisions: moveCollisions(schedule, item.id, changes),
-        stale: moving.stale,
-        offline: moving.offline,
-      };
-}
-
 /** What the sheet moves focus for: a new step, place or 412, not each render of the same one. */
-export function nightMoveShown(step: NightMoveStep): string {
+export function nightMoveShown(step: MoveStep): string {
   return step.kind === 'places'
     ? `places.${step.changed ? 'changed' : ''}`
     : `${step.kind}.${placeKey(step.place)}.${step.kind === 'changes' && step.stale ? 'stale' : ''}.${step.kind === 'changes' && step.offline ? 'offline' : ''}`;
@@ -144,16 +69,7 @@ export function moveRefusalOf(error: unknown, schedule: Schedule): MoveRefusal {
   if (error.is('move_outside'))
     return {
       kind: 'outside',
-      outside: (error.problem.movedOutside ?? []).map((one) => {
-        const was = schedule.items.find((item) => item.id === one.id);
-
-        return {
-          id: one.id,
-          title: one.title,
-          from: was == null ? wallOfZoned(one.startsAt) : wallOfZoned(was.startsAt),
-          to: wallOfZoned(one.startsAt),
-        };
-      }),
+      outside: refusedChanges(schedule.items, error.problem.movedOutside ?? []),
     };
 
   return { kind: 'offline' };

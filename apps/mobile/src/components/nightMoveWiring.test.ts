@@ -27,7 +27,7 @@ describe('Move on the night (sc-3894)', () => {
 
   it('applies the place with moveRequest, and takes the schedule the API answers', () => {
     expect(view).toMatch(
-      /const request = moveRequest\(shown\.items, was\.itemId, moving\.place\);[\s\S]*api\.moveScheduleItem\(eventId, was\.itemId, request\.place, request\.seen\)/u,
+      /const request = moveRequest\(shown\.items, was\.id, moving\.place\);[\s\S]*api\.moveScheduleItem\(eventId, was\.id, request\.place, request\.seen\)/u,
     );
     expect(view).toMatch(/\(result\) => \{[\s\S]*night\.took\(result\.schedule\)/u);
   });
@@ -37,7 +37,7 @@ describe('Move on the night (sc-3894)', () => {
     expect(view).toMatch(
       /refusal\.kind === 'gone'\)\s*void api\.schedule\(eventId\)\.then\(stale,/u,
     );
-    expect(view).toMatch(/night\.took\(now\);\s*setMoving\(\{\s*\.\.\.was,\s*stale: true,/u);
+    expect(view).toMatch(/night\.took\(now\);\s*settle\(\{\s*\.\.\.was,\s*stale: true,/u);
     expect(sheet).toMatch(/\{step\.stale && \([\s\S]*t\('night\.moveStale'\)/u);
     expect(sheet).toMatch(/step\.changed \?[\s\S]*t\('night\.movePlacesChanged'\)/u);
   });
@@ -49,15 +49,29 @@ describe('Move on the night (sc-3894)', () => {
   });
 
   it('keeps the step pressed, from the schedule it was pressed on, until Move’s answer, so the host’s own move is not marked stale', () => {
-    expect(view).toMatch(/const moveShown = movePressedOn \?\? shown;/u);
-    expect(view).toMatch(/nightMoveStep\(moveShown, moving\)/u);
-    expect(view).toMatch(/moveSeen\(moveShown\.items, moving\.itemId\)/u);
-    expect(view).toMatch(/setMovePressedOn\(shown\);\s*void api\.moveScheduleItem/u);
-    expect(view.match(/setMovePressedOn\(null\);/gu)).toHaveLength(2);
+    expect(view).toMatch(
+      /const moveShown = movePressed != null && movePressed\.moving === moving \? movePressed\.on : shown;/u,
+    );
+    expect(view).toMatch(/moveStepOf\(moveShown, moving\)/u);
+    expect(view).toMatch(/moveSeen\(moveShown\.items, moving\.id\)/u);
+    expect(view).toMatch(
+      /setMovePressed\(\{ moving: was, on: shown \}\);\s*void api\.moveScheduleItem/u,
+    );
+    expect(view.match(/setMovePressed\(null\);/gu)).toHaveLength(2);
+  });
+
+  it('lets Move’s answer change only the Move that was pressed, while it is still open', () => {
+    expect(view).toMatch(
+      /const settle = \(next: MoveOpen \| null\) => setMoving\(\(now\) => \(now === was \? next : now\)\);/u,
+    );
+    expect(view).toMatch(
+      /if \(movingNow\.current !== was\) return;\s*setBack\(\{ id: was\.id \}\);/u,
+    );
+    expect(view).not.toMatch(/setMoving\(\{ \.\.\.was/u);
   });
 
   it('keeps the list when Move never reached the API, and says so', () => {
-    expect(view).toMatch(/else setMoving\(\{ \.\.\.was, offline: true \}\)/u);
+    expect(view).toMatch(/else settle\(\{ \.\.\.was, offline: true \}\)/u);
     expect(sheet).toMatch(/\{step\.offline && \([\s\S]*t\('night\.moveOffline'\)/u);
   });
 

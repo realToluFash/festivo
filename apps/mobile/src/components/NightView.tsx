@@ -8,8 +8,11 @@ import {
   withPresses,
 } from '@soirely/api-client';
 import {
+  type MoveOpen,
+  moveOpened,
   moveRequest,
   moveSeen,
+  moveStepOf,
   nightDayOf,
   nightTracks,
   nightView,
@@ -42,14 +45,11 @@ import {
 } from '../kit/night.ts';
 import {
   type NightMoved,
-  type NightMoving,
   type NotUndone,
   movedKey,
   moveRefusalOf,
   nightMovePlaces,
-  nightMoving,
   movedTitles,
-  nightMoveStep,
   notUndoneOf,
   notUndoneWords,
 } from '../kit/nightMove.ts';
@@ -368,10 +368,15 @@ function Shown({
   const today = nightDayOf(now);
   const [trackKey, setTrackKey] = useState<string | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
-  const [moving, setMoving] = useState<NightMoving | null>(null);
-  /** The hub can bring the host's own move before its answer, so the step pressed stays as it was until then. */
-  const [movePressedOn, setMovePressedOn] = useState<Schedule | null>(null);
-  const moveBusy = movePressedOn != null;
+  const [moving, setMoving] = useState<MoveOpen | null>(null);
+  /** The hub can bring the host's own move before its answer, so the Move pressed keeps the schedule it was pressed on until then. */
+  const [movePressed, setMovePressed] = useState<{ moving: MoveOpen; on: Schedule } | null>(null);
+  const moveBusy = movePressed != null;
+  const movingNow = useRef(moving);
+
+  useEffect(() => {
+    movingNow.current = moving;
+  }, [moving]);
   const [moved, setMoved] = useState<NightMoved | null>(null);
   const [notUndone, setNotUndone] = useState<NotUndone | null>(null);
   /** The toast closes itself after Undo; an Undo that never reached the API shows it again. */
@@ -458,12 +463,12 @@ function Shown({
   };
   useOpenSheet(sheetOpen, close);
   const say = (words: string) => setSaid((was) => ({ words, count: (was?.count ?? 0) + 1 }));
-  const moveShown = movePressedOn ?? shown;
+  const moveShown = movePressed != null && movePressed.moving === moving ? movePressed.on : shown;
   const moveStep =
-    moveShown == null || moving == null || moving.itemId !== chosen
+    moveShown == null || moving == null || moving.id !== chosen
       ? null
-      : nightMoveStep(moveShown, moving);
-  const seen = moveShown == null || moving == null ? '' : moveSeen(moveShown.items, moving.itemId);
+      : moveStepOf(moveShown, moving);
+  const seen = moveShown == null || moving == null ? '' : moveSeen(moveShown.items, moving.id);
 
   if (moving != null && moveStep != null && moving.seen !== seen)
     setMoving({ ...moving, seen, stale: true, offline: false });
@@ -471,12 +476,13 @@ function Shown({
   const applyMove = () => {
     if (shown == null || moving?.place == null || moveStep?.kind !== 'changes' || moveBusy) return;
     const was = moving;
-    const request = moveRequest(shown.items, was.itemId, moving.place);
+    const request = moveRequest(shown.items, was.id, moving.place);
+    const settle = (next: MoveOpen | null) => setMoving((now) => (now === was ? next : now));
 
-    setMovePressedOn(shown);
-    void api.moveScheduleItem(eventId, was.itemId, request.place, request.seen).then(
+    setMovePressed({ moving: was, on: shown });
+    void api.moveScheduleItem(eventId, was.id, request.place, request.seen).then(
       (result) => {
-        setMovePressedOn(null);
+        setMovePressed(null);
         night.took(result.schedule);
         setNotUndone(null);
         setMoved({
@@ -486,31 +492,32 @@ function Shown({
           titles: movedTitles(shown, result.undo),
           tries: 0,
         });
-        setBack({ id: was.itemId });
+        if (movingNow.current !== was) return;
+        setBack({ id: was.id });
         setChosen(null);
         setMoving(null);
       },
       (error: unknown) => {
-        setMovePressedOn(null);
+        setMovePressed(null);
         const refusal = moveRefusalOf(error, shown);
 
         const stale = (now: Schedule) => {
           night.took(now);
-          setMoving({
+          settle({
             ...was,
             stale: true,
             refused: null,
             offline: false,
-            seen: moveSeen(now.items, was.itemId),
+            seen: moveSeen(now.items, was.id),
           });
         };
 
         if (refusal.kind === 'stale') stale(refusal.schedule);
         else if (refusal.kind === 'outside')
-          setMoving({ ...was, refused: refusal.outside, offline: false });
+          settle({ ...was, refused: refusal.outside, offline: false });
         else if (refusal.kind === 'gone')
-          void api.schedule(eventId).then(stale, () => setMoving({ ...was, offline: true }));
-        else setMoving({ ...was, offline: true });
+          void api.schedule(eventId).then(stale, () => settle({ ...was, offline: true }));
+        else settle({ ...was, offline: true });
       },
     );
   };
@@ -553,10 +560,10 @@ function Shown({
     step: moveStep,
     busy: moveBusy,
     onOpen: () => {
-      if (chosen != null && shown != null) setMoving(nightMoving(shown.items, chosen, null));
+      if (chosen != null && shown != null) setMoving(moveOpened(shown.items, chosen, null));
     },
     onPlace: (place) => {
-      if (chosen != null && shown != null) setMoving(nightMoving(shown.items, chosen, place));
+      if (chosen != null && shown != null) setMoving(moveOpened(shown.items, chosen, place));
     },
     onMove: applyMove,
     onLeave: () => setMoving(null),
