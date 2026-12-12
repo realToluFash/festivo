@@ -130,7 +130,10 @@
     "mobile:enquiries.page.whatsapp",
     "mobile:station.print.roll",
     "web:enquiries.consultations.linkPlaceholder",
-    "mobile:enquiries.consultations.linkPlaceholder"
+    "mobile:enquiries.consultations.linkPlaceholder",
+    "web:guestNeeds.dietAfterNothing.halal",
+    "web:guestNeeds.dietAfterNothing.kosher",
+    "web:dietaryNeeds.cannotEat.gluten"
   ],
   "fr": [
     "web:enquiries.erase.dates",
