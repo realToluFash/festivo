@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Entity;
 
+use App\Enum\CueCorrection;
 use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
@@ -36,6 +37,13 @@ class CueText
 
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
     private bool $sent = false;
+
+    /** What the organiser's changes since the text went have added to its cue's expected start, later plus and earlier minus; an overrun adds nothing (sc-14700). */
+    #[ORM\Column(type: Types::INTEGER, options: ['default' => 0])]
+    private int $laterBySeconds = 0;
+
+    #[ORM\Column(type: Types::STRING, length: 16, nullable: true, enumType: CueCorrection::class)]
+    private ?CueCorrection $correction = null;
 
     private bool $borrowed = false;
 
@@ -121,5 +129,38 @@ class CueText
     {
         $this->hold = $hold;
         $this->borrowed = false;
+    }
+
+    /** Adds one change's shift to the total: the correction falls due once the total is the given amount later or more, and a due one waiting to go is no longer due once it falls back under. */
+    public function shifted(int $seconds, int $dueAtSeconds): void
+    {
+        $this->laterBySeconds += $seconds;
+
+        if (null === $this->correction && $this->laterBySeconds >= $dueAtSeconds) {
+            $this->correction = CueCorrection::Due;
+        } elseif (CueCorrection::Due === $this->correction && $this->laterBySeconds < $dueAtSeconds) {
+            $this->correction = null;
+        }
+    }
+
+    /** A queued correction the outbox found no longer due when it would have gone: the cue keeps its one correction. */
+    public function reopenCorrection(int $dueAtSeconds): void
+    {
+        $this->correction = $this->laterBySeconds >= $dueAtSeconds ? CueCorrection::Due : null;
+    }
+
+    public function getLaterBySeconds(): int
+    {
+        return $this->laterBySeconds;
+    }
+
+    public function getCorrection(): ?CueCorrection
+    {
+        return $this->correction;
+    }
+
+    public function correct(CueCorrection $correction): void
+    {
+        $this->correction = $correction;
     }
 }

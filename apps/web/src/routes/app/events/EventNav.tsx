@@ -196,45 +196,52 @@ export function EventNav({
         {card ?? (event != null && <SideCard event={event} />)}
       </div>
       <ul className="today-places">
-        {areas
-          .filter((area) => area !== 'budget' || seesBudget(event))
-          .filter((area) => area !== 'messages' || seesMessages(event))
-          .filter((area) => area !== 'service' || seesService(event))
-          .map((area) => {
-            const current = area === litArea(inside.area, event);
-            const sub =
-              area === 'menu' && menuLine != null
-                ? t('eventNav.menuReady', { ready: menuLine.ready, count: menuLine.courses })
-                : null;
+        {shownAreas(event, areas).map((area) => {
+          const current = area === litArea(inside.area, event);
+          const sub =
+            area === 'menu' && menuLine != null
+              ? t('eventNav.menuReady', { ready: menuLine.ready, count: menuLine.courses })
+              : null;
 
-            return (
-              <li key={area}>
-                <Link
-                  to={eventAreaPath(inside.eventId, area)}
-                  className={['today-place', current && 'is-on', sub != null && 'has-line']
-                    .filter(Boolean)
-                    .join(' ')}
-                  aria-current={current ? 'page' : undefined}
-                  replace={current || (!inside.onPage && !(area === 'overview' && cameFromPage))}
-                  state={inside.onPage || cameFromPage ? { fromEventPage: true } : undefined}
-                  onClick={area === 'overview' && !inside.onPage ? backToPage : onFollow}
-                >
-                  <Glyph name={area === 'service' ? 'flame' : SIDE_AREA_GLYPHS[area]} />
-                  {sub != null ? (
-                    <span className="ev-side-two">
-                      <span>{t(`eventNav.${area}`)}</span>
-                      <span className="ev-side-sub">{sub}</span>
-                    </span>
-                  ) : (
-                    t(`eventNav.${area}`)
-                  )}
-                </Link>
-              </li>
-            );
-          })}
+          return (
+            <li key={area}>
+              <Link
+                to={eventAreaPath(inside.eventId, area)}
+                className={['today-place', current && 'is-on', sub != null && 'has-line']
+                  .filter(Boolean)
+                  .join(' ')}
+                aria-current={current ? 'page' : undefined}
+                replace={current || (!inside.onPage && !(area === 'overview' && cameFromPage))}
+                state={inside.onPage || cameFromPage ? { fromEventPage: true } : undefined}
+                onClick={area === 'overview' && !inside.onPage ? backToPage : onFollow}
+              >
+                <Glyph name={area === 'service' ? 'flame' : SIDE_AREA_GLYPHS[area]} />
+                {sub != null ? (
+                  <span className="ev-side-two">
+                    <span>{t(`eventNav.${area}`)}</span>
+                    <span className="ev-side-sub">{sub}</span>
+                  </span>
+                ) : (
+                  t(`eventNav.${area}`)
+                )}
+              </Link>
+            </li>
+          );
+        })}
       </ul>
     </nav>
   );
+}
+
+/** The areas the event's sidebar shows this person, in its order. */
+export function shownAreas(
+  event: OrganisationEvent | undefined,
+  areas: readonly NavArea[] = NAV_AREAS,
+): NavArea[] {
+  return areas
+    .filter((area) => area !== 'budget' || seesBudget(event))
+    .filter((area) => area !== 'messages' || seesMessages(event))
+    .filter((area) => area !== 'service' || seesService(event));
 }
 
 /** The Budget withheld from a loaded event is drawn on Overview, as the demo's not-available page has it (sc-101). */
