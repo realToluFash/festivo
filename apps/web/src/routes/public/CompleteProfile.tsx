@@ -303,7 +303,7 @@ function Details({
   const [termsRefused, setTermsRefused] = useState(false);
   const terms = termsNamed ?? termsRead;
   const termsShown = founding && terms != null;
-  const notAvailable = founding ? notAvailableLine(values.countryCode, locale, t) : null;
+  const notAvailable = founding ? notAvailableLine(values.countryCode, t) : null;
   const countryError = errors.countryCode ?? notAvailable;
 
   function change(field: Exclude<Field, 'timezone'>, value: string): void {

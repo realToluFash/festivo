@@ -46,10 +46,10 @@ final readonly class OrganisationCreator
                 return ApiException::tooManyAttempts('limits.organisations', $peek->getRetryAfter());
             }
 
-            $unreleased = $this->organisationRules->unreleased($countryCode);
+            $notSold = $this->organisationRules->notSold($countryCode);
 
-            if (null !== $unreleased) {
-                return ApiException::validation([$unreleased]);
+            if (null !== $notSold) {
+                return ApiException::validation([$notSold]);
             }
 
             try {
