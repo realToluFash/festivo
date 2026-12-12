@@ -382,8 +382,56 @@ final class BeforeYouComeTest extends ApiTestCase
         $email = $this->emailTo('ada@example.test');
         self::assertStringContainsString('before you come', $email->subject);
         self::assertStringContainsString("Coming with you\nKemi Obi\n1 more, not yet named", $email->body);
+        self::assertMatchesRegularExpression('~Here is everything you need on the day\.\n\nYour hosts still need:\n- The names of the people coming with you\nAdd their names: \S+/i/' . \preg_quote($this->token($ada), '~') . '\n\nWhen\n~', $email->body);
         self::assertSame(1, $this->send()['reached']);
         self::assertSame(1, self::connection()->fetchOne("SELECT COUNT(*) FROM notification_deliveries WHERE recipient_id = :guest AND channel = 'email' AND status = 'sent' AND collapsed_into IS NOT NULL", ['guest' => $ada]));
+    }
+
+    #[Test]
+    public function aReminderTextDueWithItsWhatsAppGoesAsThatOneWhatsAppChargedOnce(): void
+    {
+        $this->publish();
+        $this->as('PUT', $this->switchPath() . '/texts', ['on' => true]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $body = $this->as('POST', '/api/events/' . $this->eventId . '/guests', ['fullName' => 'Dayo Ade', 'email' => null, 'companions' => [['fullName' => null]]]);
+        self::assertSame(201, $this->statusCode(), Json\encode($body));
+        $dayo = Type\shape(['id' => Type\string()], true)->coerce($body['guest'] ?? null)['id'];
+        self::connection()->executeStatement("UPDATE guests SET mobile = '+447700900004' WHERE id = :id", ['id' => $dayo]);
+        self::em()->clear();
+        $invited = $this->as('POST', '/api/events/' . $this->eventId . '/messages', ['kind' => 'invitation', 'audience' => 'chosen', 'guestIds' => [$dayo], 'channels' => ['sms']]);
+        self::assertSame(202, $this->statusCode(), Json\encode($invited));
+        $this->sendAt('2026-11-20T10:00:00Z');
+        self::assertSame(['+447700900004'], $this->texted(), 'the invitation went by text');
+        self::connection()->executeStatement("UPDATE guests SET reply = 'coming', replied_at = NOW() WHERE id = :id OR host_id = :id", ['id' => $dayo]);
+        self::service(WhatsAppConsents::class)->byHost(self::em()->find(Guest::class, $dayo) ?? self::fail('no guest'), self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner'), WhatsAppConsentHow::InPerson);
+        self::em()->clear();
+        $event = self::em()->find(Event::class, $this->eventId) ?? self::fail('no event');
+        self::service(NotificationScheduler::class)->schedule(
+            AnswerReminder::NAME,
+            AnswerReminder::key($event, '2026-12-18'),
+            $this->eventId . ':2026-12-18',
+            AnswerReminderDates::trigger('2026-12-18'),
+            GuestAudienceResolver::owing($event->getId(), [AnswerDue::Names]),
+            ['eventId' => $this->eventId, 'day' => '2026-12-18', 'dues' => [AnswerDue::Names->value]],
+            $event,
+        );
+        self::em()->clear();
+        $holds = static fn (): int => Type\int()->coerce(self::connection()->fetchOne('SELECT COUNT(*) FROM usage_reservations'));
+        $before = $holds();
+
+        $this->sendAt(self::DUE);
+
+        self::assertSame([], $this->texted(), 'no text beside the WhatsApp');
+        self::assertCount(1, self::service(RecordingWhatsAppSender::class)->templates);
+        self::assertSame('soirely_before_you_come', self::service(RecordingWhatsAppSender::class)->templates[0]['message']->name);
+        $whatsApp = self::connection()->fetchOne("SELECT id FROM notification_deliveries WHERE type = :type AND recipient_id = :guest AND channel = 'whatsapp' AND status = 'sent'", ['type' => BeforeYouCome::NAME, 'guest' => $dayo]);
+        self::assertIsString($whatsApp);
+        self::assertSame(
+            [['sms', 'sent', $whatsApp]],
+            self::connection()->fetchAllNumeric('SELECT channel, status, collapsed_into FROM notification_deliveries WHERE type = :type AND recipient_id = :guest', ['type' => AnswerReminder::NAME, 'guest' => $dayo]),
+            'the reminder\'s text is recorded Sent with the WhatsApp',
+        );
+        self::assertSame($before + 1, $holds(), 'credits set aside for one message');
     }
 
     /** What one Before you come text to this guest costs, as the meter prices it. */

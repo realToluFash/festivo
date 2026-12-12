@@ -563,6 +563,11 @@ final class NotificationWorker implements StopsReleasedInterface
         }
 
         $collapseKey = $type->collapseKey(self::dict($row['payload']));
+
+        if (null !== $collapseKey && NotificationChannel::Sms === $channel && $this->goesWithWhatsApp($row, $collapseKey, $now)) {
+            return;
+        }
+
         $collapsed = null === $collapseKey ? [] : $this->claimCollapsible($row, $collapseKey, $now);
         $payloads = [self::dict($row['payload']), ...Vec\map($collapsed, static fn (array $sibling): array => self::dict($sibling['payload']))];
 
@@ -973,6 +978,78 @@ final class NotificationWorker implements StopsReleasedInterface
     }
 
     /**
+     * A text that shares its collapse key with a WhatsApp to the same person goes as that one message (sc-4329): SMS and WhatsApp to one number are one phone (sc-3954). It is recorded Sent with the WhatsApp once that has gone, waits while the WhatsApp waits, and hands the send to it once it is due.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function goesWithWhatsApp(array $row, string $collapseKey, DateTimeImmutable $now): bool
+    {
+        $whatsApp = $this->connection->fetchAssociative(
+            <<<'SQL'
+                SELECT id, status, held, next_attempt_at, claimed_until
+                FROM notification_deliveries
+                WHERE recipient_kind = :kind
+                  AND recipient_id = :recipient
+                  AND channel = :whatsApp
+                  AND collapse_key = :collapse
+                  AND status IN (:pending, :sent)
+                ORDER BY status = :sent DESC, id
+                LIMIT 1
+                SQL,
+            [
+                'kind' => $row['recipient_kind'],
+                'recipient' => $row['recipient_id'],
+                'whatsApp' => NotificationChannel::WhatsApp->value,
+                'collapse' => $collapseKey,
+                'pending' => NotificationDeliveryStatus::Pending->value,
+                'sent' => NotificationDeliveryStatus::Sent->value,
+            ],
+        );
+
+        if (false === $whatsApp) {
+            return false;
+        }
+
+        $whatsAppId = Type\string()->coerce($whatsApp['id']);
+
+        if (NotificationDeliveryStatus::Sent->value === $whatsApp['status']) {
+            $this->connection->executeStatement(
+                'UPDATE notification_deliveries SET status = :sent, collapsed_into = :into, held = NULL, finished_at = :now, claimed_until = NULL WHERE id = :id',
+                ['sent' => NotificationDeliveryStatus::Sent->value, 'into' => $whatsAppId, 'now' => $now, 'id' => $row['id']],
+                ['now' => Types::DATETIME_IMMUTABLE],
+            );
+
+            return true;
+        }
+
+        $dueAt = self::moment($whatsApp['next_attempt_at']) ?? $now;
+        $claimedUntil = self::moment($whatsApp['claimed_until']);
+
+        if ($dueAt > $now || (null !== $claimedUntil && $claimedUntil >= $now)) {
+            $this->connection->executeStatement(
+                'UPDATE notification_deliveries SET held = :held, next_attempt_at = :wake, claimed_until = NULL WHERE id = :id',
+                ['held' => $whatsApp['held'], 'wake' => $dueAt > $now ? $dueAt : $now->add(new DateInterval(self::LEASE)), 'id' => $row['id']],
+                ['wake' => Types::DATETIME_IMMUTABLE],
+            );
+
+            return true;
+        }
+
+        $this->connection->executeStatement('UPDATE notification_deliveries SET claimed_until = NULL WHERE id = :id', ['id' => $row['id']]);
+        $claimed = $this->connection->executeStatement(
+            'UPDATE notification_deliveries SET claimed_at = :now, claimed_until = :lease WHERE id = :id AND status = :pending AND (claimed_until IS NULL OR claimed_until < :now)',
+            ['now' => $now, 'lease' => $now->add(new DateInterval(self::LEASE)), 'id' => $whatsAppId, 'pending' => NotificationDeliveryStatus::Pending->value],
+            ['now' => Types::DATETIME_IMMUTABLE, 'lease' => Types::DATETIME_IMMUTABLE],
+        );
+
+        if (1 === $claimed) {
+            $this->deliver($whatsAppId, $now);
+        }
+
+        return true;
+    }
+
+    /**
      * @param array<string, mixed> $row
      *
      * @return list<array<string, mixed>>
@@ -989,7 +1066,7 @@ final class NotificationWorker implements StopsReleasedInterface
                       AND id <> :id
                       AND recipient_kind = :kind
                       AND recipient_id = :recipient
-                      AND channel = :channel
+                      AND channel IN (:channels)
                       AND collapse_key = :collapse
                       AND next_attempt_at <= :now
                       AND (claimed_until IS NULL OR claimed_until < :now)
@@ -1005,10 +1082,10 @@ final class NotificationWorker implements StopsReleasedInterface
                 'id' => $row['id'],
                 'kind' => $row['recipient_kind'],
                 'recipient' => $row['recipient_id'],
-                'channel' => $row['channel'],
+                'channels' => NotificationChannel::WhatsApp->value === $row['channel'] ? [NotificationChannel::WhatsApp->value, NotificationChannel::Sms->value] : [$row['channel']],
                 'collapse' => $collapseKey,
             ],
-            ['now' => Types::DATETIME_IMMUTABLE, 'lease' => Types::DATETIME_IMMUTABLE],
+            ['now' => Types::DATETIME_IMMUTABLE, 'lease' => Types::DATETIME_IMMUTABLE, 'channels' => ArrayParameterType::STRING],
         );
 
         $collapsible = [];
