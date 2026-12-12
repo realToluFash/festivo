@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Audit\Auditor;
 use App\Deletion\DeletionReplay;
+use App\Deletion\Interfaces\PurgedFileRemoverInterface;
 use App\Deletion\Pruner;
 use App\Domain\Organisation\Export\OrganisationExports;
 use App\Domain\Organisation\Export\PurgedExportRemover;
@@ -39,6 +41,8 @@ use Psl\Iter;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
+use Psr\Clock\ClockInterface;
+use RuntimeException;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -197,6 +201,32 @@ final class OrganisationClosureTest extends ApiTestCase
         self::assertSame([$organisationExport], $this->kept([$organisationExport, $auditExport, $guestDataExport]));
         self::assertSame(['error'], Vec\map($logger->records, static fn (array $record): mixed => $record['level']));
         self::assertSame('organisation-exports/' . $id . '/', $logger->contexts[0]['folder'] ?? null);
+    }
+
+    #[Test]
+    public function aCoverTheStoreWillNotDeleteIsLoggedAndTheExportFilesStillGo(): void
+    {
+        $files = $this->exportFilesOf($this->organisation->getId()->toRfc4122());
+        $this->close();
+        self::mockTime(new DateTimeImmutable('2026-11-16 13:20:00'));
+        $covers = new class implements PurgedFileRemoverInterface {
+            public function purgedBy(DateTimeImmutable $cutoff): array
+            {
+                return ['event-covers/a-cover'];
+            }
+
+            public function remove(array $keys): void
+            {
+                throw new RuntimeException('The store did not answer.');
+            }
+        };
+        $logger = new RecordingLogger();
+        $pruner = new Pruner(self::service(Connection::class), self::em(), self::service(Auditor::class), self::service(ClockInterface::class), $logger, [$covers, self::service(PurgedExportRemover::class)], [], []);
+
+        self::assertSame(1, $pruner->prune());
+
+        self::assertSame([], $this->kept($files));
+        self::assertSame([$covers::class, ['event-covers/a-cover']], [$logger->contexts[0]['remover'] ?? null, $logger->contexts[0]['keys'] ?? null]);
     }
 
     #[Test]
