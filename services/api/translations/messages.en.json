@@ -722,6 +722,7 @@
     "cue_texts.codes_today": "Too many codes for this link today.",
     "cue_texts.link_codes_spent": "Too many codes for this link. Ask the organiser for a new link.",
     "cue_texts.no_credits": "Texts cannot be sent tonight. Keep this screen open.",
+    "cue_texts.no_country_price": "Texts cannot be sent to this country. Keep this screen open.",
     "cue_texts.cannot_move": "Your texts cannot move to this number.",
     "cue_texts.too_close": "Your next cue is too close for a text.",
     "validation.share_scope_required": "Choose what the link shows.",

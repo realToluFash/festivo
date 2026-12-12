@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Staff\Briefing;
 
 use App\Audit\Auditor;
+use App\Domain\Billing\Meter\CheckedRateSealer;
 use App\Domain\Billing\Meter\Model\MeteredUse;
 use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Staff\Link\StaffLinks;
@@ -55,6 +56,7 @@ final readonly class BriefingTexts
         private Auditor $auditor,
         private TranslatorInterface $translator,
         private ClockInterface $clock,
+        private CheckedRateSealer $checkedRateSealer,
     ) {
     }
 
@@ -67,11 +69,12 @@ final readonly class BriefingTexts
         $uses = Vec\map($due, fn (StaffMember $entry): ?MeteredUse => $this->staffTextQueue->use($entry, true));
         $forecast = $this->usageMeter->forecast($event->getOrganisation()->getId(), Vec\filter_nulls($uses));
         $covered = StaffTextQueue::covered($uses, $forecast->covered);
+        $unpriced = StaffTextQueue::unpriced($uses, $forecast->unpriced);
         $quiet = [];
 
         foreach ($due as $index => $entry) {
             $number = $entry->getMobile() ?? '';
-            $release = $covered[$index] ? $this->staffTextNight->releaseAt($entry, $number, $now) : null;
+            $release = $covered[$index] && !isset($unpriced[$index]) ? $this->staffTextNight->releaseAt($entry, $number, $now) : null;
 
             if (null !== $release) {
                 $quiet[] = StaffTextNight::theirTime($release, $number, $event->getTimeZone());
@@ -79,43 +82,47 @@ final readonly class BriefingTexts
         }
 
         return new StaffTextCheck(
-            people: Iter\count($due),
+            people: Iter\count($due) - Iter\count($unpriced),
             noMobile: $noMobile,
             stopped: $stopped,
-            messages: Iter\count(Vec\filter($forecast->covered, static fn (bool $is): bool => $is)),
+            messages: $forecast->paid(),
             credits: $forecast->credits,
             creditsAfter: $forecast->creditsAfter,
-            waitForCredits: Iter\count(Vec\filter($covered, static fn (bool $is): bool => !$is)),
+            waitForCredits: $forecast->short(),
             quiet: Iter\count($quiet),
             quietUntil: $quiet[0] ?? null,
+            rates: $this->checkedRateSealer->seal($event->getId(), $forecast->formulaRates),
         );
     }
 
     /**
      * @param self::UNSENT|self::CHANGED|StaffMember $scope a person for Send again
+     * @param ?string                                $seal  the check's `rates`
      *
      * @return array{result: StaffTextResult, held: list<StaffMember>}
      */
-    public function send(Event $event, string|StaffMember $scope, User $by): array
+    public function send(Event $event, string|StaffMember $scope, User $by, ?string $seal = null): array
     {
+        $rates = $this->checkedRateSealer->open($event->getId(), $seal);
         $this->briefings->refuseOnceFinished($event);
         [$due, $noMobile, $stopped] = $this->due($event, $scope);
-        $uses = Vec\map($due, fn (StaffMember $entry): ?MeteredUse => $this->staffTextQueue->use($entry, true));
-        $priced = Vec\filter_nulls($uses);
-        $covered = StaffTextQueue::covered($uses, [] === $priced ? [] : $this->usageMeter->forecast($event->getOrganisation()->getId(), $priced)->covered);
+        $uses = Vec\map($due, fn (StaffMember $entry): ?MeteredUse => $this->staffTextQueue->use($entry, true, $rates));
+        $forecast = $this->usageMeter->forecast($event->getOrganisation()->getId(), Vec\filter_nulls($uses));
+        $covered = StaffTextQueue::covered($uses, $forecast->covered);
+        $unpriced = StaffTextQueue::unpriced($uses, $forecast->unpriced);
         $wanted = self::UNSENT === $scope ? 'none' : self::CHANGED;
         $result = StaffTextResult::none();
         $held = [];
 
         foreach ($due as $index => $entry) {
-            $outcome = $this->entityManager->wrapInTransaction(function () use ($entry, $by, $covered, $index, $wanted): ?array {
+            $outcome = $this->entityManager->wrapInTransaction(function () use ($entry, $by, $covered, $unpriced, $rates, $index, $wanted): ?array {
                 $this->entityManager->refresh($entry, LockMode::PESSIMISTIC_WRITE);
 
                 if ($wanted !== $this->briefingTracker->stateOf($entry) || $this->staffLinkTextStates->pending($entry)) {
                     return null;
                 }
 
-                $outcome = $this->staffTextQueue->queue($entry, $by, $covered[$index], true);
+                $outcome = $this->staffTextQueue->queue($entry, $by, $covered[$index], true, $rates, isset($unpriced[$index]));
                 $this->entityManager->flush();
 
                 return $outcome;

@@ -7,6 +7,7 @@ namespace App\Domain\Staff\Controller;
 use App\Domain\Staff\Briefing\Briefings;
 use App\Domain\Staff\Briefing\BriefingTexts;
 use App\Domain\Staff\Briefing\HouseRulesEditor;
+use App\Domain\Staff\Http\SealedRates;
 use App\Domain\Staff\Http\StaffSerialiser;
 use App\Domain\Staff\Link\MyNight;
 use App\Domain\Staff\Link\StaffLinks;
@@ -78,7 +79,7 @@ final readonly class BriefingController
     {
         $event = $this->event($eventId);
 
-        return new JsonResponse([...$this->sent($this->briefingTexts->send($event, self::scope($request), $this->user())), ...$this->staffSerialiser->list($event)]);
+        return new JsonResponse([...$this->sent($this->briefingTexts->send($event, self::scope($request), $this->user(), SealedRates::in($request))), ...$this->staffSerialiser->list($event)]);
     }
 
     /** Send again's check; refused 409 `conflict` where Send again would not show on their row. */
@@ -92,9 +93,9 @@ final readonly class BriefingController
     /** Send again; refused 409 `conflict` where it would not show on their row. */
     #[Route('/api/events/{eventId}/staff/{staffId}/briefing/text', name: 'staff_briefing_text_send', methods: ['POST'])]
     #[InEvent(Permission::StaffManage)]
-    public function sendAgain(#[InThisEvent('staffId')] StaffMember $entry): JsonResponse
+    public function sendAgain(Request $request, #[InThisEvent('staffId')] StaffMember $entry): JsonResponse
     {
-        $sent = $this->sent($this->briefingTexts->send($entry->getEvent(), $entry, $this->user()));
+        $sent = $this->sent($this->briefingTexts->send($entry->getEvent(), $entry, $this->user(), SealedRates::in($request)));
 
         return new JsonResponse([...$sent, 'staff' => $this->staffSerialiser->entry($entry)]);
     }
@@ -124,7 +125,7 @@ final readonly class BriefingController
     /** @return BriefingTexts::UNSENT|BriefingTexts::CHANGED */
     private static function scope(Request $request): string
     {
-        return Input::body($request, Type\shape(['scope' => Type\union(Type\literal_scalar(BriefingTexts::UNSENT), Type\literal_scalar(BriefingTexts::CHANGED))]))['scope'];
+        return Input::body($request, Type\shape(['scope' => Type\union(Type\literal_scalar(BriefingTexts::UNSENT), Type\literal_scalar(BriefingTexts::CHANGED))], true))['scope'];
     }
 
     /**

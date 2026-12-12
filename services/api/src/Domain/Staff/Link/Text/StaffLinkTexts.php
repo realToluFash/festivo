@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Domain\Staff\Link\Text;
 
 use App\Audit\Auditor;
+use App\Domain\Billing\Meter\CheckedRateSealer;
+use App\Domain\Billing\Meter\Model\MeteredUse;
 use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Staff\Link\StaffLinks;
 use App\Domain\Staff\Link\Text\Model\StaffTextCheck;
@@ -43,6 +45,7 @@ final readonly class StaffLinkTexts
         private Auditor $auditor,
         private TranslatorInterface $translator,
         private ClockInterface $clock,
+        private CheckedRateSealer $checkedRateSealer,
     ) {
     }
 
@@ -52,9 +55,11 @@ final readonly class StaffLinkTexts
         $staff = $this->staffMemberRepository->findOnEvent($event);
         $stopped = $this->staffTextStops->among($event, $staff);
         $due = null === $one ? $this->owed($staff, $stopped) : [$this->textable($one, $stopped)];
-        $uses = Vec\map($due, $this->staffTextQueue->use(...));
+        $uses = Vec\map($due, fn (StaffMember $entry): ?MeteredUse => $this->staffTextQueue->use($entry));
         $forecast = $this->usageMeter->forecast($event->getOrganisation()->getId(), Vec\filter_nulls($uses));
-        $quiet = Vec\filter_nulls(Vec\map($due, function (StaffMember $entry) use ($now, $event): ?string {
+        $unpriced = StaffTextQueue::unpriced($uses, $forecast->unpriced);
+        $reached = Vec\values(Vec\filter_with_key($due, static fn (int $index): bool => !isset($unpriced[$index])));
+        $quiet = Vec\filter_nulls(Vec\map($reached, function (StaffMember $entry) use ($now, $event): ?string {
             $number = $entry->getMobile() ?? '';
             $release = $this->staffTextNight->releaseAt($entry, $number, $now);
 
@@ -62,22 +67,25 @@ final readonly class StaffLinkTexts
         }));
 
         return new StaffTextCheck(
-            people: Iter\count($due),
+            people: Iter\count($reached),
             noMobile: null === $one ? $this->noMobile($staff) : 0,
             stopped: null === $one ? Iter\count($this->stoppedOwed($staff, $stopped)) : 0,
-            messages: Iter\count(Vec\filter($forecast->covered, static fn (bool $is): bool => $is)),
+            messages: $forecast->paid(),
             credits: $forecast->credits,
             creditsAfter: $forecast->creditsAfter,
-            waitForCredits: Iter\count(Vec\filter($forecast->covered, static fn (bool $is): bool => !$is)),
+            waitForCredits: $forecast->short(),
             quiet: Iter\count($quiet),
             quietUntil: $quiet[0] ?? null,
+            rates: $this->checkedRateSealer->seal($event->getId(), $forecast->formulaRates),
         );
     }
 
-    public function textOne(StaffMember $entry, User $by): StaffTextResult
+    /** @param ?string $seal the check's `rates` */
+    public function textOne(StaffMember $entry, User $by, ?string $seal = null): StaffTextResult
     {
         $event = $entry->getEvent();
-        $result = $this->entityManager->wrapInTransaction(function () use ($entry, $by, $event): StaffTextResult {
+        $rates = $this->checkedRateSealer->open($event->getId(), $seal);
+        $result = $this->entityManager->wrapInTransaction(function () use ($entry, $by, $event, $rates): StaffTextResult {
             $this->entityManager->refresh($entry, LockMode::PESSIMISTIC_WRITE);
             $this->textable($entry, $this->staffTextStops->among($event, [$entry]));
 
@@ -85,9 +93,8 @@ final readonly class StaffLinkTexts
                 throw new ApiException(ErrorCode::EventConcluded, $this->translator->trans('staff.link_text_too_late'));
             }
 
-            $use = $this->staffTextQueue->use($entry);
-            $covered = null === $use || $this->usageMeter->forecast($event->getOrganisation()->getId(), [$use])->covered[0];
-            $result = StaffTextResult::none()->with($this->staffTextQueue->queue($entry, $by, $covered));
+            $forecast = $this->usageMeter->forecast($event->getOrganisation()->getId(), Vec\filter_nulls([$this->staffTextQueue->use($entry, rates: $rates)]));
+            $result = StaffTextResult::none()->with($this->staffTextQueue->queue($entry, $by, $forecast->covered[0] ?? true, rates: $rates, unpriced: isset($forecast->unpriced[0])));
             $this->auditor->record(self::TEXTED, 'StaffMember', $entry->getId(), Actor::User, $by->getId(), $by->getName(), ['texts' => [null, 1]]);
             $this->entityManager->flush();
 
@@ -99,26 +106,29 @@ final readonly class StaffLinkTexts
         return $result;
     }
 
-    public function textOwed(Event $event, User $by): StaffTextResult
+    /** @param ?string $seal the check's `rates` */
+    public function textOwed(Event $event, User $by, ?string $seal = null): StaffTextResult
     {
+        $rates = $this->checkedRateSealer->open($event->getId(), $seal);
         $staff = $this->staffMemberRepository->findOnEvent($event);
         $stopped = $this->staffTextStops->among($event, $staff);
         $due = $this->owed($staff, $stopped);
-        $uses = Vec\map($due, $this->staffTextQueue->use(...));
-        $priced = Vec\filter_nulls($uses);
-        $covered = StaffTextQueue::covered($uses, [] === $priced ? [] : $this->usageMeter->forecast($event->getOrganisation()->getId(), $priced)->covered);
+        $uses = Vec\map($due, fn (StaffMember $entry): ?MeteredUse => $this->staffTextQueue->use($entry, rates: $rates));
+        $forecast = $this->usageMeter->forecast($event->getOrganisation()->getId(), Vec\filter_nulls($uses));
+        $covered = StaffTextQueue::covered($uses, $forecast->covered);
+        $unpriced = StaffTextQueue::unpriced($uses, $forecast->unpriced);
 
         $result = StaffTextResult::none();
 
         foreach ($due as $index => $entry) {
-            $result = $result->with($this->entityManager->wrapInTransaction(function () use ($entry, $by, $covered, $index): ?array {
+            $result = $result->with($this->entityManager->wrapInTransaction(function () use ($entry, $by, $covered, $unpriced, $rates, $index): ?array {
                 $this->entityManager->refresh($entry, LockMode::PESSIMISTIC_WRITE);
 
                 if (!self::owes($entry) || $this->staffLinkTextStates->pending($entry) || $this->staffLinks->window($entry)->ended) {
                     return null;
                 }
 
-                $outcome = $this->staffTextQueue->queue($entry, $by, $covered[$index]);
+                $outcome = $this->staffTextQueue->queue($entry, $by, $covered[$index], rates: $rates, unpriced: isset($unpriced[$index]));
                 $this->entityManager->flush();
 
                 return $outcome;

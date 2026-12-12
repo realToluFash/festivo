@@ -143,6 +143,13 @@ services:
             $keySid: '%env(SMS_EVENTS_API_KEY_SID)%'
             $keySecret: '%env(SMS_EVENTS_API_KEY_SECRET)%'
             $from: '%env(SMS_EVENTS_FROM)%'
+    # The price list of the account that sends what organisations pay for (sc-148721).
+    App\Integrations\Twilio\TwilioPriceList:
+        arguments:
+            $apiBase: '%env(SMS_PRICING_API_BASE)%'
+            $keySid: '%env(SMS_EVENTS_API_KEY_SID)%'
+            $keySecret: '%env(SMS_EVENTS_API_KEY_SECRET)%'
+    App\Domain\Billing\Meter\Interfaces\SmsPriceListInterface: '@App\Integrations\Twilio\TwilioPriceList'
     App\Domain\User\Interfaces\TextMessageSenderInterface $soirelyTexts: '@sms.soirely'
     App\Domain\User\Interfaces\TextMessageSenderInterface $organisationTexts: '@sms.organisation'
 
@@ -376,6 +383,9 @@ when@dev:
 
 when@test:
     services:
+        App\Tests\Double\Billing\ScriptedSmsPriceList:
+            public: true
+        App\Domain\Billing\Meter\Interfaces\SmsPriceListInterface: '@App\Tests\Double\Billing\ScriptedSmsPriceList'
         # Assistant tools only the suite has: a read tool that writes (sc-79), propose tools (sc-3985), and read tools naming contexts (sc-77).
         App\Tests\Double\Assistant\WritingReadTool:
             autowire: true

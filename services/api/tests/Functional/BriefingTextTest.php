@@ -22,6 +22,7 @@ use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
 use App\Enum\TextPayer;
 use App\Tests\ApiTestCase;
+use App\Tests\Double\Billing\ScriptedSmsPriceList;
 use App\Tests\Double\TextingBetweenListener;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
@@ -562,6 +563,39 @@ final class BriefingTextTest extends ApiTestCase
         $number = Type\string()->coerce(self::service(Connection::class)->fetchOne('SELECT mobile FROM staff_members WHERE id = ?', [$staffId]));
 
         return Vec\values(Vec\map(Vec\filter($this->sent(), static fn (array $text): bool => $text['to'] === $number), static fn (array $text): string => $text['body']));
+    }
+
+    #[Test]
+    public function aBriefingTextIsHeldAtTheCreditsItsCheckShowedWhenThePriceTurnsADayOldAndRises(): void
+    {
+        $jack = $this->onShift('Jack Murray', '0412 345 678', country: 'AU');
+        $this->at('2027-03-02T03:00:00Z');
+        $this->check('unsent');
+        $this->at('2027-03-03T02:59:59Z');
+        $check = $this->check('unsent');
+        self::service(ScriptedSmsPriceList::class)->prices['AU'] = 126_000;
+        $this->at('2027-03-03T03:00:01Z');
+
+        $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/briefing/texts', ['scope' => 'unsent', 'rates' => $check['rates'] ?? null]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->work();
+
+        self::assertSame(10, self::service(Connection::class)->fetchOne("SELECT credits_per_unit FROM usage_records WHERE country = 'AU'"), 'texted: ' . $jack);
+    }
+
+    #[Test]
+    public function aBriefingToACountryWithNoPriceIsCountedInNoFigureAndItsRowSaysWhy(): void
+    {
+        $without = $this->check('unsent');
+        $yoel = $this->onShift('Yoel Cruz', '+53 5 1234567', country: 'CU');
+
+        $check = $this->check('unsent');
+        self::assertSame([$without['people'], $without['credits'], 0], [$check['people'], $check['credits'], $check['waitForCredits']]);
+        $this->send('unsent');
+        $this->work();
+
+        self::assertCount(1, $this->sent());
+        self::assertSame('no_country_price', $this->row($yoel)['linkTextNotDeliveredReason']);
     }
 
     private function creditsUsed(): int

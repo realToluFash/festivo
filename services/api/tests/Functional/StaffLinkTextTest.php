@@ -25,6 +25,7 @@ use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
 use App\Enum\TextPayer;
 use App\Tests\ApiTestCase;
+use App\Tests\Double\Billing\ScriptedSmsPriceList;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
 use DateTimeImmutable;
@@ -522,6 +523,49 @@ final class StaffLinkTextTest extends ApiTestCase
     private function suppressions(): int
     {
         return Type\int()->coerce(self::service(Connection::class)->fetchOne('SELECT count(*) FROM guest_suppressions'));
+    }
+
+    #[Test]
+    public function aLinkTextedToAustraliaIsChargedAtTheCreditsItsCheckShowedThoughThePriceRose(): void
+    {
+        $jack = $this->person('Jack Murray', '0412 345 678', 'AU');
+        $this->at('2027-03-02T03:00:00Z');
+        $check = $this->as($this->owner, 'POST', $this->linkPath($jack) . '/text/check');
+        $used = Type\shape(['used' => Type\int()], true)->coerce($check['credits'])['used'];
+        self::service(ScriptedSmsPriceList::class)->prices['AU'] = 126_000;
+        $this->at('2027-03-03T03:00:00Z');
+
+        $this->as($this->owner, 'POST', $this->linkPath($jack) . '/text', ['rates' => $check['rates'] ?? null]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->work();
+
+        self::assertCount(1, $this->sent());
+        self::assertSame(['AU', 10, $used], self::service(Connection::class)->fetchNumeric("SELECT country, credits_per_unit, credits_taken FROM usage_records WHERE kind = 'sms'"));
+    }
+
+    #[Test]
+    #[TestWith(['CU', '+53 5 1234567', 'no_country_price'])]
+    #[TestWith(['IS', '+354 611 2345', 'no_reason_given'])]
+    public function aLinkTextWithNoPriceIsNotSentAndItsRowSaysWhy(string $country, string $mobile, string $reason): void
+    {
+        $yoel = $this->person('Yoel Cruz', $mobile, $country);
+        $before = $this->credits();
+
+        self::assertSame(1, $this->as($this->owner, 'POST', $this->path('link-texts/check'))['people'] ?? null, 'the Nigerian number alone');
+        self::assertSame(0, $this->text($yoel)['sending']);
+        $this->work();
+
+        self::assertSame([], $this->sent());
+        self::assertSame([$reason, null], [$this->rowField($yoel, 'linkTextNotDeliveredReason'), $this->rowField($yoel, 'linkText')]);
+        self::assertSame($before, $this->credits());
+        self::assertSame(0, $this->pendingDeliveries(), 'never tried again');
+    }
+
+    private function rowField(string $staffId, string $field): mixed
+    {
+        $staff = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->as($this->owner, 'GET', $this->path(''))['staff'] ?? null);
+
+        return (Vec\values(Vec\filter($staff, static fn (array $one): bool => $staffId === $one['id']))[0] ?? self::fail('nobody ' . $staffId))[$field];
     }
 
     /** @return array<string, mixed> */
