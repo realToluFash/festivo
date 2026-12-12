@@ -260,30 +260,29 @@ describe('Pricing (sc-131639)', () => {
 
     it('scroll the list no further than the highlighted country needs', () => {
       const scrolled: [string, unknown][] = [];
-      Element.prototype.scrollIntoView = function scrollIntoView(this: Element, how) {
+      vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (
+        this: Element,
+        how,
+      ) {
         scrolled.push([this.id, how]);
-      };
+      });
 
-      try {
-        const field = picker();
-        fireEvent.click(field);
-        expect(scrolled).toEqual([]);
+      const field = picker();
+      fireEvent.click(field);
+      expect(scrolled).toEqual([]);
 
-        for (const key of ['ArrowDown', 'ArrowDown', 'ArrowUp']) {
-          press(field, key);
-          expect(scrolled.at(-1)).toEqual([
-            field.getAttribute('aria-activedescendant'),
-            { block: 'nearest' },
-          ]);
-        }
-        expect(scrolled).toHaveLength(3);
-
-        type(field, 'a');
-        type(field, 'al');
-        expect(scrolled).toHaveLength(5);
-      } finally {
-        Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+      for (const key of ['ArrowDown', 'ArrowDown', 'ArrowUp']) {
+        press(field, key);
+        expect(scrolled.at(-1)).toEqual([
+          field.getAttribute('aria-activedescendant'),
+          { block: 'nearest' },
+        ]);
       }
+      expect(scrolled).toHaveLength(3);
+
+      type(field, 'a');
+      type(field, 'al');
+      expect(scrolled).toHaveLength(5);
     });
   });
 
