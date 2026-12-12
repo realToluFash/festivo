@@ -903,6 +903,27 @@ export function launchTime(amStartW) {
   return total ? Number(total[1]) : null;
 }
 
+// Expo Go's "Something went wrong" page is an ExperienceActivity too, so a resumed one only
+// counts as the link shown unless the bundler it names refuses connections (sc-18367). A bundler
+// that is up but busy answers late and still counts as there.
+export async function bundlerRefuses(port, get = fetch, within = 3000) {
+  try {
+    await get(`http://127.0.0.1:${port}/status`, { signal: AbortSignal.timeout(within) });
+    return false;
+  } catch (error) {
+    return !['TimeoutError', 'AbortError'].includes(error?.name);
+  }
+}
+
+export const linkedBundlerRefuses = (url, refuses = bundlerRefuses, within) =>
+  refuses(new URL(url.replace(/^exp:/, 'http:')).port, undefined, within);
+
+export function experienceShown({ url, activities, refuses = bundlerRefuses }) {
+  return async (left = 3000) =>
+    experienceResumed(activities() ?? '') &&
+    !(await linkedBundlerRefuses(url, refuses, Math.max(1, Math.min(3000, left))));
+}
+
 // am start says Error on stdout and still exits 0, and a timed-out launch may since have crashed.
 export function launchStarted(amStartW, pid) {
   const output = amStartW ?? '';
@@ -1171,7 +1192,7 @@ export async function openUntilShown({
   let last = now();
   for (let left = deadline - now(); left > poll; left = deadline - now()) {
     await wait(poll);
-    if (shown()) return sent;
+    if (await shown(deadline - now())) return sent;
     if (now() - last >= every && deadline - now() > poll) {
       send();
       sent++;
@@ -1190,8 +1211,10 @@ function openOnEmulator(url) {
       const said = adbOut(tools, openIntent(url));
       if (said === null || /^Error/m.test(said)) throw new Error(`could not open ${url}: ${said}`);
     },
-    shown: () =>
-      experienceResumed(adbOut(tools, ['shell', 'dumpsys', 'activity', 'activities']) ?? ''),
+    shown: experienceShown({
+      url,
+      activities: () => adbOut(tools, ['shell', 'dumpsys', 'activity', 'activities']),
+    }),
   });
 }
 
