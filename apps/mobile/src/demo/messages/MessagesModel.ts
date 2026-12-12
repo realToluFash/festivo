@@ -98,12 +98,14 @@ import {
   TO_STATES,
   baseOf as toBaseOf,
   chipWords,
+  chosenAudience,
   type Reached,
   resolvedOf,
   isToState,
   refusalOf as toRefusalOf,
   toStartOf,
 } from './ToAudience.ts';
+import { idOf } from './ToSample.ts';
 import { reasonPerson } from './ReasonsSample.ts';
 import { SMS_STATES, smsStart } from './Sms.ts';
 import { BELL_STATES } from './BellStates.ts';
@@ -556,6 +558,13 @@ export function draftChip(draft: Draft): string {
   return draft.audience != null && isRich(draft)
     ? chipWords(draft.audience, draft.book ?? BOOK)
     : toChip(draft.to, draft.zero);
+}
+
+/** To's words in a draft's row: the chip's words for a rich audience, else the group's. */
+export function toWordsOf(draft: Draft): string {
+  return draft.audience != null && isRich(draft)
+    ? chipWords(draft.audience, draft.book ?? BOOK)
+    : TO_WORD[draft.to];
 }
 
 export function sampleDraft(step: Step = 'write'): Draft {
@@ -1106,6 +1115,7 @@ export type Action =
   | { type: 'back' }
   | { type: 'loadAgain' }
   | { type: 'newMessage'; leaveOnItsWay?: boolean }
+  | { type: 'remind'; name: string }
   | { type: 'followUp'; base: ManyKey | null }
   | { type: 'openThread'; id: string }
   | { type: 'picking'; open: boolean }
@@ -1384,6 +1394,20 @@ export function reduce(m: Messages, action: Action): Messages {
       const next = keep ? m : fresh(m, null, 'all');
 
       return { ...next, open: { kind: 'draft' }, picking: false };
+    }
+    case 'remind': {
+      if (readsOnly(m)) return m;
+      const opened: Messages = {
+        ...fresh(m, null, 'all'),
+        open: { kind: 'draft' },
+        picking: false,
+      };
+      const id = idOf(action.name);
+
+      return reduce(opened, {
+        type: 'audience',
+        audience: chosenAudience(id === '' ? [] : [id]),
+      });
     }
     case 'followUp':
       return readsOnly(m) ? m : followedUp(m, action.base);
@@ -2095,7 +2119,7 @@ export function draftLine(draft: Draft, thread: Thread | null = null, locale = '
     return say.cancelledRow(draft.cancelledBy ?? READER, draft.cancelledAt ?? CANCELLED_AT);
   if (draft.outcome === 'nobody') return sayNobody.row(draft.at?.time ?? '');
   if (draft.at != null)
-    return `${say.toGroup(TO_WORD[draft.to])} · ${say.dayTime(dayWords(draft.at.date, locale), draft.at.time)}`;
+    return `${say.toGroup(toWordsOf(draft))} · ${say.dayTime(dayWords(draft.at.date, locale), draft.at.time)}`;
   const line = (() => {
     switch (draft.step) {
       case 'countdown':
@@ -2107,7 +2131,7 @@ export function draftLine(draft: Draft, thread: Thread | null = null, locale = '
       case 'failed':
         return W.nothingWasSent;
       default:
-        return say.notSentYet(TO_WORD[draft.to]);
+        return say.notSentYet(toWordsOf(draft));
     }
   })();
 

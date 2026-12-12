@@ -100,7 +100,8 @@ import {
 import { datesSaveSays, replyByInTell, replyByRow, replyBySaved } from './ReplyBy.ts';
 import { TY_WORDS, cardOf, cardShown, endFieldOf, isEndState, opened } from './ThankYou.ts';
 import { EndNowAsk, ThankYouCard, ThankYouScreen } from './ThankYouParts.tsx';
-import { replyByOf } from '../guests/GuestsSample.ts';
+import { type SampleGuest, replyByOf } from '../guests/GuestsSample.ts';
+import { type WayBack, leavesTo, stillOpen, wayBackOf } from '../guests/SendReminder.ts';
 import { useShell } from '../../components/settingsShell.ts';
 import { RunSchedule, useRun } from '../assistant/RunningOrder.tsx';
 import { LoadingBlock, Row, Section, TextAction } from '../../components/Summary.tsx';
@@ -344,6 +345,11 @@ export function EventScreen({
   });
   const [peopleAt, setPeopleAt] = useState<PeopleParams>(peopleParams ?? {});
   const [guestsFrom, setGuestsFrom] = useState<ListFilter | null>(figureOpens);
+  const [wayBack, setWayBack] = useState<WayBack | null>(null);
+  const guestShown = useCallback(
+    (open: string | null) => setWayBack((way) => stillOpen(way, open)),
+    [],
+  );
   const [sinceFrom, setSinceFrom] = useState<string | null>(() =>
     figureOpens === 'changed' ? lastLooked() : null,
   );
@@ -648,11 +654,13 @@ export function EventScreen({
     <NameAndCover shown={shown} refFor={refFor} onEdit={openEdit} edits={editsIn(state)} />
   );
   const openGuests = (filter: FilterKey) => {
+    setWayBack(null);
     setGuestsFrom(filter);
     setAt('guests');
   };
   /** sc-4331: the bell's item counts from the last look, then marks it read. */
   const openChanged = () => {
+    setWayBack(null);
     setSinceFrom(takeLook(now));
     setGuestsFrom('changed');
     setAt('guests');
@@ -858,6 +866,26 @@ export function EventScreen({
       </PeopleInEvent.Provider>,
     );
 
+  const writeToThem = () => {
+    dispatch({ type: 'newMessage' });
+    dispatch({ type: 'chooseTo', to: 'notReplied' });
+    setAt('messages');
+  };
+  const remindThem = (guest: SampleGuest) => {
+    if (!messagesHere) {
+      shell.tell(W.remindOnWedding);
+      return;
+    }
+    const action = { type: 'remind', name: guest.name } as const;
+    setWayBack(wayBackOf(guest.key, m, reduceReach(m, action)));
+    dispatch(action);
+    setAt('messages');
+  };
+  const leaveReminder = () => {
+    dispatch({ type: 'open', open: null });
+    setAt('guests');
+  };
+
   if (at === 'seating' && messagesHere)
     return lend(
       <SeatingScreen
@@ -867,14 +895,10 @@ export function EventScreen({
         more={more}
         onMore={setMore}
         onArea={setAt}
+        onRemind={remindThem}
       />,
     );
 
-  const writeToThem = () => {
-    dispatch({ type: 'newMessage' });
-    dispatch({ type: 'chooseTo', to: 'notReplied' });
-    setAt('messages');
-  };
   const theirConversation = (guest: string) => {
     const talk = Object.keys(TALKS).find((key) => key === guest) as GuestKey | undefined;
     dispatch({
@@ -900,7 +924,10 @@ export function EventScreen({
         behind={top.behind}
         onWrite={writeToThem}
         onConversation={theirConversation}
+        onRemind={remindThem}
         onMakeLive={() => shell.tell(say.ownDesign(W.makeLive))}
+        openOn={wayBack?.guest ?? null}
+        onShown={guestShown}
       />,
     );
 
@@ -931,6 +958,7 @@ export function EventScreen({
         auto={auto}
         linked={linked && !leftLinked}
         toSubject={{ asked: subjectAsked, pending: subjectPending, sheetHolds }}
+        leave={leavesTo(wayBack, m) == null ? null : leaveReminder}
         start={{
           fix: messages === 'fix',
           push: messages === 'bell',
