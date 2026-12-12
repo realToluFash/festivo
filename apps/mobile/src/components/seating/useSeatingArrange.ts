@@ -45,6 +45,7 @@ export function useSeatingArrange({
   reload,
   tell,
   onSaving,
+  onAdded,
 }: {
   event: OrganisationEvent;
   seating: Seating | null;
@@ -55,6 +56,8 @@ export function useSeatingArrange({
   reload: () => void;
   tell: (said: Said | null) => void;
   onSaving: () => void;
+  /** An item added is chosen, and the tablet's panel moves to Arrange to show it (Decided, 12 Dec 2026). */
+  onAdded: () => void;
 }) {
   const { t } = useTranslation();
   const [choice, setChoice] = useState<ArrangeChoice>(itemChosen(null));
@@ -156,6 +159,7 @@ export function useSeatingArrange({
       const added = findRow(now, id);
       setChoice(itemChosen(id));
       setShows({ kind: 'room' });
+      onAdded();
       if (added == null) return null;
       if (at == null || now.plan == null) {
         tell({ tone: 'done', words: t('seating.addedNearest', { name: itemName(added) }) });

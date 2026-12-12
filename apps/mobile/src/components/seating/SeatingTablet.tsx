@@ -40,7 +40,7 @@ import {
   zoomStep,
 } from '../../kit/seatingRoom.ts';
 import { tabletChoiceOf } from '../../kit/seatingPresence.ts';
-import { type PanelTab, building } from '../../kit/seatingTap.ts';
+import { type PanelTab, adding, building } from '../../kit/seatingTap.ts';
 import { type SeatingView, keepView, keptView } from '../../kit/seatingViewKept.ts';
 import { sideWords } from '../../kit/seatingWords.ts';
 import type { LayoutKind } from '../../layout/useLayout.ts';
@@ -174,6 +174,7 @@ export function SeatingTablet({
     reload,
     tell,
     onSaving,
+    onAdded: () => onTab('arrange'),
   });
   const keysTop = useKeyboardTop();
   const roomBox = useRef<ViewInstance>(null);
@@ -220,12 +221,7 @@ export function SeatingTablet({
     floorPlan: view === 'plan',
     picking: party != null,
   });
-  const adds = building({
-    editable: manages,
-    arrangeTab: tab === 'arrange',
-    floorPlan: view === 'plan',
-    picking: party != null,
-  });
+  const adds = adding({ manages, floorPlan: view === 'plan', picking: party != null });
   const presence = usePlanPresence(event.id, manages, live);
   const [peopleOpen, setPeopleOpen] = useState(false);
   const { tell: tellChoice } = presence;
@@ -277,6 +273,7 @@ export function SeatingTablet({
         arrange={arrange}
         builds={builds}
         adds={adds}
+        editable={editable}
         picking={party != null}
         onTapPlace={tapPlace}
         onTapChair={tapChair}
@@ -541,6 +538,7 @@ function RoomPlan({
   arrange,
   builds,
   adds,
+  editable,
   picking,
   onTapPlace,
   onTapChair,
@@ -556,6 +554,7 @@ function RoomPlan({
   arrange: ReturnType<typeof useSeatingArrange>;
   builds: boolean;
   adds: boolean;
+  editable: boolean;
   picking: boolean;
   onTapPlace: (row: ListRow) => void;
   onTapChair: (row: ListRow, seat: number) => void;
@@ -663,7 +662,7 @@ function RoomPlan({
               </Text>
             </Pressable>
           )}
-          <AddTools arrange={arrange} system={system} off={!builds} />
+          <AddTools arrange={arrange} system={system} off={!editable} />
         </View>
       )}
       {box != null && view != null && pct != null && (
