@@ -10,6 +10,9 @@ export const BYC_PREVIEWS = [
   'emailFull',
   'emailNoTable',
   'emailPlain',
+  'emailOwesBoth',
+  'emailOwesNames',
+  'emailOwesMeals',
   'smsLong',
   'smsShort',
   'whatsAppLong',
@@ -22,6 +25,9 @@ export const BYC_PREVIEW_WHAT: Record<BycPreview, string> = {
   emailFull: 'The email with a table, a guest’s places and the programme',
   emailNoTable: 'The email with no table shared, the programme shown',
   emailPlain: 'The email with no table, no programme and no places',
+  emailOwesBoth: 'A guest also due a reminder, owing names and meal choices',
+  emailOwesNames: 'A guest also due a reminder, owing names only',
+  emailOwesMeals: 'A guest also due a reminder, owing meal choices only',
   smsLong: 'The SMS at long names: 237 characters, GSM-7, 2 parts',
   smsShort: 'The SMS at short names: 148 characters, GSM-7, 1 part',
   whatsAppLong: 'The WhatsApp message at long names, with My page',
@@ -58,6 +64,12 @@ export const BYC_EMAIL = {
   pageLine:
     'Your page always shows the latest details. If you can no longer come, you can change your answer there.',
   notForward: 'These links are yours alone, so please do not forward this email.',
+  owesHeading: 'Your hosts still need:',
+  owesNames: 'The names of the people coming with you',
+  owesMeals: 'Your meal choices, by Friday, December 18, 2026',
+  owesBoth: 'Open your invitation',
+  owesNamesLink: 'Add their names',
+  owesMealsLink: 'Choose your meals',
 } as const;
 
 const iw = demoWords(IW);
@@ -69,14 +81,31 @@ export const BYC_FOOTER = [
   mw.filled(MW.stopEmails, { organisation: ORGANISATION }),
 ] as const;
 
-export type EmailShows = { table: boolean; places: boolean; programme: boolean };
+export type EmailShows = {
+  table: boolean;
+  places: boolean;
+  programme: boolean;
+  owes: { names: boolean; meals: boolean };
+};
 
+/** sc-160229: a guest also due sc-3974's reminder that day gets its list in this email (sc-4329, Decided, 12 Dec, point 1). Owing names needs places not yet named. */
 export function emailShows(preview: BycPreview): EmailShows {
+  const full = preview === 'emailFull' || preview === 'emailOwesBoth';
+  const names = preview === 'emailOwesBoth' || preview === 'emailOwesNames';
   return {
-    table: preview === 'emailFull',
-    places: preview === 'emailFull',
-    programme: preview === 'emailFull' || preview === 'emailNoTable',
+    table: full || names,
+    places: full || names,
+    programme: full || preview === 'emailNoTable',
+    owes: { names, meals: preview === 'emailOwesBoth' || preview === 'emailOwesMeals' },
   };
+}
+
+/** sc-3974's own link, chosen as the reminder chooses it. */
+export function owesLink(owes: EmailShows['owes']): string | null {
+  if (owes.names && owes.meals) return BYC_EMAIL.owesBoth;
+  if (owes.names) return BYC_EMAIL.owesNamesLink;
+  if (owes.meals) return BYC_EMAIL.owesMealsLink;
+  return null;
 }
 
 /** [l10n]'s fixture: the longest and the shortest names, the date with no weekday (epic 36, Decided, 30 Nov). */
