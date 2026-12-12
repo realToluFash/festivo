@@ -32,6 +32,8 @@ def orphan(run_dir, seconds):
             return found
         time.sleep(0.1)
     if not environments_readable():
+        if os.environ.get("CI"):
+            raise AssertionError(f"{UNREADABLE}, and in CI that is a failure, not a skip")
         raise unittest.SkipTest(UNREADABLE)
     raise AssertionError("the orphan never started")
 
