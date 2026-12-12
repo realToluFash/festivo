@@ -1,0 +1,20 @@
+# sc-149434: iPad, Your account's verify sheet on a refused number; its number pad floats as a popover that hides the app from the tree, so the app is tapped by point. ORIENT, NUMBER, SHOT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runScript:
+    file: ../scripts/qa7-sc149434-add-phone.js
+- openLink: ${METRO_URL}/--/settings/account
+- extendedWaitUntil:
+    visible:
+      id: 'account.step'
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'account.step'
+- extendedWaitUntil:
+    visible:
+      id: 'account.verify.screen'
+    timeout: 20000
+    optional: true
+- waitForAnimationToEnd

@@ -1,0 +1,39 @@
+# sc-149434: the Design demo's Your account verify sheet, state verifyPhoneRefused, tablet landscape; Text it to me instead tapped with the keys up. SHOT.
+appId: host.exp.Exponent
+---
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /landscape
+- waitForAnimationToEnd:
+    timeout: 3000
+- openLink: ${METRO_URL}/--/demo/settings/account?state=verifyPhoneRefused
+- extendedWaitUntil:
+    visible:
+      id: 'account.verify.text'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-open
+- scrollUntilVisible:
+    element:
+      id: 'account.verify.text'
+    timeout: 8000
+- tapOn:
+    id: 'account.verify.text'
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertVisible:
+    id: 'account.verify.code'
+- takeScreenshot: ${SHOT}-refused
+- scrollUntilVisible:
+    element:
+      id: 'account.verify.resend'
+    direction: UP
+    timeout: 8000
+- tapOn:
+    id: 'account.verify.resend'
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertVisible:
+    id: 'account.verify.code'
+- takeScreenshot: ${SHOT}-failed

@@ -1,0 +1,10 @@
+# sc-149434: iPad, tap the code field by point so its pad comes up. ORIENT, NUMBER, SHOT.
+appId: host.exp.Exponent
+---
+- runFlow: sc149434-ipad-sheet.yaml
+- tapOn:
+    point: 50%,46%
+- extendedWaitUntil:
+    visible: '1'
+    timeout: 8000
+- takeScreenshot: ${SHOT}-pad

@@ -1,0 +1,28 @@
+# sc-149434: iPad landscape, keys (the floating number pad) up, 1 and 2 on the pad by point, then Text it to me instead by point twice. ORIENT, NUMBER, SHOT.
+appId: host.exp.Exponent
+---
+- runFlow: sc149434-ipad-focus.yaml
+- tapOn:
+    point: 44%,26%
+- tapOn:
+    point: 50%,26%
+- extendedWaitUntil:
+    visible: '1'
+    timeout: 5000
+- takeScreenshot: ${SHOT}-typed
+- tapOn:
+    point: 37%,64%
+- waitForAnimationToEnd:
+    timeout: 5000
+- extendedWaitUntil:
+    visible: 'Expo Go'
+    timeout: 3000
+- takeScreenshot: ${SHOT}-first-tap
+- tapOn:
+    point: 37%,64%
+- waitForAnimationToEnd:
+    timeout: 5000
+- extendedWaitUntil:
+    visible: '{{t:verifyPhone.textInsteadFailed}}'
+    timeout: 15000
+- takeScreenshot: ${SHOT}-second-tap

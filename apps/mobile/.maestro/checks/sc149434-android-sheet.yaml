@@ -1,0 +1,27 @@
+# sc-149434: Your account's verify sheet on a refused number, turned landscape by the batch helper; code field tapped, keys up. NUMBER.
+appId: host.exp.Exponent
+---
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /landscape
+- waitForAnimationToEnd:
+    timeout: 3000
+- runScript:
+    file: ../scripts/qa7-sc149434-add-phone.js
+- openLink: ${METRO_URL}/--/settings/account
+- extendedWaitUntil:
+    visible:
+      id: 'account.step'
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'account.step'
+- extendedWaitUntil:
+    visible:
+      id: 'account.verify.code'
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'account.verify.code'
+- waitForAnimationToEnd

@@ -1,0 +1,17 @@
+# sc-149434: tablet landscape, keys up, a wrong code submitted with the keys' own tick (by point; the keyboard has no ids). NUMBER, SHOT.
+appId: host.exp.Exponent
+---
+- runFlow: sc149434-android-sheet.yaml
+- inputText: '000000'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'account.verify.code'
+- takeScreenshot: ${SHOT}-typed
+- tapOn:
+    point: 62%,88%
+- extendedWaitUntil:
+    visible: '{{t:verifyPhone.wrongWhatsApp}}'
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: ${SHOT}-wrong
