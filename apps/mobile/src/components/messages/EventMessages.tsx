@@ -33,8 +33,7 @@ import {
   roleHolds,
   serverClock,
   countdownDeadline,
-  countdownEdges,
-  countdownNow,
+  type CountdownNow,
   readFewAtATime,
   type Who,
   audienceRefusal,
@@ -142,7 +141,7 @@ import {
 import { hiddenAtFoot } from '../../kit/keyboard.ts';
 import { onItsSideTyping } from '../../kit/createWalk.ts';
 import { meshFor } from '../../kit/today.ts';
-import { useServerNow, useServerNowAt } from '../../kit/serverNow.ts';
+import { useServerNow } from '../../kit/serverNow.ts';
 import { type Stale } from '../../offline.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { useSignedIn } from '../../signedIn.ts';
@@ -220,6 +219,7 @@ import {
   laterParts,
 } from './Unsent.tsx';
 import { showsFailedRead } from './failedRead.ts';
+import { CountedRow } from './CountedRow.tsx';
 import { gate } from './messagesGate.ts';
 import { WhenItGoes } from './WhenItGoes.tsx';
 import { InsertMenu, MessagePreview, PreviewBar } from './WriteItOnce.tsx';
@@ -287,6 +287,17 @@ const NEW_DRAFT: Draft = {
   refused: {},
   line: null,
 };
+
+interface ItemShown {
+  id: string;
+  title: string;
+  line: string;
+  when: string | undefined;
+  tag: RowTag | undefined;
+  selected: boolean;
+  onPress: () => void;
+  automatic?: boolean;
+}
 
 /** The check greyed while Soirely answers its Send to {count} people. */
 const waits = (step: Step) => step.kind === 'check' && answering(step.going);
@@ -565,7 +576,6 @@ export function EventMessages({
 
   const rows = useMemo(() => (list.kind === 'loaded' ? list.rows : []), [list]);
   const conversations = useMemo(() => conversationsOf(rows), [rows]);
-  useServerNowAt(countdownEdges(rows.filter((row) => row.state === 'countdown')));
   // A follow-up opens its conversation, at the first message.
   const openId =
     open == null ||
@@ -868,28 +878,31 @@ export function EventMessages({
 
   // When the ten seconds end the API sends it, and the page reads it again to show it going.
   const followCounting = followUps.find((one) => one.state === 'countdown');
-  const countdownEnds =
+  const countingOn: Counting | null =
     newestFollow?.state === 'countdown'
-      ? countdownDeadline(newestFollow)
-      : followCounting != null
-        ? countdownDeadline(followCounting)
-        : pendingFollow != null
-          ? countdownDeadline(pendingFollow)
-          : detail?.id === openId && detail?.state === 'countdown'
-            ? countdownDeadline(detail)
-            : sent?.id === openId
-              ? countdownDeadline(sent)
-              : null;
+      ? newestFollow
+      : (followCounting ??
+        pendingFollow ??
+        (detail?.id === openId && detail?.state === 'countdown'
+          ? detail
+          : sent?.id === openId
+            ? sent
+            : null));
+  const countingId = countingOn?.id;
+  const countingSendsAt = countingOn?.sendsAt ?? null;
 
   useEffect(() => {
-    if (countdownEnds == null) return undefined;
+    if (countingId == null) return undefined;
+    // Read here, not while drawing: the countdown sets its end as it is first drawn, after this screen.
+    const ends = countdownDeadline({ id: countingId, sendsAt: countingSendsAt });
+    if (ends == null) return undefined;
     const later = setTimeout(
       again,
-      Math.max(0, Date.parse(countdownEnds) - serverClock.now().getTime()) + COUNTDOWN_SETTLES_MS,
+      Math.max(0, Date.parse(ends) - serverClock.now().getTime()) + COUNTDOWN_SETTLES_MS,
     );
 
     return () => clearTimeout(later);
-  }, [countdownEnds, again]);
+  }, [countingId, countingSendsAt, again]);
 
   const park = () => {
     if (draft != null && draft.follows == null) setParked(draft);
@@ -1592,7 +1605,7 @@ export function EventMessages({
 
   const lit = open?.kind === 'reached' ? open.of : openId;
   const lead = <GroupLead eventId={event.id} side={40} />;
-  const item = ({
+  const itemRow = ({
     id,
     title,
     line,
@@ -1601,36 +1614,28 @@ export function EventMessages({
     selected,
     onPress,
     automatic = false,
-  }: {
-    id: string;
-    title: string;
-    line: string;
-    when: string | undefined;
-    tag: RowTag | undefined;
-    selected: boolean;
-    onPress: () => void;
-    automatic?: boolean;
-  }) => ({
-    key: id,
+  }: ItemShown) => (
+    <Row
+      title={title}
+      titleLines={automatic ? 2 : 1}
+      line={line}
+      lead={automatic ? <AutomaticTile eventId={event.id} /> : lead}
+      value={when}
+      tag={tag == null ? undefined : { ...tag, wraps: true }}
+      selected={selected}
+      gutter={10}
+      onPress={onPress}
+      accessibilityRole="link"
+      accessibilityLabel={[title, line, when, tag?.word].filter(Boolean).join(', ')}
+      accessibilityState={{ selected }}
+      testID={`messages.row.${id}`}
+    />
+  );
+  const item = (shown: ItemShown) => ({
+    key: shown.id,
     inset: 52,
-    selected,
-    row: (
-      <Row
-        title={title}
-        titleLines={automatic ? 2 : 1}
-        line={line}
-        lead={automatic ? <AutomaticTile eventId={event.id} /> : lead}
-        value={when}
-        tag={tag == null ? undefined : { ...tag, wraps: true }}
-        selected={selected}
-        gutter={10}
-        onPress={onPress}
-        accessibilityRole="link"
-        accessibilityLabel={[title, line, when, tag?.word].filter(Boolean).join(', ')}
-        accessibilityState={{ selected }}
-        testID={`messages.row.${id}`}
-      />
-    ),
+    selected: shown.selected,
+    row: itemRow(shown),
   });
   // A follow-up being written sits in its conversation; a New message parked under it keeps its row.
   const newDraft = draft != null && draft.follows == null ? draft : parked;
@@ -1690,8 +1695,8 @@ export function EventMessages({
     const busy = followUp ? `${t('eventMessages.followUp')} · ` : '';
     const goes = row.goesAt == null ? '' : formatEventMoment(row.goesAt, zone, locale);
     const ended = row.endedAt == null ? '' : formatEventClock(row.endedAt, zone, locale);
-    const counting = row.state === 'countdown' ? countdownNow(row) : null;
-    const shown =
+    const selected = !phone && lit === first.id;
+    const shownAt = (counting: CountdownNow | null) =>
       row.state === 'scheduled'
         ? {
             line: `${audience} · ${goes}`,
@@ -1740,13 +1745,24 @@ export function EventMessages({
                       : undefined,
                 };
 
-    return item({
-      id: first.id,
-      title: messageTitle(t, first),
-      ...shown,
-      selected: !phone && lit === first.id,
-      onPress: () => setOpen({ kind: 'message', id: first.id }),
-    });
+    return {
+      key: first.id,
+      inset: 52,
+      selected,
+      row: (
+        <CountedRow message={row}>
+          {(counting) =>
+            itemRow({
+              id: first.id,
+              title: messageTitle(t, first),
+              ...shownAt(counting),
+              selected,
+              onPress: () => setOpen({ kind: 'message', id: first.id }),
+            })
+          }
+        </CountedRow>
+      ),
+    };
   };
   // As the web and the demo list them (sc-3963): what is in its ten seconds or going out, then Scheduled, then Done.
   const sectionOf = (one: (typeof listed)[number]) => {
