@@ -4426,6 +4426,8 @@
       "placeOf": "{{at, number}} of {{count, number}}",
       "servedOf_one": "{{served, number}} of {{count, number}} served",
       "servedOf_other": "{{served, number}} of {{count, number}} served",
+      "choice_one": "{{count, number}} waiting for a choice",
+      "choice_other": "{{count, number}} waiting for a choice",
       "toServe_one": "{{count, number}} to serve",
       "toServe_other": "{{count, number}} to serve",
       "onTray_one": "{{count, number}} on a tray",

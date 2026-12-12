@@ -240,13 +240,20 @@ export function nameOfKey(t: TFunction, board: QueueBoardRead, key: string): str
 export function placeLine(t: TFunction, place: QueuePlaceRead): string {
   return [
     t('service.queue.servedOf', { served: place.course.served, count: place.course.due }),
+    place.course.choice > 0 ? t('service.queue.choice', { count: place.course.choice }) : '',
     place.toServe > 0 ? t('service.queue.toServe', { count: place.toServe }) : '',
     place.course.onTray > 0 ? t('service.queue.onTray', { count: place.course.onTray }) : '',
     place.course.kitchen > 0 ? t('service.queue.kitchen', { count: place.course.kitchen }) : '',
     place.owed > 0 ? t('service.queue.owedCount', { count: place.owed }) : '',
   ]
     .filter((part) => part !== '')
-    .join(' · ');
+    .map(keptWhole)
+    .join('\u00A0· ');
+}
+
+/** A narrow line wraps between counts, never inside one, and a wrapped line ends in the dot rather than starting with it. */
+function keptWhole(count: string): string {
+  return count.replaceAll(' ', '\u00A0');
 }
 
 export function tagWords(

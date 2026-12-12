@@ -20,12 +20,13 @@ function place(n: number, more: Partial<QueuePlaceRead> = {}): QueuePlaceRead {
     name: `Table ${n}`,
     seats: [],
     seated: 8,
+    offered: (more.toServe ?? 0) > 0,
     toServe: 0,
     owed: 0,
     owedSince: null,
     served: false,
     trays: [],
-    course: { due: 8, served: 0, onTray: 0, kitchen: 0 },
+    course: { due: 8, served: 0, choice: 0, onTray: 0, kitchen: 0 },
     flags: [],
     ...more,
   };
@@ -33,10 +34,13 @@ function place(n: number, more: Partial<QueuePlaceRead> = {}): QueuePlaceRead {
 
 function board(order = [15, 16, 17, 18, 19]): QueueBoardRead {
   const d: Record<number, QueuePlaceRead> = {
-    15: place(15, { served: true, course: { due: 8, served: 8, onTray: 0, kitchen: 0 } }),
+    15: place(15, {
+      served: true,
+      course: { due: 8, served: 8, choice: 0, onTray: 0, kitchen: 0 },
+    }),
     16: place(16, {
       trays: [{ id: 'chidi', name: 'Chidi Okafor' }],
-      course: { due: 10, served: 3, onTray: 3, kitchen: 0 },
+      course: { due: 10, served: 3, choice: 0, onTray: 3, kitchen: 0 },
     }),
     17: place(17, {
       toServe: 8,
@@ -254,6 +258,33 @@ describe('A section’s Queue (sc-36033)', () => {
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Build the queue' })),
     );
+  });
+
+  it('names as next the first table Next offers, though its only plate waits for a choice (sc-148469)', async () => {
+    const read = board();
+    read.sections[0]!.places = read.sections[0]!.places.map((one) =>
+      one.key === 'table:19'
+        ? {
+            ...one,
+            offered: true,
+            toServe: 0,
+            course: { due: 8, served: 7, choice: 1, onTray: 0, kitchen: 0 },
+          }
+        : one,
+    );
+    vi.spyOn(api, 'queueBoard').mockResolvedValue(read);
+    vi.spyOn(api, 'saveQueue').mockResolvedValue({
+      kind: 'saved',
+      queue: queue([19, 18, 15, 16, 17]),
+    });
+    render(<SectionQueues eventId="e1" online selected={null} withList />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Build the queue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Table 19, not placed yet' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Table 18, not placed yet' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save the queue · Table 19 first' }));
+
+    await waitFor(() => expect(said()).toBe('Section D queue saved · Table 19 is next'));
   });
 
   it('says every table has its place, and Cancel leaves the queue as it was', async () => {
