@@ -413,7 +413,7 @@ export const ADA_NOTES: readonly DraftNote[] = [
     'a5',
     PEOPLE.folake.name,
     '2026-11-09T14:00:00Z',
-    'Venue confirmed: The Walled Garden at Hampton Court, not the main hall. They want to see it in January.',
+    'Venue confirmed: the gardens at Penha Longa, not the hotel ballroom. They want to see it in January.',
   ),
   note('a4', PEOPLE.kemi.name, '2026-11-04T09:15:00Z', pasted(WEEK_NOTE, 9_600)),
   note('a3', PEOPLE.kemi.name, '2026-10-28T17:45:00Z', pasted(BRIEF_NOTE, 9_800)),
@@ -450,11 +450,11 @@ export const ADA_ANSWER: Answer = {
     },
     {
       field: 'venueName',
-      value: 'The Walled Garden, Hampton Court',
+      value: 'The gardens at Penha Longa',
       noteId: 'a5',
-      quote: 'Venue confirmed: The Walled Garden at Hampton Court, not the main hall.',
+      quote: 'Venue confirmed: the gardens at Penha Longa, not the hotel ballroom.',
     },
-    { field: 'timeZone', value: 'Europe/London', noteId: null, quote: null },
+    { field: 'timeZone', value: 'Europe/Lisbon', noteId: null, quote: null },
   ],
   settle: ['when the dinner ends', 'the venue’s address'],
 };

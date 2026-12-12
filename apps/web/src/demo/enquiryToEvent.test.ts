@@ -115,7 +115,7 @@ describe('filledFrom (sc-31232)', () => {
   });
 
   it('takes a budget’s currency New event offers, and the organisation’s for one it does not', () => {
-    expect(fill(SOURCES.ada)).toMatchObject({ currency: 'GBP', currencyFrom: 'budget' });
+    expect(fill(SOURCES.ada)).toMatchObject({ currency: 'EUR', currencyFrom: 'budget' });
     expect(fill(SOURCES.lucia)).toMatchObject({ currency: 'EUR', currencyFrom: 'budget' });
     expect(fill(SOURCES.kenji)).toMatchObject({ currency: 'GBP', currencyFrom: 'organisation' });
   });
