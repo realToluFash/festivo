@@ -1,0 +1,22 @@
+# sc-59426: the waiter on ${EVENT_ID}: Next with the asks, one opened, ${GUEST} answered ${WITH}, then Floor at ${TABLE}. L names the layout. Needs ${METRO_URL}, ${EVENT_ID}, ${GUEST}, ${WITH}, ${TABLE}, ${TABLE_KEY}, ${L}, ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor?tab=service
+- extendedWaitUntil: { visible: { id: 'service.tab.next' }, timeout: 30000 }
+- tapOn: { id: 'service.tab.next' }
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: { id: 'next\.ask\..*' }, timeout: 20000 }
+- takeScreenshot: next-${L}-askNext-product
+- tapOn: { id: 'next\.ask\..*\.${TABLE_KEY}\..*' }
+- extendedWaitUntil: { visible: { id: 'ask.choose.${GUEST}.${WITH}' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: next-${L}-askOpen-product
+- scrollUntilVisible:
+    { element: { id: 'ask.choose.${GUEST}.${WITH}' }, timeout: 15000, centerElement: true }
+- waitForAnimationToEnd: { timeout: 2000 }
+- tapOn: { id: 'ask.choose.${GUEST}.${WITH}' }
+- extendedWaitUntil: { notVisible: { id: 'ask.choose.${GUEST}.${WITH}' }, timeout: 5000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- extendedWaitUntil: { visible: { id: 'next.*' }, timeout: 5000 }
+- takeScreenshot: next-${L}-askAnswered-product

@@ -1,0 +1,104 @@
+# sc-59426: the app demo's states for asking at the table, one screenshot each, tagged ${L}. Needs ${METRO_URL}, ${L}, ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/ask-at-table?state=askNext
+- extendedWaitUntil: { visible: { id: 'next.*|floor.*|ask.*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: { id: 'next.*|floor.*|ask.*' }, timeout: 5000 }
+- takeScreenshot: ask-${L}-askNext-demo
+- openLink: ${METRO_URL}/--/demo/ask-at-table?state=askOpen
+- extendedWaitUntil: { visible: { id: 'next.*|floor.*|ask.*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: { id: 'next.*|floor.*|ask.*' }, timeout: 5000 }
+- takeScreenshot: ask-${L}-askOpen-demo
+- openLink: ${METRO_URL}/--/demo/ask-at-table?state=askAnswered
+- extendedWaitUntil: { visible: { id: 'next.*|floor.*|ask.*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: { id: 'next.*|floor.*|ask.*' }, timeout: 5000 }
+- takeScreenshot: ask-${L}-askAnswered-demo
+- openLink: ${METRO_URL}/--/demo/ask-at-table?state=askFlagged
+- extendedWaitUntil: { visible: { id: 'next.*|floor.*|ask.*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: { id: 'next.*|floor.*|ask.*' }, timeout: 5000 }
+- takeScreenshot: ask-${L}-askFlagged-demo
+- openLink: ${METRO_URL}/--/demo/ask-at-table?state=askFloor
+- extendedWaitUntil: { visible: { id: 'next.*|floor.*|ask.*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: { id: 'next.*|floor.*|ask.*' }, timeout: 5000 }
+- takeScreenshot: ask-${L}-askFloor-demo
+- openLink: ${METRO_URL}/--/demo/ask-at-table?state=askChange
+- extendedWaitUntil: { visible: { id: 'next.*|floor.*|ask.*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: { id: 'next.*|floor.*|ask.*' }, timeout: 5000 }
+- takeScreenshot: ask-${L}-askChange-demo
+- openLink: ${METRO_URL}/--/demo/ask-at-table?state=askDishing
+- extendedWaitUntil: { visible: { id: 'next.*|floor.*|ask.*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: { id: 'next.*|floor.*|ask.*' }, timeout: 5000 }
+- takeScreenshot: ask-${L}-askDishing-demo
+- openLink: ${METRO_URL}/--/demo/ask-at-table?state=askLeadChose
+- extendedWaitUntil: { visible: { id: 'next.*|floor.*|ask.*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: { id: 'next.*|floor.*|ask.*' }, timeout: 5000 }
+- takeScreenshot: ask-${L}-askLeadChose-demo
+- openLink: ${METRO_URL}/--/demo/ask-at-table?state=askHeld
+- extendedWaitUntil: { visible: { id: 'next.*|floor.*|ask.*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: { id: 'next.*|floor.*|ask.*' }, timeout: 5000 }
+- takeScreenshot: ask-${L}-askHeld-demo
+- openLink: ${METRO_URL}/--/demo/ask-at-table?state=askAvailable
+- extendedWaitUntil: { visible: { id: 'next.*|floor.*|ask.*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: { id: 'next.*|floor.*|ask.*' }, timeout: 5000 }
+- takeScreenshot: ask-${L}-askAvailable-demo
+- openLink: ${METRO_URL}/--/demo/ask-at-table?state=askOffline
+- extendedWaitUntil: { visible: { id: 'next.*|floor.*|ask.*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: { id: 'next.*|floor.*|ask.*' }, timeout: 5000 }
+- takeScreenshot: ask-${L}-askOffline-demo
+- openLink: ${METRO_URL}/--/demo/ask-at-table?state=askNone
+- extendedWaitUntil: { visible: { id: 'next.*|floor.*|ask.*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: { id: 'next.*|floor.*|ask.*' }, timeout: 5000 }
+- takeScreenshot: ask-${L}-askNone-demo
+- openLink: ${METRO_URL}/--/demo/how-its-going?state=runOutAskConfirm
+- extendedWaitUntil: { visible: { id: 'service\.title|runOut\..*|going\..*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: { id: 'service\.title|runOut\..*|going\..*' }, timeout: 5000 }
+- takeScreenshot: panel-${L}-runOutAskConfirm-demo
+- openLink: ${METRO_URL}/--/demo/how-its-going?state=runOutAskOne
+- extendedWaitUntil: { visible: { id: 'service\.title|runOut\..*|going\..*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: { id: 'service\.title|runOut\..*|going\..*' }, timeout: 5000 }
+- takeScreenshot: panel-${L}-runOutAskOne-demo
+- openLink: ${METRO_URL}/--/demo/how-its-going?state=runOutAsking
+- extendedWaitUntil: { visible: { id: 'service\.title|runOut\..*|going\..*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: { id: 'service\.title|runOut\..*|going\..*' }, timeout: 5000 }
+- takeScreenshot: panel-${L}-runOutAsking-demo
+- openLink: ${METRO_URL}/--/demo/how-its-going?state=runOutAskAnswered
+- extendedWaitUntil: { visible: { id: 'service\.title|runOut\..*|going\..*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: { id: 'service\.title|runOut\..*|going\..*' }, timeout: 5000 }
+- takeScreenshot: panel-${L}-runOutAskAnswered-demo
+- openLink: ${METRO_URL}/--/demo/how-its-going?state=runOutAskLeadChose
+- extendedWaitUntil: { visible: { id: 'service\.title|runOut\..*|going\..*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: { id: 'service\.title|runOut\..*|going\..*' }, timeout: 5000 }
+- takeScreenshot: panel-${L}-runOutAskLeadChose-demo
+- openLink: ${METRO_URL}/--/demo/how-its-going?state=runOutAskLater
+- extendedWaitUntil: { visible: { id: 'service\.title|runOut\..*|going\..*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: { id: 'service\.title|runOut\..*|going\..*' }, timeout: 5000 }
+- takeScreenshot: panel-${L}-runOutAskLater-demo
+- openLink: ${METRO_URL}/--/demo/how-its-going?state=runOutServeWhileAsked
+- extendedWaitUntil: { visible: { id: 'service\.title|runOut\..*|going\..*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: { id: 'service\.title|runOut\..*|going\..*' }, timeout: 5000 }
+- takeScreenshot: panel-${L}-runOutServeWhileAsked-demo
+- openLink: ${METRO_URL}/--/demo/how-its-going?state=runOutAskOffline
+- extendedWaitUntil: { visible: { id: 'service\.title|runOut\..*|going\..*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: { id: 'service\.title|runOut\..*|going\..*' }, timeout: 5000 }
+- takeScreenshot: panel-${L}-runOutAskOffline-demo
