@@ -1,6 +1,13 @@
-# sc-154233: the Terms line on Your organisation (complete-profile), for an account whose profile is not complete.
+# sc-154233: the Terms line on Your organisation (complete-profile), for an account whose profile is not complete and that has no invitation and no organisation offered by its email domain. Needs TERMS_EFFECTIVE_DATE set on the stack (empty by default in services/api/.env, and the line is not drawn without it), e.g. TERMS_EFFECTIVE_DATE=2026-01-01.
 appId: host.exp.Exponent
 ---
+- runFlow:
+    when:
+      visible:
+        id: 'completeProfile.startOwn'
+    commands:
+      - tapOn:
+          id: 'completeProfile.startOwn'
 - extendedWaitUntil:
     visible: { id: 'completeProfile.terms' }
     timeout: 20000

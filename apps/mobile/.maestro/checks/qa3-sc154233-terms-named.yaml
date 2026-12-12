@@ -1,4 +1,4 @@
-# sc-154233: the Terms line on Ready to create it?, with a 100-character name, in the shown language.
+# sc-154233: the Terms line on Ready to create it?, with a 100-character name, in the shown language. Needs TERMS_EFFECTIVE_DATE set on the stack (empty by default in services/api/.env, and the line is not drawn without it), e.g. TERMS_EFFECTIVE_DATE=2026-01-01.
 appId: host.exp.Exponent
 ---
 - runFlow: ../open-create-organisation.yaml
@@ -20,6 +20,6 @@ appId: host.exp.Exponent
     direction: DOWN
     timeout: 5000
 - extendedWaitUntil:
-    visible: { id: 'createWalk.terms' }
+    visible: { id: 'createWalk.terms', text: '.*Adebayo Omotoso.*' }
     timeout: 5000
 - takeScreenshot: terms-named
