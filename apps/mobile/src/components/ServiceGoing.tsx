@@ -1075,7 +1075,7 @@ const styles = StyleSheet.create({
   flag: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   flagText: { color: tokens.colorBrokenText },
   earlier: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
-  sheet: { gap: tokens.spaceSm, paddingBottom: tokens.spaceLg },
+  sheet: { gap: tokens.spaceSm, padding: tokens.spaceXxl },
   candidate: {
     flexDirection: 'row',
     alignItems: 'center',
