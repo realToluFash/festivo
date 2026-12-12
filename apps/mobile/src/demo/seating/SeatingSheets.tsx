@@ -71,10 +71,13 @@ function TableSheet({ m, go, close }: { m: Seating; go: Go; close: () => void })
   return (
     <ScrollView contentContainerStyle={styles.sheet}>
       <SheetTitle title={it.name} onClose={close} />
+      {m.offline && <Notice words={W.changesNeedConnection} tone="note" />}
       <Text size={14} weight="medium" style={styles.secondary}>
         {`${sectionName(m, it)} · ${shapeWord(it)} · ${ofWords(it)}`}
       </Text>
-      {party != null && <Notice words={say.pick(partyWho(party), party.plus)} tone="note" />}
+      {party != null && !m.offline && (
+        <Notice words={say.pick(partyWho(party), party.plus)} tone="note" />
+      )}
       {it.chairs.map((chair, i) => (
         <View key={i}>
           <ChairRow
