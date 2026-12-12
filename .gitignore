@@ -45,3 +45,4 @@ services/api/compose.override.yaml
 packages/api-client/.openapi.json
 apps/mobile/.maestro/checks/sc105404/state.json
 apps/mobile/.maestro/checks/sc36034/state.json
+apps/mobile/.maestro/checks/sc36034/team-product.state.json
