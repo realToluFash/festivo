@@ -65,7 +65,10 @@ int main(int argc, const char *argv[]) {
         }
         dispatch_semaphore_signal(done);
       });
-      dispatch_semaphore_wait(done, DISPATCH_TIME_FOREVER);
+      if (dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC)) != 0) {
+        fprintf(stderr, "send timed out: usage %u direction %u\n", usage, direction);
+        exit(1);
+      }
       usleep(30000);
     };
 

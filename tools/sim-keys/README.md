@@ -1,9 +1,14 @@
 # sim-keys
 
 Two drivers that send hardware key chords (`tab`, `shift+tab`, `space`, the arrows) to a
-booted iOS simulator. Pinned to **Xcode 27.2 (27B52)**. On Xcode 27.2 with no Simulator.app,
-neither moves Full Keyboard Access focus on a headless simulator (sc-144449, #146928), so
-neither is a QA route yet.
+booted iOS simulator. Pinned to **Xcode 27.2 (27B52)**. What is known (sc-144449):
+
+- The spike saw no Full Keyboard Access focus movement from either driver on a throwaway
+  simulator, Xcode 27.2, no Simulator.app (#146928).
+- One Shift+Tab through the same HID route, from a sender outside this repository, moved focus
+  on Soirely QA6 iPhone, from Organisation name to Sign out (sc-41330, #146881). No screenshot
+  was kept.
+- The two are not reconciled, so neither driver is a QA route yet.
 
 ## XCUITest driver
 
