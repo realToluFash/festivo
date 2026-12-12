@@ -2135,6 +2135,9 @@
     "removeInAccount": "La retirer dans Compte",
     "removeInAccountPhone": "Le retirer dans Compte",
     "promoting": "Changement en cours…",
+    "adding": "Adding…",
+    "loadingEmails": "Loading your email addresses…",
+    "loadingPhones": "Loading your phone numbers…",
     "removing": "Retrait en cours…"
   },
   "join": {

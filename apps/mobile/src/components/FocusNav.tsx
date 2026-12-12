@@ -17,6 +17,7 @@ import {
 import { useBoldText } from '../theme/boldText.ts';
 import { tokens } from '../theme/tokens.ts';
 import { Glyph } from './Glyph.tsx';
+import { useSendingWords } from './ReadOut.tsx';
 import { TurningMark } from './SummaryRows.tsx';
 import { Text, type TextHandle } from './Text.tsx';
 import { MeasuredWords } from './Title.tsx';
@@ -28,6 +29,8 @@ export interface FocusVerb {
   removes?: boolean;
   /** While its request is out: the turning mark and its words in Ink 2, off until the answer. */
   busy?: boolean;
+  /** Its words while busy, read out once as the press is sent (sc-149967). */
+  busyLabel?: string | undefined;
   testID?: string;
 }
 
@@ -60,6 +63,8 @@ export function FocusNav({
 }) {
   const { t } = useTranslation();
   const { fontScale } = useWindowDimensions();
+  const verbLabel = verb?.busy === true ? (verb.busyLabel ?? verb.label) : verb?.label;
+  useSendingWords(verb?.busy === true ? verb.busyLabel : undefined);
   const size = HEADER_TEXT * fontScale;
   const bold = useBoldText();
   const keyOf = (kind: string, text: string) => `${kind}|${size}|${bold}|${text}`;
@@ -73,7 +78,11 @@ export function FocusNav({
       : [back, t('frame.back')];
   const groups = [
     { kind: 'm', weight: 'medium', texts: leftWords },
-    { kind: 's', weight: 'semibold', texts: verb == null ? [] : [verb.label] },
+    {
+      kind: 's',
+      weight: 'semibold',
+      texts: verb == null ? [] : [verb.label, verb.busyLabel].filter((text) => text != null),
+    },
     { kind: 'b', weight: 'bold', texts: [...titleWords, title] },
   ] as const;
   const known =
@@ -95,7 +104,8 @@ export function FocusNav({
     verb == null
       ? 0
       : buttonWidth(
-          widthOf('s', verb.label) + (verb.busy === true ? BUSY_MARK + tokens.spaceXs : 0),
+          widthOf('s', verbLabel ?? verb.label) +
+            (verb.busy === true ? BUSY_MARK + tokens.spaceXs : 0),
         );
   const { form, at } = known
     ? headerForm({ width, lefts, verb: verbWidth, words, space })
@@ -150,7 +160,7 @@ export function FocusNav({
           pressed && styles.pressed,
         ]}
         accessibilityRole="button"
-        accessibilityLabel={verb.label}
+        accessibilityLabel={verbLabel}
         accessibilityState={{ disabled: !verb.on, busy: verb.busy === true }}
         testID={verb.testID}
       >
@@ -171,7 +181,7 @@ export function FocusNav({
                     : tokens.colorAccentText,
           }}
         >
-          {verb.label}
+          {verbLabel}
         </Text>
       </Pressable>
     );

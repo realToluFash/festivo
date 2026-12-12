@@ -885,6 +885,7 @@ describe('Messages at a desk (sc-3942)', () => {
       state: 'countdown',
       goes: 'countdown',
       sendsAt: new Date(Date.now() - 1_000).toISOString(),
+      countdownShownAt: new Date(Date.now() - 11_000).toISOString(),
       reached: 0,
       deliveries: [],
       follows: 'm_1',
@@ -1084,12 +1085,14 @@ describe('Messages at a desk (sc-3942)', () => {
       };
     }
 
-    function counting(id: string, sendsAt: string) {
+    function counting(id: string, sendsAt: string, countdownShownAt: string | null = null) {
       return {
         'POST /api/events/ev_1/messages': () =>
           json({ id, queued: {}, notSent: {}, goesAt: sendsAt }, 202),
         [`GET /api/events/ev_1/messages/${id}`]: () =>
-          json({ message: { ...SENT, id, deliveries: [], state: 'countdown', sendsAt } }),
+          json({
+            message: { ...SENT, id, deliveries: [], state: 'countdown', sendsAt, countdownShownAt },
+          }),
       };
     }
 
@@ -1112,8 +1115,23 @@ describe('Messages at a desk (sc-3942)', () => {
       );
     });
 
-    it('never counts past the time Soirely has left', async () => {
-      const { press } = sendNew(counting('m_short', new Date(Date.now() + 6_500).toISOString()));
+    it('reads Sending in 10… when Soirely’s time for it is sooner, before any page showed it (Decided, 12 Dec)', async () => {
+      const { press } = sendNew(counting('m_soon', new Date(Date.now() + 6_500).toISOString()));
+
+      await press();
+
+      await screen.findByRole('button', { name: 'Cancel' });
+      expect(reads()).toBe('Sending in 10…');
+    });
+
+    it('never counts past the time Soirely has left once a page showed it', async () => {
+      const { press } = sendNew(
+        counting(
+          'm_short',
+          new Date(Date.now() + 6_500).toISOString(),
+          new Date(Date.now() - 3_500).toISOString(),
+        ),
+      );
 
       await press();
 
@@ -2166,7 +2184,15 @@ describe('says a message is queued only once Soirely sends it (sc-144027)', () =
 
     return () =>
       Date.now() < at
-        ? { ...message, people, deliveries: [], reached: 0, state: 'countdown', sendsAt }
+        ? {
+            ...message,
+            people,
+            deliveries: [],
+            reached: 0,
+            state: 'countdown',
+            sendsAt,
+            countdownShownAt: new Date(at - 10_000).toISOString(),
+          }
         : { ...message, people, state: 'sent', sendsAt, sending: false };
   }
 

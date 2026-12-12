@@ -58,12 +58,12 @@ final readonly class ScheduledGuestMessages
             }
 
             // Scheduled again with every channel it was written with, whatever a Send without left out, and priced when it goes.
-            $this->connection->executeStatement("UPDATE guest_messages SET dropped_channels = '[]', checked_rates = '[]' WHERE id = :id", ['id' => $message->getId()->toRfc4122()]);
+            $this->connection->executeStatement("UPDATE guest_messages SET dropped_channels = '[]', checked_rates = '[]', countdown_shown_at = NULL WHERE id = :id", ['id' => $message->getId()->toRfc4122()]);
             $this->moveDue($due['id'], GuestMessageDue::LATER, $state['goesAt'] ?? $this->clock->now());
         });
     }
 
-    /** The host's page shows the countdown (sc-134137): the ten seconds run from now, never past the time it was already due. */
+    /** The host's page shows the countdown (sc-134137): the ten seconds run from the first time Soirely hears so, however long after the press, and a report again never moves them. */
     public function startCountdown(Event $event, GuestMessage $message): DateTimeImmutable
     {
         return $this->connection->transactional(function () use ($event, $message): DateTimeImmutable {
@@ -74,14 +74,20 @@ final readonly class ScheduledGuestMessages
                 throw $this->refused($state['refusal']);
             }
 
-            $dueAt = new DateTimeImmutable(Type\string()->coerce($this->connection->fetchOne('SELECT due_at FROM scheduled_notifications WHERE id = :id', ['id' => $due['id']])), new DateTimeZone('UTC'));
-            $at = GuestMessageSender::shownUntil($this->clock->now());
+            if (null !== $state['shownAt']) {
+                $dueAt = new DateTimeImmutable(Type\string()->coerce($this->connection->fetchOne('SELECT due_at FROM scheduled_notifications WHERE id = :id', ['id' => $due['id']])), new DateTimeZone('UTC'));
 
-            if ($at >= $dueAt) {
-                return $dueAt;
+                return GuestMessageSender::countdownEnds($dueAt);
             }
 
-            $this->moveDue($due['id'], GuestMessageDue::COUNTDOWN, $at);
+            $now = $this->clock->now();
+            $at = GuestMessageSender::shownUntil($now);
+            $this->connection->executeStatement(
+                'UPDATE guest_messages SET countdown_shown_at = :now WHERE id = :id',
+                ['now' => $now, 'id' => $message->getId()->toRfc4122()],
+                ['now' => Types::DATETIME_IMMUTABLE],
+            );
+            $this->moveDue($due['id'], GuestMessageDue::COUNTDOWN, GuestMessageSender::goesAfter($at));
 
             return $at;
         });
@@ -115,7 +121,7 @@ final readonly class ScheduledGuestMessages
         return $this->connection->transactional(function () use ($event, $message, $dropped, $pressedAt, $rates): DateTimeImmutable {
             $due = $this->waiting($event, $message);
             $at = GuestMessageSender::unshownUntil($this->clock->now(), $pressedAt);
-            $this->connection->executeStatement('UPDATE guest_messages SET dropped_channels = :dropped, checked_rates = :rates WHERE id = :id', [
+            $this->connection->executeStatement('UPDATE guest_messages SET dropped_channels = :dropped, checked_rates = :rates, countdown_shown_at = NULL WHERE id = :id', [
                 'dropped' => Json\encode(Vec\map($dropped, static fn (GuestChannel $channel): string => $channel->value)),
                 'rates' => Json\encode($rates),
                 'id' => $message->getId()->toRfc4122(),
@@ -179,7 +185,7 @@ final readonly class ScheduledGuestMessages
     }
 
     /**
-     * @return array{due: ?array{id: string, type: string}, goesAt: ?DateTimeImmutable, version: int, changedBy: string, refusal: ?string}
+     * @return array{due: ?array{id: string, type: string}, goesAt: ?DateTimeImmutable, shownAt: ?string, version: int, changedBy: string, refusal: ?string}
      */
     private function locked(Event $event, GuestMessage $message): array
     {
@@ -188,7 +194,7 @@ final readonly class ScheduledGuestMessages
             ['key' => GuestMessageSender::dueKey($message->getId()->toRfc4122()), 'pending' => ScheduledNotificationStatus::Pending->value],
         );
         $row = $this->connection->fetchAssociative(
-            'SELECT went_at, outcome, goes_at, version, changed_by_name, created_by_name FROM guest_messages WHERE id = :id FOR UPDATE',
+            'SELECT went_at, outcome, goes_at, countdown_shown_at, version, changed_by_name, created_by_name FROM guest_messages WHERE id = :id FOR UPDATE',
             ['id' => $message->getId()->toRfc4122()],
         ) ?: throw ApiException::notFound('access.not_found');
         $goesAt = null === $row['goes_at'] ? null : new DateTimeImmutable(Type\string()->coerce($row['goes_at']));
@@ -206,6 +212,7 @@ final readonly class ScheduledGuestMessages
         return [
             'due' => false === $due ? null : ['id' => Type\string()->coerce($due['id']), 'type' => Type\string()->coerce($due['type'])],
             'goesAt' => $goesAt,
+            'shownAt' => Type\nullable(Type\string())->coerce($row['countdown_shown_at']),
             'version' => Type\int()->coerce($row['version']),
             'changedBy' => Type\nullable(Type\string())->coerce($row['changed_by_name']) ?? Type\string()->coerce($row['created_by_name']),
             'refusal' => $refusal,

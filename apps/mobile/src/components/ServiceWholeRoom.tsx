@@ -79,6 +79,15 @@ import {
   offlineLines,
   viewsA11y,
 } from '../kit/serviceUpright.ts';
+import {
+  NO_PANEL,
+  type RoomPanel,
+  closedPanel,
+  focusAfterTurn,
+  keysLeft,
+  keysOn,
+  openedPanel,
+} from '../kit/roomPanel.ts';
 import { wordsIn } from '../layout/textSize.ts';
 import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
 import { tokens } from '../theme/tokens.ts';
@@ -350,11 +359,6 @@ function Page({ top, contentStyle, body, docked }: PageProps) {
 
 type Floor = ReturnType<typeof useFloor>;
 
-interface Opened {
-  key: string;
-  top: string | null;
-}
-
 function Room({
   eventId,
   read,
@@ -383,7 +387,8 @@ function Room({
   const hasPlan = tables.length > 0;
   const [view, choose] = useChosenView(hasPlan, read.manage);
   const [giveFirst, setGiveFirst] = useState<string | null>(null);
-  const [open, setOpen] = useState<Opened | null>(null);
+  const [tablePanel, setPanel] = useState<RoomPanel>(NO_PANEL);
+  const open = tablePanel.open;
   const [sort, setSort] = useState<RoomSort>({ key: 'table', reversed: false });
   const [lines, setLines] = useState<Record<string, RequestLine>>({});
   const [offline, setOffline] = useState(false);
@@ -394,7 +399,7 @@ function Room({
   const heading = useRef<ViewInstance | null>(null);
   const focusTo = useRef<'panel' | string | null>(null);
   const heard = useRef<Set<string> | null>(null);
-  const openedBy = useRef<string | null>(null);
+  const kept = useRef(tablePanel);
   const cardBack = useRef<ViewInstance | null>(null);
   const column = shape === 'column';
   const started = phase !== 'notStarted';
@@ -429,16 +434,27 @@ function Room({
     else moveKeysBack(tiles.current.get(to) ?? null);
   });
 
+  useEffect(() => {
+    kept.current = tablePanel;
+  });
+
   const openKey = open?.key ?? null;
   const shapeBefore = useRef(shape);
+  const turnedAt = useRef(0);
   // The card and a panel moved by a turn of the tablet are drawn once the window settles, so the heading takes focus after it.
   useEffect(() => {
     const turned = shapeBefore.current !== shape;
     shapeBefore.current = shape;
-    if (openKey == null) return;
-    cardBack.current = null;
-    if (shape !== 'column' && !turned) return;
-    const focus = setTimeout(() => moveScreenReaderFocus(heading.current), SETTLED_MS);
+    if (turned) turnedAt.current = Date.now();
+    if (openKey != null) cardBack.current = null;
+    if (openKey != null && shape !== 'column' && !turned) return;
+    if (openKey == null && !turned) return;
+    // A turn draws the room anew and Android hands the keys to the page's first view, so they go back to the stop they were on.
+    const to = focusAfterTurn(kept.current);
+    const focus = setTimeout(() => {
+      if (to === 'panel') moveScreenReaderFocus(heading.current);
+      else if (to != null) moveKeysBack(tiles.current.get(to) ?? null);
+    }, SETTLED_MS);
 
     return () => clearTimeout(focus);
   }, [shape, openKey]);
@@ -461,22 +477,25 @@ function Room({
   }
 
   function openPanel(key: string, top: string | null = null, from: string = key): void {
-    setOpen({ key, top });
+    setPanel(openedPanel(key, top, from));
     setRefusedInCard(false);
-    openedBy.current = from;
     focusTo.current = 'panel';
   }
 
   function closePanel(): void {
-    const key = open?.key ?? null;
-    setOpen(null);
+    const closed = closedPanel(tablePanel, column);
+    setPanel(closed);
     setRefusedInCard(false);
     if (!column) {
-      focusTo.current = key;
+      focusTo.current = closed.keys;
       return;
     }
     // The sheet hands focus back to what opened the card once it has gone.
-    cardBack.current = tiles.current.get(openedBy.current ?? key ?? '') ?? null;
+    cardBack.current = tiles.current.get(closed.keys ?? '') ?? null;
+  }
+
+  function keysAt(stop: string): void {
+    setPanel((now) => keysOn(now, stop));
   }
 
   function refusedOffline(): void {
@@ -529,18 +548,33 @@ function Room({
   const [focusedStop, setFocusedStop] = useState<string | null>(null);
   const endOpen = planEndOpen(stops, focusedStop);
   const endClosing = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => clearTimeout(endClosing.current ?? undefined), []);
+  const keysGoing = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      clearTimeout(endClosing.current ?? undefined);
+      clearTimeout(keysGoing.current ?? undefined);
+    },
+    [],
+  );
   const drawnStops = () => stops.filter((stop) => stopNode(stop)?.isConnected === true);
 
   function tileFocused(key: string): void {
+    clearTimeout(keysGoing.current ?? undefined);
     clearTimeout(endClosing.current ?? undefined);
     setFocusedStop(key);
+    keysAt(key);
   }
 
   function tileBlurred(key: string): void {
     left.current = { stop: key, at: Date.now() };
     clearTimeout(endClosing.current ?? undefined);
     endClosing.current = setTimeout(() => setFocusedStop(null), STRAY_MS);
+    // A turn drops the keys too, and those it puts back; a stop the room does not hear keeps them.
+    const at = Date.now();
+    clearTimeout(keysGoing.current ?? undefined);
+    keysGoing.current = setTimeout(() => {
+      if (turnedAt.current <= at - SETTLED_MS) setPanel((now) => keysLeft(now, key));
+    }, STRAY_MS);
   }
 
   function planEndFocused(): void {
@@ -1091,7 +1125,7 @@ function List({
   tileRef: (key: string) => (node: ViewInstance | null) => void;
   onSort: (key: RoomSortKey) => void;
   onOpen: (key: string) => void;
-  /** Heard so that `PLAN_END` takes focus only beside the list's last row, and knows Tab came from it (sc-157423). */
+  /** Heard so that `PLAN_END` takes focus only beside the list's last row, and a turn puts the keys back on the row (sc-157423, sc-157591). */
   onFocus: (key: string) => void;
   onBlur: (key: string) => void;
 }) {

@@ -5340,7 +5340,7 @@ export class ApiClient {
     );
   }
 
-  /** The countdown is on the host's screen (sc-134137): the ten seconds run from now, never past the time it was due; answers when it now goes. 409 once it has gone, 404 once it has been cancelled. */
+  /** The countdown is on the host's screen (sc-134137): its ten seconds run from the first time Soirely hears so, and a report again answers that same end. 409 once it has gone, 404 once it has been cancelled. */
   async startGuestMessageCountdown(eventId: string, messageId: string): Promise<string> {
     const body = await this.post<{ sendsAt: string }>(
       `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/countdown`,

@@ -18,6 +18,7 @@ import { useKeysCover } from './keyboardWatch.ts';
 import { useReadOut } from './ReadOut.tsx';
 import { useWindowOrigin } from './Screen.tsx';
 import { useShellLayout } from './settingsShell.ts';
+import { useSystemBack } from './useSystemBack.ts';
 import { TextAction } from './Summary.tsx';
 import { Text } from './Text.tsx';
 
@@ -37,7 +38,7 @@ export function Legend({ text, line }: { text: string; line?: string | null }) {
   );
 }
 
-/** A sheet over a focused screen, in that screen's window, since iOS shows one window at a time. With `scrolls` false the child gets the bounded box and scrolls its own lines, so a heading and a way back stay put. */
+/** A sheet over a focused screen, in that screen's window, since iOS shows one window at a time. Android's Back closes it as `onClose` does, before the screen hears it (sc-151339). With `scrolls` false the child gets the bounded box and scrolls its own lines, so a heading and a way back stay put. */
 export function SheetLayer({
   onClose,
   label,
@@ -65,6 +66,7 @@ export function SheetLayer({
   const offset = useRef(0);
   const { cover, measure } = useKeysCover(layer, origin);
   const { resized } = useFocusedFieldInSight(scroll, offset, originNow);
+  useSystemBack(true, onClose);
 
   useLayoutEffect(() => {
     originNow.current = origin;

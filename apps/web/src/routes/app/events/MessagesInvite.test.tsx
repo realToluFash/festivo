@@ -545,7 +545,14 @@ describe('The Invitation conversation (sc-3971)', () => {
           json({
             message:
               Date.now() < ends
-                ? { ...INVITED, goes: 'countdown', state: 'countdown', sendsAt, deliveries: [] }
+                ? {
+                    ...INVITED,
+                    goes: 'countdown',
+                    state: 'countdown',
+                    sendsAt,
+                    countdownShownAt: new Date(ends - 10_000).toISOString(),
+                    deliveries: [],
+                  }
                 : { ...INVITED, goes: 'countdown', sending: true },
           }),
         'GET /api/events/ev_1/messages/preview/g_ada': () => json(PREVIEW),
