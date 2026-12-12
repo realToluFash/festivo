@@ -24,7 +24,7 @@ import {
 import { useLayout } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { PrimaryButton, QuietButton, SecondaryButton } from '../Buttons.tsx';
-import { Field } from '../Field.tsx';
+import { Field, FieldError } from '../Field.tsx';
 import { Glyph } from '../Glyph.tsx';
 import { useKeyboardTopAhead } from '../keyboardWatch.ts';
 import { ListPicker } from '../ListPicker.tsx';
@@ -321,6 +321,7 @@ function Rules({
     const fitted = fitRules(draft, next);
     setDraft(fitted.text);
     setCut(fitted.cut);
+    if (sideways) setWrong(null);
     if (fitted.cut) say(t('briefing.cut', { max: STAFF_RULES_MAXIMUM }));
   }
 
@@ -394,6 +395,9 @@ function Rules({
       </View>
     );
 
+  const wrongAside = sideways ? wrong : null;
+  const cutShown = cut && wrongAside == null;
+  const countShown = wrongAside == null && !(sideways && cut) ? count : null;
   const box = phone ? (
     <NoteBox
       value={draft}
@@ -442,7 +446,7 @@ function Rules({
         style={sideways && styles.grow}
         onLayout={({ nativeEvent: { layout } }) => measured('box', layout.y + layout.height)}
       >
-        <Field label={t('briefing.rules')} error={wrong}>
+        <Field label={t('briefing.rules')} error={wrong} errorAside={sideways}>
           {box}
         </Field>
       </View>
@@ -455,19 +459,24 @@ function Rules({
         style={[styles.list, sideways && styles.sidewaysActs]}
         onLayout={({ nativeEvent: { layout } }) => measured('actions', layout.y + layout.height)}
       >
-        {count != null && (
+        {wrongAside != null && (
+          <View testID="briefing.rules.notSaved">
+            <FieldError message={wrongAside} />
+          </View>
+        )}
+        {countShown != null && (
           <View style={styles.missed} testID="briefing.rules.count">
-            {count.limit && <Glyph name="warn" size={16} ink={tokens.colorAttentionText} />}
+            {countShown.limit && <Glyph name="warn" size={16} ink={tokens.colorAttentionText} />}
             <Text
               size={14}
               weight="semibold"
-              style={[count.limit ? styles.attention : styles.secondary, styles.shrink]}
+              style={[countShown.limit ? styles.attention : styles.secondary, styles.shrink]}
             >
-              {count.words}
+              {countShown.words}
             </Text>
           </View>
         )}
-        {cut && (
+        {cutShown && (
           <View style={styles.missed} testID="briefing.rules.cut">
             <Glyph name="warn" size={16} ink={tokens.colorAttentionText} />
             <Text size={14} weight="semibold" style={[styles.attention, styles.shrink]}>

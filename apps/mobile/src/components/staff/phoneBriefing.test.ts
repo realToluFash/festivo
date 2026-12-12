@@ -10,6 +10,7 @@ const lastMatch = (source: string, pattern: RegExp) =>
 const panel = read('BriefingPanel.tsx');
 const check = read('StaffTextCheck.tsx');
 const sheet = read('../Sheet.tsx');
+const field = read('../Field.tsx');
 
 describe("the phone's Staff area (sc-138190)", () => {
   it('reads the roster and the house rules from the same API as the tablet, on every layout', () => {
@@ -74,6 +75,43 @@ describe("the phone's Staff area (sc-138190)", () => {
     const beside = panel.slice(panel.indexOf('sideways && styles.sidewaysActs'));
     expect(beside).toContain('testID="briefing.rules.count"');
     expect(beside).toContain('<SheetActions>');
+  });
+
+  it("draws a failed save's line above Save changes on its side with the keys up, never under the box the keys hide", () => {
+    expect(panel).toContain(
+      "<Field label={t('briefing.rules')} error={wrong} errorAside={sideways}>",
+    );
+    expect(field).toContain('const errorUnder = errorAside ? null : error;');
+    expect(field.match(/<FieldError message=\{[^}]*\}/g)).toEqual([
+      '<FieldError message={errorUnder}',
+    ]);
+    expect(panel).toContain('const wrongAside = sideways ? wrong : null;');
+    const beside = panel.slice(panel.indexOf('sideways && styles.sidewaysActs'));
+    expect(beside.indexOf('<FieldError message={wrongAside} />')).toBeGreaterThan(0);
+    expect(beside.indexOf('<FieldError message={wrongAside} />')).toBeLessThan(
+      beside.indexOf('<SheetActions>'),
+    );
+  });
+
+  it('holds one line in that place: the failed save, else the cut line, else the count', () => {
+    expect(panel).toContain('const cutShown = cut && wrongAside == null;');
+    expect(panel).toContain(
+      'const countShown = wrongAside == null && !(sideways && cut) ? count : null;',
+    );
+    expect(panel).toContain('{countShown != null && (');
+    expect(panel).toContain('{cutShown && (');
+  });
+
+  it("takes the failed save's line and the box's error edge away at the next keystroke there, and only there", () => {
+    const typed = panel.slice(panel.indexOf('function typed('), panel.indexOf('function leave()'));
+    expect(typed).toMatch(/^ {4}if \(sideways\) setWrong\(null\);$/m);
+    expect(typed.match(/setWrong/g)).toHaveLength(1);
+  });
+
+  it('still says the box is refused, and why, while its line is drawn beside it', () => {
+    expect(panel.slice(panel.indexOf('<NoteBox'))).toMatch(/^[^>]*wrong=\{wrong != null\}/);
+    expect(field).toContain('value={{ labelID, line: error, invalidNameID }}');
+    expect(field).toContain("{error == null ? label : withInvalid(label, t('forms.invalid'))}");
   });
 
   it('goes back to the top of the sheet as the rules replace the box, so Saved shows after long rules', () => {
