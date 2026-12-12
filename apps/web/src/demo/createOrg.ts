@@ -7,12 +7,14 @@ import {
   type WalkAnswer,
   freshWalk as productWalk,
 } from '../components/createWalk.ts';
+import { LAGOS, NIGERIAN_BROWSER, notAvailableLine } from './notAvailable.ts';
+import type { NotAvailableOpening } from './NotAvailableWalk.tsx';
 import type { DemoLink } from './settings.ts';
 
 export type { Walk };
 
 /** sc-563's managed account is the demo's alone: the API does not refuse it yet. */
-export type DemoWalk = Walk & { managed?: boolean };
+export type DemoWalk = Walk & { managed?: boolean; notAvailable?: NotAvailableOpening };
 
 export const CREATE_STATES = [
   'name',
@@ -28,6 +30,11 @@ export const CREATE_STATES = [
   'country-picked',
   'country-none',
   'back-country',
+  'country-not-available',
+  'country-not-available-search',
+  'country-not-available-device',
+  'country-not-available-continue',
+  'country-not-available-refused',
   'ready',
   'creating',
   'limited',
@@ -140,6 +147,28 @@ export function walkOf(state: CreateState, t: TFunction): DemoWalk | null {
       };
     case 'back-country':
       return { ...named, step: 2, country: 'BR', landing: 'question', inList: true };
+    case 'country-not-available':
+      return { ...named, step: 2, country: 'NG', inList: true, notAvailable: 'picked' };
+    case 'country-not-available-search':
+      return { ...named, step: 2, country: 'NG', query: 'nig', notAvailable: 'search' };
+    case 'country-not-available-device':
+      return {
+        ...productWalk({ country: deviceCountry(NIGERIAN_BROWSER), zone: LAGOS }),
+        name: NEW_ORG.name,
+        step: 2,
+        notAvailable: 'device',
+      };
+    case 'country-not-available-continue':
+      return { ...named, step: 2, country: 'NG', inList: true, notAvailable: 'continue' };
+    case 'country-not-available-refused':
+      return {
+        ...named,
+        step: 2,
+        country: 'NG',
+        inList: true,
+        countryRefused: notAvailableLine('NG'),
+        notAvailable: 'refused',
+      };
     case 'ready':
       return { ...named, step: 3, landing: 'question' };
     case 'creating':
@@ -195,6 +224,16 @@ export const CREATE_PAGES: readonly { name: string; states: readonly DemoLink[] 
       createLink('country-picked', 'Brazil picked from the search'),
       createLink('country-none', 'No device country, Continue pressed'),
       createLink('back-country', 'Back from step 3, Brazil kept'),
+    ],
+  },
+  {
+    name: 'Step 2 · Nigeria, not available (sc-150613)',
+    states: [
+      createLink('country-not-available', 'Nigeria picked from the list: the line'),
+      createLink('country-not-available-search', 'Nigeria picked from a search for “nig”'),
+      createLink('country-not-available-device', 'An English (Nigeria) browser: opens on Nigeria'),
+      createLink('country-not-available-continue', 'Continue pressed: stays, Search countries'),
+      createLink('country-not-available-refused', 'An older app refused at Create: back on step 2'),
     ],
   },
   {

@@ -142,6 +142,16 @@ describe('a bulk choice stands until the item is available again', () => {
     expect(waiting(lateArrival(back))).toEqual([]);
     expect(bulkRows(markRunOutAgain(back)).some((r) => r.stands)).toBe(false);
   });
+
+  it('runs out again with Already changed listing only this run-out, earlier choices final', () => {
+    const asked = settle(ask);
+    const first = answer(asked, 'tb', 'Beef', LEAD);
+    const again = markRunOutAgain(markAvailable(chooseFor(first, 'ya', 'Beef', LEAD), LEAD));
+    expect(changed(again)).toEqual([]);
+    expect(nowLine(again, guest('tb'))).toBe('Now Beef');
+    expect(chooseFor(again, 'ya', 'Grilled fish', LEAD)).toBe(again);
+    expect(countLine(askOne(again, 'fa', LEAD))).toBe('0 of 1 guest has chosen at the table');
+  });
 });
 
 describe('Choose for {name}', () => {

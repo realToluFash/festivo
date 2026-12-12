@@ -30,10 +30,10 @@ final class ScheduleItemRepository extends ServiceEntityRepository implements Ev
         return $this->findOneBy(['event' => $eventId, 'id' => $id]);
     }
 
-    /** @return list<ScheduleItem> by wall-clock start, then in the order they were added */
+    /** @return list<ScheduleItem> by wall-clock start, then in the order Move left those that start together, then in the order they were added */
     public function findOnEvent(Event $event): array
     {
-        return $this->findBy(['event' => $event], ['startsAt' => 'ASC', 'id' => 'ASC']);
+        return $this->findBy(['event' => $event], ['startsAt' => 'ASC', 'tieOrder' => 'ASC', 'id' => 'ASC']);
     }
 
     public function findOneByCourse(MenuCourse $course): ?ScheduleItem

@@ -759,7 +759,8 @@ function List({
           );
         const key = askKey(one.ask);
         const open = openAsk === key;
-        const card = (
+
+        return (
           <AskCard
             key={key}
             ask={one.ask}
@@ -767,15 +768,9 @@ function List({
             current={open && layout !== 'phone'}
             expanded={layout === 'portrait' ? open : null}
             onOpen={onOpenAsk}
-          />
-        );
-        if (layout !== 'portrait' || !open) return card;
-
-        return (
-          <View key={key} style={styles.list}>
-            {card}
-            {askPane}
-          </View>
+          >
+            {layout === 'portrait' && open ? askPane : null}
+          </AskCard>
         );
       })}
       {view.offer != null && view.onSection && (

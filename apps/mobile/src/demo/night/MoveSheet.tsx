@@ -76,6 +76,24 @@ export function MoveSheet({
       </View>
     );
 
+  if (step.kind === 'deleted')
+    return (
+      <View style={styles.steps}>
+        <View
+          ref={top}
+          accessible
+          accessibilityRole="alert"
+          style={styles.flag}
+          testID="night.move.deleted"
+        >
+          <Text size={14} style={styles.attention}>
+            {MW.deleted(step.title)}
+          </Text>
+        </View>
+        <SecondaryButton label={MW.leaveIt} onPress={onLeave} testID="night.leaveIt" stacked />
+      </View>
+    );
+
   if (step.kind === 'outside')
     return (
       <View style={styles.steps}>

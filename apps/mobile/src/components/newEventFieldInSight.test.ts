@@ -18,9 +18,9 @@ describe("a field tapped on the app's New event opens above the keys and Create 
   });
 
   it("hands the in-sight hook's scroll, offset and resize to a body that brings its own scroller", () => {
-    expect(screen).toContain('} = useFocusedFieldInSight(scroll, offset, origin);');
+    expect(screen).toMatch(/\} = useFocusedFieldInSight\(\s*scroll,\s*offset,\s*origin,/u);
     expect(screen).toMatch(/useState<BodyScroll>\(\(\) => \(\{\s*ref: scroll,/u);
-    expect(screen).toMatch(/onLayout: \(\) => resized\(\),/u);
+    expect(screen).toMatch(/onLayout: \(\) => \{\s*resized\(\);/u);
     expect(screen).toMatch(
       /onScroll: \(event\) => \{\s*offset\.current = event\.nativeEvent\.contentOffset\.y;/u,
     );

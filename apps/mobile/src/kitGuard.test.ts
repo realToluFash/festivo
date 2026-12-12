@@ -2111,6 +2111,156 @@ describe('a notice answering a send comes into view (sc-24496)', () => {
     for (const said of words) expect(answersInView(text, said), said).toBe(true);
   });
 
+  // Each note with the `answer` that brings it in again at the next tap: null where it unmounts between taps.
+  it.each<[string, Record<string, string | null>]>([
+    ['src/components/Field.tsx', { '<FieldError message={errorUnder}': 'refusal' }],
+    [
+      'src/components/AccountVerify.tsx',
+      { '<FieldError message={note.words}': 'note.answer', '<Line text={line} />': null },
+    ],
+    [
+      'src/components/AccountConfirm.tsx',
+      {
+        'body={asks.expired.text}': 'asks.expired.answer',
+        'title={asks.limited.title}': 'asks.limited',
+        'message={says.other}': 'refusal',
+      },
+    ],
+    [
+      'src/components/OrganisationOwnership.tsx',
+      { 'message={providerError}': null, 'message={errors.owner}': 'ownerAnswer' },
+    ],
+    [
+      'src/components/SecurityPassword.tsx',
+      { '\n          <FieldError message={other.message}': 'other' },
+    ],
+    [
+      'src/components/CodeForm.tsx',
+      {
+        'expiredTitle`': 'answer ?? null',
+        'exhaustedTitle`': 'answer ?? null',
+        'failedTitle`': 'answer ?? null',
+      },
+    ],
+    [
+      'src/components/SecondFactorStep.tsx',
+      { "'twoFactor.pausedTitle'": 'status', 'title={failedTitle}': 'status' },
+    ],
+    ['src/components/PasteCode.tsx', { 'testID="pasteCode.nothing"': 'nothing' }],
+    ['src/components/Redeem.tsx', { '<Refused words={said}': null, '<Says words={said}': null }],
+    [
+      'src/steps/CodeStep.tsx',
+      {
+        'words={wrong}': 'status',
+        'words={t(`${copy}.failedBody`)}': 'status',
+        'words={note}': null,
+      },
+    ],
+    [
+      'src/steps/TwoFactorStep.tsx',
+      {
+        "'twoFactor.pausedTitle'": 'status',
+        'title={failedTitle}': 'status',
+        'words={said}': 'status',
+      },
+    ],
+    [
+      'app/verify-phone.tsx',
+      {
+        "<Says words={t('verifyPhone.textInsteadFailed')}": 'textingFailed',
+        "body={t('verifyPhone.textInsteadFailed')}": 'textingFailed',
+      },
+    ],
+    [
+      'app/lost-two-factor.tsx',
+      {
+        'answer={failed}\n            />': 'failed',
+        "'lostTwoFactor.exhaustedTitle'": 'foundSpent',
+        "'lostTwoFactor.textInsteadFailed'": 'textingFailed',
+        '<Says words={errors[field]}': 'refused?.field === field ? refused : null',
+      },
+    ],
+  ])('%s brings each answer on a code screen into view (sc-149434)', (file, notes) => {
+    const text = readFileSync(join(...file.split('/')), 'utf8');
+
+    for (const [said, answer] of Object.entries(notes)) {
+      const found = answersAround(text, said);
+      expect(found, said).not.toHaveLength(0);
+      expect(new Set(found), said).toEqual(new Set([answer]));
+    }
+  });
+
+  it.each([
+    ['src/components/AccountVerify.tsx', 'error={error && errors[error]}', 'refusal'],
+    ['src/components/AccountConfirm.tsx', 'error={says.password}', 'refusal'],
+    ['src/components/AccountConfirm.tsx', 'error={says.code}', 'refusal'],
+    ['src/components/SecurityPassword.tsx', 'error={codeSays}', 'codeRefusal'],
+    ['src/components/SecurityTwoFactor.tsx', 'error={error}', 'refusal'],
+    ['src/components/OrganisationOwnership.tsx', 'error={errors.password}', 'refusal'],
+    ['src/components/OrganisationOwnership.tsx', 'error={errors.code}', 'refusal'],
+    ['src/components/CodeForm.tsx', 'error={error}', "status.kind === 'wrong' ? status : null"],
+    [
+      'src/components/SecondFactorStep.tsx',
+      'error={error}',
+      "status.kind === 'wrong' ? status : null",
+    ],
+  ])(
+    '%s gives its Field’s %s the refusal that brings it in (sc-149434)',
+    (file, error, refusal) => {
+      const text = readFileSync(join(...file.split('/')), 'utf8');
+      const fields = [...text.matchAll(/<Field\b[^>]*>/gu)].filter(([tag]) => tag.includes(error));
+
+      expect(fields).toHaveLength(1);
+      expect(fields[0]?.[0]).toContain(`refusal={${refusal}}`);
+    },
+  );
+
+  it.each([
+    ['app/lost-two-factor.tsx', 'async function submit(', 'setRefused(null);'],
+    ['src/components/OrganisationOwnership.tsx', 'function checked(', 'setRefusal(null);'],
+    ['src/components/SecurityPassword.tsx', 'async function proceed(', 'setCodeRefusal(null);'],
+    ['src/components/SecurityTwoFactor.tsx', 'async function turnOn(', 'setRefusal(null);'],
+  ])('%s drops the last refusal before a check names its field (sc-149434)', (file, send, drop) => {
+    const text = readFileSync(join(...file.split('/')), 'utf8');
+    const body = text.slice(text.indexOf(send));
+    const check = body.slice(0, body.indexOf('focusChecked('));
+
+    expect(text).toContain(send);
+    expect(check).not.toContain('\n  }\n');
+    expect(check).toContain(drop);
+  });
+
+  it.each([
+    ['src/steps/useCodeCheck.ts', 'const resend = useCallback('],
+    ['app/lost-two-factor.tsx', 'async function resend('],
+  ])('%s drops a refused text before it asks for a new code (sc-149434)', (file, send) => {
+    const text = readFileSync(join(...file.split('/')), 'utf8');
+    const body = text.slice(text.indexOf(send));
+
+    expect(text).toContain(send);
+    expect(body.slice(0, body.indexOf('await '))).toContain('setTextingFailed(null);');
+  });
+
+  it('tells a note outside AnswerInView, and one whose answer is gone, from one brought in', () => {
+    const said = 'words={said}';
+
+    expect(answersAround(`<AnswerInView answer={a}><Says ${said} /></AnswerInView>`, said)).toEqual(
+      ['a'],
+    );
+    expect(
+      answersAround(
+        `<AnswerInView><Says ${said} /></AnswerInView><AnswerInView answer={a}></AnswerInView><Says ${said} />`,
+        said,
+      ),
+    ).toEqual([null, undefined]);
+  });
+
+  it('finds the focused screen’s own scroll from inside it (sc-149434)', () => {
+    const text = readFileSync(join('src', 'components', 'SummaryOverlays.tsx'), 'utf8');
+
+    expect(text.match(/<ScreenScroll\.Provider value=\{screenScroll\}>/gu)).toHaveLength(2);
+  });
+
   it('says a delete in the toast at the foot, as the demo does (sc-39471)', () => {
     const text = readFileSync(join('src', 'components', 'EventsScreen.tsx'), 'utf8');
 
@@ -2156,6 +2306,21 @@ describe('a notice answering a send comes into view (sc-24496)', () => {
     ).toBe(true);
   });
 });
+
+/** For every `said`, the `answer` of the AnswerInView it sits in: null where that has none, undefined where it sits in none. */
+function answersAround(text: string, said: string): (string | null | undefined)[] {
+  return text
+    .split(said)
+    .slice(0, -1)
+    .map((_part, index, parts) => {
+      const before = parts.slice(0, index + 1).join(said);
+      const opened = before.lastIndexOf('<AnswerInView');
+      if (opened <= before.lastIndexOf('</AnswerInView>')) return undefined;
+      const tag = /^<AnswerInView\b[^>]*>/u.exec(before.slice(opened))?.[0] ?? '';
+
+      return /\banswer=\{([^}]*)\}/u.exec(tag)?.[1] ?? null;
+    });
+}
 
 /** Whether the ReadOut saying `said` opens straight inside an AnswerInView. */
 function answersInView(text: string, said: string): boolean {

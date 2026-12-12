@@ -267,16 +267,37 @@ RESTORE_KEY=… RESTORE_SECRET=… deploy/restore.sh <YYYY-MM-DD> <identity file
 2. Stops `proxy`, `api`, `notification-worker`, `service-heartbeat`, `scheduler` and `backup`: no request is
    served from here until the last step.
 3. Drops the database and restores the backup into a new one.
-4. Runs the migrations, then every `app:prune-*` and `app:erase-*` in
+4. Runs the migrations, then `app:replay-deletions`, then every `app:prune-*` and `app:erase-*` in
    `services/api/config/crontab`, read from the API image about to serve, so nothing whose window has closed
-   (sc-3592, sc-68) and no guest or staff contact whose erasure is due is served again.
+   (sc-3592, sc-68) and no guest or staff contact whose erasure is due is served again. Then
+   `app:replay-guest-erasures`.
 5. Starts what it stopped and waits for every health check.
 
-A step that fails stops the script with the API still closed, and says so. The record
-of erasures (sc-30193) is kept in the private bucket, outside the database: each guest
-erasure's guest ids and time, and nothing else, for 36 days. Step 4 ends with
-`app:replay-guest-erasures`, which replays it, so every guest erased after the backup
-was taken is erased again before step 5. Only a restore runs it; the scheduler does not.
+A step that fails stops the script with the API still closed, and says so.
+
+The record of deletions and erasures is kept in the private bucket, outside the database. It
+holds ids and times only, never a name or a contact. Only a restore replays it; the scheduler
+does not. An entry under `deletions/` is kept 40 days, so none goes before the last backup it
+covers, and `app:prune-deletion-records` discards it then, every night. One under
+`guest-erasures/` is kept 36 days, and goes when a restore next replays the record. It covers:
+
+| What                                                               | Under             | Step 4 replays it with      |
+| ------------------------------------------------------------------ | ----------------- | --------------------------- |
+| An organisation deleted in **Settings** > **Organisation** (sc-68) | `deletions/`      | `app:replay-deletions`      |
+| An event deleted with **Delete event…** (sc-3592)                  | `deletions/`      | `app:replay-deletions`      |
+| An enquiry an Owner or Admin deleted (sc-31235)                    | `deletions/`      | `app:replay-deletions`      |
+| A guest taken off a list (sc-3774)                                 | `deletions/`      | `app:replay-deletions`      |
+| A guest erased on request or by retention (sc-30193, sc-30194)     | `guest-erasures/` | `app:replay-guest-erasures` |
+
+`app:replay-deletions` (sc-156088) leaves each thing as its latest entry says it stood. An
+organisation, an event or a guest is deleted again at its original time, so its restore
+deadline, its purge and its erasure are the ones it had. One that support restored, or a host
+put back with Undo, stays put back, which is why the replay runs before any prune. An entry
+for something the backup does not hold is skipped.
+
+A deletion reaches the bucket as soon as it has been answered. One the bucket refused waits in
+`unsent_deletions`, and the scheduler tries it again every five minutes
+(`app:deletions:send-unsent`).
 
 ### Rehearsed
 

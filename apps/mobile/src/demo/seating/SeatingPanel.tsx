@@ -280,6 +280,7 @@ function NothingChosen({ m, go }: { m: Seating; go: Go }) {
 
 function StartForm({ m, go }: { m: Seating; go: Go }) {
   const s = m.start;
+  const off = m.offline;
   return (
     <>
       <Title
@@ -293,6 +294,7 @@ function StartForm({ m, go }: { m: Seating; go: Go }) {
       <FieldBox
         label={W.roomName}
         optional
+        off={off}
         value={s.name}
         onText={(text) => go({ type: 'startDraft', key: 'name', text })}
         onDone={() => undefined}
@@ -304,6 +306,7 @@ function StartForm({ m, go }: { m: Seating; go: Go }) {
             label={W.width}
             unit={m.units === 'us' ? undefined : 'm'}
             numbers
+            off={off}
             value={s.width}
             error={s.errors.width || null}
             onText={(text) => go({ type: 'startDraft', key: 'width', text })}
@@ -316,6 +319,7 @@ function StartForm({ m, go }: { m: Seating; go: Go }) {
             label={W.length}
             unit={m.units === 'us' ? undefined : 'm'}
             numbers
+            off={off}
             value={s.length}
             error={s.errors.length || null}
             focus={s.errors.length != null && s.errors.length !== ''}
@@ -328,6 +332,7 @@ function StartForm({ m, go }: { m: Seating; go: Go }) {
       {m.units === 'us' && <Small text={W.usHint} />}
       <Pill
         label={W.startPlan}
+        kind={off ? 'off' : 'primary'}
         height={tokens.sizeHit}
         onPress={() => go({ type: 'startPlan' })}
         testID="seating.start.go"
@@ -339,6 +344,7 @@ function StartForm({ m, go }: { m: Seating; go: Go }) {
 function RoomSettings({ m, go }: { m: Seating; go: Go }) {
   const d = m.roomDraft;
   const apply = () => go({ type: 'roomApply' });
+  const off = m.offline;
   return (
     <>
       <BackHead
@@ -350,6 +356,7 @@ function RoomSettings({ m, go }: { m: Seating; go: Go }) {
       <FieldBox
         label={W.roomName}
         optional
+        off={off}
         value={d.name}
         onText={(text) => go({ type: 'roomDraft', key: 'name', text })}
         onDone={apply}
@@ -361,6 +368,7 @@ function RoomSettings({ m, go }: { m: Seating; go: Go }) {
             label={W.width}
             unit={m.units === 'us' ? undefined : 'm'}
             numbers
+            off={off}
             value={d.width}
             onText={(text) => go({ type: 'roomDraft', key: 'width', text })}
             onDone={apply}
@@ -372,6 +380,7 @@ function RoomSettings({ m, go }: { m: Seating; go: Go }) {
             label={W.length}
             unit={m.units === 'us' ? undefined : 'm'}
             numbers
+            off={off}
             value={d.length}
             onText={(text) => go({ type: 'roomDraft', key: 'length', text })}
             onDone={apply}
@@ -384,6 +393,7 @@ function RoomSettings({ m, go }: { m: Seating; go: Go }) {
       <TextAction
         label={W.deletePlan}
         removes
+        off={off}
         consequence={W.deletePlanLine}
         onPress={() => go({ type: 'ask', ask: { kind: 'deletePlan' } })}
         testID="seating.deletePlan"
@@ -394,9 +404,11 @@ function RoomSettings({ m, go }: { m: Seating; go: Go }) {
 
 function ColourGrid({
   on,
+  off,
   onPick,
 }: {
   on: string;
+  off: boolean;
   onPick: (colour: (typeof COLOURS)[number][0]) => void;
 }) {
   return (
@@ -404,16 +416,22 @@ function ColourGrid({
       {COLOURS.map(([name, hex]) => (
         <Pressable
           key={name}
-          onPress={() => onPick(name)}
+          onPress={off ? undefined : () => onPick(name)}
+          disabled={off}
           style={styles.colour}
           accessibilityRole="radio"
-          accessibilityState={{ checked: name === on }}
+          accessibilityState={{ checked: name === on, disabled: off }}
           accessibilityLabel={name}
           testID={`seating.colour.${name}`}
         >
           <RadioMark on={name === on} />
           <Swatch hex={hex} side={16} />
-          <Text size={15} weight={name === on ? 'semibold' : 'medium'} accessible={false}>
+          <Text
+            size={15}
+            weight={name === on ? 'semibold' : 'medium'}
+            accessible={false}
+            style={off ? styles.offInk : undefined}
+          >
             {name}
           </Text>
         </Pressable>
@@ -426,6 +444,7 @@ function SectionForm({ m, go }: { m: Seating; go: Go }) {
   const f = m.sectionForm;
   const adding = m.arrange === 'sectionAdd';
   const section = sectionOf(m, m.sectionKey);
+  const off = m.offline;
   return (
     <>
       <BackHead
@@ -437,7 +456,8 @@ function SectionForm({ m, go }: { m: Seating; go: Go }) {
         label={W.name}
         value={f.name}
         error={f.error}
-        focus={adding}
+        focus={adding && !off}
+        off={off}
         onText={(name) => go({ type: 'sectionName', name })}
         onDone={() => (adding ? undefined : go({ type: 'sectionApply' }))}
         testID="seating.section.name"
@@ -445,7 +465,11 @@ function SectionForm({ m, go }: { m: Seating; go: Go }) {
       <Text size={tokens.typeButton.size} weight="medium">
         {W.colour}
       </Text>
-      <ColourGrid on={f.colour} onPick={(colour) => go({ type: 'sectionColour', colour })} />
+      <ColourGrid
+        on={f.colour}
+        off={off}
+        onPick={(colour) => go({ type: 'sectionColour', colour })}
+      />
       {adding ? (
         <View style={styles.pair}>
           <Pill
@@ -458,6 +482,7 @@ function SectionForm({ m, go }: { m: Seating; go: Go }) {
           />
           <Pill
             label={W.addSectionVerb}
+            kind={off ? 'off' : 'primary'}
             full={false}
             height={tokens.sizeHit}
             onPress={() => go({ type: 'sectionAdd' })}
@@ -468,6 +493,7 @@ function SectionForm({ m, go }: { m: Seating; go: Go }) {
         <TextAction
           label={W.deleteSectionOpener}
           removes
+          off={off}
           consequence={W.sectionStays}
           onPress={() =>
             go({ type: 'ask', ask: { kind: 'deleteSection', key: m.sectionKey ?? '' } })
@@ -927,7 +953,7 @@ function initialsOf(name: string): string {
     .join('');
 }
 
-/** Without a seat (sc-4016): its count, a search by name, a chip per group, each party with its group; a pick lights it. */
+/** Without a seat (sc-4016): its switch while anyone undecided is without a seat (sc-5033, 12 Dec), its count, a search by name, a chip per group, each party with its group or reply; a pick lights it. With nobody coming left, the empty line shows only while the switch is off, as the web's demo does, and the phone's head does not fold, since there is nothing to fold to. */
 export function Tray({
   m,
   go,
@@ -942,9 +968,28 @@ export function Tray({
   const pickable = editable(m);
   const shown = trayShown(m);
   const count = trayCount(m.tray);
-  if (m.tray.length === 0)
+  const undecided = NOT_SURE_OR_NO_REPLY - (trayCount(NOT_YET) - trayCount(m.notYet));
+  const notYet = m.notYet.length > 0 && (
+    <View style={styles.switchRow}>
+      <Text size={14.5} weight="semibold" style={styles.grow}>
+        {W.showNotYet}
+      </Text>
+      <OnOffSwitch
+        on={m.showNotYet}
+        words={{ on: W.on, off: W.off }}
+        label={W.showNotYet}
+        onChange={() => go({ type: 'notYet' })}
+        testID="seating.notYet"
+      />
+    </View>
+  );
+  const moreNotYet = m.showNotYet && m.notYet.length > 0 && (
+    <Small text={say.moreNotYet(undecided)} />
+  );
+  if (m.tray.length === 0 && !moreNotYet)
     return (
       <View style={styles.trayGap}>
+        {notYet}
         <Head
           title={phone ? say.tab(W.withoutSeat, 0) : W.withoutSeat}
           right={phone ? undefined : <Count n={0} />}
@@ -954,28 +999,20 @@ export function Tray({
     );
   return (
     <View style={styles.trayGap}>
-      <View style={styles.switchRow}>
-        <Text size={14.5} weight="semibold" style={styles.grow}>
-          {W.showNotYet}
-        </Text>
-        <OnOffSwitch
-          on={m.showNotYet}
-          words={{ on: W.on, off: W.off }}
-          label={W.showNotYet}
-          onChange={() => go({ type: 'notYet' })}
-          testID="seating.notYet"
-        />
-      </View>
-      {phone ? (
+      {notYet}
+      {phone && m.tray.length > 0 ? (
         <FoldHead
           title={say.tab(W.withoutSeat, count)}
           label={`${W.withoutSeat}, ${count}`}
           onPress={() => go({ type: 'trayOpen' })}
         />
       ) : (
-        <Head title={W.withoutSeat} right={<Count n={count} />} />
+        <Head
+          title={phone ? say.tab(W.withoutSeat, count) : W.withoutSeat}
+          right={phone ? undefined : <Count n={count} />}
+        />
       )}
-      {m.showNotYet && <Small text={say.moreNotYet(NOT_SURE_OR_NO_REPLY)} />}
+      {moreNotYet}
       <Field label={W.searchByName}>
         <TextField
           value={m.search}
@@ -1024,13 +1061,11 @@ export function Tray({
         </View>
       ) : (
         <RowList
-          items={[...shown, ...(m.showNotYet ? NOT_YET : [])].map((party) => ({
+          items={shown.map((party) => ({
             key: party.id,
             inset: 48,
             selected: m.picked === party.id,
-            row: (
-              <PartyRow m={m} go={go} party={party} pickable={pickable && party.reply == null} />
-            ),
+            row: <PartyRow m={m} go={go} party={party} pickable={pickable} />,
           }))}
         />
       )}
@@ -1060,6 +1095,7 @@ export { partySize };
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },
+  offInk: { color: tokens.colorInkTertiary },
   accent: { color: tokens.colorAccentText },
   figures: { fontVariant: ['tabular-nums'] },
   pressed: { opacity: tokens.opacityPressed },

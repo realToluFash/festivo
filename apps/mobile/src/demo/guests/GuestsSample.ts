@@ -261,6 +261,11 @@ export const PAUSED_GUESTS: readonly SampleGuest[] = [
   guest('zoe', 'Zoë Clarke', 'maybe', { when: '2026-10-27', email: 'zoe.clarke@ireevents.com' }),
 ];
 
+/** sc-155983: a Paused event's guest with no reply, who Send reminder is still offered for. */
+export const PAUSED_NO_REPLY: SampleGuest = guest('ayo', 'Ayo Lawal', 'noreply', {
+  email: 'ayo.lawal@ireevents.com',
+});
+
 /** Only the wedding has a Reply by date; the Paused party and the Draft have none (as the web demo). */
 export function replyByOf(event: string): string | null {
   return event === WEDDING ? REPLY_BY : null;
@@ -291,6 +296,8 @@ export const CLOCKS = {
   onTheDay: '2026-11-05T18:41:00Z',
   secondDay: '2026-11-06T10:30:00Z',
   ended: '2026-11-07T15:20:00Z',
+  /** sc-155983: more than 30 days after the wedding finished, so nothing can be sent. */
+  longFinished: '2026-12-08T09:41:00Z',
 } as const;
 
 /** The door's count at each moment the boards draw: attended of expected (sc-1454, 5 Nov). */

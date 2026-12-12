@@ -58,7 +58,7 @@ import { PW } from './messagesPreviewWords.ts';
 import { StreamItems } from './MessagesStream.tsx';
 import { FollowHead } from './MessagesThread.tsx';
 import { ToPopover } from './MessagesTo.tsx';
-import { ChosenChips } from './MessagesChoose.tsx';
+import { ChosenChips, LeftOutLine } from './MessagesChoose.tsx';
 import { SmsClock, SmsReach, SmsWait } from './MessagesSms.tsx';
 import { smsReachLine } from './messagesSms.ts';
 import { WaitBlock } from './MessagesWaits.tsx';
@@ -181,6 +181,14 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
                 to={draft.to}
                 onPick={(to) => act({ kind: 'draft', draft: { to } })}
                 onMore={() => {
+                  setToChoosing(true);
+                  setToOpen(true);
+                }}
+              />
+              <LeftOutLine
+                to={draft.to}
+                leftOut={draft.leftOut}
+                onChange={() => {
                   setToChoosing(true);
                   setToOpen(true);
                 }}

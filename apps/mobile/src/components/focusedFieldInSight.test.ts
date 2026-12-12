@@ -41,6 +41,57 @@ const { useFocusedFieldInSight } = await import('./focusedFieldInSight.ts');
 
 const field = { name: 'title' } as unknown as ViewInstance;
 
+describe('the focused field while an answer comes into view (sc-149434)', () => {
+  let answering = true;
+  let resized: () => void;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    answering = true;
+    keys.top = 600;
+    ({ resized } = useFocusedFieldInSight(
+      { current: null },
+      { current: 0 },
+      undefined,
+      () => answering,
+    ));
+    fieldFocused(field);
+    brought.mockClear();
+  });
+
+  afterEach(() => {
+    cleanups.splice(0).forEach((cleanup) => cleanup());
+    fieldFocused(null);
+    vi.useRealTimers();
+  });
+
+  it('is not brought back over the answer as the keys rise or the scroll view shrinks', () => {
+    keyboard.get('keyboardDidShow')?.();
+    resized();
+    vi.advanceTimersByTime(1000);
+
+    expect(brought).not.toHaveBeenCalled();
+  });
+
+  it('comes back at the next digit, and follows the keys again once the answer is in', () => {
+    fieldTyped();
+    expect(brought).toHaveBeenCalledOnce();
+
+    answering = false;
+    keyboard.get('keyboardDidShow')?.();
+    expect(brought).toHaveBeenCalledTimes(2);
+  });
+
+  it('is not brought back over the answer as the note mounting above moves it, and follows again after', () => {
+    fieldReshaped(field);
+    expect(brought).not.toHaveBeenCalled();
+
+    answering = false;
+    fieldReshaped(field);
+    expect(brought).toHaveBeenCalledOnce();
+  });
+});
+
 describe('the focused field after Save is answered with a notice (sc-74540)', () => {
   let holdField: () => void;
   let resized: () => void;

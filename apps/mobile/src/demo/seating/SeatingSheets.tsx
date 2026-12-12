@@ -18,6 +18,7 @@ import {
   partyOf,
   partySize,
   partyWho,
+  seatable,
   sectionName,
   sectionOf,
   shapeWord,
@@ -87,11 +88,11 @@ function TableSheet({ m, go, close }: { m: Seating; go: Go; close: () => void })
                   {W.beingMoved}
                 </Text>
               ) : party != null &&
-                editable(m) &&
+                seatable(m) &&
                 (chair.state === 'empty' || chair.state === 'taken') ? (
                 <Pill
                   label={chair.state === 'empty' ? W.seatHere : W.swap}
-                  kind={chair.state === 'empty' ? 'primary' : 'secondary'}
+                  kind={m.offline ? 'off' : chair.state === 'empty' ? 'primary' : 'secondary'}
                   full={false}
                   height={tokens.sizeHitPhonePrimary}
                   onPress={() =>
@@ -122,6 +123,7 @@ function MoveSheet({ m, go, close }: { m: Seating; go: Go; close: () => void }) 
   return (
     <ScrollView contentContainerStyle={styles.sheet}>
       <SheetTitle title={say.moveWho(who)} onClose={close} />
+      {m.offline && <Notice words={W.changesNeedConnection} tone="note" />}
       <Text size={14} weight="medium" style={styles.secondary}>
         {W.moveToLine}
       </Text>
@@ -134,9 +136,18 @@ function MoveSheet({ m, go, close }: { m: Seating; go: Go; close: () => void }) 
             row: (
               <Row
                 title={t.name}
-                line={say.freeLine(sectionName(m, t), free(t))}
+                line={m.offline ? undefined : say.freeLine(sectionName(m, t), free(t))}
+                below={
+                  m.offline ? (
+                    <Text size={14} weight="medium" wholeLines={1.4} style={styles.offInk}>
+                      {say.freeLine(sectionName(m, t), free(t))}
+                    </Text>
+                  ) : undefined
+                }
+                accessibilityLabel={`${t.name}. ${say.freeLine(sectionName(m, t), free(t))}`}
                 lead={tile(m, t)}
-                opens
+                opens={!m.offline}
+                off={m.offline}
                 pad={8}
                 onPress={() => go({ type: 'moveTo', id: it.id, chair: sheet.chair, to: t.id })}
                 testID={`seating.move.${t.id}`}
@@ -163,6 +174,7 @@ function ShortSheet({ m, go }: { m: Seating; go: Go }) {
       </Text>
       <Pill
         label={say.seatJust(partyWho(party))}
+        kind={m.offline ? 'off' : 'primary'}
         onPress={() => go({ type: 'seatJust' })}
         testID="seating.short.just"
       />
@@ -198,6 +210,7 @@ export function Sheets({ m, go }: { m: Seating; go: Go }) {
 
 const styles = StyleSheet.create({
   secondary: { color: tokens.colorInkSecondary },
+  offInk: { color: tokens.colorInkTertiary },
   actions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 20, paddingLeft: 34 },
   sheet: {
     gap: tokens.spaceSm,

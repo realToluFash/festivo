@@ -106,6 +106,8 @@ import {
   withSpace,
   ofWords,
   partyOf,
+  groupCounts,
+  trayShown,
   seatedId,
   seatOf,
   swapLine,
@@ -134,7 +136,7 @@ const item = (m: Seating, id: string) => {
 
 describe('the states', () => {
   it('are seating-a-spec §6’s, by the names both demos use', () => {
-    expect(SEATING_STATES).toHaveLength(146);
+    expect(SEATING_STATES).toHaveLength(153);
     expect(new Set(SEATING_STATES).size).toBe(SEATING_STATES.length);
     expect(SEATING_STATES.slice(0, 5)).toEqual([
       'plan',
@@ -823,6 +825,62 @@ describe('seating a party', () => {
     expect(nobodyComing(startOf('everyoneSeated', 'phone'))).toBe(false);
   });
 
+  it('with everyone coming seated, Also show lists the undecided, and one can be seated (sc-5033, 12 Dec)', () => {
+    const seated = startOf('everyoneSeated', 'landscape');
+    expect(trayShown(seated)).toEqual([]);
+    const on = run(seated, { type: 'notYet' });
+    expect(trayShown(on).map((p) => p.id)).toEqual(['hugo', 'nadia']);
+    expect(groupCounts(on)).toEqual([
+      { group: 'Work', n: 1 },
+      { group: 'Friends', n: 2 },
+    ]);
+    const picked = run(on, { type: 'pick', id: 'hugo' });
+    expect(picked.picked).toBe('hugo');
+    const table = picked.items.find((it) => isTable(it) && free(it) >= 1);
+    if (table == null) throw new Error('no free seat');
+    const hugo = run(picked, { type: 'seatAt', id: table.id });
+    expect(seatOf(hugo, 'Hugo Lambert')?.item).toBe(table.id);
+    expect(hugo.notYet.map((p) => p.id)).toEqual(['nadia']);
+    expect(trayShown(hugo).map((p) => p.id)).toEqual(['nadia']);
+    expect(run(hugo, { type: 'undo' }).notYet.map((p) => p.id)).toEqual(['hugo', 'nadia']);
+  });
+
+  it('a seated undecided guest counts as neither seated nor coming, and No seat lists them as undecided (sc-4016)', () => {
+    const seatHugo = (m: Seating) => {
+      const picked = run(m, { type: 'notYet' }, { type: 'pick', id: 'hugo' });
+      const table = picked.items.find((it) => isTable(it) && free(it) >= 1);
+      if (table == null) throw new Error('no free seat');
+      return run(picked, { type: 'seatAt', id: table.id });
+    };
+    const seated = startOf('everyoneSeated', 'phone');
+    const hugo = seatHugo(seated);
+    expect(seatedCount(hugo.items)).toBe(seatedCount(seated.items));
+    expect(summaryLine(hugo, COMING)).toBe('13 tables · 96 of 96 seated · 23 seats free');
+
+    const none = seatHugo(startOf('nobodyComing', 'landscape'));
+    expect(nobodyComing(run(none, { type: 'notYet' }))).toBe(true);
+    expect(summaryLine(none, 0)).toBe(
+      say.summary(tableCount(none.items), 0, 0, freeCount(none.items)),
+    );
+
+    const at = seatOf(hugo, 'Hugo Lambert');
+    if (at == null) throw new Error('Hugo has no seat');
+    const back = run(hugo, { type: 'unseat', id: at.item, chair: at.chair });
+    expect(back.tray).toEqual([]);
+    expect(back.notYet.map((p) => [p.lead, p.reply])).toEqual([
+      ['Nadia Rahman', 'No reply'],
+      ['Hugo Lambert', 'Not sure yet'],
+    ]);
+  });
+
+  it('Also show off lets go of an undecided pick, and hides them from a pick', () => {
+    const picked = run(pad, { type: 'notYet' }, { type: 'pick', id: 'nadia' });
+    expect(picked.picked).toBe('nadia');
+    const off = run(picked, { type: 'notYet' });
+    expect(off.picked).toBeNull();
+    expect(run(off, { type: 'pick', id: 'nadia' }).picked).toBeNull();
+  });
+
   it('nobody coming yet empties the tray and every chair', () => {
     for (const layout of ['landscape', 'phone'] as const) {
       const m = startOf('nobodyComing', layout);
@@ -1376,6 +1434,173 @@ describe('offline, then back (sc-5034)', () => {
 
   it('stays offline where the connection does not come back on its own', () => {
     expect(startOf('offline', 'phone').comingBack).toBe(false);
+  });
+});
+
+describe('offline with a form open on a tablet (sc-5034, #154413, #154509)', () => {
+  it.each(['portrait', 'landscape'] as const)(
+    'on the %s, a dropped connection leaves Add a section open with what was typed',
+    (layout) => {
+      const m = startOf('offlineSectionDrops', layout);
+      expect([m.offline, m.goingOff, m.arrange, m.sectionForm.name]).toEqual([
+        false,
+        true,
+        'sectionAdd',
+        'Window si',
+      ]);
+      const off = run(m, { type: 'offline' });
+      expect([off.offline, off.goingOff, off.arrange, off.sectionForm.name]).toEqual([
+        true,
+        false,
+        'sectionAdd',
+        'Window si',
+      ]);
+      expect(off.bar?.words).toBe(W.changesNeedConnection);
+      const tried = run(off, { type: 'sectionName', name: 'Window side' }, { type: 'sectionAdd' });
+      expect([tried.sectionForm.name, tried.sections]).toEqual(['Window si', off.sections]);
+      expect(run(off, { type: 'arrange', shows: 'room' }).arrange).toBe('room');
+    },
+  );
+
+  it('keeps the half-typed name when the connection is back, and adds it only when asked', () => {
+    const back = run(startOf('offlineSectionBack', 'landscape'), { type: 'online' });
+    expect([back.offline, back.arrange, back.sectionForm.name]).toEqual([
+      false,
+      'sectionAdd',
+      'Window si',
+    ]);
+    expect(back.sections).toEqual(startOf('plan', 'landscape').sections);
+    const added = run(back, { type: 'sectionName', name: 'Window side' }, { type: 'sectionAdd' });
+    expect(added.sections.map((s) => s.name)).toContain('Window side');
+  });
+
+  it('applies nothing in Room settings, a section or the ask, and keeps them open', () => {
+    const room = startOf('offlineRoom', 'landscape');
+    expect([room.arrange, room.roomDraft.width]).toEqual(['roomSettings', '26']);
+    const left = run(room, { type: 'roomApply' });
+    expect([left.room, left.roomDraft.width]).toEqual([room.room, '26']);
+    const edit = startOf('offlineSectionEdit', 'portrait');
+    expect(run(edit, { type: 'sectionColour', colour: 'Blue' }).sectionForm).toEqual(
+      edit.sectionForm,
+    );
+    const ask = startOf('offlineDeletePlan', 'landscape');
+    const confirmed = run(ask, { type: 'confirm' });
+    expect([confirmed.ask, confirmed.items]).toEqual([{ kind: 'deletePlan' }, ask.items]);
+  });
+
+  it.each([
+    ['Enter', { type: 'apply', key: 'Name' }],
+    ['tapping the floor', { type: 'tapFloor', at: { x: 10, y: 10 } }],
+  ] as const)('saves no half-typed table field on %s after the drop', (_, leave) => {
+    const typed = run(
+      startOf('offlineSectionDrops', 'landscape'),
+      { type: 'tapItem', id: 't4' },
+      { type: 'draft', key: 'Name', text: 'Renamed' },
+      { type: 'offline' },
+    );
+    const left = run(typed, leave);
+    expect([left.offline, left.save, item(left, 't4').name]).toEqual([true, typed.save, 'Table 4']);
+    expect(left.fields.errors).toEqual({});
+  });
+
+  const section = startOf('offlineSectionDrops', 'landscape').sections[1]?.name ?? '';
+  const emptyAt4 = item(startOf('offlineSectionDrops', 'landscape'), 't4').chairs.findIndex(
+    (c) => c.state === 'empty',
+  );
+  it("closes Add table's menu at the drop", () => {
+    const open = run(startOf('offlineSectionDrops', 'landscape'), {
+      type: 'pop',
+      pop: { kind: 'addMenu' },
+    });
+    expect(run(open, { type: 'offline' }).pop).toBeNull();
+  });
+
+  it.each([
+    [
+      "Add table's menu, then a round table",
+      [{ type: 'pop', pop: { kind: 'addMenu' } }],
+      { type: 'startPlacing', kind: 'round' },
+    ],
+    [
+      'placing a round table, then the floor',
+      [{ type: 'startPlacing', kind: 'round' }],
+      { type: 'tapFloor', at: { x: 300, y: 300 } },
+    ],
+    [
+      'a Section picked from its list',
+      [
+        { type: 'tapItem', id: 't4' },
+        { type: 'pop', pop: { kind: 'select', field: 'Section' } },
+      ],
+      { type: 'choose', field: 'Section', value: section },
+    ],
+    [
+      'Kwame, then Table 8',
+      [
+        { type: 'tab', tab: 'Seat' },
+        { type: 'pick', id: 'kwame' },
+      ],
+      { type: 'tapItem', id: 't8' },
+    ],
+    [
+      'Kwame, then a chair at Table 8',
+      [
+        { type: 'tab', tab: 'Seat' },
+        { type: 'pick', id: 'kwame' },
+      ],
+      { type: 'tapChair', id: 't8', chair: 5 },
+    ],
+    ['Lucia, then a swap', [{ type: 'pick', id: 'lucia' }], { type: 'swapDo', id: 't4', chair: 2 }],
+    [
+      'Undo of a seat',
+      [
+        { type: 'pick', id: 'kwame' },
+        { type: 'seatAt', id: 't8' },
+      ],
+      { type: 'undo' },
+    ],
+    [
+      'a drag',
+      [{ type: 'tapItem', id: 't5' }],
+      { type: 'moved', id: 't5', at: { x: 900, y: 900 } },
+    ],
+    ['a resize', [{ type: 'tapItem', id: 't5' }], { type: 'resized', id: 't5', d: 200 }],
+    ['a turn', [{ type: 'tapItem', id: 't5' }], { type: 'turned', id: 't5', rot: 45 }],
+    ['Duplicate', [{ type: 'tapItem', id: 't1' }], { type: 'duplicate' }],
+    [
+      'marking a chair',
+      [{ type: 'tapItem', id: 't4' }],
+      { type: 'mark', id: 't4', chair: emptyAt4 },
+    ],
+    ['taking a guest out', [], { type: 'unseat', id: 't8', chair: 1 }],
+    ['moving a guest', [], { type: 'moveTo', id: 't8', chair: 1, to: 't10' }],
+  ] as const satisfies readonly (readonly [string, readonly Action[], Action])[])(
+    'changes nothing on the plan for %s after the drop',
+    (_, before, after) => {
+      const off = run(startOf('offlineSectionDrops', 'landscape'), ...before, { type: 'offline' });
+      const left = run(off, after);
+      expect([left.offline, left.save, left.placing]).toEqual([true, off.save, null]);
+      expect([left.items, left.tray, left.room, left.sections]).toEqual([
+        off.items,
+        off.tray,
+        off.room,
+        off.sections,
+      ]);
+    },
+  );
+
+  it('cannot start a plan offline, and keeps what the Start form holds', () => {
+    const none = startOf('offlineNoPlan', 'landscape');
+    expect([none.load, none.offline]).toEqual(['noPlan', true]);
+    expect(run(none, { type: 'openStart' }).load).toBe('noPlan');
+    const start = startOf('offlineStart', 'portrait');
+    const tried = run(
+      start,
+      { type: 'startDraft', key: 'length', text: '18' },
+      { type: 'startPlan' },
+    );
+    expect([tried.load, tried.start.width, tried.start.length]).toEqual(['start', '24', '']);
+    expect(startOf('offlineNoPlan', 'phone').load).toBe('noPlan');
   });
 });
 

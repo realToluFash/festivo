@@ -18,6 +18,13 @@ import { SelectRow } from '../../../src/demo/SelectRow.tsx';
 import { COUNTRY_BLANK, startCountry } from '../../../src/demo/signUpChecks.ts';
 import { tokens } from '../../../src/theme/tokens.ts';
 import { TermsLine } from '../../../src/demo/termsAtFounding/TermsLine.tsx';
+import { COUNTRIES, type Country } from '../../../src/demo/countries.ts';
+import { NotAvailableLine } from '../../../src/demo/countryNotAvailable/NotAvailableLine.tsx';
+import {
+  detailsFocus,
+  detailsStart,
+  notAvailableLine,
+} from '../../../src/demo/countryNotAvailable/rules.ts';
 import {
   FOUNDED_LANDING,
   askedViewOf,
@@ -97,10 +104,15 @@ function WaitingToJoin({ onWithdrawn }: { onWithdrawn: () => void }) {
 
 /** After withdrawing, laid out as the product's `FoundOrganisation`: labels over the fields, and Save and continue in the content under Country with sc-150522's line over it, naming no organisation (pm, #153042), unless ?terms=unpublished. */
 function FoundOrganisation() {
-  const { region, terms } = useLocalSearchParams<{ region?: string; terms?: string }>();
+  const params = useLocalSearchParams<{ region?: string; terms?: string; country?: string }>();
+  const { region, terms } = params;
   const lined = termsModeOf(terms) !== 'unpublished';
-  const [name, setName] = useState('');
-  const [country, setCountry] = useState(() => startCountry(region)?.code ?? '');
+  const opening = detailsStart(region, params.country);
+  const [name, setName] = useState(opening.announce ? SAMPLE.organisation : '');
+  const [country, setCountry] = useState(() => opening.code ?? startCountry(region)?.code ?? '');
+  const [announce, setAnnounce] = useState(opening.announce);
+  const [answer, setAnswer] = useState<object | undefined>(undefined);
+  const refused = notAvailableLine(country);
   const [blank, setBlank] = useState(false);
   const [noCountry, setNoCountry] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -116,10 +128,15 @@ function FoundOrganisation() {
 
   function found(): void {
     const nameBlank = name.trim() === '';
+    const first = detailsFocus({ nameBlank, country: country === '' ? null : country });
     setBlank(nameBlank);
     setNoCountry(country === '');
-    if (nameBlank) focusChecked(field);
-    else if (country === '') focusPicker(picker);
+    if (refused != null) {
+      setAnnounce(true);
+      setAnswer({});
+    }
+    if (first === 'name') focusChecked(field);
+    else if (first === 'country') focusPicker(picker);
     else setSaving(true);
   }
 
@@ -154,13 +171,24 @@ function FoundOrganisation() {
             onChange={(code) => {
               setCountry(code);
               setNoCountry(false);
+              setAnnounce(true);
+              setAnswer({});
             }}
             disabled={saving}
-            wrong={noCountry}
+            wrong={noCountry || refused != null}
             pickerRef={picker}
+            line={refused}
             testID="demo.country"
           />
         </Field>
+        {refused != null && (
+          <NotAvailableLine
+            words={refused}
+            announce={announce}
+            answer={answer}
+            testID="demo.country.notAvailable"
+          />
+        )}
       </View>
       <View style={styles.foot}>
         {lined && <TermsLine name="" testID="demo.organisation.terms" />}
@@ -177,15 +205,27 @@ function FoundOrganisation() {
 
 /** The organisation on its own step: its name, and its country set from the phone's region; Continue founds it, so sc-150522's Terms line sits over it, naming no organisation (pm, #153042), unless ?terms=unpublished. */
 function OwnOrganisation() {
-  const { via, region, terms } = useLocalSearchParams<{
+  const params = useLocalSearchParams<{
     via?: string;
     region?: string;
     terms?: string;
+    country?: string;
   }>();
+  const { via, region, terms } = params;
   const short = via === 'google';
-  const [name, setName] = useState(() => (terms == null ? '' : termsNameOf(terms)));
+  const opening = detailsStart(region, params.country);
+  const [name, setName] = useState(() =>
+    terms != null ? termsNameOf(terms) : opening.announce ? SAMPLE.organisation : '',
+  );
   const lined = termsModeOf(terms) !== 'unpublished';
-  const [country, setCountry] = useState(() => startCountry(region));
+  const [country, setCountry] = useState<Country | null>(() =>
+    opening.code == null
+      ? startCountry(region)
+      : (COUNTRIES.find((one) => one.code === opening.code) ?? null),
+  );
+  const [announce, setAnnounce] = useState(opening.announce);
+  const [answer, setAnswer] = useState<object | undefined>(undefined);
+  const refused = notAvailableLine(country?.code);
   const [blank, setBlank] = useState(false);
   const [noCountry, setNoCountry] = useState(false);
   const field = useRef<TextInputInstance>(null);
@@ -193,13 +233,18 @@ function OwnOrganisation() {
 
   function next(): void {
     const nameBlank = name.trim() === '';
+    const first = detailsFocus({ nameBlank, country: country?.code ?? null });
     setBlank(nameBlank);
     setNoCountry(country == null);
-    if (nameBlank) {
+    if (refused != null) {
+      setAnnounce(true);
+      setAnswer({});
+    }
+    if (first === 'name') {
       field.current?.focus();
       return;
     }
-    if (country == null) {
+    if (first === 'country') {
       focusPicker(picker);
       return;
     }
@@ -248,12 +293,25 @@ function OwnOrganisation() {
           onChange={(chosen) => {
             setCountry(chosen);
             setNoCountry(false);
+            setAnnounce(true);
+            setAnswer({});
           }}
-          wrong={noCountry}
+          wrong={noCountry || refused != null}
           pickerRef={picker}
+          line={refused}
           testID="demo.country"
         />
         {noCountry && <Says words={COUNTRY_BLANK} />}
+        {refused != null && (
+          <View style={styles.line}>
+            <NotAvailableLine
+              words={refused}
+              announce={announce}
+              answer={answer}
+              testID="demo.country.notAvailable"
+            />
+          </View>
+        )}
       </View>
     </DemoScreen>
   );
@@ -309,6 +367,7 @@ const styles = StyleSheet.create({
   foot: { gap: tokens.spaceXs },
   first: { marginTop: tokens.space3xl },
   next: { marginTop: tokens.spaceXxl },
+  line: { marginTop: tokens.spaceSm },
   form: { gap: tokens.space3xl },
   fields: { gap: tokens.spaceXl },
   managed: { marginTop: tokens.space3xl, gap: tokens.spaceXl },

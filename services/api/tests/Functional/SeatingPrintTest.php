@@ -1000,6 +1000,10 @@ final class SeatingPrintTest extends ApiTestCase
         self::assertLessThan(self::PRINT_TIME_LIMIT, \microtime(true) - $started, 'pdf, of which the render took ' . Math\round(self::service(ScriptedRenderMaker::class)->seconds, 2) . ' s');
         $html = self::service(ScriptedRenderMaker::class)->html ?? '';
         $pages = $this->assertPartsClear($html, 200);
+        foreach (Vec\drop(Vec\map(Regex\every_match($html, '~<section class="sheet"[^>]*>(.*?)</section>~s', Type\shape([1 => Type\string()], true)) ?? [], static fn (array $one): string => $one[1]), 1) as $part) {
+            [$letter, $cell] = $this->partCell($part, 6000);
+            $this->assertKeptToItsPart($part, $cell, 6000, 4000, 'Part ' . $letter);
+        }
         self::assertSame($pages, $this->pageCount($bytes));
         self::assertGreaterThan(2, $pages);
         $this->assertPdfUa($bytes, 'parts');
@@ -1295,6 +1299,7 @@ final class SeatingPrintTest extends ApiTestCase
         self::assertCount(726 + 726, $tables, 'every table on the overview and on its own part page, each as one image read by its name');
         self::assertCount(162, $grey, 'and its neighbours\' tables greyed past a part\'s edge, drawn from the same image');
         self::assertSame(2, Iter\count(Vec\unique([...Vec\map($tables, static fn (array $table): string => $table[2]), ...Vec\map($grey, static fn (array $table): string => $table[1])])), 'the tables alike are one image at the overview\'s scale and one at the parts\'');
+        self::assertSame(162, \substr_count($html, '\'); background-size: 100% 100%; background-repeat: no-repeat;"></span>'), 'each grey table placed once, not as a repeating pattern, which Apple\'s PDF viewers draw as stray strokes');
         self::assertSame(['Table 1', 'Table 2'], Vec\map(Vec\slice($tables, 0, 2), static fn (array $table): string => $table[1]));
         self::assertSame(0, \substr_count($html, '<span class="chair '), 'no chair drawn as a box of its own');
         self::assertSame(4 * (726 + 726 + 162), \substr_count(self::readable($html), '<circle class="chair empty"'));
@@ -1355,6 +1360,9 @@ final class SeatingPrintTest extends ApiTestCase
                 self::assertSame(200, $this->statusCode(), $paper . $format);
                 self::assertSame('' === $format ? 'application/pdf' : 'application/zip', $this->client->getResponse()->headers->get('Content-Type'), $paper . $format);
                 $html = self::service(ScriptedRenderMaker::class)->html ?? '';
+                if ('' === $format) {
+                    self::assertSame(\substr_count($html, '<span class="key held"'), \substr_count((string) $this->client->getResponse()->getContent(), '/PatternType 1'), 'the legend\'s held mark is the only pattern: Apple\'s PDF viewers draw a grey chair in one as stray strokes');
+                }
                 self::assertStringContainsString('<section class="sheet"', $html, $paper . $format);
                 self::assertSame(10, \substr_count($html, '<div class="chip exit"'), $paper . $format . ': every exit named once, on the overview');
                 $this->assertPartsClear($html, 40);
@@ -3066,19 +3074,21 @@ final class SeatingPrintTest extends ApiTestCase
         return Vec\map(Regex\every_match($drawn, '~<text [^>]*font-size="12" font-weight="600"[^>]*>([^<]*)</text>~', Type\shape([1 => Type\string()], true)) ?? [], static fn (array $one): string => \html_entity_decode($one[1], \ENT_QUOTES));
     }
 
-    /** sc-149337: on a part page every reference sits inside its part on each side that meets another part, and the part's own items end at the strip there, short of the key and the scale bar. */
+    /** sc-149337: on a part page every reference sits inside its part on each side that meets another part, 1 pt clear of the match line (sc-155551), and the part's own items end at the strip there, short of the key and the scale bar. */
     private function assertKeptToItsPart(string $section, Box $cell, int $roomW, int $roomL, string $what): void
     {
         $f = static fn (string $v): float => Type\float()->coerce($v);
         $width = $f((Regex\first_match($section, '~<div class="room bare" style="left: [-0-9.]+mm; top: [-0-9.]+mm; width: ([0-9.]+)mm;~', Type\shape([1 => Type\string()], true)) ?? self::fail('no part'))[1]);
         $cm = $roomW / $width;
-        foreach (Regex\every_match($section, '~<span class="ref(?: off)?" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;[^"]*">([^<]*)</span>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string(), 5 => Type\string()], true)) ?? [] as $ref) {
-            $box = new Box($f($ref[1]) * $cm, $f($ref[2]) * $cm, ($f($ref[1]) + $f($ref[3])) * $cm, ($f($ref[2]) + $f($ref[4])) * $cm);
-            $named = $what . ': ' . \html_entity_decode($ref[5], \ENT_QUOTES);
-            self::assertTrue($cell->x0 < 1 || $box->x0 >= $cell->x0 - 0.5, $named . ' in the strip on the left');
-            self::assertTrue($cell->y0 < 1 || $box->y0 >= $cell->y0 - 0.5, $named . ' in the strip above');
-            self::assertTrue($cell->x1 > $roomW - 1 || $box->x1 <= $cell->x1 + 0.5, $named . ' in the strip on the right');
-            self::assertTrue($cell->y1 > $roomL - 1 || $box->y1 <= $cell->y1 + 0.5, $named . ' in the strip below');
+        $pt = 25.4 / 72 * $cm;
+        foreach (Regex\every_match($section, '~<span class="ref( off)?" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;[^"]*">([^<]*)</span>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string(), 5 => Type\string(), 6 => Type\string()], true)) ?? [] as $ref) {
+            $drawn = new Box($f($ref[2]) * $cm, $f($ref[3]) * $cm, ($f($ref[2]) + $f($ref[4])) * $cm, ($f($ref[3]) + $f($ref[5])) * $cm);
+            $box = '' === $ref[1] ? $drawn->grown($pt) : $drawn;
+            $named = $what . ': ' . \html_entity_decode($ref[6], \ENT_QUOTES);
+            self::assertTrue($cell->x0 < 1 || $box->x0 >= $cell->x0 - 0.5, $named . ' within 1 pt of the match line on the left');
+            self::assertTrue($cell->y0 < 1 || $box->y0 >= $cell->y0 - 0.5, $named . ' within 1 pt of the match line above');
+            self::assertTrue($cell->x1 > $roomW - 1 || $box->x1 <= $cell->x1 + 0.5, $named . ' within 1 pt of the match line on the right');
+            self::assertTrue($cell->y1 > $roomL - 1 || $box->y1 <= $cell->y1 + 0.5, $named . ' within 1 pt of the match line below');
         }
         $clips = Regex\every_match($section, '~<div class="clip" style="left: ([-0-9.]+)pt; top: ([-0-9.]+)pt; width: ([0-9.]+)pt; height: ([0-9.]+)pt;">~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string()], true)) ?? [];
         self::assertCount(2, $clips, $what . ': the grey items\' clip and the part\'s own');

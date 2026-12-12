@@ -24,6 +24,7 @@ import {
   KWAME,
   NEXT_FOUR,
   NGOZI,
+  NOT_YET,
   ORG_COUNTRY,
   PRIYA,
   ROOM,
@@ -68,6 +69,7 @@ export function blank(layout: Layout): Seating {
     readOnly: false,
     offline: false,
     comingBack: false,
+    goingOff: false,
     incoming: null,
     country: ORG_COUNTRY,
     units: 'metric',
@@ -75,6 +77,7 @@ export function blank(layout: Layout): Seating {
     items: sampleItems(day),
     sections: [...SECTIONS],
     tray: sampleTray(day),
+    notYet: [...NOT_YET],
     view: 'Floor plan',
     tab: 'Arrange',
     arrange: 'room',
@@ -217,6 +220,17 @@ function settled(m: Seating): Seating {
   return { ...m, undo: null, bar: null, lit: [], save: 'saved', held: true };
 }
 
+/** Offline as the connection dropping leaves it, so a state opened offline and one that drops show the same (sc-5034). */
+const offline = (m: Seating): Seating => run(m, { type: 'offline' });
+
+/** Add a section, half typed: the name a dropped connection must not lose (#154413). */
+function windowSi(b: Seating): Seating {
+  return run(run(b, { type: 'arrange', shows: 'sectionAdd' }), {
+    type: 'sectionName',
+    name: 'Window si',
+  });
+}
+
 function tablet(state: SeatingState, b: Seating): Seating {
   const t10Down = moved(b, 't10', { y: 1380 });
   const seat = { ...b, tab: 'Seat' as const };
@@ -261,13 +275,25 @@ function tablet(state: SeatingState, b: Seating): Seating {
       return { ...b, readOnly: true, people: [FOLAKE] };
     case 'offline':
     case 'backOnline':
-      return {
+      return { ...offline(b), comingBack: state === 'backOnline' };
+    case 'offlineNoPlan':
+      return offline({ ...b, load: 'noPlan' });
+    case 'offlineStart':
+      return offline({
         ...b,
-        offline: true,
-        comingBack: state === 'backOnline',
-        people: [],
-        bar: { kind: 'white', words: W.changesNeedConnection, glyph: 'offline' },
-      };
+        load: 'start',
+        start: { name: ROOM.name, width: '24', length: '', errors: {} },
+      });
+    case 'offlineRoom':
+      return offline({ ...room, roomDraft: { ...room.roomDraft, width: '26' } });
+    case 'offlineSectionDrops':
+      return { ...windowSi(b), goingOff: true };
+    case 'offlineSectionBack':
+      return { ...offline(windowSi(b)), comingBack: true };
+    case 'offlineSectionEdit':
+      return offline(stageEdit);
+    case 'offlineDeletePlan':
+      return offline({ ...room, ask: { kind: 'deletePlan' } });
     case 'zoomOut':
       return { ...b, zoom: at(0.2, 1200, 900) };
     case 'corner':
@@ -829,6 +855,8 @@ function phone(state: SeatingState, b: Seating): Seating {
     case 'loading':
     case 'failed':
       return { ...b, load: state };
+    case 'offlineNoPlan':
+      return { ...b, load: 'noPlan', offline: true };
     case 'readOnly':
       return { ...b, readOnly: true };
     case 'offline':

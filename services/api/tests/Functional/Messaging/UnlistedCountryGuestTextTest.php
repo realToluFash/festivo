@@ -21,6 +21,7 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
 use Psl\Json;
 use Psl\Math;
+use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
@@ -43,6 +44,8 @@ final class UnlistedCountryGuestTextTest extends ApiTestCase
 
     private Organisation $organisation;
 
+    private string $accountId;
+
     private string $eventId;
 
     private ScriptedSmsPriceList $twilio;
@@ -57,8 +60,9 @@ final class UnlistedCountryGuestTextTest extends ApiTestCase
         self::onboard($this->owner, withOrganisation: false);
         $this->organisation = self::service(OrganisationFounder::class)->found($this->owner, 'Ìrè Events', 'NG', 'Africa/Lagos');
         self::em()->flush();
+        $this->accountId = Type\string()->coerce(self::service(Connection::class)->fetchOne('SELECT billing_account_id FROM subscriptions WHERE organisation_id = ?', [$this->organisation->getId()->toRfc4122()]));
         $this->eventId = $this->live();
-        self::service(Connection::class)->executeStatement('UPDATE billing_accounts SET credit_balance = 100000');
+        self::service(Connection::class)->executeStatement('UPDATE billing_accounts SET credit_balance = 100000 WHERE id = ?', [$this->accountId]);
     }
 
     #[Test]
@@ -75,7 +79,7 @@ final class UnlistedCountryGuestTextTest extends ApiTestCase
         self::assertSame([['AU', 10], ['JP', 12]], Vec\map($records, static fn (array $one): array => [$one['country'], $one['credits_per_unit']]));
         $charged = Math\sum(Vec\map($records, static fn (array $one): int => $one['credits_taken']));
         self::assertSame($charged, Type\shape(['used' => Type\int()], true)->coerce($check['credits'])['used']);
-        self::assertSame(100000 - $charged, $this->balance());
+        self::assertSame(100000 - $charged, $this->balance(), $this->accountFigures());
         self::assertCount(2, self::service(RecordingTextMessageSender::class)->sent);
     }
 
@@ -172,7 +176,7 @@ final class UnlistedCountryGuestTextTest extends ApiTestCase
         self::assertSame([$state, $reason, null], [$told[0]['state'] ?? null, $told[0]['reason'] ?? null, $told[0]['held'] ?? null], Json\encode($told));
         self::assertSame([self::AUSTRALIAN], Vec\map(self::service(RecordingTextMessageSender::class)->sent, static fn (array $one): string => $one['to']));
         self::assertSame([10], $this->creditsPerUnit());
-        self::assertSame(0, Type\int()->coerce(self::service(Connection::class)->fetchOne('SELECT credits_held FROM billing_accounts')));
+        self::assertSame(0, Type\int()->coerce(self::service(Connection::class)->fetchOne('SELECT credits_held FROM billing_accounts WHERE id = ?', [$this->accountId])));
     }
 
     /** @return array<string, mixed> */
@@ -218,7 +222,20 @@ final class UnlistedCountryGuestTextTest extends ApiTestCase
 
     private function balance(): int
     {
-        return Type\int()->coerce(self::service(Connection::class)->fetchOne('SELECT credit_balance FROM billing_accounts'));
+        return Type\int()->coerce(self::service(Connection::class)->fetchOne('SELECT credit_balance FROM billing_accounts WHERE id = ?', [$this->accountId]));
+    }
+
+    /** Tells a charge that missed the balance from a read of another account's row. */
+    private function accountFigures(): string
+    {
+        $connection = self::service(Connection::class);
+
+        return Str\format(
+            'billing_accounts holds %d rows; the organisation\'s own balance is %d; its credit ledger lines add up to %d.',
+            Type\int()->coerce($connection->fetchOne('SELECT count(*) FROM billing_accounts')),
+            $this->balance(),
+            Type\int()->coerce($connection->fetchOne('SELECT COALESCE(SUM(credits), 0) FROM credit_ledger_entries WHERE billing_account_id = ?', [$this->accountId])),
+        );
     }
 
     private function at(string $moment): void

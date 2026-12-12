@@ -6,6 +6,7 @@ namespace App\Domain\RunOfShow\Controller;
 
 use App\Domain\RunOfShow\Http\ScheduleSerialiser;
 use App\Domain\RunOfShow\Model\CourseChoice;
+use App\Domain\RunOfShow\Model\MovePlace;
 use App\Domain\RunOfShow\ScheduleEditor;
 use App\Domain\RunOfShow\ScheduleRules;
 use App\Entity\Event;
@@ -62,15 +63,16 @@ final readonly class ScheduleController
         return $this->schedule($this->event($eventId));
     }
 
-    /** `startsAt` is the wall-clock time in the event's zone. Refused `validation_failed` on each field at once, and 409 `schedule_item_limit` at 200 items. */
+    /** `startsAt` is the wall-clock time in the event's zone; `amongTies`, which Undo after a delete sends, puts it back at that place among its track's items that start then, counted from 0, and left out it goes after them. Refused `validation_failed` on each field at once, and 409 `schedule_item_limit` at 200 items. */
     #[Route('/api/events/{eventId}/schedule/items', name: 'schedule_items_add', methods: ['POST'])]
     #[InEvent(Permission::RunOfShowManage)]
     public function add(Request $request, string $eventId): JsonResponse
     {
         $event = $this->event($eventId);
-        $body = Input::body($request, self::shape());
+        $body = Input::body($request, self::shape(adding: true));
         $details = $this->scheduleRules->details($event, $body);
-        $item = $this->scheduleEditor->add($event, $details, $this->courseChoice($event, $body), $this->user());
+        $amongTies = Iter\contains_key($body, 'amongTies') ? $this->scheduleRules->undoneTieOrder($body['amongTies'], 'amongTies') : null;
+        $item = $this->scheduleEditor->add($event, $details, $this->courseChoice($event, $body), $this->user(), $amongTies);
 
         return $this->schedule($event, Response::HTTP_CREATED, $item);
     }
@@ -114,6 +116,52 @@ final readonly class ScheduleController
         return $this->schedule($event, Response::HTTP_OK, $item);
     }
 
+    /** Move (sc-3894): `to` is start, end or after, with `after` an item on the same track; `seen` is every item on the track with the version the list was worked out from. Answers `moved` and, for Undo, `undo`. */
+    #[Route('/api/events/{eventId}/schedule/items/{itemId}/moves', name: 'schedule_items_move', methods: ['POST'])]
+    #[InEvent(Permission::RunOfShowManage)]
+    public function move(Request $request, string $eventId, #[InThisEvent('itemId')] ScheduleItem $item): JsonResponse
+    {
+        $event = $this->event($eventId);
+        $body = Input::body($request, Type\shape([
+            'to' => Type\union(Type\literal_scalar(MovePlace::START), Type\literal_scalar(MovePlace::END), Type\literal_scalar(MovePlace::AFTER)),
+            'after' => Type\optional(Type\nullable(Type\string())),
+            'seen' => Type\vec(Type\shape(['id' => Type\string(), 'version' => Type\int()])),
+        ]));
+        $place = match ($body['to']) {
+            MovePlace::START => MovePlace::start(),
+            MovePlace::END => MovePlace::end(),
+            default => MovePlace::after($body['after'] ?? ''),
+        };
+        $seen = [];
+
+        foreach ($body['seen'] as $one) {
+            $seen[$one['id']] = $one['version'];
+        }
+
+        [$moved, $undo] = $this->scheduleEditor->move($event, $item, $place, $seen, $this->user());
+
+        return new JsonResponse([
+            'schedule' => $this->scheduleSerialiser->schedule($event),
+            'itemId' => $item->getId()->toRfc4122(),
+            'moved' => $moved,
+            'undo' => $undo,
+        ]);
+    }
+
+    /** Undo after Move (sc-3894): sends back the move's `undo` whole; 409 `move_undo_stale` with the item in `changedItem` restores nothing. */
+    #[Route('/api/events/{eventId}/schedule/moves/undo', name: 'schedule_moves_undo', methods: ['POST'])]
+    #[InEvent(Permission::RunOfShowManage)]
+    public function undoMove(Request $request, string $eventId): JsonResponse
+    {
+        $event = $this->event($eventId);
+        $body = Input::body($request, Type\shape([
+            'undo' => Type\vec(Type\shape(['id' => Type\string(), 'version' => Type\int(), 'startsAt' => Type\string(), 'tieOrder' => Type\int()])),
+        ]));
+        $this->scheduleEditor->undoMove($event, $body['undo'], $this->user());
+
+        return $this->schedule($event);
+    }
+
     /** Ends the notice an item's removed course raised, for everyone who plans the schedule (sc-3898). */
     #[Route('/api/events/{eventId}/schedule/items/{itemId}/course-notice', name: 'schedule_items_course_notice_dismiss', methods: ['DELETE'])]
     #[InEvent(Permission::RunOfShowManage)]
@@ -149,10 +197,11 @@ final readonly class ScheduleController
         ]);
     }
 
-    /** @return Type\TypeInterface<array{title: string, startsAt: ?string, lengthMinutes?: ?int, place?: ?string, ownerName?: ?string, ownerRole?: ?string, note?: ?string, fixedTime?: bool, showToGuests?: bool, courseId?: ?string}> */
-    private static function shape(): Type\TypeInterface
+    /** @return Type\TypeInterface<array{title: string, startsAt: ?string, lengthMinutes?: ?int, place?: ?string, ownerName?: ?string, ownerRole?: ?string, note?: ?string, fixedTime?: bool, showToGuests?: bool, courseId?: ?string, amongTies?: int}> */
+    private static function shape(bool $adding = false): Type\TypeInterface
     {
         return Type\shape([
+            ...($adding ? ['amongTies' => Type\optional(Type\int())] : []),
             'title' => Type\string(),
             'startsAt' => Type\nullable(Type\string()),
             'lengthMinutes' => Type\optional(Type\nullable(Type\int())),
@@ -169,7 +218,7 @@ final readonly class ScheduleController
     /**
      * `courseId` left out is no choice, and keeps the link for everyone; sent, it needs menu.read (403) and names a course on this event's menu (sc-3898).
      *
-     * @param array{title: string, startsAt: ?string, lengthMinutes?: ?int, place?: ?string, ownerName?: ?string, ownerRole?: ?string, note?: ?string, fixedTime?: bool, showToGuests?: bool, courseId?: ?string} $body
+     * @param array{title: string, startsAt: ?string, lengthMinutes?: ?int, place?: ?string, ownerName?: ?string, ownerRole?: ?string, note?: ?string, fixedTime?: bool, showToGuests?: bool, courseId?: ?string, ...} $body
      */
     private function courseChoice(Event $event, array $body): ?CourseChoice
     {

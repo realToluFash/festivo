@@ -968,7 +968,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   earlier: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
-  sheet: { gap: tokens.spaceSm, paddingBottom: tokens.spaceLg },
+  sheet: { gap: tokens.spaceSm, padding: tokens.spaceXxl },
   refused: { padding: tokens.spaceMd, borderRadius: 12, backgroundColor: tokens.colorInset },
   nobody: { gap: tokens.spaceSm, paddingVertical: tokens.spaceSm },
   candidate: {

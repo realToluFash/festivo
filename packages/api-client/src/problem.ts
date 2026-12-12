@@ -124,6 +124,12 @@ export interface Problem {
   course?: { id: string; name: string };
   whom?: 'picked' | 'everyone' | 'allergen';
   allergens?: string[];
+  /** On Move's `precondition_failed` (sc-3894): the schedule as it stands now, which `asSchedule` reads. */
+  schedule?: unknown;
+  /** On Move's `move_outside`: each item the move would start outside the event's times, at that wall-clock start. */
+  movedOutside?: { id: string; title: string; startsAt: string }[];
+  /** On `move_undo_stale`: the item that changed after the move. */
+  changedItem?: string;
   /** On a night-screen press that changed nothing: the earlier press it lost to, its presser's name and when, in the event's zone (sc-3895). */
   superseded_by?: { name: string; at: string };
   /** On `paid_separately` (sc-3944): the renewal from which the organisation has paid on its own. */

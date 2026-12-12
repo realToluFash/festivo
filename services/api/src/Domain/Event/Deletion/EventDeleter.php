@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Event\Deletion;
 
 use App\Audit\Auditor;
+use App\Deletion\DeletionRecorder;
 use App\Deletion\RestoreWindow;
 use App\Deletion\TypedName;
 use App\Domain\Messaging\EventChanges\EventChangeRecorder;
@@ -13,6 +14,7 @@ use App\Entity\User;
 use App\Enum\Actor;
 use App\Enum\ErrorCode;
 use App\Enum\EventStatus;
+use App\Enum\RecordedDeletionKind;
 use App\Http\Exception\ApiException;
 use App\Repository\GuestRepository;
 use DateTimeImmutable;
@@ -33,6 +35,7 @@ final readonly class EventDeleter
         private EventChangeRecorder $eventChangeRecorder,
         private GuestRepository $guestRepository,
         private DeleteRefusal $deleteRefusal,
+        private DeletionRecorder $deletionRecorder,
     ) {
     }
 
@@ -77,6 +80,7 @@ final readonly class EventDeleter
                 'deletedAt' => [null, $at->format(\DATE_ATOM)],
             ]);
             $this->eventChangeRecorder->deleted($event, $by, RestoreWindow::closesAt($at));
+            $this->deletionRecorder->deleted(RecordedDeletionKind::Event, [$event->getId()], $at, $by->getId());
             $this->entityManager->flush();
 
             return $at;

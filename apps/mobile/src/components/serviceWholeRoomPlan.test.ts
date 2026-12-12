@@ -37,7 +37,7 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
     expect(source).toMatch(
       /planStops\(roomViews\(read\.manage\), order, afterPlan, docked \? PANEL_CLOSE : PAGE_TOP\)/u,
     );
-    expect(source).toMatch(/useFocusChain\(\[stops, pageTop\], stopNode\);/u);
+    expect(source).toMatch(/useFocusChain\(\[stops, intoPlan\(pageTop, stops\)\], stopNode\);/u);
     expect(chain).toMatch(/focusChain\(run, tags\)/u);
     expect(chain).toMatch(/setNativeProps\(\{ nextFocusForward: to \}\)/u);
     expect(plan).toMatch(/experimental_accessibilityOrder=\{order\.map\(tileId\)\}/u);
@@ -60,8 +60,12 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
     );
     expect(source).toMatch(/at >= 0 \? \(topRefs\[at\]\?\.current \?\? null\)/u);
     expect(tab).toMatch(
-      /topRefs=\{\[backRef, startRef, fireRef, nextRef, endRef, thresholdsRef\]\}/u,
+      /topRefs=\{\[\s*backRef,\s*startRef,\s*fireRef,\s*nextRef,\s*endRef,\s*thresholdsRef,\s*\.\.\.stepRefs\.values\(\),\s*promptLaterRef,\s*promptGoRef,\s*suggestLaterRef,\s*suggestGoRef,\s*\]\}/u,
     );
+    expect(tab).toMatch(/ref=\{stepRefs\.get\(`\$\{one\.id\}\.down`\)\}/u);
+    expect(tab).toMatch(/ref=\{stepRefs\.get\(`\$\{one\.id\}\.up`\)\}/u);
+    expect(tab).toMatch(/ref=\{laterRef\}/u);
+    expect(tab).toMatch(/ref=\{goRef\}/u);
     expect(source).toMatch(
       /if \(strayed\(drawn, from, key\)\) moveKeysBack\(stopNode\(drawn\.at\(-1\)!\)\);/u,
     );

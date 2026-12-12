@@ -3,6 +3,7 @@ import { useEffect, useReducer } from 'react';
 import { useShell } from '../../components/settingsShell.ts';
 import type { Shown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
+import type { SampleGuest } from '../guests/GuestsSample.ts';
 import { type Action, reduce } from './SeatingActs.ts';
 import type { SeatingState } from './SeatingModel.ts';
 import { SeatingGuest } from './SeatingGuest.tsx';
@@ -22,7 +23,7 @@ function useWait(
   off: boolean,
   ms: number,
   go: (action: Action) => void,
-  type: 'saved' | 'printed' | 'loaded' | 'refreshed' | 'online' | 'arrive',
+  type: 'saved' | 'printed' | 'loaded' | 'refreshed' | 'online' | 'offline' | 'arrive',
 ) {
   useEffect(() => {
     if (off) return undefined;
@@ -39,6 +40,7 @@ export function SeatingScreen({
   more,
   onMore,
   onArea,
+  onRemind,
 }: {
   state: SeatingState | null;
   event: Shown;
@@ -46,6 +48,8 @@ export function SeatingScreen({
   more: boolean;
   onMore: (open: boolean) => void;
   onArea: (area: AreaKey) => void;
+  /** sc-155983: Send reminder on a seated guest's details opens New message with them chosen, as in Guests. */
+  onRemind: (guest: SampleGuest) => void;
 }) {
   const { layout } = useShell();
   const [m, go] = useReducer(reduce, null, () => startOf(state, layout));
@@ -55,9 +59,14 @@ export function SeatingScreen({
   useWait(m.held || m.load !== 'loading', LOAD_MS, go, 'loaded');
   useWait(m.held || !m.refreshing, REFRESH_MS, go, 'refreshed');
   useWait(!m.comingBack, LIVE_MS, go, 'online');
+  useWait(!m.goingOff, LIVE_MS, go, 'offline');
   useWait(m.incoming == null, LIVE_MS, go, 'arrive');
 
   const props = { m, go, event, now, more, onMore, onArea };
   if (layout === 'phone') return <SeatingPhone {...props} />;
-  return m.guest == null ? <SeatingTablet {...props} /> : <SeatingGuest {...props} />;
+  return m.guest == null ? (
+    <SeatingTablet {...props} />
+  ) : (
+    <SeatingGuest {...props} onRemind={onRemind} />
+  );
 }

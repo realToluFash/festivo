@@ -41,6 +41,9 @@ final readonly class PartedSheet
 
     public const float MATCH_PT = 8.0;
 
+    /** sc-155551: a reference ends this far inside its part at a match line, the gap it keeps from another reference. */
+    public const float MATCH_CLEAR = 1.0;
+
     public const float NAME_PT = 12.0;
 
     public const float NAME_PAD = 5.0;
@@ -259,10 +262,10 @@ final readonly class PartedSheet
             $mine = Dict\flip(Vec\map($own, static fn (PlanItem $item): string => $item->id));
             $grey = Vec\filter($items, fn (PlanItem $item): bool => !isset($mine[$item->id]) && $this->solidOn($item, $fit)->box->crosses($frame));
             $within = new Box(
-                $bleed['left'] > 0 ? $part->x0 : Sheet::PRINTABLE,
-                $bleed['top'] > 0 ? $part->y0 : $top,
-                $bleed['right'] > 0 ? $part->x1 : $fit->right(),
-                $bleed['bottom'] > 0 ? $part->y1 : $part->y1 + 12,
+                $bleed['left'] > 0 ? $part->x0 + self::MATCH_CLEAR : Sheet::PRINTABLE,
+                $bleed['top'] > 0 ? $part->y0 + self::MATCH_CLEAR : $top,
+                $bleed['right'] > 0 ? $part->x1 - self::MATCH_CLEAR : $fit->right(),
+                $bleed['bottom'] > 0 ? $part->y1 - self::MATCH_CLEAR : $part->y1 + 12,
             );
             $drawn = [...$own, ...$grey];
             $ratio = $this->roomW / Math\maxva(1, $this->roomL);

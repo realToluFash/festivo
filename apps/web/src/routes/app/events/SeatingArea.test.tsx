@@ -2159,9 +2159,23 @@ class StubSource {
     this.readyState = StubSource.CLOSED;
   }
 
+  static told = 0;
+
   publish(data: unknown): void {
-    act(() => this.onmessage?.({ data: JSON.stringify(data) }));
+    act(() => this.onmessage?.({ data: JSON.stringify(stamped(data)) }));
   }
+}
+
+/** The API tells every choice with its since; one a test sends without is stamped a second after the last, so it keeps the order it was sent in. */
+function stamped(data: unknown): unknown {
+  if (typeof data !== 'object' || data === null || !('chosen' in data) || 'since' in data)
+    return data;
+  StubSource.told += 1;
+
+  return {
+    ...data,
+    since: new Date(Date.UTC(2026, 11, 8, 17) + StubSource.told * 1_000).toISOString(),
+  };
 }
 
 const TABLE_1 = 'Table 1, round, 0 of 10 seats taken';

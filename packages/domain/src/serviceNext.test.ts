@@ -607,6 +607,48 @@ describe('an item run out, on Next (sc-59384)', () => {
     expect(rows[1]?.items[0]).toMatchObject({ key: 'beef', runOut: false, instead: 'Chicken' });
     expect(view.landed).toEqual([{ plateId: 'b1', seat: 4, item: 'Chicken', with: 'Beef' }]);
   });
+
+  it('offers Bring after on the item run out while another at a later stop may still go', () => {
+    type Mark = 'on' | 'notOn' | 'bringAfter' | null;
+    const offered = (rice: Mark, item: 'chicken' | 'beef' = 'chicken', toFollow: string[] = []) => {
+      const tray: ServiceTrayRead = {
+        id: 't',
+        courseId: 'main',
+        table: 'Table 2',
+        waiter: { id: ME, name: 'Bisi' },
+        plates: ['a1'],
+        done: false,
+        paused: null,
+        stops: [
+          {
+            id: 'grill',
+            name: 'Grill',
+            cooks: [],
+            marks: [{ plateId: 'a1', item, mark: 'notOn' }],
+          },
+          {
+            id: 'kitchen',
+            name: 'Kitchen',
+            cooks: [],
+            marks: toFollow.includes('rice') ? [] : [{ plateId: 'a1', item: 'rice', mark: rice }],
+          },
+        ],
+      };
+      const items = [item === 'chicken' ? CHICKEN : BEEF, RICE];
+      const plate = order('a1', 'dishing', { trayId: 't', items, toFollow, steps: dishing });
+      const read = floor([ranOut([table('Table 2', [guest('a', 1, plate)])], [tray])]);
+      const inHand = nextView(read, 'en').tray;
+
+      return inHand != null && canBringAfter(inHand, 'a1', item);
+    };
+
+    expect(offered(null)).toBe(true);
+    expect(offered('on')).toBe(true);
+    expect(offered('notOn')).toBe(false);
+    expect(offered('bringAfter')).toBe(false);
+    expect(offered(null, 'chicken', ['rice'])).toBe(false);
+    expect(offered(null, 'beef')).toBe(false);
+  });
 });
 
 describe('asked at the table, on Next (sc-59426)', () => {
@@ -805,6 +847,59 @@ describe('asked at the table, on Next (sc-59426)', () => {
       expect(
         at(floor([main(served({ owed: [owed()], replacements: answered(false) }), 'answered')])),
       ).toEqual([]);
+    });
+
+    it('keeps an answer but doesn’t change it once the item is available again', () => {
+      const seated = order('a1', 'toServe', { owed: [owed()], replacements: answered() });
+      const back = main(seated, 'answered');
+      const items = back.items.map((one) =>
+        one.key === 'chicken' ? { ...one, state: 'ready' as const } : one,
+      );
+
+      expect(at(floor([back]))).toMatchObject([{ answer: { with: 'beef', changeable: true } }]);
+      expect(at(floor([{ ...back, items }]))).toEqual([
+        { course: 'main', item: 'chicken', answer: { with: 'beef', changeable: false } },
+      ]);
+    });
+
+    it.each([
+      ['on the same plate', ['owed']],
+      ['on the plate Bring after moved it to', ['after']],
+      ['as without, which took the plate away', []],
+    ])('lists no answer once what they chose ran out and was replaced %s', (_, plates) => {
+      const later = {
+        item: 'beef',
+        with: plates.length === 0 ? null : 'fish',
+        withName: plates.length === 0 ? null : 'Grilled fish',
+        at: '2027-03-06T19:25:00Z',
+        by: ME,
+        byGuest: false,
+        plates,
+      };
+      const left = plates.map((id) => ({ ...owed(), id }));
+      const read = (at: string) =>
+        main(served({ owed: left, replacements: [...answered(), { ...later, at }] }), 'answered');
+      const back = (one: ReturnType<typeof main>) => ({
+        ...one,
+        items: one.items.map((item) =>
+          item.key === 'chicken' ? { ...item, state: 'ready' as const } : item,
+        ),
+      });
+
+      expect(at(floor([read(later.at)]))).toEqual([]);
+      expect(at(floor([back(read(later.at))]))).toEqual([]);
+      expect(at(floor([back(read('2027-03-06T19:05:00Z'))]))).toMatchObject([
+        { answer: { with: 'beef', changeable: false } },
+      ]);
+    });
+
+    it('offers no change to an answer from an earlier run-out once the item has run out again', () => {
+      const seated = order('a1', 'toServe', { owed: [owed()], replacements: answered() });
+      const again = asked([table('Table 2', [guest('a', 1, seated)])], {
+        chicken: [ask('b', '2027-03-06T20:02:00Z')],
+      });
+
+      expect(at(floor([again]))).toEqual([]);
     });
 
     it('asks about an owed item of an earlier course after a later one is fired', () => {

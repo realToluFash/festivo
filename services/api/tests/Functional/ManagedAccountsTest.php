@@ -210,11 +210,14 @@ final class ManagedAccountsTest extends ApiTestCase
         $this->entityManager()->flush();
         $this->signIn($ada);
 
-        $named = $this->send('PATCH', '/api/auth/complete-profile', ['name' => 'Ada Okeke', 'organisationName' => 'Ada Events', 'countryCode' => 'NG', 'timezone' => 'Africa/Lagos']);
+        foreach (['Ada Okeke', ' '] as $name) {
+            $named = $this->send('PATCH', '/api/auth/complete-profile', ['name' => $name, 'organisationName' => 'Ada Events', 'countryCode' => 'NG', 'timezone' => 'Africa/Lagos']);
 
-        self::assertResponseStatusCodeSame(409);
-        self::assertSame(ErrorCode::DomainManaged->type(), $named['type']);
-        self::assertFalse($this->reloadUser($ada)->hasSavedDetails(), 'nothing saved with the refusal');
+            self::assertResponseStatusCodeSame(409);
+            self::assertSame(ErrorCode::DomainManaged->type(), $named['type']);
+            self::assertFalse($this->reloadUser($ada)->hasSavedDetails(), 'nothing saved with the refusal');
+            self::assertSame('Ada', $this->entityManager()->getConnection()->fetchOne('SELECT name FROM users WHERE id = :id', ['id' => $ada->getId()->toRfc4122()]), 'nor the name');
+        }
 
         $body = $this->send('PATCH', '/api/auth/complete-profile', ['name' => 'Ada Okeke']);
 

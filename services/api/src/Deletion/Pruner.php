@@ -6,6 +6,7 @@ namespace App\Deletion;
 
 use App\Audit\Auditor;
 use App\Deletion\Interfaces\PurgedFileRemoverInterface;
+use App\Deletion\Interfaces\PurgedRecordKeeperInterface;
 use App\Deletion\Interfaces\PurgedRowRemoverInterface;
 use App\Enum\DeletedKind;
 use DateInterval;
@@ -25,8 +26,9 @@ use Symfony\Component\Uid\Uuid;
 final readonly class Pruner
 {
     /**
-     * @param iterable<PurgedFileRemoverInterface> $purgedFileRemovers
-     * @param iterable<PurgedRowRemoverInterface>  $purgedRowRemovers
+     * @param iterable<PurgedFileRemoverInterface>  $purgedFileRemovers
+     * @param iterable<PurgedRowRemoverInterface>   $purgedRowRemovers
+     * @param iterable<PurgedRecordKeeperInterface> $purgedRecordKeepers
      */
     public function __construct(
         private Connection $connection,
@@ -37,6 +39,8 @@ final readonly class Pruner
         private iterable $purgedFileRemovers,
         #[AutowireIterator(PurgedRowRemoverInterface::TAG)]
         private iterable $purgedRowRemovers,
+        #[AutowireIterator(PurgedRecordKeeperInterface::TAG)]
+        private iterable $purgedRecordKeepers,
     ) {
     }
 
@@ -74,6 +78,10 @@ final readonly class Pruner
 
                 foreach ($ids as $id) {
                     $this->auditor->record($kind->purged(), $kind->subjectType(), Uuid::fromString($id));
+                }
+
+                foreach ($this->purgedRecordKeepers as $keeper) {
+                    $keeper->keep($kind, $ids, $this->clock->now());
                 }
 
                 $this->connection->executeStatement(

@@ -342,7 +342,10 @@ organisation is founded and nothing is recorded, as for a screen that showed no 
 
 - `termsAcceptance` rides on each membership `GET /api/orgs` lists, and on the `201`'s, for
   an Owner only: `{by: {id, name} | null, at, effectiveOn}`, or `null` when nothing was
-  accepted. `by` is `null` once the account that accepted is deleted; the acceptance stands.
+  accepted. `by` is who accepted as they were then: a later change of name, or the account's
+  deletion, changes nothing in it (sc-154600). It is `null` only where that account was gone
+  before the record was made. The email address or phone number the record also keeps is in
+  no response (see "What outlives a purge" in `database.md`).
 - `GET /api/terms` gives the Terms in force to any request, signed in or not:
   `{ "effectiveOn": "2027-01-15" }`, or `null` while they are not published. Clients ask
   each time a founding screen opens and send back what it showed.

@@ -289,14 +289,17 @@ export function unsettled(tray: NextTray): { plateId: string; item: string }[] {
   );
 }
 
-/** Bring after is drawn only where another item on the plate is On. */
+/** Bring after is drawn only where another item on the plate is On (sc-1361), or for an item run out, may still go (sc-59384). */
 export function canBringAfter(tray: NextTray, plateId: string, item: string): boolean {
-  return tray.stops.some((stop) =>
-    stop.rows.some(
-      ({ plate, items }) =>
-        plate.plate.id === plateId &&
-        items.some((one) => one.key !== item && !one.toFollow && one.mark === 'on'),
-    ),
+  const items = tray.stops
+    .flatMap((stop) => stop.rows)
+    .filter((row) => row.plate.plate.id === plateId)
+    .flatMap((row) => row.items);
+  const runOut = items.some((one) => one.key === item && one.runOut);
+
+  return items.some(
+    (one) =>
+      one.key !== item && !one.toFollow && (one.mark === 'on' || (runOut && one.mark == null)),
   );
 }
 
@@ -340,6 +343,14 @@ export function ownAnswer(
   return last?.byGuest === true ? { with: last.with, plates: last.plates ?? [] } : null;
 }
 
+/** Whether what they answered has run out since and become something else: by item, as Bring after moves it to a plate the answer never named. */
+function replacedSince(order: ServiceOrderRead | null, item: string): boolean {
+  const all = order?.replacements ?? [];
+  const own = all.find((one) => one.item === item);
+
+  return own != null && all.some((one) => one.item === own.with && one.at > own.at);
+}
+
 /** As the API rules it: every plate the answer changed is still there, at To serve and on no tray. */
 function canChange(order: ServiceOrderRead | null, changed: readonly string[]): boolean {
   const theirs = order == null ? [] : [order, ...order.owed];
@@ -378,10 +389,10 @@ export function seatAsks(
       const open = askedAbout(course, guest, item.key);
       if (open != null) return [{ ...about, ask: open, answer: null }];
 
-      const own = item.state === 'runOut' ? ownAnswer(guest.order, item.key) : null;
+      const own = ownAnswer(guest.order, item.key);
       const ask = item.asks?.find((one) => one.guestId === guestId && one.ended === 'answered');
-      if (own == null || ask == null) return [];
-      const changeable = canChange(guest.order, own.plates);
+      if (own == null || ask == null || replacedSince(guest.order, item.key)) return [];
+      const changeable = item.state === 'runOut' && canChange(guest.order, own.plates);
       if (course.course.id !== table.courseId && !changeable) return [];
 
       return [{ ...about, ask, answer: { with: own.with, changeable } }];

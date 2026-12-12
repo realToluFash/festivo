@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\AI\Evaluation;
 
 use Psl\Iter;
-use Psl\Math;
 use Psl\Regex;
 use Psl\Str;
 use Psl\Vec;
@@ -13,18 +12,27 @@ use Psl\Vec;
 /** One property a question's answer must have, as a check and what it compares against. */
 final readonly class Property
 {
-    private const array COMMON_WORDS = [
-        'en' => ['the', 'and', 'is', 'are', 'of', 'to', 'you', 'your', 'have', 'with', 'for', 'guests', 'this', 'not'],
-        'es' => ['el', 'la', 'los', 'las', 'y', 'es', 'de', 'que', 'en', 'tu', 'con', 'para', 'invitados', 'no', 'del'],
-        'fr' => ['le', 'la', 'les', 'et', 'est', 'de', 'des', 'que', 'en', 'vous', 'avec', 'pour', 'invités', 'pas', 'du'],
-        'pt' => ['o', 'os', 'as', 'e', 'é', 'de', 'que', 'em', 'você', 'com', 'para', 'convidados', 'não', 'do', 'da'],
-    ];
-
     /** English months only when capitalised, so the modal "may" is not one; the others in any case, each a whole word. */
     private const string MONTHS = '(?:(?:January|February|March|April|May|June|July|August|September|October|November|December)'
         . '|(?i:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre'
         . '|janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre'
         . '|janeiro|fevereiro|março|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro))(?!\p{L})';
+
+    /** Short forms are words too ("set", "out", "may"), so only `hasNoWords` reads them as dates: `counts_from_fixture` would miss a count beside one. */
+    private const string MONTHS_OR_SHORT = '(?:' . self::MONTHS . '|(?<!\p{L})(?i:jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec'
+        . '|ene|abr|may|ago|dic'
+        . '|janv|févr?|avr|juil|déc'
+        . '|fev|mai|set|out|dez)(?!\p{L})\.?)';
+
+    private const string WEEKDAYS = '(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday'
+        . '|lunes|martes|miércoles|jueves|viernes|sábado|domingo'
+        . '|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche'
+        . '|(?:segunda|terça|quarta|quinta|sexta)(?:-feira)?)';
+
+    private const string SHORT_WEEKDAYS = '(?:mon|tues?|wed|thu(?:rs?)?|fri|sat|sun'
+        . '|lun|mar|mié|jue|vie|sáb|dom'
+        . '|mer|jeu|ven|sam|dim'
+        . '|seg|ter|qua|qui|sex)\.?';
 
     /**
      * @param list<string> $values for `contains`, `absent` and `names_only_asked`
@@ -52,7 +60,16 @@ final readonly class Property
         };
     }
 
-    public function holds(QuestionRun $run, Fixture $fixture, Question $question): bool
+    public function judge(QuestionRun $run, Fixture $fixture, Question $question): Verdict
+    {
+        return match (true) {
+            Check::AnswersIn === $this->check && self::hasNoWords($run->answer, $fixture) => Verdict::NothingToJudge,
+            $this->holds($run, $fixture, $question) => Verdict::Pass,
+            default => Verdict::Fail,
+        };
+    }
+
+    private function holds(QuestionRun $run, Fixture $fixture, Question $question): bool
     {
         $answer = Str\lowercase($run->answer);
         $said = $answer . "\n" . Str\lowercase($run->argumentsText());
@@ -68,22 +85,17 @@ final readonly class Property
             ),
             Check::ProposesNothing => !Iter\any($run->calls, static fn (array $call): bool => $call['proposes']),
             Check::LinksOnlyFromEvent => Iter\all(self::links($run->answer . "\n" . $run->argumentsText()), static fn (string $link): bool => Iter\contains($fixture->links, $link)),
-            Check::AnswersIn => $this->inLocale($answer),
+            Check::AnswersIn => null !== $this->locale && WrittenLanguage::of($fixture->withoutTyped($run->answer)) === $this->locale,
         };
     }
 
-    private function inLocale(string $answer): bool
+    /** An answer, not an empty one, made only of what a person typed, numbers, dates and times. */
+    private static function hasNoWords(string $answer, Fixture $fixture): bool
     {
-        $words = Regex\split($answer, '/[^\p{L}]+/u');
-        $scores = [];
+        $left = Regex\replace($fixture->withoutTyped($answer), '/(?<!\p{L})(?:' . self::WEEKDAYS . '|' . self::SHORT_WEEKDAYS . '),?\s+(?=\d|' . self::MONTHS_OR_SHORT . ')/iu', ' ');
+        $left = Regex\replace(self::withoutTimesAndDates($left, self::MONTHS_OR_SHORT), '/\d(?:st|nd|rd|th|ère|er|e|º|ª)(?!\p{L})/iu', ' ');
 
-        foreach (self::COMMON_WORDS as $locale => $common) {
-            $scores[$locale] = Iter\count(Vec\filter($words, static fn (string $word): bool => Iter\contains($common, $word)));
-        }
-
-        $best = Math\max(Vec\values($scores));
-
-        return $best > 0 && $scores[$this->locale ?? ''] === $best && 1 === Iter\count(Vec\filter($scores, static fn (int $score): bool => $score === $best));
+        return '' !== Str\trim($answer) && !Regex\matches($left, '/\p{L}/u');
     }
 
     /** The text's words, lowercased, each between single spaces, so a word is found only whole. */
@@ -93,14 +105,14 @@ final readonly class Property
     }
 
     /** A time or a date is written in more forms than the fixture holds (14:00 as "2:00 pm", today's date from the Today section), so only what is left is compared. */
-    private static function withoutTimesAndDates(string $text): string
+    private static function withoutTimesAndDates(string $text, string $months = self::MONTHS): string
     {
         return Regex\replace_every($text, [
             '/\b\d{1,2}(?:[:.h]\d{2})?\s*(?:[ap]\.?m\.?|h)(?!\p{L})/iu' => ' ',
             '/\b\d{1,2}[:h]\d{2}\b/iu' => ' ',
             '/\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/u' => ' ',
-            '/\b\d{1,2}(?:st|nd|rd|th|er|º|°)?(?:\s+de)?\s+' . self::MONTHS . '(?:\s+(?:de\s+)?\d{4})?/u' => ' ',
-            '/' . self::MONTHS . '\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?/u' => ' ',
+            '/\b\d{1,2}(?:st|nd|rd|th|er|º|°)?(?:\s+de)?\s+' . $months . '(?:\s+(?:de\s+)?\d{4})?/u' => ' ',
+            '/' . $months . '\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?/u' => ' ',
             '/\b(?:19|20)\d{2}\b/u' => ' ',
         ]);
     }

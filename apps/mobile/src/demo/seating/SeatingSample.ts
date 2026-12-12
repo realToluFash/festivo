@@ -7,6 +7,8 @@ export type ChairState = 'taken' | 'held' | 'empty' | 'unusable';
 export interface Chair {
   state: ChairState;
   who: string | null;
+  /** A seated guest who has not said Coming keeps their reply, so the counts leave them out (sc-5033). */
+  reply?: 'Not sure yet' | 'No reply';
 }
 
 export interface Item {

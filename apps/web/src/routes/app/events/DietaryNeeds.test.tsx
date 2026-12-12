@@ -1,11 +1,23 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import i18next from 'i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
 import { setLanguage } from '../../../i18n/index.ts';
 import { __setSessionState } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
+import { cssRule, stylesheet } from '../../../test-styles.ts';
 import { routes } from '../../index.tsx';
+
+const NEEDS_CSS = stylesheet(import.meta.dirname, 'dietaryNeeds.css');
+
+const t = i18next.getFixedT('en');
+const COMING = t('dietaryNeeds.sub', { n: 48 });
+const NO_GLUTEN = t('dietaryNeeds.allergyWarning', {
+  course: 'Dessert',
+  count: 3,
+  allergen: 'gluten',
+});
 
 const IRE = membership({ id: 'org_1', name: 'Ìrè Events' });
 
@@ -156,7 +168,7 @@ describe('Dietary needs on the Menu (sc-3916)', () => {
   it('lists needs biggest first, a tie allergies first then alphabetically, and Other last', async () => {
     await onMenu(() => needsOf({ other: { count: 20, people: [] } }));
 
-    await within(section()).findByText('Coming guests · 48 · biggest first');
+    await within(section()).findByText(COMING);
     expect(rowsShown()).toEqual([
       '12 vegetarian',
       '3 gluten (coeliac)',
@@ -177,7 +189,7 @@ describe('Dietary needs on the Menu (sc-3916)', () => {
     expect(lines.map((one) => one.textContent)).toEqual([
       'StarterPepper soup suits',
       'Main2 dishes suit',
-      'Dessert has nothing for 3 guests who can’t eat gluten.',
+      NO_GLUTEN,
     ]);
     expect(within(section()).getAllByText('Main')[0]?.parentElement?.textContent).toBe(
       'Main1 dish suits',
@@ -195,14 +207,24 @@ describe('Dietary needs on the Menu (sc-3916)', () => {
       within(card('Dessert'))
         .getAllByText(/has nothing/u)
         .map((one) => one.textContent),
-    ).toEqual([
-      'Dessert has nothing for 3 guests who can’t eat gluten.',
-      'Dessert has nothing pork-free for 1 guest.',
-    ]);
+    ).toEqual([NO_GLUTEN, 'Dessert has nothing pork-free for 1 guest.']);
     expect(within(card('Starter')).queryByText(/does not suit|has nothing/u)).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'See dietary needs' }));
     expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Dietary needs' }));
+  });
+
+  it('holds every icon at its size when the words beside it wrap', async () => {
+    await onMenu(() => needsOf({ names: false }));
+    await within(section()).findByText(NO_GLUTEN);
+
+    const parts = ':is(.dn, .dn-top, .dn-course-warns)';
+    expect(cssRule(`${parts} svg`, NEEDS_CSS)).toContain('flex: none;');
+    const icons = [
+      ...document.querySelectorAll('.dn-line.is-warn svg, .dn-counts-only svg, .dn-top svg'),
+    ];
+    expect(document.querySelector('.dn-course-warns .dn-line.is-warn svg')).not.toBeNull();
+    expect(icons.filter((icon) => icon.closest(parts) == null)).toEqual([]);
   });
 
   it('has no top line when only Everyone gets the same does not suit', async () => {
@@ -275,7 +297,8 @@ describe('Dietary needs on the Menu (sc-3916)', () => {
 
   it('loads on its own, warning nowhere until it has', async () => {
     let answer: (body: unknown) => void = () => undefined;
-    await onMenu(() => new Promise((resolve) => (answer = resolve)));
+    const answered = new Promise((resolve) => (answer = resolve));
+    await onMenu(() => answered);
 
     expect(within(section()).getByText('Loading dietary needs…')).toBeDefined();
     expect(screen.queryByText(/has nothing|have nothing/u)).toBeNull();
@@ -322,7 +345,7 @@ describe('Dietary needs on the Menu (sc-3916)', () => {
 
     expect((await within(section()).findByRole('alert')).textContent).toBe(FAILED);
     expect(within(section()).queryByText('Loading dietary needs…')).toBeNull();
-    expect(within(section()).queryByText(/^Coming guests/u)).toBeNull();
+    expect(section().querySelector('.dn-sub')).toBeNull();
     expect(screen.queryByText(/has nothing|have nothing/u)).toBeNull();
 
     body = needsOf();
