@@ -1516,6 +1516,20 @@ textarea.mg-field::placeholder {
   margin-inline: 0;
 }
 
+/* sc-159052: at 320 the left-out words take the line beside their shape, and Change steps down under them, as the demo's reflow has it. */
+@media (width <= 40rem) {
+  .mg .mgc-left-line {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .mgc-left-line > .desk-text {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
+
 @keyframes mg-rise {
   0% {
     transform: translateY(12px);
