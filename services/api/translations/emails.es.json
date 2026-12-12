@@ -154,7 +154,7 @@
     "signInRules.changed.footer": "Recibe este correo porque es miembro de {organisation}.",
     "organisationDeleted.subject": "Se ha eliminado {organisation}",
     "organisationDeleted.body": "{name} eliminó {organisation} el {when}. Desde ese momento, nadie puede acceder a la organización, a sus eventos ni a nada de lo que contienen.",
-    "organisationDeleted.closed": "Soirely closed {organisation} on {when}, as clause 7.4 of Soirely's Terms allows. From that moment nobody can reach it, its events or anything in them.",
+    "organisationDeleted.closed": "Soirely cerró {organisation} el {when}, según permite la cláusula 7.4 de las Condiciones de Soirely. Desde ese momento, nadie puede acceder a la organización, a sus eventos ni a nada de lo que contienen.",
     "organisationDeleted.restore": "El servicio de asistencia de Soirely puede restaurarla hasta el {deadline}; después, desaparece para siempre.",
     "organisationDeleted.footer": "Recibe este correo porque era miembro de {organisation}.",
     "organisationExport.subject": "Su exportación está lista: {organisation}",
