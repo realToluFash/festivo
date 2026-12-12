@@ -1,4 +1,4 @@
-# sc-31228 (qa7): the Calendar's month with consultations, and its subscribe panel, beside the demo's calendarEventsAndMilestones and feed.
+# sc-31228 (qa7): the Calendar month screen and its subscribe panel, beside the demo's calendarEventsAndMilestones and feed. It does not prove a consultation is drawn on the month (calendar.month also shows while loading); the panel half guards the inConsultations and outClients lines.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/calendar
