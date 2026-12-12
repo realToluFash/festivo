@@ -1,5 +1,5 @@
 # sc-131183 follow-up: on a phone, New message's check card taller than the room above the composer scrolls clear of it, so its last action (Change it, messages.check.change) can be reached. Needs EV, a live event with guests who agreed to WhatsApp. Run with --lang pt, where the card is tallest.
-# On an iPhone hideKeyboard fails and a tap outside the composer keeps the keys up, so run it there after `qa-env keys off --se`: the body is typed with no on-screen keys, and the check opens with the keys down. The flow fails at the iOS step before Send if the keys are up (the space key is on screen); it waits for the keys to settle first, so keys that arrive late fail there rather than catching the Send tap. A batch's launch of Expo Go can bring the keys back after `keys off`; the keys-up case is sc137714-check-scrolls-clear-keys-up.yaml.
+# On an iPhone hideKeyboard fails and a tap outside the composer keeps the keys up, so the check asks the harness to put the keys away (`/keys?to=off`) once the app is open, right before it types: Expo Go's launch in a batch brings them back after `qa-env keys off`, and the body is typed with no on-screen keys. The flow fails at the iOS step before Send if the keys are up (the space key is on screen); it waits for the keys to settle first, so keys that arrive late fail there rather than catching the Send tap. The keys-up case is sc137714-check-scrolls-clear-keys-up.yaml.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${EV}?area=messages
@@ -20,6 +20,10 @@ appId: host.exp.Exponent
     id: messages.channel.whatsapp
 - tapOn:
     id: messages.body
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /keys?to=off
 - inputText: 'Gates open at five.'
 - waitForAnimationToEnd
 - runFlow:
