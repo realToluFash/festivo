@@ -36,7 +36,11 @@ import {
 } from '../../src/demo/enquiries/AssistantDraftModel.ts';
 import { EVENT_ENQUIRIES, FORM_ENQUIRY } from '../../src/demo/enquiries/EnquiryToEventModel.ts';
 import { ERASE_BOARDS } from '../../src/demo/enquiries/EraseModel.ts';
-import { ASSISTANT_BOARDS, DRAFT_BOARDS } from '../../src/demo/assistant/AssistantBoards.ts';
+import {
+  ASSISTANT_BOARDS,
+  BUDGET_ASSISTANT_BOARDS,
+  DRAFT_BOARDS,
+} from '../../src/demo/assistant/AssistantBoards.ts';
 import { RUN_STATE_NAMES, runHref, runStart } from '../../src/demo/assistant/runningOrder.ts';
 import { FOCUSED_HEADER_BOARDS } from '../../src/demo/focusedHeader/FocusedHeaderBoards.ts';
 import { SIGN_OUT_SIZE_BOARDS } from '../../src/demo/signOutSize/SignOutSizeBoards.ts';
@@ -193,6 +197,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: '38 · AI assistance · The assistant drafts a message, used in Messages (sc-3994)',
     boards: DRAFT_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: '38 · AI assistance · The assistant costs a question in the app, over Budget (sc-108)',
+    boards: BUDGET_ASSISTANT_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
   },
   {
     page: '38 · AI assistance · The assistant drafts a running order, over Schedule (sc-3995)',
@@ -781,6 +793,66 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         title: 'From no organisation · typing',
         what: 'The same walk, the other way in',
         href: '/demo/today?orgs=none&create=typing',
+      },
+    ],
+  },
+  {
+    page: 'Founding accepts Soirely’s Terms · sc-150522',
+    boards: [
+      {
+        title: 'Ready to create it? · the Terms line',
+        what: 'Over Create organisation; step 3 alone, Back and Cancel close it',
+        href: '/demo/today?create=ready&terms=line',
+      },
+      {
+        title: 'Ready to create it? · a 100-character name',
+        what: 'Wraps inside the line, never cut',
+        href: '/demo/today?create=ready&terms=long',
+      },
+      {
+        title: 'Ready to create it? · creating',
+        what: 'Creating…, the line kept',
+        href: '/demo/today?create=creating&terms=line',
+      },
+      {
+        title: 'Ready to create it? · too many for now',
+        what: 'As today, the line kept',
+        href: '/demo/today?create=limited&terms=line',
+      },
+      {
+        title: 'Ready to create it? · did not work',
+        what: 'As today, the line kept',
+        href: '/demo/today?create=failed&terms=line',
+      },
+      {
+        title: 'Ready to create it? · Terms not published',
+        what: 'No line',
+        href: '/demo/today?create=ready&terms=unpublished',
+      },
+      {
+        title: 'Your organisation · the name blank',
+        what: 'By creating your organisation, …: it never names it',
+        href: '/demo/organisation',
+      },
+      {
+        title: 'Your organisation · the name typed',
+        what: 'The same line: it does not change as the name is typed',
+        href: '/demo/organisation?terms=line',
+      },
+      {
+        title: 'Your organisation · Terms not published',
+        what: 'No line',
+        href: '/demo/organisation?terms=unpublished',
+      },
+      {
+        title: 'Your organisation · managed, nothing to join',
+        what: 'No fields, no line',
+        href: '/demo/organisation?state=managed',
+      },
+      {
+        title: 'You’re invited · Join Ire Events',
+        what: 'Joining founds nothing: no line',
+        href: '/demo/invited',
       },
     ],
   },

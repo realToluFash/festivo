@@ -38,6 +38,10 @@ import {
   waitForBoot,
   bootTries,
   maestroDriverEnv,
+  REMOTE_DRIVER_STARTUP_MS,
+  maestroBudgetMs,
+  IOS_DRIVER_STARTUP_MS,
+  driverStartupMs,
   apiControl,
   withoutReverse,
   apiMoves,
@@ -76,6 +80,7 @@ import {
   driverPids,
   leftDriverSay,
   clearForBatch,
+  clearDriver,
   bundlerArgs,
   bundlerGroups,
   stopGroups,
@@ -98,12 +103,14 @@ import {
   checkOrientation,
   readyReport,
   accountKind,
+  secondOwner,
   REBUILD,
   rerunHints,
   runId,
   runAsync,
   runBudgetMs,
   startHelper,
+  aloneHelper,
   membershipChanges,
   colleagueOnPlan,
   COLLEAGUE_BEAT_MS,
@@ -128,6 +135,11 @@ import {
   COMPOSE_PROJECT,
   emulatorAbi,
   emulatorFor,
+  emulatorNamed,
+  avdHolder,
+  heldAvdMessage,
+  api30Image,
+  API30_EMULATOR,
   emulatorGpu,
   emulatorHostOf,
   agentsFile,
@@ -964,8 +976,48 @@ describe('the emulator android opens', () => {
     [[], { open: 'phone', shut: 'tablet' }],
     [['--phone'], { open: 'phone', shut: 'tablet' }],
     [['--tablet'], { open: 'tablet', shut: 'phone' }],
+    [['--api30'], { open: 'api30', shut: 'phone' }],
   ])('%j opens one and shuts the other', (args, expected) => {
     expect(emulatorFor(args)).toEqual(expected);
+  });
+
+  it("opens the machine's API 30 phone for --api30, and the tester's own otherwise", () => {
+    const emulators = qaConfig(3).emulators;
+    expect(emulatorNamed('api30', emulators)).toBe('Soirely_QA_Phone_API30');
+    expect(emulatorNamed('tablet', emulators)).toBe('Soirely_QA3_Tablet');
+  });
+
+  it('makes the API 30 phone on a Google APIs Android 11 image for the host', () => {
+    expect(api30Image('arm64')).toBe('system-images;android-30;google_apis;arm64-v8a');
+    expect(api30Image('x64')).toBe('system-images;android-30;google_apis;x86_64');
+  });
+
+  it('names the tester whose console already runs the AVD', () => {
+    const devices = 'List of devices attached\nemulator-5574\tdevice\nemulator-5576\tdevice\n';
+    const names = {
+      'emulator-5574': 'Soirely_QA_Phone_API30\nOK',
+      'emulator-5576': 'Soirely_QA3_Phone\nOK',
+    };
+    const holder = avdHolder(devices, (s) => names[s], 'Soirely_QA_Phone_API30', 'emulator-5576');
+    expect(holder).toEqual({ serial: 'emulator-5574', tester: 2 });
+    expect(heldAvdMessage('Soirely_QA_Phone_API30', holder)).toContain(
+      "emulator-5574, tester 2's console",
+    );
+  });
+
+  it('finds no holder when only our own console runs the AVD', () => {
+    const devices = 'List of devices attached\nemulator-5576\tdevice\n';
+    expect(
+      avdHolder(devices, () => 'Soirely_QA_Phone_API30', 'Soirely_QA_Phone_API30', 'emulator-5576'),
+    ).toBeNull();
+    expect(avdHolder(null, () => null, 'Soirely_QA_Phone_API30', 'emulator-5576')).toBeNull();
+  });
+
+  it("names the API 30 phone apart from every tester's own", () => {
+    for (const tester of TESTERS) {
+      const names = Object.values(qaConfig(tester).emulators).map((d) => d.name);
+      expect(names).not.toContain(API30_EMULATOR.name);
+    }
   });
 });
 
@@ -2033,16 +2085,20 @@ describe('a flow on Android', () => {
     const dropped = clocked({ shownAfter: 7 });
     expect(await openUntilShown(dropped.options)).toBe(2);
     expect(dropped.sent).toEqual([0, 2500]);
+  });
 
+  it('fails, naming the link, when Expo Go never shows it', async () => {
     const never = clocked();
-    expect(await openUntilShown(never.options)).toBe(3);
+    await expect(openUntilShown({ ...never.options, link: 'exp://x/--/events/7' })).rejects.toThrow(
+      'Expo Go never showed exp://x/--/events/7, sent 3 times within 8 s',
+    );
     expect(never.sent).toEqual([0, 2500, 5000]);
     expect(never.at()).toBe(7500);
   });
 
   it('answers by its deadline when each adb call is slow', async () => {
     const slow = clocked({ sendCost: 300, checkCost: 700 });
-    await openUntilShown(slow.options);
+    await expect(openUntilShown(slow.options)).rejects.toThrow(/never showed/);
     expect([...slow.sent, ...slow.checked].every((at) => at < 8000)).toBe(true);
     expect(slow.at()).toBeLessThan(9000);
   });
@@ -3306,6 +3362,68 @@ describe('colleagueOnPlan', () => {
   });
 });
 
+describe('the helper of a flow run alone', () => {
+  const aloneFor = async (vars = {}) => {
+    const { control, ran } = dockerDouble('running');
+    const asked = [];
+    const session =
+      (email) =>
+      async (path, { method, body }) => {
+        asked.push(`${email} ${method} ${path}${body ? ` ${body.locale}` : ''}`);
+        return { locale: 'en' };
+      };
+    const helper = await aloneHelper({ apiState: control, vars, session, port: 0 });
+    const ask = async (path) => {
+      const response = await fetch(`http://127.0.0.1:${helper.server.address().port}${path}`);
+      return response.json();
+    };
+    return { helper, ask, control, ran, asked };
+  };
+
+  it('holds the API for its flow, and brings it back when the flow ends', async () => {
+    const { helper, ask, control, ran } = await aloneFor();
+    expect(await ask('/api?to=stopped')).toEqual({ api: 'stopped' });
+    expect(control.state()).toBe('stopped');
+    await helper.close();
+    expect(ran).toEqual(['stop api', 'up -d --wait --no-recreate api mercure']);
+    expect(control.state()).toBe('up');
+  });
+
+  it('changes the language of the account it was given, and puts it back after', async () => {
+    const { helper, ask, asked } = await aloneFor({ EMAIL: 'a@soirely.test', PASSWORD: 'pw' });
+    expect(await ask('/language?to=es')).toEqual({ language: 'es' });
+    await helper.close();
+    expect(asked).toEqual([
+      'a@soirely.test GET /api/auth/me',
+      'a@soirely.test PUT /api/auth/locale es',
+      'a@soirely.test PUT /api/auth/locale en',
+    ]);
+  });
+
+  it('leaves the language alone when its flow never changed it', async () => {
+    const { helper, asked } = await aloneFor({ EMAIL: 'a@soirely.test', PASSWORD: 'pw' });
+    await helper.close();
+    expect(asked).toEqual([]);
+  });
+
+  it('names a step it cannot serve rather than failing inside the harness', async () => {
+    const { helper, ask } = await aloneFor();
+    try {
+      expect(await ask('/language?to=es')).toEqual({
+        error: '/language is not served by this run: it has no setLocale',
+      });
+      expect(await ask('/started?check=one')).toEqual({
+        error: '/started is not served by this run: it has no begun',
+      });
+      expect(await ask('/passed?check=one')).toEqual({
+        error: '/passed is not served by this run: it has no passed',
+      });
+    } finally {
+      await helper.close();
+    }
+  });
+});
+
 describe('the batch helper', () => {
   const helperFor = async (container, open, options = {}) => {
     const { control, ran } = dockerDouble(container);
@@ -4075,6 +4193,17 @@ describe('one Maestro run of a batch', () => {
     };
     return { options, stops, unstarted };
   };
+
+  it('starts the stall clock once the driver has had its time to come up', async () => {
+    const { options } = runOf({ checks: ['home'], stalls: false });
+    const before = Date.now();
+    await runHeld(held, { ...options, driverMs: IOS_DRIVER_STARTUP_MS });
+    expect(options.heard.at).toBeGreaterThanOrEqual(before + IOS_DRIVER_STARTUP_MS);
+
+    const android = runOf({ checks: ['home'], stalls: false });
+    await runHeld(held, { ...android.options, onAndroid: true });
+    expect(android.options.heard.at).toBeLessThan(Date.now() + 1_000);
+  });
 
   it('stops the driver of a run the watchdog stopped, once and on its device, before resuming', async () => {
     const { options, stops } = runOf({ checks: ['home'], stalls: true });
@@ -5129,6 +5258,7 @@ describe('the account flags', () => {
     expect(accountKind(['--no-organisation', '--lang', 'fr'])).toEqual({
       kind: 'no-organisation',
       passed: ['--lang', 'fr'],
+      secondOwner: false,
     });
   });
 
@@ -5144,7 +5274,94 @@ describe('the account flags', () => {
     expect(accountKind([]).kind).toBe('plain');
     expect(accountKind(['--ready']).kind).toBe('ready');
     expect(accountKind(['--two-factor']).kind).toBe('two-factor');
-    expect(accountKind(['--ready', '--two-factor'])).toEqual({ kind: 'two-factor', passed: [] });
+    expect(accountKind(['--ready', '--two-factor'])).toEqual({
+      kind: 'two-factor',
+      passed: [],
+      secondOwner: false,
+    });
+  });
+
+  it('takes --second-owner as --ready, or beside --two-factor', () => {
+    expect(accountKind(['--second-owner'])).toEqual({
+      kind: 'ready',
+      passed: [],
+      secondOwner: true,
+    });
+    expect(accountKind(['--two-factor', '--second-owner']).kind).toBe('two-factor');
+    expect(() => accountKind(['--no-organisation', '--second-owner'])).toThrow(
+      '--no-organisation cannot go with --second-owner',
+    );
+  });
+});
+
+describe('account --second-owner', () => {
+  const ownerApi =
+    (calls) =>
+    async (path, options = {}) => {
+      calls.push({ path, ...options });
+      if (path === '/api/orgs')
+        return { organisations: [{ id: 'org-1', name: 'QA Organisation' }] };
+      if (path.endsWith('/roles'))
+        return {
+          roles: [
+            { id: 'role-admin', seededAs: 'administrator' },
+            { id: 'role-owner', seededAs: 'owner' },
+          ],
+        };
+      if (path === '/api/auth/proof') return { proof: 'PROOF' };
+      if (path.endsWith('/members/invite')) return { invitation: { id: 'inv-1' } };
+      throw new Error(`unexpected ${path}`);
+    };
+
+  it('invites the second account as an Owner with the password proof, and it accepts', async () => {
+    const calls = [];
+    const accepted = [];
+    const made = await secondOwner({
+      owner: ownerApi(calls),
+      password: 'pw',
+      second: async () => ({
+        email: 'b@qa.test',
+        password: 'pw2',
+        session: async (path) => accepted.push(path),
+      }),
+    });
+
+    expect(calls.find((c) => c.path === '/api/auth/proof').body).toEqual({ password: 'pw' });
+    expect(calls.find((c) => c.path === '/api/orgs/org-1/members/invite').body).toEqual({
+      email: 'b@qa.test',
+      roleId: 'role-owner',
+      proof: 'PROOF',
+    });
+    expect(accepted).toEqual(['/api/invitations/inv-1/accept']);
+    expect(made).toEqual({ email: 'b@qa.test', password: 'pw2' });
+  });
+
+  it('refuses before registering anyone when the account owns no QA Organisation', async () => {
+    let registered = false;
+    await expect(
+      secondOwner({
+        owner: async () => ({ organisations: [] }),
+        password: 'pw',
+        second: async () => {
+          registered = true;
+        },
+      }),
+    ).rejects.toThrow('owns no QA Organisation');
+    expect(registered).toBe(false);
+  });
+
+  it('names the second owner in the report', () => {
+    const report = readyReport({
+      email: 'a@qa.test',
+      password: 'pw',
+      accessToken: 'tok',
+      sessionId: 'sess',
+      secret: null,
+      second: { email: 'b@qa.test', password: 'pw2' },
+    });
+
+    expect(report).toContain('owning QA Organisation with a second owner');
+    expect(report).toContain('2nd owner    b@qa.test / pw2');
   });
 });
 
@@ -5489,16 +5706,61 @@ describe('the owner a batch makes organisations as', () => {
   });
 });
 
+describe('driverStartupMs', () => {
+  const host = { ssh: 'me@laptop' };
+
+  it('gives the iOS driver five minutes on a loaded Mac', () => {
+    expect(IOS_DRIVER_STARTUP_MS).toBe(5 * 60_000);
+    expect(driverStartupMs(false, null, {})).toBe(IOS_DRIVER_STARTUP_MS);
+  });
+
+  it("gives an emulator on another computer two minutes, and a local one Maestro's own", () => {
+    expect(REMOTE_DRIVER_STARTUP_MS).toBe(2 * 60_000);
+    expect(driverStartupMs(true, host, {})).toBe(REMOTE_DRIVER_STARTUP_MS);
+    expect(driverStartupMs(true, null, {})).toBe(0);
+  });
+
+  it('keeps what the tester set, on either platform', () => {
+    const env = { MAESTRO_DRIVER_STARTUP_TIMEOUT: '600000' };
+    expect(driverStartupMs(false, null, env)).toBe(600_000);
+    expect(driverStartupMs(true, host, env)).toBe(600_000);
+  });
+});
+
+describe('maestroBudgetMs', () => {
+  it("adds the driver's start to the run's budget", () => {
+    expect(maestroBudgetMs(1, IOS_DRIVER_STARTUP_MS)).toBe(runBudgetMs(1) + IOS_DRIVER_STARTUP_MS);
+    expect(maestroBudgetMs(3, 0)).toBe(runBudgetMs(3));
+  });
+});
+
+describe('clearDriver', () => {
+  it('stops what an earlier run left on the iPhone before a run alone', async () => {
+    const calls = [];
+    await clearDriver(false, 'SIM-1', { stop: (...call) => calls.push(call) });
+    expect(calls).toEqual([['SIM-1', false, { leftOver: true }]]);
+  });
+
+  it('leaves Android alone', async () => {
+    const calls = [];
+    await clearDriver(true, 'emulator-5554', { stop: (...call) => calls.push(call) });
+    expect(calls).toEqual([]);
+  });
+});
+
 describe('maestroDriverEnv', () => {
   const host = { ssh: 'me@laptop' };
 
-  it('gives the driver two minutes to start on another computer', () => {
-    expect(maestroDriverEnv(host, {})).toEqual({ MAESTRO_DRIVER_STARTUP_TIMEOUT: '120000' });
+  it('tells Maestro the time driverStartupMs gives', () => {
+    expect(maestroDriverEnv(false, null, {})).toEqual({ MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000' });
+    expect(maestroDriverEnv(true, host, {})).toEqual({ MAESTRO_DRIVER_STARTUP_TIMEOUT: '120000' });
   });
 
   it('keeps what the caller set, and leaves a local emulator to Maestro', () => {
-    expect(maestroDriverEnv(host, { MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000' })).toEqual({});
-    expect(maestroDriverEnv(null, {})).toEqual({});
+    const env = { MAESTRO_DRIVER_STARTUP_TIMEOUT: '600000' };
+    expect(maestroDriverEnv(false, null, env)).toEqual({});
+    expect(maestroDriverEnv(true, host, env)).toEqual({});
+    expect(maestroDriverEnv(true, null, {})).toEqual({});
   });
 });
 
@@ -5681,6 +5943,28 @@ describe('setUpLocalEmulators', () => {
       'hw.ramSize=4096\n',
     );
     expect(existsSync(join(home, 'Soirely_QA_Tablet.avd'))).toBe(false);
+  });
+  it('makes an AVD that names its own image only once the image is installed', () => {
+    const home = mkdtempSync(join(tmpdir(), 'avd-'));
+    const tools = {
+      sdk: join(home, 'sdk'),
+      avdmanager: join(home, 'sdk/cmdline-tools/latest/bin/avdmanager'),
+      vars: { ANDROID_AVD_HOME: home },
+      env: {},
+    };
+    const image = 'system-images;android-30;google_apis;arm64-v8a';
+    const printed = [];
+    const log = vi
+      .spyOn(console, 'log')
+      .mockImplementation((...args) => printed.push(args.join(' ')));
+    try {
+      setUpLocalEmulators(tools, [{ ...API30_EMULATOR, image }], []);
+    } finally {
+      log.mockRestore();
+    }
+    expect(printed).toContain(
+      `  Soirely_QA_Phone_API30: not made, ${image} is not installed: sdkmanager "${image}"`,
+    );
   });
 });
 

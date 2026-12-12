@@ -203,6 +203,15 @@ final readonly class GuestMessageSender
         return $pressed->add(new DateInterval(self::COUNTDOWN_UNSHOWN));
     }
 
+    /** Rounded up, because due_at keeps whole seconds: cut down, it would take up to a second of the host's ten, and a Cancel in the last one would come too late (sc-134137). */
+    public static function shownUntil(DateTimeImmutable $now): DateTimeImmutable
+    {
+        $until = $now->add(new DateInterval(self::COUNTDOWN));
+        $second = $until->setTime((int) $until->format('G'), (int) $until->format('i'), (int) $until->format('s'));
+
+        return $second < $until ? $second->modify('+1 second') : $second;
+    }
+
     /** @return array<string, mixed> the check's figures, as the check answers them */
     public static function checkOf(GuestMessagePlan $plan): array
     {

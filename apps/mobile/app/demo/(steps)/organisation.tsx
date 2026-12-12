@@ -15,6 +15,8 @@ import { Heading, Plain, Says } from '../../../src/steps/Lines.tsx';
 import { SelectRow } from '../../../src/demo/SelectRow.tsx';
 import { COUNTRY_BLANK, startCountry } from '../../../src/demo/signUpChecks.ts';
 import { tokens } from '../../../src/theme/tokens.ts';
+import { TermsLine } from '../../../src/demo/termsAtFounding/TermsLine.tsx';
+import { termsModeOf, termsNameOf } from '../../../src/demo/termsAtFounding/terms.ts';
 
 export default function Organisation() {
   const { state, via } = useLocalSearchParams<{ state?: string; via?: string }>();
@@ -25,11 +27,16 @@ export default function Organisation() {
   return <OwnOrganisation />;
 }
 
-/** The organisation on its own step: its name, and its country set from the phone's region. */
+/** The organisation on its own step: its name, and its country set from the phone's region; Continue founds it, so sc-150522's Terms line sits over it, naming no organisation (pm, #153042), unless ?terms=unpublished. */
 function OwnOrganisation() {
-  const { via, region } = useLocalSearchParams<{ via?: string; region?: string }>();
+  const { via, region, terms } = useLocalSearchParams<{
+    via?: string;
+    region?: string;
+    terms?: string;
+  }>();
   const short = via === 'google';
-  const [name, setName] = useState('');
+  const [name, setName] = useState(() => (terms == null ? '' : termsNameOf(terms)));
+  const lined = termsModeOf(terms) !== 'unpublished';
   const [country, setCountry] = useState(() => startCountry(region));
   const [blank, setBlank] = useState(false);
   const [noCountry, setNoCountry] = useState(false);
@@ -59,7 +66,12 @@ function OwnOrganisation() {
           step={short ? [1, 2] : [3, 4]}
         />
       }
-      foot={<PrimaryButton label="Continue" onPress={next} testID="demo.continue" />}
+      foot={
+        <View style={styles.foot}>
+          {lined && <TermsLine name="" testID="demo.organisation.terms" />}
+          <PrimaryButton label="Continue" onPress={next} testID="demo.continue" />
+        </View>
+      }
     >
       <Heading title="Your organisation" />
       <View style={styles.first}>
@@ -146,6 +158,7 @@ function Managed({ step, short }: { step: ReturnType<typeof managedStep>; short:
 }
 
 const styles = StyleSheet.create({
+  foot: { gap: tokens.spaceXs },
   first: { marginTop: tokens.space3xl },
   next: { marginTop: tokens.spaceXxl },
   managed: { marginTop: tokens.space3xl, gap: tokens.spaceXl },

@@ -225,6 +225,7 @@ function Room({
   const nextRef = useRef<ViewInstance | null>(null);
   const endRef = useRef<ViewInstance | null>(null);
   const startRef = useRef<ViewInstance | null>(null);
+  const thresholdsRef = useRef<ViewInstance | null>(null);
   const titleRef = useRef<ViewInstance | null>(null);
   const refusalRef = useRef<ViewInstance | null>(null);
   const focusTo = useRef<Focus>(null);
@@ -395,6 +396,7 @@ function Room({
           nextRef={nextRef}
           endRef={endRef}
           startRef={startRef}
+          thresholdsRef={thresholdsRef}
           wide={wide}
           onThresholds={() => setThresholdsOpen((open) => !open)}
           onStart={() => {
@@ -515,7 +517,7 @@ function Room({
           phase={room.phase}
           shape={shape}
           top={top}
-          backRef={backRef}
+          topRefs={[backRef, startRef, fireRef, nextRef, endRef, thresholdsRef]}
           contentStyle={contentStyle}
           onTeam={onTeam}
         />
@@ -641,6 +643,7 @@ function Bar({
   nextRef,
   endRef,
   startRef,
+  thresholdsRef,
   wide,
   onThresholds,
   onStart,
@@ -659,6 +662,7 @@ function Bar({
   nextRef: RefObject<ViewInstance | null>;
   endRef: RefObject<ViewInstance | null>;
   startRef: RefObject<ViewInstance | null>;
+  thresholdsRef: RefObject<ViewInstance | null>;
   wide: boolean;
   onThresholds: () => void;
   onStart: () => void;
@@ -758,6 +762,7 @@ function Bar({
         <View style={styles.thresholds}>
           <View style={styles.start}>
             <QuietButton
+              ref={thresholdsRef}
               label={`${t('service.run.thresholds')} ${thresholdsOpen ? '▴' : '▾'}`}
               accessibilityLabel={t('service.run.thresholds')}
               onPress={onThresholds}

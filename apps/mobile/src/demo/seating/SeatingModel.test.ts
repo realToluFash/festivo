@@ -70,6 +70,7 @@ import {
   ringOut,
   stackOn,
   tipPlace,
+  tipArea,
 } from './SeatingGeometry.ts';
 import {
   SEATING_STATES,
@@ -2489,6 +2490,41 @@ describe('the drag label flips rather than be cut off (sc-150266)', () => {
     expect(tipPlace({ x: 400, y: 50 }, 280, 30, { x: 0, y: 60, w: 1000, h: 540 }).y).toBe(80);
   });
 
+  it('sits whole against the edge where its point is past it', () => {
+    expect(tipPlace({ x: 1085, y: 200 }, 280, 30, area).x).toBe(720);
+    expect(tipPlace({ x: 400, y: 640 }, 280, 30, area).y).toBe(570);
+  });
+
+  it('flips above at the top of the controls at the foot, not at the bottom wall', () => {
+    const overFoot = { x: 0, y: 0, w: 1000, h: 528 };
+
+    expect(tipPlace({ x: 400, y: 460 }, 280, 30, overFoot).y).toBe(490);
+    expect(tipPlace({ x: 400, y: 470 }, 280, 30, overFoot).y).toBe(410);
+    expect(tipPlace({ x: 400, y: 470 }, 280, 30, area).y).toBe(500);
+  });
+
+  it('is held to the room between its bar and the top of the measured controls at its foot', () => {
+    expect(tipArea(1000, 600, null, null)).toEqual({ x: 0, y: 0, w: 1000, h: 600 });
+    expect(tipArea(1000, 600, null, 528)).toEqual({ x: 0, y: 0, w: 1000, h: 528 });
+    expect(tipArea(1000, 600, { bottom: 60 }, 528)).toEqual({ x: 0, y: 60, w: 1000, h: 468 });
+    expect(tipArea(1000, 600, null, 700).h).toBe(600);
+    expect(tipArea(1000, 600, { bottom: 60 }, 40).h).toBe(0);
+    const room = readFileSync(join(__dirname, 'SeatingRoom.tsx'), 'utf8');
+    expect(room).toContain('area={tipArea(width, height, bar, foot)}');
+    const tablet = readFileSync(join(__dirname, 'SeatingTablet.tsx'), 'utf8');
+    expect(tablet).toContain('const foot = tops.length === 0 ? null : Math.min(...tops);');
+    expect(tablet).toContain('foot={foot}');
+    expect(tablet).toContain(
+      '<View style={style} onLayout={(e) => onFoot(part, e.nativeEvent.layout.y)}>',
+    );
+    for (const part of ['add', 'zoom', 'map', 'addMenu'])
+      expect(tablet, part).toMatch(new RegExp(`<FootPart\\s+part="${part}"\\s+onFoot={onFoot}`));
+    expect(tablet.match(/<Pop m={m} go={go} out(={false})? onFoot={onFoot} \/>/g)).toHaveLength(2);
+    expect(tablet.match(/<FootPart\b/g)).toHaveLength(4);
+    expect(tablet).toContain('inside={inside} onHold={onHold} onFoot={onFoot} />');
+    expect(tablet).toMatch(/onBar={setBarBox}\s+onFoot={onFoot}/);
+  });
+
   const TABLETS = [
     ['landscape', 880, 700],
     ['landscape', 1066, 900],
@@ -2503,6 +2539,7 @@ describe('the drag label flips rather than be cut off (sc-150266)', () => {
     ['dragCorner', 'left', 'above', FRENCH_FEET],
     ['resizeRight', 'left', 'below', 'Largeur 13 pi 1 po'],
   ] as const;
+  const FOOT = tokens.spaceXl + 48 + 2 * tokens.spaceXxs;
   const tipSize = (words: string) => ({ w: words.length * 13 * 0.6 + 2 * tokens.spaceMd, h: 30 });
 
   it.each(FLIPS)(
@@ -2514,13 +2551,13 @@ describe('the drag label flips rather than be cut off (sc-150266)', () => {
         const point = { x: v.ox + m.tip!.at.x * v.s, y: v.oy + m.tip!.at.y * v.s };
         for (const words of [m.tip!.words, french]) {
           const size = tipSize(words);
-          const p = tipPlace(point, size.w, size.h, { x: 0, y: 0, w, h });
+          const p = tipPlace(point, size.w, size.h, tipArea(w, h, null, h - FOOT));
           expect(p.x < point.x ? 'left' : 'right', `${state} ${w}×${h} ${words}`).toBe(across);
           expect(p.y < point.y ? 'above' : 'below', `${state} ${w}×${h} ${words}`).toBe(down);
           expect(p.x).toBeGreaterThanOrEqual(0);
           expect(p.x + size.w).toBeLessThanOrEqual(w);
           expect(p.y).toBeGreaterThanOrEqual(0);
-          expect(p.y + size.h).toBeLessThanOrEqual(h);
+          expect(p.y + size.h).toBeLessThanOrEqual(h - FOOT);
         }
       }
     },
@@ -2544,5 +2581,32 @@ describe('the drag label flips rather than be cut off (sc-150266)', () => {
         expect(v.ox + it.x * v.s + across, `${state} ${w}×${h}`).toBeLessThanOrEqual(w);
       }
     }
+  });
+});
+
+describe('a stack measured off the canvas by its edges (sc-152731)', () => {
+  const canvas = { x: -0.3, y: 0.3, w: 400.1, h: 300.3 };
+  const off = { x: 12.3, y: -40 };
+  const clean = { x: 33.3, y: 100.1 };
+
+  it('takes bottom left when it is wholly on the canvas at a fractional pan', () => {
+    const one = [off, off, { x: 12.3, y: 100.1 }, clean, clean, clean];
+
+    expect(clearStack([one], 30, 22, [], canvas)).toBe(2);
+  });
+
+  it('counts a pill whose edge lies on the canvas’s edge as on it', () => {
+    const one = [off, off, { x: 12.3, y: 0.3 }, clean, clean, clean];
+
+    expect(clearStack([one], 30, 22, [], canvas)).toBe(2);
+  });
+
+  it('still counts the part of a pill past the canvas’s edge', () => {
+    const one = [
+      { x: -10.3, y: 100.1 },
+      { x: -4.3, y: 100.1 },
+    ];
+
+    expect(clearStack([one], 30, 22, [], canvas)).toBe(1);
   });
 });

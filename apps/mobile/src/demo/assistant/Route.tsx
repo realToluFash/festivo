@@ -15,12 +15,13 @@ export function AssistantRoute() {
   const params = useLocalSearchParams<{ state?: string; draft?: string }>();
   const drafting = draftStateOf(params.draft);
   const state = assistantStateOf(params.state);
+  const start = startOf(state);
 
   return (
     <EventsShell>
       {drafting == null ? (
-        <AssistantProvider key={state} start={startOf(state)}>
-          <EventScreen id={eventOf(null)} state={null} area="guests" guests="inUse" />
+        <AssistantProvider key={state} start={start}>
+          <EventScreen id={eventOf(null)} state={null} area={start.area} guests="inUse" />
         </AssistantProvider>
       ) : (
         <Drafting key={drafting} state={drafting} />

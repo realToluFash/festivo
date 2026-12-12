@@ -429,7 +429,7 @@ Maestro's `tapOn` fails the flow when the id is not on screen, so a stale flow c
 pass on the harness before it reaches the product (sc-29072, twice). A screen that drops a
 state drops that state's screenshot from the flows too.
 
-**Never verify in a browser unless asked.** Use `tsc --noEmit`, the affected suites, and a
+**Never verify in a browser unless asked.** Use `tsc --noEmit`, the affected test files, and a
 reading of the branch you did not change. Put the judgement in a **pure function with
 tests** — the layout classifier is the model: that is the check that survives the session,
 and a screenshot cannot catch what it catches. State plainly what you did and did not
@@ -512,7 +512,7 @@ missing list is ambiguous.
 
 ## 11. Before you report done
 
-- `tsc --noEmit` clean for the files touched; the screen's suites green; locale parity
+- `tsc --noEmit` clean for the files touched; the screen's own tests green; locale parity
   green.
 - Every layout its codebase owns is written deliberately, and you can say what changes at
   each.

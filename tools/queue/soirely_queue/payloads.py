@@ -224,8 +224,8 @@ def conflict(p, pr, story, row):
     p.add("", f"It conflicts with main, so it can neither be reviewed as it will land nor merge. "
               f"In your checkout, on {pr['branch']}: `git fetch origin && git merge origin/main`. "
               "Resolve each file so both changes survive: what main has is merged, and what "
-              "the branch has is yours. Run the suites the files touch, commit the merge, and "
-              "push. Bring main in by merging, not by rebasing. A branch of your own that you "
+              "the branch has is yours. Run the tests for the files you resolved, never a "
+              "whole suite, commit the merge, and push. Bring main in by merging, not by rebasing. A branch of your own that you "
               "have rewritten is pushed with `--force-with-lease`, never `--force`. "
               + ("The green checks on the new head wake you to merge." if p.role in R.LINGUISTS
                  else "A push after a pass voids it, and the lead reviews the new head."))
@@ -370,6 +370,14 @@ def render(p, db, row, cache):
         if p.role in R.DEVS + R.TESTERS and story["state"] in CLAIMABLE:
             return next_lines(p, f"{SQ} {p.role} claim sc-{story['id']}",
                               f"{SQ} {p.role} done {row['id']} --note \"<one line>\"")
+        return next_lines(p, f"{SQ} {p.role} done {row['id']} --note \"<one line>\"")
+    if kind == store.OWNER:
+        if story:
+            story_for(p, db, story, p.role)
+            p.add("")
+        p.add("The owner put this in your queue from sq web:", f"  {row['reason']}", "",
+              "Do what it asks, and say what you did in the note; if it is not yours to do, "
+              "say whose it is.")
         return next_lines(p, f"{SQ} {p.role} done {row['id']} --note \"<one line>\"")
     if kind == "machine":
         p.add(f"You are {row['pool']}: this machine only. Never run a command against another "
