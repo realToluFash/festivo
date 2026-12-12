@@ -519,6 +519,8 @@ function ScheduleView({
       return orderBefore == null ? back : restoreOrder(back, orderBefore);
     });
     setSaid(MW.undone);
+    setMoved(null);
+    focusAfter.current = `ro-grip-${moved.id}`;
   }
 
   function openAdd() {

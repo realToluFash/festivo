@@ -113,6 +113,14 @@ describe('Move on the night at a desk (sc-3894)', () => {
     );
   });
 
+  it('takes Undo away once the move is undone', SLOW, async () => {
+    await open('move_no_times');
+    fireEvent.click(screen.getByRole('button', { name: 'Move' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.getAllByText(/Move undone\./).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
+
   it('takes Undo away once it is refused', SLOW, async () => {
     await open('move_undo_deleted');
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));

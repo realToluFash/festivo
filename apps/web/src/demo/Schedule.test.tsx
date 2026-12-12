@@ -744,6 +744,16 @@ describe('Undo after a move that kept times, and the order held (sc-3894)', () =
     ]);
   });
 
+  it('takes Undo away once the move is undone', SLOW, async () => {
+    await open('moveNoTimes');
+    const move = screen.getByRole('dialog', { name: 'Move Lights down' });
+    fireEvent.click(within(move).getByRole('button', { name: 'Move' }));
+    fireEvent.click(button('Undo') as HTMLElement);
+    expect(screen.getAllByText(/^Move undone\./).length).toBeGreaterThan(0);
+    expect(button('Undo')).toBeNull();
+    expect(document.activeElement?.id).toBe('ro-grip-lights');
+  });
+
   it('takes Undo away once it is refused, so the move stands', SLOW, async () => {
     await open('moveUndoDeleted');
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));

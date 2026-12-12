@@ -287,6 +287,9 @@ function NightBody({
     }
     setNotUndone(null);
     setNight(pressUndoMove(night, moved.trackId, moved.changes, moved.order));
+    setMoved(null);
+    const row = rows.get(moved.id);
+    window.setTimeout(() => row?.focus());
   };
   const touch = (item: string) => {
     const title = moved?.trackId === id ? touchedBy(moved, item) : null;
