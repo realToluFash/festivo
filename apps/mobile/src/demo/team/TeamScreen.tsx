@@ -18,18 +18,14 @@ import { SHEET_GRABBER_STRIP, Sheet, SheetScrollView } from '../../components/Sh
 import { PageToast } from '../../components/Summary.tsx';
 import { Text } from '../../components/Text.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
+import { serviceTabsFor } from '../../kit/serviceTabs.ts';
 import { useLayout } from '../../layout/useLayout.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
 import { FitTabBar } from '../undoDock/UndoDock.tsx';
-import {
-  type ServiceTab,
-  type TabLanguage,
-  tabLanguageOf,
-  undoScale,
-} from '../undoDock/undoDockRules.ts';
+import { type TabLanguage, tabLanguageOf, undoScale } from '../undoDock/undoDockRules.ts';
 import { Glyph } from '../queue/QueueParts.tsx';
 import {
   CHOOSE_LINE,
@@ -234,7 +230,7 @@ function Team({
       </ScrollView>
       <View onLayout={(e) => setBar(e.nativeEvent.layout.height)}>
         <FitTabBar
-          tabs={tabsOf(s.manage, phone)}
+          tabs={serviceTabsFor({ phone, manage: s.manage })}
           current={s.manage ? 'team' : phone ? 'floor' : 'service'}
           onPick={() => {}}
           bottom={Math.max(insets.bottom, tokens.spaceSm)}
@@ -294,15 +290,6 @@ function Header({ s, phone }: { s: TeamState; phone: boolean }) {
       </View>
     </View>
   );
-}
-
-const SERVICE_TABS: readonly ServiceTab[] = ['next', 'floor', 'service', 'team'];
-
-/** Without service.manage there is no Team tab, and a phone has no Service tab either (sc-34107, Decided 9 Dec). */
-function tabsOf(manage: boolean, phone: boolean): readonly ServiceTab[] {
-  if (manage) return SERVICE_TABS;
-
-  return SERVICE_TABS.filter((t) => t !== 'team' && (!phone || t !== 'service'));
 }
 
 function PlaceRow({
