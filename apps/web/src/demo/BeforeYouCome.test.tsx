@@ -23,8 +23,8 @@ async function open(state?: string): Promise<void> {
 
 const mail = () => screen.getByRole('region', { name: 'The email in a desktop mail client' });
 const LONG =
-  'Chief Olusegun Adebayo-Williams and Dr. Funmilayo Adebayo-Williams: Golden Wedding Thanksgiving is on November 14, 2026, 17:00 at The Grand Ballroom, Eko Hotel.';
-const SHORT = 'Ada and Tunde: Our wedding is on November 14, 2026, 17:00 at Eko Hotel.';
+  'Chief Olusegun Adebayo-Williams and Dr. Funmilayo Adebayo-Williams: Golden Wedding Thanksgiving is on November 14, 2026, 17:00 at The Lancaster Ballroom, The Savoy.';
+const SHORT = 'Ada and Tunde: Our wedding is on November 14, 2026, 17:00 at The Savoy.';
 const LINK = ' Your details and check-in code: https://soirely.com/g/k3Vq9TzX2mLp8RwY4nB7cA';
 const TAP = ' Tap My page for your details and check-in code.';
 

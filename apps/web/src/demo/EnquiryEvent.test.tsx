@@ -216,12 +216,12 @@ describe('New event filled in from an enquiry (sc-31232)', () => {
     );
   });
 
-  it('falls back to NGN with New event’s own help when JPY is not offered', async () => {
+  it('falls back to GBP with New event’s own help when JPY is not offered', async () => {
     filled('currency-not-offered');
 
     await screen.findByRole('textbox', { name: /Event name/ });
     expect((screen.getByRole('combobox', { name: 'Currency' }) as HTMLSelectElement).value).toBe(
-      'NGN',
+      'GBP',
     );
     expect(screen.getByText('Filled in from Ire Events’s settings.')).toBeDefined();
   });

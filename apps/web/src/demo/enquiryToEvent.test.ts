@@ -74,11 +74,11 @@ describe('filledFrom (sc-31232)', () => {
       described: '',
       start: { date: '2027-02-14', time: '' },
       end: { date: '2027-02-14', time: '' },
-      venueName: 'Victoria Island, Lagos',
+      venueName: 'Mayfair, London',
       venueAddress: '',
       note: '',
-      timeZone: 'Africa/Lagos',
-      currency: 'NGN',
+      timeZone: 'Europe/London',
+      currency: 'GBP',
       lead: 'Tunde Bakare',
       currencyFrom: 'budget',
     });
@@ -93,7 +93,7 @@ describe('filledFrom (sc-31232)', () => {
     expect(filled.end).toEqual({ date: '', time: '' });
     expect(filled.venueName).toBe('');
     expect(filled.hosts).toEqual(['Chinedu Eze']);
-    expect(filled.currency).toBe('NGN');
+    expect(filled.currency).toBe('GBP');
     expect(filled.currencyFrom).toBe('organisation');
     expect(filled.lead).toBeNull();
   });
@@ -109,7 +109,7 @@ describe('filledFrom (sc-31232)', () => {
       `Oluwaseun Adebayo-Williams & Chiamaka Nwosu-Okonkwo, bride ${BRIDE}`,
     ]);
     expect(filled.venueName).toBe(
-      'The Civic Centre, Ozumba Mbadiwe Avenue, Victoria Island, Lagos, the main hall and the garden behind it, with the marque',
+      'Fulham Palace, Bishop’s Avenue, Fulham, London SW6, the Great Hall and the walled garden behind it, with the marquee on',
     );
     expect(filled.currencyFrom).toBe('organisation');
   });
@@ -117,7 +117,7 @@ describe('filledFrom (sc-31232)', () => {
   it('takes a budget’s currency New event offers, and the organisation’s for one it does not', () => {
     expect(fill(SOURCES.ada)).toMatchObject({ currency: 'GBP', currencyFrom: 'budget' });
     expect(fill(SOURCES.lucia)).toMatchObject({ currency: 'EUR', currencyFrom: 'budget' });
-    expect(fill(SOURCES.kenji)).toMatchObject({ currency: 'NGN', currencyFrom: 'organisation' });
+    expect(fill(SOURCES.kenji)).toMatchObject({ currency: 'GBP', currencyFrom: 'organisation' });
   });
 
   it('names a lead only when the assignee is a Member', () => {
@@ -191,8 +191,8 @@ describe('the states (sc-31232)', () => {
       name: 'Bisi Adebayo · Anniversary',
       status: 'draft',
       hosts: ['Bisi Adebayo'],
-      currency: 'NGN',
-      timeZone: 'Africa/Lagos',
+      currency: 'GBP',
+      timeZone: 'Europe/London',
     });
     expect(fromEnquiryShown('from-enquiry')).toBe(true);
     expect(fromEnquiryShown('from-enquiry-hidden')).toBe(false);

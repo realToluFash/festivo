@@ -17,7 +17,7 @@ import {
 import { VIEWERS } from './settings.ts';
 
 const LOCALE = 'en-US';
-const LAGOS = 'Africa/Lagos';
+const LONDON = 'Europe/London';
 const view = (state: string) => domainsStart(state).view;
 const card = (state: string, viewer = VIEWERS.folake) => domainsCard(view(state), viewer, LOCALE);
 const named = (state: string, name: string): Domain => {
@@ -51,16 +51,16 @@ describe('Email domains (sc-560, sc-563)', () => {
   });
 
   it('says where each domain stands, from its own instant', () => {
-    expect(domainLine(named('domains', 'ire.events'), LOCALE, LAGOS)).toBe(
+    expect(domainLine(named('domains', 'ire.events'), LOCALE, LONDON)).toBe(
       'Proved Tuesday, Oct 6 at 11:02 GMT+1',
     );
-    expect(domainLine(named('domains', 'ireevents.com'), LOCALE, LAGOS)).toBe(
+    expect(domainLine(named('domains', 'ireevents.com'), LOCALE, LONDON)).toBe(
       'We check every hour until Friday, Oct 23 at 16:45 GMT+1',
     );
-    expect(domainLine(named('ed_failed', 'ireevents.com'), LOCALE, LAGOS)).toBe(
+    expect(domainLine(named('ed_failed', 'ireevents.com'), LOCALE, LONDON)).toBe(
       'We stopped checking on Monday, Oct 12 at 09:30 GMT+1. Verify still works.',
     );
-    expect(domainLine(named('ed_lapsing', 'ire.events'), LOCALE, LAGOS)).toBe(
+    expect(domainLine(named('ed_lapsing', 'ire.events'), LOCALE, LONDON)).toBe(
       'Put it back by Saturday, Oct 31 at 14:20 GMT+1',
     );
   });
@@ -70,7 +70,7 @@ describe('Email domains (sc-560, sc-563)', () => {
     expect(card('ed_lapsing', VIEWERS.julien).line).toContain(
       'Put it back by Saturday, Oct 31 at 13:20 GMT,',
     );
-    expect(domainLine(named('ed_lapsing', 'ire.events'), LOCALE, 'Europe/London')).toBe(
+    expect(domainLine(named('ed_lapsing', 'ire.events'), LOCALE, 'Europe/Paris')).toBe(
       'Put it back by Saturday, Oct 31 at 13:20 GMT',
     );
   });
@@ -140,7 +140,7 @@ describe('Email domains (sc-560, sc-563)', () => {
   });
 
   it('keeps accounts to Ire Events from 14 days on, cancelled or turned off at once', () => {
-    expect(confirmWords('ire.events', LOCALE, LAGOS)).toEqual({
+    expect(confirmWords('ire.events', LOCALE, LONDON)).toEqual({
       title: 'Limit ire.events accounts to Ire Events?',
       lines: [
         'From Monday, Nov 2 at 10:12 GMT+1, 14 days from now, an account whose main email address is at ire.events can only be a member of Ire Events.',

@@ -29,7 +29,7 @@ import {
 import { VIEWERS } from './settings.ts';
 
 const LOCALE = 'en-US';
-const LAGOS = 'Africa/Lagos';
+const LONDON = 'Europe/London';
 const NOTICE = '2026-10-17T14:20:00+01:00';
 const page = (state: string, viewer = VIEWERS.folake) => dataStart(state, viewer, LOCALE).page;
 
@@ -37,7 +37,7 @@ describe('retention’s rules (sc-30194)', () => {
   it('dates an event’s end with its year, as a run reaches back across years (#143178)', () => {
     const old = { id: 'old', name: 'Ada’s launch', endedAt: '2025-11-05T22:00:00+01:00' };
 
-    expect(endedWords(old, 'Africa/Lagos', 'en-GB')).toBe('Ended Wednesday, 5 Nov 2025');
+    expect(endedWords(old, 'Europe/London', 'en-GB')).toBe('Ended Wednesday, 5 Nov 2025');
   });
 
   it('offers exactly the AC’s periods', () => {
@@ -76,13 +76,13 @@ describe('retention’s rules (sc-30194)', () => {
   it('writes one instant in each reader’s own zone, or labelled UTC with none', () => {
     const run = runAfter(NOTICE);
 
-    expect(instantWords(run, 'Africa/Lagos', LOCALE)).toBe('Saturday, Oct 24 at 14:20 GMT+1');
-    expect(instantWords(run, 'Europe/London', LOCALE)).toBe('Saturday, Oct 24 at 14:20 BST');
+    expect(instantWords(run, 'Europe/London', LOCALE)).toBe('Saturday, Oct 24 at 14:20 GMT+1');
+    expect(instantWords(run, 'Europe/Paris', LOCALE)).toBe('Saturday, Oct 24 at 14:20 BST');
     expect(instantWords(run, null, LOCALE)).toBe('Saturday, Oct 24 at 13:20 UTC');
-    expect(instantWords('2026-10-31T13:20:00Z', 'Europe/London', LOCALE)).toBe(
+    expect(instantWords('2026-10-31T13:20:00Z', 'Europe/Paris', LOCALE)).toBe(
       'Saturday, Oct 31 at 13:20 GMT',
     );
-    expect(nextRunLine(run, 'Africa/Lagos', LOCALE)).toBe(
+    expect(nextRunLine(run, 'Europe/London', LOCALE)).toBe(
       'Next run · Saturday, Oct 24 at 14:20 GMT+1',
     );
   });
@@ -105,7 +105,7 @@ describe('retention’s rules (sc-30194)', () => {
     const crossing = { id: 'crossing', name: 'Crossing', endedAt: '2026-07-20T12:00:00+01:00' };
     const off = { ...page('rt_off'), events: [crossing] };
 
-    expect(questionOf(off, '90 days', LAGOS, LOCALE).line).toBe(
+    expect(questionOf(off, '90 days', LONDON, LOCALE).line).toBe(
       '1 event will have ended at least 90 days before the first run, on Saturday, Oct 24 at 14:20 GMT+1, so its guests are in it.',
     );
   });
@@ -113,17 +113,17 @@ describe('retention’s rules (sc-30194)', () => {
   it('says owners and admins are emailed now only when the first run has events to name', () => {
     const off = page('rt_off');
 
-    expect(questionOf(off, '90 days', 'Africa/Lagos', LOCALE).emailed).toBe(
+    expect(questionOf(off, '90 days', 'Europe/London', LOCALE).emailed).toBe(
       'Owners and admins are emailed now.',
     );
-    expect(questionOf(off, '365 days', 'Africa/Lagos', LOCALE).emailed).toBe(
+    expect(questionOf(off, '365 days', 'Europe/London', LOCALE).emailed).toBe(
       'Owners and admins are emailed 7 days before any run with events in it.',
     );
   });
 
   it('replaces the run already noticed when the period changes', () => {
     const on = page('rt_on');
-    const asked = questionOf(on, '180 days', 'Africa/Lagos', LOCALE);
+    const asked = questionOf(on, '180 days', 'Europe/London', LOCALE);
 
     expect(asked.replaces).toBe('It replaces the run on Saturday, Oct 24 at 14:20 GMT+1.');
     expect(asked.line).toContain('on Monday, Oct 26 at 10:12 GMT+1');
@@ -137,7 +137,7 @@ describe('retention’s rules (sc-30194)', () => {
 
     expect(off).toMatchObject({ period: 'Off', runAt: null, run: [] });
     expect(off.held).toHaveLength(1);
-    expect(cardOf(off, VIEWERS.folake, LAGOS, LOCALE).line).toBe(
+    expect(cardOf(off, VIEWERS.folake, LONDON, LOCALE).line).toBe(
       'Turned off. The next run is cancelled.',
     );
   });
@@ -186,7 +186,7 @@ describe('retention’s rules (sc-30194)', () => {
 
     expect(off).toMatchObject({ period: 'Off', runAt: null, run: [], said: null });
     expect(off.held).toEqual([SAMPLE_HOLD]);
-    expect(questionOf(off, '90 days', LAGOS, LOCALE).events.map((event) => event.id)).toEqual([
+    expect(questionOf(off, '90 days', LONDON, LOCALE).events.map((event) => event.id)).toEqual([
       'adunni',
       'lumen',
     ]);
@@ -194,7 +194,7 @@ describe('retention’s rules (sc-30194)', () => {
     const after = page('rt_off_released');
     expect(after.held).toEqual([]);
     expect(after.said).toBe('Released. Tola & Seun’s wedding is no longer held back.');
-    expect(questionOf(after, '90 days', LAGOS, LOCALE).events.map((event) => event.id)).toEqual([
+    expect(questionOf(after, '90 days', LONDON, LOCALE).events.map((event) => event.id)).toEqual([
       'tola',
       'adunni',
       'lumen',
@@ -207,7 +207,7 @@ describe('retention’s rules (sc-30194)', () => {
     expect(left).toMatchObject({ plan: 'free', period: '90 days', runAt: null, run: [] });
     expect(left.held).toEqual([SAMPLE_HOLD]);
     for (const viewer of [VIEWERS.folake, VIEWERS.julien])
-      expect(cardOf(left, viewer, LAGOS, LOCALE)).toEqual({
+      expect(cardOf(left, viewer, LONDON, LOCALE)).toEqual({
         says: 'Guests’ details are kept after an event',
         line: 'Switched off on Sunday, Oct 18, when Ire Events left Enterprise. The period and the held events are kept as they were, and retention comes back on with Enterprise.',
         step: null,
@@ -217,7 +217,7 @@ describe('retention’s rules (sc-30194)', () => {
 
   it('does not put a released event in the run its notice did not name, but in the one after', () => {
     const held = page('rt_held');
-    const after = released(held, SAMPLE_HOLD, 'Africa/Lagos', LOCALE);
+    const after = released(held, SAMPLE_HOLD, 'Europe/London', LOCALE);
 
     expect(after.held).toEqual([]);
     expect(after.run).toEqual(held.run);
@@ -228,21 +228,21 @@ describe('retention’s rules (sc-30194)', () => {
   });
 
   it('says what each viewer can do on the card', () => {
-    expect(cardOf(page('rt_off'), VIEWERS.folake, LAGOS, LOCALE).step).toBe('choose');
-    expect(cardOf(page('rt_off'), VIEWERS.julien, LAGOS, LOCALE)).toMatchObject({
+    expect(cardOf(page('rt_off'), VIEWERS.folake, LONDON, LOCALE).step).toBe('choose');
+    expect(cardOf(page('rt_off'), VIEWERS.julien, LONDON, LOCALE)).toMatchObject({
       line: 'Only an owner can turn this on.',
       step: null,
     });
-    expect(cardOf(page('rt_locked'), VIEWERS.julien, LAGOS, LOCALE)).toMatchObject({
+    expect(cardOf(page('rt_locked'), VIEWERS.julien, LONDON, LOCALE)).toMatchObject({
       says: 'Available on Enterprise',
       step: 'contact',
     });
-    expect(cardOf(page('rt_on'), VIEWERS.folake, LAGOS, LOCALE)).toMatchObject({
+    expect(cardOf(page('rt_on'), VIEWERS.folake, LONDON, LOCALE)).toMatchObject({
       says: 'Guests’ details are erased 90 days after an event ends',
       line: '2 events are in the next run.',
       step: null,
     });
-    expect(cardOf(page('rt_on_empty'), VIEWERS.folake, LAGOS, LOCALE).line).toBe(
+    expect(cardOf(page('rt_on_empty'), VIEWERS.folake, LONDON, LOCALE).line).toBe(
       'No event is in the next run.',
     );
   });

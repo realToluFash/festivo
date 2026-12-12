@@ -2093,7 +2093,7 @@ describe('Today at a desk (sc-29092)', () => {
     expect(
       screen.getByRole('heading', {
         level: 1,
-        name: 'Drinks reception on the garden terrace with the string quartet, canapés from the Lagos kitchen and the first photographs',
+        name: 'Drinks reception on the garden terrace with the string quartet, canapés from the Peckham kitchen and the first photographs',
       }),
     ).toBeDefined();
     expect(screen.getByRole('button', { name: 'Open run of show' })).toBeDefined();

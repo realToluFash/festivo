@@ -22,7 +22,7 @@ import { DATA_CONTROL_PAGES } from './dataControlPages.ts';
 import { VIEWERS, groupsFor, settingsPath } from './settings.ts';
 
 const LOCALE = 'en-US';
-const LAGOS = 'Africa/Lagos';
+const LONDON = 'Europe/London';
 const view = (state: string) => hubStart(state).view;
 
 describe('Data and control, the hub (sc-560, enterprise-b-spec §4)', () => {
@@ -47,7 +47,7 @@ describe('Data and control, the hub (sc-560, enterprise-b-spec §4)', () => {
   });
 
   it('reads each instant in the reader’s own zone, the same instant in Lagos and London', () => {
-    expect(when(RUN_AT, LOCALE, LAGOS)).toBe('Saturday, Oct 24 at 14:20 GMT+1');
+    expect(when(RUN_AT, LOCALE, LONDON)).toBe('Saturday, Oct 24 at 14:20 GMT+1');
     expect(when(RUN_AT, LOCALE, zoneFor(VIEWERS.julien))).toBe('Saturday, Oct 24 at 14:20 BST');
     expect(hubCard(view('hub'), VIEWERS.julien, LOCALE).line).toBe(
       'We check every hour until Friday, Oct 23 at 16:45 BST.',
@@ -95,7 +95,7 @@ describe('Data and control, the hub (sc-560, enterprise-b-spec §4)', () => {
     const asks = asksOf(view('hub'));
     const run = asks.filter((ask) => ask.at === RUN_AT);
 
-    expect(soonestAsk(run, VIEWERS.julien)?.card(LOCALE, LAGOS)).toEqual({
+    expect(soonestAsk(run, VIEWERS.julien)?.card(LOCALE, LONDON)).toEqual({
       says: 'Next run · Saturday, Oct 24 at 14:20 GMT+1',
       line: '2 events are in the next run.',
       step: 'checkRun',
