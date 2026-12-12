@@ -149,6 +149,7 @@ import {
   API30_EMULATOR,
   emulatorGpu,
   emulatorHostOf,
+  lenderTester,
   agentsFile,
   testerRole,
   testerOffset,
@@ -2469,6 +2470,20 @@ describe('an emulator on another computer', () => {
     expect(() => emulatorHostOf({ roles: { qa4: { emulatorHost: { name: 'x' } } } }, 4)).toThrow(
       /emulatorHost of qa4/,
     );
+  });
+
+  it("borrows another role's host without the borrower's own entry, and refuses a host-less lender", () => {
+    const agents = { roles: { qa4: { emulatorHost: 'me@laptop' }, qa5: { emulatorHost: 'x@y' } } };
+    expect(emulatorHostOf(agents, 6, 'qa4')?.ssh).toBe('me@laptop');
+    expect(emulatorHostOf(agents, 5, 'qa4')?.ssh).toBe('me@laptop');
+    expect(() => emulatorHostOf(agents, 6, 'qa7')).toThrow(/qa7 has no emulatorHost/);
+  });
+
+  it('names the lender as a tester number, and only a tester role', () => {
+    expect(lenderTester('qa')).toBe(1);
+    expect(lenderTester('qa4')).toBe(4);
+    expect(() => lenderTester('dev')).toThrow(/tester role/);
+    expect(() => lenderTester(undefined)).toThrow(/tester role/);
   });
 
   it('is found in the soirely config folder', () => {
