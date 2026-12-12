@@ -46,6 +46,7 @@ import { ProviderButtons, failedOver } from './ProviderSignIn.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { ShapeMark } from './StatusMark.tsx';
 import { type CodeLeave, NumberFields, PhoneCodeScreen, shownNumber } from './RedeemPhone.tsx';
+import { AnswerInView } from './Screen.tsx';
 import { TextAction } from './SummaryRows.tsx';
 import { Text } from './Text.tsx';
 
@@ -433,12 +434,15 @@ function EnterStep({
           autoFocus={step.typed === ''}
           testID="redeem.enter.code"
         />
-        {said != null &&
-          (line === 'refused' || line === 'failed' ? (
-            <Refused words={said} />
-          ) : (
-            <Says words={said} />
-          ))}
+        {said != null && (
+          <AnswerInView>
+            {line === 'refused' || line === 'failed' ? (
+              <Refused words={said} />
+            ) : (
+              <Says words={said} />
+            )}
+          </AnswerInView>
+        )}
       </View>
     </StepScreen>
   );

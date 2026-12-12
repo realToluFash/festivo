@@ -37,7 +37,7 @@ describe('a failed Text it to me instead on the staff link’s code step (sc-146
 
   it('reads the note out under the quiet buttons', () => {
     const ways = codeStep.slice(codeStep.indexOf('<View style={[styles.ways'));
-    expect(ways.indexOf('{note != null && <Says words={note} />}')).toBeGreaterThan(
+    expect(ways.indexOf('<Says words={note} />')).toBeGreaterThan(
       ways.indexOf('testID={`${testID}.resend`}'),
     );
   });

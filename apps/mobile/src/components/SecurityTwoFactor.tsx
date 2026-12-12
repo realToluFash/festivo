@@ -219,12 +219,14 @@ export function TwoFactorScreen({
   const code = useRef('');
   const field = useRef<TextInputInstance>(null);
   const [error, setError] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<object | null>(null);
   const [checking, setChecking] = useState(false);
 
   async function turnOn(): Promise<void> {
     if (checking) return;
     const problem = typedCodeProblem('app', code.current);
     if (problem != null) {
+      setRefusal(null);
       setError(t(problem));
       focusChecked(field);
       return;
@@ -238,6 +240,7 @@ export function TwoFactorScreen({
       return;
     }
     setError(answer.error);
+    setRefusal(answer);
     focusRefused(field);
   }
 
@@ -324,6 +327,7 @@ export function TwoFactorScreen({
           <Field
             label={t('twoFactorCard.enterCode')}
             error={error}
+            refusal={refusal}
             help={t('twoFactorCard.staysOff')}
           >
             <CodeField

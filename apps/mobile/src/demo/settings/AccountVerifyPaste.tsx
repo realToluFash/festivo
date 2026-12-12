@@ -1,13 +1,6 @@
 import { formatCountdown } from '@soirely/domain';
-import { type RefObject, useEffect, useEffectEvent, useRef, useState } from 'react';
-import {
-  Keyboard,
-  type ScrollViewInstance,
-  StyleSheet,
-  type TextInputInstance,
-  View,
-  type ViewInstance,
-} from 'react-native';
+import { type RefObject, useRef, useState } from 'react';
+import { StyleSheet, type TextInputInstance, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { CodeExpired, type CodeSays } from '../../components/AccountVerify.tsx';
@@ -19,13 +12,10 @@ import {
   focusRefused,
   keysStayDown,
 } from '../../components/Field.tsx';
-import { bringIntoView, SETTLED_MS } from '../../components/intoView.ts';
-import { useWindowOrigin } from '../../components/Screen.tsx';
+import { AnswerInView } from '../../components/Screen.tsx';
 import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
 import { FocusedScreen, Line, TextAction } from '../../components/Summary.tsx';
 import type { CodeError } from '../../kit/accountPage.ts';
-import { settledAnswer } from '../../kit/keyboard.ts';
-import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { PasteCode, usePasteCode } from '../PasteCode.tsx';
 
@@ -48,7 +38,6 @@ export function VerifyPasteScreen({
   onResend,
   onTextInstead,
   note = null,
-  noteAsked = 0,
 }: {
   /** A code sent to a phone number: Paste code shows. */
   pastes: boolean;
@@ -72,10 +61,8 @@ export function VerifyPasteScreen({
   onResend: () => Promise<boolean>;
   /** Offered while the code went by WhatsApp. */
   onTextInstead: (() => Promise<void>) | null;
-  /** Why the last step went nowhere, as a text that could not be sent. */
-  note?: string | null;
-  /** Counts each tap the note answers: each brings it wholly into sight above the keys once (sc-149434). */
-  noteAsked?: number;
+  /** Why the last step went nowhere, as a text that could not be sent: each new `answer` brings it into sight above the keys (sc-149434). */
+  note?: { words: string; answer: object } | null;
 }) {
   const { t } = useTranslation();
   const [sent, setSent] = useState(0);
@@ -83,7 +70,6 @@ export function VerifyPasteScreen({
   const [verifying, setVerifying] = useState(false);
   const code = useRef(prefill);
   const field = useRef<TextInputInstance>(null);
-  const scroll = useRef<ScrollViewInstance>(null);
   const [pasted, setPasted] = useState<{ code: string; count: number } | null>(null);
   const paste = usePasteCode((found) => {
     code.current = found;
@@ -127,7 +113,6 @@ export function VerifyPasteScreen({
       onCancel={onClose}
       cancelTestID="account.verify.cancel"
       opener={opener}
-      scrollRef={scroll}
       testID="account.verify.screen"
     >
       <Line text={lead} />
@@ -179,71 +164,12 @@ export function VerifyPasteScreen({
           testID="account.verify.text"
         />
       )}
-      {note != null && <NoteAboveKeys message={note} asked={noteAsked} scroll={scroll} />}
+      {note != null && (
+        <AnswerInView answer={note.answer}>
+          <FieldError message={note.words} />
+        </AnswerInView>
+      )}
     </FocusedScreen>
-  );
-}
-
-/** The note under the tap it answers, scrolled wholly into sight above the keys for each answer, and again as the keys and the sheet settle as followIntoView does, never after, the keys and the code left as they are; already in sight, it stays put, and taller than the room, its first line rests at the top (sc-149434). */
-function NoteAboveKeys({
-  message,
-  asked,
-  scroll,
-}: {
-  message: string;
-  asked: number;
-  scroll: RefObject<ScrollViewInstance | null>;
-}) {
-  const origin = useWindowOrigin();
-  const reduced = useReducedMotion();
-  const shown = useRef<ViewInstance>(null);
-  const bring = useEffectEvent(() => {
-    const view = scroll.current;
-    const content = view?.getInnerViewRef();
-    const host = view?.getNativeScrollRef();
-    if (view == null || content == null || host == null) return;
-    host.measureInWindow((_x, hostY) =>
-      content.measureInWindow((_cx, contentY) =>
-        bringIntoView(
-          { ref: scroll, offset: { current: hostY - contentY }, origin: { current: origin } },
-          shown.current,
-          !reduced,
-          { aboveKeys: true },
-        ),
-      ),
-    );
-  });
-
-  useEffect(() => {
-    if (asked === 0) return;
-    // As followIntoView: keys that rise, and Android's avoiding view shrinking after them, cover it afresh until it settles.
-    const keys = [
-      Keyboard.addListener('keyboardDidShow', () => bring()),
-      Keyboard.addListener('keyboardDidChangeFrame', () => bring()),
-    ];
-    const unwatch = () => keys.forEach((key) => key.remove());
-    let end = () => {};
-    const timer = setTimeout(() => {
-      end = settledAnswer(
-        () => bring(),
-        SETTLED_MS,
-        (on) => {
-          if (!on) unwatch();
-        },
-      );
-    }, 0);
-
-    return () => {
-      clearTimeout(timer);
-      end();
-      unwatch();
-    };
-  }, [asked]);
-
-  return (
-    <View ref={shown}>
-      <FieldError message={message} />
-    </View>
   );
 }
 
