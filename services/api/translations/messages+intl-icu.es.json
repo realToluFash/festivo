@@ -39,6 +39,7 @@
     "assistant.looked_at.event_named": "detalles de {name}",
     "assistant.looked_at.guests": "{count, plural, one {{count, number, ::group-auto} invitado} many {{count, number, ::group-auto} de invitados} other {{count, number, ::group-auto} invitados}}",
     "assistant.looked_at.guests_counted": "solo recuentos: {count, plural, one {{count, number, ::group-auto} invitado} many {{count, number, ::group-auto} de invitados} other {{count, number, ::group-auto} invitados}}",
+    "assistant.looked_at.schedule": "{count, plural, =0 {no schedule items} one {{count, number, ::group-auto} schedule item} other {{count, number, ::group-auto} schedule items}}",
     "sign_in.idle_timeout": "{organisation} cierra la sesión tras {days, number, ::group-auto} días sin uso. Vuelva a iniciar sesión para seguir.",
     "sign_in.sso_required": "{organisation} inicia su sesión con {provider}.",
     "validation.cover_description_too_long": "Acorte la descripción a {count, number, ::group-auto} caracteres como máximo.",
