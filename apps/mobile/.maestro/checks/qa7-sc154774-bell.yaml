@@ -1,4 +1,4 @@
-# sc-154774 qa7: after both prunes, the bell's badge and list still load on the phone.
+# sc-154774 qa7: after both prunes, the bell's badge and list still load on the phone. Needs: the signed-in account has an unread bell item titled 'QA sc154774 item' (the badge reads "Notifications, N unread" only then); insert it into the notifications table of the stack's database for that user.
 appId: host.exp.Exponent
 ---
 - extendedWaitUntil:

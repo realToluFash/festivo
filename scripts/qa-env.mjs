@@ -2300,6 +2300,11 @@ function bootIos(udid) {
   return run('xcrun', bootCommands(udid)[0], { optional: true });
 }
 
+// Xcode 27 ships no Simulator.app; its devices show in DeviceHub, which `open -a` cannot name.
+function openSimulatorApp() {
+  if (!usesDeviceHub(xcodeVersion())) run('open', ['-a', 'Simulator'], { optional: true });
+}
+
 function openSimulator(udid) {
   for (const command of bootCommands(udid)) run('xcrun', command, { optional: true });
 }
@@ -2352,8 +2357,7 @@ async function ios(args) {
     devices.push(udid);
   }
   withOnScreenKeys();
-  // Xcode 27 ships no Simulator.app; its devices show in DeviceHub, which `open -a` cannot name.
-  if (!usesDeviceHub(xcodeVersion())) run('open', ['-a', 'Simulator'], { optional: true });
+  openSimulatorApp();
 
   for (const command of iosExpoGoStops(args, devices)) run('xcrun', command, { optional: true });
   const metro = await startBundler(root, process.env, args);
@@ -3841,7 +3845,7 @@ async function releaseIos(args) {
   if (!udid) throw new Error(`no ${CONFIG.simulators[open].name} simulator — run setup`);
   withoutPasswordAutoFill(udid);
   openSimulator(udid);
-  run('open', ['-a', 'Simulator'], { optional: true });
+  openSimulatorApp();
   // A fresh install every time, so the launch below is the app's first, with no cache.
   uninstallIos(udid, id);
   run('xcrun', ['simctl', 'install', udid, app]);
