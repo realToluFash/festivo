@@ -11,6 +11,7 @@ appId: host.exp.Exponent
 - takeScreenshot: team-${L}-offline-demo
 - openLink: ${METRO_URL}/--/demo/team?state=offlineTried
 - scrollUntilVisible: { element: { id: team.need.C }, timeout: 15000 }
+- extendedWaitUntil: { visible: { id: team.need.C }, timeout: 5000 }
 - takeScreenshot: team-${L}-offlineTried-demo
 - openLink: ${METRO_URL}/--/demo/team?state=conflict
 - extendedWaitUntil: { visible: { id: team.conflict }, timeout: 15000 }
