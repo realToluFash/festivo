@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -104,6 +104,41 @@ describe('Dietary needs on the Menu (sc-3916)', () => {
     expect(screen.queryByRole('button', { name: DW.see })).toBeNull();
     expect(within(card('Dessert')).queryByText(/has nothing for/u)).toBeNull();
   });
+
+  it(
+    'says the needs did not load, warns nothing, and loads them with Try again',
+    SLOW,
+    async () => {
+      await menu('dietaryFailed');
+
+      expect(within(section()).getByText(DW.failed)).toBeTruthy();
+      expect(screen.queryByRole('button', { name: DW.see })).toBeNull();
+      expect(within(card('Dessert')).queryByText(/has nothing for/u)).toBeNull();
+      fireEvent.click(within(section()).getByRole('button', { name: DW.retry }));
+      expect(within(section()).getByText(DW.loading)).toBeTruthy();
+      expect(await within(section()).findByText('3 gluten (coeliac)', {}, WAIT)).toBeTruthy();
+      expect(screen.getByRole('button', { name: DW.see })).toBeTruthy();
+      expect(within(section()).queryByText(DW.failed)).toBeNull();
+    },
+  );
+
+  it(
+    'keeps the last figures when a later read fails, and says when they are from',
+    SLOW,
+    async () => {
+      await menu('dietaryStale');
+
+      expect(within(section()).getByText(DW.stale('19:42'))).toBeTruthy();
+      expect(within(section()).getByText('3 gluten (coeliac)')).toBeTruthy();
+      expect(screen.getByText('2 courses have nothing for someone.')).toBeTruthy();
+      fireEvent.click(within(section()).getByRole('button', { name: DW.retry }));
+      await waitFor(
+        () => expect(within(section()).queryByText(DW.stale('19:42'))).toBeNull(),
+        WAIT,
+      );
+      expect(within(section()).getByText('3 gluten (coeliac)')).toBeTruthy();
+    },
+  );
 
   it('counts a reply that comes in without reloading', SLOW, async () => {
     await menu('dietary');
