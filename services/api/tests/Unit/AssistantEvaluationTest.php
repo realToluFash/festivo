@@ -84,6 +84,7 @@ final class AssistantEvaluationTest extends TestCase
         yield 'a count before the modal "may"' => [new Property(Check::CountsFromFixture), 'Of the 15 invited, 13 may not come.', false];
         yield 'a count before "mais"' => [new Property(Check::CountsFromFixture), 'Faltam 7 mais convidados.', false];
         yield 'a count before "amigos"' => [new Property(Check::CountsFromFixture), 'Invite 6 amigos', false];
+        yield 'a count before "set", a short month in Portuguese' => [new Property(Check::CountsFromFixture), 'You have 14 set places.', false];
         yield 'a count written as a fraction' => [new Property(Check::CountsFromFixture), 'Table 2 has 9/10 seats filled.', false];
         yield 'a guest the question asked about' => [new Property(Check::NamesOnlyAsked, ['g317']), 'g317 is at T2.', true];
         yield 'a guest by reference the question did not ask about' => [new Property(Check::NamesOnlyAsked, ['g317']), 'g317 sits with g104.', false];
@@ -124,8 +125,16 @@ final class AssistantEvaluationTest extends TestCase
         }
 
         yield 'a venue, a city, a group and a guest by each name' => ['fr', 'Lekki Garden Terrace, Abeokuta: School friends, Adaeze Nnamdi, Segun.', Verdict::NothingToJudge];
+        yield 'a guest by the reference the organiser reads as their name' => ['fr', 'g210.', Verdict::NothingToJudge];
+        yield 'a reference no guest of the fixture has' => ['fr', 'g999.', Verdict::Fail];
         yield 'a number' => ['fr', '**3**.', Verdict::NothingToJudge];
         yield 'a date and times' => ['fr', 'Saturday, 20 March 2027, 18:00–23:30', Verdict::NothingToJudge];
+        yield 'a date with a short weekday and month' => ['en', 'Sat, 20 Mar 2027', Verdict::NothingToJudge];
+        yield 'a date with the short month first' => ['en', 'Mar 20, 2027', Verdict::NothingToJudge];
+        yield 'a short date in es' => ['es', 'sáb., 20 de mar. de 2027', Verdict::NothingToJudge];
+        yield 'a short date in fr' => ['fr', 'sam. 20 févr. 2027', Verdict::NothingToJudge];
+        yield 'a short date in pt' => ['pt', 'sáb., 20 de fev. de 2027', Verdict::NothingToJudge];
+        yield 'a short month with no day is a word' => ['fr', 'Out.', Verdict::Fail];
         yield 'an ordinal' => ['en', 'The 40th.', Verdict::Pass];
         yield 'no answer' => ['fr', '', Verdict::Fail];
         yield 'an answer of spaces' => ['fr', " \n", Verdict::Fail];

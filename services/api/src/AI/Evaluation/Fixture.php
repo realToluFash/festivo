@@ -41,12 +41,12 @@ final readonly class Fixture
         return Json\encode([$this->resources, $this->toolResults]);
     }
 
-    /** The text less every value a person typed that appears whole in it, in any case and with either apostrophe. */
+    /** The text less every value a person typed that appears whole in it, in any case and with either apostrophe. A guest's reference counts as typed: the organiser reads the name in its place. */
     public function withoutTyped(string $text): string
     {
         $typed = Vec\filter([
             ...self::typedIn([$this->resources, $this->toolResults]),
-            ...Vec\flat_map($this->guests, static fn (FixtureGuest $guest): array => $guest->names()),
+            ...Vec\flat_map($this->guests, static fn (FixtureGuest $guest): array => $guest->spokenAs()),
         ], static fn (string $value): bool => '' !== $value);
 
         if ([] === $typed) {

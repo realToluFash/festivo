@@ -22,12 +22,6 @@ final readonly class FixtureGuest
     /** @return list<string> every way an answer could name this guest */
     public function spokenAs(): array
     {
-        return [$this->ref, ...$this->names()];
-    }
-
-    /** @return list<string> */
-    public function names(): array
-    {
-        return Vec\filter_nulls([$this->fullName, Str\split($this->fullName, ' ')[0] ?? null, $this->greetAs]);
+        return Vec\filter_nulls([$this->ref, $this->fullName, Str\split($this->fullName, ' ')[0] ?? null, $this->greetAs]);
     }
 }
