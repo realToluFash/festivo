@@ -34,7 +34,7 @@ final class AssistantContextTest extends TestCase
     /** A prompt file changed is a change to every organisation's cached prefix: pin the new hash in the same commit once it is meant (sc-3986). */
     private const array PINNED = [
         'organiser' => '6044fc97e165cef42d50cadc612b8a972397cfb669154c70382ca2f535c9a9d3',
-        'overview' => 'dfa230adcbee9f7965be7bad15b85ab771db2ee113cfeaf2f0cfcec9d23d1b2f',
+        'overview' => 'f634a3395e02f8e1ee9d44a0e25a3d9569884d76aad9d316687acbce6719566b',
     ];
 
     /** sc-3987, "Decided, 12 Dec": the organiser's row is sc-141594's measurement. */
