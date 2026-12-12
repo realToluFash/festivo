@@ -173,11 +173,16 @@ they are where AC fails:
   claimed stays with its developer, so labelling one that a developer without Xcode holds
   means relabelling it to a Mac developer yourself. `needs ios` holds back only the testers, so
   a story that needs both carries both.
-- **Label `manual qa` a story only a person can test**: a real phone's camera or
-  notifications, a real payment card, a call or text to a real number, or something a
-  person has to judge by eye on a real device. It is kept for the people on the QA team
-  (`manualTesters`), and a tester writes them a plan. Anything a simulator or the browser
-  driver can verify gets no label, so the agent testers keep it.
+- **Label no story `manual qa` for now.** Soirely has no manual tester (owner, 10 Dec
+  2026, sc-146500), so the hold is off: sq refuses the label and offers a story that still
+  carries it to the agent testers. A bullet only a real device, a person or production can
+  show is owed: the tester runs the rest and lists it under Outstanding items as
+  `Owed (real device):` or `Owed (production):`. A pass with a bullet owed to a real
+  device carries `device owed`, which is what a person picks up when manual testing comes
+  back. **A pass with a bullet owed to production goes to `Waiting On Owner`**: the tester
+  tags you on it, you move it (`sq pm move sc-N "Waiting On Owner"`), and it is not Done
+  before those bullets pass in production (sc-127564, sc-127742). A story where no bullet
+  could run stays In QA with a `[pm]` comment: park it in Backlog.
 - **Label `demo only` a story whose every AC bullet is in a design demo**, so that its
   merged demo is its whole build: no developer is offered it, and `sq pm next` tells you to
   move it to Ready For QA once its demo merges. A story a developer also builds gets no
