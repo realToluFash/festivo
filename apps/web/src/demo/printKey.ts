@@ -297,12 +297,12 @@ export function placeRefs(
     for (const segment of segmentsOf(leader)) lines.add(boxOfSegment(segment, 0), segment);
   };
 
-  const named = new Spatial<Box>();
+  const refBoxes = new Spatial<Box>();
 
   for (const solid of furnitureOf(plan, fit)) furniture.add(solidBox(solid), solid);
   for (const one of inside) {
     taken.add(one.box, one.box);
-    named.add(one.box, one.box);
+    refBoxes.add(one.box, one.box);
   }
   for (const one of chips) {
     const box = grown(chipBox(one.x, one.y, one.w, one.h), 1);
@@ -325,7 +325,7 @@ export function placeRefs(
       box.y1 <= foot &&
       [...furniture.near(wide)].every((solid) => !hits(wide, solid)) &&
       [...taken.near(wide)].every((one) => !crosses(wide, one)) &&
-      [...named.near(grown(box, px / 2))].every((one) => !tooNear(box, one, px)) &&
+      [...refBoxes.near(grown(box, px / 2))].every((one) => !tooNear(box, one, px)) &&
       [...lines.near(wide)].every((segment) => !cuts(segment, wide))
     );
   };
@@ -351,7 +351,7 @@ export function placeRefs(
     if (firstMiss && route == null) break;
     lineRoom.placed.push({ box: one.box, leader: one.leader });
     taken.add(one.box, one.box);
-    named.add(one.box, one.box);
+    refBoxes.add(one.box, one.box);
     addLines(one.leader);
   }
   return [...inside, ...placed];
