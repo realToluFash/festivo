@@ -86,6 +86,7 @@ import {
   followChip,
   followFoot,
   checkLine,
+  draftLine,
   headLine,
   countedFor,
   inputOf,
@@ -1692,7 +1693,7 @@ export function EventMessages({
       : item({
           id: 'draft',
           title: t('eventMessages.newMessage'),
-          line: `${chip(newDraft.written.to)} · ${t('eventMessages.notSentYet')}`,
+          line: draftLine(t, chip(newDraft.written.to)),
           when: undefined,
           tag: undefined,
           selected: !phone && open?.kind === 'new',

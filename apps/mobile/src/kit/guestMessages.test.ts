@@ -18,6 +18,7 @@ import {
   answerFor,
   cantBeTold,
   checkLine,
+  draftLine,
   countedFor,
   deliveryLines,
   firstOver,
@@ -242,6 +243,18 @@ describe('the line a phone’s check shows for To (sc-126757, qa3’s #131502)',
 
   it('names only who it goes to when nothing is ticked', () => {
     expect(checkLine(words, 'Coming · 96', [], 'en')).toBe('To Coming · 96');
+  });
+});
+
+describe('the row of a message still being written (sc-155983)', () => {
+  const words = ((key: string, values?: Record<string, unknown>) =>
+    ({
+      'eventMessages.toAudience': `To ${String(values?.audience)}`,
+      'eventMessages.notSentYet': 'not sent yet',
+    })[key] ?? key) as unknown as TFunction;
+
+  it('starts with To, as a sent row and the demo do', () => {
+    expect(draftLine(words, 'Choose guests · 1')).toBe('To Choose guests · 1 · not sent yet');
   });
 });
 
