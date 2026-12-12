@@ -50,7 +50,7 @@ import { Glyph } from './Glyph.tsx';
 import { ControlButton, ControlGap, PlaceNumber, TagPill } from './QueueParts.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { SETTLED_MS } from './Screen.tsx';
-import { Sheet, SheetScrollView } from './Sheet.tsx';
+import { SHEET_GRABBER_STRIP, Sheet, SheetScrollView } from './Sheet.tsx';
 import { Text } from './Text.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 
@@ -655,7 +655,7 @@ const styles = StyleSheet.create({
   },
   sheetScroll: { flexShrink: 1 },
   sheet: { gap: tokens.spaceSm, padding: tokens.spaceXxl },
-  sheetUnderGrabber: { paddingTop: 0 },
+  sheetUnderGrabber: { paddingTop: 27 - SHEET_GRABBER_STRIP },
   queue: { gap: tokens.spaceSm, marginTop: tokens.spaceMd },
   queueHead: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   notice: { padding: tokens.spaceMd, borderRadius: 12, backgroundColor: tokens.colorInset },

@@ -10,9 +10,9 @@ describe('The Service sheets’ padding (sc-34107)', () => {
   it.each([
     ['the Fire sheet', tab],
     ['the queue’s section sheet', queue],
-  ])('pads %s on every side, its top left to the grabber’s strip on a phone', (_, source) => {
+  ])('pads %s on every side, its heading 27 below the top edge on a phone', (_, source) => {
     expect(source).toContain('sheet: { gap: tokens.spaceSm, padding: tokens.spaceXxl },');
-    expect(source).toContain('sheetUnderGrabber: { paddingTop: 0 },');
+    expect(source).toContain('sheetUnderGrabber: { paddingTop: 27 - SHEET_GRABBER_STRIP },');
     expect(source).toContain("const phone = useLayout().kind === 'phone';");
     expect(source).toMatch(
       /<SheetScrollView\s+holdsHeading\s[^>]*contentContainerStyle=\{\[styles\.sheet, phone && styles\.sheetUnderGrabber\]\}/u,

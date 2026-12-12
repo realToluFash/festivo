@@ -39,7 +39,7 @@ import { Glyph } from './Glyph.tsx';
 import { RadioMark } from './RadioMark.tsx';
 import { SETTLED_MS } from './Screen.tsx';
 import { useReadOut } from './ReadOut.tsx';
-import { Sheet, SheetScrollView } from './Sheet.tsx';
+import { SHEET_GRABBER_STRIP, Sheet, SheetScrollView } from './Sheet.tsx';
 import { Text } from './Text.tsx';
 import { BodyTitle } from './Title.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
@@ -1325,7 +1325,7 @@ const styles = StyleSheet.create({
   cueActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceSm },
   sheetScroll: { flexShrink: 1 },
   sheet: { gap: tokens.spaceSm, padding: tokens.spaceXxl },
-  sheetUnderGrabber: { paddingTop: 0 },
+  sheetUnderGrabber: { paddingTop: 27 - SHEET_GRABBER_STRIP },
   options: { gap: tokens.spaceXs },
   option: {
     flexDirection: 'row',
