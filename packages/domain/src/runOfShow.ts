@@ -29,6 +29,11 @@ export function eventDayOf(wall: string): string {
   return wallFrom(wallMs(wall) - EVENT_DAY_TURNS_AT_HOUR * 3_600_000).slice(0, 10);
 }
 
+/** A track is one place on one event day: what runs one after another (sc-3895). The night's tabs, the run's times and Move's places all read it from here. */
+export function trackKeyOf(wall: string, place: string | null): string {
+  return `${eventDayOf(wall)}\u0000${place ?? ''}`;
+}
+
 /** A wall-clock time moved by whole minutes, across midnight as the calendar does, with no zone to skip an hour. */
 export function wallPlusMinutes(wall: string, minutes: number): string {
   return wallFrom(wallMs(wall) + minutes * 60_000);
