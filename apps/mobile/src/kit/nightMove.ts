@@ -6,11 +6,16 @@ import {
   asSchedule,
 } from '@soirely/api-client';
 import {
+  type LaterRow,
   type MoveChange,
+  type MoveOpen,
   type MovePlace,
   type MoveStep,
+  type NightItem,
+  type NightView,
   formatWallClock,
   movePlaces,
+  nightMoveRow,
   refusedChanges,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
@@ -39,6 +44,20 @@ export function nightMovePlaces(
   manage: boolean,
 ): MovePlace[] {
   return manage ? movePlaces(items, itemId) : [];
+}
+
+/** The chosen item's panel: its Later row, or wherever the item now is while its Move is open. */
+export function nightChosenRow<I extends NightItem>(
+  view: NightView<I> | null,
+  items: readonly I[],
+  chosen: string | null,
+  moving: MoveOpen | null,
+): LaterRow<I> | null {
+  if (view == null || chosen == null) return null;
+
+  return moving?.id === chosen
+    ? nightMoveRow(view, items, chosen)
+    : (view.later.find((row) => row.item.id === chosen) ?? null);
 }
 
 /** What the sheet moves focus for: a new step, place or 412, not each render of the same one. */

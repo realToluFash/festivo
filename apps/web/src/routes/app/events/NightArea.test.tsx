@@ -729,6 +729,47 @@ describe('Move on the night (sc-3894)', () => {
     ).toBeDefined();
   });
 
+  const changedUnder =
+    (items: unknown[]): Answer =>
+    () =>
+      new Response(
+        JSON.stringify({
+          type: 'https://soirely.com/errors/schedule_changed',
+          title: 'schedule_changed',
+          status: 412,
+          schedule: schedule(items),
+        }),
+        { status: 412, headers: { 'Content-Type': 'application/problem+json' } },
+      );
+
+  it.each([
+    [
+      'the item before it starts, so it is Next',
+      [ARRIVE, DINNER, SPOKEN, { ...DANCE, startedAt: at('20:29'), version: 2 }, CAKE],
+    ],
+    [
+      'a colleague starts it',
+      [ARRIVE, DINNER, SPOKEN, DANCE, { ...CAKE, startedAt: at('20:29'), version: 2 }],
+    ],
+    [
+      'a colleague skips it',
+      [ARRIVE, DINNER, SPOKEN, DANCE, { ...CAKE, skipped: true, version: 2 }],
+    ],
+  ])('keeps Move open and says so when %s, and Leave it lands on the night', async (_, now) => {
+    await cakeAfterSpeeches({ [MOVES]: changedUnder(now) });
+    await act(async () => {
+      fireEvent.click(within(panel()).getByRole('button', { name: 'Move' }));
+    });
+
+    expect(within(panel()).getByRole('heading', { name: 'Move: Cake cutting' })).toBeDefined();
+    expect(within(panel()).getByRole('alert')).toBeDefined();
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Leave it' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('complementary', { name: 'Cake cutting' })).toBeNull(),
+    );
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+  });
+
   it('names only the 05:00 limit when the API refuses a start outside the day', async () => {
     await cakeAfterSpeeches({
       [MOVES]: () =>

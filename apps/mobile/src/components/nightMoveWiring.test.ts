@@ -50,6 +50,13 @@ describe('Move on the night (sc-3894)', () => {
     expect(view).not.toMatch(/moveStep != null && moving\.seen/u);
   });
 
+  it('keeps the panel while Move is open on an item that left Later, and Leave it then closes it', () => {
+    expect(view).toMatch(
+      /const chosenRow = nightChosenRow\(view, track\?\.items \?\? \[\], chosen, moving\);/u,
+    );
+    expect(view).toMatch(/onLeave: \(\) => \(inLater \? setMoving\(null\) : close\(\)\),/u);
+  });
+
   it('keeps the step pressed, from the schedule it was pressed on, until Move’s answer, so the host’s own move is not marked stale', () => {
     expect(view).toMatch(
       /const moveShown = movePressed != null && movePressed\.moving === moving \? movePressed\.on : shown;/u,

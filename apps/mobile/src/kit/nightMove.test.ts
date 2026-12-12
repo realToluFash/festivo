@@ -1,5 +1,12 @@
 import { ApiError, ERROR_TYPE_PREFIX, type Schedule, type ScheduleItem } from '@soirely/api-client';
-import { moveOpened, moveRequest, moveStepOf } from '@soirely/domain';
+import {
+  moveOpened,
+  moveRequest,
+  moveStepOf,
+  nightTracks,
+  nightView,
+  runItemOf,
+} from '@soirely/domain';
 import { init, t } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
 
@@ -8,6 +15,7 @@ import en from '../i18n/locales/en.json';
 import {
   changeSaid,
   moveRefusalOf,
+  nightChosenRow,
   movedTitles,
   nightMovePlaces,
   nightMoveShown,
@@ -394,5 +402,34 @@ describe('Undo', () => {
   it('says how many moved', () => {
     expect(t('night.moved', { count: 2 })).toBe('2 items moved.');
     expect(t('night.moved', { count: 1 })).toBe('1 item moved.');
+  });
+});
+
+describe('the chosen panel while Move is open (sc-3894)', () => {
+  const rowOf = (items: ScheduleItem[], open: boolean) => {
+    const shown = items.map(runItemOf);
+    const now = at('2030-11-15T20:30');
+    const [track] = nightTracks(shown, now);
+    const view = nightView(track!, now, 'Europe/London');
+    const moving = open ? moveOpened(night().items, 'cake', null) : null;
+
+    return nightChosenRow(view, shown, 'cake', moving)?.item.id ?? null;
+  };
+  const done = { startedAt: '2030-11-15T19:46', endedAt: '2030-11-15T20:20' };
+
+  it('keeps the item when it becomes Next, or a colleague starts it', () => {
+    expect(
+      rowOf([speeches(done), dance({ startedAt: '2030-11-15T20:28' }), cake(), toast()], true),
+    ).toBe('cake');
+    expect(
+      rowOf([speeches(done), dance(), cake({ startedAt: '2030-11-15T20:28' }), toast()], true),
+    ).toBe('cake');
+  });
+
+  it('shows only a Later row when Move is not open', () => {
+    expect(rowOf([speeches(done), dance(), cake(), toast()], false)).toBe('cake');
+    expect(
+      rowOf([speeches(done), dance({ startedAt: '2030-11-15T20:28' }), cake(), toast()], false),
+    ).toBeNull();
   });
 });

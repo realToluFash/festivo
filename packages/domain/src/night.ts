@@ -122,6 +122,25 @@ export function endNowShows<I extends NightItem>(
   );
 }
 
+/** The chosen row an open Move is shown on, still there when its item has left Later (sc-3894). */
+export function nightMoveRow<I extends NightItem>(
+  view: NightView<I>,
+  items: readonly I[],
+  id: string,
+): LaterRow<I> | null {
+  const row = view.later.find((one) => one.item.id === id);
+  if (row != null) return row;
+  const item = items.find((one) => one.id === id);
+  if (item == null) return null;
+  const phase = phaseOf(item);
+
+  return phase === 'skipped'
+    ? { item, mark: 'skipped', at: null }
+    : phase === 'waiting'
+      ? { item, mark: 'notStarted', at: item.planned }
+      : { item, mark: 'done', at: item.startedAt };
+}
+
 export function nightView<I extends NightItem>(
   track: NightTrack<I>,
   now: string,

@@ -49,6 +49,7 @@ import {
   type NotUndone,
   movedKey,
   moveRefusalOf,
+  nightChosenRow,
   nightMovePlaces,
   movedTitles,
   notUndoneOf,
@@ -393,7 +394,8 @@ function Shown({
     null;
   const view = track == null ? null : nightView(track, now, timeZone);
   const label = track == null ? '' : trackLabel(track, today, locale, t);
-  const chosenRow = view?.later.find((row) => row.item.id === chosen) ?? null;
+  const chosenRow = nightChosenRow(view, track?.items ?? [], chosen, moving);
+  const inLater = view?.later.some((row) => row.item.id === chosen) ?? false;
   const sheetOpen = kind !== 'tabletLandscape' && chosenRow != null;
   const sheetShown = useModalOpen(sheetOpen);
   const manage = event != null && roleHolds(event, 'run_of_show.manage');
@@ -569,7 +571,7 @@ function Shown({
       if (chosen != null && shown != null) setMoving(moveOpened(shown.items, chosen, place));
     },
     onMove: applyMove,
-    onLeave: () => setMoving(null),
+    onLeave: () => (inLater ? setMoving(null) : close()),
   };
   const act = (how: ScheduleItemPress, item: NightShownItem) => {
     if (shown == null || track == null) return;

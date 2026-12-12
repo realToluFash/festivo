@@ -20,6 +20,7 @@ import {
   endNowShows,
   formatWallClock,
   nightDayOf,
+  nightMoveRow,
   nightTracks,
   nightView,
   runItemOf,
@@ -32,7 +33,7 @@ import {
   zonedAt,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 
@@ -397,7 +398,11 @@ function Night({
     null;
   const view = track == null ? null : nightView(track, now, zone);
   const chosenRow =
-    view?.later.find((row) => row.item.id === chosen && row.mark === 'notStarted') ?? null;
+    view == null || chosen == null
+      ? null
+      : moveOpen
+        ? nightMoveRow(view, track?.items ?? [], chosen)
+        : (view.later.find((row) => row.item.id === chosen && row.mark === 'notStarted') ?? null);
   const labelOf = (one: NightTrack<RunItem>) => {
     const place = one.place ?? t('schedule.main');
 
@@ -467,28 +472,39 @@ function Night({
       move.cancel();
     },
   };
+  const inLater =
+    view?.later.some((row) => row.item.id === chosen && row.mark === 'notStarted') ?? false;
   const close = () => {
     const row = chosen == null ? undefined : rows.get(chosen);
     settle();
-    row?.focus();
+    if (inLater && row != null) row.focus();
+    else setRefocus({ row: null });
   };
-  const leaveMove = useCallback(() => {
+  const leaveMove = () => {
+    if (!inLater) {
+      setChosen(null);
+      move.cancel();
+      setRefocus({ row: null });
+      return;
+    }
     move.cancel();
     handOver(() => document.getElementById('nt-move'));
-  }, [move, handOver]);
+  };
   const applyMove = async () => {
     if (await move.apply()) close();
   };
 
+  const escape = useEffectEvent(leaveMove);
+
   useEffect(() => {
     if (!moveOpen) return undefined;
     const keys = (event: globalThis.KeyboardEvent): void => {
-      if (event.key === 'Escape') leaveMove();
+      if (event.key === 'Escape') escape();
     };
     document.addEventListener('keydown', keys);
 
     return () => document.removeEventListener('keydown', keys);
-  }, [moveOpen, leaveMove]);
+  }, [moveOpen]);
 
   return (
     <>
