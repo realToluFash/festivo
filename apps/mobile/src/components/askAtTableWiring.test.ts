@@ -38,3 +38,11 @@ describe('a guest’s choices fill their seat (sc-59426)', () => {
     expect(ask).toMatch(/\n {2}choices: \{[^}]*alignSelf: 'stretch'/u);
   });
 });
+
+describe('an ask’s card on Next (sc-59426)', () => {
+  it('draws “Ask at the table” as a filled pill, as the demo does', () => {
+    expect(block(ask, 'AskCard')).toContain('<AskKicker />');
+    expect(block(ask, 'AskKicker')).toContain('<View style={styles.kicker}>');
+    expect(ask).toMatch(/\n {2}kicker: \{[^}]*backgroundColor: tokens\.colorAttentionTint/u);
+  });
+});

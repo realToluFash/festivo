@@ -101,7 +101,7 @@ export function AskCard({
       testID={`next.ask.${ask.courseId}.${ask.table.key}.${ask.item.key}`}
     >
       <AskKicker />
-      <Text size={18} weight="bold">
+      <Text size={20} weight="bold">
         {title}
       </Text>
     </Pressable>
@@ -112,9 +112,9 @@ function AskKicker() {
   const { t } = useTranslation();
 
   return (
-    <View style={styles.inline}>
-      <Glyph name="request" size={16} ink={tokens.colorAttentionText} />
-      <Text size={13} weight="bold" style={styles.attention}>
+    <View style={styles.kicker}>
+      <Glyph name="request" size={13} ink={tokens.colorAttentionText} />
+      <Text size={13} weight="semibold" style={[styles.kickerWord, styles.attention]}>
         {t('service.ask.kicker')}
       </Text>
     </View>
@@ -341,6 +341,18 @@ const styles = StyleSheet.create({
     gap: tokens.spaceSm,
     justifyContent: 'center',
   },
+  kicker: {
+    alignSelf: 'flex-start',
+    minHeight: 26,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 2,
+    borderRadius: 13,
+    backgroundColor: tokens.colorAttentionTint,
+  },
+  kickerWord: { flexShrink: 1 },
   current: { borderWidth: 2, borderColor: tokens.colorAccent },
   pressed: { opacity: tokens.opacityPressed },
   secondary: { color: tokens.colorInkSecondary },
