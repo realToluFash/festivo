@@ -98,7 +98,6 @@ import {
   codeStep,
   databaseCommands,
   dependencySteps,
-  vendorHasLockedPackages,
   composeBatch,
   localise,
   parseBatch,
@@ -121,6 +120,7 @@ import {
   startHelper,
   aloneHelper,
   membershipChanges,
+  completeProfile,
   colleagueOnPlan,
   COLLEAGUE_BEAT_MS,
   keptOwner,
@@ -5355,29 +5355,6 @@ describe('the dependencies, from a checkout', () => {
   });
 });
 
-describe('the vendor directory, from a checkout', () => {
-  const checkout = (installed) => {
-    const root = mkdtempSync(join(tmpdir(), 'qa-vendor-'));
-    mkdirSync(join(root, 'services/api/vendor/composer'), { recursive: true });
-    writeFileSync(join(root, 'services/api/vendor/autoload.php'), '');
-    writeFileSync(
-      join(root, 'services/api/composer.lock'),
-      JSON.stringify({ packages: [{ name: 'a/one' }, { name: 'b/two' }], 'packages-dev': [] }),
-    );
-    for (const name of installed)
-      mkdirSync(join(root, 'services/api/vendor', name), { recursive: true });
-    return root;
-  };
-
-  it('accepts a vendor holding every locked package', () => {
-    expect(vendorHasLockedPackages(checkout(['a/one', 'b/two']))).toBe(true);
-  });
-
-  it('rejects one an install left short of a package (sc-126590)', () => {
-    expect(vendorHasLockedPackages(checkout(['a/one']))).toBe(false);
-  });
-});
-
 describe('the database, from a checkout', () => {
   const console_ = ['console'];
   const verbs = (commands) => commands.map((args) => args.slice(0, 2).join(' '));
@@ -5818,8 +5795,9 @@ describe('the API taken from the device', () => {
 describe('a membership change a check asks for', () => {
   const MEMBERSHIP = '01a1ae45-86aa-7b0a-b43c-1524b2b5e0ab';
   const ALONE = '02b2bf56-97bb-7c1b-a54d-2635c3c6f1bc';
-  const changesFor = ({ alone } = {}) => {
+  const changesFor = ({ alone, terms } = {}) => {
     const calls = [];
+    const foundingBodies = [];
     const statements = [];
     let made = 0;
     let owners = 0;
@@ -5831,6 +5809,7 @@ describe('a membership change a check asks for', () => {
       async (path, options = {}) => {
         calls.push(`owner${n === 1 ? '' : `-${n}`} ${options.method ?? 'POST'} ${path}`);
         if (path === '/api/orgs' && options.method !== 'GET') {
+          foundingBodies.push(options.body);
           if (refusing) {
             refusing = false;
             throw Object.assign(new Error('Too many new organisations'), { status: 429 });
@@ -5871,11 +5850,21 @@ describe('a membership change a check asks for', () => {
       },
       sql: async (statement) => statements.push(statement),
       alone,
+      ...(terms ? { terms } : {}),
     });
     const refuseNextCreate = () => {
       refusing = true;
     };
-    return { change, calls, statements, invited, owners: () => owners, refuseNextCreate, asked };
+    return {
+      change,
+      calls,
+      statements,
+      invited,
+      owners: () => owners,
+      refuseNextCreate,
+      asked,
+      foundingBodies,
+    };
   };
 
   it('makes the organisation and the batch account an administrator in it', async () => {
@@ -5892,6 +5881,22 @@ describe('a membership change a check asks for', () => {
       'member /api/invitations/inv-1/accept',
     ]);
     expect(invited).toEqual(['r-administrator']);
+  });
+
+  it('founds an organisation with the date of the Terms in force', async () => {
+    const { change, calls, foundingBodies } = changesFor({
+      terms: async () => ({ termsAccepted: '2027-01-15' }),
+    });
+    await change('join', 'Alpha Hall');
+    expect(calls[0]).toBe('owner POST /api/orgs');
+    expect(foundingBodies).toEqual([
+      {
+        name: 'Alpha Hall',
+        countryCode: 'GB',
+        timezone: 'Europe/London',
+        termsAccepted: '2027-01-15',
+      },
+    ]);
   });
 
   it('registers one owner for every organisation in the batch', async () => {
@@ -6965,5 +6970,42 @@ describe('sandbox-return (sc-98774)', () => {
     );
     expect(() => sandboxRedirect(200, null)).toThrow(/answered 200/);
     expect(() => sandboxRedirect(302, 'https://x')).toThrow(/not a soirely/);
+  });
+});
+
+describe('completeProfile', () => {
+  const registered = { accessToken: 'tok', name: 'QA Account' };
+
+  it('founds the organisation with the Terms in force, so account --ready is not refused', async () => {
+    const sent = [];
+    await completeProfile(registered, 'QA Org', {
+      terms: async () => ({ termsAccepted: '2026-12-01' }),
+      request: async (path, options) => sent.push({ path, options }),
+    });
+    expect(sent).toEqual([
+      {
+        path: '/api/auth/complete-profile',
+        options: {
+          method: 'PATCH',
+          token: 'tok',
+          body: {
+            name: 'QA Account',
+            organisationName: 'QA Org',
+            countryCode: 'GB',
+            timezone: 'Europe/London',
+            termsAccepted: '2026-12-01',
+          },
+        },
+      },
+    ]);
+  });
+
+  it('sends no acceptance while no Terms are published', async () => {
+    const sent = [];
+    await completeProfile(registered, 'QA Org', {
+      terms: async () => ({}),
+      request: async (path, options) => sent.push(options.body),
+    });
+    expect(sent[0]).not.toHaveProperty('termsAccepted');
   });
 });

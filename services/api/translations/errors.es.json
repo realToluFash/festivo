@@ -174,6 +174,7 @@
     "idempotency_key_reused": "Esta Idempotency-Key ya se envió con otra pulsación.",
     "plan_required": "El plan de la organización no incluye esta función.",
     "billing_read_only": "La organización está en modo de solo lectura hasta que se realice el pago.",
+    "messages_stopped": "No se envió. Soirely ha detenido los mensajes de esta organización, así que no se puso nada en cola y no se usaron créditos.",
     "email_domain_taken": "Otra organización ya ha verificado este dominio.",
     "audit_export_too_many": "Demasiadas entradas para exportar.",
     "sso_untested": "El inicio de sesión único no se ha probado.",

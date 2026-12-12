@@ -87,6 +87,10 @@ class Organisation implements SoftDeletableInterface
     #[ORM\Column(type: Types::SMALLINT, options: ['default' => self::PAYMENT_REMINDER_DAYS])]
     private int $paymentReminderDays = self::PAYMENT_REMINDER_DAYS;
 
+    /** When Soirely support stopped its messages to guests, staff and clients under clause 7.4 of the Terms (sc-156159); null while they go. */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $messagesStoppedAt = null;
+
     /** Whether the organisation's questions and event data may go to an AI model at all (sc-3991): on until an Owner turns it off. */
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => true])]
     private bool $assistantOn = true;
@@ -266,6 +270,21 @@ class Organisation implements SoftDeletableInterface
     public function setJoinRequestsNoticedAt(?DateTimeImmutable $joinRequestsNoticedAt): void
     {
         $this->joinRequestsNoticedAt = $joinRequestsNoticedAt;
+    }
+
+    public function getMessagesStoppedAt(): ?DateTimeImmutable
+    {
+        return $this->messagesStoppedAt;
+    }
+
+    public function stopMessages(DateTimeImmutable $at): void
+    {
+        $this->messagesStoppedAt = $at;
+    }
+
+    public function resumeMessages(): void
+    {
+        $this->messagesStoppedAt = null;
     }
 
     public function isAssistantOn(): bool

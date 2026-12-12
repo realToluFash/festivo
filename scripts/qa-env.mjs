@@ -1881,7 +1881,7 @@ function checkout(args) {
 
   const steps = dependencySteps(
     state.npmLock === npmLock && existsSync(join(root, 'node_modules')),
-    state.composerLock === composerLock && vendorHasLockedPackages(root),
+    state.composerLock === composerLock && stalePackages(root).length === 0,
   );
   for (const entry of steps) {
     if (entry === 'clearApiCache') {
@@ -1921,14 +1921,20 @@ function checkout(args) {
   );
 }
 
-// An install that died partway leaves a vendor directory the recorded hash still vouches for (sc-126590).
-export function vendorHasLockedPackages(root) {
+// Compares versions, not directories: an install that died partway (sc-126590) and a lock that
+// moved a package both leave vendor short of what composer.lock names.
+export function stalePackages(root) {
   const api = join(root, 'services/api');
-  if (!existsSync(join(api, 'vendor/autoload.php'))) return false;
-  const lock = JSON.parse(readFileSync(join(api, 'composer.lock'), 'utf8'));
-  return [...(lock.packages ?? []), ...(lock['packages-dev'] ?? [])].every((pkg) =>
-    existsSync(join(api, 'vendor', pkg.name)),
-  );
+  const lockPath = join(api, 'composer.lock');
+  if (!existsSync(lockPath)) return [];
+  const versions = (packages) => new Map(packages.map((entry) => [entry.name, entry.version]));
+  const lock = JSON.parse(readFileSync(lockPath, 'utf8'));
+  const wanted = versions([...(lock.packages ?? []), ...(lock['packages-dev'] ?? [])]);
+  const installedPath = join(api, 'vendor/composer/installed.json');
+  const installed = existsSync(installedPath)
+    ? versions(JSON.parse(readFileSync(installedPath, 'utf8')).packages ?? [])
+    : new Map();
+  return [...wanted].filter(([name, version]) => installed.get(name) !== version).map(([n]) => n);
 }
 
 // The api cache is cleared again once the new vendor is in: a worker restarting during the
@@ -4455,6 +4461,12 @@ async function api(path, { method = 'POST', body, token } = {}) {
   return answer;
 }
 
+// Founding accepts the Terms in force, so a request sends the date the app would (sc-150522).
+async function termsAccepted() {
+  const terms = await api('/api/terms', { method: 'GET' });
+  return terms ? { termsAccepted: terms.effectiveOn } : {};
+}
+
 // Kept across runs: five batches in a row are five processes, and each must use a later step.
 function usedSteps() {
   const file = join(qaWorktree(), '.qa/two-factor-steps.json');
@@ -4674,7 +4686,14 @@ function openHubLine(url, token) {
 
 // Owners are registered as few as possible: sign-ups are limited to ten an hour per address.
 // `alone` joins a second account instead, one in no other organisation, that the check signs in as.
-export function membershipChanges({ email, member, ownerOf, sql, alone }) {
+export function membershipChanges({
+  email,
+  member,
+  ownerOf,
+  sql,
+  alone,
+  terms = async () => ({}),
+}) {
   let owning = null;
   let away = false;
   const newOwner = (fresh = false) =>
@@ -4684,7 +4703,7 @@ export function membershipChanges({ email, member, ownerOf, sql, alone }) {
     }));
   // Each owner may make five organisations an hour, so a refused one hands over to a new owner.
   const create = async (name) => {
-    const body = { name, countryCode: 'GB', timezone: 'Europe/London' };
+    const body = { name, countryCode: 'GB', timezone: 'Europe/London', ...(await terms()) };
     const owner = await (owning ?? newOwner());
     try {
       return { owner, ...(await owner('/api/orgs', { body })) };
@@ -5648,6 +5667,7 @@ async function batch(args) {
   const setLocale = locale?.set;
   const member = apiSession(email, password, secret);
   const changeMembership = membershipChanges({
+    terms: termsAccepted,
     email,
     member,
     ownerOf: (asked) => organisationOwner(root, asked),
@@ -6123,6 +6143,24 @@ export function madeAccount({ status, signal, error, stdout, stderr }) {
   throw new Error(`scripts/qa-account.mjs registered no account: ${why}`);
 }
 
+export async function completeProfile(
+  registered,
+  organisationName,
+  { terms = termsAccepted, request = api } = {},
+) {
+  return request('/api/auth/complete-profile', {
+    method: 'PATCH',
+    token: registered.accessToken,
+    body: {
+      name: registered.name,
+      organisationName,
+      countryCode: 'GB',
+      timezone: 'Europe/London',
+      ...(await terms()),
+    },
+  });
+}
+
 async function founder(root, organisationName, args = []) {
   const registered = madeAccount(
     spawnSync('node', ['scripts/qa-account.mjs', '--json', ...args], {
@@ -6131,11 +6169,7 @@ async function founder(root, organisationName, args = []) {
       env: { ...process.env, SOIRELY_API_URL: CONFIG.urls.api, MAILPIT_URL: CONFIG.urls.mailpit },
     }),
   );
-  await api('/api/auth/complete-profile', {
-    method: 'PATCH',
-    token: registered.accessToken,
-    body: { name: registered.name, organisationName, countryCode: 'GB', timezone: 'Europe/London' },
-  });
+  await completeProfile(registered, organisationName);
   return registered;
 }
 

@@ -40,6 +40,13 @@ import { Skeleton } from '../Skeleton.tsx';
 import { PageToast } from '../Summary.tsx';
 import { Text } from '../Text.tsx';
 import { useShownTitle } from '../useShownTitle.ts';
+import {
+  MessagesStopNotice,
+  StopRefusalLine,
+  refusedByStop,
+  useMessagesStop,
+  useStopRefusal,
+} from '../MessagesStop.tsx';
 import { LinkMark } from './StaffParts.tsx';
 import { StaffTextCheck } from './StaffTextCheck.tsx';
 import { type Held, copyDelivered } from './copyLink.ts';
@@ -78,6 +85,9 @@ export function StaffLinkScreen({
   const [toast, setToast] = useState('');
   const [textCheck, setTextCheck] = useState<TextCheck | null>(null);
   const [textFailed, setTextFailed] = useState(false);
+  const stop = useMessagesStop();
+  const stopRefusal = useStopRefusal('copyWorks');
+  const [stopPress, setStopPress] = useState(0);
   const { organisation } = useSignedIn();
   const textOpener = useRef<ViewInstance | null>(null);
   const [say, setSay] = useState<{ words: string; n: number } | null>(null);
@@ -271,6 +281,10 @@ export function StaffLinkScreen({
   }
 
   async function askText(entry: StaffEntry): Promise<void> {
+    if (stop != null) {
+      setStopPress((n) => n + 1);
+      return;
+    }
     if (!start('check')) return;
     try {
       const check = await api.checkStaffLinkText(eventId, entry.id);
@@ -299,7 +313,10 @@ export function StaffLinkScreen({
         announce(words);
       }
     } catch (error) {
-      if (error instanceof ApiError && error.status === 404) removed(entry);
+      if (refusedByStop(error)) {
+        setTextCheck(null);
+        setStopPress((n) => n + 1);
+      } else if (error instanceof ApiError && error.status === 404) removed(entry);
       else if (!gone.current) {
         setTextFailed(true);
         announce(t('staffLink.notIssued'));
@@ -505,6 +522,7 @@ export function StaffLinkScreen({
           </View>
         </View>
       )}
+      {offersText(entry, may, asking) && <MessagesStopNotice testID="staffLink.stop.notice" />}
       {offersText(entry, may, asking) && (
         <PrimaryButton
           ref={textOpener}
@@ -514,6 +532,7 @@ export function StaffLinkScreen({
           testID="staffLink.text"
         />
       )}
+      <StopRefusalLine refusal={stopRefusal} press={stopPress} testID="staffLink.stop.refused" />
       {showsStopped(entry, may) && (
         <View style={styles.note} testID="staffLink.stopped">
           <Glyph name="x" size={18} ink={tokens.colorInkSecondary} />
