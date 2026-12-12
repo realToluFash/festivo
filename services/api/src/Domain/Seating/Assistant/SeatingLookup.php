@@ -9,6 +9,7 @@ use App\AI\Resource\Reading;
 use App\AI\Resource\ResourceContent;
 use App\AI\Tool\ToolReach;
 use App\AI\Tool\ToolScope;
+use App\Domain\Seating\Model\OpenTable;
 use App\Entity\Guest;
 use App\Entity\SeatingNote;
 use App\Enum\Permission;
@@ -39,7 +40,7 @@ final readonly class SeatingLookup
             : [];
 
         return new ResourceContent([
-            'tables' => Vec\map($tables, static fn (RosterTable $one): array => [
+            'tables' => Vec\map($tables, static fn (OpenTable $one): array => [
                 'id' => $one->table->getId()->toRfc4122(),
                 'name' => $one->table->getName(),
                 'capacity' => $one->table->getSeats(),

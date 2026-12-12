@@ -2,12 +2,13 @@
 
 declare(strict_types=1);
 
-namespace App\Domain\Seating\Assistant;
+namespace App\Domain\Seating\Model;
 
 use App\Entity\Guest;
 use App\Entity\SeatingTable;
 
-final readonly class RosterTable
+/** A table as Auto-seat (sc-4019) and the assistant (sc-3993) seat at it. */
+final readonly class OpenTable
 {
     /**
      * @param list<int>   $free       usable chairs nobody sits on, in order

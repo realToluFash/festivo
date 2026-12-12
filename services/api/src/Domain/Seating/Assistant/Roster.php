@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Seating\Assistant;
 
+use App\Domain\Seating\Model\OpenTable;
 use App\Entity\Guest;
 use App\Entity\SeatingNote;
 use App\Entity\SeatingPlan;
@@ -13,7 +14,7 @@ use Psl\Vec;
 final readonly class Roster
 {
     /**
-     * @param list<RosterTable>           $tables           in reading order
+     * @param list<OpenTable>             $tables           in reading order
      * @param list<list<Guest>>           $parties          coming without a seat, each lead first, in Without a seat's order
      * @param array<string, list<string>> $access           by guest id, their needs the room can answer (sc-4010)
      * @param list<SeatingNote>           $notes

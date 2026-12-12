@@ -12,6 +12,7 @@ use App\AI\Tool\ToolArgument;
 use App\AI\Tool\ToolContext;
 use App\AI\Tool\ToolReach;
 use App\AI\Tool\ToolScope;
+use App\Domain\Seating\Model\OpenTable;
 use App\Entity\Guest;
 use App\Enum\AssistantContext;
 use App\Enum\ErrorCode;
@@ -124,7 +125,7 @@ final readonly class SeatProposer
             return new Proposal([], $leftOut);
         }
 
-        $tableOf = Dict\from_entries(Vec\map($roster->tables, static fn (RosterTable $one): array => [$one->table->getId()->toRfc4122(), $one]));
+        $tableOf = Dict\from_entries(Vec\map($roster->tables, static fn (OpenTable $one): array => [$one->table->getId()->toRfc4122(), $one]));
         $partyOf = [];
 
         foreach ($roster->parties as $at => $party) {
