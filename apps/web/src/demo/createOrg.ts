@@ -31,6 +31,7 @@ export const CREATE_STATES = [
   'country-none',
   'back-country',
   'country-not-available',
+  'country-not-available-search',
   'country-not-available-device',
   'country-not-available-continue',
   'country-not-available-refused',
@@ -148,6 +149,8 @@ export function walkOf(state: CreateState, t: TFunction): DemoWalk | null {
       return { ...named, step: 2, country: 'BR', landing: 'question', inList: true };
     case 'country-not-available':
       return { ...named, step: 2, country: 'NG', inList: true, notAvailable: 'picked' };
+    case 'country-not-available-search':
+      return { ...named, step: 2, country: 'NG', query: 'nig', notAvailable: 'search' };
     case 'country-not-available-device':
       return {
         ...productWalk({ country: deviceCountry(NIGERIAN_BROWSER), zone: LAGOS }),
@@ -227,6 +230,7 @@ export const CREATE_PAGES: readonly { name: string; states: readonly DemoLink[] 
     name: 'Step 2 · Nigeria, not available (sc-150613)',
     states: [
       createLink('country-not-available', 'Nigeria picked from the list: the line'),
+      createLink('country-not-available-search', 'Nigeria picked from a search for “nig”'),
       createLink('country-not-available-device', 'An English (Nigeria) browser: opens on Nigeria'),
       createLink('country-not-available-continue', 'Continue pressed: stays, Search countries'),
       createLink('country-not-available-refused', 'An older app refused at Create: back on step 2'),

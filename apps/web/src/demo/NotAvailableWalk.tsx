@@ -1,4 +1,4 @@
-import { countrySearch, initials, timezoneLabel } from '@soirely/domain';
+import { countrySearch, initials, newOrganisationRefusal, timezoneLabel } from '@soirely/domain';
 import {
   type KeyboardEvent,
   type RefObject,
@@ -33,12 +33,23 @@ import { notAvailableLine } from './notAvailable.ts';
 import { NotAvailableLine } from './NotAvailableLine.tsx';
 import '../components/createWalk.css';
 
-/** How step 2 opens on Nigeria: picked from the list, from an English (Nigeria) browser, Continue pressed, or sent back by an older app's 422. */
-export type NotAvailableOpening = 'picked' | 'device' | 'continue' | 'refused';
+/** How step 2 opens on Nigeria: picked from the list, typed into the search, from an English (Nigeria) browser, Continue pressed, sent back by an older app's 422, or Back from step 3. */
+export type NotAvailableOpening = 'picked' | 'search' | 'device' | 'continue' | 'refused' | 'back';
+
+type Landing = 'question' | 'field' | 'search' | 'option';
+
+const LANDS: Record<NotAvailableOpening, Landing> = {
+  picked: 'option',
+  search: 'search',
+  device: 'question',
+  continue: 'search',
+  refused: 'search',
+  back: 'question',
+};
 
 const WITH_NIGERIA: Currencies = new Map([...SAMPLE_CURRENCIES, ['NG', 'NGN']]);
 
-/** Step 2 of the walk as the product draws it, with sc-150613's line under Search countries; the product's walk has no place for it yet, so the demo draws this step alone. Back and another country's Continue hand the walk back to the product's. */
+/** Steps 1 and 2 of the walk as the product draws them, with sc-150613's line under Search countries; the product's walk has no place for it yet, so on this path the demo draws them itself and step 2 is always this one. Another country's Continue hands the walk on to step 3. */
 export function NotAvailableWalk(props: {
   start: Walk;
   opening: NotAvailableOpening;
@@ -66,17 +77,26 @@ function Panel({
   const language = currentLocale();
   const countries = useMemo(() => countriesOf(language, WITH_NIGERIA, t), [language, t]);
   const [walk, setWalk] = useState(start);
-  const [announce, setAnnounce] = useState(opening !== 'device');
+  const [landing, setLanding] = useState({ to: LANDS[opening], count: 0 });
+  const [announce, setAnnounce] = useState(opening !== 'device' && opening !== 'back');
   const [heard, setHeard] = useState('');
   const [asking, setAsking] = useState(false);
   const covered = useLayer();
   const panel = useRef<HTMLDivElement>(null);
+  const question = useRef<HTMLHeadingElement>(null);
+  const field = useRef<HTMLInputElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const picked = countries.find((one) => one.code === walk.country) ?? null;
   const device = countries.find((one) => one.code === walk.device.country) ?? null;
   const line = walk.countryRefused ?? notAvailableLine(walk.country);
   const lineId = `${id}-line`;
+  const refusalId = `${id}-refusal`;
+  const step = walk.step === 1 ? 1 : 2;
+
+  function land(to: Landing): void {
+    setLanding((now) => ({ to, count: now.count + 1 }));
+  }
 
   function pick(country: Country): void {
     if (country.code !== walk.country) setHeard(pickLine(country, walk, t));
@@ -85,18 +105,53 @@ function Panel({
   }
 
   function goOn(): void {
+    if (step === 1) {
+      const refused = newOrganisationRefusal('name', walk.name, t);
+      if (refused != null) {
+        setWalk((now) => ({ ...now, nameRefused: refused }));
+        land('field');
+        return;
+      }
+
+      setWalk((now) => ({ ...now, step: 2, nameRefused: null, query: '', inList: true }));
+      setAnnounce(false);
+      land('question');
+      return;
+    }
     if (line != null) {
-      search.current?.focus();
+      land('search');
       return;
     }
 
     onHand({ ...walk, step: 3, query: '', countryRefused: null, landing: 'question' });
   }
 
+  function goBack(): void {
+    setWalk((now) => ({ ...now, step: 1, query: '', countryRefused: null }));
+    land('question');
+  }
+
+  function rename(name: string): void {
+    setWalk((now) => ({
+      ...now,
+      name,
+      nameRefused:
+        now.nameRefused != null && newOrganisationRefusal('name', name, t) == null
+          ? null
+          : now.nameRefused,
+    }));
+  }
+
   useLayoutEffect(() => {
-    if (opening === 'continue' || opening === 'refused') search.current?.focus();
-    else list.current?.querySelector<HTMLElement>('[tabindex="0"]')?.focus();
-  }, [opening]);
+    const to = {
+      question: question.current,
+      field: field.current,
+      search: search.current,
+      option: list.current?.querySelector<HTMLElement>('[tabindex="0"]') ?? null,
+    }[landing.to];
+
+    to?.focus();
+  }, [landing]);
 
   useLayoutEffect(() => {
     if (covered) return;
@@ -139,62 +194,96 @@ function Panel({
             <div className="cw-progress" aria-hidden="true">
               <span className="cw-bars">
                 {([1, 2, 3] as const).map((bar) => (
-                  <span key={bar} className={bar <= 2 ? 'cw-bar is-on' : 'cw-bar'} />
+                  <span key={bar} className={bar <= step ? 'cw-bar is-on' : 'cw-bar'} />
                 ))}
               </span>
               <span id={`${id}-step`}>
-                {t('createOrganisation.stepOf', { step: 2, steps: STEPS })}
+                {t('createOrganisation.stepOf', { step, steps: STEPS })}
               </span>
             </div>
             <button type="button" className="cw-cancel" onClick={() => setAsking(true)}>
               {t('createOrganisation.cancel')}
             </button>
           </div>
-          <div className="cw-body">
-            <h1 className="cw-question" tabIndex={-1}>
-              {t('createOrganisation.whereTitle')}
+          <div key={step} className="cw-body">
+            <h1 ref={question} className="cw-question" tabIndex={-1}>
+              {step === 1 ? t('createOrganisation.whatTitle') : t('createOrganisation.whereTitle')}
             </h1>
-            <CountryPicker
-              countries={countries}
-              device={device}
-              walk={walk}
-              language={language}
-              search={search}
-              list={list}
-              line={line == null ? null : { id: lineId, words: line, announce }}
-              onQuery={(query) => setWalk((now) => ({ ...now, query }))}
-              onPick={pick}
-            />
-            <p className="visually-hidden" aria-live="polite">
-              {heard}
-            </p>
+            {step === 1 && (
+              <div className="desk-field">
+                <label htmlFor={`${id}-name`} className="desk-label">
+                  {t('createOrganisation.name')}
+                </label>
+                <div className={walk.nameRefused == null ? 'desk-box' : 'desk-box is-wrong'}>
+                  <input
+                    ref={field}
+                    id={`${id}-name`}
+                    type="text"
+                    value={walk.name}
+                    autoComplete="organization"
+                    spellCheck={false}
+                    aria-invalid={walk.nameRefused != null}
+                    aria-describedby={walk.nameRefused == null ? `${id}-help` : refusalId}
+                    onChange={(event) => rename(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key !== 'Enter') return;
+
+                      event.preventDefault();
+                      goOn();
+                    }}
+                  />
+                </div>
+                {walk.nameRefused == null ? (
+                  <p id={`${id}-help`} className="desk-help">
+                    {t('createOrganisation.nameHelp')}
+                  </p>
+                ) : (
+                  <p id={refusalId} className="desk-error" role="alert">
+                    <Glyph name="alert" size={15} weight={2.2} />
+                    {walk.nameRefused}
+                  </p>
+                )}
+              </div>
+            )}
+            {step === 2 && (
+              <>
+                <CountryPicker
+                  countries={countries}
+                  device={device}
+                  walk={walk}
+                  language={language}
+                  search={search}
+                  list={list}
+                  line={line == null ? null : { id: lineId, words: line, announce }}
+                  onQuery={(query) => setWalk((now) => ({ ...now, query }))}
+                  onPick={pick}
+                />
+                <p className="visually-hidden" aria-live="polite">
+                  {heard}
+                </p>
+              </>
+            )}
           </div>
           <div className="cw-foot">
-            <ActionPair
-              className="cw-pair"
-              dismiss={
-                <button
-                  type="button"
-                  className="cw-button is-quiet"
-                  onClick={() =>
-                    onHand({
-                      ...walk,
-                      step: 1,
-                      query: '',
-                      countryRefused: null,
-                      landing: 'question',
-                    })
-                  }
-                >
-                  {t('createOrganisation.back')}
-                </button>
-              }
-              confirm={
-                <button type="button" className="cw-button" onClick={goOn}>
-                  {t('createOrganisation.continue')}
-                </button>
-              }
-            />
+            {step === 1 ? (
+              <button type="button" className="cw-button" onClick={goOn}>
+                {t('createOrganisation.continue')}
+              </button>
+            ) : (
+              <ActionPair
+                className="cw-pair"
+                dismiss={
+                  <button type="button" className="cw-button is-quiet" onClick={goBack}>
+                    {t('createOrganisation.back')}
+                  </button>
+                }
+                confirm={
+                  <button type="button" className="cw-button" onClick={goOn}>
+                    {t('createOrganisation.continue')}
+                  </button>
+                }
+              />
+            )}
           </div>
         </div>
         <div className="cw-card" aria-hidden="true">
@@ -230,7 +319,7 @@ function Panel({
           go={t('createOrganisation.discard')}
           onKeep={() => {
             setAsking(false);
-            search.current?.focus();
+            land(step === 1 ? 'field' : 'question');
           }}
           onGo={onClose}
         />

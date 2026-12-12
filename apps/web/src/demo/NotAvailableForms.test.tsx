@@ -92,6 +92,17 @@ describe('A few details refuses Nigeria (sc-150613)', () => {
     expect(router.state.location.search).toContain('country-not-available-saved');
   });
 
+  it('opens with a blank name, Nigeria and a short number: three lines at once', SLOW, async () => {
+    await details('/demo/create-account?page=details&state=country-not-available-three');
+    const name = screen.getByLabelText('Full name');
+
+    await waitFor(() => expect(document.activeElement).toBe(name));
+    expect(name.getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByLabelText('Country').getAttribute('aria-invalid')).toBe('true');
+    expect(shownLine()).not.toBeNull();
+    expect(screen.getByLabelText('Mobile number').getAttribute('aria-invalid')).toBe('true');
+  });
+
   it('shows no Country and no line once an invitation is accepted', SLOW, async () => {
     await details('/demo/ways-in?page=details&state=accepted');
 
@@ -191,6 +202,63 @@ describe('Where is it based? refuses Nigeria at a desk (sc-150613)', () => {
     fireEvent.click(within(panel).getByRole('button', { name: 'Continue' }));
 
     expect(await screen.findByRole('heading', { name: 'Ready to create it?' }, WAIT)).toBeDefined();
+  });
+
+  it('opens on the question from an English (Nigeria) browser', SLOW, async () => {
+    const panel = await walk('country-not-available-device');
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        within(panel).getByRole('heading', { name: 'Where is it based?' }),
+      ),
+    );
+  });
+
+  it('opens on a search for “nig”, the line under it and focus in it', SLOW, async () => {
+    const panel = await walk('country-not-available-search');
+    const search = within(panel).getByRole('searchbox') as HTMLInputElement;
+
+    expect(search.value).toBe('nig');
+    expect(within(panel).getByRole('alert').textContent).toBe(LINE);
+    await waitFor(() => expect(document.activeElement).toBe(search));
+  });
+
+  it('comes back to this step with the line after Back, then Continue', SLOW, async () => {
+    const panel = await walk('country-not-available');
+
+    fireEvent.click(within(panel).getByRole('button', { name: 'Back' }));
+    expect(within(panel).getByRole('heading', { name: 'What’s it called?' })).toBeDefined();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Continue' }));
+
+    expect(within(panel).getByRole('heading', { name: 'Where is it based?' })).toBeDefined();
+    expect(within(panel).getByText(LINE)).toBeDefined();
+    expect(
+      within(panel)
+        .getAllByRole('option', { name: /^Nigeria/ })[0]
+        ?.getAttribute('aria-selected'),
+    ).toBe('true');
+    fireEvent.click(within(panel).getByRole('button', { name: 'Continue' }));
+    expect(screen.queryByRole('heading', { name: 'Ready to create it?' })).toBeNull();
+  });
+
+  it('comes back to this step, Nigeria in the list, on Back from step 3', SLOW, async () => {
+    const panel = await walk('country-not-available');
+    const portugal = within(panel).getAllByRole('option', { name: /^Portugal/ })[0];
+    if (portugal == null) throw new Error('No Portugal in the list');
+    fireEvent.click(portugal);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Continue' }));
+    const ready = await screen.findByRole('dialog', { name: 'Create an organisation' }, WAIT);
+    await within(ready).findByRole('heading', { name: 'Ready to create it?' }, WAIT);
+
+    fireEvent.click(within(ready).getByRole('button', { name: 'Back' }));
+    const again = await screen.findByRole('dialog', { name: 'Create an organisation' }, WAIT);
+    const nigeria = within(again).getAllByRole('option', { name: /^Nigeria/ })[0];
+    if (nigeria == null) throw new Error('No Nigeria in the list');
+    fireEvent.click(nigeria);
+    fireEvent.click(within(again).getByRole('button', { name: 'Continue' }));
+
+    expect(within(again).getByText(LINE)).toBeDefined();
+    expect(screen.queryByRole('heading', { name: 'Ready to create it?' })).toBeNull();
   });
 
   it('comes back from an older app’s refusal with focus on Search countries', SLOW, async () => {

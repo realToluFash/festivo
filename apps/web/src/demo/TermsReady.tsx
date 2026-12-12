@@ -29,18 +29,27 @@ export function TermsReady({
   terms,
   onClose,
   onCreated,
+  onBack = onClose,
 }: {
   start: Walk;
   terms: TermsMode;
   onClose: () => void;
   onCreated: () => void;
+  /** Where Back goes; sc-150522's demo closes the walk, sc-150613's goes back to its own step 2. */
+  onBack?: () => void;
 }) {
   const { host } = useContext(LayersContext);
 
   return host == null
     ? null
     : createPortal(
-        <Panel start={start} terms={terms} onClose={onClose} onCreated={onCreated} />,
+        <Panel
+          start={start}
+          terms={terms}
+          onClose={onClose}
+          onCreated={onCreated}
+          onBack={onBack}
+        />,
         host,
       );
 }
@@ -50,11 +59,13 @@ function Panel({
   terms,
   onClose,
   onCreated,
+  onBack,
 }: {
   start: Walk;
   terms: TermsMode;
   onClose: () => void;
   onCreated: () => void;
+  onBack: () => void;
 }) {
   const { t } = useTranslation();
   const id = useId();
@@ -209,7 +220,7 @@ function Panel({
               <ActionPair
                 className="cw-pair"
                 dismiss={
-                  <button type="button" className="cw-button is-quiet" onClick={onClose}>
+                  <button type="button" className="cw-button is-quiet" onClick={onBack}>
                     {t('createOrganisation.back')}
                   </button>
                 }

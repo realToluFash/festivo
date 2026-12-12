@@ -195,6 +195,10 @@ export const NEW_ACCOUNT_PAGES: { name: string; states: { name: string; to: stri
         name: 'Nigeria, Save and continue pressed: nothing saved',
         to: at('details', 'country-not-available-saved'),
       },
+      {
+        name: 'Blank name, Nigeria and a short number: three lines at once',
+        to: at('details', 'country-not-available-three'),
+      },
     ],
   },
   {

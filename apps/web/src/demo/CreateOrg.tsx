@@ -14,7 +14,7 @@ import { TermsReady } from './TermsReady.tsx';
 import { termsModeOf, termsNameOf } from './termsAtFounding.ts';
 import '../components/createWalk.css';
 
-/** The product's walk on the demo's sample: its countries and its send, or sc-563's refusal in its place; with `?terms=`, step 3 is sc-150522's, and on Nigeria step 2 is sc-150613's, each drawn alone. */
+/** The product's walk on the demo's sample: its countries and its send, or sc-563's refusal in its place; with `?terms=`, step 3 is sc-150522's, drawn alone. On sc-150613's Nigeria path the demo draws steps 1 and 2 and step 3 is sc-150522's with no line, so step 2 never opens without the line. */
 export function CreateWalk({
   start,
   onClose,
@@ -28,19 +28,35 @@ export function CreateWalk({
   const [params] = useSearchParams();
   const terms = termsModeOf(params.get('terms'));
   const [handed, setHanded] = useState<DemoWalk | null>(null);
+  const [back, setBack] = useState<DemoWalk | null>(null);
 
   if (start.managed === true)
     return host == null ? null : createPortal(<Managed onClose={onClose} />, host);
 
-  if (start.notAvailable != null && handed == null)
+  if (start.notAvailable != null) {
+    if (handed != null)
+      return (
+        <TermsReady
+          start={handed}
+          terms="unpublished"
+          onClose={onClose}
+          onCreated={onCreated}
+          onBack={() => {
+            setBack({ ...handed, step: 2, inList: true });
+            setHanded(null);
+          }}
+        />
+      );
+
     return (
       <NotAvailableWalk
-        start={start}
-        opening={start.notAvailable}
+        start={back ?? start}
+        opening={back == null ? start.notAvailable : 'back'}
         onClose={onClose}
         onHand={setHanded}
       />
     );
+  }
 
   if (terms != null && start.step === 3)
     return (
@@ -54,7 +70,7 @@ export function CreateWalk({
 
   return (
     <ProductWalk
-      start={handed ?? start}
+      start={start}
       email={SAMPLE.email}
       currencies={SAMPLE_CURRENCIES}
       terms={null}

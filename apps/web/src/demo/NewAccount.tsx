@@ -478,11 +478,14 @@ const TERMS_STATES: Record<string, { organisation: string; terms: TermsMode }> =
   'terms-unpublished': { organisation: NEW_ORG.name, terms: 'unpublished' },
 };
 
-/** sc-150613's states: opened in an English (Nigeria) browser, and Save and continue pressed there. */
-const NOT_AVAILABLE_STATES: Record<string, { saved: boolean }> = {
+/** sc-150613's states: opened in an English (Nigeria) browser, Save and continue pressed there, and pressed with a blank name and a short number too (three lines at once). */
+const NOT_AVAILABLE_STATES: Record<string, { saved: boolean; three?: boolean }> = {
   'country-not-available': { saved: false },
   'country-not-available-saved': { saved: true },
+  'country-not-available-three': { saved: true, three: true },
 };
+
+const SHORT_NUMBER = '7400 12';
 
 const DOMAIN = SAMPLE.email.split('@')[1] ?? '';
 
@@ -510,9 +513,10 @@ export function Details({
   const refusedAtOpening = state === 'refused';
   const [offer, setOffer] = useState<Offer | 'declined' | null>(offered ?? null);
   const [pressed, setPressed] = useState<Answer | null>(null);
-  const [name, setName] = useState(flow.name);
   const opening = TERMS_STATES[state];
   const nigerian = NOT_AVAILABLE_STATES[state];
+  const three = nigerian?.three === true;
+  const [name, setName] = useState(three ? '' : flow.name);
   const [organisation, setOrganisation] = useState(
     opening?.organisation ?? (nigerian?.saved === true ? SAMPLE.organisation : ''),
   );
@@ -523,9 +527,13 @@ export function Details({
   const [country, setCountry] = useState<string>(startedOn);
   const [chosen, setChosen] = useState(false);
   const [phone, setPhone] = useState(() => followCountry({ code: '', picked: false }, startedOn));
-  const [number, setNumber] = useState(refusedAtOpening ? '7400 12' : '');
+  const [number, setNumber] = useState(refusedAtOpening || three ? SHORT_NUMBER : '');
   const [lines, setLines] = useState(() =>
-    refusedAtOpening ? detailsLines(name, '', '7400 12', SAMPLE.country) : {},
+    refusedAtOpening
+      ? detailsLines(name, '', SHORT_NUMBER, SAMPLE.country)
+      : three
+        ? detailsLines('', SAMPLE.organisation, SHORT_NUMBER, startedOn)
+        : {},
   );
   const [busy, after] = useBusy();
   const founds = !managed && !accepted && offer !== 'company';
@@ -537,9 +545,10 @@ export function Details({
 
   useEffect(() => {
     if (refusedAtOpening) organisationField.current?.focus();
-    if (nigerian?.saved === true) countryField.current?.focus();
+    if (three) nameField.current?.focus();
+    else if (nigerian?.saved === true) countryField.current?.focus();
     if (arrival != null && nameField.current?.value === '') nameField.current.focus();
-  }, [refusedAtOpening, arrival, nigerian]);
+  }, [refusedAtOpening, arrival, nigerian, three]);
 
   function ask(): void {
     if (busy) return;
