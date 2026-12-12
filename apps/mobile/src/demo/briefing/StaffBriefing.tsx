@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PrimaryButton, QuietButton, SecondaryButton } from '../../components/Buttons.tsx';
 import { NoteBox } from '../../components/EventEdits.tsx';
-import { Field, TextField } from '../../components/Field.tsx';
+import { Field, FieldError, TextField } from '../../components/Field.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { ListPicker } from '../../components/ListPicker.tsx';
 import { readOut } from '../../components/ReadOut.tsx';
@@ -111,6 +111,7 @@ export function useBriefing(
   const [draft, setDraft] = useState<string>(opening.draft ?? opening.rules);
   const [cut, setCut] = useState(opening.cut);
   const [saved, setSaved] = useState(opening.saved);
+  const [notSaved, setNotSaved] = useState(false);
   const [busy, setBusy] = useState(opening.busy);
   const [missed, setMissed] = useState(opening.missed);
   const [handHeld, setHandHeld] = useState(opening.handHeld);
@@ -158,6 +159,7 @@ export function useBriefing(
     setDraft(again.draft ?? again.rules);
     setCut(again.cut);
     setSaved(again.saved);
+    setNotSaved(false);
     setBusy(again.busy);
     setMissed(again.missed);
     setHandHeld(again.handHeld);
@@ -282,6 +284,7 @@ export function useBriefing(
   function typed(next: string) {
     const fitted = fitRules(draft, next);
     setDraft(fitted.text);
+    if (sidewaysRoom != null) setNotSaved(false);
     if (fitted.cut) {
       setCut(true);
       say(BW.cut);
@@ -517,13 +520,19 @@ export function useBriefing(
               manage={acts}
               cut={cut}
               saved={saved}
+              failed={notSaved}
               onEdit={() => {
                 setDraft(rules);
                 setSaved(false);
+                setNotSaved(false);
                 setSide({ kind: 'rules', editing: true });
               }}
               onType={typed}
               onSave={() => {
+                if (first.saveFails) {
+                  setNotSaved(true);
+                  return;
+                }
                 setRules(draft.trim());
                 setSaved(true);
                 setSide({ kind: 'rules', editing: false });
@@ -531,6 +540,7 @@ export function useBriefing(
               }}
               onCancel={() => {
                 setCut(false);
+                setNotSaved(false);
                 setSide({ kind: 'rules', editing: false });
               }}
               onClose={() => setSide(null)}
@@ -840,6 +850,7 @@ function RulesPanel({
   manage,
   cut,
   saved,
+  failed,
   onEdit,
   onType,
   onSave,
@@ -853,6 +864,8 @@ function RulesPanel({
   manage: boolean;
   cut: boolean;
   saved: boolean;
+  /** Save changes was refused: the line goes under the box, or on a phone on its side with the keys up, in the count's place above Save changes until the next keystroke (sc-138190). */
+  failed: boolean;
   onEdit: () => void;
   onType: (next: string) => void;
   onSave: () => void;
@@ -866,6 +879,7 @@ function RulesPanel({
     room != null && labelTop != null
       ? sidewaysRulesBox(room, SHEET_GRABBER_STRIP, tokens.spaceSm, labelTop)
       : null;
+  const notSavedAside = failed && sideways != null;
   const save = (
     <PrimaryButton label={BW.save} onPress={onSave} paired={!phone} testID="briefing.rules.save" />
   );
@@ -899,9 +913,14 @@ function RulesPanel({
       ) : (
         <View style={[styles.editing, sideways != null && styles.sideways]}>
           <View style={sideways != null && styles.grow}>
-            <Field label={BW.rules} help={sideways == null ? BW.rulesWhere : undefined}>
+            <Field
+              label={BW.rules}
+              error={failed && sideways == null ? BW.notSaved : null}
+              help={sideways == null ? BW.rulesWhere : undefined}
+            >
               <NoteBox
                 value={draft}
+                wrong={failed}
                 onChangeText={onType}
                 onLayout={(event) => setLabelTop(event.nativeEvent.layout.y)}
                 accessibilityLabel={BW.rules}
@@ -911,7 +930,12 @@ function RulesPanel({
             </Field>
           </View>
           <View style={[styles.editing, sideways != null && styles.sidewaysActs]}>
-            {count != null && (
+            {notSavedAside && (
+              <View testID="briefing.rules.notSaved">
+                <FieldError message={BW.notSaved} />
+              </View>
+            )}
+            {!notSavedAside && count != null && (
               <View style={styles.inline} testID="briefing.rules.count">
                 {count.limit && <Glyph name="warn" size={16} ink={tokens.colorAttentionText} />}
                 <Text size={14} style={count.limit ? styles.attention : styles.secondary}>
@@ -919,7 +943,7 @@ function RulesPanel({
                 </Text>
               </View>
             )}
-            {cut && (
+            {!notSavedAside && cut && (
               <View style={styles.inline}>
                 <Glyph name="warn" size={16} ink={tokens.colorAttentionText} />
                 <Text size={14} weight="semibold" style={[styles.attention, styles.shrink]}>
