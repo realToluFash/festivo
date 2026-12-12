@@ -2111,6 +2111,47 @@ describe('a notice answering a send comes into view (sc-24496)', () => {
     for (const said of words) expect(answersInView(text, said), said).toBe(true);
   });
 
+  it.each([
+    ['src/components/AccountVerify.tsx', ['<FieldError message={note.words}', '{title}']],
+    [
+      'src/components/AccountConfirm.tsx',
+      ['body={asks.expired.text}', 'title={asks.limited.title}', 'message={says.other}'],
+    ],
+    [
+      'src/components/OrganisationOwnership.tsx',
+      ['message={providerError}', 'message={errors.owner}'],
+    ],
+    ['src/components/CodeForm.tsx', ['expiredTitle`', 'exhaustedTitle`', 'failedTitle`']],
+    ['src/components/SecondFactorStep.tsx', ["'twoFactor.pausedTitle'", 'title={failedTitle}']],
+    ['src/components/PasteCode.tsx', ['testID="pasteCode.nothing"']],
+    [
+      'src/steps/CodeStep.tsx',
+      ['words={wrong}', 'words={t(`${copy}.failedBody`)}', 'words={note}'],
+    ],
+    [
+      'src/steps/TwoFactorStep.tsx',
+      ["'twoFactor.pausedTitle'", 'title={failedTitle}', 'words={said}'],
+    ],
+    [
+      'app/verify-phone.tsx',
+      [
+        "<Says words={t('verifyPhone.textInsteadFailed')}",
+        "body={t('verifyPhone.textInsteadFailed')}",
+      ],
+    ],
+    ['app/lost-two-factor.tsx', ['answer={failed}', "'lostTwoFactor.textInsteadFailed'"]],
+  ])('%s brings each answer on a code screen into view (sc-149434)', (file, words) => {
+    const text = readFileSync(join(...file.split('/')), 'utf8');
+
+    for (const said of words) expect(insideAnswerInView(text, said), said).toBe(true);
+  });
+
+  it('finds the focused screen’s own scroll from inside it (sc-149434)', () => {
+    const text = readFileSync(join('src', 'components', 'SummaryOverlays.tsx'), 'utf8');
+
+    expect(text.match(/<ScreenScroll\.Provider value=\{screenScroll\}>/gu)).toHaveLength(2);
+  });
+
   it('says a delete in the toast at the foot, as the demo does (sc-39471)', () => {
     const text = readFileSync(join('src', 'components', 'EventsScreen.tsx'), 'utf8');
 
@@ -2156,6 +2197,15 @@ describe('a notice answering a send comes into view (sc-24496)', () => {
     ).toBe(true);
   });
 });
+
+/** Whether the first `said` sits between an AnswerInView's tags. */
+function insideAnswerInView(text: string, said: string): boolean {
+  const at = text.indexOf(said);
+  if (at < 0) return false;
+  const before = text.slice(0, at);
+
+  return before.lastIndexOf('<AnswerInView') > before.lastIndexOf('</AnswerInView>');
+}
 
 /** Whether the ReadOut saying `said` opens straight inside an AnswerInView. */
 function answersInView(text: string, said: string): boolean {

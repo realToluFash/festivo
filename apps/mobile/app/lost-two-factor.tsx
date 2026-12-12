@@ -31,7 +31,7 @@ import { leaveTimedOutSignIn } from '../src/steps/leaveTimedOutSignIn.ts';
 import { signInOver } from '../src/steps/signInOver.ts';
 import { Pending } from '../src/components/Pending.tsx';
 import { readOut } from '../src/components/ReadOut.tsx';
-import { AboveKeyboardView, useFocusOnAnswer } from '../src/components/Screen.tsx';
+import { AboveKeyboardView, AnswerInView, useFocusOnAnswer } from '../src/components/Screen.tsx';
 import { type MarkTone } from '../src/components/StatusMark.tsx';
 import { SupportReference } from '../src/components/SupportReference.tsx';
 import { Text, type TextHandle } from '../src/components/Text.tsx';
@@ -703,7 +703,7 @@ function Codes({
   // New with each tap that fails, or that finds the codes spent, so the same words are read out again.
   const [failed, setFailed] = useState<object | null>(null);
   const [foundSpent, setFoundSpent] = useState<object | null>(null);
-  const [textingFailed, setTextingFailed] = useState(false);
+  const [textingFailed, setTextingFailed] = useState<object | null>(null);
   const [texted, setTexted] = useState<object | undefined>(undefined);
   const [cooldown, setCooldown] = useState(codes?.cooldownSeconds ?? 0);
   const lastRoute = useRef(codes?.route ?? null);
@@ -859,7 +859,7 @@ function Codes({
   }
 
   async function textInstead(): Promise<void> {
-    setTextingFailed(false);
+    setTextingFailed(null);
 
     try {
       onState(await api.textRecoveryCodeInstead(recovery));
@@ -875,7 +875,7 @@ function Codes({
         return;
       }
 
-      setTextingFailed(true);
+      setTextingFailed({});
     }
   }
 
@@ -912,44 +912,48 @@ function Codes({
       />
       {failed != null && (
         <View style={styles.notice}>
-          <Notice
-            tone="broken"
-            mark={tokens.marks.broken.glyph}
-            title={t('lostTwoFactor.failedTitle')}
-            body={t('lostTwoFactor.failedBody')}
-            answer={failed}
-          />
+          <AnswerInView answer={failed}>
+            <Notice
+              tone="broken"
+              mark={tokens.marks.broken.glyph}
+              title={t('lostTwoFactor.failedTitle')}
+              body={t('lostTwoFactor.failedBody')}
+              answer={failed}
+            />
+          </AnswerInView>
         </View>
       )}
 
       {spent ? (
         <View style={styles.notice}>
-          <Notice
-            tone="attention"
-            mark="!"
-            title={
-              codes?.state === 'exhausted'
-                ? t('lostTwoFactor.exhaustedTitle')
-                : hasPhone
-                  ? t('lostTwoFactor.expiredTitle')
-                  : t('verifyEmail.expiredTitle')
-            }
-            body={
-              codes?.state === 'exhausted'
-                ? hasPhone
-                  ? t('lostTwoFactor.exhaustedBody')
-                  : t('verifyEmail.exhaustedBody')
-                : hasPhone
-                  ? t('lostTwoFactor.expiredBody', {
-                      message: wording.fromWhatsApp
-                        ? t('lostTwoFactor.lastWhatsApp')
-                        : t('lostTwoFactor.lastText'),
-                    })
-                  : t('lostTwoFactor.expiredBodyEmailOnly')
-            }
-            answer={foundSpent ?? undefined}
-            takesFocus={foundSpent != null}
-          />
+          <AnswerInView answer={foundSpent}>
+            <Notice
+              tone="attention"
+              mark="!"
+              title={
+                codes?.state === 'exhausted'
+                  ? t('lostTwoFactor.exhaustedTitle')
+                  : hasPhone
+                    ? t('lostTwoFactor.expiredTitle')
+                    : t('verifyEmail.expiredTitle')
+              }
+              body={
+                codes?.state === 'exhausted'
+                  ? hasPhone
+                    ? t('lostTwoFactor.exhaustedBody')
+                    : t('verifyEmail.exhaustedBody')
+                  : hasPhone
+                    ? t('lostTwoFactor.expiredBody', {
+                        message: wording.fromWhatsApp
+                          ? t('lostTwoFactor.lastWhatsApp')
+                          : t('lostTwoFactor.lastText'),
+                      })
+                    : t('lostTwoFactor.expiredBodyEmailOnly')
+              }
+              answer={foundSpent ?? undefined}
+              takesFocus={foundSpent != null}
+            />
+          </AnswerInView>
         </View>
       ) : (
         <>
@@ -1023,7 +1027,11 @@ function Codes({
               />
             </View>
           )}
-          {textingFailed && <Says words={t('lostTwoFactor.textInsteadFailed')} />}
+          {textingFailed != null && (
+            <AnswerInView answer={textingFailed}>
+              <Says words={t('lostTwoFactor.textInsteadFailed')} />
+            </AnswerInView>
+          )}
         </>
       )}
     </StepScreen>

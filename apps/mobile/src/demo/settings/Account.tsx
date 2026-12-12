@@ -442,8 +442,8 @@ function SampleVerify({
   const refused = start === 'refused';
   const [expired, setExpired] = useState(start === 'expired');
   const countdown = useCountdown(COUNTDOWN_SECONDS, start !== 'expired' && !refused);
-  const [note, setNote] = useState<{ words: string; asked: number } | null>(null);
-  const answer = (words: string) => setNote((now) => ({ words, asked: (now?.asked ?? 0) + 1 }));
+  const [note, setNote] = useState<{ words: string; answer: object } | null>(null);
+  const answer = (words: string) => setNote({ words, answer: {} });
   const words = verifyWords(CHANNEL_LINE[channel], row?.shown ?? '', t);
 
   return (
@@ -492,8 +492,7 @@ function SampleVerify({
             }
           : null
       }
-      note={note?.words ?? null}
-      noteAsked={note?.asked ?? 0}
+      note={note}
     />
   );
 }

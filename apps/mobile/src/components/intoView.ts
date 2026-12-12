@@ -256,6 +256,19 @@ export function followIntoView(
   });
 }
 
+/** followIntoView for a notice answering a tap: no field comes back over it meanwhile, and it jumps where the scroll says so. */
+export function answerIntoView(
+  scroll: ScreenScrollView,
+  shown: () => ScreenReaderTarget | null,
+): () => void {
+  // A code step closing takes the keys with it, and Android's avoiding view grows back after.
+  return followIntoView(scroll, shown, {
+    alsoOnHide: true,
+    answering: scroll.answering,
+    jump: scroll.jumps.current,
+  });
+}
+
 /** Brings the Field a client check focused into view (sc-20721). With the keys up, a lift group's rule keeps it instead, as it may keep less than the whole box and a scroll to the box would undo it (sc-97734); with no on-screen keys a group moves nothing, so the box comes wholly into view as on any step until keys arrive (pm, 2 Dec 2026). */
 export function checkedIntoView(
   scroll: ScreenScrollView,

@@ -33,11 +33,12 @@ interface Listed {
   first: ViewInstance;
 }
 
-/** Keeps the focused field, its box and its error, above the keys while they are up: as they rise, as the scroll view shrinks under them, as focus moves, as the field grows, moves or is given its error, and as it is typed in after the screen scrolled away from it (sc-48600); suggestions arriving under it rest it at the top of the sight with them under it, once more as Android lays them out late, and that rest is held through typing until focus moves or the keys drop, the field brought back as the suggestions go, and never made under a finger on the form nor in the glide after its swipe, the next set then resting as a new list (sc-123666). A screen in its own window reads the keys against `origin`, where its window's top measures, as the app's root does (sc-111447). The hold keeps a scroll the screen makes on purpose, the field moving under it, until the person types, moves focus or drops the keys: a hold for a set time ran out before Android's last reshape (sc-74540, sc-75689). */
+/** Keeps the focused field, its box and its error, above the keys while they are up: as they rise, as the scroll view shrinks under them, as focus moves, as the field grows, moves or is given its error, and as it is typed in after the screen scrolled away from it (sc-48600); suggestions arriving under it rest it at the top of the sight with them under it, once more as Android lays them out late, and that rest is held through typing until focus moves or the keys drop, the field brought back as the suggestions go, and never made under a finger on the form nor in the glide after its swipe, the next set then resting as a new list (sc-123666). A screen in its own window reads the keys against `origin`, where its window's top measures, as the app's root does (sc-111447). While an answer comes into view (`answering`), the keys rising and the scroll view shrinking leave the scroll to it (sc-149434). The hold keeps a scroll the screen makes on purpose, the field moving under it, until the person types, moves focus or drops the keys: a hold for a set time ran out before Android's last reshape (sc-74540, sc-75689). */
 export function useFocusedFieldInSight(
   scroll: RefObject<ScrollViewInstance | null>,
   offset: RefObject<number>,
   origin: RefObject<number> = WINDOW_TOP,
+  answering: () => boolean = () => false,
 ): FieldInSight {
   const held = useRef(false);
   const listing = useRef(false);
@@ -73,6 +74,9 @@ export function useFocusedFieldInSight(
     const unlessHeld = () => {
       if (!held.current) bring();
     };
+    const unlessAnswering = () => {
+      if (!answering()) unlessHeld();
+    };
     const rest = (list: Listed, fresh: boolean) => {
       const field = focusedField();
       if (field == null || keyboardTopNow(origin.current) == null) return;
@@ -80,7 +84,7 @@ export function useFocusedFieldInSight(
       swiped.current = false;
       bringListIntoView({ ref: scroll, offset, origin }, field, list.box, list.first, fresh);
     };
-    const shown = Keyboard.addListener('keyboardDidShow', unlessHeld);
+    const shown = Keyboard.addListener('keyboardDidShow', unlessAnswering);
     const hidden = Keyboard.addListener('keyboardDidHide', () => {
       held.current = false;
       letGo();
@@ -117,7 +121,7 @@ export function useFocusedFieldInSight(
       held.current = false;
       if (!byHand()) bring();
     });
-    settled.current = settledLift(unlessHeld);
+    settled.current = settledLift(unlessAnswering);
 
     return () => {
       clearTimeout(settling);
@@ -131,7 +135,7 @@ export function useFocusedFieldInSight(
       unwatchListed();
       unwatchUnlisted();
     };
-  }, [bring, scroll, offset, origin]);
+  }, [bring, scroll, offset, origin, answering]);
 
   const hold = useCallback(() => {
     held.current = true;
