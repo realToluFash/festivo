@@ -239,7 +239,7 @@ services:
       - >-
         trap 'exit 0' TERM INT;
         rm -f /app/var/notifications-worker.heartbeat;
-        until php bin/console doctrine:migrations:up-to-date --quiet; do sleep 15; done;
+        wait=15; until php bin/console doctrine:migrations:up-to-date --quiet; do sleep $$wait; [ $$wait -ge 120 ] || wait=$$((wait * 2)); done;
         php bin/console app:dev:whatsapp-rates;
         exec php bin/console app:notifications:work --time-limit=3600 --memory-limit=128
     labels:
@@ -272,7 +272,7 @@ services:
       - -c
       - >-
         trap 'exit 0' TERM INT;
-        until php bin/console doctrine:migrations:up-to-date --quiet; do sleep 15; done;
+        wait=15; until php bin/console doctrine:migrations:up-to-date --quiet; do sleep $$wait; [ $$wait -ge 120 ] || wait=$$((wait * 2)); done;
         exec php bin/console app:service:heartbeat --time-limit=3600 --memory-limit=128
     labels:
       soirely.after-migrations: 'true'
@@ -313,7 +313,7 @@ services:
       - -c
       - >-
         trap 'exit 0' TERM INT;
-        until php bin/console doctrine:migrations:up-to-date --quiet; do sleep 15; done;
+        wait=15; until php bin/console doctrine:migrations:up-to-date --quiet; do sleep $$wait; [ $$wait -ge 120 ] || wait=$$((wait * 2)); done;
         grep -E '^[[:space:]]*[^#[:space:]]' /app/config/crontab;
         [ ${SCHEDULER_DELAY_SECONDS:-0} = 0 ] && exec supercronic -json /app/config/crontab;
         sed 's# php /app/bin/console # sleep ${SCHEDULER_DELAY_SECONDS:-0} \&\& php /app/bin/console #'
