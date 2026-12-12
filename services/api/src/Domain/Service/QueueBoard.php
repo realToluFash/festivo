@@ -174,10 +174,18 @@ final readonly class QueueBoard
             }
 
             $id = $tray->getWaiter()->getId()->toRfc4122();
-            $carrying[$id] ??= ['table' => $tray->getTableKey(), 'plates' => Iter\count(Vec\filter($plates, static fn (ServicePlate $one): bool => $one->getTray() === $tray && [] === ServiceRules::runOut($one, $stateOf($one))))];
+            $carrying[$id] ??= ['table' => $tray->getTableKey(), 'plates' => Iter\count(Vec\filter($plates, static fn (ServicePlate $one): bool => $one->getTray() === $tray && self::isCarried($one, $stateOf($one))))];
         }
 
         return $carrying;
+    }
+
+    /**
+     * @param array<string, ItemState> $states
+     */
+    private static function isCarried(ServicePlate $plate, array $states): bool
+    {
+        return Iter\all(ServiceRules::runOut($plate, $states), static fn (string $key): bool => Iter\contains($plate->getToFollow(), $key));
     }
 
     private static function guestOf(ServicePlate $plate): string

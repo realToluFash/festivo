@@ -139,6 +139,24 @@ final class QueueWaitingForChoiceTest extends ServiceTestCase
     }
 
     #[Test]
+    public function aPlateOnATrayWithItsRunOutItemToFollowStaysInTheWaitersPlates(): void
+    {
+        $bisi = $this->waiter('bisi@ire.events', 'Bisi Waiter');
+        $this->picksChicken('Adaeze Obi');
+        $this->arrive('Adaeze Obi');
+        $this->fire();
+        $this->itemState('chicken', 'runOut');
+        $this->put('/plates/' . Type\string()->coerce($this->orderOf('Adaeze Obi')['id']) . '/choice', ['choice' => 'whatsReadyNow']);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->caller = $bisi;
+        $this->startTray();
+        $this->caller = $this->owner;
+
+        self::assertSame(1, Type\mixed_dict()->coerce($this->personOnTheSection('Bisi Waiter')['tray'])['plates'], 'the plate is on the tray, without the chicken');
+        self::assertSame([1, 0], [$this->line()['choice'], $this->line()['onTray']], 'its guest still waits for the choice');
+    }
+
+    #[Test]
     public function anOwedPlateHeldForAChoiceLeavesOwedAndComesBackWithItsFirstOwedTime(): void
     {
         $table2 = $this->tableIn($this->section, 'Table 2');
