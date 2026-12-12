@@ -1,11 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { type Conversation, readConversation } from '@soirely/domain';
 
-import {
-  type Conversation,
-  conversationKey,
-  isConversationKey,
-  readConversation,
-} from './assistantTalk.ts';
+import { conversationKey, isConversationKey } from './assistantTalk.ts';
 
 /** Kept per person, per event, on this device, until sign-out or Start again; never synced. */
 export async function keptConversation(

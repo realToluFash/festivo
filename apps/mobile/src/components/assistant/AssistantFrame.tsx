@@ -25,9 +25,11 @@ import { EscapeAsBack } from '../EscapeAsBack.tsx';
 import { putKeysAway } from '../keyboardWatch.ts';
 import type { TextHandle } from '../Text.tsx';
 import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
-import { AssistantBody, FOCUS_AFTER_MS } from './AssistantParts.tsx';
+import { AssistantBody } from './AssistantParts.tsx';
 import {
   type EventAssistantShared,
+  FOCUS_AFTER_MS,
+  backToOpener,
   useAssistantOpener,
   useEventAssistant,
 } from './EventAssistant.tsx';
@@ -74,7 +76,7 @@ function useFocusOnOpen(open: boolean) {
 function useBackToButton(): () => void {
   const opener = useAssistantOpener();
 
-  return () => setTimeout(() => moveScreenReaderFocus(opener?.current ?? null), FOCUS_AFTER_MS);
+  return () => backToOpener(opener);
 }
 
 /** On a phone and a tablet upright: a bottom sheet with a grabber over the dimmed area. */

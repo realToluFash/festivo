@@ -55,7 +55,8 @@ describe('opening the assistant (sc-3983)', () => {
 
   it('moves the screen reader to the header’s Assistant on opening, without raising the keys, and back to the button on closing', () => {
     expect(block(frame, 'useFocusOnOpen')).toMatch(/moveScreenReaderFocus\(title\.current\)/u);
-    expect(block(frame, 'useBackToButton')).toMatch(/moveScreenReaderFocus\(opener\?\.current/u);
+    expect(block(frame, 'useBackToButton')).toMatch(/backToOpener\(opener\)/u);
+    expect(block(state, 'backToOpener')).toMatch(/moveScreenReaderFocus\(opener\?\.current/u);
     expect(parts).not.toMatch(/autoFocus/u);
     expect(block(parts, 'AssistantBody')).toMatch(
       /ref=\{title\}[\s\S]*?accessibilityRole="header"/u,
@@ -117,6 +118,12 @@ describe('Off and Unavailable', () => {
       /assistant\.unavailable \? 'off' : 'secondary'/u,
     );
     expect(appFrame).toMatch(/inEvent != null && \([\s\S]{0,200}<AssistantUnavailableLine \/>/u);
+  });
+
+  it('gives the screen reader back to the Assistant button when an answer closes it as Unavailable', () => {
+    expect(state).toMatch(
+      /refusal\.kind === 'unavailable'\) \{\s*setOpen\(false\);\s*setUnavailable\(true\);\s*backToOpener\(opener\);/u,
+    );
   });
 });
 

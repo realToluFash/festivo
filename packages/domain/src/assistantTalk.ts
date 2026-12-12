@@ -1,0 +1,201 @@
+import { unitFormat } from './locales.ts';
+
+/** The API's limit on one conversation, its turns and tool turns counted (AssistantController MAX_MESSAGES). */
+export const MAX_MESSAGES = 200;
+
+export const WORKING_FROM_S = 3;
+
+export interface AssistantTurn {
+  question: string;
+  /** As the model wrote it, guest references and all, so it goes back to the chat unchanged. */
+  answer: string;
+  lookedAt: readonly string[];
+  names: Readonly<Record<string, string>>;
+}
+
+export interface Conversation {
+  sessionId: string;
+  turns: readonly AssistantTurn[];
+}
+
+/** The shape `@soirely/api-client` sends as `AssistantMessage`. */
+export interface AssistantTalkMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+/** The shape `@soirely/api-client` reads as `AssistantAnswer`; only what a turn keeps. */
+export interface AssistantAnswerInput {
+  text: string;
+  lookedAt: readonly string[];
+  references: Readonly<Record<string, { name: string }>>;
+}
+
+/** The shape of `@soirely/api-client`'s `ApiError`; only what a refusal reads. */
+export interface AssistantRefusalInput {
+  status: number;
+  is: (code: string) => boolean;
+  response?: { headers: { get: (name: string) => string | null } } | undefined;
+}
+
+export type Notice = 'busy' | 'busy429' | 'refused' | 'failed';
+
+export type Refusal =
+  { kind: 'off' } | { kind: 'unavailable' } | { kind: 'notice'; notice: Notice; holdMs: number };
+
+export function turnOf(question: string, answer: AssistantAnswerInput): AssistantTurn {
+  return {
+    question,
+    answer: answer.text,
+    lookedAt: answer.lookedAt,
+    names: Object.fromEntries(
+      Object.entries(answer.references).map(([ref, guest]) => [ref, guest.name]),
+    ),
+  };
+}
+
+export function messagesOf(
+  turns: readonly AssistantTurn[],
+  question?: string,
+): AssistantTalkMessage[] {
+  return [
+    ...turns.flatMap((turn): AssistantTalkMessage[] => [
+      { role: 'user', content: turn.question },
+      { role: 'assistant', content: turn.answer },
+    ]),
+    ...(question == null ? [] : [{ role: 'user' as const, content: question }]),
+  ];
+}
+
+export function isFull(turns: readonly AssistantTurn[]): boolean {
+  return turns.length * 2 >= MAX_MESSAGES;
+}
+
+export function canAsk(text: string): boolean {
+  return text.trim() !== '';
+}
+
+export function offersTryAgain(notice: Notice | null): boolean {
+  return notice === 'busy' || notice === 'busy429' || notice === 'failed';
+}
+
+export function askable({
+  typed,
+  online,
+  pending,
+  notice,
+  full,
+}: {
+  typed: string;
+  online: boolean;
+  pending: string | null;
+  notice: Notice | null;
+  full: boolean;
+}): boolean {
+  return canAsk(typed) && online && !full && pending == null && !offersTryAgain(notice);
+}
+
+export function retryable({
+  typed,
+  online,
+  pending,
+  heldMs,
+}: {
+  typed: string;
+  online: boolean;
+  pending: string | null;
+  heldMs: number;
+}): boolean {
+  return canAsk(typed) && online && pending == null && heldMs <= 0;
+}
+
+/** Typing over Busy, Refused or Could not answer clears it; a 429 stays until its Try again. */
+export function noticeAfterTyping(notice: Notice | null): Notice | null {
+  return notice === 'busy429' ? notice : null;
+}
+
+function isRefusal(error: unknown): error is AssistantRefusalInput {
+  if (typeof error !== 'object' || error == null) return false;
+  const refused = error as Partial<AssistantRefusalInput>;
+
+  return typeof refused.status === 'number' && typeof refused.is === 'function';
+}
+
+/** How long a refusal's Retry-After asks to wait, in milliseconds (RFC 9110 §10.2.3): whole seconds or a date; none or unreadable is no wait. */
+export function retryAfterMs(error: unknown, now = Date.now()): number {
+  const header = isRefusal(error) ? (error.response?.headers.get('Retry-After') ?? null) : null;
+  if (header == null || header.trim() === '') return 0;
+  const seconds = Number(header);
+  if (Number.isFinite(seconds)) return Math.max(0, seconds * 1000);
+  const at = Date.parse(header);
+
+  return Number.isNaN(at) ? 0 : Math.max(0, at - now);
+}
+
+/** A 429 is Busy held until Retry-After (RFC 6585 §4); a 500 or any error the AC does not name is Could not answer. */
+export function refusalOf(error: unknown, now = Date.now()): Refusal {
+  if (!isRefusal(error)) return { kind: 'notice', notice: 'failed', holdMs: 0 };
+  if (error.is('assistant_off')) return { kind: 'off' };
+  if (error.is('assistant_unavailable')) return { kind: 'unavailable' };
+  if (error.status === 429)
+    return { kind: 'notice', notice: 'busy429', holdMs: retryAfterMs(error, now) };
+  if (error.is('assistant_busy')) return { kind: 'notice', notice: 'busy', holdMs: 0 };
+  if (error.is('assistant_refused')) return { kind: 'notice', notice: 'refused', holdMs: 0 };
+
+  return { kind: 'notice', notice: 'failed', holdMs: 0 };
+}
+
+/** Whole seconds in the locale's own short unit and spacing (CLDR via Intl), never a hard-coded "s". */
+export function workingWords(seconds: number, locale: string): string {
+  return unitFormat(locale, {
+    unit: 'second',
+    unitDisplay: 'short',
+    maximumFractionDigits: 0,
+  }).format(Math.floor(seconds));
+}
+
+export function showsWorking(elapsed: number): boolean {
+  return elapsed >= WORKING_FROM_S;
+}
+
+/** Drafting's way back in Questions only: day and month, the year only when it is not this one. */
+export function draftingBackWords(back: Date, today: Date, locale: string): string {
+  const otherYear = back.getUTCFullYear() !== today.getUTCFullYear();
+
+  return new Intl.DateTimeFormat(locale, {
+    day: 'numeric',
+    month: 'long',
+    ...(otherYear ? { year: 'numeric' } : {}),
+    timeZone: 'UTC',
+  }).format(back);
+}
+
+/** A kept conversation read back from the device; one that does not read is none, and a turn that does not is dropped. */
+export function readConversation(raw: string | null): Conversation | null {
+  if (raw == null) return null;
+  let kept: unknown;
+  try {
+    kept = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (typeof kept !== 'object' || kept == null) return null;
+  const { sessionId, turns } = kept as { sessionId?: unknown; turns?: unknown };
+  if (typeof sessionId !== 'string' || !Array.isArray(turns)) return null;
+
+  return { sessionId, turns: turns.filter(isTurn) };
+}
+
+function isTurn(value: unknown): value is AssistantTurn {
+  if (typeof value !== 'object' || value == null) return false;
+  const turn = value as Record<string, unknown>;
+
+  return (
+    typeof turn.question === 'string' &&
+    typeof turn.answer === 'string' &&
+    Array.isArray(turn.lookedAt) &&
+    turn.lookedAt.every((label) => typeof label === 'string') &&
+    typeof turn.names === 'object' &&
+    turn.names != null
+  );
+}

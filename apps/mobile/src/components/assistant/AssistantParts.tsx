@@ -1,4 +1,12 @@
-import { type AnswerBlock, type AnswerPart, answerBlocks } from '@soirely/domain';
+import {
+  type AnswerBlock,
+  type AnswerPart,
+  type AssistantTurn,
+  answerBlocks,
+  offersTryAgain,
+  showsWorking,
+  workingWords,
+} from '@soirely/domain';
 import { type ReactNode, type Ref, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -13,15 +21,11 @@ import {
 
 import { dateLocale } from '../../i18n/index.ts';
 import {
-  type AssistantTurn,
   areaActions,
-  durationWords,
   lookedAtLabels,
   noticeKey,
-  offersTryAgain,
   partsWords,
   showsStartAgain,
-  showsWorking,
 } from '../../kit/assistantTalk.ts';
 import type { EventPlace } from '../../kit/eventNav.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -33,6 +37,7 @@ import { Text, type TextHandle } from '../Text.tsx';
 import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
 import {
   type EventAssistantShared,
+  FOCUS_AFTER_MS,
   useAssistantOpener,
   useEventAssistant,
 } from './EventAssistant.tsx';
@@ -41,7 +46,6 @@ const BODY = 16;
 const LINE = Math.ceil(BODY * 1.45);
 /** From here the header scrolls with the conversation, so at the largest sizes nothing is cut off above the keys. */
 const HEAD_SCROLLS_FROM = 1.35;
-export const FOCUS_AFTER_MS = 250;
 
 /** The sparkle with the word Assistant, never the icon alone, before the bell in every area's header; disabled while Unavailable, gone while Off. */
 export function AssistantButton() {
@@ -321,7 +325,7 @@ export function AssistantBody({
                 style={[styles.small, styles.secondary]}
                 testID="assistant.working"
               >
-                {t('assistant.working', { duration: durationWords(talk.elapsed, dateLocale()) })}
+                {t('assistant.working', { duration: workingWords(talk.elapsed, dateLocale()) })}
               </Text>
             )}
           </View>

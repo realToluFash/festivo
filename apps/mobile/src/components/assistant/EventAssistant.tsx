@@ -1,4 +1,17 @@
-import { type AnswerLinkScope, connection } from '@soirely/domain';
+import {
+  type AnswerLinkScope,
+  type Conversation,
+  type Notice,
+  askable,
+  canAsk,
+  connection,
+  isFull,
+  messagesOf,
+  noticeAfterTyping,
+  refusalOf,
+  retryable,
+  turnOf,
+} from '@soirely/domain';
 import { randomUUID } from 'expo-crypto';
 import {
   type ReactNode,
@@ -20,24 +33,15 @@ import { keepConversation, keptConversation } from '../../kit/assistantStore.ts'
 import {
   ASSISTANT_CONTEXT,
   type AssistantForm,
-  type Conversation,
-  type Notice,
   OFF_CHECK_MS,
-  askable,
-  canAsk,
   formOf,
-  isFull,
-  messagesOf,
-  noticeAfterTyping,
   noticeKey,
-  refusalOf,
-  retryable,
   spokenAnswer,
-  turnOf,
 } from '../../kit/assistantTalk.ts';
 import type { EventPlace } from '../../kit/eventNav.ts';
 import { useLayout } from '../../layout/useLayout.ts';
 import { readOut } from '../ReadOut.tsx';
+import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
 
 export interface AssistantTalk {
   conversation: Conversation;
@@ -72,6 +76,13 @@ export interface EventAssistantShared {
   off: boolean;
   unavailable: boolean;
   talk: AssistantTalk;
+}
+
+export const FOCUS_AFTER_MS = 250;
+
+/** Closing, whichever way, gives the screen reader back to the Assistant button. */
+export function backToOpener(opener: RefObject<ViewInstance | null> | null): void {
+  setTimeout(() => moveScreenReaderFocus(opener?.current ?? null), FOCUS_AFTER_MS);
 }
 
 const EventAssistantContext = createContext<EventAssistantShared | null>(null);
@@ -264,6 +275,7 @@ export function EventAssistant({
             if (refusal.kind === 'unavailable') {
               setOpen(false);
               setUnavailable(true);
+              backToOpener(opener);
               return undefined;
             }
             if (session.current !== sessionId) return undefined;
