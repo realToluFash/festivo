@@ -1,0 +1,325 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Functional;
+
+use App\Domain\Organisation\OrganisationFounder;
+use App\Domain\User\UserRegistrar;
+use App\Entity\AssistantInteraction;
+use App\Entity\Event;
+use App\Entity\Guest;
+use App\Entity\Membership;
+use App\Entity\Organisation;
+use App\Entity\Role;
+use App\Entity\UsageRecord;
+use App\Entity\User;
+use App\Enum\EventRole;
+use App\Enum\EventType;
+use App\Enum\MembershipStatus;
+use App\Enum\SeededRole;
+use App\Tests\ApiTestCase;
+use App\Tests\Traits\OnboardsAccounts;
+use App\Tests\Traits\PutsPeopleOnEvents;
+use DateTimeImmutable;
+use DateTimeZone;
+use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
+use Psl\Dict;
+use Psl\Json;
+use Psl\Regex;
+use Psl\Str;
+use Psl\Type;
+use Psl\Vec;
+use Symfony\Component\Uid\Uuid;
+use Symfony\Contracts\Translation\TranslatorInterface;
+
+/** Overview's chat reads its event in numbers, each resource behind its route's permission, and says what the person's access left out (sc-3992). */
+final class AssistantOverviewTest extends ApiTestCase
+{
+    use OnboardsAccounts;
+    use PutsPeopleOnEvents;
+
+    /** @mago-expect lint:no-literal-password */
+    private const string PASSWORD = 'a decent passphrase';
+
+    private const array SIX = ['', '/guests/counts', '/seating-numbers', '/timeline', '/messages/counts', '/budget/totals'];
+
+    private User $owner;
+
+    private Organisation $organisation;
+
+    private Event $event;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->owner = $this->account('owner@example.com');
+        self::onboard($this->owner);
+        $membership = self::em()->getRepository(Membership::class)->findOneBy(['user' => $this->owner->getId()]) ?? self::fail('no membership');
+        $this->organisation = $membership->getOrganisation();
+        $this->event = $this->anEvent($this->organisation);
+        $this->signIn($this->owner);
+    }
+
+    #[Test]
+    public function anOwnersTurnReadsAllSixAndSaysNothingWasLeftOut(): void
+    {
+        $body = $this->chat($this->event, self::uris($this->event, self::SIX));
+
+        self::assertResponseIsSuccessful();
+        self::assertSame(self::uris($this->event, self::SIX), $body['data']['resources']);
+        self::assertSame(['the event’s details', 'counts only: 0 guests', 'the room in numbers'], Vec\slice(Type\vec(Type\string())->coerce($body['data']['lookedAt']), 0, 3));
+        self::assertSame(['message counts', 'the budget’s totals'], Vec\slice(Type\vec(Type\string())->coerce($body['data']['lookedAt']), 4));
+        $section = $this->section();
+        self::assertStringContainsString("## Not shown with this organiser's access", $section);
+        self::assertStringEndsWith("\n- none", $section);
+        self::assertSame('overview', $this->lastInteraction()->getContext());
+    }
+
+    #[Test]
+    public function aMemberWithoutTheBudgetIsToldItIsNotShownAndGivenNoFigureFromIt(): void
+    {
+        $member = $this->member('viewer@example.com');
+        self::onEvent($member, $this->event->getId()->toRfc4122(), EventRole::CanView);
+        $this->signIn($member);
+
+        $this->chat($this->event, self::uris($this->event, ['', '/guests/counts', '/seating-numbers', '/timeline', '/messages/counts']));
+
+        self::assertResponseIsSuccessful();
+        $section = $this->section();
+        $uri = self::uris($this->event, [''])[0];
+        self::assertStringContainsString("\n- {$uri}/budget/totals\n", $section);
+        self::assertStringContainsString("\n- {$uri}/guests/counts allergies\n- {$uri}/guests/counts diet\n- {$uri}/guests/counts access", $section);
+        self::assertStringNotContainsString('"ceiling"', $section);
+        self::assertStringNotContainsString('"perHead"', $section);
+        self::assertStringNotContainsString('"allergies"', $section, 'need codes go only with guests.manage');
+        self::assertStringContainsString('"seated"', $section, 'seated and unseated go with seating.read');
+    }
+
+    /** @return iterable<string, array{string, EventRole}> each new resource, and a role on the event that lacks its permission */
+    public static function guarded(): iterable
+    {
+        yield 'guests in numbers' => ['/guests/counts', EventRole::CanWorkFloor];
+        yield 'the room in numbers' => ['/seating-numbers', EventRole::CanWorkFloor];
+        yield 'messages in numbers' => ['/messages/counts', EventRole::CanWorkFloor];
+        yield 'the budget’s totals' => ['/budget/totals', EventRole::CanView];
+    }
+
+    #[Test]
+    #[DataProvider('guarded')]
+    public function aResourceOutOfReachIsNotFoundAlikeInEveryCase(string $path, EventRole $role): void
+    {
+        $member = $this->member('member@example.com');
+        self::onEvent($member, $this->event->getId()->toRfc4122(), $role);
+        $elsewhere = $this->anEvent($this->anotherOrganisation());
+        $this->signIn($member);
+        $bodies = [];
+
+        $bodies[] = $this->chatIn($this->event, [self::uris($this->event, [$path])[0]]);
+        self::assertResponseStatusCodeSame(404);
+        $this->signIn($this->owner);
+        $bodies[] = $this->chatIn($this->event, ['soirely://events/' . $elsewhere->getId()->toRfc4122() . $path]);
+        self::assertResponseStatusCodeSame(404);
+        $bodies[] = $this->chatIn($this->event, ['soirely://events/' . Uuid::v7()->toRfc4122() . $path]);
+        self::assertResponseStatusCodeSame(404);
+
+        self::assertSame($bodies[0], $bodies[1]);
+        self::assertSame($bodies[0], $bodies[2]);
+    }
+
+    /** @return iterable<string, array{int}> */
+    public static function lists(): iterable
+    {
+        yield 'one guest' => [1];
+        yield 'as many rows as a turn may send' => [500];
+        yield 'one past them' => [501];
+    }
+
+    #[Test]
+    #[DataProvider('lists')]
+    public function guestsInNumbersNeverSendARowANameOrAReference(int $guests): void
+    {
+        $this->guests($this->event, $guests);
+
+        $body = $this->chat($this->event, self::uris($this->event, ['/guests/counts']));
+
+        self::assertResponseIsSuccessful();
+        $section = $this->section();
+        self::assertStringContainsString('"people": ' . $guests, $section);
+        self::assertStringNotContainsString('"guests"', $section);
+        self::assertStringNotContainsString('Guest 1', $section);
+        self::assertNull(Regex\first_match($section, '/(?<![\p{L}\p{N}_])g\d+(?![\p{L}\p{N}_])/u'), 'no guest reference');
+        self::assertSame([Str\format('counts only: %s %s', Str\format_number($guests), 1 === $guests ? 'guest' : 'guests')], $body['data']['lookedAt']);
+    }
+
+    #[Test]
+    public function theTimelineSendsEachDateMarkedAndNoNote(): void
+    {
+        $this->chat($this->event, self::uris($this->event, ['/timeline']));
+
+        self::assertResponseIsSuccessful();
+        $read = $this->read('/timeline');
+        self::assertSame(['timeZone', 'overdue', 'dates'], Vec\keys($read));
+        self::assertNotSame([], $read['dates'], 'the event’s own start and end are dates');
+
+        foreach (Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($read['dates']) as $date) {
+            self::assertSame(['at', 'title', 'owner', 'area', 'link', 'mark'], Vec\keys($date));
+            self::assertStringStartsWith('/app/events/' . $this->event->getId()->toRfc4122() . '/', Type\string()->coerce($date['link']));
+        }
+    }
+
+    #[Test]
+    public function messagesAndTheBudgetSendOnlyTheirNumbers(): void
+    {
+        $this->chat($this->event, self::uris($this->event, ['/messages/counts', '/budget/totals']));
+
+        self::assertResponseIsSuccessful();
+        self::assertSame(['scheduled', 'nextGoesAt', 'bounced', 'notSent', 'heldForCredits'], Vec\keys($this->read('/messages/counts')));
+        self::assertSame(['currency', 'confirmed', 'potential', 'perHead', 'notPriced', 'ceiling'], Vec\keys($this->read('/budget/totals')));
+    }
+
+    #[Test]
+    public function aResourceWithNothingInItIsStillReadAndListed(): void
+    {
+        $body = $this->chat($this->event, self::uris($this->event, ['/seating-numbers', '/messages/counts', '/budget/totals']));
+
+        self::assertResponseIsSuccessful();
+        self::assertCount(3, $body['data']['lookedAt']);
+        self::assertSame('no_seating_plan', $this->read('/seating-numbers')['reason']);
+        self::assertSame(0, $this->read('/messages/counts')['scheduled']);
+    }
+
+    #[Test]
+    public function aQuestionInOverviewIsNeverCharged(): void
+    {
+        $this->chat($this->event, self::uris($this->event, self::SIX));
+
+        self::assertResponseIsSuccessful();
+        self::em()->clear();
+        self::assertSame(0, Type\int()->coerce(self::em()->getRepository(UsageRecord::class)->createQueryBuilder('u')->select('COUNT(u.id)')->getQuery()->getSingleScalarResult()));
+    }
+
+    #[Test]
+    public function datesAreLabelledInEnglishAndFrenchAtNoneOneAndMany(): void
+    {
+        $translator = self::service(TranslatorInterface::class);
+        $label = static fn (int $count, string $locale): string => $translator->trans('assistant.looked_at.timeline', ['count' => $count], null, $locale);
+
+        self::assertSame('no dates', $label(0, 'en'));
+        self::assertSame('1 date', $label(1, 'en'));
+        self::assertSame('1,500 dates', $label(1500, 'en'));
+        self::assertNotSame('', $label(0, 'fr'));
+        self::assertStringContainsString('1', $label(1, 'fr'));
+        self::assertStringContainsString("1\u{202F}500", $label(1500, 'fr'), 'French groups thousands with a narrow space');
+    }
+
+    /**
+     * @param list<string> $paths
+     *
+     * @return list<string>
+     */
+    private static function uris(Event $event, array $paths): array
+    {
+        return Vec\map($paths, static fn (string $path): string => 'soirely://events/' . $event->getId()->toRfc4122() . $path);
+    }
+
+    /**
+     * @param list<string> $resources
+     *
+     * @return array<string, mixed>
+     */
+    private function chat(Event $event, array $resources): array
+    {
+        $this->client->request('POST', '/api/assistant/events/' . $event->getId()->toRfc4122() . '/chat', server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode([
+            'context' => 'overview',
+            'messages' => [['role' => 'user', 'content' => 'Summarise where we stand']],
+            'resources' => $resources,
+        ]));
+
+        return Json\typed((string) $this->client->getResponse()->getContent(), Type\dict(Type\string(), Type\mixed()));
+    }
+
+    /** @param list<string> $resources */
+    private function chatIn(Event $event, array $resources): mixed
+    {
+        return Dict\diff_by_key($this->chat($event, $resources), ['correlationId' => true]);
+    }
+
+    private function section(): string
+    {
+        return Type\non_empty_string()->coerce($this->lastInteraction()->getResourceContext());
+    }
+
+    /** @return array<string, mixed> */
+    private function read(string $path): array
+    {
+        $uri = self::uris($this->event, [$path])[0];
+        $after = Str\after($this->section(), $uri . "\n") ?? self::fail("{$uri} was not read");
+        $json = Str\before($after, "\n\n") ?? $after;
+
+        return Json\typed($json, Type\dict(Type\string(), Type\mixed()));
+    }
+
+    private function guests(Event $event, int $count): void
+    {
+        foreach (Vec\range(1, $count) as $n) {
+            self::em()->persist(Guest::listed($event, 'Guest ' . $n, 'guest ' . $n, null, null, null, Uuid::v4()->toRfc4122(), Str\slice(Uuid::v4()->toRfc4122(), 0, 8)));
+        }
+
+        self::em()->flush();
+        self::em()->clear();
+    }
+
+    private function anEvent(Organisation $organisation): Event
+    {
+        $organisation = self::em()->find(Organisation::class, $organisation->getId()) ?? self::fail('no organisation');
+        $lagos = new DateTimeZone('Africa/Lagos');
+        $event = new Event($organisation, 'Ada’s Wedding', EventType::Wedding, new DateTimeImmutable('2027-03-06 14:00:00', $lagos), new DateTimeImmutable('2027-03-06 22:00:00', $lagos), 'NGN');
+        self::em()->persist($event);
+        self::em()->flush();
+
+        return $event;
+    }
+
+    private function anotherOrganisation(): Organisation
+    {
+        $founder = $this->account('founder@example.com');
+        self::onboard($founder, withOrganisation: false);
+        $organisation = self::service(OrganisationFounder::class)->found($founder, 'Other Events', 'NG', 'Africa/Lagos');
+        self::em()->flush();
+
+        return $organisation;
+    }
+
+    private function account(string $address): User
+    {
+        return self::service(UserRegistrar::class)->register($address, 'Person', self::PASSWORD)->user;
+    }
+
+    private function member(string $address): User
+    {
+        $user = $this->account($address);
+        self::onboard($user, withOrganisation: false);
+        $organisation = self::em()->find(Organisation::class, $this->organisation->getId()) ?? self::fail('no organisation');
+        $role = self::em()->getRepository(Role::class)->findOneBy(['organisation' => $organisation, 'seededAs' => SeededRole::Member]) ?? self::fail('no role');
+        self::em()->persist(new Membership($organisation, $user, $role, MembershipStatus::Active, new DateTimeImmutable()));
+        self::em()->flush();
+
+        return $user;
+    }
+
+    private function signIn(User $user): void
+    {
+        $this->client->setServerParameter('HTTP_AUTHORIZATION', 'Bearer ' . self::service(JWTTokenManagerInterface::class)->create($user));
+    }
+
+    private function lastInteraction(): AssistantInteraction
+    {
+        self::em()->clear();
+
+        return self::em()->getRepository(AssistantInteraction::class)->findOneBy([], ['occurredAt' => 'DESC', 'id' => 'DESC']) ?? self::fail('nothing recorded');
+    }
+}
