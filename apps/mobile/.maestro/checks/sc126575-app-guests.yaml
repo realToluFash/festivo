@@ -1,0 +1,18 @@
+# sc-126575: the host's app guest list with Not sure yet guests to be asked again, asked again, and never. Needs ${METRO_URL}, ${EVENT_ID}, ${LONG_ID} (a long-named guest to be asked again), ${ASKED_ID} (a guest already asked again, in the Not sure yet group), ${ASKED_NAME} (that guest's name, shown on their card).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=guests
+- extendedWaitUntil: { visible: { id: 'guests.row.${LONG_ID}' }, timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: list-top
+- scrollUntilVisible:
+    { element: { text: '(Show all|Mostrar|Afficher|Voir|Ver).*' }, direction: DOWN, timeout: 15000 }
+- tapOn: { text: '(Show all|Mostrar|Afficher|Voir|Ver).*' }
+- scrollUntilVisible: { element: { id: 'guests.row.${ASKED_ID}' }, direction: DOWN, timeout: 15000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'guests.row.${ASKED_ID}' }
+- takeScreenshot: list-rows
+- tapOn: { id: 'guests.row.${ASKED_ID}' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { text: '.*${ASKED_NAME}.*' }, timeout: 15000 }
+- takeScreenshot: card-asked

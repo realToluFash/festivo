@@ -1,0 +1,59 @@
+# sc-107455: on the release build, SAML 2.0 with a name past 40 and an http:// URL, saved, from the top.
+appId: com.soirely.app
+---
+- launchApp:
+    appId: com.soirely.app
+    stopApp: true
+- waitForAnimationToEnd
+- openLink: soirely://settings/sign-in-rules/single-sign-on
+- runFlow:
+    when:
+      visible: 'Open'
+    commands:
+      - tapOn:
+          text: 'Open'
+          index: 1
+          optional: true
+- extendedWaitUntil:
+    visible:
+      id: 'sso\.protocol\.saml'
+    timeout: 30000
+- takeScreenshot: none
+- tapOn:
+    id: 'sso.protocol.saml'
+- scrollUntilVisible:
+    element:
+      id: 'sso.save'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'sso.save'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'sso.save'
+- takeScreenshot: blank
+- tapOn:
+    id: 'sso.field.name'
+- eraseText: 60
+- inputText: Okta for Ire Events staff, contractors and guests
+- tapOn:
+    id: 'sso.field.metadata'
+- eraseText: 90
+- inputText: http://ire-events.okta.com/app/exk1a2b3c4/sso/saml/metadata
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: 'sso.save'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'sso.save'
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'sso.protocol.saml'
+    direction: UP
+    timeout: 10000
+- assertVisible:
+    id: 'sso.protocol.saml'
+- takeScreenshot: invalid

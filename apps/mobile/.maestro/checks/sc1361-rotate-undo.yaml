@@ -1,0 +1,39 @@
+# sc-1361: on the tablet upright, start ${EV}'s offered tray so Undo shows, then turn to landscape and back with it shown.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'service.tab.next'
+    timeout: 40000
+- tapOn:
+    id: 'service.tab.next'
+- extendedWaitUntil:
+    visible:
+      id: 'next.start'
+    timeout: 20000
+- tapOn:
+    id: 'next.start'
+- extendedWaitUntil:
+    visible:
+      id: 'floor.undo'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: portrait
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'floor.undo'
+- takeScreenshot: landscape
+- setOrientation: PORTRAIT
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'floor.undo'
+- takeScreenshot: back
+- tapOn:
+    id: 'floor.undo.press'
+- extendedWaitUntil:
+    visible:
+      id: 'next.start'
+    timeout: 20000

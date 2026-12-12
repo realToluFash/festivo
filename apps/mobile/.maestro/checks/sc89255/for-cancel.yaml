@@ -1,0 +1,13 @@
+# sc-89255: Cancel closes Choose for them.
+appId: host.exp.Exponent
+---
+- scrollUntilVisible:
+    element:
+      id: menu.choose.cancel
+- tapOn:
+    id: menu.choose.cancel
+- extendedWaitUntil:
+    notVisible:
+      id: menu.choose.cancel
+    timeout: 10000
+- takeScreenshot: closed

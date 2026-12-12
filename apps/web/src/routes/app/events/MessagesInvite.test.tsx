@@ -1,0 +1,578 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { RouterProvider, createMemoryRouter } from 'react-router';
+
+import { __setSessionState, type Session } from '../../../session.ts';
+import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
+import { routes } from '../../index.tsx';
+
+const IRE = membership({ id: 'org_1', name: 'Ìrè Events' });
+
+const EVENT = {
+  id: 'ev_1',
+  organisationId: 'org_1',
+  name: 'Adaeze and Tunde',
+  type: 'wedding',
+  status: 'live',
+  startsAt: '2030-11-15T18:00:00+01:00',
+  endsAt: '2030-11-16T02:00:00+01:00',
+  timeZone: 'Africa/Lagos',
+  dayCount: 1,
+  currency: 'NGN',
+  cover: null,
+  venue: null,
+  arrivalNote: null,
+  hosts: [],
+  madeLiveAt: '2026-10-26T15:00:00+00:00',
+  pausedAt: null,
+  phase: 'live',
+  concludedAt: null,
+  createdAt: '2026-10-21T09:00:00+00:00',
+  permissions: OWNER_PERMISSIONS,
+};
+
+function signedIn(): void {
+  const session: Session = {
+    name: 'Folake Adeyemi',
+    email: 'folake@ire.events',
+    verified: true,
+    complete: true,
+    awaiting: null,
+    providers: [],
+    userId: 'u_folake',
+    needsOrganisation: false,
+    hasPassword: true,
+    organisation: IRE,
+    organisations: [IRE],
+    organisationCountry: null,
+    timezone: null,
+    waitingFor: null,
+  };
+
+  __setSessionState({ status: 'signedIn', session });
+}
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ETag: '"1"', 'Content-Type': 'application/json' },
+  });
+}
+
+type Answer = (body: unknown) => Response | Promise<Response>;
+
+const GUESTS = [
+  { id: 'g_kwame', name: 'Kwame Mensah', flag: 'no_address', email: null, language: 'fr' },
+  { id: 'g_ada', name: 'Ada Obi', flag: null, email: 'ada@example.test', language: 'en' },
+];
+
+const BOOK = { audiences: [], groups: [] };
+
+const NOT_YET = [
+  { id: 'g_kwame', name: 'Kwame Mensah', email: false, mobile: true },
+  { id: 'g_ada', name: 'Ada Obi', email: true, mobile: false },
+];
+
+function matched(conditions: { type: string }[]) {
+  const guests = conditions.every((one) => one.type === 'notInvited') ? NOT_YET : [];
+
+  return { count: guests.length, conditions, guests };
+}
+
+function onMessages(
+  answers: Record<string, Answer> = {},
+  event: Record<string, unknown> = {},
+  arriving: unknown = null,
+): { line: string; body: unknown; ifMatch: string | null }[] {
+  const sent: { line: string; body: unknown; ifMatch: string | null }[] = [];
+  signedIn();
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const line = `${init?.method ?? 'GET'} ${new URL(String(input)).pathname}`;
+    const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
+    sent.push({ line, body, ifMatch: new Headers(init?.headers).get('If-Match') });
+    const answer = answers[line];
+    if (answer != null) return answer(body);
+    if (line === 'GET /api/events/ev_1') return json({ event: { ...EVENT, ...event } });
+    if (line === 'GET /api/events/ev_1/messages') return json({ messages: [] });
+    if (line === 'GET /api/events/ev_1/messages/guests') return json({ guests: GUESTS });
+    if (line === 'GET /api/events/ev_1/messages/audiences') return json(BOOK);
+    if (line === 'POST /api/events/ev_1/messages/audience')
+      return json(matched((body as { conditions: { type: string }[] }).conditions));
+
+    return json({});
+  });
+  render(
+    <RouterProvider
+      router={createMemoryRouter(routes, {
+        initialEntries: [{ pathname: '/app/events/ev_1/messages', state: arriving }],
+      })}
+    />,
+  );
+
+  return sent;
+}
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+const CHECK = {
+  people: 2,
+  toldByEmail: 1,
+  toldByTexts: 1,
+  cantBeTold: [],
+  cantBeToldByTexts: [],
+  textsWaiting: 0,
+  textsHeld: 0,
+  toldByWhatsApp: 0,
+  insteadOfTexts: 0,
+  cantBeToldByWhatsApp: [],
+  whatsAppWaiting: 0,
+  whatsAppHeld: 0,
+  peopleWaiting: 0,
+  credits: { used: 4, after: 96 },
+  alreadyInvited: [],
+  alreadyInvitedChoice: false,
+};
+
+const PREVIEW = {
+  guest: {
+    id: 'g_ada',
+    name: 'Ada Obi',
+    greetAs: null,
+    language: 'en',
+    languageFrom: 'organisation',
+  },
+  notices: [
+    {
+      channel: 'email',
+      subject: 'Adaeze and Tunde: an invitation from Ìrè Events',
+      from: 'Ìrè Events via Soirely',
+      text: [
+        'Adaeze and Tunde',
+        'Friday, November 15, 2030',
+        'Dear Ada Obi,',
+        'You are invited to Adaeze and Tunde on Friday, November 15, 2030.',
+        'Will you be there? Please reply when you can.',
+        "Yes, I'll be there\nhttps://soirely.test/i/…?answer=coming",
+        "Sorry, I can't\nhttps://soirely.test/i/…?answer=notComing",
+        "I'm not sure yet\nhttps://soirely.test/i/…?answer=maybe",
+        'Each answer opens your own page, where you can add details or change your mind.',
+        'These links are yours alone and answer for you, so please do not forward this email.',
+        'Ìrè Events sent this through Soirely because you are on the guest list for Adaeze and Tunde.',
+        'Stop emails from Ìrè Events\nhttps://soirely.test/your-messages#…',
+      ].join('\n\n'),
+    },
+  ],
+};
+
+const INVITING = { invite: 'notInvited' };
+
+function inviting(answers: Record<string, Answer> = {}, arriving: unknown = INVITING) {
+  return onMessages(
+    {
+      'GET /api/events/ev_1/messages/preview/g_ada': () => json(PREVIEW),
+      'POST /api/events/ev_1/messages/check': () => json(CHECK),
+      ...answers,
+    },
+    {},
+    arriving,
+  );
+}
+
+function note(): HTMLTextAreaElement {
+  return screen.getByRole('textbox', { name: /^Note for your guests/u }) as HTMLTextAreaElement;
+}
+
+function checks(sent: { line: string; body: unknown }[]) {
+  return sent.filter(({ line }) => line === 'POST /api/events/ev_1/messages/check');
+}
+
+describe('The invitation in New message (sc-3971)', () => {
+  it('opens from Send invitations on Not yet invited, with Soirely’s words for the first guest and Email and SMS alone', async () => {
+    inviting();
+
+    expect(await screen.findByRole('button', { name: 'Not yet invited · 2' })).toBeTruthy();
+    expect(await screen.findByText('Dear Ada Obi,')).toBeTruthy();
+    expect(screen.getByText('Each guest gets this in their own language.')).toBeTruthy();
+    expect(
+      screen.getByText('Shown on each guest’s page, in Messages. Never sent by email or text.'),
+    ).toBeTruthy();
+    const by = screen.getByRole('group', { name: 'Let them know by' });
+    expect(
+      within(by)
+        .getAllByRole('checkbox')
+        .map((one) => one.textContent),
+    ).toEqual(['Email', 'SMS']);
+    expect(screen.queryByRole('checkbox', { name: 'WhatsApp' })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'Subject' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Insert' })).toBeNull();
+    expect(
+      screen.getByRole('button', {
+        name: /^Invitation, To Guests who… Not yet invited · not sent yet, /,
+      }),
+    ).toBeTruthy();
+  });
+
+  it('checks with no Later…, then sends the invitation with its note into the ten seconds', async () => {
+    const sent = inviting({
+      'POST /api/events/ev_1/messages': () =>
+        json({ id: 'm_9', goesAt: null, queued: {}, notSent: {} }, 202),
+    });
+
+    fireEvent.change(await screen.findByRole('textbox', { name: /^Note for your guests/u }), {
+      target: { value: 'Dress code: {colours} of the sunset.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    const check = await screen.findByRole('alertdialog');
+    expect(within(check).queryByRole('button', { name: 'Later…' })).toBeNull();
+    expect(within(check).queryByRole('checkbox', { name: 'WhatsApp' })).toBeNull();
+    expect(checks(sent)[0]?.body).toEqual({
+      audience: 'conditions',
+      conditions: [{ type: 'notInvited' }],
+      channels: ['email', 'sms'],
+      kind: 'invitation',
+      again: false,
+    });
+
+    fireEvent.click(within(check).getByRole('button', { name: 'Send to 2 people' }));
+
+    await waitFor(() =>
+      expect(sent.find(({ line }) => line === 'POST /api/events/ev_1/messages')?.body).toEqual({
+        audience: 'conditions',
+        conditions: [{ type: 'notInvited' }],
+        message: '',
+        note: 'Dress code: {colours} of the sunset.',
+        channels: ['email', 'sms'],
+        goes: 'countdown',
+        pressedAt: expect.any(String),
+        kind: 'invitation',
+        again: false,
+      }),
+    );
+  });
+
+  it('sends a note of 10,000 characters, and refuses one more with no check, focus on the note and the text kept', async () => {
+    const sent = inviting();
+
+    const box = await screen.findByRole('textbox', { name: /^Note for your guests/u });
+    fireEvent.change(box, { target: { value: 'a'.repeat(10001) } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    expect(await screen.findByText('Shorten the note to 10,000 characters or fewer.')).toBeTruthy();
+    expect(document.activeElement).toBe(note());
+    expect(note().value).toHaveLength(10001);
+    expect(checks(sent)).toHaveLength(0);
+
+    fireEvent.change(note(), { target: { value: 'a'.repeat(10000) } });
+    expect(screen.queryByText('Shorten the note to 10,000 characters or fewer.')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    expect(await screen.findByRole('alertdialog')).toBeTruthy();
+    expect(checks(sent)).toHaveLength(1);
+  });
+
+  it('names who already has their invitation, Leave them out chosen, and counts again on Send again', async () => {
+    const sent = inviting(
+      {
+        'POST /api/events/ev_1/messages/check': (body) =>
+          json({
+            ...CHECK,
+            people: (body as { again: boolean }).again ? 3 : 1,
+            alreadyInvited: [
+              {
+                guestId: 'g_bisi',
+                name: 'Bisi Ade',
+                how: 'inPerson',
+                by: 'Folake Adeyemi',
+                at: '2030-11-01T10:00:00+01:00',
+              },
+              {
+                guestId: 'g_tunde',
+                name: 'Tunde Bello',
+                how: 'soirelyMessage',
+                by: null,
+                at: '2030-11-02T10:00:00+01:00',
+              },
+            ],
+            alreadyInvitedChoice: true,
+          }),
+      },
+      { invite: 'notInvited' },
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
+    const check = await screen.findByRole('alertdialog');
+
+    expect(within(check).getByText('2 already have their invitation')).toBeTruthy();
+    expect(within(check).getByText(/^Tunde Bello · Invited by Soirely’s message/u)).toBeTruthy();
+    expect(
+      (within(check).getByRole('radio', { name: 'Leave them out' }) as HTMLInputElement).checked,
+    ).toBe(true);
+    expect(within(check).getByRole('button', { name: 'Send to 1 person' })).toBeTruthy();
+
+    fireEvent.click(within(check).getByRole('radio', { name: 'Send again' }));
+
+    expect(await within(check).findByRole('button', { name: 'Send to 3 people' })).toBeTruthy();
+    expect(checks(sent).at(-1)?.body).toMatchObject({ again: true });
+  });
+
+  it('offers no choice when everyone in it already has their invitation, and Send sends it again', async () => {
+    inviting(
+      {
+        'POST /api/events/ev_1/messages/check': () =>
+          json({
+            ...CHECK,
+            people: 1,
+            alreadyInvited: [
+              {
+                guestId: 'g_ada',
+                name: 'Ada Obi',
+                how: 'inPerson',
+                by: null,
+                at: '2030-11-01T10:00:00+01:00',
+              },
+            ],
+            alreadyInvitedChoice: false,
+          }),
+      },
+      { invite: 'g_ada' },
+    );
+
+    expect(await screen.findByRole('button', { name: 'Ada Obi' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    const check = await screen.findByRole('alertdialog');
+
+    expect(within(check).getByText('1 already has their invitation')).toBeTruthy();
+    expect(within(check).queryByRole('radio')).toBeNull();
+    expect(within(check).getByRole('button', { name: 'Send to 1 person' })).toBeTruthy();
+  });
+
+  it('counts only who it goes to in the check, leaving out a guest no channel reaches', async () => {
+    inviting({
+      'POST /api/events/ev_1/messages/check': () =>
+        json({
+          ...CHECK,
+          people: 3,
+          cantBeTold: [
+            {
+              guestId: 'g_kwame',
+              name: 'Kwame Mensah',
+              reason: 'no_address',
+              reasons: [{ channel: 'email', reason: 'no_address' }],
+            },
+          ],
+        }),
+    });
+
+    await screen.findByRole('textbox', { name: /^Note for your guests/u });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    const check = await screen.findByRole('alertdialog');
+
+    expect(within(check).getByText('Sending to 2 people cannot be undone.')).toBeTruthy();
+    expect(within(check).getByRole('button', { name: 'Send to 2 people' })).toBeTruthy();
+    expect(within(check).queryByRole('button', { name: 'Send to 3 people' })).toBeNull();
+  });
+
+  it('says why when nobody can be reached, with Change it alone, and keeps the note', async () => {
+    inviting({
+      'POST /api/events/ev_1/messages/check': () =>
+        new Response(
+          JSON.stringify({
+            type: 'https://soirely.com/errors/validation_failed',
+            title: 'None of the 2 guests can be reached.',
+            status: 422,
+            violations: [
+              {
+                propertyPath: 'audience',
+                message: 'None of the 2 guests can be reached.',
+                code: 'invitation_unreachable',
+              },
+            ],
+            count: 2,
+            guests: [
+              {
+                guestId: 'g_kwame',
+                name: 'Kwame Mensah',
+                reasons: [{ channel: 'email', reason: 'no_address' }],
+              },
+              {
+                guestId: 'g_ada',
+                name: 'Ada Obi',
+                reasons: [{ channel: 'email', reason: 'no_address' }],
+              },
+            ],
+          }),
+          { status: 422, headers: { 'Content-Type': 'application/problem+json' } },
+        ),
+    });
+
+    fireEvent.change(await screen.findByRole('textbox', { name: /^Note for your guests/u }), {
+      target: { value: 'See you there' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    const card = await screen.findByRole('alertdialog');
+
+    expect(within(card).getByText('The invitations cannot be sent yet.')).toBeTruthy();
+    expect(
+      within(card).getByText(
+        'None of the 2 guests can be reached. Add an email address or a mobile number for them in Guests.',
+      ),
+    ).toBeTruthy();
+    expect(
+      within(card)
+        .getAllByRole('button')
+        .map((one) => one.textContent),
+    ).toEqual(expect.arrayContaining(['Change it']));
+    expect(within(card).queryByRole('button', { name: /^Send to/u })).toBeNull();
+    expect(note().value).toBe('See you there');
+  });
+});
+
+const INVITED = {
+  id: 'm_inv',
+  subject: null,
+  firstLine: '',
+  message: '',
+  audience: 'all',
+  conditions: null,
+  guestIds: [],
+  channels: ['email', 'sms'],
+  sentBy: 'Folake Adeyemi',
+  sentAt: '2030-11-10T09:23:00+01:00',
+  reached: 1,
+  people: 2,
+  sending: false,
+  follows: null,
+  state: 'sent',
+  goes: 'now',
+  goesAt: null,
+  sendsAt: null,
+  wentAt: '2030-11-10T09:23:00+01:00',
+  paused: false,
+  tooLateAfterHours: 24,
+  cancelledBy: null,
+  reason: null,
+  endedAt: null,
+  version: 1,
+  kind: 'invitation',
+  deliveries: [
+    {
+      guestId: 'g_ada',
+      name: 'Ada Obi',
+      channel: 'email',
+      state: 'delivered',
+      reason: null,
+      code: null,
+      at: null,
+    },
+    {
+      guestId: 'g_kwame',
+      name: 'Kwame Mensah',
+      channel: 'email',
+      state: 'not_sent',
+      reason: 'no_address',
+      code: null,
+      at: null,
+    },
+  ],
+};
+
+function openInvitation(message: Record<string, unknown>) {
+  return onMessages(
+    {
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [{ ...INVITED, ...message, deliveries: 2 }] }),
+      'GET /api/events/ev_1/messages/m_inv': () => json({ message: { ...INVITED, ...message } }),
+      'GET /api/events/ev_1/messages/preview/g_ada': () => json(PREVIEW),
+    },
+    { hosts: ['Adaeze', 'Tunde'] },
+    { opensMessage: 'm_inv' },
+  );
+}
+
+describe('The Invitation conversation (sc-3971)', () => {
+  it('shows Make live’s send as Soirely’s card under the line saying so, with no bubble, then who is now Invited', async () => {
+    openInvitation({});
+    const log = await screen.findByRole('log', { name: 'Invitation' });
+
+    expect(
+      await within(log).findByText('Adaeze and Tunde: an invitation from Ìrè Events'),
+    ).toBeTruthy();
+    expect(within(log).getByText('Dear Ada Obi,')).toBeTruthy();
+    expect(
+      within(log).getByText('Sent when Folake Adeyemi made the event live and chose Send them.'),
+    ).toBeTruthy();
+    expect(
+      within(log).getByText('Soirely’s own words, in each guest’s language, with their own link'),
+    ).toBeTruthy();
+    expect(within(log).getByText('1 guest is now Invited, by Soirely’s message.')).toBeTruthy();
+    expect(log.querySelector('.mg-bubble')).toBeNull();
+    expect(within(log).queryByText(/^Worked out at/u)).toBeNull();
+    expect(screen.getByText('To all guests · 2 · Email and SMS')).toBeTruthy();
+  });
+
+  it('greets a guest it reached, not one no channel did who comes first', async () => {
+    openInvitation({ deliveries: [...INVITED.deliveries].reverse() });
+    const log = await screen.findByRole('log', { name: 'Invitation' });
+
+    expect(await within(log).findByText('Dear Ada Obi,')).toBeTruthy();
+  });
+
+  it('shows the composer’s send with the hosts’ note as their bubble, and no Make live line', async () => {
+    openInvitation({ goes: 'countdown', message: 'Dress code: {colours}.' });
+    const log = await screen.findByRole('log', { name: 'Invitation' });
+
+    expect(
+      await within(log).findByText('Adaeze and Tunde: an invitation from Ìrè Events'),
+    ).toBeTruthy();
+    expect(within(log).getByText('A note from Adaeze and Tunde')).toBeTruthy();
+    expect(within(log).getByText('Dress code: {colours}.')).toBeTruthy();
+    expect(within(log).queryByText(/made the event live/u)).toBeNull();
+    expect(within(log).getByText('1 guest is now Invited, by Soirely’s message.')).toBeTruthy();
+  });
+
+  it('counts only the guests a channel reaches when the ten seconds end', async () => {
+    const ends = Date.now() + 1_500;
+    const sendsAt = new Date(ends).toISOString();
+    onMessages(
+      {
+        'GET /api/events/ev_1/messages': () =>
+          json({ messages: [{ ...INVITED, goes: 'countdown', deliveries: 2 }] }),
+        'GET /api/events/ev_1/messages/m_inv': () =>
+          json({
+            message:
+              Date.now() < ends
+                ? {
+                    ...INVITED,
+                    goes: 'countdown',
+                    state: 'countdown',
+                    sendsAt,
+                    countdownShownAt: new Date(ends - 10_000).toISOString(),
+                    deliveries: [],
+                  }
+                : { ...INVITED, goes: 'countdown', sending: true },
+          }),
+        'GET /api/events/ev_1/messages/preview/g_ada': () => json(PREVIEW),
+      },
+      {},
+      { opensMessage: 'm_inv' },
+    );
+
+    expect(
+      await screen.findByText('Invitation queued. Sending to 1 guest now.', undefined, {
+        timeout: 5000,
+      }),
+    ).toBeTruthy();
+  });
+
+  it('puts no bubble under Soirely’s card when the composer’s send had no note', async () => {
+    openInvitation({ goes: 'countdown', message: '   ' });
+    const log = await screen.findByRole('log', { name: 'Invitation' });
+
+    await within(log).findByText('Adaeze and Tunde: an invitation from Ìrè Events');
+    expect(log.querySelector('.mg-bubble')).toBeNull();
+  });
+});

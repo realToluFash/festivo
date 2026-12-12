@@ -1,0 +1,109 @@
+import { render, screen, within } from '@testing-library/react';
+import { RouterProvider, createMemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { __setConfig, config } from '../config.ts';
+import { routes } from '../routes/index.tsx';
+
+const tested = config();
+
+beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
+afterEach(() => __setConfig(tested));
+
+async function open(state?: string): Promise<void> {
+  const path = state == null ? '/demo/before-you-come' : `/demo/before-you-come?state=${state}`;
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  render(<RouterProvider router={router} />);
+  await screen.findByRole(
+    'heading',
+    { level: 1, name: 'Before you come, as the guest gets it' },
+    { timeout: 8000 },
+  );
+}
+
+const mail = () => screen.getByRole('region', { name: 'The email in a desktop mail client' });
+const LONG =
+  'Chief Olusegun Adebayo-Williams and Dr. Funmilayo Adebayo-Williams: Golden Wedding Thanksgiving is on November 14, 2026, 17:00 at The Lancaster Ballroom, The Savoy.';
+const SHORT = 'Ada and Tunde: Our wedding is on November 14, 2026, 17:00 at The Savoy.';
+const LINK = ' Your details and check-in code: https://soirely.com/g/k3Vq9TzX2mLp8RwY4nB7cA';
+const TAP = ' Tap My page for your details and check-in code.';
+
+describe('/demo/before-you-come (sc-4329)', () => {
+  it('opens on the full email: table, places and the programme, with the invitation’s footer', async () => {
+    await open();
+    const email = mail();
+    expect(
+      within(email).getByText('Adaeze and Tobi’s wedding on Saturday, Dec 19: before you come'),
+    ).toBeTruthy();
+    expect(within(email).getByText('The time, the venue and your check-in code.')).toBeTruthy();
+    expect(within(email).getByText('Dear Kwame,')).toBeTruthy();
+    expect(
+      within(email).getByText(
+        'Adaeze and Tobi’s wedding is on Saturday, Dec 19. Here is everything you need on the day.',
+      ),
+    ).toBeTruthy();
+    expect(within(email).getByText('Saturday, Dec 19 at 16:00')).toBeTruthy();
+    expect(within(email).getByText('222 Marylebone Road, London NW1 6JQ')).toBeTruthy();
+    expect(within(email).getByText('Open in maps')).toBeTruthy();
+    expect(within(email).getByRole('heading', { name: 'Your table' })).toBeTruthy();
+    expect(within(email).getByText('Table 6')).toBeTruthy();
+    expect(within(email).getByText('Esi Mensah')).toBeTruthy();
+    expect(within(email).getByText('1 more, not yet named')).toBeTruthy();
+    expect(within(email).getByText('Show my check-in code')).toBeTruthy();
+    expect(within(email).getByText('See it on your page')).toBeTruthy();
+    expect(within(email).getByText('My page')).toBeTruthy();
+    expect(
+      within(email).getByText('These links are yours alone, so please do not forward this email.'),
+    ).toBeTruthy();
+    expect(within(email).getByText('Stop emails from Ire Events')).toBeTruthy();
+    expect(screen.getByRole('link', { name: BYC_FULL }).getAttribute('aria-current')).toBe('page');
+  });
+
+  it('leaves out the table and places with no table shared, keeping the programme', async () => {
+    await open('emailNoTable');
+    expect(within(mail()).queryByText('Table 6')).toBeNull();
+    expect(within(mail()).queryByText('Esi Mensah')).toBeNull();
+    expect(within(mail()).getByRole('heading', { name: 'The day' })).toBeTruthy();
+  });
+
+  it('leaves out the table, places and programme in the plain email', async () => {
+    await open('emailPlain');
+    expect(within(mail()).queryByRole('heading', { name: 'Your table' })).toBeNull();
+    expect(within(mail()).queryByRole('heading', { name: 'Coming with you' })).toBeNull();
+    expect(within(mail()).queryByRole('heading', { name: 'The day' })).toBeNull();
+    expect(within(mail()).getByRole('heading', { name: 'Your check-in code' })).toBeTruthy();
+  });
+
+  it('counts the SMS at long names: GSM-7, 241 characters, 2 parts, with each language’s parts', async () => {
+    await open('smsLong');
+    expect(screen.getByText(`${LONG}${LINK}`)).toBeTruthy();
+    expect(screen.getByText('SMS · 2 parts · GSM-7 · 241 characters')).toBeTruthy();
+    const parts = screen.getByRole('table');
+    const row = (language: string) =>
+      within(parts).getByRole('rowheader', { name: language }).parentElement?.textContent;
+    expect(row('French')).toBe('FrenchGSM-7 · 2 partsGSM-7 · 2 parts');
+    expect(row('Spanish')).toBe('SpanishUCS-2 · 4 partsUCS-2 · 3 parts');
+    expect(row('Portuguese')).toBe('PortugueseUCS-2 · 4 partsUCS-2 · 3 parts');
+  });
+
+  it('counts the SMS at short names: 148 characters in 1 part', async () => {
+    await open('smsShort');
+    expect(screen.getByText(`${SHORT}${LINK}`)).toBeTruthy();
+    expect(screen.getByText('SMS · 1 part · GSM-7 · 148 characters')).toBeTruthy();
+  });
+
+  it('sends WhatsApp with no link in its words, and My page as its button', async () => {
+    await open('whatsAppLong');
+    const phone = screen.getByRole('region', { name: 'The WhatsApp message on the guest’s phone' });
+    expect(within(phone).getByText(`${LONG}${TAP}`)).toBeTruthy();
+    expect(within(phone).getByText('My page')).toBeTruthy();
+    expect(phone.textContent).not.toContain('https://');
+  });
+
+  it('sends WhatsApp at short names', async () => {
+    await open('whatsAppShort');
+    expect(screen.getByText(`${SHORT}${TAP}`)).toBeTruthy();
+  });
+});
+
+const BYC_FULL = 'The email with a table, a guest’s places and the programme';

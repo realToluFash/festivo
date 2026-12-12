@@ -1,0 +1,224 @@
+.went-head-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--spaceXl);
+}
+
+.went-head-words {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXxs);
+  min-width: 0;
+}
+
+.went-back {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--spaceXs);
+  min-height: var(--sizeHit);
+  color: var(--colorAccentText);
+  font: var(--typeButton);
+  text-decoration: none;
+}
+
+.went-title {
+  font: var(--typeTitleFrameCompact);
+  letter-spacing: var(--typeTitleFrameCompactTracking);
+}
+
+.went-title:focus {
+  outline: none;
+}
+
+.went-meta {
+  color: var(--colorInkSecondary);
+  font: var(--typeSmall);
+}
+
+.went-line {
+  margin: 0;
+  color: var(--colorInk);
+  font: var(--typeBodyStrong);
+  font-variant-numeric: tabular-nums;
+}
+
+.went-download {
+  flex: none;
+}
+
+.went-download[aria-disabled='true'] {
+  border-color: var(--colorMarkEmpty);
+  color: var(--colorInkTertiary);
+  cursor: not-allowed;
+}
+
+.went-download[aria-disabled='true']:hover {
+  background: var(--colorCard);
+}
+
+.went-said {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceLg);
+  min-height: var(--sizeHit);
+}
+
+.went-said p {
+  margin: 0;
+  color: var(--colorInk);
+  font: var(--typeSmallStrong);
+}
+
+.went-said p:empty {
+  display: none;
+}
+
+.went-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXl);
+}
+
+.went-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+}
+
+.went-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceLg);
+  padding: var(--spaceXxl) var(--space3xl);
+  border: var(--borderCard);
+  border-radius: var(--radiusCardDesktop);
+  background: var(--colorCard);
+}
+
+.went-card h2 {
+  margin: 0;
+  font: var(--typeTitleSection);
+}
+
+.went-card h3 {
+  margin: 0;
+  font: var(--typeRowTitle);
+}
+
+.went-course {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+}
+
+.went-table {
+  width: 100%;
+  border-collapse: collapse;
+  font: var(--typeBody);
+  font-variant-numeric: tabular-nums;
+}
+
+.went-table th,
+.went-table td {
+  padding: var(--spaceMd) var(--spaceLg);
+  border-bottom: var(--borderDivider);
+  overflow-wrap: anywhere;
+  text-align: left;
+  vertical-align: top;
+}
+
+.went-table thead th {
+  border-bottom: var(--borderInset);
+  background: var(--colorInset);
+  color: var(--colorInkSecondary);
+  font: var(--typeSmallStrong);
+  vertical-align: bottom;
+}
+
+.went-table tbody th {
+  font-weight: 600;
+}
+
+.went-table tfoot th,
+.went-table tfoot td {
+  border-top: var(--borderCard);
+  border-bottom: 0;
+  font-weight: 600;
+}
+
+.went-table .went-person th,
+.went-table .went-person td:first-child {
+  padding-left: var(--space5xl);
+  font-weight: 400;
+}
+
+.went-table .went-person td[colspan] {
+  color: var(--colorInkSecondary);
+}
+
+.went-not-fired {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  color: var(--colorInkSecondary);
+}
+
+.went-ring {
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--colorInkSecondary);
+  border-radius: var(--radiusPill);
+}
+
+.went-line-of {
+  display: block;
+}
+
+.went-empty {
+  margin: 0;
+  color: var(--colorInk);
+  font: var(--typeBody);
+}
+
+.went-note {
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: var(--typeSmall);
+}
+
+.went-loading {
+  margin: 0;
+  color: var(--colorInk);
+  font: var(--typeBodyStrong);
+}
+
+.went-bone span {
+  display: block;
+  height: 14px;
+  border-radius: var(--radiusPill);
+  background: var(--colorNeutralFill);
+}
+
+.went-bone .went-bone-title {
+  width: 30%;
+  height: 18px;
+}
+
+.went-failed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spaceLg);
+  padding: var(--spaceXxl) var(--space3xl);
+  border: var(--borderCard);
+  border-radius: var(--radiusCardDesktop);
+  background: var(--colorCard);
+}
+
+.went-failed-line {
+  margin: 0;
+  font: var(--typeRowTitle);
+}

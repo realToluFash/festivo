@@ -1,0 +1,60 @@
+# sc-3963: Send now on scheduled message ${MSG} of event ${EV}, Send, then Cancel in the ten seconds: the message stays Scheduled in its row with Edit, Send now and Cancel…, and no cancelled line. Screenshots under ${OUT}, named for ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${MSG}
+- extendedWaitUntil:
+    visible:
+      id: messages.sched.now
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      text: '${SUBJECT}:.*'
+    timeout: 10000
+- takeScreenshot: ${OUT}/sendnow-before-${LAYOUT}-product
+- tapOn:
+    id: messages.sched.now
+    index: ${INDEX}
+- waitForAnimationToEnd: { timeout: 3000 }
+- runFlow:
+    when:
+      notVisible:
+        id: messages.check
+    commands:
+      - takeScreenshot: ${OUT}/sendnow-firsttap-nothing-${LAYOUT}
+      - tapOn:
+          id: messages.sched.now
+          index: ${INDEX}
+- extendedWaitUntil:
+    visible:
+      id: messages.check
+    timeout: 15000
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: ${OUT}/sendnow-check-${LAYOUT}-product
+- scrollUntilVisible:
+    element:
+      id: messages.check.go
+    timeout: 10000
+- tapOn:
+    id: messages.check.go
+- extendedWaitUntil:
+    visible:
+      id: messages.countdown.cancel
+    timeout: 10000
+- takeScreenshot: ${OUT}/sendnow-countdown-${LAYOUT}-product
+- tapOn:
+    id: messages.countdown.cancel
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil:
+    visible:
+      id: messages.sched.now
+    timeout: 10000
+- assertVisible:
+    id: messages.sched.edit
+- assertVisible:
+    id: messages.sched.cancel
+- takeScreenshot: ${OUT}/sendnow-cancelled-${LAYOUT}-product
+- assertNotVisible:
+    text: 'Cancelled. Nothing was sent.*'
+- assertNotVisible:
+    id: messages.body

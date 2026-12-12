@@ -1,0 +1,10 @@
+# sc-1301: on a shown result, tap ${ID} (an element id), wait, and take a screenshot. Needs ${ID}.
+appId: host.exp.Exponent
+---
+- tapOn:
+    id: ${ID}
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.+'
+    timeout: 10000
+- takeScreenshot: after
