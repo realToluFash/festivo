@@ -2071,6 +2071,9 @@
     "removeInAccount": "Remove it in Account",
     "removeInAccountPhone": "Remove it in Account",
     "promoting": "Making it primary…",
+    "adding": "Adding…",
+    "loadingEmails": "Loading your email addresses…",
+    "loadingPhones": "Loading your phone numbers…",
     "removing": "Removing…"
   },
   "join": {

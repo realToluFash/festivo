@@ -20,6 +20,7 @@ import {
   wallsOf,
 } from './printFeatures.ts';
 import {
+  type Ref,
   KEY_FOOT,
   LEAST_PT,
   crowdedAt,
@@ -36,6 +37,7 @@ import {
   HALL,
   LONG_TABLE,
   addAll,
+  banquetHall,
   crowdedHall,
   featuredHall,
   longHall,
@@ -433,6 +435,60 @@ describe('the crowded floor plan: references and a key (sc-111738)', () => {
 
     expect(firstOf('Stage side')).toBeLessThan(firstOf('Garden side'));
     expect(firstOf('Garden side')).toBeLessThan(firstOf('No section'));
+  });
+});
+
+describe('two references on one line on a one-page sheet (sc-158577)', () => {
+  const sharing = (refs: readonly Ref[]) =>
+    refs.flatMap((ref, at) =>
+      refs
+        .slice(at + 1)
+        .filter((other) => ref.box.y0 < other.box.y1 && other.box.y0 < ref.box.y1)
+        .map((other) => ({
+          ref,
+          other,
+          gap: Math.max(other.box.x0 - ref.box.x1, ref.box.x0 - other.box.x1),
+        })),
+    );
+
+  it.each([
+    ['banquet', banquetHall, A4],
+    ...SHEETS,
+    ...LINED.filter(([name]) => SHEETS.every(([one]) => one !== name)).map(
+      ([name, make, size]) => [name, make, size] as const,
+    ),
+  ] as const)(
+    '%s keeps two references that share a line half the reference size apart',
+    (_, make, size) => {
+      for (const { ref, other, gap } of sharing(keyed(make, size).refs))
+        expect(gap, `${ref.text} ${other.text}`).toBeGreaterThanOrEqual(ref.px / 2);
+    },
+  );
+
+  it('keeps the banquet on one keyed page at 7 pt, each table’s reference once, on its top or lined to it', () => {
+    const { plan, fit, refs } = keyed(banquetHall, A4);
+    const parts = partsOf(plan, fit);
+
+    expect(refused(sheetLayout(banquetHall(), A4))).toBe(false);
+    expect(sharing(refs).length).toBeGreaterThan(0);
+    expect(refs.map((ref) => ref.id).sort()).toEqual(plan.items.map((item) => item.id).sort());
+    for (const ref of refs) {
+      const item = plan.items.find((one) => one.id === ref.id)!;
+
+      expect(ref.px).toBe(7);
+      if (ref.inside) expect(topHolds(item, fit, ref.text, ref.px), item.name).toBe(true);
+      else {
+        const [dx, dy] = ref.leader!.at(-1)!;
+
+        expect(
+          parts.some(
+            (part) =>
+              part.owner === item.id && Math.hypot(dx - part.x, dy - part.y) <= part.r + 1e-6,
+          ),
+          item.name,
+        ).toBe(true);
+      }
+    }
   });
 });
 

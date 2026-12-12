@@ -395,6 +395,8 @@ def plan_items(stories, testers, here):
     """A story a person on this machine is to test, owned by them in Ready For QA or In QA,
     or reaching Ready For QA labelled `manual qa`: one plan for the testers to write, until
     a plan claims it for them. Back in Ready For QA after that claim, it is planned again."""
+    if not R.MANUAL_TESTING:
+        return []
     items = []
     for story in stories:
         if story["done"] or story["state"] not in PLANNING:

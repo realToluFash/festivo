@@ -118,7 +118,8 @@ describe('Service on a tablet upright (sc-114849)', () => {
   });
 
   it('hands focus back to what opened the card: the tile, the List row or Go to table', () => {
-    expect(room).toMatch(/cardBack\.current = tiles\.current\.get\(openedBy\.current \?\? key/u);
+    expect(room).toMatch(/cardBack\.current = tiles\.current\.get\(closed\.keys \?\? ''\)/u);
+    expect(room).toMatch(/setPanel\(openedPanel\(key, top, from\)\);/u);
     expect(room).toMatch(/onOpen=\{\(key\) => openPanel\(key\)\}/u);
     expect(room).toMatch(/ref=\{tileRef\(`go\.\$\{alert\.id\}`\)\}/u);
     expect(room).toMatch(/openPanel\([^;]*`go\.\$\{alert\.id\}`\)/u);
@@ -127,9 +128,9 @@ describe('Service on a tablet upright (sc-114849)', () => {
   it('keeps the view, the sort and the open table over a turn, and focus in the panel', () => {
     expect(tab).toMatch(/\{shape !== 'phone' \? \(\s*<ServiceWholeRoom[^>]*shape=\{shape\}/u);
     expect(tab).not.toMatch(/<ServiceWholeRoom[^>]*\skey=/u);
-    expect(room).toMatch(/if \(shape !== 'column' && !turned\) return;/u);
+    expect(room).toMatch(/if \(openKey != null && shape !== 'column' && !turned\) return;/u);
     expect(room).toMatch(
-      /setTimeout\(\(\) => moveScreenReaderFocus\(heading\.current\), SETTLED_MS\);[\s\S]*?\}, \[shape, openKey\]\);/u,
+      /if \(to === 'panel'\) moveScreenReaderFocus\(heading\.current\);[\s\S]*?\}, SETTLED_MS\);[\s\S]*?\}, \[shape, openKey\]\);/u,
     );
   });
 

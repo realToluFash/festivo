@@ -715,12 +715,14 @@
 }
 
 .cal-mark.is-consultation {
-  background: var(--colorAccentTint);
+  background: var(--colorCard);
+  box-shadow: inset 0 0 0 1px var(--colorAccent);
   color: var(--colorInk);
 }
 
 .cal-tile.is-consultation {
-  background: var(--colorAccentTint);
+  background: var(--colorCard);
+  box-shadow: inset 0 0 0 1px var(--colorAccent);
 }
 
 .desk-tag.cal-consultation-tag {
