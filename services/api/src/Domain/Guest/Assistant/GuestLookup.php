@@ -43,6 +43,23 @@ final readonly class GuestLookup
         return new ResourceContent(['counts' => self::counts($guests, $seating, $needs)], 'assistant.looked_at.guests_counted', $count);
     }
 
+    /** The same counts the guests resource falls back to, at any number of guests and never a row, for an area that needs only numbers (sc-3992). Seated and unseated go with seating.read, need codes with guests.manage, and the fields left out are named as not shown. */
+    #[AssistantResource(uriTemplate: 'soirely://events/{eventId}/guests/counts', permission: Permission::GuestsRead, lookedAt: 'assistant.looked_at.guests_counted')]
+    public function readGuestCounts(ToolScope $scope, Reading $reading, Uuid $eventId): ResourceContent
+    {
+        $event = $this->toolReach->event($scope, $eventId);
+        $seating = $this->toolReach->holds($scope, $event, Permission::SeatingRead);
+        $needs = $reading->readsNeedCodes && $this->toolReach->holds($scope, $event, Permission::GuestsManage);
+        $guests = $this->guestRows->of($event, $seating, $needs);
+
+        return new ResourceContent(
+            ['counts' => self::counts($guests, $seating, $needs)],
+            null,
+            ['count' => Iter\count($guests)],
+            [...$seating ? [] : ['seated', 'unseated'], ...$needs || !$reading->readsNeedCodes ? [] : Vec\map(NeedKind::cases(), static fn (NeedKind $kind): string => $kind->field())],
+        );
+    }
+
     /**
      * @param list<AssistantGuest> $guests
      *

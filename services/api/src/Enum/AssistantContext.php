@@ -12,6 +12,7 @@ use Psl\Vec;
 enum AssistantContext: string
 {
     case Organiser = 'organiser';
+    case Overview = 'overview';
 
     public const string DIRECTORY = __DIR__ . '/AssistantContext';
 
@@ -29,9 +30,20 @@ enum AssistantContext: string
     /** @return list<PromptSection> the sections a turn in this context may add, in the order they are sent */
     public function sections(): array
     {
-        return [] === $this->resourceTemplates()
-            ? [PromptSection::Today, PromptSection::Language]
-            : [PromptSection::Today, PromptSection::Language, PromptSection::LookingAt];
+        return match (true) {
+            [] === $this->resourceTemplates() => [PromptSection::Today, PromptSection::Language],
+            $this->saysWhatItCannotSee() => [PromptSection::Today, PromptSection::Language, PromptSection::LookingAt, PromptSection::NotShown],
+            default => [PromptSection::Today, PromptSection::Language, PromptSection::LookingAt],
+        };
+    }
+
+    /** Whether a turn tells the model which of this context's resources, and which of their fields, the person's access left out, so an answer says so rather than guessing (sc-3992, Decided, 19 Oct). */
+    public function saysWhatItCannotSee(): bool
+    {
+        return match ($this) {
+            self::Organiser => false,
+            self::Overview => true,
+        };
     }
 
     /** SHA-256 over this context's file and its sections' files, in that order, as they sit before any placeholder is filled (sc-3986). */
@@ -48,6 +60,14 @@ enum AssistantContext: string
     {
         return match ($this) {
             self::Organiser => ['soirely://events/{eventId}', 'soirely://events/{eventId}/guests'],
+            self::Overview => [
+                'soirely://events/{eventId}',
+                'soirely://events/{eventId}/guests/counts',
+                'soirely://events/{eventId}/seating-numbers',
+                'soirely://events/{eventId}/timeline',
+                'soirely://events/{eventId}/messages/counts',
+                'soirely://events/{eventId}/budget/totals',
+            ],
         };
     }
 
@@ -55,7 +75,7 @@ enum AssistantContext: string
     public function readsNeedCodes(): bool
     {
         return match ($this) {
-            self::Organiser => true,
+            self::Organiser, self::Overview => true,
         };
     }
 
@@ -69,6 +89,8 @@ enum AssistantContext: string
         return match ($this) {
             // sc-141594's report: #153143, recomputed in #154324 (sc-3987, "Decided, 12 Dec").
             self::Organiser => ['primary' => ['claude-haiku-5-5', Effort::Medium], 'fallback' => ['claude-sonnet-5-5', Effort::Low], 'timeoutSeconds' => 20],
+            // sc-3992's report, in its pull request.
+            self::Overview => ['primary' => ['claude-haiku-5-5', Effort::Medium], 'fallback' => ['claude-sonnet-5-5', Effort::Low], 'timeoutSeconds' => 20],
         };
     }
 
@@ -82,6 +104,7 @@ enum AssistantContext: string
     {
         return match ($this) {
             self::Organiser => 'assistant.organiser',
+            self::Overview => 'assistant.overview',
         };
     }
 }
