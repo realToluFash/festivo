@@ -3323,7 +3323,7 @@
     "moves_other": "Move {{count, number}} itens:",
     "moves_many": "Move {{count, number}} de itens:",
     "moveChangeSaid": "{{title}}, das {{from}} às {{to}}",
-    "moveCancel": "Cancelar · Esc",
+    "moveCancel": "Cancelar",
     "moveStale": "Alguém alterou o programa depois de esta lista ser mostrada. Nada foi movido. Isto é o que se move agora.",
     "movePlacesChanged": "Alguém alterou o programa depois de esta lista ser mostrada. Nada foi movido. Estes são os lugares agora.",
     "moveNoPlaceLeft": "Já não há lugar para ele.",

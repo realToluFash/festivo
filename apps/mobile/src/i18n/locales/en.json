@@ -3177,7 +3177,7 @@
     "moves_one": "Moves {{count, number}} item:",
     "moves_other": "Moves {{count, number}} items:",
     "moveChangeSaid": "{{title}}, {{from}} to {{to}}",
-    "moveCancel": "Cancel · Esc",
+    "moveCancel": "Cancel",
     "moveStale": "Someone changed the schedule after this list was shown. Nothing was moved. This is what moves now.",
     "movePlacesChanged": "Someone changed the schedule after this list was shown. Nothing was moved. These are the places now.",
     "moveNoPlaceLeft": "No place is left for it now.",
