@@ -2776,6 +2776,16 @@ function seeRemoteEmulator(tools, { again = false } = {}) {
   for (let i = 0; i < 20 && !emulatorOnline(tools); i++) spawnSync('sleep', ['0.25']);
 }
 
+// The announcement is made once; when adb drops the serial mid-flow (airplane mode on the
+// emulator's side), nothing rescans a remote one, so a flow that ran past it lost adb for good.
+export function keepAnnounced({ remote, online, announce, every = 1000, timers = globalThis }) {
+  if (!remote) return () => {};
+  const timer = timers.setInterval(() => {
+    if (!online()) announce();
+  }, every);
+  return () => timers.clearInterval(timer);
+}
+
 function emulatorSerial() {
   return `emulator-${CONFIG.emulatorPort}`;
 }
@@ -3957,6 +3967,12 @@ async function maestro(args) {
   await clearDriver(onAndroid, device);
   if (onAndroid) warnUnauthorized(androidTools());
 
+  const tools = onAndroid ? androidTools() : null;
+  const stopKeeping = keepAnnounced({
+    remote: onAndroid && Boolean(remoteHost()),
+    online: () => emulatorOnline(tools),
+    announce: () => announceEmulator(tools),
+  });
   const ok = await runAsync(
     maestroBin() ?? 'maestro',
     [
@@ -3973,6 +3989,7 @@ async function maestro(args) {
       timeoutMs: maestroBudgetMs(1, driverStartupMs(onAndroid, remoteHost(), process.env)),
     },
   );
+  stopKeeping();
   await helper.close();
   spawnSync('sh', ['-c', `find "${out}" -mindepth 2 -name '*.png' -exec cp {} "${out}/" \\;`]);
   trimMaestroLogs(out, { failed: !ok });

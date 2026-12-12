@@ -153,6 +153,7 @@ import {
   remoteEmulatorScript,
   adbAnnouncement,
   shouldAnnounce,
+  keepAnnounced,
   pickPlayImage,
   missingRemoteTools,
   SSH_OPTIONS,
@@ -2512,6 +2513,36 @@ describe('an emulator on another computer', () => {
       shouldAnnounce({ remote: false, online: ask('online', false), unit: ask('unit', 'active') }),
     ).toBe(false);
     expect(asked).toEqual([]);
+  });
+
+  it('is announced again during a flow whenever adb drops it, and only when remote', () => {
+    const timers = {
+      fn: null,
+      setInterval(fn) {
+        this.fn = fn;
+        return 7;
+      },
+      clearInterval(id) {
+        this.cleared = id;
+      },
+    };
+    let up = true;
+    let announced = 0;
+    const stop = keepAnnounced({
+      remote: true,
+      online: () => up,
+      announce: () => announced++,
+      timers,
+    });
+    timers.fn();
+    expect(announced).toBe(0);
+    up = false;
+    timers.fn();
+    expect(announced).toBe(1);
+    stop();
+    expect(timers.cleared).toBe(7);
+    const local = { setInterval: () => expect.unreachable() };
+    keepAnnounced({ remote: false, online: () => false, announce: () => {}, timers: local })();
   });
 
   it('is found and stopped by its console port alone', () => {
