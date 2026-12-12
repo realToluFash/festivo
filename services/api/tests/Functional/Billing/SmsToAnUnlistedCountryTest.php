@@ -220,7 +220,7 @@ final class SmsToAnUnlistedCountryTest extends FunctionalTestCase
 
     private function held(): int
     {
-        return Type\int()->coerce(self::service(Connection::class)->fetchOne('SELECT credits_held FROM billing_accounts'));
+        return Type\int()->coerce(self::service(Connection::class)->fetchOne('SELECT credits_held FROM billing_accounts WHERE id = (SELECT billing_account_id FROM subscriptions WHERE organisation_id = ?)', [$this->organisation->toRfc4122()]));
     }
 
     private function at(string $moment): void

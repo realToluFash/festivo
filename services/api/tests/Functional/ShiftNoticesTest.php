@@ -866,7 +866,7 @@ final class ShiftNoticesTest extends ApiTestCase
         self::assertSame(['notice' => ['state' => 'failed', 'reason' => $reason, 'code' => null], 'briefing' => 'changed'], $this->row($yoel));
         self::assertSame([], $this->texts());
         self::assertSame([], $this->metered());
-        self::assertSame(0, self::em()->getConnection()->fetchOne('SELECT credits_held FROM billing_accounts'));
+        self::assertSame(0, self::em()->getConnection()->fetchOne('SELECT credits_held FROM billing_accounts WHERE id = (SELECT billing_account_id FROM subscriptions WHERE organisation_id = ?)', [$this->organisation->getId()->toRfc4122()]));
     }
 
     #[Test]
