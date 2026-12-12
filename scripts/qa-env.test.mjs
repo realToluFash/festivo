@@ -2189,6 +2189,18 @@ describe('a flow on Android', () => {
     expect(seen).toEqual([1200, 3000]);
   });
 
+  it('hands each check the time left before the deadline', async () => {
+    const run = clocked({ sendCost: 300, checkCost: 700 });
+    const given = [];
+    const shown = (left) => {
+      given.push([run.at(), left]);
+      return run.options.shown();
+    };
+    await expect(openUntilShown({ ...run.options, shown })).rejects.toThrow(/never showed/);
+    expect(given.length).toBeGreaterThan(1);
+    for (const [at, left] of given) expect(left).toBe(8000 - at);
+  });
+
   it('answers by its deadline when each adb call is slow', async () => {
     const slow = clocked({ sendCost: 300, checkCost: 700 });
     await expect(openUntilShown(slow.options)).rejects.toThrow(/never showed/);
