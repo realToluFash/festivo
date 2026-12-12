@@ -3824,7 +3824,7 @@
       "keep": "Keep it",
       "delete": "Delete layout",
       "deleted": "{{name}} deleted. Plans made from it are unaffected.",
-      "notLoaded": "Your organisation’s layouts didn’t load. Close this and try again."
+      "notLoaded": "Your organisation’s layouts did not load. Close this and try again."
     }
   },
   "autoSeat": {
