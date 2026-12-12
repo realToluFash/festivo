@@ -367,6 +367,7 @@ export function EventScreen({
   // sc-3994: the assistant's draft reaches New message only through these, and sends nothing.
   const register = useDraftMessage()?.register;
   const subjectPending = useRef(false);
+  const sheetHolds = useRef(false);
   const [subjectAsked, setSubjectAsked] = useState(0);
   useEffect(() => {
     if (register == null) return;
@@ -383,6 +384,9 @@ export function EventScreen({
       toSubject: () => {
         subjectPending.current = true;
         setSubjectAsked((asked) => asked + 1);
+      },
+      keepFocus: () => {
+        sheetHolds.current = true;
       },
     });
   }, [register, m.draft, m.thread, m.open, at, shell.layout]);
@@ -926,7 +930,7 @@ export function EventScreen({
         onChanged={openChanged}
         auto={auto}
         linked={linked && !leftLinked}
-        toSubject={{ asked: subjectAsked, pending: subjectPending }}
+        toSubject={{ asked: subjectAsked, pending: subjectPending, sheetHolds }}
         start={{
           fix: messages === 'fix',
           push: messages === 'bell',

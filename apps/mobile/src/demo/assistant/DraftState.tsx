@@ -44,6 +44,8 @@ export interface ComposerLink {
   open: (fields: Fields) => void;
   set: (fields: Fields) => void;
   toSubject: () => void;
+  /** The sheet covers New message: its heading leaves focus on the card's line. */
+  keepFocus: () => void;
 }
 
 export interface DraftMessage {
@@ -58,8 +60,8 @@ export interface DraftMessage {
   card: CardAt;
   typed: boolean;
   overComposer: boolean;
-  /** Counts each Use it the sheet covers New message for, so the card's In New message line takes focus. */
-  openedAsked: number;
+  /** Counts each Use it and Undo the sheet covers New message for, so the card's line under the draft takes focus. */
+  lineAsked: number;
   next: Next;
   ask: (chip: Chip) => void;
   restart: () => void;
@@ -102,7 +104,7 @@ export function DraftProvider({
   const [link, setLink] = useState<ComposerLink | null>(null);
   const [armed, setArmed] = useState(false);
   const seeded = useRef(start.composer == null);
-  const [openedAsked, setOpenedAsked] = useState(0);
+  const [lineAsked, setLineAsked] = useState(0);
 
   const { chips, cost } = useMemo(() => {
     const said = chipsIn(start);
@@ -164,7 +166,7 @@ export function DraftProvider({
       card: shown,
       typed: typedIn(holding) && (shown === 'card' || shown === 'kept'),
       overComposer: link?.shown === true,
-      openedAsked,
+      lineAsked,
       next,
       ask: (chip) => {
         if (chip === 'summarise' || chip === 'late') {
@@ -193,7 +195,10 @@ export function DraftProvider({
         if (link.beside) {
           say(DM.opened);
           link.toSubject();
-        } else setOpenedAsked((asked) => asked + 1);
+        } else {
+          link.keepFocus();
+          setLineAsked((asked) => asked + 1);
+        }
       },
       useThis: () => {
         const filled = fieldsOf(proposed);
@@ -220,6 +225,7 @@ export function DraftProvider({
         setCard('card');
         say(DM.putBack);
         if (link.beside) link.toSubject();
+        else setLineAsked((asked) => asked + 1);
       },
       cycleNext: () => setNext((now) => NEXTS[(NEXTS.indexOf(now) + 1) % NEXTS.length] ?? 'usable'),
       register: setLink,
@@ -240,7 +246,7 @@ export function DraftProvider({
     next,
     before,
     undoable,
-    openedAsked,
+    lineAsked,
     onChip,
   ]);
 

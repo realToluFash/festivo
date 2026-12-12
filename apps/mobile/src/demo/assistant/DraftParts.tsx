@@ -127,16 +127,16 @@ function Gone({ words, testID }: { words: string; testID: string }) {
 
 /** The draft, read-only: its audience as To names it with Soirely's count, its Subject, and its Message with Insert's chips. */
 export function DraftCard({ draft }: { draft: DraftMessage }) {
-  const { proposed, card, openedAsked } = draft;
-  const openedLine = useRef<TextHandle>(null);
-  const focused = useRef(openedAsked);
+  const { proposed, card, lineAsked } = draft;
+  const lineUnder = useRef<TextHandle>(null);
+  const focused = useRef(lineAsked);
   useEffect(() => {
-    if (openedAsked === focused.current) return undefined;
-    focused.current = openedAsked;
-    const later = setTimeout(() => moveScreenReaderFocus(openedLine.current), FOCUS_AFTER_MS);
+    if (lineAsked === focused.current) return undefined;
+    focused.current = lineAsked;
+    const later = setTimeout(() => moveScreenReaderFocus(lineUnder.current), FOCUS_AFTER_MS);
 
     return () => clearTimeout(later);
-  }, [openedAsked]);
+  }, [lineAsked]);
   const left = leftOutOf(proposed);
   const body = bodyOf(proposed.message);
 
@@ -149,14 +149,14 @@ export function DraftCard({ draft }: { draft: DraftMessage }) {
         <View style={styles.leftLine}>
           <Glyph name="alert" size={18} ink={tokens.colorBroken} weight={2.2} />
           <View
-            style={styles.grow}
+            style={styles.reason}
             accessible
             accessibilityLabel={`${DM.leftOut} ${DM.reasons[left ?? 'incomplete']}`}
           >
             <Text size={BODY} weight="semibold" style={[styles.line, styles.ink]}>
               {DM.leftOut}
             </Text>
-            <Text size={BODY} weight="medium" style={[styles.line, styles.ink]}>
+            <Text size={BODY} weight="medium" style={[styles.line, styles.ink, styles.grow]}>
               {DM.reasons[left ?? 'incomplete']}
             </Text>
           </View>
@@ -198,7 +198,7 @@ export function DraftCard({ draft }: { draft: DraftMessage }) {
         </View>
       </Field>
       {card === 'card' && draft.typed && (
-        <Text size={SMALL} weight="medium" style={[styles.small, styles.ink]}>
+        <Text ref={lineUnder} size={SMALL} weight="medium" style={[styles.small, styles.ink]}>
           {DM.beside}
         </Text>
       )}
@@ -216,7 +216,7 @@ export function DraftCard({ draft }: { draft: DraftMessage }) {
         ))}
       {card === 'opened' && (
         <Text
-          ref={openedLine}
+          ref={lineUnder}
           size={SMALL}
           weight="semibold"
           style={[styles.small, styles.secondary]}
@@ -288,6 +288,7 @@ export function DraftDemo({ draft }: { draft: DraftMessage }) {
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
+  reason: { flex: 1, minWidth: 0, flexDirection: 'row', columnGap: tokens.spaceXs },
   ink: { color: tokens.colorInk },
   secondary: { color: tokens.colorInkSecondary },
   line: { lineHeight: LINE },

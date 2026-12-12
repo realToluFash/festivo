@@ -210,8 +210,8 @@ export function MessagesScreen({
   auto?: AutoStateName | null;
   /** Opened from its link in another organisation, the account moved (sc-133431): Now working in ‹name›. at the head of Messages, until the person moves on. */
   linked?: boolean;
-  /** sc-3994: the assistant beside filled New message, so focus lands on its Subject rather than its heading. */
-  toSubject?: { asked: number; pending: RefObject<boolean> };
+  /** sc-3994: the assistant beside filled New message, so focus lands on its Subject rather than its heading; or its sheet over it, so focus stays on the sheet. */
+  toSubject?: { asked: number; pending: RefObject<boolean>; sheetHolds: RefObject<boolean> };
 }) {
   const shell = useShell();
   const locale = formattingLocale('en', getLocales()[0]?.languageTag);
@@ -417,10 +417,15 @@ export function MessagesScreen({
 
   const openKey = m.open == null ? null : JSON.stringify(m.open);
   const subjectPending = toSubject?.pending;
+  const sheetHolds = toSubject?.sheetHolds;
   useEffect(() => {
     if (openKey == null) return undefined;
     const later = setTimeout(() => {
       if (subjectPending?.current === true) return;
+      if (sheetHolds?.current === true) {
+        sheetHolds.current = false;
+        return;
+      }
       const over = focusOver.current;
       focusOver.current = null;
       if (over != null) focusChecked(over === 'subject' ? subjectRef : bodyRef);
@@ -431,7 +436,7 @@ export function MessagesScreen({
     }, 400);
 
     return () => clearTimeout(later);
-  }, [openKey, subjectPending]);
+  }, [openKey, subjectPending, sheetHolds]);
 
   useEffect(() => {
     if (subjectPending?.current !== true) return undefined;
