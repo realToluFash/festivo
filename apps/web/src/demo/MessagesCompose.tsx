@@ -52,6 +52,7 @@ import {
 } from './messagesRefusals.ts';
 import { LaterDialog } from './MessagesDialogs.tsx';
 import { InsertMenu } from './MessagesInsert.tsx';
+import { useFooterWords } from './useFooterWords.ts';
 import { FollowLine, WhatsAppReach, WhereGlyph } from './MessagesParts.tsx';
 import { Preview } from './MessagesPreview.tsx';
 import { PW } from './messagesPreviewWords.ts';
@@ -524,6 +525,7 @@ export function Composer({
   previewOff?: string | null;
   follows?: number | undefined;
 }) {
+  const words = useFooterWords();
   const optionalId = useId();
   const refusedId = useId();
   const offId = useId();
@@ -614,7 +616,7 @@ export function Composer({
         </p>
       )}
       {tools && (
-        <div className="mg-tools">
+        <div className="mg-tools" lang={words.lang}>
           <InsertMenu
             first={draft.opens === 'insert'}
             onFirst={() => onDraft({ opens: undefined })}
@@ -629,11 +631,11 @@ export function Composer({
             onClick={onPreview}
           >
             <Glyph name="eye" size={17} weight={2.2} />
-            {MW.preview}
+            {words.preview}
           </button>
           {editing == null ? (
             <>
-              <span className="mg-goes-page">{MW.goesOnTheirPage}</span>
+              <span className="mg-goes-page">{words.goesOnTheirPage}</span>
               <button
                 type="submit"
                 className="mg-send"

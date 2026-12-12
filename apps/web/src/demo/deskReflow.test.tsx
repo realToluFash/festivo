@@ -1,6 +1,6 @@
 import { readdirSync } from 'node:fs';
 
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -63,6 +63,24 @@ describe('every desk page at 400% zoom, 320 CSS px (sc-32279)', () => {
     );
     expect(cssRule(`${DESK} .mgc-left-line > .desk-text`, AT_320)).toContain('grid-column: 2;');
   });
+
+  it(
+    'steps the composer’s label down beside send, Insert and Preview keeping their row, in the language ?locale= names (sc-159620)',
+    SLOW,
+    async () => {
+      expect(cssRule(`${DESK} .mg-tools:has(> .mg-goes-page)`, AT_320)).toContain(
+        'grid-template-columns: auto minmax(0, 1fr) auto;',
+      );
+      expect(cssRule(`${DESK} .mg-tools > .mg-goes-page`, AT_320)).toContain('grid-column: 1 / 3;');
+
+      const shell = await shellOf('/demo/events/evt-wed-4/messages?state=write&locale=fr');
+      const tools = await within(shell).findByText('S’affiche sur leur page', {}, WAIT);
+
+      expect(tools.closest('.mg-tools')?.getAttribute('lang')).toBe('fr');
+      expect(within(shell).getByRole('button', { name: 'Prévisualiser' })).toBeDefined();
+      expect(within(shell).getByRole('button', { name: /Insérer/u })).toBeDefined();
+    },
+  );
 
   it('wraps Seating’s switches inside the room, each word whole on its 44 px option, and steps what floats under the views down a row (sc-91763)', () => {
     expect(cssRule(`${DESK} .st-seg`, AT_320)).toMatch(
