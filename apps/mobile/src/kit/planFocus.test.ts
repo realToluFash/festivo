@@ -8,6 +8,7 @@ import {
   PLAN_END,
   focusChain,
   intoPlan,
+  listOrder,
   pastPlanEnd,
   planEndOpen,
   planStops,
@@ -149,7 +150,11 @@ function press(
   return found ?? answer;
 }
 
-const HEARD = [...ORDER, ...GO, 'go.only'];
+/** List sorted by Table: a row of chairs and a block of seats first (sc-157423). */
+const ROWS = ['Row A', 'Seats 1 to 6', 'Table 1', 'Table 2', 'Table 3', 'Table 10'];
+const SORTS = ['sort.table', 'sort.section', 'sort.wait'];
+
+const HEARD = [...ORDER, ...GO, 'go.only', ...ROWS, ...SORTS];
 
 /** Tab or Shift-Tab pressed `presses` times; a landing on `PLAN_END` is handed on at once, as the room does, by the last stop heard leaving. */
 function walk(
@@ -571,5 +576,121 @@ describe('Tab on Plan with a hardware keyboard (sc-146603)', () => {
     expect(pastPlanEnd(stops, 'a')).toBe('b');
     expect(pastPlanEnd(['a', PLAN_END], 'a')).toBeNull();
     expect(pastPlanEnd([PLAN_END, 'exit'], null)).toBeNull();
+  });
+});
+
+const LIST = planStops(roomViews(true), listOrder(ROWS), GO, TAB_BAR);
+const LIST_NONE = planStops(roomViews(true), listOrder(ROWS), [], TAB_BAR);
+const LIST_HEADS: Place[] = [
+  ['sort.table', 0, 100],
+  ['sort.section', 120, 110],
+  ['sort.wait', 560, 110],
+];
+const listRows = (width: number): Place[][] => ROWS.map((row) => [[row, 0, width]]);
+
+/** Upright: the list across the page, Alerts under it (qa6, #157319). */
+const LIST_UPRIGHT = drawn(
+  ...UPRIGHT_TOP.slice(0, 2),
+  LIST_HEADS,
+  ...listRows(800),
+  ['go.1'],
+  ['go.2'],
+  ['go.3'],
+  END_ROW,
+);
+
+/** On its side: Alerts' Go to table beside the list's first rows, which Android took before them (qa6, #157319). */
+const LIST_SIDE = drawn(
+  [
+    ['header.back', 0, 60],
+    ['bar.fire', 600, 100],
+    ['bar.end', 720, 100],
+    ['bar.thresholds', 840, 140],
+  ],
+  ['view.going', 'view.plan', 'view.list'],
+  [...LIST_HEADS, ['go.1', 900, 140]],
+  [
+    [ROWS[0]!, 0, 760],
+    ['go.2', 900, 140],
+  ],
+  [
+    [ROWS[1]!, 0, 760],
+    ['go.3', 900, 140],
+  ],
+  ...listRows(760).slice(2),
+  END_ROW,
+);
+
+const LIST_SIDE_NONE = drawn(
+  ['header.back', 'bar.fire', 'bar.end', 'bar.thresholds'],
+  ['view.going', 'view.plan', 'view.list'],
+  LIST_HEADS,
+  ...listRows(760),
+  END_ROW,
+);
+
+describe('Tab on List with a hardware keyboard (sc-157423)', () => {
+  it('runs the headings that sort, then the rows in the sort shown, in Plan’s place', () => {
+    expect(listOrder(['Table 2', 'Row A'])).toEqual([...SORTS, 'Table 2', 'Row A']);
+    expect(LIST).toEqual([
+      'view.going',
+      'view.plan',
+      'view.list',
+      ...SORTS,
+      ...ROWS,
+      ...GO,
+      PLAN_END,
+      TAB_BAR,
+    ]);
+  });
+
+  it.each([
+    ['upright, Alerts showing', LIST_UPRIGHT, LIST, GO],
+    ['on its side, Alerts showing', LIST_SIDE, LIST, GO],
+    ['on its side, no alerts', LIST_SIDE_NONE, LIST_NONE, []],
+  ])(
+    'goes once round from Back to Back: the bar, the views, the headings, every row, Alerts, the tab bar, %s',
+    (_, screen, stops, alerts) => {
+      const round = [
+        'header.back',
+        'bar.fire',
+        'bar.end',
+        'bar.thresholds',
+        'view.going',
+        'view.plan',
+        'view.list',
+        ...SORTS,
+        ...ROWS,
+        ...alerts,
+        TAB_BAR,
+        'header.back',
+      ];
+      const top = intoPlan(TOP_STOPS, stops);
+
+      expect(walk(screen, stops, 'header.back', round.length - 1, false, top)).toEqual(round);
+      expect(walk(screen, stops, 'header.back', round.length - 1, true, top)).toEqual(
+        [...round].reverse(),
+      );
+    },
+  );
+
+  it('without the chain, Android takes Go to table before the list’s first rows on its side, as qa6 saw', () => {
+    const top = intoPlan(TOP_STOPS, LIST);
+    const unchained = walk(LIST_SIDE, [], 'sort.wait', 2, false, top);
+
+    expect(unchained).toEqual(['sort.wait', 'go.1', 'Row A']);
+  });
+
+  it('goes from the last row to Alerts, and from Alerts’ last button out to the tab bar', () => {
+    expect(walk(LIST_SIDE, LIST, 'Table 10', 4)).toEqual(['Table 10', ...GO, TAB_BAR]);
+    expect(walk(LIST_SIDE_NONE, LIST_NONE, 'Table 10', 1)).toEqual(['Table 10', TAB_BAR]);
+    expect(walk(LIST_UPRIGHT, LIST, TAB_BAR, 1, true)).toEqual([TAB_BAR, 'go.3']);
+  });
+
+  it('follows a new sort: the first heading leads to whichever row the sort puts first', () => {
+    const waited = ['Table 3', 'Row A', 'Table 1', 'Seats 1 to 6', 'Table 10', 'Table 2'];
+    const stops = planStops(roomViews(true), listOrder(waited), GO, TAB_BAR);
+
+    expect(walk(LIST_SIDE, stops, 'sort.wait', 3)).toEqual(['sort.wait', ...waited.slice(0, 3)]);
   });
 });

@@ -58,10 +58,12 @@ import {
   TAB_BAR,
   focusChain,
   intoPlan,
+  listOrder,
   pastPlanEnd,
   planEndOpen,
   planStops,
   roomViews,
+  sortStop,
   topStops,
   viewStop,
 } from '../kit/planFocus.ts';
@@ -502,10 +504,17 @@ function Room({
   const docked = !column && openTable != null;
   const afterPlan =
     read.manage && !docked ? alerts.flatMap((alert) => alertStop(alert, onTeam != null) ?? []) : [];
+  const rows = sortedRows(tables, sort, locale);
+  const run =
+    !hasPlan || view === 'going'
+      ? null
+      : view === 'plan'
+        ? order
+        : listOrder(rows.map((table) => table.key));
   const stops =
-    view === 'plan' && hasPlan
-      ? planStops(roomViews(read.manage), order, afterPlan, docked ? PANEL_CLOSE : TAB_BAR)
-      : [];
+    run == null
+      ? []
+      : planStops(roomViews(read.manage), run, afterPlan, docked ? PANEL_CLOSE : TAB_BAR);
   const pageTop = stops.length > 0 ? topStops(topRefs.length) : [];
   const stopNode = (stop: string) => {
     if (stop === TAB_BAR) return barRef?.current ?? null;
@@ -631,12 +640,14 @@ function Room({
   const list = hasPlan ? (
     <List
       read={read}
-      tables={sortedRows(tables, sort, locale)}
+      tables={rows}
       sort={sort}
       open={open?.key ?? null}
       tileRef={tileRef}
       onSort={(key) => setSort(pressSort(sort, key))}
       onOpen={(key) => openPanel(key)}
+      onFocus={tileFocused}
+      onBlur={tileBlurred}
     />
   ) : (
     <View style={styles.card} testID="room.noPlanList">
@@ -1065,6 +1076,8 @@ function List({
   tileRef,
   onSort,
   onOpen,
+  onFocus,
+  onBlur,
 }: {
   read: FloorRead;
   tables: readonly FloorTable[];
@@ -1073,6 +1086,9 @@ function List({
   tileRef: (key: string) => (node: ViewInstance | null) => void;
   onSort: (key: RoomSortKey) => void;
   onOpen: (key: string) => void;
+  /** Heard so that `PLAN_END` takes focus only beside the list's last row, and knows Tab came from it (sc-157423). */
+  onFocus: (key: string) => void;
+  onBlur: (key: string) => void;
 }) {
   const { t } = useTranslation();
   const [widths, setWidths] = useState<Readonly<Record<string, number>>>({});
@@ -1111,7 +1127,10 @@ function List({
 
     return (
       <Pressable
+        ref={tileRef(sortStop(key))}
         onPress={() => onSort(key)}
+        onFocus={() => onFocus(sortStop(key))}
+        onBlur={() => onBlur(sortStop(key))}
         accessibilityRole="button"
         accessibilityLabel={
           said === 'none' ? word : t(`service.room.said.sorted.${said}`, { column: word })
@@ -1170,6 +1189,8 @@ function List({
             key={table.key}
             ref={tileRef(table.key)}
             onPress={() => onOpen(table.key)}
+            onFocus={() => onFocus(table.key)}
+            onBlur={() => onBlur(table.key)}
             accessibilityRole="button"
             accessibilityLabel={tableSaid(t, table, request)}
             accessibilityState={{ expanded: open === table.key }}
