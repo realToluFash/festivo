@@ -22,6 +22,7 @@ describe('the check while Soirely answers Send to {count} people (sc-134695)', (
     expect(card).toContain('disabled={busy || waiting}');
     expect(card).toContain('accessibilityState={{ disabled: busy || waiting, busy }}');
     expect(card.match(/off=\{waiting\}/g)).toHaveLength(4);
+    expect(card).toContain('style={busy || waiting ? styles.secondary : styles.onAccent}');
   });
 
   it('keeps the check open, greyed, with no bubble and no Sending… before the countdown', () => {
