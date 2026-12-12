@@ -12,8 +12,6 @@ appId: host.exp.Exponent
 - extendedWaitUntil:
     visible: '{{t:createOrganisation.whereTitle}}'
     timeout: 10000
-- hideKeyboard:
-    optional: true
 - takeScreenshot: create-at-rest
 - tapOn:
     id: 'createWalk.primary'

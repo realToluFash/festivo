@@ -24,8 +24,6 @@ appId: host.exp.Exponent
 - extendedWaitUntil:
     visible: '{{t:createOrganisation.whereTitle}}'
     timeout: 10000
-- hideKeyboard:
-    optional: true
 - waitForAnimationToEnd
 - takeScreenshot: create-org-2
 - scroll
