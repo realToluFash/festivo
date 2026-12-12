@@ -226,11 +226,8 @@ function Page({
               word={shown === 'won' ? W.won : shown === 'lost' ? W.lost : W.open}
             />
           </View>
-          {landscape && shown === 'open' && (
-            <View style={styles.headActions}>
-              {closeButton(tokens.sizeHit, false)}
-              {creates && createButton(tokens.sizeHit, false)}
-            </View>
+          {landscape && creates && (
+            <View style={styles.headActions}>{createButton(tokens.sizeHit, false)}</View>
           )}
         </View>
         {!landscape && creates && createButton(tokens.sizeHitPhonePrimary, true)}
@@ -256,7 +253,11 @@ function Page({
             />
           </DemoOnly>
         )}
-        {!landscape && shown === 'open' && closeButton(tokens.sizeHitPhonePrimary, true)}
+        {shown === 'open' && (
+          <View style={tablet && styles.start}>
+            {closeButton(tokens.sizeHitPhonePrimary, !tablet)}
+          </View>
+        )}
       </ScrollView>
       {making > 0 && (
         <NewEventScreen
@@ -286,6 +287,7 @@ const styles = StyleSheet.create({
   headRow: { flexDirection: 'row', alignItems: 'flex-start' },
   headWords: { flex: 1, minWidth: 0, gap: tokens.spaceMd },
   headActions: { flexDirection: 'row', gap: tokens.spaceSm, paddingTop: tokens.spaceXs },
+  start: { flexDirection: 'row', alignItems: 'flex-start' },
   title: { letterSpacing: -0.5 },
   memberLine: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
   secondary: { color: tokens.colorInkSecondary, lineHeight: 15 * 1.4 },

@@ -26,16 +26,18 @@ describe('the enquiry’s page as it becomes an event (sc-31232)', () => {
   beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
   afterEach(() => vi.restoreAllMocks());
 
-  it('offers an Owner Create event after Close as lost… in the head, opening New event filled in', async () => {
+  it('offers an Owner Create event in the head and Close as lost… at the foot, opening New event filled in', async () => {
     enquiry('open-admin');
 
     const title = await screen.findByRole('heading', { level: 1, name: 'Bisi Adebayo' });
     const close = screen.getByRole('button', { name: 'Close as lost…' });
     const create = screen.getByRole('link', { name: 'Create event' });
+    const rest = screen.getByText(/The rest of the page/);
 
     expect(screen.getByText('Open')).toBeDefined();
-    expect(inOrder(close, create)).toBe(true);
-    expect(close.closest('.enq-made-head')).toBe(title.closest('.enq-made-head'));
+    expect(create.closest('.enq-made-head')).toBe(title.closest('.enq-made-head'));
+    expect(close.closest('.enq-made-head')).toBeNull();
+    expect(inOrder(rest, close)).toBe(true);
     expect(create.getAttribute('href')).toBe('/demo/events/new?from=enquiry&state=filled');
     expect(
       screen.getByText(
