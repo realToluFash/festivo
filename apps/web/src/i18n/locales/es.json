@@ -6858,6 +6858,8 @@
       "same": "así que el total no cambia",
       "up": "así que la cifra confirmada ha subido {{amount}}",
       "down": "así que la cifra confirmada ha bajado {{amount}}",
+      "upperUp": "así que la cifra confirmada no cambia y la segunda cifra ha subido {{amount}}",
+      "upperDown": "así que la cifra confirmada no cambia y la segunda cifra ha bajado {{amount}}",
       "added": "Se ha añadido {{name}} en otra pestaña, {{change}}.",
       "addedNoPrice": "Se ha añadido {{name}} sin precio en otra pestaña, {{change}}.",
       "putBack": "Se ha recuperado {{name}} en otra pestaña, {{change}}.",
