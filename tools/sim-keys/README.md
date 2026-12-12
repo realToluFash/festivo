@@ -1,7 +1,8 @@
 # sim-keys
 
-Two drivers that send hardware key chords (`tab`, `shift+tab`, `space`, the arrows) to a
-booted iOS simulator. Pinned to **Xcode 27.2 (27B52)**. What is known (sc-144449):
+A driver that sends hardware key chords (`tab`, `shift+tab`, `space`, the arrows) to a
+booted iOS simulator, and a UI test that turns Full Keyboard Access on.
+Pinned to **Xcode 27.2 (27B52)**. What is known (sc-144449):
 
 - The spike saw no Full Keyboard Access focus movement from either driver on a throwaway
   simulator, Xcode 27.2, no Simulator.app (#146928).
@@ -12,21 +13,10 @@ booted iOS simulator. Pinned to **Xcode 27.2 (27B52)**. What is known (sc-144449
   `shift+tab` exited 0 and the focus ring moved from Organisation name to Sign out (#157514). The
   spike's simulator had nothing focused, which is the likely difference.
 - A following `tab` exited 0 and the caret left Organisation name, but where focus went is not
-  readable from the picture. Not yet run: `space`, the arrows, and the XCUITest driver.
+  readable from the picture. Not yet run: `space` and the arrows.
   `qa-env press` sends them with a picture after each.
 
-Use `qa-env press` (CONTRIBUTING.md, "Hardware keys") rather than calling the drivers by hand.
-
-## XCUITest driver
-
-XCUITest passes only `TEST_RUNNER_`-prefixed variables through to the runner.
-
-```sh
-TEST_RUNNER_SIM_KEYS_SCRIPT="tab,shift+tab,space,down" \
-TEST_RUNNER_SIM_KEYS_OUT="$PWD/shots" \
-xcodebuild test -project tools/sim-keys/SimKeys.xcodeproj -scheme SimKeysUITests \
-  -destination "id=<udid>" -only-testing:SimKeysUITests/KeyScriptTests/testPlayScript
-```
+Use `qa-env press` (CONTRIBUTING.md, "Hardware keys") rather than calling the driver by hand.
 
 ## HID driver
 
