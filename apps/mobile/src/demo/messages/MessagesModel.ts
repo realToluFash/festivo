@@ -1296,13 +1296,6 @@ export function onItsWay(draft: Draft): boolean {
   );
 }
 
-const UNSENT: readonly Step[] = ['write', 'preview', 'check'];
-
-/** sc-160355: no time on its row until Soirely takes the Send; the countdown is the first step with one. */
-export function unsent(draft: Draft): boolean {
-  return UNSENT.includes(draft.step);
-}
-
 /** sc-134137: the check greyed while Soirely answers Send to {count} people. */
 export function answering(draft: Draft): boolean {
   return draft.step === 'check' && draft.going === 'waiting';
@@ -2230,6 +2223,15 @@ export function rowDay(date: string, time: string, locale = 'en-US'): string {
   return days < 7
     ? wallDate(date, locale, { weekday: 'short' })
     : wallDate(date, locale, { month: 'short', day: 'numeric' });
+}
+
+/** sc-160355: a New message's row has no time while it is still being written; the countdown is the first step with one. */
+export function draftRowTime(draft: Draft | undefined, locale = 'en-US'): string {
+  if (draft?.outcome === 'nobody' && draft.at != null) return rowDay(draft.at.date, '', locale);
+  if (draft?.caught === true) return rowDay(STOP_AT.date, '', locale);
+  if (draft == null || isScheduled(draft) || draft.outcome === 'tooLate' || writing(draft))
+    return '';
+  return draft.time || NOW;
 }
 
 export function justNow(locale = 'en-US'): string {
