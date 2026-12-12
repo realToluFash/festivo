@@ -231,7 +231,7 @@ function CostChips({ assistant }: { assistant: Assistant }) {
         <Pill
           key={chip}
           label={chip}
-          kind={assistant.pending == null && !assistant.offline ? 'secondary' : 'off'}
+          kind={assistant.askable(chip) ? 'secondary' : 'off'}
           full={false}
           grows
           height={tokens.sizeHit}

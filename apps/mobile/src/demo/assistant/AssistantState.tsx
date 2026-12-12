@@ -51,6 +51,7 @@ export interface Assistant {
   costChips: boolean;
   outcome: Outcome;
   canSend: boolean;
+  askable: (question: string) => boolean;
   tryAgain: boolean;
   setOpen: (open: boolean) => void;
   type: (text: string) => void;
@@ -174,6 +175,7 @@ export function AssistantProvider({ start, children }: { start: Start; children:
       costChips: start.budget?.seesBudget === true,
       outcome,
       canSend: askable({ typed, offline, pending, notice, full }),
+      askable: (question) => askable({ typed: question, offline, pending, notice, full }),
       tryAgain: offersTryAgain(notice, offline),
       setOpen,
       type: (text) => {
