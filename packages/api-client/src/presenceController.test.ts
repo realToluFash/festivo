@@ -118,12 +118,30 @@ function wired(
     since: options.since ?? null,
     now: time.now,
   });
-  const line = { listing: [] as unknown[], listFails: false, lists: 0, reconnects: 0 };
+  const line = {
+    listing: [] as unknown[],
+    listFails: false,
+    lists: 0,
+    reconnects: 0,
+    /** While true, a listing waits for {@link answer}, as the hub's answer on its way. */
+    holding: false,
+    held: [] as (() => void)[],
+  };
+  const answer = async () => {
+    const waiting = line.held;
+    line.held = [];
+    waiting.forEach((each) => each());
+    await settle();
+  };
   const open = async (listing: unknown[] = []) => {
     line.listing = listing;
     controller.opened({
       list: () => {
         line.lists += 1;
+        if (line.holding) {
+          const body = { subscriptions: line.listing };
+          return new Promise((resolve) => line.held.push(() => resolve(body)));
+        }
         return line.listFails
           ? Promise.reject(new Error('404'))
           : Promise.resolve({ subscriptions: line.listing });
@@ -143,6 +161,7 @@ function wired(
     said,
     line,
     open,
+    answer,
     state: () => state,
     people: () => colleaguesOf(state, ME).map((one) => one.name),
   };
@@ -437,5 +456,109 @@ describe('the plan’s presence, whatever line carries it (sc-133063)', () => {
     plan.controller.heard(subscription('u_priya', 'Priya Shah'));
 
     expect(plan.state()).toEqual(NOBODY_ELSE);
+  });
+
+  describe('a colleague heard while the hub is asked who is here (sc-157931)', () => {
+    const KEMI_TABLE = {
+      userId: 'u_kemi',
+      chosen: { kind: 'table' as const, id: 't2', chair: null },
+      since: answered(1),
+    };
+
+    it('keeps one who arrived while the listing was out once it returns', async () => {
+      const plan = wired();
+      plan.controller.start();
+      plan.line.holding = true;
+      await plan.open([subscription('u_priya', 'Priya Shah')]);
+
+      plan.controller.heard(subscription('u_kemi', 'Kemi Adeyemi'));
+      plan.controller.heard(KEMI_TABLE);
+      await plan.answer();
+
+      expect(plan.state().connection).toBe('open');
+      expect(plan.people()).toEqual(['Kemi Adeyemi', 'Priya Shah']);
+      expect(ringsOf(plan.state(), ME, 'en')['t2']?.map((one) => one.name)).toEqual([
+        'Kemi Adeyemi',
+      ]);
+    });
+
+    it('keeps one who left while the listing was out gone once it returns, within 2 seconds', async () => {
+      const plan = wired();
+      plan.controller.start();
+      await plan.open([
+        subscription('u_kemi', 'Kemi Adeyemi'),
+        subscription('u_priya', 'Priya Shah'),
+      ]);
+      plan.line.holding = true;
+      plan.controller.lost();
+      await plan.open([
+        subscription('u_kemi', 'Kemi Adeyemi'),
+        subscription('u_priya', 'Priya Shah'),
+      ]);
+
+      plan.controller.heard(subscription('u_kemi', 'Kemi Adeyemi', false));
+      await plan.answer();
+      plan.time.advance(LEAVING_HOLD_MS);
+      expect(plan.people()).toEqual(['Priya Shah']);
+      expect(plan.state().spoken).toBe('leftPlan Kemi Adeyemi');
+    });
+
+    it('keeps one gone once it returns though their hold ran out before it did', async () => {
+      const plan = wired();
+      plan.controller.start();
+      plan.line.holding = true;
+      await plan.open([subscription('u_kemi', 'Kemi Adeyemi')]);
+      plan.controller.heard(subscription('u_kemi', 'Kemi Adeyemi'));
+
+      plan.controller.heard(subscription('u_kemi', 'Kemi Adeyemi', false));
+      plan.time.advance(LEAVING_HOLD_MS);
+      await plan.answer();
+
+      expect(plan.people()).toEqual([]);
+    });
+
+    it('shows again within 15 seconds, with their choice, one missing whose page keeps saying it is here, and says nothing of it', async () => {
+      const plan = wired();
+      plan.controller.start();
+      plan.controller.heard(KEMI_TABLE);
+      await plan.open([subscription('u_priya', 'Priya Shah')]);
+      plan.controller.heard(KEMI_TABLE);
+      expect(plan.people()).toEqual(['Priya Shah']);
+      const spoken = plan.state().spoken;
+
+      plan.line.listing = [
+        subscription('u_kemi', 'Kemi Adeyemi'),
+        subscription('u_priya', 'Priya Shah'),
+      ];
+      for (let waited = 0; waited < QUIET_MS; waited += BEAT_MS) {
+        plan.time.advance(BEAT_MS);
+        plan.controller.heard({ here: true, userId: 'u_kemi' });
+        plan.controller.heard({ here: true, userId: 'u_priya' });
+        await settle();
+      }
+
+      expect(plan.people()).toEqual(['Priya Shah', 'Kemi Adeyemi']);
+      expect(ringsOf(plan.state(), ME, 'en')['t2']?.map((one) => one.name)).toEqual([
+        'Kemi Adeyemi',
+      ]);
+      expect(plan.state().spoken).toBe(spoken);
+      expect(plan.line.lists).toBe(2);
+    });
+
+    it('asks the hub again at most once a beat for one it cannot find', async () => {
+      const plan = wired();
+      plan.controller.start();
+      await plan.open();
+
+      plan.controller.heard({ here: true, userId: 'u_kemi' });
+      plan.controller.heard({ here: true, userId: 'u_kemi' });
+      expect(plan.line.lists).toBe(1);
+
+      plan.time.advance(BEAT_MS);
+      plan.controller.heard({ here: true, userId: 'u_kemi' });
+      plan.controller.heard({ here: true, userId: 'u_kemi' });
+      await settle();
+      expect(plan.line.lists).toBe(2);
+    });
   });
 });
