@@ -432,7 +432,6 @@ final class AssistantSeatingTest extends ApiTestCase
         return $this->last();
     }
 
-    /** Epic 36, "Nobody is told": what went out to guests, as messages and as deliveries. */
     private function toldSoFar(): int
     {
         return self::em()->getRepository(GuestMessage::class)->count([]) + self::em()->getRepository(NotificationDelivery::class)->count([]);
