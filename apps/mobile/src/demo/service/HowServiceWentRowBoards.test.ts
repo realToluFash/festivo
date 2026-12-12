@@ -20,6 +20,13 @@ describe('How service went on Overview', () => {
       expect(wentLinkOf(state)).toBeNull();
   });
 
+  it('shows Can view and Can check guests in the row as a member, and Can view none from outside', () => {
+    for (const state of ['view', 'checkIn'] as const)
+      expect(wentOverviewOf(state).page).toBe('organiser');
+    expect(wentOverviewOf('viewOutside').page).toBe('rows');
+    expect(wentLinkOf('viewOutside')).toBeNull();
+  });
+
   it('says the time on the night and the day afterwards', () => {
     expect(wentLinkOf('ended')?.line).toBe('Service ended at 22:05 · 3 of 4 courses fired');
     expect(wentLinkOf('finished')?.line).toBe(

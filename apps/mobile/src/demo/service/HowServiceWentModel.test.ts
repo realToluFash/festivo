@@ -228,6 +228,10 @@ describe('the row on Overview', () => {
     expect(rowShown('Can run the floor', true)).toBe(true);
     expect(rowShown('Can work the floor', true)).toBe(false);
     expect(rowShown('Can work the pass', true)).toBe(false);
+    expect(rowShown('Can view', true, true)).toBe(false);
+    expect(rowShown('Can check guests in', true, true)).toBe(false);
+    expect(rowShown('Can edit', true, true)).toBe(true);
+    expect(rowShown('Can run the floor', true, true)).toBe(true);
     expect(rowShown('Lead', false)).toBe(false);
   });
 

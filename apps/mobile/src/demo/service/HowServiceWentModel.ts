@@ -858,8 +858,11 @@ export const READERS: readonly Level[] = [
   'Can run the floor',
 ];
 
-export function rowShown(level: Level, ended: boolean): boolean {
-  return ended && READERS.includes(level);
+/** From outside, Can view and Can check guests in do not open Reports (sc-71), so they do not read it either. */
+export const OUTSIDE_READERS: readonly Level[] = ['Can edit', 'Can run the floor'];
+
+export function rowShown(level: Level, ended: boolean, outside = false): boolean {
+  return ended && (outside ? OUTSIDE_READERS : READERS).includes(level);
 }
 
 export function overviewLine(s: Summary, sameDay: boolean): string {
