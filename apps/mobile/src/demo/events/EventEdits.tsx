@@ -551,6 +551,7 @@ export function VenueFields({
   autoFocus = false,
   off = false,
   credit = 'en',
+  listInSight = false,
   testID,
 }: {
   name: string;
@@ -568,6 +569,7 @@ export function VenueFields({
   autoFocus?: boolean;
   off?: boolean;
   credit?: CreditLanguage;
+  listInSight?: boolean;
   testID: string;
 }) {
   const [chosen, setChosen] = useState<Suggestion | null>(offering);
@@ -616,6 +618,7 @@ export function VenueFields({
       {...(addressRef == null ? {} : { addressRef })}
       autoFocus={autoFocus}
       off={off}
+      listInSight={listInSight}
       testID={testID}
     />
   );
