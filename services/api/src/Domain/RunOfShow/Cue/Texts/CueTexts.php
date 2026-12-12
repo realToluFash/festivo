@@ -168,7 +168,7 @@ final readonly class CueTexts
         }
 
         $this->refuseOverCaps($link);
-        $channel = $this->firstChannel($number->getCountryCode());
+        $channel = $number->wantsCodesByText() ? GuestChannel::Texts : $this->firstChannel($number->getCountryCode());
         $this->refuseUncovered($link, $channel, $number->getCountryCode(), $number->getLocale(), $this->cueTextNumberRepository->findOnFor($link));
         $this->send($link, $number, $channel);
     }

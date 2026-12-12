@@ -437,6 +437,25 @@ final class CueTextsTest extends ApiTestCase
         self::assertSame([], self::service(RecordingTextMessageSender::class)->sent);
     }
 
+    /** sc-149052 */
+    #[Test]
+    public function aCodeFirstTextedIsResentAndHeldBySmsOnceARateCardComesIntoForce(): void
+    {
+        $token = $this->tokenFor('Tunde');
+        $this->sendCode($token, '+61412345678', 'AU');
+        self::assertSame(204, $this->statusCode(), $this->raw());
+        self::putStandIn();
+        self::service(Connection::class)->executeStatement("UPDATE verification_challenges SET created_at = created_at - INTERVAL '5 minutes'");
+        self::em()->clear();
+
+        $this->post('/api/cue-links/texts/code/resend', ['token' => $token]);
+
+        self::assertSame(204, $this->statusCode(), $this->raw());
+        self::assertSame([['sms', 10], ['sms', 10]], $this->reservedFor('AU'));
+        self::assertCount(2, self::service(RecordingTextMessageSender::class)->sent);
+        self::assertSame([], self::service(RecordingWhatsAppSender::class)->sent);
+    }
+
     #[Test]
     public function aNumberInACountryWithNoPriceIsRefusedInItsOwnWordsWithNothingSentOrCounted(): void
     {
