@@ -39,7 +39,7 @@ import { Glyph } from './Glyph.tsx';
 import { RadioMark } from './RadioMark.tsx';
 import { SETTLED_MS } from './Screen.tsx';
 import { useReadOut } from './ReadOut.tsx';
-import { Sheet, SheetScrollView } from './Sheet.tsx';
+import { SHEET_GRABBER_STRIP, Sheet, SheetScrollView } from './Sheet.tsx';
 import { Text } from './Text.tsx';
 import { BodyTitle } from './Title.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
@@ -962,6 +962,7 @@ function FireChoice({
   t: TFunction;
   word: (name: string) => string;
 }) {
+  const phone = useLayout().kind === 'phone';
   const name = courseOf(room, firing.course)?.name ?? '';
   const current = room.course?.name ?? '';
   const relation = courseRelation(room, firing.course);
@@ -1025,7 +1026,7 @@ function FireChoice({
     <SheetScrollView
       holdsHeading
       style={styles.sheetScroll}
-      contentContainerStyle={styles.sheet}
+      contentContainerStyle={[styles.sheet, phone && styles.sheetUnderGrabber]}
       bounces={false}
       testID="service.sheet.scroll"
     >
@@ -1323,7 +1324,8 @@ const styles = StyleSheet.create({
   },
   cueActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceSm },
   sheetScroll: { flexShrink: 1 },
-  sheet: { gap: tokens.spaceSm, paddingBottom: tokens.spaceLg },
+  sheet: { gap: tokens.spaceSm, padding: tokens.spaceXxl },
+  sheetUnderGrabber: { paddingTop: 27 - SHEET_GRABBER_STRIP },
   options: { gap: tokens.spaceXs },
   option: {
     flexDirection: 'row',
