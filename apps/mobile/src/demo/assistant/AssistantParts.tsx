@@ -6,6 +6,7 @@ import {
   StyleSheet,
   type TextInputInstance,
   View,
+  type ViewInstance,
   useWindowDimensions,
 } from 'react-native';
 
@@ -16,7 +17,11 @@ import { ReadOut } from '../../components/ReadOut.tsx';
 import { Pill } from '../../components/SettingsParts.tsx';
 import { TextAction } from '../../components/SummaryRows.tsx';
 import { Text, type TextHandle } from '../../components/Text.tsx';
-import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
+import {
+  moveScreenReaderFocus,
+  screenReaderHolds,
+  useScreenReaderOn,
+} from '../../components/screenReaderFocus.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
@@ -52,6 +57,8 @@ const LINE = Math.ceil(BODY * 1.45);
 /** From here the header scrolls with the conversation, so at the largest sizes nothing is cut off above the keys. */
 const HEAD_SCROLLS_FROM = 1.35;
 export const FOCUS_AFTER_MS = 250;
+/** How often the screen reader's focus is read while Stop shows, so a turn that ends by itself knows whether Stop held it. */
+const HOLDS_EVERY_MS = 250;
 
 /** Where an answer's area actions go, and which areas the person's navigation shows. */
 export interface Areas {
@@ -245,7 +252,39 @@ function CostChips({ assistant }: { assistant: Assistant }) {
   );
 }
 
-function TurnView({ turn, areas }: { turn: Turn; areas: Areas }) {
+/** sc-3988: Stop's square, filled on the button and an outline on a Stopped turn, so the mark never reads as a control. */
+function StopSquare({ filled }: { filled: boolean }) {
+  return <View style={filled ? styles.squareFilled : styles.squareOutline} />;
+}
+
+/** In Ask's place while a turn is in progress: secondary, never red and never primary, since it ends only the answer; Ask's height, so the row does not jump. */
+function StopPill({ onPress, ref }: { onPress: () => void; ref: Ref<ViewInstance> }) {
+  return (
+    <Pressable
+      ref={ref}
+      onPress={onPress}
+      style={({ pressed }) => [styles.stop, pressed && styles.pressed]}
+      accessibilityRole="button"
+      accessibilityLabel={AA.stop}
+      testID="assistant.stop"
+    >
+      <StopSquare filled />
+      <Text size={16} weight="semibold" accessible={false} style={styles.ink}>
+        {AA.stop}
+      </Text>
+    </Pressable>
+  );
+}
+
+function TurnView({
+  turn,
+  areas,
+  again,
+}: {
+  turn: Turn;
+  areas: Areas;
+  again: null | { onPress: () => void; held: boolean };
+}) {
   return (
     <View style={styles.turn} testID="assistant.turn">
       <Question text={turn.question} />
@@ -253,12 +292,43 @@ function TurnView({ turn, areas }: { turn: Turn; areas: Areas }) {
         {turn.blocks.map((block, at) => (
           <BlockView key={at} block={block} areas={areas} />
         ))}
-        {turn.cost != null && <CostCardView card={turn.cost} />}
-        <View style={styles.looked} testID="assistant.lookedAt">
-          <Text size={14} weight="semibold" style={[styles.small, styles.secondary]}>
-            {`${AA.lookedAt} ${lookedAt(turn.lookedAt).join(' · ')}`}
-          </Text>
-        </View>
+        {turn.end == null && turn.cost != null && <CostCardView card={turn.cost} />}
+        {turn.end === 'stopped' && (
+          <View style={styles.ended} testID="assistant.stopped">
+            <StopSquare filled={false} />
+            <Text size={14} weight="semibold" style={[styles.small, styles.secondary]}>
+              {AA.stopped}
+            </Text>
+          </View>
+        )}
+        {turn.end === 'cutOff' && (
+          <View style={styles.cut} testID="assistant.cutOff">
+            <View style={styles.noticeLine}>
+              <Glyph name="alert" size={18} ink={tokens.colorInk} weight={2.2} />
+              <Text size={14.5} weight="semibold" style={[styles.small, styles.ink, styles.grow]}>
+                {AA.cutOff}
+              </Text>
+            </View>
+            {again != null && (
+              <Pill
+                label={AA.tryAgain}
+                kind={again.held ? 'off' : 'secondary'}
+                full={false}
+                height={tokens.sizeHitPhonePrimary}
+                onPress={again.onPress}
+                accessibilityLabel={again.held ? `${AA.tryAgain}. ${AA.offline}` : AA.tryAgain}
+                testID="assistant.cutOff.tryAgain"
+              />
+            )}
+          </View>
+        )}
+        {turn.end == null && (
+          <View style={styles.looked} testID="assistant.lookedAt">
+            <Text size={14} weight="semibold" style={[styles.small, styles.secondary]}>
+              {`${AA.lookedAt} ${lookedAt(turn.lookedAt).join(' · ')}`}
+            </Text>
+          </View>
+        )}
       </View>
     </View>
   );
@@ -415,11 +485,61 @@ export function AssistantBody({
     run?.setInputFocus(() => moveScreenReaderFocus(input.current));
   }, [run]);
 
-  const elapsedLine = assistant.pending == null ? null : workingLine(assistant.elapsed, LOCALE);
+  const toInput = () => setTimeout(() => moveScreenReaderFocus(input.current), FOCUS_AFTER_MS);
+  const stopRef = useRef<ViewInstance>(null);
+  const stopHeld = useRef(false);
+  const reading = useScreenReaderOn();
+  const going = assistant.pending != null;
+
+  const stop = () => {
+    stopHeld.current = false;
+    assistant.stop();
+    toInput();
+  };
+
+  const askAgain = (question: string) => {
+    assistant.askAgain(question);
+    toInput();
+  };
+
+  // Read while Stop is still there: once the turn ends it has gone, and so has the answer.
+  useEffect(() => {
+    if (!reading || !going) return undefined;
+    let gone = false;
+    const timer = setInterval(() => {
+      void screenReaderHolds(stopRef.current).then((now) => {
+        if (!gone) stopHeld.current = now;
+      });
+    }, HOLDS_EVERY_MS);
+
+    return () => {
+      gone = true;
+      clearInterval(timer);
+    };
+  }, [reading, going]);
+
+  // A turn that ends by itself takes Stop away: written out, cut off, busy, refused or failed.
+  useEffect(() => {
+    if (going || !stopHeld.current) return;
+    stopHeld.current = false;
+    toInput();
+  });
+
+  const elapsedLine =
+    assistant.pending == null || assistant.written != null
+      ? null
+      : workingLine(assistant.elapsed, LOCALE);
 
   useEffect(() => {
     scroll.current?.scrollToEnd({ animated: true });
-  }, [assistant.turns.length, assistant.pending, line, draft?.card, draft?.working]);
+  }, [
+    assistant.turns.length,
+    assistant.pending,
+    assistant.written,
+    line,
+    draft?.card,
+    draft?.working,
+  ]);
 
   const head = (
     <View style={styles.head}>
@@ -480,7 +600,16 @@ export function AssistantBody({
         {run != null && <RunTalk run={run} />}
         {draft != null && <DraftTurn draft={draft} />}
         {assistant.turns.map((turn, at) => (
-          <TurnView key={at} turn={turn} areas={areas} />
+          <TurnView
+            key={at}
+            turn={turn}
+            areas={areas}
+            again={
+              assistant.againAt(at)
+                ? { onPress: () => askAgain(turn.question), held: assistant.offline }
+                : null
+            }
+          />
         ))}
         {assistant.pending != null && (
           <View style={styles.turn}>
@@ -494,6 +623,13 @@ export function AssistantBody({
               >
                 {elapsedLine}
               </Text>
+            )}
+            {assistant.written != null && (
+              <View style={styles.answer} aria-busy testID="assistant.writing">
+                {assistant.written.blocks.map((block, at) => (
+                  <BlockView key={at} block={block} areas={areas} />
+                ))}
+              </View>
             )}
           </View>
         )}
@@ -541,14 +677,18 @@ export function AssistantBody({
                 style={styles.input}
                 testID="assistant.input"
               />
-              <Pill
-                label={AA.ask}
-                kind={assistant.canSend ? 'primary' : 'off'}
-                full={false}
-                height={tokens.sizeHit}
-                onPress={send}
-                testID="assistant.ask"
-              />
+              {assistant.pending == null ? (
+                <Pill
+                  label={AA.ask}
+                  kind={assistant.canSend ? 'primary' : 'off'}
+                  full={false}
+                  height={tokens.sizeHitPhonePrimary}
+                  onPress={send}
+                  testID="assistant.ask"
+                />
+              ) : (
+                <StopPill ref={stopRef} onPress={stop} />
+              )}
             </View>
           </>
         )}
@@ -628,6 +768,41 @@ const styles = StyleSheet.create({
   list: { gap: tokens.spaceXxs },
   item: { flexDirection: 'row', gap: tokens.spaceSm, paddingLeft: tokens.spaceXxs },
   looked: { paddingTop: tokens.spaceXxs },
+  ended: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceXs,
+    paddingTop: tokens.spaceXxs,
+  },
+  cut: {
+    gap: tokens.spaceSm,
+    alignItems: 'flex-start',
+    padding: tokens.spaceMd,
+    borderRadius: tokens.radiusInset,
+    borderWidth: 1,
+    borderColor: tokens.colorAttentionBorder,
+    backgroundColor: tokens.colorAttentionTint,
+  },
+  stop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceSm,
+    height: tokens.sizeHitPhonePrimary,
+    borderRadius: tokens.sizeHitPhonePrimary / 2,
+    paddingLeft: 14,
+    paddingRight: 18,
+    borderWidth: 1.5,
+    borderColor: tokens.colorBorder,
+    backgroundColor: tokens.colorCard,
+  },
+  squareFilled: { width: 10, height: 10, borderRadius: 2, backgroundColor: tokens.colorInk },
+  squareOutline: {
+    width: 9,
+    height: 9,
+    borderRadius: 2,
+    borderWidth: 1.5,
+    borderColor: tokens.colorInkSecondary,
+  },
   foot: {
     gap: tokens.spaceMd,
     paddingHorizontal: tokens.spaceXxl,

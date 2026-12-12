@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { api } from '../../../api.ts';
+import { cssRule, mediaBlock, stylesheet } from '../../../test-styles.ts';
 import { HowItsGoing } from './HowItsGoing.tsx';
 
 const read = vi.hoisted(() => ({ now: null as unknown, again: vi.fn() }));
@@ -353,5 +354,55 @@ describe('How it’s going (sc-34107)', () => {
     show();
 
     expect(screen.getByText('1 of 9 guests have chosen at the table')).toBeTruthy();
+  });
+});
+
+describe('How it’s going in a narrow desk window (sc-156471)', () => {
+  const sheet = stylesheet(import.meta.dirname, 'going.css');
+  const narrow = mediaBlock('(40rem < width <= 60rem)', sheet);
+
+  it('stands in one column from 641 to 960 px, each card the full width', () => {
+    const grid = cssRule('.hg-grid', narrow);
+    expect(grid).toContain('flex-direction: column;');
+    expect(grid).toContain('align-items: stretch;');
+    expect(narrow).not.toMatch(/\border:|-reverse/u);
+  });
+
+  it('draws the cards in the order they are read: Sections, Queue, The kitchen', () => {
+    const { container } = render(
+      <HowItsGoing
+        eventId="e1"
+        online
+        onGoToTable={vi.fn()}
+        onChoose={vi.fn()}
+        queue={{ sections: ['a'], selected: 'a', onSelect: vi.fn(), panel: <p>Panel</p> }}
+      />,
+    );
+    const cards = [...container.querySelector('.hg-grid')!.children].map(
+      (card) => card.classList[card.classList.length - 1],
+    );
+    expect(cards).toEqual([
+      'hg-course',
+      'hg-sections',
+      'hg-queue',
+      'hg-kitchen',
+      'hg-alerts',
+      'hg-earlier',
+    ]);
+  });
+
+  it('sets the counts two by two there, an odd last one across both', () => {
+    expect(cssRule('.hg-counts', narrow)).toContain('flex-direction: column;');
+    expect(cssRule('.hg-count-list', narrow)).toContain('repeat(2, minmax(0, 1fr))');
+    expect(cssRule('.hg-count:last-child:nth-child(odd)', narrow)).toContain(
+      'grid-column: 1 / -1;',
+    );
+    expect(cssRule('.hg-not-here', narrow)).toContain('min-width: 0;');
+  });
+
+  it('keeps a waiter’s words beside their initials above a phone', () => {
+    expect(cssRule('.hg-waiter-line', mediaBlock('(width > 40rem)', sheet))).toContain(
+      'flex-basis: min(12rem, 100% - var(--sizeAvatar) - var(--spaceMd));',
+    );
   });
 });

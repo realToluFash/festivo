@@ -807,14 +807,17 @@
   }
 }
 
-/* 641 to 960 px (sc-60699, sc-156471): one column in the grid's own order, in every state, each card the page's full width, and the course's counts two by two. */
+/* 641 to 960 px (sc-60699, sc-156471): one column in the grid's own order, in every state, each card the page's full width. */
 @media (40rem < width <= 60rem) {
   .hig-grid {
     display: flex;
     flex-direction: column;
     align-items: stretch;
   }
+}
 
+/* 641 to 1056 px (sc-156471, sc-157847): the course's counts two by two, so Spanish "Esperando" and Portuguese "tabuleiro" stay whole. */
+@media (40rem < width <= 66rem) {
   .hig-counts {
     flex-direction: column;
   }
