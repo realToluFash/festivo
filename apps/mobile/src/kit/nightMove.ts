@@ -27,9 +27,7 @@ export interface NightMoving {
   stale: boolean;
   /** The 422's own list, when the API refused what the device worked out as fitting. */
   refused: MoveChange[] | null;
-  /** Move was pressed and the request never reached the API. */
   offline: boolean;
-  /** The track's versions what shows was worked out from. */
   seen: string;
 }
 
@@ -45,14 +43,12 @@ export type NightMoveStep =
     }
   | { kind: 'outside'; place: MovePlace; outside: MoveChange[] };
 
-/** `gone`: a 409 for a place or an item the schedule no longer offers, read again before it shows. */
 export type MoveRefusal =
   | { kind: 'stale'; schedule: Schedule }
   | { kind: 'gone' }
   | { kind: 'outside'; outside: MoveChange[] }
   | { kind: 'offline' };
 
-/** What stops an Undo: an item the move changed, named from the move's own titles, deleted or changed since; one it cannot name; or the request never reached the API. */
 export type NotUndone = { title: string; deleted: boolean } | 'any' | 'offline';
 
 export interface NightMoved {
@@ -61,7 +57,6 @@ export interface NightMoved {
   key: string;
   /** Each moved item's title as it was, so a refused Undo can name one deleted since. */
   titles: Record<string, string>;
-  /** Each Undo that never reached the API puts the toast up again. */
   tries: number;
 }
 
