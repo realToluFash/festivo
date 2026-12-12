@@ -32,6 +32,7 @@ import { followAccountScheme, schemeIn } from './colourScheme.ts';
 import { currentLocale } from './i18n/index.ts';
 import { forgetKept } from './tabKept.ts';
 import { forgetImportsKept } from './guestImportKept.ts';
+import { forgetConversations } from './routes/app/events/assistantConversation.ts';
 import { startZoneCities } from './zoneCities.ts';
 
 export interface Session {
@@ -394,6 +395,7 @@ export function forgetSession(ended = false, why?: Problem): void {
   generation += 1;
   forgetKept();
   forgetImportsKept();
+  forgetConversations();
   set({
     status: 'signedOut',
     ended,
