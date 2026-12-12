@@ -33,3 +33,21 @@ export const ASSISTANT_BOARDS: readonly AssistantBoard[] = [
   at('questionsOnlyAsked', 'Questions only · asked', 'The owner has been sent the link'),
   at('off', 'Off', 'No Assistant button in any area'),
 ];
+
+/** sc-108 in the app: no drafting (sc-93), and a cost question answered by sc-86's what-if, over Budget. */
+export const BUDGET_ASSISTANT_BOARDS: readonly AssistantBoard[] = [
+  at('budget', 'Budget · ready', 'The two cost chips over the input, no Draft chip, no price'),
+  at(
+    'onComputer',
+    'A draft asked for (on_computer)',
+    'Budgets are drafted on the web, nothing charged',
+  ),
+  at('costAnswered', '20 more guests', '+£1,800 · If all come, Asked as, What it used'),
+  at('costDays', 'One more day', '+£2,100 · Settled and if all come'),
+  at('costNoChange', 'One more day, nothing per day', 'No change'),
+  at('costNotKnown', 'A cost with no price', 'At least +£1,360, full cost not known'),
+  at('costUnmatched', 'A change it cannot cost', 'No figure, nothing charged'),
+  at('costRefused', 'A change sc-86 refuses (422)', 'I could not cost that change, with the limit'),
+  at('costWorking', 'Working', 'Working… from the third second'),
+  at('costNoRead', 'No budget.read, asked in Guests', 'I cannot see this event’s budget'),
+];

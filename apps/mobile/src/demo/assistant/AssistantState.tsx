@@ -26,6 +26,7 @@ import {
   TURN_OF,
   type Turn,
   askable,
+  budgetTurnOf,
   isFull,
   nextOutcome,
   noticeLine,
@@ -47,12 +48,15 @@ export interface Assistant {
   offline: boolean;
   full: boolean;
   questionsOnly: null | { canBuy: boolean; ask: Ask };
+  costChips: boolean;
   outcome: Outcome;
   canSend: boolean;
+  askable: (question: string) => boolean;
   tryAgain: boolean;
   setOpen: (open: boolean) => void;
   type: (text: string) => void;
   send: () => void;
+  ask: (question: string) => void;
   retry: () => void;
   restart: () => void;
   askOwner: () => void;
@@ -98,7 +102,7 @@ export function AssistantProvider({ start, children }: { start: Start; children:
   const full = isFull(messages);
 
   const resolve = useEffectEvent((question: string) => {
-    const turn = TURN_OF[outcome];
+    const turn = budgetTurnOf(question, start) ?? TURN_OF[outcome];
     setPending(null);
     setElapsed(0);
     if (turn != null) {
@@ -168,8 +172,10 @@ export function AssistantProvider({ start, children }: { start: Start; children:
       full,
       questionsOnly:
         start.questionsOnly == null ? null : { canBuy: start.questionsOnly.canBuy, ask: owner.ask },
+      costChips: start.budget?.seesBudget === true,
       outcome,
       canSend: askable({ typed, offline, pending, notice, full }),
+      askable: (question) => askable({ typed: question, offline, pending, notice, full }),
       tryAgain: offersTryAgain(notice, offline),
       setOpen,
       type: (text) => {
@@ -180,6 +186,10 @@ export function AssistantProvider({ start, children }: { start: Start; children:
         if (!askable({ typed, offline, pending, notice, full })) return;
         begin(typed.trim());
         setTyped('');
+      },
+      ask: (question) => {
+        if (!askable({ typed: question, offline, pending, notice, full })) return;
+        begin(question);
       },
       retry: () => {
         if (retryFor > 0 || offline || !offersTryAgain(notice, offline)) return;
@@ -203,6 +213,7 @@ export function AssistantProvider({ start, children }: { start: Start; children:
     open,
     start.off,
     start.questionsOnly,
+    start.budget,
     unavailable,
     turns,
     typed,
