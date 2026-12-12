@@ -48,6 +48,7 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **13 dez. 2026. Antes de ir: o e-mail, o SMS, o WhatsApp e o cartão** (sc-152062 para sc-4329, `messages:before_you_come.*`, `web|mobile:eventMessages.automatic.before*|gone_*`). Before you come é **Antes de ir**, igual no e-mail, na linha e na confirmação, entre «» na frase. «A minha página» é o botão e «a sua página» o texto; o código de check-in é o **código de acesso**. «Mais N, ainda sem nome» não leva «de» em `many`, porque não há nome. O SMS é UCS-2, como o AC previa.
 - **12 dez. 2026. O painel do assistente na web** (sc-153068 para sc-3982, `web:assistant.*`). O assistente é **o assistente**; só `explainsOnly` fala na primeira pessoa. Uma pergunta que fica guardada diz «A sua pergunta foi guardada.»; sem ligação, «Está sem ligação à Internet.». `lookedAt` é «Consultou:» e `unseen` «um convidado que não pode ver».
 - **12 dez. 2026. O assistente na app** (sc-3983, `mobile:assistant.*`). As mesmas frases do painel da web (sc-153068), chave a chave.
 - **12 dez. 2026. Guardar uma sala como disposição** (sc-159808 para sc-4718, `web:seating.layouts.*`, `messages:seating.layout_*|validation.seating_layout_*`). _Layout_ é «disposição» (feminino), o plano é «o plano» e a sala «a sala». Nada concorda com `{{name}}`: «Disposição eliminada: {{name}}.», nunca «{{name}} eliminada». «O que não é guardado» responde a «O que é guardado». «Ainda ninguém está sentado» é impessoal. A página é «Mesas», como na navegação.
