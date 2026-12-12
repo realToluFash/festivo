@@ -8,6 +8,7 @@ import { lineState, liveWords, minorMoney, rowLine, wholeMoney } from '@soirely/
 import {
   basisLine,
   budgetWords,
+  cardFigure,
   priceProblem,
   priceProblemWords,
   removedWords,
@@ -96,6 +97,35 @@ describe('money on the page (pm, 7 Nov)', () => {
     expect(minorMoney('68', 'GBP', EN)).toBe('£68.00');
     expect(minorMoney('1200', 'JPY', EN)).toBe('¥1,200');
     expect(wholeMoney('6528', 'GBP', 'fr').replace(/\s/gu, ' ')).toBe('6 528 £GB');
+  });
+});
+
+describe('the card’s figure and what it means, as printed (sc-149071)', () => {
+  const budget = { currency: 'GBP', confirmed: '2300', potential: '2300' };
+
+  it('reads one figure once, under Replies do not change this.', () => {
+    expect(cardFigure(t, budget, EN)).toEqual({
+      figure: '£2,300',
+      line: 'Replies do not change this.',
+    });
+  });
+
+  it('compares whole units, so £2,300.00 and £2,300.40 are one figure', () => {
+    expect(cardFigure(t, { ...budget, potential: '2300.40' }, EN).figure).toBe('£2,300');
+  });
+
+  it('reads a range under the range sentence', () => {
+    expect(cardFigure(t, { ...budget, confirmed: '1800' }, EN)).toEqual({
+      figure: '£1,800 to £2,300',
+      line: 'The lower figure is settled; the upper is if everybody still to answer says yes.',
+    });
+  });
+
+  it.each(['es', 'fr', 'pt'])('says one figure in %s as a payer’s one-figure share does', (lng) => {
+    const there = i18next.getFixedT(lng);
+
+    expect(cardFigure(there, budget, lng).line).toBe(there('payers.fixedShare'));
+    expect(there('payers.fixedShare')).not.toBe(t('payers.fixedShare'));
   });
 });
 
