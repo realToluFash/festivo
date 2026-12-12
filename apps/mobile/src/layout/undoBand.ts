@@ -46,3 +46,14 @@ export function tabSlot(bar: number, tabs: number, gap: number, pad: number): nu
 
   return (bar - gap * (tabs - 1)) / tabs - pad * 2;
 }
+
+/** A tab's side padding: `pad` while the widest label at its chosen size fits beside it, else none, so the label keeps its size in the room the padding gives up (sc-36034). */
+export function tabPad(
+  widestAtStart: number,
+  bar: number,
+  tabs: number,
+  gap: number,
+  pad: number,
+): number {
+  return widestAtStart <= tabSlot(bar, tabs, gap, pad) ? pad : 0;
+}
