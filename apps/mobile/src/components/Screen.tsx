@@ -585,7 +585,7 @@ export function useAnswerInView(answer?: unknown): RefObject<ViewInstance | null
   useEffect(() => {
     if (scroll == null || answer === null) return;
 
-    return answerIntoView(scroll, () => shown.current);
+    return answerIntoView(scroll, () => shown.current, answer);
   }, [scroll, answer]);
 
   return shown;

@@ -257,11 +257,19 @@ export function followIntoView(
   });
 }
 
-/** followIntoView for a notice answering a tap: no field comes back over it meanwhile, and it jumps where the scroll says so. A client check ends it, as the field the check names is what comes into view then (sc-149434). */
+const answersBroughtIn = new WeakSet<object>();
+
+/** followIntoView for a notice answering a tap, once for each `answer` object, as its notice may mount again with an old one: no field comes back over it meanwhile, and it jumps where the scroll says so. A client check ends it, as the field the check names is what comes into view then (sc-149434). */
 export function answerIntoView(
   scroll: ScreenScrollView,
   shown: () => ScreenReaderTarget | null,
+  answer: unknown,
 ): () => void {
+  if (typeof answer === 'object' && answer !== null) {
+    if (answersBroughtIn.has(answer)) return () => {};
+    answersBroughtIn.add(answer);
+  }
+
   // A code step closing takes the keys with it, and Android's avoiding view grows back after.
   const end = followIntoView(scroll, shown, {
     alsoOnHide: true,

@@ -95,7 +95,7 @@ describe('a note above the code field, the keys up in the field (sc-149434)', ()
   });
 
   it('scrolls once, to the note, as it moves the field down and the scroll view resizes', () => {
-    const stop = answerIntoView(scroll, () => note);
+    const stop = answerIntoView(scroll, () => note, {});
     fieldReshaped(field);
     resized();
     scroll.resized.forEach((follow) => follow());
@@ -107,7 +107,7 @@ describe('a note above the code field, the keys up in the field (sc-149434)', ()
   });
 
   it('gives way to the field a check names, its error above the keys, and stays there', () => {
-    const stop = answerIntoView(scroll, () => note);
+    const stop = answerIntoView(scroll, () => note, {});
     fieldChecked(true);
     fieldReshaped(field);
     vi.runAllTimers();

@@ -838,6 +838,8 @@ function Codes({
   }
 
   async function resend(): Promise<void> {
+    setTextingFailed(null);
+
     try {
       const next = await api.resendRecoveryCodes(recovery);
       setFoundSpent(null);

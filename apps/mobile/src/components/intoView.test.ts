@@ -104,10 +104,11 @@ describe('a note answering a tap on a code screen (sc-149434)', () => {
         done: (x: number, y: number, w: number, h: number) => void,
       ): void => done(0, NOTE.y, 400, height),
     };
-    const answer = () =>
+    const answer = (given: unknown = {}) =>
       answerIntoView(
         { ...scroll, answering, jumps: { current: jumps } } as never,
         () => note as never,
+        given,
       );
 
     return { scroll, scrollTo, answering, answer };
@@ -149,6 +150,32 @@ describe('a note answering a tap on a code screen (sc-149434)', () => {
     stop();
     answer();
     expect(scrollTo).toHaveBeenCalledOnce();
+  });
+
+  it('leaves the scroll alone when its note mounts again with the same answer', () => {
+    const { scroll, scrollTo, answering, answer } = codeScreen();
+    const refused = { kind: 'wrong' };
+    answer(refused)();
+    scroll.offset.current = 0;
+    scrollTo.mockClear();
+    answering.mockClear();
+
+    answer(refused);
+    vi.runAllTimers();
+    expect(scrollTo).not.toHaveBeenCalled();
+    expect(answering).not.toHaveBeenCalled();
+
+    answer({ kind: 'wrong' });
+    expect(scrollTo).toHaveBeenCalledOnce();
+  });
+
+  it('comes into view at each mount when it carries no answer', () => {
+    const { scroll, scrollTo, answer } = codeScreen();
+    answer(null)();
+    scroll.offset.current = 0;
+    answer(null);
+
+    expect(scrollTo).toHaveBeenCalledTimes(2);
   });
 
   it('does not scroll when already in sight', () => {

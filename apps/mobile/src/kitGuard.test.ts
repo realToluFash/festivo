@@ -2230,6 +2230,17 @@ describe('a notice answering a send comes into view (sc-24496)', () => {
     expect(check).toContain(drop);
   });
 
+  it.each([
+    ['src/steps/useCodeCheck.ts', 'const resend = useCallback('],
+    ['app/lost-two-factor.tsx', 'async function resend('],
+  ])('%s drops a refused text before it asks for a new code (sc-149434)', (file, send) => {
+    const text = readFileSync(join(...file.split('/')), 'utf8');
+    const body = text.slice(text.indexOf(send));
+
+    expect(text).toContain(send);
+    expect(body.slice(0, body.indexOf('await '))).toContain('setTextingFailed(null);');
+  });
+
   it('tells a note outside AnswerInView, and one whose answer is gone, from one brought in', () => {
     const said = 'words={said}';
 
