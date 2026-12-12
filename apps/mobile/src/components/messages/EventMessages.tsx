@@ -62,6 +62,7 @@ import {
   type ScrollViewInstance,
   StyleSheet,
   type TextInputInstance,
+  useWindowDimensions,
   View,
   type ViewInstance,
 } from 'react-native';
@@ -132,6 +133,7 @@ import {
 } from '../../kit/scheduledMessages.ts';
 import { HOLD_STARTS, type Hold, holdAfter, settleTo } from '../../kit/checkSettle.ts';
 import { hiddenAtFoot } from '../../kit/keyboard.ts';
+import { onItsSideTyping } from '../../kit/createWalk.ts';
 import { meshFor } from '../../kit/today.ts';
 import { useServerNow, useServerNowAt } from '../../kit/serverNow.ts';
 import { type Stale } from '../../offline.ts';
@@ -2974,6 +2976,12 @@ function NewPage({
   const keysUp = useKeysUp();
   const insets = useSafeAreaInsets();
   const inFront = useContext(ReadsAloud);
+  const { width, height: windowHeight } = useWindowDimensions();
+  // The keys leave a phone on its side less than the composer's height, so there the whole page scrolls, To over the
+  // composer. Only styles change: a field moved to another parent remounts, and the keys go down (sc-31556).
+  const sideways = onItsSideTyping({ phone, width, height: windowHeight, keysUp });
+  const page = useRef<ScrollViewInstance>(null);
+  const pageView = useRef({ content: 0, height: 0, streamAt: 0, footAt: 0 });
   const stream = useRef<ScrollViewInstance>(null);
   const view = useRef<{ content: number; height: number; checkAt: number | null }>({
     content: 0,
@@ -3010,24 +3018,47 @@ function NewPage({
   const notSent = step.kind === 'check' ? (step.going?.notSent ?? null) : null;
   // Once the check has been dragged it stays where it was left, as the keys go down or the figures land (sc-137714).
   const hold = useRef<Hold>(HOLD_STARTS);
+  const lined = draft.line != null;
+  const refusedSideways = sideways && lined;
   const settle = useCallback(() => {
-    const { content, height, checkAt } = view.current;
+    const { content, height } = sideways ? pageView.current : view.current;
+    const { streamAt, footAt } = pageView.current;
+    const checkAt =
+      view.current.checkAt == null ? null : view.current.checkAt + (sideways ? streamAt : 0);
+    const scroller = sideways ? page : stream;
+    const still = sideways ? stream : page;
     const to = settleTo({
       heldAtTop,
       hold: hold.current,
       measured: checkAt != null && height > 0,
+      sideways: sideways
+        ? { footFirst: lined || subjectRef.current?.isFocused() === true }
+        : undefined,
     });
-    if (to === 'end') stream.current?.scrollToEnd({ animated: false });
+    still.current?.scrollTo({ y: 0, animated: false });
+    // A failed press's line is the check's last, over a composer that scrolls too.
+    if (to === 'end' && sideways && heldAtTop)
+      page.current?.scrollTo({ y: Math.max(footAt - height, 0), animated: false });
+    else if (to === 'end') scroller.current?.scrollToEnd({ animated: false });
+    else if (to === 'footTop')
+      scroller.current?.scrollTo({
+        y: Math.min(footAt, Math.max(content - height, 0)),
+        animated: false,
+      });
     else if (to === 'checkTop' && checkAt != null)
-      stream.current?.scrollTo({
+      scroller.current?.scrollTo({
         y: Math.min(checkAt, Math.max(content - height, 0)),
         animated: false,
       });
-  }, [heldAtTop]);
+  }, [heldAtTop, sideways, lined, subjectRef]);
 
   useLayoutEffect(() => {
     hold.current = holdAfter(hold.current, { kind: 'holdChanged' });
   }, [heldAtTop]);
+
+  useLayoutEffect(() => {
+    hold.current = holdAfter(hold.current, { kind: 'settleAfresh' });
+  }, [sideways, refusedSideways]);
 
   useLayoutEffect(() => {
     hold.current = holdAfter(hold.current, {
@@ -3044,7 +3075,7 @@ function NewPage({
   const measureFoot = useCallback(() => {
     const scroll = stream.current;
     const below = composer.current;
-    if (!heldAtTop || scroll == null || below == null) {
+    if (!heldAtTop || sideways || scroll == null || below == null) {
       setUnderFoot(0);
       return;
     }
@@ -3054,7 +3085,7 @@ function NewPage({
         setUnderFoot(hidden < 1 ? 0 : Math.ceil(hidden));
       });
     });
-  }, [heldAtTop]);
+  }, [heldAtTop, sideways]);
 
   useEffect(() => {
     keysTop.current = keyboardTopNow(origin);
@@ -3119,69 +3150,118 @@ function NewPage({
 
   return whole(
     <KeysClear style={[styles.fill, phone && styles.phonePad]}>
-      {toFolded ? (
-        <View style={styles.phoneHead} testID="messages.check.to">
-          <Text size={14} weight="semibold" style={[styles.secondary, styles.headLine]}>
-            {checkLine(t, miniTo, written.channels, currentLocale())}
-          </Text>
-        </View>
-      ) : (
-        toFixed && <View style={phone ? styles.underBar : styles.toRuled}>{toHead}</View>
-      )}
       <ScrollView
-        ref={stream}
+        ref={page}
         style={styles.fill}
-        contentContainerStyle={[
-          styles.stream,
-          underFoot > 0 && { paddingBottom: tokens.spaceLg + underFoot },
-        ]}
+        contentContainerStyle={sideways ? styles.wholePage : styles.fill}
+        scrollEnabled={sideways}
         keyboardShouldPersistTaps="handled"
         onScrollBeginDrag={() => {
-          hold.current = holdAfter(hold.current, { kind: 'drag', heldAtTop });
+          hold.current = holdAfter(hold.current, { kind: 'drag', kept: true });
         }}
         onLayout={(event) => {
-          view.current.height = event.nativeEvent.layout.height;
+          pageView.current.height = event.nativeEvent.layout.height;
           settle();
-          measureFoot();
         }}
         onContentSizeChange={(_, height) => {
-          view.current.content = height;
+          pageView.current.content = height;
           settle();
         }}
       >
-        {draft.cancelled === true && step.kind === 'write' && (
-          <StatusLine words={t('eventMessages.cancelledBack')} />
+        {toFolded ? (
+          <View style={styles.phoneHead} testID="messages.check.to">
+            <Text size={14} weight="semibold" style={[styles.secondary, styles.headLine]}>
+              {checkLine(t, miniTo, written.channels, currentLocale())}
+            </Text>
+          </View>
+        ) : (
+          toFixed && <View style={phone ? styles.underBar : styles.toRuled}>{toHead}</View>
         )}
-        {step.kind === 'check' && (
-          <View
-            onLayout={(event) => {
-              view.current.checkAt = event.nativeEvent.layout.y;
-              settle();
-            }}
-          >
-            <CheckCard
-              check={step.check}
-              channels={step.channels}
-              ticked={written.channels}
-              onChannels={onChannels}
-              busy={!countedFor(step.channels, written.channels)}
-              going={step.going}
-              waysPast={{
-                event,
-                billing,
-                onWithout: (without) => onGo(without),
+        <ScrollView
+          ref={stream}
+          style={sideways ? styles.wholeStream : styles.fill}
+          scrollEnabled={!sideways}
+          contentContainerStyle={[
+            styles.stream,
+            underFoot > 0 && { paddingBottom: tokens.spaceLg + underFoot },
+          ]}
+          keyboardShouldPersistTaps="handled"
+          onScrollBeginDrag={() => {
+            hold.current = holdAfter(hold.current, { kind: 'drag', kept: heldAtTop });
+          }}
+          onLayout={(event) => {
+            view.current.height = event.nativeEvent.layout.height;
+            pageView.current.streamAt = event.nativeEvent.layout.y;
+            settle();
+            measureFoot();
+          }}
+          onContentSizeChange={(_, height) => {
+            view.current.content = height;
+            settle();
+          }}
+        >
+          {draft.cancelled === true && step.kind === 'write' && (
+            <StatusLine words={t('eventMessages.cancelledBack')} />
+          )}
+          {step.kind === 'check' && (
+            <View
+              onLayout={(event) => {
+                view.current.checkAt = event.nativeEvent.layout.y;
+                settle();
               }}
-              headRef={checkRef}
-              onGo={() => onGo()}
-              onChange={onChangeIt}
-              onLater={onLater}
-              laterRef={laterRef}
+            >
+              <CheckCard
+                check={step.check}
+                channels={step.channels}
+                ticked={written.channels}
+                onChannels={onChannels}
+                busy={!countedFor(step.channels, written.channels)}
+                going={step.going}
+                waysPast={{
+                  event,
+                  billing,
+                  onWithout: (without) => onGo(without),
+                }}
+                headRef={checkRef}
+                onGo={() => onGo()}
+                onChange={onChangeIt}
+                onLater={onLater}
+                laterRef={laterRef}
+              />
+            </View>
+          )}
+          {!toFixed && !toFolded && toHead}
+        </ScrollView>
+        <View
+          onLayout={(event) => {
+            pageView.current.footAt = event.nativeEvent.layout.y;
+            settle();
+          }}
+        >
+          {draft.line != null && <RefusedLine words={draft.line} />}
+          <View ref={composer} collapsable={false} onLayout={measureFoot}>
+            <NewComposer
+              written={written}
+              refused={refused}
+              tight={phone && keysUp}
+              busy={step.kind === 'checking'}
+              tools={step.kind !== 'check'}
+              held={waits(step)}
+              autoFocus={false}
+              subjectRef={subjectRef}
+              bodyRef={bodyRef}
+              sendRef={sendRef}
+              insertRef={insertRef}
+              previewOff={previewOff}
+              onWrite={onWrite}
+              onCaret={onCaret}
+              onInsert={onInsert}
+              onPreview={onPreview}
+              onSend={onSend}
             />
           </View>
-        )}
-        {!toFixed && !toFolded && toHead}
+        </View>
       </ScrollView>
-      {draft.line != null && <RefusedLine words={draft.line} />}
       <ToAudience
         {...to.picker}
         open={picks}
@@ -3193,27 +3273,6 @@ function NewPage({
         onTo={(next) => onWrite({ to: next })}
         onClose={() => onPicks(false)}
       />
-      <View ref={composer} collapsable={false} onLayout={measureFoot}>
-        <NewComposer
-          written={written}
-          refused={refused}
-          tight={phone && keysUp}
-          busy={step.kind === 'checking'}
-          tools={step.kind !== 'check'}
-          held={waits(step)}
-          autoFocus={false}
-          subjectRef={subjectRef}
-          bodyRef={bodyRef}
-          sendRef={sendRef}
-          insertRef={insertRef}
-          previewOff={previewOff}
-          onWrite={onWrite}
-          onCaret={onCaret}
-          onInsert={onInsert}
-          onPreview={onPreview}
-          onSend={onSend}
-        />
-      </View>
     </KeysClear>,
   );
 }
@@ -3232,6 +3291,8 @@ const styles = StyleSheet.create({
     paddingBottom: tokens.spaceXxs,
   },
   fill: { flex: 1 },
+  wholePage: { flexGrow: 1 },
+  wholeStream: { flexGrow: 1, flexShrink: 0 },
   grow: { flex: 1, minWidth: 0 },
   sentHead: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
   gap: { gap: tokens.spaceMd },

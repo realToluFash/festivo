@@ -1,0 +1,35 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+const messages = readFileSync(join('src', 'components', 'messages', 'EventMessages.tsx'), 'utf8');
+const page = messages.slice(
+  messages.indexOf('function NewPage('),
+  messages.indexOf('const styles ='),
+);
+const outer = page.slice(
+  page.lastIndexOf('<ScrollView', page.indexOf('ref={page}')),
+  page.lastIndexOf('</ScrollView>'),
+);
+
+describe('New message on a phone on its side with the keys up (sc-31556, on qa6’s #153517)', () => {
+  it('scrolls the whole page, To over the composer, only there', () => {
+    expect(page).toContain(
+      'const sideways = onItsSideTyping({ phone, width, height: windowHeight, keysUp });',
+    );
+    expect(outer).toContain('scrollEnabled={sideways}');
+    expect(outer).toContain('scrollEnabled={!sideways}');
+    expect(outer.indexOf('{!toFixed && !toFolded && toHead}')).toBeGreaterThan(0);
+    expect(outer.indexOf('<NewComposer')).toBeGreaterThan(outer.indexOf('toHead}'));
+  });
+
+  it('keeps one composer in one place, as a remounted field drops the keys', () => {
+    expect(page.match(/<NewComposer/g)).toHaveLength(1);
+    expect(page).not.toMatch(/sideways (&&|\?) \(?\s*</);
+  });
+
+  it('keeps a tap on To or its chips from only putting the keys away', () => {
+    expect(outer.match(/keyboardShouldPersistTaps="handled"/g)).toHaveLength(2);
+  });
+});
