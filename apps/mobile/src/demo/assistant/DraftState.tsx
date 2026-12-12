@@ -39,8 +39,11 @@ const ANSWER_AFTER_S = 4;
 export interface ComposerLink {
   fields: Fields | null;
   shown: boolean;
+  /** Docked beside the assistant, not behind its sheet, so New message can take focus. */
+  beside: boolean;
   open: (fields: Fields) => void;
   set: (fields: Fields) => void;
+  toSubject: () => void;
 }
 
 export interface DraftMessage {
@@ -55,6 +58,8 @@ export interface DraftMessage {
   card: CardAt;
   typed: boolean;
   overComposer: boolean;
+  /** Counts each Use it the sheet covers New message for, so the card's In New message line takes focus. */
+  openedAsked: number;
   next: Next;
   ask: (chip: Chip) => void;
   restart: () => void;
@@ -97,6 +102,7 @@ export function DraftProvider({
   const [link, setLink] = useState<ComposerLink | null>(null);
   const [armed, setArmed] = useState(false);
   const seeded = useRef(start.composer == null);
+  const [openedAsked, setOpenedAsked] = useState(0);
 
   const { chips, cost } = useMemo(() => {
     const said = chipsIn(start);
@@ -158,6 +164,7 @@ export function DraftProvider({
       card: shown,
       typed: typedIn(holding) && (shown === 'card' || shown === 'kept'),
       overComposer: link?.shown === true,
+      openedAsked,
       next,
       ask: (chip) => {
         if (chip === 'summarise' || chip === 'late') {
@@ -183,7 +190,10 @@ export function DraftProvider({
         if (filled == null || link == null) return;
         link.open(filled);
         setCard('opened');
-        say(DM.opened);
+        if (link.beside) {
+          say(DM.opened);
+          link.toSubject();
+        } else setOpenedAsked((asked) => asked + 1);
       },
       useThis: () => {
         const filled = fieldsOf(proposed);
@@ -209,6 +219,7 @@ export function DraftProvider({
         setUsed(null);
         setCard('card');
         say(DM.putBack);
+        if (link.beside) link.toSubject();
       },
       cycleNext: () => setNext((now) => NEXTS[(NEXTS.indexOf(now) + 1) % NEXTS.length] ?? 'usable'),
       register: setLink,
@@ -229,6 +240,7 @@ export function DraftProvider({
     next,
     before,
     undoable,
+    openedAsked,
     onChip,
   ]);
 

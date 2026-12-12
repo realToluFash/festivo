@@ -366,6 +366,8 @@ export function EventScreen({
   const onTellRun = useCallback((run: TellRun) => dispatch({ type: 'tellRun', run }), []);
   // sc-3994: the assistant's draft reaches New message only through these, and sends nothing.
   const register = useDraftMessage()?.register;
+  const subjectPending = useRef(false);
+  const [subjectAsked, setSubjectAsked] = useState(0);
   useEffect(() => {
     if (register == null) return;
     const fill = (fields: Fields) => {
@@ -375,10 +377,15 @@ export function EventScreen({
     register({
       fields: composerFields({ draft: m.draft, thread: m.thread }),
       shown: at === 'messages' && m.open?.kind === 'draft',
+      beside: shell.layout === 'landscape',
       open: fill,
       set: fill,
+      toSubject: () => {
+        subjectPending.current = true;
+        setSubjectAsked((asked) => asked + 1);
+      },
     });
-  }, [register, m.draft, m.thread, m.open, at]);
+  }, [register, m.draft, m.thread, m.open, at, shell.layout]);
   const [messagesSeen, setMessagesSeen] = useState(messages != null || at === 'messages');
   if (at === 'messages' && !messagesSeen) setMessagesSeen(true);
   const messagesHere = event.id === SAMPLE_EVENT_ID;
@@ -919,6 +926,7 @@ export function EventScreen({
         onChanged={openChanged}
         auto={auto}
         linked={linked && !leftLinked}
+        toSubject={{ asked: subjectAsked, pending: subjectPending }}
         start={{
           fix: messages === 'fix',
           push: messages === 'bell',

@@ -193,6 +193,7 @@ export function MessagesScreen({
   extra,
   auto = null,
   linked = false,
+  toSubject,
 }: {
   m: Messages;
   dispatch: (action: Action) => void;
@@ -209,6 +210,8 @@ export function MessagesScreen({
   auto?: AutoStateName | null;
   /** Opened from its link in another organisation, the account moved (sc-133431): Now working in ‹name›. at the head of Messages, until the person moves on. */
   linked?: boolean;
+  /** sc-3994: the assistant beside filled New message, so focus lands on its Subject rather than its heading. */
+  toSubject?: { asked: number; pending: RefObject<boolean> };
 }) {
   const shell = useShell();
   const locale = formattingLocale('en', getLocales()[0]?.languageTag);
@@ -413,9 +416,11 @@ export function MessagesScreen({
   }, [m.resending]);
 
   const openKey = m.open == null ? null : JSON.stringify(m.open);
+  const subjectPending = toSubject?.pending;
   useEffect(() => {
     if (openKey == null) return undefined;
     const later = setTimeout(() => {
+      if (subjectPending?.current === true) return;
       const over = focusOver.current;
       focusOver.current = null;
       if (over != null) focusChecked(over === 'subject' ? subjectRef : bodyRef);
@@ -426,7 +431,17 @@ export function MessagesScreen({
     }, 400);
 
     return () => clearTimeout(later);
-  }, [openKey]);
+  }, [openKey, subjectPending]);
+
+  useEffect(() => {
+    if (subjectPending?.current !== true) return undefined;
+    const later = setTimeout(() => {
+      subjectPending.current = false;
+      moveScreenReaderFocus(subjectRef.current);
+    }, 400);
+
+    return () => clearTimeout(later);
+  }, [toSubject?.asked, subjectPending]);
 
   useEffect(() => {
     if (!m.picking || phone) return undefined;

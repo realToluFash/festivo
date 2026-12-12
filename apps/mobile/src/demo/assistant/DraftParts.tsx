@@ -1,11 +1,12 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { DoneLine } from '../../components/FormLayers.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { Pill } from '../../components/SettingsParts.tsx';
 import { TextAction } from '../../components/SummaryRows.tsx';
-import { Text } from '../../components/Text.tsx';
+import { Text, type TextHandle } from '../../components/Text.tsx';
+import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useShell } from '../../components/settingsShell.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
@@ -17,6 +18,7 @@ import { DM, audienceLine, bodyOf, draftChipsShown, leftOutOf } from './draftMes
 const BODY = 16;
 const LINE = Math.ceil(BODY * 1.45);
 const SMALL = 14.5;
+const FOCUS_AFTER_MS = 250;
 
 /** sc-3994's chips, above the input in the empty conversation, with the cost line under them. */
 export function DraftChips({ draft, talked }: { draft: DraftMessage; talked: boolean }) {
@@ -125,7 +127,16 @@ function Gone({ words, testID }: { words: string; testID: string }) {
 
 /** The draft, read-only: its audience as To names it with Soirely's count, its Subject, and its Message with Insert's chips. */
 export function DraftCard({ draft }: { draft: DraftMessage }) {
-  const { proposed, card } = draft;
+  const { proposed, card, openedAsked } = draft;
+  const openedLine = useRef<TextHandle>(null);
+  const focused = useRef(openedAsked);
+  useEffect(() => {
+    if (openedAsked === focused.current) return undefined;
+    focused.current = openedAsked;
+    const later = setTimeout(() => moveScreenReaderFocus(openedLine.current), FOCUS_AFTER_MS);
+
+    return () => clearTimeout(later);
+  }, [openedAsked]);
   const left = leftOutOf(proposed);
   const body = bodyOf(proposed.message);
 
@@ -143,7 +154,10 @@ export function DraftCard({ draft }: { draft: DraftMessage }) {
             style={[styles.line, styles.ink, styles.grow]}
             accessibilityLabel={`${DM.leftOut} ${DM.reasons[left ?? 'incomplete']}`}
           >
-            {`${DM.leftOut} ${DM.reasons[left ?? 'incomplete']}`}
+            <Text size={BODY} weight="semibold">
+              {DM.leftOut}
+            </Text>
+            {` ${DM.reasons[left ?? 'incomplete']}`}
           </Text>
         </View>
         <View style={styles.start}>
@@ -201,6 +215,7 @@ export function DraftCard({ draft }: { draft: DraftMessage }) {
         ))}
       {card === 'opened' && (
         <Text
+          ref={openedLine}
           size={SMALL}
           weight="semibold"
           style={[styles.small, styles.secondary]}
