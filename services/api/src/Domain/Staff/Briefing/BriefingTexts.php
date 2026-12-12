@@ -91,17 +91,19 @@ final readonly class BriefingTexts
             waitForCredits: $forecast->short(),
             quiet: Iter\count($quiet),
             quietUntil: $quiet[0] ?? null,
+            unpriced: Iter\count($unpriced),
             rates: $this->checkedRateSealer->seal($event->getId(), $forecast->formulaRates),
         );
     }
 
     /**
-     * @param self::UNSENT|self::CHANGED|StaffMember $scope a person for Send again
-     * @param ?string                                $seal  the check's `rates`
+     * @param self::UNSENT|self::CHANGED|StaffMember $scope        a person for Send again
+     * @param ?string                                $seal         the check's `rates`
+     * @param bool                                   $unpricedOnly the check found nobody it can text: those with no price are recorded, and nobody priced since is texted unseen
      *
      * @return array{result: StaffTextResult, held: list<StaffMember>}
      */
-    public function send(Event $event, string|StaffMember $scope, User $by, ?string $seal = null): array
+    public function send(Event $event, string|StaffMember $scope, User $by, ?string $seal = null, bool $unpricedOnly = false): array
     {
         $rates = $this->checkedRateSealer->open($event->getId(), $seal);
         $this->briefings->refuseOnceFinished($event);
@@ -115,6 +117,10 @@ final readonly class BriefingTexts
         $held = [];
 
         foreach ($due as $index => $entry) {
+            if ($unpricedOnly && !isset($unpriced[$index])) {
+                continue;
+            }
+
             $outcome = $this->entityManager->wrapInTransaction(function () use ($entry, $by, $covered, $unpriced, $rates, $index, $wanted): ?array {
                 $this->entityManager->refresh($entry, LockMode::PESSIMISTIC_WRITE);
 
@@ -122,7 +128,7 @@ final readonly class BriefingTexts
                     return null;
                 }
 
-                $outcome = $this->staffTextQueue->queue($entry, $by, $covered[$index], true, $rates, isset($unpriced[$index]));
+                $outcome = $this->staffTextQueue->queue($entry, $by, $covered[$index], true, $rates, $unpriced[$index] ?? null);
                 $this->entityManager->flush();
 
                 return $outcome;

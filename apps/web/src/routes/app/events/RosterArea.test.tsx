@@ -1265,6 +1265,55 @@ describe('The briefing on the Roster (sc-3917)', () => {
     expect(screen.queryByRole('dialog', { name: 'Check it before it goes' })).toBeNull();
   });
 
+  it.each([
+    ['Send the briefing to 1', 'none', '/briefing/texts', { scope: 'unsent', unpricedOnly: true }],
+    ['Send again: Yoel Cruz', 'changed', '/staff/st_1/briefing/text', { unpricedOnly: true }],
+  ])(
+    'records why on the row when a check finds only people with no price: %s (sc-148721)',
+    async (button, briefing, path, body) => {
+      signedIn();
+      const before = entry('st_1', 'Yoel Cruz', { ...ON, briefing });
+      const after = {
+        ...before,
+        linkTextNotDeliveredAt: '2030-11-14T19:12:00+01:00',
+        linkTextNotDeliveredReason: 'no_country_price',
+      };
+      const sent = await onRoster({
+        'GET /api/events/ev_1/staff': plan([before]),
+        [`POST /api/events/ev_1${path}/check`]: () =>
+          json({
+            people: 0,
+            noMobile: 0,
+            stopped: 0,
+            messages: 0,
+            credits: { used: 0, after: 100 },
+            waitForCredits: 0,
+            quiet: null,
+            unpriced: 1,
+            rates: null,
+          }),
+        [`POST /api/events/ev_1${path}`]: () =>
+          json({
+            result: { sending: 0, held: 0, waits: 0, until: null, noMobile: 0, stopped: 0 },
+            heldPeople: [],
+            staff: path === '/briefing/texts' ? [after] : after,
+          }),
+      });
+
+      fireEvent.click(await screen.findByRole('button', { name: button }));
+
+      expect(
+        await within(rowOf('Yoel Cruz')).findByText(
+          'Not delivered: texts cannot be sent to this country.',
+        ),
+      ).toBeDefined();
+      expect(sent).toContainEqual({ line: `POST /api/events/ev_1${path}`, body });
+      await waitFor(() =>
+        expect(screen.queryByRole('dialog', { name: 'Check it before it goes' })).toBeNull(),
+      );
+    },
+  );
+
   it('copies a person’s link from the briefing, then marks it as sent', async () => {
     signedIn();
     const writeText = vi.fn(() => Promise.resolve());
@@ -1886,6 +1935,75 @@ describe('Texting each person their own link (sc-77904)', () => {
     expect(said('Sending the link to Amaka Eze.')).toBe(true);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Text the link: Amaka Eze' })).toBeNull();
+  });
+
+  it('never says it is sending a link that has no price: it says the row’s line (sc-148721)', async () => {
+    signedIn();
+    await onRoster({
+      'GET /api/events/ev_1/staff': roster(entry('st_1', 'Yoel Cruz', { ...NUMBER, link: 'none' })),
+      'POST /api/events/ev_1/staff/st_1/link/text/check': () =>
+        json({ ...CHECK, people: 0, messages: 0, unpriced: 1 }),
+      'POST /api/events/ev_1/staff/st_1/link/text': () =>
+        json({
+          result: { ...RESULT, sending: 0 },
+          staff: entry('st_1', 'Yoel Cruz', {
+            ...NUMBER,
+            link: 'none',
+            linkTextNotDeliveredAt: '2030-11-14T19:12:00+01:00',
+            linkTextNotDeliveredReason: 'no_country_price',
+          }),
+        }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Text the link: Yoel Cruz' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Text the link' }));
+
+    await waitFor(() =>
+      expect(said('Not delivered: texts cannot be sent to this country.')).toBe(true),
+    );
+    expect(said('Sending the link to Yoel Cruz.')).toBe(false);
+  });
+
+  it('opens no check for Text links to {n} when only people with no price are owed one, and their rows say why (sc-148721)', async () => {
+    signedIn();
+    const sent = await onRoster({
+      'GET /api/events/ev_1/staff': roster(entry('st_1', 'Yoel Cruz', { ...NUMBER, link: 'none' })),
+      'POST /api/events/ev_1/staff/link-texts/check': () =>
+        json({ ...CHECK, people: 0, messages: 0, unpriced: 1 }),
+      'POST /api/events/ev_1/staff/link-texts': () =>
+        json({
+          result: { ...RESULT, sending: 0 },
+          staff: [
+            entry('st_1', 'Yoel Cruz', {
+              ...NUMBER,
+              link: 'none',
+              linkTextNotDeliveredAt: '2030-11-14T19:12:00+01:00',
+              linkTextNotDeliveredReason: 'no_country_price',
+            }),
+          ],
+          jobs: [],
+          shifts: [],
+          stations: NO_STATIONS,
+          rules: null,
+        }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Text links to 1' }));
+
+    expect(
+      await within(rowOf('Yoel Cruz')).findByText(
+        'Not delivered: texts cannot be sent to this country.',
+      ),
+    ).toBeDefined();
+    expect(sent).toContainEqual({
+      line: 'POST /api/events/ev_1/staff/link-texts',
+      body: { unpricedOnly: true },
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(
+      screen.getByText('Next: nothing. Everyone with a number has been sent a link.'),
+    ).toBeDefined();
   });
 
   it('says a held or waiting text with its own line, full stop and all', async () => {

@@ -143,11 +143,18 @@ function textedLines(result: StaffTextResult, t: TFunction): string[] {
   ];
 }
 
-function textedLine(result: StaffTextResult, entry: StaffEntry, t: TFunction): string {
+/** Null when nothing went and the row has no line to say. */
+function textedLine(
+  result: StaffTextResult,
+  entry: StaffEntry,
+  times: StaffTimes,
+  t: TFunction,
+): string | null {
   if (result.held > 0) return t('roster.textHeldSaid');
   if (result.waits > 0) return t('roster.textWaitsSaid', { time: result.until ?? '' });
+  if (result.sending > 0) return t('roster.textSendingToName', { name: entry.fullName });
 
-  return t('roster.textSendingToName', { name: entry.fullName });
+  return textLine(entry, times, t);
 }
 
 function draftOf(entry: StaffEntry | null, country: string): Draft {
@@ -497,6 +504,11 @@ function Roster({
           ? await api.checkStaffLinkTexts(event.id)
           : await api.checkStaffLinkText(event.id, entry.id);
       setCheckFailed(false);
+      if (entry == null && check.people === 0 && check.unpriced > 0) {
+        onStaff((await api.textStaffLinks(event.id, null, true)).staff);
+        focusAfter.current = 'rs-roster';
+        return;
+      }
       setChecking({ entry, check });
     } catch {
       if (entry != null) setMissed(entry.id);
@@ -528,7 +540,8 @@ function Roster({
         const answer = await api.textStaffLink(event.id, entry.id, check.rates);
         relinked(answer.staff);
         setChecking(null);
-        say([textedLine(answer.result, entry, t)]);
+        const line = textedLine(answer.result, answer.staff, times, t);
+        if (line != null) say([line]);
         focusAfter.current = `rs-copy-${entry.id}`;
       }
     } catch {

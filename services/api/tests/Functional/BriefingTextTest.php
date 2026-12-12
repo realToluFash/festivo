@@ -598,6 +598,38 @@ final class BriefingTextTest extends ApiTestCase
         self::assertSame('no_country_price', $this->row($yoel)['linkTextNotDeliveredReason']);
     }
 
+    #[Test]
+    #[TestWith(['CU', '+53 5 1234567', 'no_country_price'])]
+    #[TestWith(['IS', '+354 611 2345', 'no_reason_given'])]
+    public function whenOnlyPeopleWithNoPriceAreLeftThePressRecordsWhyAtOnce(string $country, string $mobile, string $reason): void
+    {
+        $this->copyAndMark($this->ada);
+        $yoel = $this->onShift('Yoel Cruz', $mobile, country: $country);
+
+        $check = $this->check('unsent');
+        self::assertSame([0, 1, 0], [$check['people'], $check['unpriced'], $check['waitForCredits']]);
+        $result = $this->send('unsent', true);
+
+        self::assertSame([0, 0, 0], [$result['sending'], $result['held'], $result['waits']]);
+        $row = $this->row($yoel);
+        self::assertSame([$reason, null, 'none'], [$row['linkTextNotDeliveredReason'], $row['linkText'], $row['briefing']], 'before any worker runs');
+        self::assertSame(0, self::service(Connection::class)->fetchOne("SELECT count(*) FROM notification_deliveries WHERE type = 'staff.link_text' AND status = 'pending'"), 'nothing is left for the worker');
+        $this->work();
+        self::assertSame([], $this->sent());
+        self::assertSame(1, $this->check('unsent')['unpriced'], 'and it can be pressed again');
+    }
+
+    #[Test]
+    public function aPressForThoseWithNoPriceTextsNobodyPricedSinceItsCheck(): void
+    {
+        $result = $this->send('unsent', true);
+        $this->work();
+
+        self::assertSame(0, $result['sending']);
+        self::assertSame([], $this->sent());
+        self::assertNull($this->row($this->ada)['linkText']);
+    }
+
     private function creditsUsed(): int
     {
         return Type\shape(['used' => Type\int()], true)->coerce($this->check('unsent')['credits'] ?? null)['used'];
@@ -621,9 +653,9 @@ final class BriefingTextTest extends ApiTestCase
     }
 
     /** @return array<string, mixed> */
-    private function send(string $scope): array
+    private function send(string $scope, bool $unpricedOnly = false): array
     {
-        $answer = $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/briefing/texts', ['scope' => $scope]);
+        $answer = $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/briefing/texts', $unpricedOnly ? ['scope' => $scope, 'unpricedOnly' => true] : ['scope' => $scope]);
         self::assertSame(200, $this->statusCode(), Json\encode($answer));
 
         return Type\dict(Type\string(), Type\mixed())->coerce($answer['result'] ?? null);

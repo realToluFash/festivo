@@ -4533,14 +4533,15 @@ export class ApiClient {
     );
   }
 
-  /** Texts everyone owed a link as the press finds them, answered with the whole roster. */
+  /** Texts everyone owed a link as the press finds them, answered with the whole roster. `unpricedOnly` texts nobody and records why on the rows of those with no price, for a check that found only them. */
   async textStaffLinks(
     eventId: string,
     rates: string | null = null,
+    unpricedOnly = false,
   ): Promise<{ result: StaffTextResult; staff: StaffEntry[] }> {
     const body = await this.post<{ result?: unknown }>(
       `${this.staffPath(eventId)}/link-texts`,
-      rates == null ? undefined : { rates },
+      staffTextPress(rates, unpricedOnly),
     );
 
     return { result: this.staffTextResultOf(body.result), staff: this.staffRosterOf(body) };
@@ -4586,15 +4587,16 @@ export class ApiClient {
     );
   }
 
-  /** Texts the briefing to everyone in the scope as the press finds them, answered with the whole roster and the people held for credits. */
+  /** Texts the briefing to everyone in the scope as the press finds them, answered with the whole roster and the people held for credits. `unpricedOnly` as for textStaffLinks. */
   async sendBriefingTexts(
     eventId: string,
     scope: BriefingTextScope,
     rates: string | null = null,
+    unpricedOnly = false,
   ): Promise<BriefingTextSent & { staff: StaffEntry[] }> {
     const body = await this.post<unknown>(
       `/api/events/${encodeURIComponent(eventId)}/briefing/texts`,
-      rates == null ? { scope } : { scope, rates },
+      { scope, ...staffTextPress(rates, unpricedOnly) },
     );
 
     return { ...this.briefingTextSentOf(body), staff: this.staffRosterOf(body) };
@@ -4614,10 +4616,11 @@ export class ApiClient {
     eventId: string,
     staffId: string,
     rates: string | null = null,
+    unpricedOnly = false,
   ): Promise<BriefingTextSent & { staff: StaffEntry }> {
     const body = await this.post<{ staff?: unknown }>(
       `${this.staffPath(eventId)}/${encodeURIComponent(staffId)}/briefing/text`,
-      rates == null ? undefined : { rates },
+      staffTextPress(rates, unpricedOnly),
     );
 
     return { ...this.briefingTextSentOf(body), staff: this.staffAnswerOf(body).staff };
@@ -8993,6 +8996,15 @@ export function gateOf(
 const MOST_EVENTS_PER_PAGE = 200;
 
 const REQUEST_STANDINGS = ['member', 'waiting', 'cooling_off'] as const;
+
+function staffTextPress(
+  rates: string | null,
+  unpricedOnly: boolean,
+): { rates?: string; unpricedOnly?: true } | undefined {
+  if (unpricedOnly) return { unpricedOnly };
+
+  return rates == null ? undefined : { rates };
+}
 
 function eventPersonOf(body: { person?: unknown }): EventPerson {
   const person = asEventPerson(body.person);

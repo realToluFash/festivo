@@ -40,7 +40,7 @@ describe('Text the link on the link screen (sc-77904)', () => {
       /title=\{t\('staffText\.checkOne', \{ name: entry\.fullName \}\)\}\s+goLabel=\{t\('staffText\.text'\)\}/,
     );
     expect(screen).toMatch(
-      /resultLine\(t, answer\.result, entry\.fullName\);\s+setToast\(words\);\s+announce\(words\);/,
+      /resultLine\(t, answer\.result, answer\.staff, locale\);\s+if \(words != null\) \{\s+setToast\(words\);\s+announce\(words\);/,
     );
   });
 
@@ -90,6 +90,17 @@ describe('Text links to {n} on the Staff list', () => {
     expect(roster).toContain(
       'const word = rowLinkWord(t, linkWord(t, entry.link), entry, locale);',
     );
+  });
+});
+
+describe('a press whose check finds only people with no price (sc-148721)', () => {
+  it('records why on their rows, for the links and for the briefing', () => {
+    expect(roster).toMatch(
+      /check\.people > 0\) setBulkCheck\(check\);\s+else if \(check\.unpriced > 0\)\s+tookAll\(\(await api\.textStaffLinks\(eventId, null, true\)\)\.staff\);/,
+    );
+    expect(roster).toContain('if (check.unpriced > 0) await recordUnpriced(scope);');
+    expect(roster).toContain('api.sendBriefingTexts(eventId, scope, null, true)');
+    expect(roster).toContain('api.sendBriefingTextAgain(eventId, scope.id, null, true)');
   });
 });
 

@@ -29,6 +29,8 @@ export interface StaffTextCheck {
   credits: { used: number; after: number };
   waitForCredits: number;
   quiet: { people: number; until: string | null } | null;
+  /** Those with no price to send at (sc-148721), in none of the other counts: a press for them alone records on their rows why. */
+  unpriced: number;
   /** The prices this check was worked out at, sealed (sc-148721): given back on the press, so no text is held above them. */
   rates: string | null;
 }
@@ -83,6 +85,7 @@ export function asStaffTextCheck(raw: unknown): StaffTextCheck | null {
       quiet === null
         ? null
         : { people: quiet.people as number, until: quiet.until as string | null },
+    unpriced: typeof raw.unpriced === 'number' ? raw.unpriced : 0,
     rates: typeof raw.rates === 'string' ? raw.rates : null,
   };
 }

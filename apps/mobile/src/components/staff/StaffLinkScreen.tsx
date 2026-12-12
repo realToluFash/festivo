@@ -293,9 +293,11 @@ export function StaffLinkScreen({
       const answer = await api.textStaffLink(eventId, entry.id, textCheck?.rates);
       took(answer.staff);
       setTextCheck(null);
-      const words = resultLine(t, answer.result, entry.fullName);
-      setToast(words);
-      announce(words);
+      const words = resultLine(t, answer.result, answer.staff, locale);
+      if (words != null) {
+        setToast(words);
+        announce(words);
+      }
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) removed(entry);
       else if (!gone.current) {

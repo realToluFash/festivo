@@ -245,6 +245,13 @@ export function useBriefing({
         ? `bf-fact-again-${target.id}`
         : `bf-again-${target.id}`;
 
+  /** Only people no text can be priced for are left: nothing goes, and their rows come back saying why. */
+  async function recordUnpriced(target: Target) {
+    if (typeof target === 'string')
+      onRoster((await api.sendBriefingTexts(event.id, target, null, true)).staff);
+    else onEntry((await api.sendBriefingTextAgain(event.id, target.id, null, true)).staff);
+  }
+
   async function loadCheck(target: Target) {
     setChecking({ target, costs: null, failed: false });
     try {
@@ -253,9 +260,10 @@ export function useBriefing({
           ? await api.checkBriefingTexts(event.id, target)
           : await api.checkBriefingTextAgain(event.id, target.id);
       if (costs.people === 0) {
+        if (costs.unpriced > 0) await recordUnpriced(target);
+        else reload();
         focus(againId(target));
         setChecking(null);
-        reload();
         return;
       }
       setChecking({ target, costs, failed: false });

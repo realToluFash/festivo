@@ -159,10 +159,16 @@ export function resultLines(t: TFunction, result: StaffTextResult): string[] {
   ];
 }
 
-/** One person's press: the link sending to them by name, or the line their row now reads, with a full stop. */
-export function resultLine(t: TFunction, result: StaffTextResult, name: string): string {
+/** One person's press: the link sending to them by name, or the line their row now reads, with a full stop. Null when nothing went and the row has no line to say. */
+export function resultLine(
+  t: TFunction,
+  result: StaffTextResult,
+  entry: StaffEntry,
+  locale: string,
+): string | null {
   if (result.held > 0) return t('staffText.heldSaid');
   if (result.waits > 0) return t('staffText.waitsSaid', { time: result.until ?? '' });
+  if (result.sending > 0) return t('staffText.sendingTo', { name: entry.fullName });
 
-  return t('staffText.sendingTo', { name });
+  return textNote(t, entry, locale)?.line ?? null;
 }

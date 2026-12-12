@@ -553,12 +553,28 @@ final class StaffLinkTextTest extends ApiTestCase
 
         self::assertSame(1, $this->as($this->owner, 'POST', $this->path('link-texts/check'))['people'] ?? null, 'the Nigerian number alone');
         self::assertSame(0, $this->text($yoel)['sending']);
+        self::assertSame($reason, Type\dict(Type\string(), Type\mixed())->coerce($this->last()['staff'] ?? null)['linkTextNotDeliveredReason'] ?? null, 'the answer itself says why');
+        self::assertSame(0, $this->pendingDeliveries());
         $this->work();
 
         self::assertSame([], $this->sent());
         self::assertSame([$reason, null], [$this->rowField($yoel, 'linkTextNotDeliveredReason'), $this->rowField($yoel, 'linkText')]);
         self::assertSame($before, $this->credits());
         self::assertSame(0, $this->pendingDeliveries(), 'never tried again');
+    }
+
+    #[Test]
+    public function aBulkPressForThoseWithNoPriceRecordsThemAndTextsNobodyElse(): void
+    {
+        $yoel = $this->person('Yoel Cruz', '+53 5 1234567', 'CU');
+        self::assertSame(1, $this->as($this->owner, 'POST', $this->path('link-texts/check'))['unpriced'] ?? null);
+
+        $this->as($this->owner, 'POST', $this->path('link-texts'), ['unpricedOnly' => true]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->work();
+
+        self::assertSame('no_country_price', $this->rowField($yoel, 'linkTextNotDeliveredReason'));
+        self::assertSame([], $this->sent(), 'the Nigerian number was not in what the check found');
     }
 
     private function rowField(string $staffId, string $field): mixed

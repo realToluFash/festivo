@@ -46,7 +46,7 @@ final readonly class StaffLinkTextController
     public function textOwed(Request $request, string $eventId): JsonResponse
     {
         $event = $this->event($eventId);
-        $result = $this->staffLinkTexts->textOwed($event, $this->user(), SealedRates::in($request));
+        $result = $this->staffLinkTexts->textOwed($event, $this->user(), SealedRates::in($request), SealedRates::unpricedOnly($request));
 
         return new JsonResponse(['result' => $result->toArray(), ...$this->staffSerialiser->list($event)]);
     }

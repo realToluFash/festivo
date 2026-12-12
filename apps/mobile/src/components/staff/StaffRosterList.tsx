@@ -182,6 +182,12 @@ export function StaffRosterList({
       held.current = held.current.map((one) => (one.id === entry.id ? entry : one));
   }
 
+  function tookAll(staff: StaffEntry[]): void {
+    ++ticket.current;
+    held.current = staff;
+    setSeen((was) => (was.kind === 'shown' ? { ...was, staff } : was));
+  }
+
   function said(words: string): void {
     tell(words);
     readOut(words);
@@ -194,6 +200,7 @@ export function StaffRosterList({
       const check = await api.checkStaffLinkTexts(eventId);
       setBulkFailed(false);
       if (check.people > 0) setBulkCheck(check);
+      else if (check.unpriced > 0) tookAll((await api.textStaffLinks(eventId, null, true)).staff);
       else read();
     } catch {
       said(t('staffLink.notIssued'));
@@ -209,9 +216,7 @@ export function StaffRosterList({
     setBulkFailed(false);
     try {
       const answer = await api.textStaffLinks(eventId, bulkCheck?.rates);
-      ++ticket.current;
-      held.current = answer.staff;
-      setSeen((was) => (was.kind === 'shown' ? { ...was, staff: answer.staff } : was));
+      tookAll(answer.staff);
       setBulkCheck(null);
       const lines = resultLines(t, answer.result);
       if (lines.length > 0) said(lines.join(' '));
@@ -221,6 +226,13 @@ export function StaffRosterList({
     } finally {
       setBulkBusy(null);
     }
+  }
+
+  /** Only people no text can be priced for are left: nothing goes, and their rows come back saying why. */
+  async function recordUnpriced(scope: BriefingTextScope | StaffEntry): Promise<void> {
+    if (typeof scope === 'string')
+      tookAll((await api.sendBriefingTexts(eventId, scope, null, true)).staff);
+    else took((await api.sendBriefingTextAgain(eventId, scope.id, null, true)).staff);
   }
 
   async function askBrief(scope: BriefingTextScope | StaffEntry): Promise<void> {
@@ -238,8 +250,9 @@ export function StaffRosterList({
       setBriefFailed(false);
       if (check.people > 0) setBrief({ scope, check });
       else {
+        if (check.unpriced > 0) await recordUnpriced(scope);
+        else read();
         setBrief(null);
-        read();
       }
     } catch (error) {
       if (concluded(error)) {
@@ -264,9 +277,7 @@ export function StaffRosterList({
       let heldIds: string[];
       if (typeof scope === 'string') {
         const answer = await api.sendBriefingTexts(eventId, scope, brief.check?.rates);
-        ++ticket.current;
-        held.current = answer.staff;
-        setSeen((was) => (was.kind === 'shown' ? { ...was, staff: answer.staff } : was));
+        tookAll(answer.staff);
         result = answer.result;
         heldIds = answer.heldPeople.map(({ id }) => id);
       } else {

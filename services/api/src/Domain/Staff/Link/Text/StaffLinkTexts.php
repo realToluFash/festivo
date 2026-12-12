@@ -76,6 +76,7 @@ final readonly class StaffLinkTexts
             waitForCredits: $forecast->short(),
             quiet: Iter\count($quiet),
             quietUntil: $quiet[0] ?? null,
+            unpriced: Iter\count($unpriced),
             rates: $this->checkedRateSealer->seal($event->getId(), $forecast->formulaRates),
         );
     }
@@ -94,8 +95,12 @@ final readonly class StaffLinkTexts
             }
 
             $forecast = $this->usageMeter->forecast($event->getOrganisation()->getId(), Vec\filter_nulls([$this->staffTextQueue->use($entry, rates: $rates)]));
-            $result = StaffTextResult::none()->with($this->staffTextQueue->queue($entry, $by, $forecast->covered[0] ?? true, rates: $rates, unpriced: isset($forecast->unpriced[0])));
-            $this->auditor->record(self::TEXTED, 'StaffMember', $entry->getId(), Actor::User, $by->getId(), $by->getName(), ['texts' => [null, 1]]);
+            $result = StaffTextResult::none()->with($this->staffTextQueue->queue($entry, $by, $forecast->covered[0] ?? true, rates: $rates, gap: $forecast->unpriced[0] ?? null));
+
+            if ([] === $forecast->unpriced) {
+                $this->auditor->record(self::TEXTED, 'StaffMember', $entry->getId(), Actor::User, $by->getId(), $by->getName(), ['texts' => [null, 1]]);
+            }
+
             $this->entityManager->flush();
 
             return $result;
@@ -106,8 +111,11 @@ final readonly class StaffLinkTexts
         return $result;
     }
 
-    /** @param ?string $seal the check's `rates` */
-    public function textOwed(Event $event, User $by, ?string $seal = null): StaffTextResult
+    /**
+     * @param ?string $seal         the check's `rates`
+     * @param bool    $unpricedOnly the check found nobody it can text: those with no price are recorded, and nobody priced since is texted unseen
+     */
+    public function textOwed(Event $event, User $by, ?string $seal = null, bool $unpricedOnly = false): StaffTextResult
     {
         $rates = $this->checkedRateSealer->open($event->getId(), $seal);
         $staff = $this->staffMemberRepository->findOnEvent($event);
@@ -121,6 +129,10 @@ final readonly class StaffLinkTexts
         $result = StaffTextResult::none();
 
         foreach ($due as $index => $entry) {
+            if ($unpricedOnly && !isset($unpriced[$index])) {
+                continue;
+            }
+
             $result = $result->with($this->entityManager->wrapInTransaction(function () use ($entry, $by, $covered, $unpriced, $rates, $index): ?array {
                 $this->entityManager->refresh($entry, LockMode::PESSIMISTIC_WRITE);
 
@@ -128,7 +140,7 @@ final readonly class StaffLinkTexts
                     return null;
                 }
 
-                $outcome = $this->staffTextQueue->queue($entry, $by, $covered[$index], rates: $rates, unpriced: isset($unpriced[$index]));
+                $outcome = $this->staffTextQueue->queue($entry, $by, $covered[$index], rates: $rates, gap: $unpriced[$index] ?? null);
                 $this->entityManager->flush();
 
                 return $outcome;

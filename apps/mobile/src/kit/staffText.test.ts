@@ -63,6 +63,7 @@ const check = (over: Partial<StaffTextCheck> = {}): StaffTextCheck => ({
   credits: { used: 62, after: 1438 },
   waitForCredits: 0,
   quiet: null,
+  unpriced: 0,
   rates: null,
   ...over,
 });
@@ -314,10 +315,30 @@ describe('the result', () => {
   });
 
   it('names the one person, or says their row’s line with a full stop', () => {
-    expect(resultLine(t, result({ sending: 1 }), 'Ada Obi')).toBe('Sending the link to Ada Obi.');
-    expect(resultLine(t, result({ held: 1 }), 'Ada Obi')).toBe('Text held: no credits.');
-    expect(resultLine(t, result({ waits: 1, until: '09:00' }), 'Ada Obi')).toBe(
-      'Text waits until 09:00, their time.',
+    expect(resultLine(t, result({ sending: 1 }), entry({ fullName: 'Ada Obi' }), 'en-GB')).toBe(
+      'Sending the link to Ada Obi.',
     );
+    expect(resultLine(t, result({ held: 1 }), entry({ fullName: 'Ada Obi' }), 'en-GB')).toBe(
+      'Text held: no credits.',
+    );
+    expect(
+      resultLine(t, result({ waits: 1, until: '09:00' }), entry({ fullName: 'Ada Obi' }), 'en-GB'),
+    ).toBe('Text waits until 09:00, their time.');
+  });
+
+  it('never says it is sending when nothing went: the row’s line, or nothing (sc-148721)', () => {
+    const none = result();
+    expect(
+      resultLine(
+        t,
+        none,
+        entry({
+          linkTextNotDeliveredAt: '2030-11-14T19:12:00+01:00',
+          linkTextNotDeliveredReason: 'no_country_price',
+        }),
+        'en-GB',
+      ),
+    ).toBe('Not delivered: texts cannot be sent to this country.');
+    expect(resultLine(t, none, entry(), 'en-GB')).toBeNull();
   });
 });

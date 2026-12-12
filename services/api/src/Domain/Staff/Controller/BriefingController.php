@@ -79,7 +79,7 @@ final readonly class BriefingController
     {
         $event = $this->event($eventId);
 
-        return new JsonResponse([...$this->sent($this->briefingTexts->send($event, self::scope($request), $this->user(), SealedRates::in($request))), ...$this->staffSerialiser->list($event)]);
+        return new JsonResponse([...$this->sent($this->briefingTexts->send($event, self::scope($request), $this->user(), SealedRates::in($request), SealedRates::unpricedOnly($request))), ...$this->staffSerialiser->list($event)]);
     }
 
     /** Send again's check; refused 409 `conflict` where Send again would not show on their row. */
@@ -95,7 +95,7 @@ final readonly class BriefingController
     #[InEvent(Permission::StaffManage)]
     public function sendAgain(Request $request, #[InThisEvent('staffId')] StaffMember $entry): JsonResponse
     {
-        $sent = $this->sent($this->briefingTexts->send($entry->getEvent(), $entry, $this->user(), SealedRates::in($request)));
+        $sent = $this->sent($this->briefingTexts->send($entry->getEvent(), $entry, $this->user(), SealedRates::in($request), SealedRates::unpricedOnly($request)));
 
         return new JsonResponse([...$sent, 'staff' => $this->staffSerialiser->entry($entry)]);
     }
