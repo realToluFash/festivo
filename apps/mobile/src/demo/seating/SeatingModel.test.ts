@@ -723,6 +723,10 @@ describe('seating a party', () => {
     expect(fits.length).toBeLessThan(pad.items.length);
     expect(litNow(kwame)).toEqual(fits);
     expect(litNow(run(kwame, { type: 'cancelPick' }))).toEqual([]);
+    const room = readFileSync(join(__dirname, 'SeatingRoom.tsx'), 'utf8');
+    expect(room).toContain('litNow(m).forEach((id) => add(id, { lit: true }));');
+    const views = readFileSync(join(__dirname, 'SeatingViews.tsx'), 'utf8');
+    expect(views).toContain('const lit = litNow(m);');
   });
 
   it('never twice: a full table is refused and nothing changes', () => {
