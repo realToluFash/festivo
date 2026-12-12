@@ -1,0 +1,227 @@
+.hsw-header {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--spaceSm);
+  border-bottom: var(--borderCard);
+}
+
+.hsw-head-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--spaceXl);
+}
+
+.hsw-head-words {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXxs);
+  min-width: 0;
+}
+
+.hsw-back {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--spaceXs);
+  min-height: var(--sizeHit);
+  color: var(--colorAccentText);
+  font: var(--typeButton);
+  text-decoration: none;
+}
+
+.hsw-line {
+  margin: 0;
+  color: var(--colorInk);
+  font: var(--typeBodyStrong);
+  font-variant-numeric: tabular-nums;
+}
+
+.hsw-download {
+  flex: none;
+}
+
+.hsw-download[aria-disabled='true'] {
+  border-color: var(--colorMarkEmpty);
+  color: var(--colorInkTertiary);
+  cursor: not-allowed;
+}
+
+.hsw-download[aria-disabled='true']:hover {
+  background: var(--colorCard);
+}
+
+.hsw-said {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceLg);
+  min-height: var(--sizeHit);
+}
+
+.hsw-said p {
+  margin: 0;
+  color: var(--colorInk);
+  font: var(--typeSmallStrong);
+}
+
+.hsw-said p:empty {
+  display: none;
+}
+
+.hsw-scroll {
+  gap: var(--spaceXl);
+}
+
+.hsw-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceLg);
+  padding: var(--spaceXxl) var(--space3xl);
+  border: var(--borderCard);
+  border-radius: var(--radiusCardDesktop);
+  background: var(--colorCard);
+}
+
+.hsw-card h2 {
+  margin: 0;
+  font: var(--typeTitleSection);
+}
+
+.hsw-card h3 {
+  margin: 0;
+  font: var(--typeRowTitle);
+}
+
+.hsw-course {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+}
+
+.hsw-table {
+  width: 100%;
+  border-collapse: collapse;
+  font: var(--typeBody);
+  font-variant-numeric: tabular-nums;
+}
+
+.hsw-table th,
+.hsw-table td {
+  padding: var(--spaceMd) var(--spaceLg);
+  border-bottom: var(--borderDivider);
+  overflow-wrap: anywhere;
+  text-align: left;
+  vertical-align: top;
+}
+
+.hsw-table thead th {
+  border-bottom: var(--borderInset);
+  background: var(--colorInset);
+  color: var(--colorInkSecondary);
+  font: var(--typeSmallStrong);
+  vertical-align: bottom;
+}
+
+.hsw-table tbody th {
+  font-weight: 600;
+}
+
+.hsw-table tfoot th,
+.hsw-table tfoot td {
+  border-top: var(--borderCard);
+  border-bottom: 0;
+  font-weight: 600;
+}
+
+.hsw-section .hsw-person th,
+.hsw-section .hsw-person td:first-child {
+  padding-left: var(--space5xl);
+  font-weight: 400;
+}
+
+.hsw-section .hsw-person td[colspan] {
+  color: var(--colorInkSecondary);
+}
+
+.hsw-not-fired {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  color: var(--colorInkSecondary);
+}
+
+.hsw-ring {
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--colorInkSecondary);
+  border-radius: var(--radiusPill);
+}
+
+.hsw-line-of {
+  display: block;
+}
+
+.hsw-kind {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceSm);
+}
+
+.hsw-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--sizePill);
+  padding: 0 var(--spaceSm);
+  border: 1px dashed var(--colorInkSecondary);
+  border-radius: var(--radiusPill);
+  color: var(--colorInkSecondary);
+  font: var(--typePill);
+}
+
+.hsw-empty {
+  margin: 0;
+  color: var(--colorInk);
+  font: var(--typeBody);
+}
+
+.hsw-note {
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: var(--typeSmall);
+}
+
+.hsw-loading {
+  margin: 0;
+  color: var(--colorInk);
+  font: var(--typeBodyStrong);
+}
+
+.hsw-bone span {
+  display: block;
+  height: 14px;
+  border-radius: var(--radiusPill);
+  background: var(--colorNeutralFill);
+}
+
+.hsw-bone .hsw-bone-title {
+  width: 30%;
+  height: 18px;
+}
+
+.hsw-failed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spaceLg);
+  padding: var(--spaceXxl) var(--space3xl);
+  border: var(--borderCard);
+  border-radius: var(--radiusCardDesktop);
+  background: var(--colorCard);
+}
+
+.hsw-failed-line {
+  margin: 0;
+  font: var(--typeRowTitle);
+}

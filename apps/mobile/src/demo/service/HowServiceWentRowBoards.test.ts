@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  WENT_HREF,
+  WENT_ROW_BOARDS,
+  WENT_ROW_STATES,
+  wentLinkOf,
+  wentOverviewOf,
+  wentRowStateOf,
+} from './HowServiceWentRowBoards.ts';
+
+describe('How service went on Overview', () => {
+  it('shows the row, opening the page, once service has ended to a reader', () => {
+    for (const state of ['ended', 'finished', 'view', 'checkIn', 'runFloor'] as const)
+      expect(wentLinkOf(state)?.href).toBe(WENT_HREF);
+  });
+
+  it('shows no row to Can work the floor, Can work the pass, or before service has ended', () => {
+    for (const state of ['workFloor', 'workPass', 'notEnded'] as const)
+      expect(wentLinkOf(state)).toBeNull();
+  });
+
+  it('says the time on the night and the day afterwards', () => {
+    expect(wentLinkOf('ended')?.line).toBe('Service ended at 22:05 · 3 of 4 courses fired');
+    expect(wentLinkOf('finished')?.line).toBe(
+      'Service ended Saturday, Nov 28 · 3 of 4 courses fired',
+    );
+  });
+
+  it('keeps the service rows until the event is Finished, then leaves the row alone', () => {
+    const ended = wentOverviewOf('ended');
+    expect(ended.page).toBe('organiser');
+    expect(ended.station).not.toBeNull();
+    expect(ended.floor).not.toBeNull();
+    const finished = wentOverviewOf('finished');
+    expect([finished.station, finished.floor]).toEqual([null, null]);
+    expect(finished.went).not.toBeNull();
+  });
+
+  it('opens on ended for an unknown state, and lists every state as a board', () => {
+    expect(wentRowStateOf('nope')).toBe('ended');
+    expect(WENT_ROW_BOARDS.map((b) => b.href)).toEqual(
+      WENT_ROW_STATES.map((s) => `/demo/how-service-went-row?state=${s}`),
+    );
+  });
+});

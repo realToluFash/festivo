@@ -1,0 +1,433 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Messaging\Controller;
+
+use App\Domain\Billing\Meter\CheckedRateSealer;
+use App\Domain\Messaging\Audience\GuestAudienceResolver;
+use App\Domain\Messaging\Audience\GuestConditions;
+use App\Domain\Messaging\Credits\WaitingForCredits;
+use App\Domain\Messaging\GuestMessages\GuestMessageChannels;
+use App\Domain\Messaging\GuestMessages\GuestMessageNotice;
+use App\Domain\Messaging\GuestMessages\GuestMessagePlan;
+use App\Domain\Messaging\GuestMessages\GuestMessagesChanged;
+use App\Domain\Messaging\GuestMessages\GuestMessageSender;
+use App\Domain\Messaging\GuestMessages\GuestMessageSerialiser;
+use App\Domain\Messaging\GuestMessages\GuestReach;
+use App\Domain\Messaging\GuestMessages\ScheduledGuestMessages;
+use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
+use App\Domain\Messaging\Interfaces\AutomaticSendsInterface;
+use App\Domain\Messaging\Model\PlannedDelivery;
+use App\Entity\Event;
+use App\Entity\GuestMessage;
+use App\Entity\User;
+use App\Enum\ErrorCode;
+use App\Enum\GuestChannel;
+use App\Enum\GuestMessageKind;
+use App\Enum\Permission;
+use App\Http\Access\Interfaces\MembershipDirectoryInterface;
+use App\Http\Access\Policy\InEvent;
+use App\Http\Exception\ApiException;
+use App\Http\Input;
+use App\Locale\GuestLanguage;
+use App\Realtime\SubscriberTokenIssuer;
+use App\Repository\EventRepository;
+use App\Repository\GuestMessageRepository;
+use App\Repository\GuestRepository;
+use Collator;
+use DateTimeImmutable;
+use DateTimeZone;
+use Psl\Iter;
+use Psl\Str;
+use Psl\Type;
+use Psl\Vec;
+use Symfony\Bundle\SecurityBundle\Security;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Uid\Uuid;
+
+/** An event's messages to its guests (sc-3942): All messages with the automatic sends, one message's deliveries, the check before Send, and Send. */
+final readonly class GuestMessagesController
+{
+    public function __construct(
+        private Security $security,
+        private EventRepository $eventRepository,
+        private GuestMessageRepository $guestMessageRepository,
+        private GuestMessageSender $guestMessageSender,
+        private GuestMessageSerialiser $guestMessageSerialiser,
+        private MembershipDirectoryInterface $membershipDirectory,
+        private GuestReach $guestReach,
+        private GuestMessagesChanged $guestMessagesChanged,
+        private SubscriberTokenIssuer $subscriberTokenIssuer,
+        private GuestConditions $guestConditions,
+        private GuestRepository $guestRepository,
+        private GuestMessageNotice $guestMessageNotice,
+        private GuestMessageChannels $guestMessageChannels,
+        private AutomaticSendsInterface $automaticSends,
+        private ScheduledGuestMessages $scheduledGuestMessages,
+        private WaitingForCredits $waitingForCredits,
+        private CheckedRateSealer $checkedRateSealer,
+    ) {
+    }
+
+    /** The host's messages, and beside them each day's automatic send with anyone in its audience (sc-3974). */
+    #[Route('/api/events/{eventId}/messages', name: 'guest_messages_list', methods: ['GET'])]
+    #[InEvent(Permission::MessagesRead)]
+    public function list(string $eventId): JsonResponse
+    {
+        $event = $this->event($eventId);
+
+        return new JsonResponse([
+            'messages' => $this->guestMessageSerialiser->list($this->guestMessageRepository->findOn($event)),
+            'automatic' => $this->automaticSends->list($event),
+        ]);
+    }
+
+    /** Waiting for credits (sc-3932): each text and WhatsApp message held, in the order held, with no address, cost or time. */
+    #[Route('/api/events/{eventId}/messages/waiting', name: 'guest_messages_waiting', methods: ['GET'])]
+    #[InEvent(Permission::MessagesRead)]
+    public function waiting(string $eventId): JsonResponse
+    {
+        return new JsonResponse(['held' => $this->waitingForCredits->on($this->event($eventId))]);
+    }
+
+    /** A day's Reminders to answer opened (sc-3974): every guest in its audience, by name, with their delivery; the addresses only for those who manage guests. */
+    #[Route('/api/events/{eventId}/messages/automatic/reminders/{day}', name: 'guest_messages_automatic', methods: ['GET'], requirements: ['day' => '\d{4}-\d{2}-\d{2}'])]
+    #[InEvent(Permission::MessagesRead)]
+    public function automatic(string $eventId, string $day): JsonResponse
+    {
+        $event = $this->event($eventId);
+
+        return new JsonResponse(['send' => $this->automaticSends->details($event, $day, $this->managesGuests($event)) ?? throw ApiException::notFound('access.not_found')]);
+    }
+
+    #[Route('/api/events/{eventId}/messages/{messageId}', name: 'guest_messages_show', methods: ['GET'], requirements: ['messageId' => '[0-9a-f-]{36}'])]
+    #[InEvent(Permission::MessagesRead)]
+    public function show(string $eventId, string $messageId): JsonResponse
+    {
+        $event = $this->event($eventId);
+        $message = $this->guestMessageRepository->findOneOn($event, $messageId) ?? throw ApiException::notFound('access.not_found');
+
+        return new JsonResponse(['message' => $this->guestMessageSerialiser->details($message, $this->managesGuests($event))]);
+    }
+
+    /** Choose guests (sc-3942): every guest a message can go to, A to Z, each with why email can't tell them and the language Soirely's words reach them in (sc-3960); the address only for those who manage guests, as sc-3773 rules. */
+    #[Route('/api/events/{eventId}/messages/guests', name: 'guest_messages_guests', methods: ['GET'])]
+    #[InEvent(Permission::MessagesManage)]
+    public function guests(string $eventId): JsonResponse
+    {
+        $event = $this->event($eventId);
+        $addresses = $this->managesGuests($event);
+        $collator = new Collator('root');
+        $deliveries = Vec\sort(
+            $this->guestReach->plan($event, GuestAudienceResolver::audience($event->getId(), GuestMessage::ALL, [])),
+            static fn (PlannedDelivery $one, PlannedDelivery $other): int => (int) $collator->compare($one->name, $other->name),
+        );
+
+        $languages = [];
+
+        foreach ($this->guestRepository->findOnList($event) as $listed) {
+            $languages[$listed->getId()->toRfc4122()] = GuestLanguage::forMessage($listed);
+        }
+
+        return new JsonResponse(['guests' => Vec\map($deliveries, static function (PlannedDelivery $delivery) use ($addresses, $languages): array {
+            $id = $delivery->recipientId->toRfc4122();
+            $guest = [
+                'id' => $id,
+                'name' => $delivery->name,
+                'flag' => $delivery->notSent?->value,
+                'language' => $languages[$id] ?? null,
+            ];
+
+            return $addresses ? [...$guest, 'email' => $delivery->address] : $guest;
+        })]);
+    }
+
+    /** As one guest will see it (sc-3960): who they are greeted as, the language Soirely's words reach them in and why, and the notice each channel sends them. Their page fills the message in with packages/domain's messageTokens. */
+    #[Route('/api/events/{eventId}/messages/preview/{guestId}', name: 'guest_messages_preview', methods: ['GET'], requirements: ['guestId' => '[0-9a-f-]{36}'])]
+    #[InEvent(Permission::MessagesManage)]
+    public function preview(Request $request, string $eventId, string $guestId): JsonResponse
+    {
+        $event = $this->event($eventId);
+        $guest = $this->guestRepository->findOneInEvent($event->getId(), Uuid::fromString($guestId));
+
+        if (null === $guest || null !== $guest->getHost()) {
+            throw ApiException::notFound('access.not_found');
+        }
+
+        $language = GuestLanguage::forMessage($guest);
+        $invitation = GuestMessageKind::Invitation->value === $request->query->get('kind');
+        $email = $invitation ? $this->guestMessageNotice->invitationPreview($event, $guest, $language) : $this->guestMessageNotice->notice($event, $guest, $guest->getFullName() ?? '', $language, preview: true);
+        $sms = $this->guestMessageNotice->smsPreview($event, $guest, $language, $invitation);
+        $whatsApp = $invitation || null === WhatsAppConsents::number($guest) ? null : $this->guestMessageNotice->whatsApp($event, $guest, $language, preview: true);
+
+        return new JsonResponse([
+            'guest' => [
+                'id' => $guest->getId()->toRfc4122(),
+                'name' => $guest->getFullName(),
+                'greetAs' => $guest->getGreetAs(),
+                'language' => $language,
+                'languageFrom' => GuestLanguage::messageLanguageFrom($guest),
+            ],
+            'notices' => [
+                ['channel' => 'email', 'subject' => $email->subject, 'text' => $email->body, ...$invitation ? ['from' => $email->senderName] : []],
+                ...null === $sms ? [] : [['channel' => 'sms', 'subject' => null, 'text' => $sms->text, 'parts' => $sms->count->parts, 'unicode' => $sms->count->unicode, 'characters' => $sms->count->characters, 'firstText' => $sms->first]],
+                ...null === $whatsApp ? [] : [['channel' => 'whatsapp', 'subject' => null, 'text' => $whatsApp->body, 'button' => $whatsApp->subject]],
+            ],
+        ]);
+    }
+
+    #[Route('/api/events/{eventId}/messages/subscriptions', name: 'guest_messages_subscribe', methods: ['POST'])]
+    #[InEvent(Permission::MessagesRead)]
+    public function subscribe(string $eventId): JsonResponse
+    {
+        $issued = $this->subscriberTokenIssuer->issueForEventMessages($this->event($eventId)->getId());
+
+        return new JsonResponse([
+            'token' => $issued->token,
+            'expiresAt' => $issued->expiresAt->format(\DATE_ATOM),
+        ]);
+    }
+
+    /** The send check's figures, from the same rule as Send (a follow-up's from its first message's recipients): everyone it goes to on their page, how many email tells, and who it can't, by name with why. */
+    #[Route('/api/events/{eventId}/messages/check', name: 'guest_messages_check', methods: ['POST'])]
+    #[InEvent(Permission::MessagesManage)]
+    public function check(Request $request, string $eventId): JsonResponse
+    {
+        $body = Input::body($request, Type\shape([
+            'audience' => self::audienceType(),
+            'guestIds' => Type\optional(Type\vec(Type\string())),
+            'conditions' => Type\optional(Type\mixed()),
+            'follows' => Type\optional(Type\nullable(Type\string())),
+            'channels' => Type\optional(Type\vec(Type\string())),
+            'kind' => Type\optional(self::kindType()),
+            'again' => Type\optional(Type\bool()),
+        ]));
+        $event = $this->event($eventId);
+        $plan = $this->guestMessageSender->check($event, $body['audience'], $body['guestIds'] ?? [], $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $this->guestMessageChannels->read($body['channels'] ?? null), GuestMessageKind::from($body['kind'] ?? GuestMessageKind::Message->value), $body['again'] ?? false);
+
+        return new JsonResponse($this->checkJson($event, $plan));
+    }
+
+    /** Send now's check (sc-3963): a Scheduled message's own audience and ticks, as they would go now. 409 once it has gone, been cancelled or was too late. */
+    #[Route('/api/events/{eventId}/messages/{messageId}/check', name: 'guest_messages_check_scheduled', methods: ['POST'], requirements: ['messageId' => '[0-9a-f-]{36}'])]
+    #[InEvent(Permission::MessagesManage)]
+    public function checkScheduled(string $eventId, string $messageId): JsonResponse
+    {
+        [$event, $message] = $this->eventAndMessage($eventId, $messageId);
+        $this->scheduledGuestMessages->assertScheduled($event, $message);
+
+        return new JsonResponse($this->checkJson($event, $this->guestMessageSender->checkOn($event, $message)));
+    }
+
+    /** 202 with how many email deliveries were queued and how many can't be told, even when none can: the message is on their pages all the same. `follows` names a message of this event whose conversation it continues. An `Idempotency-Key` the sender already sent on this event answers as that send, so a retry after a lost answer sends nothing twice. `kind: invitation` sends Soirely's invitation with the hosts' optional `note` in place of `message` (sc-3971), refused 422 with an `invitation_unreachable` violation when no ticked channel reaches anybody. */
+    #[Route('/api/events/{eventId}/messages', name: 'guest_messages_send', methods: ['POST'])]
+    #[InEvent(Permission::MessagesManage)]
+    public function send(Request $request, string $eventId): JsonResponse
+    {
+        $key = $request->headers->get('Idempotency-Key');
+        $key = null === $key ? null : Str\trim($key);
+
+        if ('' === $key || (null !== $key && Str\length($key) > GuestMessage::IDEMPOTENCY_KEY_MAXIMUM)) {
+            throw new ApiException(ErrorCode::IdempotencyKeyRequired, 'guest_message.idempotency_key_invalid');
+        }
+
+        $body = Input::body($request, Type\shape([
+            'audience' => self::audienceType(),
+            'guestIds' => Type\optional(Type\vec(Type\string())),
+            'subject' => Type\optional(Type\nullable(Type\string())),
+            'message' => Type\optional(Type\string()),
+            'note' => Type\optional(Type\nullable(Type\string())),
+            'kind' => Type\optional(self::kindType()),
+            'again' => Type\optional(Type\bool()),
+            'conditions' => Type\optional(Type\mixed()),
+            'follows' => Type\optional(Type\nullable(Type\string())),
+            'channels' => Type\optional(Type\vec(Type\string())),
+            'goes' => Type\optional(Type\union(Type\literal_scalar(GuestMessage::NOW), Type\literal_scalar(GuestMessage::COUNTDOWN), Type\literal_scalar(GuestMessage::LATER))),
+            'at' => Type\optional(Type\nullable(Type\string())),
+            'without' => Type\optional(Type\vec(Type\string())),
+            'pressedAt' => Type\optional(Type\nullable(Type\string())),
+            'rates' => Type\optional(Type\nullable(Type\string())),
+        ]));
+        $event = $this->event($eventId);
+        $kind = GuestMessageKind::from($body['kind'] ?? GuestMessageKind::Message->value);
+        $words = GuestMessageKind::Invitation === $kind ? $body['note'] ?? '' : $body['message'] ?? '';
+        $ticked = $this->guestMessageChannels->read($body['channels'] ?? null);
+        $dropped = $this->guestMessageChannels->dropped($body['without'] ?? [], $ticked);
+        $channels = Vec\values(Vec\filter($ticked, static fn (GuestChannel $channel): bool => !Iter\contains($dropped, $channel)));
+        $sent = $this->guestMessageSender->send($event, $this->user(), $body['audience'], $body['guestIds'] ?? [], $body['subject'] ?? null, $words, $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $channels, $key, $body['goes'] ?? GuestMessage::NOW, $this->moment($body['at'] ?? null), $dropped, $kind, $body['again'] ?? false, self::instant($body['pressedAt'] ?? null), $this->checkedRateSealer->open($event->getId(), $body['rates'] ?? null));
+        $this->guestMessagesChanged->onEvent($eventId);
+
+        return new JsonResponse([
+            'id' => $sent->id->toRfc4122(),
+            'queued' => (object) $sent->queued,
+            'notSent' => (object) $sent->notSent,
+            'goesAt' => $sent->goesAt?->format(\DATE_ATOM),
+            'held' => $sent->held,
+        ], Response::HTTP_ACCEPTED);
+    }
+
+    /** The countdown is on the host's screen (sc-134137): the message goes ten seconds from now, or at the time it was already due if that is sooner. 409 once it has gone, and 404 once it has been cancelled. Until then it goes twenty seconds after the press, so a page that never shows it still sends it. */
+    #[Route('/api/events/{eventId}/messages/{messageId}/countdown', name: 'guest_messages_countdown_start', methods: ['POST'], requirements: ['messageId' => '[0-9a-f-]{36}'])]
+    #[InEvent(Permission::MessagesManage)]
+    public function startCountdown(string $eventId, string $messageId): JsonResponse
+    {
+        [$event, $message] = $this->eventAndMessage($eventId, $messageId);
+        $at = $this->scheduledGuestMessages->startCountdown($event, $message);
+        $this->guestMessagesChanged->onEvent($eventId);
+
+        return new JsonResponse(['sendsAt' => $at->format(\DATE_ATOM)]);
+    }
+
+    /** Cancel in the ten seconds (sc-3963): nothing is sent, and a Scheduled message's Send now waits for its time again. 409 once it has gone. */
+    #[Route('/api/events/{eventId}/messages/{messageId}/countdown', name: 'guest_messages_countdown_stop', methods: ['DELETE'], requirements: ['messageId' => '[0-9a-f-]{36}'])]
+    #[InEvent(Permission::MessagesManage)]
+    public function stopCountdown(string $eventId, string $messageId): Response
+    {
+        [$event, $message] = $this->eventAndMessage($eventId, $messageId);
+        $this->scheduledGuestMessages->stopCountdown($event, $message);
+        $this->guestMessagesChanged->onEvent($eventId);
+
+        return new Response(null, Response::HTTP_NO_CONTENT);
+    }
+
+    /** Cancel… on a Scheduled message: never sent, and kept reading who cancelled it and when. 409 saying why once it has gone, been cancelled or was too late. */
+    #[Route('/api/events/{eventId}/messages/{messageId}/cancel', name: 'guest_messages_cancel', methods: ['POST'], requirements: ['messageId' => '[0-9a-f-]{36}'])]
+    #[InEvent(Permission::MessagesManage)]
+    public function cancel(string $eventId, string $messageId): Response
+    {
+        [$event, $message] = $this->eventAndMessage($eventId, $messageId);
+        $this->scheduledGuestMessages->cancel($event, $message, $this->user());
+        $this->guestMessagesChanged->onEvent($eventId);
+
+        return new Response(null, Response::HTTP_NO_CONTENT);
+    }
+
+    /** Send now on a Scheduled message: into the ten seconds, while the event is paused too. `without` is a Send without on its check (sc-114844). */
+    #[Route('/api/events/{eventId}/messages/{messageId}/send-now', name: 'guest_messages_send_now', methods: ['POST'], requirements: ['messageId' => '[0-9a-f-]{36}'])]
+    #[InEvent(Permission::MessagesManage)]
+    public function sendNow(Request $request, string $eventId, string $messageId): JsonResponse
+    {
+        [$event, $message] = $this->eventAndMessage($eventId, $messageId);
+        $body = '' === $request->getContent() ? [] : Input::body($request, Type\shape([
+            'without' => Type\optional(Type\vec(Type\string())),
+            'pressedAt' => Type\optional(Type\nullable(Type\string())),
+            'rates' => Type\optional(Type\nullable(Type\string())),
+        ]));
+        $ticked = Vec\filter_nulls(Vec\map($message->getChannels(), GuestChannel::tryFrom(...)));
+        $at = $this->scheduledGuestMessages->sendNow($event, $message, $this->guestMessageChannels->dropped($body['without'] ?? [], $ticked), self::instant($body['pressedAt'] ?? null), $this->checkedRateSealer->open($event->getId(), $body['rates'] ?? null));
+        $this->guestMessagesChanged->onEvent($eventId);
+
+        return new JsonResponse(['sendsAt' => $at->format(\DATE_ATOM)]);
+    }
+
+    /** Edit on a Scheduled message, until it goes. Needs If-Match with its `version` as an ETag, `"3"`: a colleague's save since is 412 with who in `changedBy`; a save after it went, was cancelled or was too late is 409 with `state`. */
+    #[Route('/api/events/{eventId}/messages/{messageId}', name: 'guest_messages_edit', methods: ['PUT'], requirements: ['messageId' => '[0-9a-f-]{36}'])]
+    #[InEvent(Permission::MessagesManage)]
+    public function edit(Request $request, string $eventId, string $messageId): Response
+    {
+        $body = Input::body($request, Type\shape([
+            'subject' => Type\optional(Type\nullable(Type\string())),
+            'message' => Type\string(),
+            'at' => Type\optional(Type\nullable(Type\string())),
+        ]));
+        [$event, $message] = $this->eventAndMessage($eventId, $messageId);
+        $this->scheduledGuestMessages->edit($event, $message, $request->headers->get('If-Match'), $body['subject'] ?? null, $body['message'], $this->moment($body['at'] ?? null), $this->user());
+        $this->guestMessagesChanged->onEvent($eventId);
+
+        return new Response(null, Response::HTTP_NO_CONTENT);
+    }
+
+    /** @return array<string, mixed> */
+    private function checkJson(Event $event, GuestMessagePlan $plan): array
+    {
+        return [
+            'people' => Iter\count($plan->deliveries),
+            'toldByEmail' => $plan->toldByEmail(),
+            'toldByTexts' => $plan->toldByTexts(),
+            'cantBeTold' => Vec\map($plan->untold(), static fn (array $guest): array => $guest + ['reason' => $guest['reasons'][0]['reason']]),
+            'cantBeToldByTexts' => Vec\map($plan->cantBeToldByTexts(), static fn (PlannedDelivery $delivery): array => [
+                'guestId' => $delivery->recipientId->toRfc4122(),
+                'name' => $delivery->name,
+                'reason' => $delivery->notSent?->value,
+            ]),
+            'toldByWhatsApp' => $plan->toldByWhatsApp(),
+            'insteadOfTexts' => $plan->insteadOfTexts,
+            'cantBeToldByWhatsApp' => Vec\map($plan->cantBeToldByWhatsApp(), static fn (PlannedDelivery $delivery): array => [
+                'guestId' => $delivery->recipientId->toRfc4122(),
+                'name' => $delivery->name,
+                'reason' => $delivery->notSent?->value,
+            ]),
+            'textsWaiting' => $plan->textsWaiting(),
+            'textsHeld' => $plan->textsHeld(),
+            'whatsAppWaiting' => $plan->whatsAppWaiting(),
+            'whatsAppHeld' => $plan->whatsAppHeld(),
+            'peopleWaiting' => $plan->peopleWaiting(),
+            'credits' => $plan->credits(),
+            'alreadyInvited' => $plan->alreadyInvited,
+            'alreadyInvitedChoice' => $plan->choice,
+            'rates' => $this->checkedRateSealer->seal($event->getId(), $plan->rates),
+        ];
+    }
+
+    /** @return Type\TypeInterface<string> */
+    private static function kindType(): Type\TypeInterface
+    {
+        return Type\union(Type\literal_scalar(GuestMessageKind::Message->value), Type\literal_scalar(GuestMessageKind::Invitation->value));
+    }
+
+    /** @return array{Event, GuestMessage} */
+    private function eventAndMessage(string $eventId, string $messageId): array
+    {
+        $event = $this->event($eventId);
+
+        return [$event, $this->guestMessageRepository->findOneOn($event, $messageId) ?? throw ApiException::notFound('access.not_found')];
+    }
+
+    /** A time as the pages write it, turned to UTC; null when it does not read as one, so a press left out runs its twenty seconds from now. */
+    private static function instant(?string $at): ?DateTimeImmutable
+    {
+        if (null === $at) {
+            return null;
+        }
+
+        $parsed = DateTimeImmutable::createFromFormat(\DATE_ATOM, $at) ?: DateTimeImmutable::createFromFormat('Y-m-d\\TH:i:s.vP', $at);
+
+        return false === $parsed ? null : $parsed->setTimezone(new DateTimeZone('UTC'));
+    }
+
+    private function moment(?string $at): ?DateTimeImmutable
+    {
+        if (null === $at) {
+            return null;
+        }
+
+        return self::instant($at) ?? throw ApiException::validation([$this->guestMessageSender->violation('at', 'validation.guest_message_later_required', code: 'later_required')]);
+    }
+
+    /** @return Type\TypeInterface<string> */
+    private static function audienceType(): Type\TypeInterface
+    {
+        return Type\union(Type\literal_scalar(GuestMessage::ALL), Type\literal_scalar(GuestMessage::CHOSEN), Type\literal_scalar(GuestMessage::CONDITIONS));
+    }
+
+    private function managesGuests(Event $event): bool
+    {
+        return $this->membershipDirectory->grantsOnEvent($this->user(), $event->getOrganisation()->getId(), $event->getId())?->holds(Permission::GuestsManage) ?? false;
+    }
+
+    private function event(string $id): Event
+    {
+        return $this->eventRepository->find($id) ?? throw ApiException::notFound('access.not_found');
+    }
+
+    private function user(): User
+    {
+        $user = $this->security->getUser();
+
+        return $user instanceof User ? $user : throw new ApiException(ErrorCode::Unauthenticated, 'access.sign_in');
+    }
+}

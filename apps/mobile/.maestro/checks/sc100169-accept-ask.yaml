@@ -1,0 +1,17 @@
+# sc-100169: Accept an invitation into an organisation with every team seat in use, from no organisation, at ${ORIENT}: the refusal with Ask an owner and Not now only, then Ask an owner sent. Needs ${METRO_URL}, ${ORIENT}; signed in as an invitee in no organisation with one pending invitation.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/
+- extendedWaitUntil: { visible: 'Accept and join', timeout: 30000 }
+- tapOn: 'Accept and join'
+- extendedWaitUntil: { visible: { id: '.*seatsFull\.ask' }, timeout: 15000 }
+- assertVisible: { id: '.*seatsFull\.back' }
+- assertNotVisible: { id: '.*seatsFull\.(withdraw|removeMember|inApp)' }
+- waitForAnimationToEnd
+- takeScreenshot: refusal
+- tapOn: { id: '.*seatsFull\.ask' }
+- extendedWaitUntil: { visible: { id: '.*seatsFull\.ask\.sent' }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: sent

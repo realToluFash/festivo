@@ -1,0 +1,14 @@
+# sc-29978: Today's top in the batch language, the run-of-show Now with its arrived figure, for the side-by-side pair with the demo's top.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/
+- extendedWaitUntil:
+    visible: '{{t:todayScreen.tab.today}}'
+    timeout: 45000
+- tapOn: '{{t:todayScreen.tab.today}}'
+- extendedWaitUntil:
+    visible: '{{t:todayScreen.openRunOfShow}}'
+    timeout: 45000
+- waitForAnimationToEnd
+- assertVisible: '{{t:todayScreen.openRunOfShow}}'
+- takeScreenshot: now

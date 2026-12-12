@@ -1,0 +1,11 @@
+# sc-95657: the tablet's Design demo of the Briefing, state ${STATE}, in ${ORIENT}. P prefixes the screenshot.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=staff&briefing=${STATE}
+- extendedWaitUntil:
+    visible:
+      id: briefing.card
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ${P}
