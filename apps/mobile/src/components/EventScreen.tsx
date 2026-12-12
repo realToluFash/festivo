@@ -50,6 +50,7 @@ import {
   heldOverScreen,
   outsideArea,
   outsideOn,
+  shownPlaces,
   readsOverview,
   wayBack,
 } from '../kit/outsideEvent.ts';
@@ -68,6 +69,8 @@ import { useLayout } from '../layout/useLayout.ts';
 import { rereadAccount, switchOrganisation, useSignedIn } from '../signedIn.ts';
 import { tokens } from '../theme/tokens.ts';
 import { AppFrame } from './AppFrame.tsx';
+import { AssistantSheet } from './assistant/AssistantFrame.tsx';
+import { EventAssistant } from './assistant/EventAssistant.tsx';
 import { BellRow } from './BellButton.tsx';
 import { SwitchedNotice } from './SwitchedNotice.tsx';
 import { bodyEdges } from './bodyEdges.ts';
@@ -638,7 +641,7 @@ export function EventScreen({
   // Seating says offline in its own band or pill, with the time its plan was read (sc-5034).
   const ownOffline = ownBar || (area === 'seating' && !noSeating);
 
-  return (
+  const frame = (
     <AppFrame
       current="events"
       title={t(`eventNav.${area}`)}
@@ -875,6 +878,23 @@ export function EventScreen({
         />
       )}
     </AppFrame>
+  );
+
+  return (
+    <EventAssistant
+      on={event != null && top.inEvent && account != null}
+      eventId={eventId}
+      eventName={event?.name ?? ''}
+      organisationId={event?.organisationId ?? null}
+      userId={account?.id ?? ''}
+      area={area}
+      shown={shownPlaces(outside?.role ?? null, hiddenAreas)}
+      onArea={chooseArea}
+      readsGuests={event?.permissions.includes('guests.read') === true}
+    >
+      {frame}
+      <AssistantSheet />
+    </EventAssistant>
   );
 }
 

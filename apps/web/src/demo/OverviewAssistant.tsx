@@ -1,7 +1,6 @@
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
 
-import { Glyph } from '../components/Glyph.tsx';
 import type { Tell } from '../components/SettingsParts.tsx';
 import { AssistantFrame, QuestionsOnly, Sparkle } from './AssistantPanel.tsx';
 import { costLine } from './assistantDraft.ts';
@@ -30,7 +29,6 @@ function pathOf(eventId: string, to: Target): string {
 
 function BitView({ bit, eventId }: { bit: Bit; eventId: string }) {
   if (bit.kind === 'text') return bit.text;
-  if (bit.kind === 'label') return <strong className="oa-label">{bit.text}</strong>;
 
   return (
     <Link className="ap-link" to={pathOf(eventId, bit.to)}>
@@ -57,11 +55,8 @@ function AnswerView({ answer, eventId }: { answer: Answer; eventId: string }) {
             ))}
           </ul>
         ) : (
-          <p key={at} className={block.kind === 'status' ? 'oa-status' : undefined}>
-            {block.kind === 'status' && <Glyph name="info" size={16} weight={2.2} />}
-            <span>
-              <Bits bits={block.bits} eventId={eventId} />
-            </span>
+          <p key={at}>
+            <Bits bits={block.bits} eventId={eventId} />
           </p>
         ),
       )}

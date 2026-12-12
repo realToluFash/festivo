@@ -1,11 +1,25 @@
-import { ApiError, AssistantCutOff } from '@soirely/api-client';
+import { AssistantCutOff } from '@soirely/api-client';
 import {
   type AnswerBlock,
   type AnswerLinkScope,
   type AnswerPart,
+  type AssistantTurn,
+  type Conversation,
+  type Notice,
+  type TurnEnd,
   answerBlocks,
   answerGuestName,
   answerSpokenText,
+  askable as canSend,
+  isFull,
+  messagesOf,
+  noticeAfterTyping,
+  offersTryAgain,
+  refusalOf,
+  retryable,
+  showsWorking,
+  turnOf,
+  workingWords,
 } from '@soirely/domain';
 import {
   type ReactNode,
@@ -25,23 +39,11 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { api } from '../../../api.ts';
-import { retryAfterMs } from '../../../codeCheck.ts';
 import { AssistantMark } from '../../../components/AssistantMark.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
 import type { NavArea } from '../../../components/eventSideAreas.ts';
 import { canOn, useSession } from '../../../session.ts';
-import {
-  type AssistantTurn,
-  type Conversation,
-  type TurnEnd,
-  WORKING_FROM_S,
-  durationWords,
-  freshConversation,
-  isFull,
-  keepConversation,
-  keptConversation,
-  messagesOf,
-} from './assistantConversation.ts';
+import { freshConversation, keepConversation, keptConversation } from './assistantConversation.ts';
 import { eventAreaPath, shownAreas, useShownEvent } from './EventNav.tsx';
 import './assistantPanel.css';
 
@@ -50,8 +52,6 @@ const OFF_CHECK_MS = 45_000;
 
 /** Every area is Explains only until its flow lands (sc-3992 to sc-3996, sc-108). */
 const CONTEXT = 'organiser';
-
-type Notice = 'busy' | 'busy429' | 'refused' | 'failed';
 
 interface Shared {
   eventId: string;
@@ -374,21 +374,13 @@ function Panel({
   const refusedWith = (error: unknown, question: string, sessionId: string) => {
     if (!live.current) return;
     settle();
-    if (error instanceof ApiError && error.is('assistant_off')) return shared.setOff();
-    if (error instanceof ApiError && error.is('assistant_unavailable'))
-      return shared.setUnavailable();
+    const refusal = refusalOf(error);
+    if (refusal.kind === 'off') return shared.setOff();
+    if (refusal.kind === 'unavailable') return shared.setUnavailable();
     if (session.current !== sessionId) return;
     setTyped(question);
-    if (error instanceof ApiError && error.status === 429) {
-      setNotice('busy429');
-      setHeldFor(retryAfterMs(error));
-    } else if (error instanceof ApiError && error.is('assistant_busy')) {
-      setNotice('busy');
-    } else if (error instanceof ApiError && error.is('assistant_refused')) {
-      setNotice('refused');
-    } else {
-      setNotice('failed');
-    }
+    setNotice(refusal.notice);
+    if (refusal.notice === 'busy429') setHeldFor(refusal.holdMs);
   };
 
   const ask = (question: string, keepTyped = false) => {
@@ -420,13 +412,7 @@ function Panel({
       .then(
         (answer) => {
           if (!live.current || asked.signal.aborted || session.current !== sessionId) return;
-          const names = nameOf(answer.references);
-          const turn: AssistantTurn = {
-            question,
-            answer: answer.text,
-            lookedAt: answer.lookedAt,
-            names,
-          };
+          const turn = turnOf(question, answer);
           setConversation((now) =>
             now.sessionId === sessionId ? { ...now, turns: [...now.turns, turn] } : now,
           );
@@ -451,15 +437,13 @@ function Panel({
 
   if (!open) return null;
 
-  const busy = notice === 'busy' || notice === 'busy429';
-  const again = busy || notice === 'failed';
-  const askable = typed.trim() !== '' && online && pending == null && !again;
+  const again = offersTryAgain(notice);
+  const askable = canSend({ typed, online, pending, notice, full });
   const send = () => {
     if (askable) ask(typed.trim());
   };
   const retry = () => {
-    if (heldFor > 0 || !online || pending != null || typed.trim() === '') return;
-    ask(typed.trim());
+    if (retryable({ typed, online, pending, heldMs: heldFor })) ask(typed.trim());
   };
   const restart = () => {
     asking.current?.abort();
@@ -489,7 +473,7 @@ function Panel({
   const empty = turns.length === 0 && pending == null;
   const statusLine = !online
     ? t('assistant.offline')
-    : busy
+    : notice === 'busy' || notice === 'busy429'
       ? t('assistant.busy')
       : notice === 'refused'
         ? t('assistant.refused')
@@ -497,8 +481,8 @@ function Panel({
           ? t('assistant.failed')
           : null;
   const working =
-    pending != null && written === '' && elapsed >= WORKING_FROM_S
-      ? t('assistant.working', { duration: durationWords(elapsed, i18n.language) })
+    pending != null && written === '' && showsWorking(elapsed)
+      ? t('assistant.working', { duration: workingWords(elapsed, i18n.language) })
       : null;
 
   return (
@@ -625,8 +609,7 @@ function Panel({
                 aria-describedby={statusLine != null ? noticeId : undefined}
                 onChange={(changed) => {
                   setTyped(changed.target.value);
-                  if (notice === 'busy' || notice === 'refused' || notice === 'failed')
-                    setNotice(null);
+                  setNotice(noticeAfterTyping(notice));
                 }}
                 onKeyDown={(key) => {
                   if (key.key === 'Enter' && !key.shiftKey && !key.nativeEvent.isComposing) {
