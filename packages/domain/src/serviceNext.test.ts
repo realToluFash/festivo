@@ -849,6 +849,28 @@ describe('asked at the table, on Next (sc-59426)', () => {
       ).toEqual([]);
     });
 
+    it('keeps an answer but doesn’t change it once the item is available again', () => {
+      const seated = order('a1', 'toServe', { owed: [owed()], replacements: answered() });
+      const back = main(seated, 'answered');
+      const items = back.items.map((one) =>
+        one.key === 'chicken' ? { ...one, state: 'ready' as const } : one,
+      );
+
+      expect(at(floor([back]))).toMatchObject([{ answer: { with: 'beef', changeable: true } }]);
+      expect(at(floor([{ ...back, items }]))).toEqual([
+        { course: 'main', item: 'chicken', answer: { with: 'beef', changeable: false } },
+      ]);
+    });
+
+    it('offers no change to an answer from an earlier run-out once the item has run out again', () => {
+      const seated = order('a1', 'toServe', { owed: [owed()], replacements: answered() });
+      const again = asked([table('Table 2', [guest('a', 1, seated)])], {
+        chicken: [ask('b', '2027-03-06T20:02:00Z')],
+      });
+
+      expect(at(floor([again]))).toEqual([]);
+    });
+
     it('asks about an owed item of an earlier course after a later one is fired', () => {
       const waiting = served({ owed: [owed()], waitingForChoice: ['chicken'] });
       const read = floor([main(waiting, null), dessert()]);

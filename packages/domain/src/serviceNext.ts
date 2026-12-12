@@ -381,10 +381,10 @@ export function seatAsks(
       const open = askedAbout(course, guest, item.key);
       if (open != null) return [{ ...about, ask: open, answer: null }];
 
-      const own = item.state === 'runOut' ? ownAnswer(guest.order, item.key) : null;
+      const own = ownAnswer(guest.order, item.key);
       const ask = item.asks?.find((one) => one.guestId === guestId && one.ended === 'answered');
       if (own == null || ask == null) return [];
-      const changeable = canChange(guest.order, own.plates);
+      const changeable = item.state === 'runOut' && canChange(guest.order, own.plates);
       if (course.course.id !== table.courseId && !changeable) return [];
 
       return [{ ...about, ask, answer: { with: own.with, changeable } }];
