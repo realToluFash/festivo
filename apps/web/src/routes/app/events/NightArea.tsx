@@ -482,6 +482,17 @@ function Night({
     else setRefocus({ row: null });
   };
   const leaveMove = () => {
+    const step = move.step;
+    if (step?.kind === 'deleted') {
+      settle();
+      handOver(
+        () =>
+          (step.back == null ? undefined : rows.get(step.back)) ??
+          document.getElementById('nt-later') ??
+          cards.current,
+      );
+      return;
+    }
     if (!inLater) {
       setChosen(null);
       move.cancel();
@@ -606,6 +617,21 @@ function Night({
             rows={rows}
           />
         </div>
+        {moveOpen && move.step?.kind === 'deleted' && move.moving != null && (
+          <aside ref={panel} className="nt-panel" aria-label={move.moving.title}>
+            <MovePanel
+              title={move.moving.title}
+              move={{
+                step: move.step,
+                busy: move.busy,
+                onPlace: move.choose,
+                onMove: () => void applyMove(),
+                onLeave: leaveMove,
+              }}
+              onClose={leaveMove}
+            />
+          </aside>
+        )}
         {chosenRow != null && view != null && (
           <aside ref={panel} className="nt-panel" aria-label={chosenRow.item.title}>
             <Chosen
@@ -825,7 +851,7 @@ function Cards({
       </div>
       <section className="nt-card" aria-labelledby="nt-later">
         <div>
-          <h2 id="nt-later" className="nt-label">
+          <h2 id="nt-later" className="nt-label" tabIndex={-1}>
             {t('night.later')}
           </h2>
           <p className="nt-muted">{t('night.laterNote')}</p>
@@ -1086,6 +1112,49 @@ function LaterLine({
   );
 }
 
+function PanelHead({ title, onClose }: { title: string; onClose: () => void }) {
+  const { t } = useTranslation();
+
+  return (
+    <div className="nt-panel-head">
+      <h2>{title}</h2>
+      <button type="button" className="nt-close" aria-label={t('schedule.close')} onClick={onClose}>
+        <Glyph name="clear" size={20} weight={2.4} />
+      </button>
+    </div>
+  );
+}
+
+/** The chosen item's Move in the panel; its title outlives the item when it is deleted under Move (#154583). */
+function MovePanel({
+  title,
+  move,
+  onClose,
+}: {
+  title: string;
+  move: Omit<ChosenMove, 'can' | 'onOpen' | 'step'> & { step: MoveStep };
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <>
+      <PanelHead title={t('night.moveNamed', { title })} onClose={onClose} />
+      <MoveSteps
+        title={title}
+        lead
+        step={move.step}
+        busy={move.busy}
+        times={null}
+        leave={t('night.leaveIt')}
+        onPlace={move.onPlace}
+        onMove={move.onMove}
+        onCancel={move.onLeave}
+      />
+    </>
+  );
+}
+
 interface ChosenMove {
   can: boolean;
   step: MoveStep | null;
@@ -1114,32 +1183,10 @@ function Chosen({
   const { t } = useTranslation();
   const clock = useClock();
   const { item } = row;
-  const head = (title: string) => (
-    <div className="nt-panel-head">
-      <h2>{title}</h2>
-      <button type="button" className="nt-close" aria-label={t('schedule.close')} onClick={onClose}>
-        <Glyph name="clear" size={20} weight={2.4} />
-      </button>
-    </div>
-  );
+  const head = (title: string) => <PanelHead title={title} onClose={onClose} />;
 
   if (move.step != null)
-    return (
-      <>
-        {head(t('night.moveNamed', { title: item.title }))}
-        <MoveSteps
-          title={item.title}
-          lead
-          step={move.step}
-          busy={move.busy}
-          times={null}
-          leave={t('night.leaveIt')}
-          onPlace={move.onPlace}
-          onMove={move.onMove}
-          onCancel={move.onLeave}
-        />
-      </>
-    );
+    return <MovePanel title={item.title} move={{ ...move, step: move.step }} onClose={onClose} />;
 
   return (
     <>

@@ -754,6 +754,31 @@ describe('Move on the night (sc-3894)', () => {
         { status: 412, headers: { 'Content-Type': 'application/problem+json' } },
       );
 
+  it('keeps Move open on the amber line with Leave it only when a 412 has its item deleted', async () => {
+    await cakeAfterSpeeches({ [MOVES]: changedUnder([ARRIVE, DINNER, SPOKEN, DANCE]) });
+    await act(async () => {
+      fireEvent.click(within(panel()).getByRole('button', { name: 'Move' }));
+    });
+
+    const line = within(panel()).getByRole('alert');
+    expect(line.textContent).toBe(
+      'Cake cutting was deleted after Move was opened. Nothing was moved.',
+    );
+    await waitFor(() => expect(document.activeElement).toBe(line));
+    expect(
+      within(panel())
+        .getAllByRole('button')
+        .map((one) => one.getAttribute('aria-label') ?? one.textContent),
+    ).toEqual(['Close', 'Leave it']);
+
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Leave it' }));
+
+    expect(screen.queryByRole('complementary', { name: 'Cake cutting' })).toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Later' })),
+    );
+  });
+
   it.each([
     [
       'the item before it starts, so it is Next',
