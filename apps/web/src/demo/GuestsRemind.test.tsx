@@ -199,6 +199,17 @@ describe('Send reminder on a guest’s details (sc-3981)', () => {
     expect(chips()).toEqual(['Dr Emeka Nwosu']);
   });
 
+  it('offers none to door staff who open a guest with no reply', SLOW, async () => {
+    await guests('/demo/guests?state=staffBefore');
+
+    fireEvent.click(screen.getByRole('link', { name: /^Dr Emeka Nwosu/u }));
+
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Dr Emeka Nwosu' }, WAIT),
+    ).toBeDefined();
+    expect(screen.queryByRole('button', { name: /^Send reminder/u })).toBeNull();
+  });
+
   it.each(['guestComing', 'notYetInvited', 'guestNoMessages', 'needsViewer', 'flaggedViewer'])(
     'offers none on %s',
     SLOW,

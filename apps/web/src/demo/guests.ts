@@ -2248,7 +2248,7 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
     case 'viewer':
       return { ...start, ...CAN_VIEW, pane: guestPane('kwame') };
     case 'staffBefore':
-      return { ...start, role: 'staff' };
+      return { ...start, role: 'staff', messages: false };
     case 'onTheDay':
       return { ...start, clock: CLOCK_DAY1, card: 'day1', list: [...start.list, WALK_IN] };
     case 'secondDay':
