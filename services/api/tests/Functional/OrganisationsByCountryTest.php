@@ -17,13 +17,18 @@ use App\Tests\ApiTestCase;
 use App\Tests\Double\RecordingLogger;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
+use Override;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psl\File;
+use Psl\Filesystem;
 use Psl\Str;
+use Psl\Type;
 use Psl\Vec;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Uid\Uuid;
+use UnexpectedValueException;
 
 final class OrganisationsByCountryTest extends ApiTestCase
 {
@@ -33,6 +38,19 @@ final class OrganisationsByCountryTest extends ApiTestCase
     private const string COUNTRIES_READ = __DIR__ . '/../../config/legal/countries-read.yaml';
 
     private int $accounts = 0;
+
+    /** @var list<non-empty-string> */
+    private array $writtenFiles = [];
+
+    #[Override]
+    protected function tearDown(): void
+    {
+        foreach ($this->writtenFiles as $path) {
+            Filesystem\delete_file($path);
+        }
+
+        parent::tearDown();
+    }
 
     #[Test]
     public function theStorysCasesAlertForTheFifthKenyanAndTheFirstCanadianContractAndNotOnceKenyaIsRead(): void
@@ -95,6 +113,17 @@ final class OrganisationsByCountryTest extends ApiTestCase
         self::assertSame($before, Vec\map(['organisations', 'subscriptions', 'billing_accounts', 'contracts'], static fn (string $table): array => $connection->fetchAllAssociative(Str\format('SELECT * FROM %s ORDER BY id', $table))));
     }
 
+    #[Test]
+    #[TestWith(['UK'])]
+    #[TestWith(['ke'])]
+    public function aCodeThatIsNotACountryInTheListStopsTheCount(string $code): void
+    {
+        $this->expectException(UnexpectedValueException::class);
+        $this->expectExceptionMessage(Str\format('The countries legal has read include %s, which is not a country.', $code));
+
+        new OrganisationsByCountry(self::service(Connection::class), new RecordingLogger(), new OwnOrganisations(null), $this->countriesReadWith($code));
+    }
+
     /** @return list<string> */
     private function critical(?string $ownOrganisations, string $countriesRead = self::COUNTRIES_READ): array
     {
@@ -112,8 +141,9 @@ final class OrganisationsByCountryTest extends ApiTestCase
 
     private function countriesReadWith(string $country): string
     {
-        $path = Str\format('%s/countries-read-%s.yaml', \sys_get_temp_dir(), Uuid::v4()->toRfc4122());
+        $path = Type\non_empty_string()->coerce(Str\format('%s/countries-read-%s.yaml', \sys_get_temp_dir(), Uuid::v4()->toRfc4122()));
         File\write($path, File\read(self::COUNTRIES_READ) . Str\format("    - %s\n", $country));
+        $this->writtenFiles[] = $path;
 
         return $path;
     }
