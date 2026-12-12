@@ -133,6 +133,14 @@ export function rangeWords(t: TFunction, budget: EventBudget, locale: string): s
   return low === high ? low : t('eventBudget.range', { low, high });
 }
 
+/** Under the card's figure, chosen from the figures as printed: one says replies do not change it, two say which is which (sc-149071). */
+export function figureLine(t: TFunction, budget: EventBudget, locale: string): string {
+  return wholeMoney(budget.confirmed, budget.currency, locale) ===
+    wholeMoney(budget.potential, budget.currency, locale)
+    ? t('eventBudget.payers.fixedShare')
+    : t('eventBudget.rangeLine');
+}
+
 /** Figures that are not live: why the strip says so, and whether Try again or "Getting the latest…" sits under it (sc-93 #136337). */
 export interface Stale {
   notUpdated: boolean;

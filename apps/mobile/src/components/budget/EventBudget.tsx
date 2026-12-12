@@ -46,6 +46,7 @@ import {
   cardSentence,
   dayWords,
   dueSoonestFirst,
+  figureLine,
   planRows,
   rangeWords,
   staleOf,
@@ -761,7 +762,7 @@ function BudgetCard({
         </View>
       )}
       <CardSays text={rangeWords(t, budget, locale)} size={FIGURE[kind]} heading />
-      <OnCard text={t('eventBudget.rangeLine')} />
+      <OnCard text={figureLine(t, budget, locale)} />
       {says != null && <OnCard text={says} strong />}
     </SummaryCard>
   );
