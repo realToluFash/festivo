@@ -313,7 +313,11 @@ final class AssistantTest extends ApiTestCase
         foreach ($files as $file) {
             $settings = \parse_ini_file($file) ?: [];
 
-            self::assertLessThanOrEqual(30, (int) ($settings['max_execution_time'] ?? 30), $file . ' raises PHP\'s 30 s for every request');
+            self::assertThat(
+                (int) ($settings['max_execution_time'] ?? 30),
+                self::logicalAnd(self::greaterThanOrEqual(1), self::lessThanOrEqual(30)),
+                $file . ' raises PHP\'s 30 s for every request, or lifts it with 0',
+            );
         }
     }
 
