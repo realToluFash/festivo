@@ -39,6 +39,7 @@ export * from './outsideEvents.ts';
 export * from './phone.ts';
 export * from './forms.ts';
 export * from './consultations.ts';
+export * from './enquiryEvent.ts';
 export * from './enquiryRules.ts';
 export * from './recovery.ts';
 export * from './signInMethods.ts';

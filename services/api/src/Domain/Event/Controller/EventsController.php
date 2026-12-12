@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Event\Controller;
 
+use App\Domain\Enquiry\EnquiryOrigin;
 use App\Domain\Event\EventCreator;
 use App\Domain\Event\EventDuplicator;
 use App\Domain\Event\EventEditor;
@@ -68,6 +69,7 @@ final readonly class EventsController
         private ThankYouEditor $thankYouEditor,
         #[AutowireIterator(EventDatesMovedInterface::TAG)]
         private iterable $datesMovedListeners,
+        private EnquiryOrigin $enquiryOrigin,
     ) {
     }
 
@@ -275,7 +277,10 @@ final readonly class EventsController
 
     private function tagged(Event $event): JsonResponse
     {
-        return new JsonResponse(['event' => $this->eventSerialiser->event($event, $this->grantsOn($event))], Response::HTTP_OK, ['ETag' => EntityTag::of($event->getVersion())]);
+        return new JsonResponse([
+            'event' => $this->eventSerialiser->event($event, $this->grantsOn($event)),
+            'fromEnquiry' => $this->enquiryOrigin->of($event, $this->user()),
+        ], Response::HTTP_OK, ['ETag' => EntityTag::of($event->getVersion())]);
     }
 
     private function grantsOn(Event $event): Grants
