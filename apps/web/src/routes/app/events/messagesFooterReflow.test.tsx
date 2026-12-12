@@ -1,13 +1,19 @@
 import { render } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
+import { setLanguage } from '../../../i18n/index.ts';
 import { cssRule, stylesheet } from '../../../test-styles.ts';
+import { NoteBox } from './MessagesInvite.tsx';
 import { WholeWords } from './WholeWords.tsx';
 
 const SHEET = stylesheet(import.meta.dirname, 'messages.css');
 const NARROW = SHEET.slice(SHEET.indexOf('@container mg-composer (width < 28rem)'));
 
 describe('the composer’s footer wherever the composer is narrow (sc-159620)', () => {
+  afterEach(async () => {
+    await setLanguage('en');
+  });
+
   it('measures the footer against the composer’s own width, not the window’s', () => {
     expect(cssRule('.mg-composer', SHEET)).toContain('container: mg-composer / inline-size;');
   });
@@ -33,5 +39,27 @@ describe('the composer’s footer wherever the composer is narrow (sc-159620)', 
       'e-mail',
     ]);
     expect(cssRule('.mg-whole', SHEET)).toContain('white-space: nowrap;');
+  });
+
+  it('keeps the Invitation hint’s e-mail whole beside send in French', async () => {
+    await setLanguage('fr');
+    const { container } = render(
+      <NoteBox
+        note=""
+        wrong={null}
+        held={false}
+        off={undefined}
+        refused={null}
+        previewOff={null}
+        onNote={() => {}}
+        onBlur={() => {}}
+        onSend={() => {}}
+        onPreview={() => {}}
+      />,
+    );
+
+    expect(
+      [...container.querySelectorAll('.mg-goes-page > .mg-whole')].map((one) => one.textContent),
+    ).toEqual(['e-mail']);
   });
 });
