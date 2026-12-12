@@ -46,7 +46,7 @@ import {
   useWindowOrigin,
 } from '../components/Screen.tsx';
 import { watchTurn } from '../components/turnWatch.ts';
-import { dockInline, stepAvoidsKeys, stepFoot } from '../kit/keyboard.ts';
+import { dockInline, sheetPinnedBelowTop, stepAvoidsKeys, stepFoot } from '../kit/keyboard.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { glide } from '../motion.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
@@ -166,8 +166,7 @@ export function StepBar({ step, steps }: { step: number; steps: number }) {
   );
 }
 
-/** Where UIKit pins a sheet too tall to clear the keys, under the status bar: 14pt on iPadOS 26, taken a little lower so the foot never runs under. */
-const SHEET_LIFTED_GAP = tokens.spaceXl;
+const SHEET_PINNED = sheetPinnedBelowTop(Platform.OS, Platform.Version);
 
 export function StepScreen({
   nav,
@@ -206,7 +205,7 @@ export function StepScreen({
     edge: tokens.spaceLg,
   });
   const page = useRef<ViewInstance>(null);
-  const sheetTop = inSheet ? insets.top + SHEET_LIFTED_GAP : 0;
+  const sheetTop = inSheet ? insets.top + SHEET_PINNED : 0;
   const origin = useWindowOrigin();
   // Neither avoiding view hears of keys already up as a screen opens, and UIKit lifts an iPad's sheet only to the top, where a tall one still runs under them.
   const { cover, measure: measureCover } = useKeysCover(page, origin, {
