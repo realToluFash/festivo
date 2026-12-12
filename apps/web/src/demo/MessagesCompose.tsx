@@ -817,7 +817,7 @@ function CheckBody({
   waits: ReturnType<typeof waitsOf> | null;
   waiting: boolean;
   onSeeAll: () => void;
-  onGo?: () => void;
+  onGo?: (() => void) | undefined;
 }) {
   const { act } = useInbox();
 

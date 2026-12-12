@@ -18,7 +18,7 @@ export function WaitBlock({
   waits: Waits;
   off?: boolean;
   /** The check's own Send, so a way past is refused wherever the check's Send is (sc-156159). */
-  onGo?: () => void;
+  onGo?: (() => void) | undefined;
 }) {
   const { act, tell, to } = useInbox();
   const billing = billingOf(to.state);
