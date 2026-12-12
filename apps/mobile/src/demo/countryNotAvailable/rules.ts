@@ -1,4 +1,4 @@
-import { type Device, type Walk, freshWalk } from '../../kit/createWalk.ts';
+import { type Device, type Walk, back, freshWalk } from '../../kit/createWalk.ts';
 import { SAMPLE_DEVICE, SAMPLE_NAME } from '../createOrg/CreateWalk.ts';
 
 /** Countries Soirely is not released in (owner, 11 Dec): founding there creates nothing. */
@@ -64,12 +64,19 @@ export function notAvailableStateOf(param: string | undefined): NotAvailableStat
   return NOT_AVAILABLE_STATES.find((state) => state === param) ?? null;
 }
 
+export type Landing = 'search' | 'question' | 'name';
+
 export interface NotAvailableOpening {
   walk: Walk;
-  focus: 'search' | 'question';
+  focus: Landing;
   /** Chosen by a tap it is an alert; opened on it from the device it is plain text, there from the start. */
   announce: boolean;
   toPick: boolean;
+}
+
+/** Back from step 3: Nigeria's step 2 again, the country as picked, the question first. */
+export function backFromReady(walk: Walk): NotAvailableOpening {
+  return { walk: back(walk), focus: 'question', announce: false, toPick: true };
 }
 
 export function openingOf(state: NotAvailableState): NotAvailableOpening {

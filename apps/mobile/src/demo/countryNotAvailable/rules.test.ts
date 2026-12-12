@@ -9,6 +9,7 @@ import {
   notAvailable,
   notAvailableLine,
   notAvailableStateOf,
+  backFromReady,
   openingOf,
   refusedChange,
 } from './rules.ts';
@@ -67,6 +68,18 @@ describe('step 2 of the walk', () => {
     );
     expect(notAvailableStateOf('country')).toBeNull();
     expect(notAvailableStateOf(undefined)).toBeNull();
+  });
+});
+
+describe('Back from step 3', () => {
+  it('opens Nigeria’s step 2 again, the country kept and the question first', () => {
+    const ready = { ...openingOf('country-not-available').walk, country: 'PT', step: 3 as const };
+    const again = backFromReady(ready);
+
+    expect(again.walk.step).toBe(2);
+    expect(again.walk.country).toBe('PT');
+    expect(again.focus).toBe('question');
+    expect(again.announce).toBe(false);
   });
 });
 

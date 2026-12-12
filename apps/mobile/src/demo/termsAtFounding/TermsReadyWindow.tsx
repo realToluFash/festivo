@@ -39,6 +39,7 @@ export function TermsReadyWindow({
   create,
   onClose,
   onCreated,
+  onBack = onClose,
 }: {
   walk: Walk;
   terms: TermsMode;
@@ -49,6 +50,8 @@ export function TermsReadyWindow({
   create: (walk: Walk) => Promise<WalkAnswer<Walk>>;
   onClose: () => void;
   onCreated: (made: Walk) => void;
+  /** Where Back goes; sc-150522's demo closes the walk, sc-150613's goes back to its own step 2. */
+  onBack?: () => void;
 }) {
   const { t } = useTranslation();
   const { kind } = useLayout();
@@ -107,7 +110,7 @@ export function TermsReadyWindow({
   }, []);
 
   useSystemBack(true, () => {
-    if (!creating) onClose();
+    if (!creating) onBack();
   });
 
   // Today's focus effect turns the bar light on coming back from Terms; this one runs after it. Putting statusBar back on blur would turn the Terms page light.
@@ -180,7 +183,7 @@ export function TermsReadyWindow({
         >
           <View style={styles.navSide}>
             {!creating && (
-              <NavAction label={t('steps.back')} back onPress={onClose} testID="createWalk.back" />
+              <NavAction label={t('steps.back')} back onPress={onBack} testID="createWalk.back" />
             )}
           </View>
           <Progress step={3} words={stepWords} align="center" duration={240} reduced={reduced} />
@@ -243,7 +246,7 @@ export function TermsReadyWindow({
                       height={tokens.sizeHitPhonePrimary}
                       size={15}
                       full={false}
-                      onPress={onClose}
+                      onPress={onBack}
                       testID="createWalk.back"
                     />
                   )}

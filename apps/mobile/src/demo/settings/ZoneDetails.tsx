@@ -50,6 +50,7 @@ import {
 import { useLeaveAsk } from '../../components/useLeaveAsk.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { ZoneSearchList } from '../zoneRow/ZoneLists.tsx';
+import { NotAvailableLine } from '../countryNotAvailable/NotAvailableLine.tsx';
 import { refusedChange } from '../countryNotAvailable/rules.ts';
 import type { ZoneLanguage } from '../zoneRow/zoneRows.ts';
 
@@ -289,6 +290,7 @@ export function ZoneDetailsScreen({
     const { label, testID } = pickers[field];
     const chosen = choiceName(choices, field, picked[field], t('orgGeneral.currencyPlaceholder'));
     const error = errors[field];
+    const notAvailable = field === 'countryCode' && error != null;
 
     return (
       <View>
@@ -305,11 +307,24 @@ export function ZoneDetailsScreen({
               setGiven({ ...typed.current });
               setPicking(field);
             }}
-            accessibilityLabel={`${label}, ${chosen}`}
+            accessibilityLabel={
+              notAvailable ? `${label}, ${chosen}, ${error}` : `${label}, ${chosen}`
+            }
             testID={testID}
           />
         </PickerEdge>
-        {error != null && <FieldError message={error} />}
+        {notAvailable ? (
+          <View style={styles.notAvailable}>
+            <NotAvailableLine
+              words={error}
+              announce
+              answer={picked.countryCode}
+              testID="orgGeneral.country.notAvailable"
+            />
+          </View>
+        ) : (
+          error != null && <FieldError message={error} />
+        )}
       </View>
     );
   };
@@ -399,4 +414,5 @@ function changeCount(
 
 const styles = StyleSheet.create({
   group: { gap: tokens.spaceHair, paddingTop: tokens.spaceXs },
+  notAvailable: { paddingTop: tokens.spaceSm },
 });

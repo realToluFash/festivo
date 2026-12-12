@@ -177,6 +177,7 @@ function FoundOrganisation() {
             disabled={saving}
             wrong={noCountry || refused != null}
             pickerRef={picker}
+            line={refused}
             testID="demo.country"
           />
         </Field>
@@ -297,6 +298,7 @@ function OwnOrganisation() {
           }}
           wrong={noCountry || refused != null}
           pickerRef={picker}
+          line={refused}
           testID="demo.country"
         />
         {noCountry && <Says words={COUNTRY_BLANK} />}

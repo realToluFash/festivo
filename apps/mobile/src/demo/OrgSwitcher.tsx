@@ -30,10 +30,11 @@ import { NotAvailableWindow } from './countryNotAvailable/NotAvailableWindow.tsx
 import {
   type NotAvailableOpening,
   type NotAvailableState,
+  backFromReady,
   openingOf,
 } from './countryNotAvailable/rules.ts';
 import { inModal } from '../kit/anchoredMenu.ts';
-import { type Walk, type WalkAnswer, back as walkBack, freshWalk } from '../kit/createWalk.ts';
+import { type Walk, type WalkAnswer, freshWalk } from '../kit/createWalk.ts';
 import {
   type CreateState,
   SAMPLE_CURRENCIES,
@@ -317,6 +318,7 @@ export function OrgSwitcherProvider({
   }, []);
   const onCancelWalk = useCallback(() => setWalkOpen(false), []);
   const [refusing, setRefusing] = useState<NotAvailableOpening | null>(null);
+  const [readying, setReadying] = useState<Walk | null>(null);
 
   useEffect(() => {
     if (notAvailable == null) return undefined;
@@ -382,6 +384,7 @@ export function OrgSwitcherProvider({
     [t],
   );
   const termsUp = terms != null && walking?.walk.step === 3 && walkOpen;
+  const nigeriaUp = refusing != null || readying != null;
   const switcher = useMemo<Switcher>(
     () => ({
       register,
@@ -399,12 +402,12 @@ export function OrgSwitcherProvider({
   return (
     <SwitcherContext.Provider value={switcher}>
       <SwitchedProvider slot={slot} switched={switched}>
-        {terms == null ? (
+        {terms == null && notAvailable == null ? (
           children
         ) : (
           <View
             style={styles.fill}
-            importantForAccessibility={termsUp ? 'no-hide-descendants' : 'auto'}
+            importantForAccessibility={termsUp || nigeriaUp ? 'no-hide-descendants' : 'auto'}
           >
             {children}
           </View>
@@ -442,15 +445,30 @@ export function OrgSwitcherProvider({
           email={VIEWER.email}
           currencies={SAMPLE_CURRENCIES}
           statusBar={statusBar}
-          onBack={(walk) => {
-            setRefusing(null);
-            openWalk(null, walkBack(walk), 'back-name');
-          }}
           onOnward={(walk) => {
             setRefusing(null);
-            openWalk(null, { ...walk, step: 3, refusal: null }, 'ready');
+            setReadying({ ...walk, step: 3, refusal: null });
           }}
           onClose={() => setRefusing(null)}
+        />
+      )}
+      {readying != null && (
+        <TermsReadyWindow
+          walk={readying}
+          terms="unpublished"
+          email={VIEWER.email}
+          currencies={SAMPLE_CURRENCIES}
+          statusBar={statusBar}
+          create={sendWalk}
+          onBack={() => {
+            setReadying(null);
+            setRefusing(backFromReady(readying));
+          }}
+          onClose={() => setReadying(null)}
+          onCreated={(made) => {
+            setReadying(null);
+            onCreated(made);
+          }}
         />
       )}
       {walking != null &&

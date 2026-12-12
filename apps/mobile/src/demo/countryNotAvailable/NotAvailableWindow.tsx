@@ -1,4 +1,4 @@
-import { countrySearch, foundingCurrencyWords } from '@soirely/domain';
+import { countrySearch, foundingCurrencyWords, newOrganisationEntered } from '@soirely/domain';
 import { useFocusEffect } from 'expo-router';
 import { setStatusBarStyle } from 'expo-status-bar';
 import {
@@ -15,7 +15,6 @@ import {
   FlatList,
   type FlatListInstance,
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   StyleSheet,
   type TextInputInstance,
@@ -24,11 +23,12 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AskLayer } from '../../components/AskLayer.tsx';
 import { NavAction, Progress, Question, WalkButton } from '../../components/CreateWalkParts.tsx';
-import { Brings, WideCard } from '../../components/CreateWalkSteps.tsx';
+import { Brings, type Look, NameStep, WideCard } from '../../components/CreateWalkSteps.tsx';
 import { TextField } from '../../components/Field.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
-import { putKeysAway } from '../../components/keyboardWatch.ts';
+import { putKeysAway, useKeysUp } from '../../components/keyboardWatch.ts';
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { Text, type TextHandle } from '../../components/Text.tsx';
@@ -40,29 +40,37 @@ import {
   type Naming,
   STEPS,
   type Walk,
+  back,
   countries,
   countryNoMatch,
+  forward,
   picked,
   rowLabel,
+  typed,
 } from '../../kit/createWalk.ts';
 import { useLayout } from '../../layout/useLayout.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { NotAvailableLine } from './NotAvailableLine.tsx';
-import { type NotAvailableOpening, continueFrom, dockHolds, notAvailableLine } from './rules.ts';
+import {
+  type Landing,
+  type NotAvailableOpening,
+  continueFrom,
+  dockHolds,
+  notAvailableLine,
+} from './rules.ts';
 
 const PANEL = 760;
 const LINE_ID = 'createWalk.notAvailable';
 
 type Item = { kind: 'heading' } | { kind: 'country'; country: Country };
 
-/** Step 2 of the walk with sc-150613's line, drawn alone: the product's step has no place for a line under the search. Back opens step 1 and Continue step 3 in the product's walk. */
+/** Steps 1 and 2 of the walk with sc-150613's line, drawn alone: the product's step 2 has no place for a line under the search, so on this path step 2 is always this one. Another country's Continue opens step 3. */
 export function NotAvailableWindow({
   opening,
   email,
   currencies,
   statusBar,
-  onBack,
   onOnward,
   onClose,
 }: {
@@ -70,7 +78,6 @@ export function NotAvailableWindow({
   email: string;
   currencies: Currencies | null;
   statusBar: 'light' | 'dark';
-  onBack: (walk: Walk) => void;
   onOnward: (walk: Walk) => void;
   onClose: () => void;
 }) {
@@ -80,19 +87,44 @@ export function NotAvailableWindow({
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
+  const keysUp = useKeysUp();
   const locale = currentLocale();
   const naming = useMemo<Naming>(() => ({ locale, currencies }), [locale, currencies]);
+  const look = useMemo<Look>(() => ({ phone, large: false, sideways: false }), [phone]);
   const [walk, setWalk] = useState(opening.walk);
   const [answer, setAnswer] = useState<object | undefined>(undefined);
   const [announce, setAnnounce] = useState(opening.announce);
   const [scrolled, setScrolled] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [landing, setLanding] = useState({ to: opening.focus, count: 0 });
   const question = useRef<TextHandle>(null);
+  const name = useRef<TextInputInstance>(null);
   const search = useRef<TextInputInstance>(null);
   const list = useRef<FlatListInstance>(null);
-  const line = notAvailableLine(walk.country);
-  const stepWords = t('steps.stepOf', { step: 2, steps: STEPS });
+  const step = walk.step === 1 ? 1 : 2;
+  const line = step === 2 ? notAvailableLine(walk.country) : null;
+  const stepWords = t('steps.stepOf', { step, steps: STEPS });
 
-  useSystemBack(true, () => onBack(walk));
+  function land(to: Landing): void {
+    setLanding((now) => ({ to, count: now.count + 1 }));
+  }
+
+  function cancel(): void {
+    if (newOrganisationEntered(walk)) setAsking(true);
+    else onClose();
+  }
+
+  function goBack(): void {
+    setWalk(back(walk));
+    setScrolled(false);
+    land('question');
+  }
+
+  useSystemBack(true, () => {
+    if (asking) setAsking(false);
+    else if (step === 1) cancel();
+    else goBack();
+  });
 
   useFocusEffect(
     useCallback(() => {
@@ -108,12 +140,13 @@ export function NotAvailableWindow({
 
   useEffect(() => {
     const wait = setTimeout(() => {
-      if (opening.focus === 'search') search.current?.focus();
+      if (landing.to === 'search') search.current?.focus();
+      else if (landing.to === 'name') name.current?.focus();
       else moveScreenReaderFocus(question.current);
     }, SETTLED_MS);
 
     return () => clearTimeout(wait);
-  }, [opening.focus]);
+  }, [landing]);
 
   function pick(code: string): void {
     putKeysAway();
@@ -123,6 +156,21 @@ export function NotAvailableWindow({
   }
 
   function onContinue(): void {
+    if (step === 1) {
+      const next = forward(walk, t);
+      setWalk(next);
+      setAnswer({});
+      if (next.step === 1) {
+        land('name');
+        return;
+      }
+
+      putKeysAway();
+      setAnnounce(false);
+      setScrolled(false);
+      land('question');
+      return;
+    }
     if (continueFrom(walk) === 'onward') {
       onOnward({ ...walk, query: '' });
       return;
@@ -131,6 +179,20 @@ export function NotAvailableWindow({
     search.current?.focus();
   }
 
+  const nameStep = (
+    <NameStep
+      walk={walk}
+      look={look}
+      naming={naming}
+      stepWords={stepWords}
+      question={question}
+      answer={answer}
+      onScrolled={setScrolled}
+      field={name}
+      onTyped={(typedName) => setWalk((was) => typed(was, typedName))}
+      onContinue={onContinue}
+    />
+  );
   const top = (
     <View style={styles.top}>
       <Question ref={question} words={t('createOrganisation.whereTitle')} size={phone ? 28 : 26} />
@@ -151,7 +213,7 @@ export function NotAvailableWindow({
       naming={naming}
       listRef={list}
       header={phone ? top : null}
-      toPick={opening.toPick}
+      toPick={opening.toPick || walk.toPick}
       phone={phone}
       onPick={pick}
       onScrolled={setScrolled}
@@ -168,11 +230,24 @@ export function NotAvailableWindow({
       testID="createWalk.primary"
     />
   );
-  const cancel = (
-    <NavAction
-      label={t('createOrganisation.cancel')}
-      onPress={onClose}
-      testID="createWalk.cancel"
+  const cancelAction = (
+    <NavAction label={t('createOrganisation.cancel')} onPress={cancel} testID="createWalk.cancel" />
+  );
+  const behind = asking ? ('no-hide-descendants' as const) : ('auto' as const);
+  const ask = asking && (
+    <AskLayer
+      title={t('createOrganisation.discardTitle')}
+      line={t('createOrganisation.discardBody')}
+      keep={{ label: t('eventEdit.keepEditing'), testID: 'createWalk.keep' }}
+      confirm={{
+        label: t('createOrganisation.discard'),
+        removes: true,
+        testID: 'createWalk.discard',
+      }}
+      onKeep={() => setAsking(false)}
+      onConfirm={onClose}
+      width={phone ? 340 : 400}
+      testID="createWalk.ask"
     />
   );
 
@@ -180,99 +255,144 @@ export function NotAvailableWindow({
     const dock = dockHolds(walk);
 
     return (
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={[StyleSheet.absoluteFill, styles.screen]}
-      >
-        <View style={styles.fill} accessibilityViewIsModal testID="createWalk">
+      <View style={StyleSheet.absoluteFill}>
+        <KeyboardAvoidingView behavior="padding" style={[styles.fill, styles.screen]}>
           <View
-            style={[
-              styles.nav,
-              { paddingTop: insets.top, minHeight: insets.top + tokens.sizeHit + tokens.spaceSm },
-              scrolled && styles.navRuled,
-            ]}
+            style={styles.fill}
+            accessibilityViewIsModal
+            importantForAccessibility={behind}
+            testID="createWalk"
           >
-            <View style={styles.navSide}>
-              <NavAction
-                label={t('steps.back')}
-                back
-                onPress={() => onBack(walk)}
-                testID="createWalk.back"
+            <View
+              style={[
+                styles.nav,
+                { paddingTop: insets.top, minHeight: insets.top + tokens.sizeHit + tokens.spaceSm },
+                scrolled && styles.navRuled,
+              ]}
+            >
+              <View style={styles.navSide}>
+                {step === 1 ? (
+                  cancelAction
+                ) : (
+                  <NavAction
+                    label={t('steps.back')}
+                    back
+                    onPress={goBack}
+                    testID="createWalk.back"
+                  />
+                )}
+              </View>
+              <Progress
+                step={step}
+                words={stepWords}
+                align="center"
+                duration={240}
+                reduced={reduced}
               />
+              <View style={[styles.navSide, styles.navEnd]}>{step === 2 && cancelAction}</View>
             </View>
-            <Progress step={2} words={stepWords} align="center" duration={240} reduced={reduced} />
-            <View style={[styles.navSide, styles.navEnd]}>{cancel}</View>
+            <View style={styles.fill}>{step === 1 ? nameStep : countryList}</View>
+            <View
+              style={[
+                styles.foot,
+                { paddingBottom: keysUp ? tokens.spaceLg : insets.bottom + tokens.spaceSm },
+              ]}
+            >
+              {step === 2 && dock === 'line' && line != null && (
+                <NotAvailableLine
+                  words={line}
+                  announce={announce}
+                  answer={answer}
+                  size={14}
+                  testID={LINE_ID}
+                />
+              )}
+              {step === 2 && dock === 'box' && <Brings walk={walk} naming={naming} />}
+              {continueButton}
+            </View>
           </View>
-          <View style={styles.fill}>{countryList}</View>
-          <View style={[styles.foot, { paddingBottom: insets.bottom + tokens.spaceSm }]}>
-            {dock === 'line' && line != null && (
-              <NotAvailableLine
-                words={line}
-                announce={announce}
-                answer={answer}
-                size={14}
-                testID={LINE_ID}
-              />
-            )}
-            {dock === 'box' && <Brings walk={walk} naming={naming} />}
-            {continueButton}
-          </View>
-        </View>
-      </KeyboardAvoidingView>
+        </KeyboardAvoidingView>
+        {ask}
+      </View>
     );
   }
 
+  const sideways = kind === 'tabletLandscape';
+
   return (
-    <View style={StyleSheet.absoluteFill} testID="createWalk">
+    <View style={StyleSheet.absoluteFill} testID="createWalk.window">
       <Pressable
         style={[StyleSheet.absoluteFill, styles.scrim]}
-        onPress={onClose}
+        onPress={cancel}
         accessibilityRole="button"
         accessibilityLabel={t('createOrganisation.cancel')}
+        importantForAccessibility={behind}
         testID="createWalk.scrim"
       />
-      <View
-        style={[styles.room, kind === 'tabletLandscape' ? styles.roomSideways : styles.roomUpright]}
-        pointerEvents="box-none"
-      >
-        <View
-          style={[styles.panel, { width: Math.min(PANEL, width - 2 * tokens.space3xl) }]}
-          accessibilityViewIsModal
-        >
-          <View style={styles.panelClip}>
-            <WideCard walk={walk} email={email} naming={naming} />
-            <View style={styles.side}>
-              <View style={styles.sideTop}>
-                <Progress
-                  step={2}
-                  words={stepWords}
-                  align="flex-start"
-                  duration={tokens.motionBase}
-                  reduced={reduced}
-                />
-                {cancel}
-              </View>
-              {top}
-              <View style={styles.listBox}>{countryList}</View>
-              <View style={styles.pair}>
-                <WalkButton
-                  label={t('steps.back')}
-                  kind="secondary"
-                  reduced={reduced}
-                  height={tokens.sizeHitPhonePrimary}
-                  size={15}
-                  full={false}
-                  onPress={() => onBack(walk)}
-                  testID="createWalk.back"
-                />
-                {continueButton}
+      <KeyboardAvoidingView behavior="padding" style={styles.fill} pointerEvents="box-none">
+        <View style={[styles.room, roomPadding(sideways, keysUp)]} pointerEvents="box-none">
+          <View
+            style={[
+              styles.panel,
+              { width: Math.min(PANEL, width - 2 * tokens.space3xl) },
+              !(sideways && keysUp) && styles.panelTall,
+              step === 2 && styles.panelList,
+            ]}
+            accessibilityViewIsModal
+            importantForAccessibility={behind}
+            testID="createWalk"
+          >
+            <View style={styles.panelClip}>
+              <WideCard walk={walk} email={email} naming={naming} />
+              <View style={styles.side}>
+                <View style={styles.sideTop}>
+                  <Progress
+                    step={step}
+                    words={stepWords}
+                    align="flex-start"
+                    duration={tokens.motionBase}
+                    reduced={reduced}
+                  />
+                  {cancelAction}
+                </View>
+                {step === 1 ? (
+                  <View style={styles.nameBox}>{nameStep}</View>
+                ) : (
+                  <>
+                    {top}
+                    <View style={styles.listBox}>{countryList}</View>
+                  </>
+                )}
+                <View style={styles.pair}>
+                  {step === 2 && (
+                    <WalkButton
+                      label={t('steps.back')}
+                      kind="secondary"
+                      reduced={reduced}
+                      height={tokens.sizeHitPhonePrimary}
+                      size={15}
+                      full={false}
+                      onPress={goBack}
+                      testID="createWalk.back"
+                    />
+                  )}
+                  {continueButton}
+                </View>
               </View>
             </View>
           </View>
         </View>
-      </View>
+      </KeyboardAvoidingView>
+      {ask}
     </View>
   );
+}
+
+/** The product's room for its panel: clear of the status bar, and 24 or 12 above the keys. */
+function roomPadding(sideways: boolean, keysUp: boolean) {
+  if (sideways) return { paddingTop: 42, paddingBottom: keysUp ? tokens.spaceLg : 32 };
+
+  return { paddingTop: 60, paddingBottom: keysUp ? tokens.space3xl : 44 };
 }
 
 function Search({
@@ -536,11 +656,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: tokens.space3xl,
   },
-  roomSideways: { paddingTop: 42, paddingBottom: 32 },
-  roomUpright: { paddingTop: 60, paddingBottom: 44 },
   panel: {
     flexShrink: 1,
-    height: 658,
     borderRadius: tokens.space3xl,
     backgroundColor: tokens.colorCard,
     ...tokens.elevationNative.dialog.ios,
@@ -566,7 +683,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
+  panelTall: { minHeight: 400 },
+  panelList: { height: 658 },
   listBox: { flex: 1, overflow: 'hidden' },
+  nameBox: { flexGrow: 0, flexShrink: 1, overflow: 'hidden' },
   pair: { flexDirection: 'row', justifyContent: 'flex-end', gap: tokens.spaceLg },
   deviceGroup: { gap: tokens.spaceSm },
   group: { paddingTop: 13, paddingBottom: tokens.spaceXxs, backgroundColor: tokens.colorCard },
