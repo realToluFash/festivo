@@ -17,6 +17,7 @@ import {
   UNDO_MINUTES,
   formatTimeOfDay,
   heldUpMinutes,
+  listFormat,
   refusalKey,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
@@ -424,6 +425,26 @@ export function stationsView(
       .flatMap((view) => view.here)
       .sort((a, b) => time(a.tray.hereSince) - time(b.tray.hereSince)),
   };
+}
+
+/** The stations the screen shows together: both of a disher's two, or the one shown alone. */
+export function shownStations(
+  list: KitchenStationsRead,
+  station: string,
+): { id: string; name: string }[] {
+  const ids = list.allYours.includes(station) ? list.allYours : [station];
+
+  return ids.map((id) => ({ id, name: list.stations.find((one) => one.id === id)?.name ?? '' }));
+}
+
+export function shownStationNames(
+  list: KitchenStationsRead,
+  station: string,
+  locale: string,
+): string {
+  return listFormat(locale, { type: 'conjunction' }).format(
+    shownStations(list, station).map((one) => one.name),
+  );
 }
 
 /** Where a station's screen opens (sc-4015): the roster's station always; on none, the last one picked on this device for the event if it is still a kitchen station; else the list. */
