@@ -75,13 +75,8 @@ import {
   SeePicksLink,
   useHasPicks,
 } from './MenuPicks.tsx';
-import {
-  type DietaryView,
-  CourseWarnings,
-  DietarySection,
-  DietaryTop,
-  useDietaryView,
-} from './DietaryNeeds.tsx';
+import { CourseWarnings, DietaryTop } from '../routes/app/events/DietaryNeeds.tsx';
+import { type DietaryView, DemoDietarySection, useDietaryView } from './DietaryNeeds.tsx';
 import { KSW, sheetAt } from './kitchenSheet.ts';
 import { samplePicks } from './seePicks.ts';
 import {
@@ -679,7 +674,7 @@ function Courses({
   onReady: (line: string | null) => void;
 }) {
   const [courses, setCourses] = useState(first.courses);
-  const dietary = useDietaryView(first.dietary, courses, lang);
+  const dietary = useDietaryView(first.dietary, courses);
   const [open, setOpen] = useState<Open | null>(() => openOf(first, lang));
   const [asking, setAsking] = useState(first.asking);
   const [refused, setRefused] = useState(first.refused);
@@ -1590,7 +1585,7 @@ function Courses({
           {first.lock}
         </p>
       )}
-      <DietaryTop view={dietary} />
+      <DietaryTop needs={dietary?.needs ?? null} />
       <Said said={said} />
       <div className="mc-picks-said" role="status">
         {picksSaid != null && (
@@ -1600,7 +1595,7 @@ function Courses({
           </p>
         )}
       </div>
-      <DietarySection view={dietary} />
+      <DemoDietarySection view={dietary} />
       <div className={open == null ? 'mn-split mc-split' : 'mn-split mc-split is-open'}>
         <div className="mn-list mc-list">
           {courses.length === 0 ? (
@@ -2231,7 +2226,7 @@ function CourseCard({
               {defaultLine(course, course.pick, picks.own[course.id] ?? '', close.closed, lang)}
             </p>
           )}
-          <CourseWarnings view={dietary} courseId={course.id} />
+          <CourseWarnings needs={dietary?.needs ?? null} courseId={course.id} />
         </div>
         {manage && (
           <div className="lib-acts mc-acts" role="group" aria-label={CW.actionsFor(course.name)}>
