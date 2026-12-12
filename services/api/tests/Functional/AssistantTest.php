@@ -9,6 +9,7 @@ use App\AI\Exception\AssistantFailed;
 use App\AI\Exception\AssistantRefused;
 use App\AI\InteractionRecorder;
 use App\AI\Interfaces\AssistantInterface;
+use App\AI\Interfaces\FragmentWriterInterface;
 use App\AI\Model\Answer;
 use App\AI\Model\Ask;
 use App\AI\Model\Setting;
@@ -585,7 +586,7 @@ final class AssistantTest extends ApiTestCase
                 return 'none';
             }
 
-            public function chat(Ask $ask, Setting $setting): Answer
+            public function chat(Ask $ask, Setting $setting, ?FragmentWriterInterface $writer = null): Answer
             {
                 throw new LogicException('The gate should have refused before reaching the provider.');
             }
@@ -890,7 +891,7 @@ final class AssistantTest extends ApiTestCase
                 return 'double';
             }
 
-            public function chat(Ask $ask, Setting $setting): Answer
+            public function chat(Ask $ask, Setting $setting, ?FragmentWriterInterface $writer = null): Answer
             {
                 throw new LogicException('The organisation turned the assistant off, so nothing may reach the provider.');
             }

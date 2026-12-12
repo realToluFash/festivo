@@ -8,16 +8,23 @@ use App\AI\Exception\AssistantFailed;
 use App\AI\Exception\AssistantRefused;
 use App\AI\Exception\AssistantUnavailable;
 use App\AI\Interfaces\AssistantInterface;
+use App\AI\Interfaces\FragmentWriterInterface;
 use App\AI\Model\Answer;
 use App\AI\Model\Ask;
 use App\AI\Model\Setting;
 use App\AI\Model\ToolCall;
 use Psl\Async;
 use Psl\DateTime\Duration;
+use Psl\Regex;
 use Psl\Str;
 
 final readonly class ScriptedAssistant implements AssistantInterface
 {
+    /** Ten sentences written a word at a time at this pace take about thirty seconds, time to press Stop part way (sc-3988). */
+    private const string LONG_SENTENCE = 'This is a long scripted answer, written slowly so that it can be stopped part way. ';
+    private const int LONG_SENTENCES = 10;
+    private const int LONG_PACE_MS = 200;
+
     public function __construct(private Availability $availability)
     {
     }
@@ -32,8 +39,8 @@ final readonly class ScriptedAssistant implements AssistantInterface
         return Availability::STAND_IN;
     }
 
-    /** `!busy-primary` fails the primary; `!slow-primary` runs it out of time, then the fallback answers a second short of its own (sc-3987). */
-    public function chat(Ask $ask, Setting $setting): Answer
+    /** `!busy-primary` fails the primary; `!slow-primary` runs it out of time, then the fallback answers a second short of its own (sc-3987); `!long` streams slowly enough to Stop (sc-3988). */
+    public function chat(Ask $ask, Setting $setting, ?FragmentWriterInterface $writer = null): Answer
     {
         $message = Str\trim($ask->lastUserMessage() ?? '');
         [$directive, $argument] = $this->directive($message);
@@ -43,14 +50,30 @@ final readonly class ScriptedAssistant implements AssistantInterface
             '!refuse' === $directive => throw new AssistantRefused('assistant.refused'),
             '!busy' === $directive => throw new AssistantUnavailable('The assistant is busy. Please try again.', retryAfter: $argument),
             '!busy-primary' === $directive && $onPrimary => throw new AssistantUnavailable('The assistant is busy. Please try again.'),
-            '!slow-primary' === $directive => $this->slow($ask, $setting, $onPrimary, $message),
+            '!slow-primary' === $directive => $this->slow($ask, $setting, $onPrimary, $message, $writer),
             '!fail' === $directive => throw new AssistantFailed('A scripted failure.'),
             '!tool' === $directive => $this->toolCall($ask, $argument),
-            default => Answer::text($this->reply($ask, $setting, $message)),
+            '!long' === $directive => $this->written(Str\trim(Str\repeat(self::LONG_SENTENCE, self::LONG_SENTENCES)), $writer, self::LONG_PACE_MS),
+            default => $this->written($this->reply($ask, $setting, $message), $writer, 0),
         };
     }
 
-    private function slow(Ask $ask, Setting $setting, bool $onPrimary, string $message): Answer
+    private function written(string $reply, ?FragmentWriterInterface $writer, int $paceMs): Answer
+    {
+        if (null !== $writer) {
+            foreach (Regex\split($reply, '/(?<= )/') as $word) {
+                if ($paceMs > 0) {
+                    Async\sleep(Duration::milliseconds($paceMs));
+                }
+
+                $writer->write($word);
+            }
+        }
+
+        return Answer::text($reply);
+    }
+
+    private function slow(Ask $ask, Setting $setting, bool $onPrimary, string $message, ?FragmentWriterInterface $writer): Answer
     {
         if ($onPrimary) {
             Async\sleep(Duration::seconds($setting->timeoutSeconds));
@@ -60,7 +83,7 @@ final readonly class ScriptedAssistant implements AssistantInterface
 
         Async\sleep(Duration::seconds($setting->timeoutSeconds - 1));
 
-        return Answer::text($this->reply($ask, $setting, $message));
+        return $this->written($this->reply($ask, $setting, $message), $writer, 0);
     }
 
     /** @return array{0: string, 1: ?string} */

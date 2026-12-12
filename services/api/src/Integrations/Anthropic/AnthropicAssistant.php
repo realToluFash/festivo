@@ -11,26 +11,34 @@ use Anthropic\Core\Exceptions\BadRequestException;
 use Anthropic\Core\Exceptions\InternalServerException;
 use Anthropic\Core\Exceptions\RateLimitException;
 use Anthropic\Messages\CacheControlEphemeral;
-use Anthropic\Messages\Message;
+use Anthropic\Messages\InputJSONDelta;
 use Anthropic\Messages\MessageParam;
 use Anthropic\Messages\MessageParam\Role;
 use Anthropic\Messages\OutputConfig\Effort;
+use Anthropic\Messages\RawContentBlockDeltaEvent;
+use Anthropic\Messages\RawContentBlockStartEvent;
+use Anthropic\Messages\RawMessageDeltaEvent;
+use Anthropic\Messages\RawMessageStartEvent;
 use Anthropic\Messages\StopReason;
 use Anthropic\Messages\TextBlock;
 use Anthropic\Messages\TextBlockParam;
+use Anthropic\Messages\TextDelta;
 use Anthropic\Messages\Tool;
 use Anthropic\Messages\Tool\InputSchema;
 use Anthropic\Messages\ToolChoiceAuto;
 use Anthropic\Messages\ToolResultBlockParam;
 use Anthropic\Messages\ToolUseBlock;
 use Anthropic\Messages\ToolUseBlockParam;
+use Anthropic\Messages\Usage;
 use Anthropic\RequestOptions;
 use App\AI\Availability;
 use App\AI\Exception\AssistantFailed;
 use App\AI\Exception\AssistantRefused;
 use App\AI\Exception\AssistantSwitchedOff;
 use App\AI\Exception\AssistantUnavailable;
+use App\AI\Exception\TurnStopped;
 use App\AI\Interfaces\AssistantInterface;
+use App\AI\Interfaces\FragmentWriterInterface;
 use App\AI\Model\Answer;
 use App\AI\Model\Ask;
 use App\AI\Model\Setting;
@@ -88,9 +96,11 @@ final readonly class AnthropicAssistant implements AssistantInterface
         return 'anthropic';
     }
 
-    public function chat(Ask $ask, Setting $setting): Answer
+    public function chat(Ask $ask, Setting $setting, ?FragmentWriterInterface $writer = null): Answer
     {
-        $prompt = $this->systemPrompt->build($ask);
+        if (null !== $writer) {
+            return $this->streamed($ask, $setting, $writer);
+        }
 
         try {
             $response = new Client(apiKey: $this->apiKey)->messages->create(
@@ -98,7 +108,7 @@ final readonly class AnthropicAssistant implements AssistantInterface
                 messages: $this->conversation($ask),
                 model: $setting->model,
                 outputConfig: ['effort' => Effort::from($setting->effort->value)],
-                system: $this->system($prompt),
+                system: $this->system($this->systemPrompt->build($ask)),
                 thinking: ['type' => 'adaptive'],
                 toolChoice: [] === $ask->tools ? null : ToolChoiceAuto::with(disableParallelToolUse: true),
                 tools: $this->tools($ask),
@@ -108,7 +118,89 @@ final readonly class AnthropicAssistant implements AssistantInterface
             throw $this->translated($e);
         }
 
-        return $this->answer($response);
+        $tokens = self::tokensOf($response->usage);
+        $texts = Vec\filter_nulls(Vec\map($response->content, static fn (mixed $block): ?string => $block instanceof TextBlock ? $block->text : null));
+        $calls = Vec\filter_nulls(Vec\map(
+            $response->content,
+            static fn (mixed $block): ?ToolCall => $block instanceof ToolUseBlock ? new ToolCall(name: $block->name, args: $block->input, callId: $block->id) : null,
+        ));
+
+        return $this->answer($response->stopReason, $texts, $calls, $tokens);
+    }
+
+    /** Text goes to the writer as it arrives; a tool call is kept until its input is whole. On a Stop the stream is left to its destructor, which cancels the transfer: closing it part way through its generator crashes PHP (sc-3988). */
+    private function streamed(Ask $ask, Setting $setting, FragmentWriterInterface $writer): Answer
+    {
+        $tokens = new Tokens();
+        $stopReason = null;
+        /** @var array<int, string> $texts */
+        $texts = [];
+        /** @var array<int, array{id: string, name: string, input: string}> $calls */
+        $calls = [];
+
+        try {
+            $stream = new Client(apiKey: $this->apiKey)->messages->createStream(
+                maxTokens: $this->maxTokens,
+                messages: $this->conversation($ask),
+                model: $setting->model,
+                outputConfig: ['effort' => Effort::from($setting->effort->value)],
+                system: $this->system($this->systemPrompt->build($ask)),
+                thinking: ['type' => 'adaptive'],
+                toolChoice: [] === $ask->tools ? null : ToolChoiceAuto::with(disableParallelToolUse: true),
+                tools: $this->tools($ask),
+                requestOptions: self::oneAttempt($setting),
+            );
+
+            try {
+                foreach ($stream as $event) {
+                    if ($event instanceof RawMessageStartEvent) {
+                        $tokens = self::tokensOf($event->message->usage);
+                    } elseif ($event instanceof RawContentBlockStartEvent && $event->contentBlock instanceof ToolUseBlock) {
+                        $calls[$event->index] = ['id' => $event->contentBlock->id, 'name' => $event->contentBlock->name, 'input' => ''];
+                    } elseif ($event instanceof RawContentBlockDeltaEvent && $event->delta instanceof TextDelta) {
+                        $texts[$event->index] = ($texts[$event->index] ?? '') . $event->delta->text;
+                        $writer->write($event->delta->text);
+
+                        continue;
+                    } elseif ($event instanceof RawContentBlockDeltaEvent && $event->delta instanceof InputJSONDelta && isset($calls[$event->index])) {
+                        $calls[$event->index]['input'] .= $event->delta->partialJSON;
+                    } elseif ($event instanceof RawMessageDeltaEvent) {
+                        $stopReason = $event->delta->stopReason;
+                        $tokens = new Tokens(
+                            input: $event->usage->inputTokens ?? $tokens->input,
+                            output: $event->usage->outputTokens,
+                            cacheCreationInput: $event->usage->cacheCreationInputTokens ?? $tokens->cacheCreationInput,
+                            cacheReadInput: $event->usage->cacheReadInputTokens ?? $tokens->cacheReadInput,
+                        );
+                    }
+
+                    $writer->pulse();
+                }
+            } catch (TurnStopped $e) {
+                throw $e->withTokens($tokens);
+            }
+        } catch (APIException $e) {
+            throw $this->translated($e);
+        }
+
+        return $this->answer($stopReason, Vec\values($texts), Vec\map(
+            Vec\values($calls),
+            static fn (array $call): ToolCall => new ToolCall(
+                name: $call['name'],
+                args: Type\dict(Type\string(), Type\mixed())->coerce('' === $call['input'] ? [] : Json\decode($call['input'])),
+                callId: $call['id'],
+            ),
+        ), $tokens);
+    }
+
+    private static function tokensOf(Usage $usage): Tokens
+    {
+        return new Tokens(
+            input: $usage->inputTokens,
+            output: $usage->outputTokens,
+            cacheCreationInput: $usage->cacheCreationInputTokens ?? 0,
+            cacheReadInput: $usage->cacheReadInputTokens ?? 0,
+        );
     }
 
     /** Per call, since the SDK lays each call's defaults (two retries) over the client's; its own timeout reaches no transport (sc-3987). */
@@ -166,23 +258,15 @@ final readonly class AnthropicAssistant implements AssistantInterface
         };
     }
 
-    private function answer(Message $response): Answer
+    /**
+     * @param list<string>   $texts
+     * @param list<ToolCall> $calls
+     */
+    private function answer(?string $stopReason, array $texts, array $calls, Tokens $tokens): Answer
     {
-        $tokens = new Tokens(
-            input: $response->usage->inputTokens,
-            output: $response->usage->outputTokens,
-            cacheCreationInput: $response->usage->cacheCreationInputTokens ?? 0,
-            cacheReadInput: $response->usage->cacheReadInputTokens ?? 0,
-        );
-
-        if (StopReason::REFUSAL->value === $response->stopReason) {
+        if (StopReason::REFUSAL->value === $stopReason) {
             throw new AssistantRefused('assistant.refused', tokens: $tokens);
         }
-
-        $calls = Vec\filter_nulls(Vec\map(
-            $response->content,
-            static fn (mixed $block): ?ToolUseBlock => $block instanceof ToolUseBlock ? $block : null,
-        ));
 
         if ([] !== $calls) {
             $call = $calls[0];
@@ -190,23 +274,21 @@ final readonly class AnthropicAssistant implements AssistantInterface
 
             if ([] !== $dropped) {
                 $this->logger->warning('The assistant answered with more than one tool call; only the first is returned.', [
-                    'returned' => ['name' => $call->name, 'id' => $call->id],
-                    'dropped' => Vec\map($dropped, static fn (ToolUseBlock $block): array => ['name' => $block->name, 'id' => $block->id]),
+                    'returned' => ['name' => $call->name, 'id' => $call->callId],
+                    'dropped' => Vec\map($dropped, static fn (ToolCall $dropped): array => ['name' => $dropped->name, 'id' => $dropped->callId]),
                 ]);
             }
 
-            return Answer::call(new ToolCall(name: $call->name, args: $call->input, callId: $call->id), $tokens);
+            return Answer::call($call, $tokens);
         }
 
-        foreach ($response->content as $block) {
-            if ($block instanceof TextBlock) {
-                return Answer::text($block->text, $tokens);
-            }
+        if ([] !== $texts) {
+            return Answer::text($texts[0], $tokens);
         }
 
         throw new AssistantFailed(\sprintf(
             'The assistant returned nothing usable (stop reason: %s).',
-            $response->stopReason ?? 'unknown',
+            $stopReason ?? 'unknown',
         ), tokens: $tokens);
     }
 
