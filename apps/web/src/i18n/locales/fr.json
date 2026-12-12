@@ -8430,7 +8430,7 @@
       "before": "Avant de venir",
       "beforeWhen": "Aux invités qui viennent, la veille de l’événement. Ceux qui annoncent leur venue après reçoivent aussi le message, avant le début de l’événement.",
       "beforeTexts": "Aussi par SMS et WhatsApp",
-      "beforeTitle": "Désactiver « Avant de venir » ?",
+      "beforeTitle": "Désactiver « Avant de venir » ?",
       "beforeBody_one": "1 invité qui vient ne le recevra pas.",
       "beforeBody_other": "{{count, number}} invités qui viennent ne le recevront pas.",
       "gone_one": "Envoyé le {{date}} à 1 invité.",

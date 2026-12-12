@@ -1128,5 +1128,5 @@
     "before_you_come.email.my_page_line": "Votre page affiche toujours les informations à jour. Si vous ne pouvez plus venir, vous pouvez y modifier votre réponse.",
     "before_you_come.email.forward": "Ces liens vous sont réservés : veuillez ne pas transférer cet e-mail.",
     "before_you_come.sms": "{hosts} : {event} a lieu le {date} à {time}, à {venue}. Vos informations et votre code d'accès : {link}",
-    "before_you_come.whatsapp": "{hosts} : {event} a lieu le {date} à {time}, à {venue}. Appuyez sur Ma page pour voir vos informations et votre code d’accès."
+    "before_you_come.whatsapp": "{hosts} : {event} a lieu le {date} à {time}, à {venue}. Appuyez sur Ma page pour voir vos informations et votre code d’accès."
 }
