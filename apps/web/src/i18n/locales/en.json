@@ -3939,6 +3939,7 @@
     "letThemChange": "Let them change their reply",
     "reopened": "Reply reopened by {{name}}, {{date}}. They can answer until the event starts.",
     "replyHeading": "Reply",
+    "replyReceived": "Reply received",
     "recordReply": "Record a reply",
     "recordFor": "For {{name}}. It counts as their reply, marked as recorded by you.",
     "howTold": "How did they tell you?",

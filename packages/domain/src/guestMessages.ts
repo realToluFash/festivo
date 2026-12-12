@@ -274,3 +274,54 @@ export function followUpBusy(conversation: {
     (conversation.newest.state === 'countdown' || conversation.newest.sending)
   );
 }
+
+export type ReceiptRowMark = 'sending' | 'sent' | 'delivered' | 'bounced' | 'notsent';
+
+/** A reply receipt's row with its guest (sc-4328): sc-3942's word and shape, and the line under it. Failed takes Bounced's shape and has no line; Bounced has the provider's reason, Not sent the reason Who it reached gives. Keys are under `eventMessages`. */
+export function receiptRowOf(receipt: {
+  state: DeliveryState;
+  reason: NotSentReason | null;
+  code: string | null;
+}): {
+  mark: ReceiptRowMark;
+  stateKey: string;
+  why: { key: string | null; code: string | null } | null;
+} {
+  switch (receipt.state) {
+    case 'queued':
+      return { mark: 'sending', stateKey: DELIVERY_STATE_KEY.queued, why: null };
+    case 'sent':
+      return { mark: 'sent', stateKey: DELIVERY_STATE_KEY.sent, why: null };
+    case 'bounced':
+      return {
+        mark: 'bounced',
+        stateKey: DELIVERY_STATE_KEY.bounced,
+        why:
+          receipt.code == null
+            ? null
+            : { key: bounceKey('bounced', receipt.code), code: receipt.code },
+      };
+    case 'not_sent':
+      return receipt.reason == null || receipt.reason === 'failed'
+        ? { mark: 'bounced', stateKey: 'receipt.failed', why: null }
+        : {
+            mark: 'notsent',
+            stateKey: DELIVERY_STATE_KEY.not_sent,
+            why: { key: notSentKey(receipt.reason), code: null },
+          };
+    default:
+      return { mark: 'delivered', stateKey: DELIVERY_STATE_KEY[receipt.state], why: null };
+  }
+}
+
+/** When a reply receipt went, or fell due when it was not sent: "Nov 3, 09:36", in the event's zone and on a 24-hour clock (sc-4328). */
+export function formatReceiptMoment(at: string, timeZone: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone,
+  }).format(new Date(at));
+}
