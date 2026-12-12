@@ -47,7 +47,8 @@ export function isStoppedState(state: string | null): state is StoppedState {
   return STOPPED_STATES.some((one) => one.key === state);
 }
 
-export type Surface = 'composer' | 'invitations' | 'staffLink' | 'briefing';
+/** `reached` is Who it reached: its Resend, Send again and Send by SMS, where the message is already on their page. */
+export type Surface = 'composer' | 'invitations' | 'staffLink' | 'briefing' | 'reached';
 
 export interface SurfaceHas {
   ownWhatsApp?: boolean;

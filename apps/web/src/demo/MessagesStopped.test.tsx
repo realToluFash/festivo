@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { resetSample } from './events.ts';
-import { resetInbox } from './messages.ts';
+import { type Inbox, changed, keepInbox, resetInbox, seedOf } from './messages.ts';
+import type { Halt } from './sendingStopped.ts';
 
 const tested = config();
 const SLOW = { timeout: 20000 };
@@ -17,12 +18,24 @@ const BODY =
 const LEAD =
   'Not sent. Soirely stopped messages from Ire Events, so nothing was queued and no credits were used.';
 
-async function messages(state: string): Promise<void> {
-  const router = createMemoryRouter(routes, { initialEntries: [`${AT}?state=${state}`] });
+async function messages(state: string | null): Promise<void> {
+  const at = state == null ? AT : `${AT}?state=${state}`;
+  const router = createMemoryRouter(routes, { initialEntries: [at] });
 
   render(<RouterProvider router={router} />);
   await screen.findByRole('heading', { level: 1, name: 'Messages' }, WAIT);
 }
+
+const KNOWN: Halt = { stopped: true, known: true };
+const RACE: Halt = { stopped: true, known: false };
+
+/** Opens Messages on an inbox no state seeds: one of Who it reached's own, with the stop on it. */
+async function stoppedOn(inbox: Inbox, halt: Halt): Promise<void> {
+  keepInbox({ ...inbox, halt });
+  await messages(null);
+}
+
+const queued = () => screen.queryByText(/^Message queued/u);
 
 const check = () => screen.queryByRole('alertdialog', { name: /./ });
 const refusal = () => screen.queryAllByRole('alert').find((one) => one.textContent?.includes(LEAD));
@@ -236,4 +249,80 @@ describe('Messages while Soirely has stopped the organisation’s messages (sc-1
       }
     },
   );
+
+  it('refuses Resend on Who it reached at once: no check opens', SLOW, async () => {
+    await messages('stoppedCaught');
+    fireEvent.click(await screen.findByRole('button', { name: /^Resend to / }, WAIT));
+
+    expect(check()).toBeNull();
+    expect(refusal()?.textContent).toBe(LEAD);
+    expect(notice()).toBeDefined();
+    expect(queued()).toBeNull();
+    await focusedOn(LEAD);
+  });
+
+  it('refuses the resend check’s Send in the race, back on Who it reached', SLOW, async () => {
+    await stoppedOn(seedOf('resend'), RACE);
+    fireEvent.click(await screen.findByRole('button', { name: /^Send to / }, WAIT));
+
+    expect(queued()).toBeNull();
+    expect(check()).toBeNull();
+    expect(refusal()?.textContent).toBe(LEAD);
+    expect(notice()).toBeDefined();
+    expect(screen.getByRole('button', { name: /^Resend to / })).toBeDefined();
+  });
+
+  it('refuses Send again to one person: not sent, the refusal on their row', SLOW, async () => {
+    const fixed = changed(seedOf('reached'), {
+      kind: 'fixed',
+      id: 'tomas',
+      thread: 'parking',
+      fix: 'fixEmail',
+      address: 'tomas.ferreira@example.com',
+    });
+
+    await stoppedOn(fixed, KNOWN);
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Send to Tomás Ferreira again' }, WAIT),
+    );
+
+    expect(screen.queryByText(/^Sent to Tomás Ferreira/u)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Send to Tomás Ferreira again' })).toBeDefined();
+    expect(refusal()?.closest('li')?.textContent).toContain('Tomás Ferreira');
+  });
+
+  it('refuses Send by SMS to one person: nothing texted, the card still open', SLOW, async () => {
+    await stoppedOn(seedOf('reasons'), KNOWN);
+    const [first] = await screen.findAllByRole('button', { name: 'Try SMS instead' }, WAIT);
+
+    fireEvent.click(first as HTMLElement);
+    fireEvent.click(await screen.findByRole('button', { name: 'Send by SMS' }, WAIT));
+
+    expect(screen.queryByText(/^Sent to /u)).toBeNull();
+    expect(refusal()?.textContent).toBe(LEAD);
+    expect(screen.getByRole('button', { name: 'Send by SMS' })).toBeDefined();
+  });
+
+  it('still marks an answer done and back to waiting, since neither sends', SLOW, async () => {
+    await messages('messagesStopped');
+    fireEvent.click(row(/^Lucía Ortega/));
+    await screen.findByRole('heading', { level: 2, name: 'Lucía Ortega' }, WAIT);
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as done' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Mark as waiting' }, WAIT));
+
+    expect(await screen.findByRole('button', { name: 'Mark as done' }, WAIT)).toBeDefined();
+    expect(refusal()).toBeUndefined();
+  });
+
+  it('refuses Tell guests about a change: nothing goes and the dialog stays', SLOW, async () => {
+    await stoppedOn(seedOf('untoldMerged'), KNOWN);
+    fireEvent.click(await screen.findByRole('button', { name: 'Tell them' }, WAIT));
+    const dialog = await screen.findByRole('dialog', {}, WAIT);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Send' }));
+
+    expect(refusal()?.textContent).toBe(`${LEAD} Your message is still here.`);
+    expect(screen.getByRole('dialog')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Tell them' })).toBeDefined();
+  });
 });

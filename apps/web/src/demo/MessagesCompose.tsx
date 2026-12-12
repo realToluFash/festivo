@@ -63,7 +63,7 @@ import { SmsClock, SmsReach, SmsWait } from './MessagesSms.tsx';
 import { smsReachLine } from './messagesSms.ts';
 import { WaitBlock } from './MessagesWaits.tsx';
 import { StoppedAbove, StoppedSlot } from './SendingStopped.tsx';
-import { STOPPED_FOCUS, useSendingStopped } from './useSendingStopped.ts';
+import { RESEND_AT, STOPPED_FOCUS, useSendingStopped } from './useSendingStopped.ts';
 import { waitsCheckOf, waitsOf } from './messagesWaits.ts';
 
 function commandEnter(event: KeyboardEvent, then: () => void): void {
@@ -883,6 +883,7 @@ export function ResendCard() {
   const { inbox, act, focus, tell, to } = useInbox();
   const resend = inbox.resend;
   const sentenceId = useId();
+  const stop = useSendingStopped('reached', RESEND_AT);
 
   if (resend == null) return null;
 
@@ -963,6 +964,11 @@ export function ResendCard() {
               type="button"
               className="button button-primary mg-go"
               onClick={() => {
+                if (stop.confirm()) {
+                  act({ kind: 'reached', of: reachedOfThread(thread, inbox), thread });
+                  focus(STOPPED_FOCUS);
+                  return;
+                }
                 act({ kind: 'resend', resend: null });
                 tell(many('queued', check.count));
                 focus('heading');

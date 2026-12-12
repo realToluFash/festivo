@@ -14,6 +14,9 @@ import {
 
 export const STOPPED_FOCUS = 'stopped';
 
+/** Who it reached's Resend and its check share one place, so a refusal in the check shows at Resend. */
+export const RESEND_AT = 'resend';
+
 const ZONE = 'Europe/London';
 
 export interface SendingStopped {

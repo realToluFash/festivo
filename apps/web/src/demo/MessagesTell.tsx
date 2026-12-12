@@ -1,8 +1,12 @@
-import { type RefObject, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { type Told, MW, changeId, channelWord, many } from './messages.ts';
 import { useInbox } from './messagesContext.ts';
+import { StoppedAbove, StoppedSlot } from './SendingStopped.tsx';
+import { STOPPED_FOCUS, useSendingStopped } from './useSendingStopped.ts';
+
+const TELL_AT = 'tell';
 import {
   type Figures,
   type Flow,
@@ -37,6 +41,8 @@ export function TellDialog({
   onNotNow,
   onSent,
   before = null,
+  refused,
+  stop = null,
 }: {
   tell: Tell;
   changes: readonly Told[];
@@ -47,6 +53,10 @@ export function TellDialog({
   onSent: (sent: Sent) => void;
   /** A change the save made beside the guests' message (sc-3780: Reply by moved with the start). */
   before?: string | null;
+  /** sc-156159: true when Soirely's stop refuses Send, so nothing goes and the dialog stays open. */
+  refused?: () => boolean;
+  /** sc-156159: the stop's notice and its refusal, over the dialog's body. */
+  stop?: ReactNode;
 }) {
   const noteId = useId();
   const hintId = useId();
@@ -87,6 +97,7 @@ export function TellDialog({
       {...(flowFirst === READY ? {} : { first: send })}
       onDismiss={onNotNow}
       onConfirm={() => {
+        if (refused?.() === true) return;
         const pressed = pressSend(flow);
 
         setFlow(pressed.flow);
@@ -96,6 +107,7 @@ export function TellDialog({
       }}
     >
       <div ref={body} className="mg-tell">
+        {stop}
         {sheet.who != null && <p className="mg-tell-who">{sheet.who}</p>}
         <div className="mg-tell-figures" aria-busy={!shown}>
           <p className="mg-tell-label">{MW.sentBy}</p>
@@ -253,6 +265,7 @@ export function UntoldCard({
 export function UntoldBanner() {
   const { act, focus, tell, inbox } = useInbox();
   const [telling, setTelling] = useState(false);
+  const stop = useSendingStopped('composer', TELL_AT);
 
   return (
     <>
@@ -270,6 +283,18 @@ export function UntoldBanner() {
           tell={tell}
           changes={inbox.untold}
           onNotNow={() => setTelling(false)}
+          refused={() => {
+            const no = stop.confirm();
+
+            if (no) focus(STOPPED_FOCUS);
+            return no;
+          }}
+          stop={
+            <>
+              <StoppedAbove stop={stop} />
+              <StoppedSlot stop={stop} />
+            </>
+          }
           onSent={(sent) => {
             setTelling(false);
             act({
