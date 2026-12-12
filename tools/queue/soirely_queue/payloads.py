@@ -1,6 +1,7 @@
 """The payload for each kind of work: what the role needs to act, and the commands to act
 with, filled in. Anything more is one `sq <role> <read>` away."""
 
+import subprocess
 import time
 
 from . import github, store
@@ -32,6 +33,16 @@ def next_lines(p, *commands):
     p.add("", "Next:")
     for command in commands:
         p.add(f"  {command}")
+
+
+def story_branch(story_id):
+    """The story's branch on origin, as last fetched, or None."""
+    try:
+        out = subprocess.run(["git", "branch", "-r", "--list", f"origin/*sc-{story_id}/*"],
+                             capture_output=True, text=True, timeout=10).stdout.split()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return out[0].removeprefix("origin/") if out else None
 
 
 def story_for(p, db, story, kind_role):
@@ -353,6 +364,17 @@ def render(p, db, row, cache):
         return stranded(p, db, row)
     if kind in ("pick", "sweep"):
         return digests.render(p, db, row)
+    if kind == "held" and p.role not in R.TESTERS:
+        story_for(p, db, story, p.role)
+        branch = story_branch(story["id"])
+        p.add("", f"sc-{story['id']} is In Progress under your claim with no pull request. "
+                  + (f"Its branch: {branch}." if branch else "No branch of it is on origin."),
+              "Carry on building it and open the pull request, or give it back (a note saying why, then move it to "
+              "Ready For Dev).")
+        return next_lines(p, f"{SQ} {p.role} pr-create --head <branch> --title \"…\"",
+                          f"{SQ} {p.role} note sc-{story['id']} --text \"<why you gave it back>\"",
+                          f"{SQ} {p.role} move sc-{story['id']} \"Ready For Dev\"",
+                          f"{SQ} {p.role} done {row['id']} --note \"<one line>\"")
     if kind == "held":
         story_for(p, db, story, p.role)
         p.add("", "You claimed this and no report followed. Test it now if your stack answers; "
