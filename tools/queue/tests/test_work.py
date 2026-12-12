@@ -565,6 +565,47 @@ class Held(unittest.TestCase):
         self.assertIsNone(work.retester(back, now.timestamp()))
 
 
+class HeldBuilds(unittest.TestCase):
+    def held(self, stories, prs=(), moves=None, now=0, ios=True):
+        return work.held_items(stories, list(prs), moves, now, ios)
+
+    def test_a_dev1_story_in_progress_with_no_pr_is_held_for_dev(self):
+        items = self.held([story(state="In Progress", labels=["dev1"])])
+        self.assertEqual([(i["kind"], i["roles"], i["priority"]) for i in items],
+                         [("held", ["dev"], work.QUEUE - 1)])
+        self.assertEqual(items[0]["reason"],
+                         "sc-1 is In Progress under your claim with no pull request")
+
+    def test_an_open_pr_makes_none(self):
+        self.assertEqual(self.held([story(state="In Progress")], [pr(story_id=1)]), [])
+
+    def test_a_translation_story_makes_none(self):
+        self.assertEqual(self.held([story(state="In Progress", labels=["translation"])]), [])
+
+    def test_an_ops_story_is_held_for_ops(self):
+        items = self.held([story(state="In Progress", labels=["ops"])])
+        self.assertEqual([i["roles"] for i in items], [["ops"]])
+
+    def test_it_comes_back_the_next_day_and_not_the_same_day(self):
+        s = story(state="In Progress")
+        first, same = self.held([s], now=100), self.held([s], now=200)
+        later = self.held([s], now=100 + work.DAY)
+        self.assertEqual(first[0]["fingerprint"], same[0]["fingerprint"])
+        self.assertNotEqual(first[0]["fingerprint"], later[0]["fingerprint"])
+
+    def test_a_move_ends_it(self):
+        self.assertEqual(self.held([story(state="In Review")]), [])
+
+    def test_a_story_the_role_cannot_take_makes_none(self):
+        s = story(state="In Progress")
+        with mock.patch.object(roles, "can_take", return_value=False):
+            self.assertEqual(self.held([s]), [])
+
+    def test_a_merge_with_tasks_left_makes_no_second_item(self):
+        s = story(state="In Progress", labels=["dev2"], moved_at="t1")
+        self.assertEqual(self.held([s], moves={(1, work.HELD_AT_MERGE, "t1"): "dev2"}), [])
+
+
 class EveryWakeStillHappens(unittest.TestCase):
     """Each wake from before a role's own moves stopped waking it, with such a move on record."""
 
