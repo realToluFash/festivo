@@ -187,7 +187,13 @@ export function TermsReadyWindow({
           <View style={[styles.navSide, styles.navEnd]}>{!creating && cancel}</View>
         </View>
         <View style={styles.fill}>{step}</View>
-        <View style={[styles.foot, { paddingBottom: insets.bottom + tokens.spaceSm }]}>
+        <View
+          style={[
+            styles.foot,
+            shown && styles.footRuled,
+            { paddingBottom: insets.bottom + tokens.spaceSm },
+          ]}
+        >
           {line}
           {primary}
         </View>
@@ -227,7 +233,7 @@ export function TermsReadyWindow({
               </View>
               <View style={styles.shrink}>{step}</View>
               <View style={styles.wideFoot}>
-                {line}
+                {shown && <TermsLine name={walk.name} testID={LINE_ID} flush />}
                 <View style={styles.pair}>
                   {!creating && (
                     <WalkButton
@@ -273,6 +279,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.spaceXxl,
     backgroundColor: tokens.colorCard,
   },
+  footRuled: { borderTopWidth: 1, borderTopColor: tokens.colorBorder },
   scrim: { backgroundColor: tokens.scrimDialog },
   room: {
     flex: 1,
@@ -310,6 +317,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  wideFoot: { marginTop: 'auto', paddingTop: tokens.spaceXs, gap: tokens.spaceSm },
+  wideFoot: { marginTop: 'auto', paddingTop: tokens.spaceXs, gap: tokens.spaceXl },
   pair: { flexDirection: 'row', justifyContent: 'flex-end', gap: tokens.spaceLg },
 });

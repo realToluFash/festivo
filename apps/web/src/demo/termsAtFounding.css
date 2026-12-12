@@ -3,7 +3,7 @@
 .tf-line {
   margin: 0;
   color: var(--colorInkSecondary);
-  font: 500 14px/1.5 var(--fontFamily);
+  font: 500 14px/1.45 var(--fontFamily);
   overflow-wrap: anywhere;
 }
 
@@ -27,7 +27,7 @@
 .cw-foot.tf-foot {
   flex-direction: column;
   align-items: stretch;
-  gap: var(--spaceLg);
+  gap: var(--spaceXl);
 }
 
 .cw-foot.tf-foot > .cw-button {
@@ -38,16 +38,16 @@
 .tf-close {
   display: flex;
   flex-direction: column;
-  gap: var(--spaceLg);
+  gap: var(--spaceXl);
 }
 
 /* The walk at a phone's width: the panel fits the window and scrolls as one, its card stacked on top so nothing is lost (AC, not yet built in the product). */
 @media (width <= 40rem) {
   .cw-panel.tf-panel {
-    inset: var(--spaceLg);
+    inset: var(--spaceXl);
     flex-direction: column;
     width: auto;
-    max-height: calc(100vh - 2 * var(--spaceLg));
+    max-height: calc(100vh - 2 * var(--spaceXl));
     overflow-y: auto;
   }
 

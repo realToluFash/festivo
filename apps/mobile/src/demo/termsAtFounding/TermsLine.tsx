@@ -8,12 +8,20 @@ import { type TermsInk, termsSentence, termsUnits } from './terms.ts';
 const SIZE = 14;
 const LINE = 1.45;
 
-/** The one line founding adds over its button (sc-150522): the name in ink, Terms underlined. A Text never nests, so the words are siblings in a wrapping row, and the whole line is the link, 44 high, opening /terms as sc-29938 does. */
-export function TermsLine({ name, testID }: { name: string; testID: string }) {
+/** The one line founding adds over its button (sc-150522): the name in ink, Terms underlined. A Text never nests, so the words are siblings in a wrapping row, and the whole line is the link, 44 high, opening /terms as sc-29938 does. Flush puts the press area's spare height above the words, so the gap under them is the gap drawn. */
+export function TermsLine({
+  name,
+  testID,
+  flush = false,
+}: {
+  name: string;
+  testID: string;
+  flush?: boolean;
+}) {
   return (
     <Pressable
       onPress={() => router.push({ pathname: '/demo/legal-link', params: { doc: 'terms' } })}
-      style={({ pressed }) => [styles.hit, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.hit, flush && styles.flush, pressed && styles.pressed]}
       accessibilityRole="link"
       accessibilityLabel={termsSentence(name)}
       accessibilityHint="Opens Soirely’s Terms."
@@ -48,6 +56,7 @@ export function TermsLine({ name, testID }: { name: string; testID: string }) {
 
 const styles = StyleSheet.create({
   hit: { minHeight: tokens.sizeHit, justifyContent: 'center' },
+  flush: { justifyContent: 'flex-end' },
   pressed: { opacity: tokens.opacityPressed },
   row: { flexDirection: 'row', flexWrap: 'wrap' },
   unit: { flexDirection: 'row', flexShrink: 1 },
