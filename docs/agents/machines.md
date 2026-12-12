@@ -677,6 +677,33 @@ exec-out screencap -p > prompt.png` shows the prompt, and the same with
 After `adb kill-server` the next harness command announces the emulator to the new server
 itself (`host:emulator:<port>`), since adb only scans for emulators as it starts.
 
+## An authenticator on the Android emulators
+
+A story that asks for a TOTP code needs an authenticator that takes an `otpauth://` link. Aegis
+3.4.3 (F-Droid build, versionCode 82) is installed on the QA2 phone and tablet on tolu-linux
+and on the QA4 tablet on the owner's Windows laptop (`emulator-5578` here). The Mac's `Soirely_QA_Phone` and `Soirely_QA_Tablet` do **not** have it
+yet: nobody with a shell on the Mac has installed it (sc-41420). Until they do, a TOTP story
+on the Mac has no authenticator there, so install it with the steps below first.
+
+To install it, on a fresh or wiped emulator:
+
+```sh
+curl -fLO https://f-droid.org/repo/com.beemdevelopment.aegis_82.apk
+echo '0eecec45de0da3ff1358004b51e2960d9178551643a6ed44f6496ea9ec999c19  com.beemdevelopment.aegis_82.apk' | sha256sum -c -
+adb -s <serial> install -r com.beemdevelopment.aegis_82.apk
+```
+
+`sha256sum -c` prints `OK`; install only then. On the Mac use `shasum -a 256 -c`, on Windows
+`certutil -hashfile com.beemdevelopment.aegis_82.apk SHA256` and compare by eye. Confirm Aegis
+takes the link, which lists `com.beemdevelopment.aegis`:
+
+```sh
+adb -s <serial> shell pm query-activities -a android.intent.action.VIEW -d 'otpauth://totp/x?secret=JBSWY3DPEHPK3PXP'
+```
+
+Then add the account from the story's link with `adb -s <serial> shell am start -a
+android.intent.action.VIEW -d '<otpauth link>'`.
+
 ## A simulator that answers Maestro with "failed to bless service hub"
 
 On a Mac, usually after a macOS update, Maestro cannot reach any iOS simulator and says
