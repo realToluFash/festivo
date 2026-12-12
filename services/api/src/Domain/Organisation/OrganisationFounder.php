@@ -37,8 +37,12 @@ final readonly class OrganisationFounder
     ) {
     }
 
-    /** Currency follows the country, the timezone is the device's, the contact address is the owner's. */
-    public function found(User $owner, string $name, string $countryCode, string $timezone): Organisation
+    /**
+     * Currency follows the country, the timezone is the device's, the contact address is the owner's.
+     *
+     * @param ?string $termsAccepted the effective date of the Terms the screen showed over the button pressed
+     */
+    public function found(User $owner, string $name, string $countryCode, string $timezone, ?string $termsAccepted = null): Organisation
     {
         $this->managedAccounts->refuseUnlessHome($owner, null, 'create');
 
@@ -64,7 +68,7 @@ final readonly class OrganisationFounder
             $fields['contactAddress'],
             $fields['locale'],
         );
-        $this->acceptTerms($organisation, $owner);
+        $this->acceptTerms($organisation, $owner, $termsAccepted);
         $this->entityManager->persist($organisation);
         $roles = Vec\map(SeededRole::cases(), static fn (SeededRole $seeded): Role => new Role($organisation, $seeded));
 
@@ -78,12 +82,12 @@ final readonly class OrganisationFounder
         return $organisation;
     }
 
-    /** Founding is the acceptance, once the Terms are published; before, nothing is recorded and founding is as it was. */
-    private function acceptTerms(Organisation $organisation, User $owner): void
+    /** Founding is the acceptance of the Terms the screen showed, while they are still those in force; a screen that showed none, or older ones, records nothing. */
+    private function acceptTerms(Organisation $organisation, User $owner, ?string $termsAccepted): void
     {
         $effectiveOn = $this->termsInForce->effectiveOn;
 
-        if (null !== $effectiveOn) {
+        if (null !== $effectiveOn && $termsAccepted === $effectiveOn->format('Y-m-d')) {
             $organisation->acceptTerms($owner, $this->clock->now()->setTimezone(new DateTimeZone('UTC')), $effectiveOn);
         }
     }

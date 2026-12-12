@@ -1586,6 +1586,8 @@ export interface ProfileDetails {
   phoneCountryCode?: string;
   phoneNumber?: string;
   askToJoin?: string;
+  /** The effective date of the Terms the screen showed over its button, when saving founds an organisation (sc-150522). */
+  termsAccepted?: string | null;
 }
 
 /** `userAgent` and `ipAddress` are what the client claimed; nothing verifies either. */
@@ -3510,10 +3512,12 @@ export class ApiClient {
   }
 
   /** sc-390: the caller its Owner, as `organisations()` lists it. Refused `too_many_attempts` past five an hour. */
+  /** `termsAccepted` is the effective date of the Terms the walk showed over Create organisation (sc-150522). */
   async createOrganisation(organisation: {
     name: string;
     countryCode: string;
     timezone: string;
+    termsAccepted?: string | null;
   }): Promise<Membership> {
     const body = await this.post<{ organisation?: unknown }>('/api/orgs', organisation);
     const membership = asMembership(body?.organisation);

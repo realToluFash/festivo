@@ -53,7 +53,7 @@ final class TermsAtFoundingTest extends ApiTestCase
         $user = $this->onboarded('founder@example.com');
         $before = new DateTimeImmutable('-1 second');
 
-        $body = $this->call('POST', '/api/orgs', ['name' => 'Lagos Supper Club', 'countryCode' => 'NG', 'timezone' => 'Africa/Lagos'], $user);
+        $body = $this->call('POST', '/api/orgs', ['name' => 'Lagos Supper Club', 'countryCode' => 'NG', 'timezone' => 'Africa/Lagos', 'termsAccepted' => self::EFFECTIVE_ON], $user);
 
         self::assertResponseStatusCodeSame(201);
         $acceptance = $this->acceptanceIn(Type\dict(Type\string(), Type\mixed())->coerce($body['organisation']));
@@ -72,7 +72,7 @@ final class TermsAtFoundingTest extends ApiTestCase
         $user->getPrimaryEmailAddress()?->setVerifiedAt(new DateTimeImmutable());
         self::em()->flush();
 
-        $this->call('PATCH', '/api/auth/complete-profile', ['name' => 'Ada Okeke', 'organisationName' => 'Okafor Family', 'countryCode' => 'NG', 'timezone' => 'Africa/Lagos'], $user);
+        $this->call('PATCH', '/api/auth/complete-profile', ['name' => 'Ada Okeke', 'organisationName' => 'Okafor Family', 'countryCode' => 'NG', 'timezone' => 'Africa/Lagos', 'termsAccepted' => self::EFFECTIVE_ON], $user);
 
         self::assertResponseIsSuccessful();
         $organisation = self::em()->getRepository(Organisation::class)->findOneBy(['name' => 'Okafor Family']) ?? self::fail('not founded');
@@ -86,7 +86,7 @@ final class TermsAtFoundingTest extends ApiTestCase
     {
         $user = $this->onboarded('early@example.com');
 
-        $body = $this->call('POST', '/api/orgs', ['name' => 'Early Events', 'countryCode' => 'NG', 'timezone' => 'Africa/Lagos'], $user);
+        $body = $this->call('POST', '/api/orgs', ['name' => 'Early Events', 'countryCode' => 'NG', 'timezone' => 'Africa/Lagos', 'termsAccepted' => self::EFFECTIVE_ON], $user);
 
         self::assertResponseStatusCodeSame(201);
         $created = Type\dict(Type\string(), Type\mixed())->coerce($body['organisation']);
@@ -98,6 +98,21 @@ final class TermsAtFoundingTest extends ApiTestCase
         self::assertNull($organisation->getTermsAcceptedBy());
     }
 
+    /** A build without the line, or a screen opened before the Terms changed, showed no sentence for these Terms. */
+    #[Test]
+    public function aScreenThatShowedOtherTermsOrNoneRecordsNothing(): void
+    {
+        $this->publish();
+        $user = $this->onboarded('unshown@example.com');
+
+        foreach (['None' => null, 'Older' => '2026-06-01'] as $name => $shown) {
+            $body = $this->call('POST', '/api/orgs', ['name' => $name . ' Events', 'countryCode' => 'NG', 'timezone' => 'Africa/Lagos', 'termsAccepted' => $shown], $user);
+
+            self::assertResponseStatusCodeSame(201);
+            self::assertNull(Type\dict(Type\string(), Type\mixed())->coerce($body['organisation'])['termsAcceptance'] ?? null, $name);
+        }
+    }
+
     #[Test]
     public function aRefusedCreationRecordsNothing(): void
     {
@@ -105,7 +120,7 @@ final class TermsAtFoundingTest extends ApiTestCase
         $user = $this->onboarded('blank@example.com');
         $accepted = $this->acceptedCount();
 
-        $this->call('POST', '/api/orgs', ['name' => '  ', 'countryCode' => 'NG', 'timezone' => 'Africa/Lagos'], $user);
+        $this->call('POST', '/api/orgs', ['name' => '  ', 'countryCode' => 'NG', 'timezone' => 'Africa/Lagos', 'termsAccepted' => self::EFFECTIVE_ON], $user);
 
         self::assertResponseStatusCodeSame(422);
         self::assertSame($accepted, $this->acceptedCount());
@@ -117,7 +132,7 @@ final class TermsAtFoundingTest extends ApiTestCase
         $this->publish();
         $owner = self::service(UserRegistrar::class)->register('owner@example.com', 'Person', self::PASSWORD)->user;
         self::onboard($owner, withOrganisation: false);
-        $organisation = self::service(OrganisationFounder::class)->found($owner, 'Shared Events', 'NG', 'Africa/Lagos');
+        $organisation = self::service(OrganisationFounder::class)->found($owner, 'Shared Events', 'NG', 'Africa/Lagos', self::EFFECTIVE_ON);
         self::em()->flush();
         $organisationId = $organisation->getId()->toRfc4122();
         $members = [];
@@ -185,7 +200,7 @@ final class TermsAtFoundingTest extends ApiTestCase
     }
 
     /**
-     * @param ?array<string, string> $body
+     * @param ?array<string, ?string> $body
      *
      * @return array<string, mixed>
      */
