@@ -39,9 +39,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-/**
- * The one correction after a cue's text (sc-14700): "{title} is now about {time}", the host first, on the text's channel and in its language, with the cue link. Not set aside: the outbox takes its credits when it goes, holds it while they do not cover it, and records it too late once its cue's expected start has passed. It goes only if the changes since the text still add up to 10 minutes later, and gives the expected start as it stands when it goes. Never held for quiet hours (Messaging §6, G10).
- */
+/** The one correction after a cue's text (sc-14700): "{title} is now about {time}", the host first, on the text's channel and in its language, with the cue link. Not set aside: the outbox takes its credits when it goes, holds it while they do not cover it, and records it too late once its cue's expected start has passed. It goes only if the changes since the text still add up to 10 minutes later, and gives the expected start as it stands when it goes. Never held for quiet hours (Messaging §6, G10). */
 final readonly class CueCorrectionNotice implements NotificationTypeInterface, PaidTextInterface, UsageLineInterface
 {
     public const string NAME = 'run_of_show.cue_later';
