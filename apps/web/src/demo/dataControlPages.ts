@@ -76,6 +76,21 @@ export const DATA_CONTROL_PAGES: PageLinks = [
     ],
   },
   {
+    name: 'Control › Assistant, the country not served (sc-159250)',
+    states: [
+      hub('assistant_not_offered', 'An owner in China: Off, no switch, and why'),
+      hub(
+        'assistant_admin_not_offered',
+        'An admin in China: the same row, no owner-only line',
+        VIEWERS.julien,
+      ),
+      hub('assistant_not_offered_hk', 'Hong Kong, named as Settings › General names it'),
+      hub('assistant_not_offered_es', 'The line in Spanish'),
+      hub('assistant_not_offered_fr', 'The line in French'),
+      hub('assistant_not_offered_pt', 'The line in Portuguese'),
+    ],
+  },
+  {
     name: 'Email domains',
     states: [
       domains('domains', 'ire.events proved, ireevents.com waiting'),
