@@ -372,6 +372,11 @@ final class AskAtTableTest extends ServiceTestCase
         self::mockTime(new DateTimeImmutable('2027-03-06T19:10:00Z'));
         $this->itemState('chicken', 'runOut');
         self::assertSame([], $this->item('chicken')['asks'], 'run out again starts over');
+        self::assertSame([], $this->panel('chicken')['changed'], 'an answer in the earlier run-out is not listed');
+
+        $this->answer('chicken', 'Bola Ade', 'grilled fish');
+        self::assertSame(422, $this->statusCode(), 'an answer in the earlier run-out is final');
+        self::assertSame(['beef', 'jollof rice', 'plantain'], self::itemKeys($this->orderOf('Bola Ade')), 'nothing changed');
     }
 
     #[Test]

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Organisation\Deletion;
 
 use App\Audit\Auditor;
+use App\Deletion\DeletionRecorder;
 use App\Deletion\RestoreWindow;
 use App\Deletion\TypedName;
 use App\Domain\Organisation\Members\OwnerCheck;
@@ -12,6 +13,7 @@ use App\Entity\Membership;
 use App\Entity\Organisation;
 use App\Entity\User;
 use App\Enum\Actor;
+use App\Enum\RecordedDeletionKind;
 use App\Http\Exception\ApiException;
 use App\Repository\MembershipRepository;
 use DateTimeImmutable;
@@ -33,6 +35,7 @@ final readonly class OrganisationDeleter
         private OrganisationDeletionMailer $organisationDeletionMailer,
         private TranslatorInterface $translator,
         private ClockInterface $clock,
+        private DeletionRecorder $deletionRecorder,
     ) {
     }
 
@@ -57,6 +60,7 @@ final readonly class OrganisationDeleter
             $this->auditor->record(self::DELETED, 'Organisation', $organisation->getId(), Actor::User, $by->getId(), $by->getName(), [
                 'deletedAt' => [null, $at->format(\DATE_ATOM)],
             ]);
+            $this->deletionRecorder->deleted(RecordedDeletionKind::Organisation, [$organisation->getId()], $at, $by->getId());
             $this->entityManager->flush();
             $this->organisationDeletionMailer->sendDeleted($organisation, $by, $members, $at, $asked);
         });

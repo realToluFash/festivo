@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Organisation\Command;
 
+use App\Deletion\DeletionRecorder;
 use App\Deletion\Restorer;
 use App\Entity\Organisation;
 use App\Enum\DeletedKind;
@@ -24,6 +25,7 @@ final readonly class RestoreOrganisationCommand
 {
     public function __construct(
         private Restorer $restorer,
+        private DeletionRecorder $deletionRecorder,
     ) {
     }
 
@@ -48,6 +50,7 @@ final readonly class RestoreOrganisationCommand
             return Command::FAILURE;
         }
 
+        $this->deletionRecorder->sendUnsent();
         $io->success(Str\format('Restored %s.', $restored instanceof Organisation ? $restored->getName() : $organisation));
 
         return Command::SUCCESS;
