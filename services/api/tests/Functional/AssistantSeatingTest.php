@@ -17,7 +17,9 @@ use App\Domain\Seating\GuestSeater;
 use App\Domain\User\UserRegistrar;
 use App\Entity\AuditEntry;
 use App\Entity\EventPerson;
+use App\Entity\GuestMessage;
 use App\Entity\Membership;
+use App\Entity\NotificationDelivery;
 use App\Entity\Organisation;
 use App\Entity\Role;
 use App\Entity\User;
@@ -257,10 +259,12 @@ final class AssistantSeatingTest extends ApiTestCase
         $ada = $this->guest('Ada Obi', ['Chidi Obi'], reply: 'coming');
         $chidi = $this->companion('Chidi Obi');
         $result = $this->propose([['tableId' => $table, 'why' => 'w', 'guests' => [$this->ref($ada), $this->ref($chidi)]]]);
+        $told = $this->toldSoFar();
 
         $answer = $this->accept($result['parts']);
 
         self::assertSame(200, $this->statusCode(), Json\encode($answer));
+        self::assertSame($told, $this->toldSoFar(), 'nobody is told of a seat the assistant proposed');
         self::assertSame([$table], $answer['accepted']);
         self::assertSame([], $answer['refused']);
         self::assertSame([[1, $ada], [2, $chidi]], $this->seatedAt($table));
@@ -290,13 +294,41 @@ final class AssistantSeatingTest extends ApiTestCase
         self::assertSame(409, $this->statusCode());
         self::assertSame('https://soirely.com/errors/seating_proposal_changed', $this->last()['type'] ?? null);
 
+        $told = $this->toldSoFar();
         $answer = $this->accept($result['parts']);
 
         self::assertSame(200, $this->statusCode(), Json\encode($answer));
+        self::assertSame($told, $this->toldSoFar(), 'Accept all tells nobody either');
         self::assertSame([$two], $answer['accepted']);
         self::assertSame([$one], $answer['refused']);
         self::assertSame([[3, $kemi]], $this->seatedAt($one));
         self::assertSame([[1, $bola]], $this->seatedAt($two));
+    }
+
+    #[Test]
+    public function anotherEventsGuestOrAMalformedIdInAnAcceptHasLeftTheProposal(): void
+    {
+        $table = $this->addTable(4);
+        $ada = $this->guest('Ada Obi', reply: 'coming');
+        $result = $this->propose([['tableId' => $table, 'why' => 'w', 'guests' => [$this->ref($ada)]]]);
+        $ours = $this->eventId;
+        $this->eventId = $this->newEvent();
+        $theirs = $this->guest('Zed Zee', reply: 'coming');
+        $this->eventId = $ours;
+
+        $stamp = $result['parts'][0]['stamp'];
+
+        $this->acceptTables([['tableId' => $table, 'stamp' => $stamp, 'seats' => [['guestId' => $theirs, 'seat' => 2], ['guestId' => 'not-a-uuid', 'seat' => 3]]]]);
+
+        self::assertSame(409, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame('https://soirely.com/errors/seating_no_proposal', $this->last()['type'] ?? null);
+        self::assertSame([], $this->seatedAt($table));
+
+        $answer = $this->acceptTables([['tableId' => $table, 'stamp' => $stamp, 'seats' => [['guestId' => $ada, 'seat' => 1], ['guestId' => $theirs, 'seat' => 2], ['guestId' => 'not-a-uuid', 'seat' => 3]]]]);
+
+        self::assertSame(200, $this->statusCode(), Json\encode($answer));
+        self::assertSame([$table], $answer['accepted']);
+        self::assertSame([[1, $ada]], $this->seatedAt($table));
     }
 
     #[Test]
@@ -377,18 +409,33 @@ final class AssistantSeatingTest extends ApiTestCase
     {
         $references = self::service(GuestReferences::class)->open($by ?? $this->owner, $this->organisation->getId(), self::SESSION);
         $tables = Dict\group_by($parts, static fn (array $part): string => $part['tableId']);
+
+        return $this->acceptTables(Vec\map_with_key($tables, static fn (string $tableId, array $seats): array => [
+            'tableId' => $tableId,
+            'stamp' => $seats[0]['stamp'],
+            'seats' => Vec\map($seats, static fn (array $part): array => ['guestId' => $references->guestOf($part['guest'])?->toRfc4122() ?? '', 'seat' => $part['seat']]),
+        ]), $by, $callId);
+    }
+
+    /** @param list<array{tableId: string, stamp: string, seats: list<array{guestId: string, seat: int}>}> $tables
+     * @return array<string, mixed>
+     */
+    private function acceptTables(array $tables, ?User $by = null, ?string $callId = 'scripted_call_1'): array
+    {
         $who = self::em()->find(User::class, ($by ?? $this->owner)->getId()) ?? self::fail('no user');
         $this->client->request('POST', $this->plan() . '/assistant/accept', server: [
             'CONTENT_TYPE' => 'application/json',
             'HTTP_AUTHORIZATION' => 'Bearer ' . self::service(JWTTokenManagerInterface::class)->create($who),
             ...null === $callId ? [] : ['HTTP_ASSISTANT_CALL_ID' => $callId],
-        ], content: Json\encode(['tables' => Vec\map_with_key($tables, static fn (string $tableId, array $seats): array => [
-            'tableId' => $tableId,
-            'stamp' => $seats[0]['stamp'],
-            'seats' => Vec\map($seats, static fn (array $part): array => ['guestId' => $references->guestOf($part['guest'])?->toRfc4122() ?? '', 'seat' => $part['seat']]),
-        ])]));
+        ], content: Json\encode(['tables' => $tables]));
 
         return $this->last();
+    }
+
+    /** Epic 36, "Nobody is told": what went out to guests, as messages and as deliveries. */
+    private function toldSoFar(): int
+    {
+        return self::em()->getRepository(GuestMessage::class)->count([]) + self::em()->getRepository(NotificationDelivery::class)->count([]);
     }
 
     /** @return array<string, mixed> */

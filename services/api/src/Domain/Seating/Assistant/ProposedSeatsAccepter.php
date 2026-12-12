@@ -24,6 +24,7 @@ use App\Repository\SeatingTableRepository;
 use Psl\Dict;
 use Psl\Iter;
 use Psl\Vec;
+use Symfony\Component\Uid\Uuid;
 
 /**
  * Seats the tables of the assistant's proposal the person accepts (sc-3993), each all or none, as Auto-seat's Accept does (sc-4019): a table whose chairs changed since the proposal stamped it is refused, and the others are seated. A guest who has since been seated or stopped coming has left the proposal, and is passed over.
@@ -97,9 +98,13 @@ final readonly class ProposedSeatsAccepter
      */
     private function waiting(Event $event, string $guestId, array $seated, int $seat): ?array
     {
-        $guest = $this->guestRepository->find($guestId);
+        if (!Uuid::isValid($guestId)) {
+            return null;
+        }
 
-        if (null === $guest || !$guest->getEvent()->getId()->equals($event->getId()) || $guest->isErased() || !GuestSeater::mayBeSeated($guest) || Iter\contains_key($seated, $guestId)) {
+        $guest = $this->guestRepository->findOneInEvent($event->getId(), Uuid::fromString($guestId));
+
+        if (null === $guest || $guest->isErased() || !GuestSeater::mayBeSeated($guest) || Iter\contains_key($seated, $guest->getId()->toRfc4122())) {
             return null;
         }
 
