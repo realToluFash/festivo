@@ -170,15 +170,18 @@ final readonly class ConsultationEditor
         return $cancelled;
     }
 
-    /** Its enquiry is being deleted (sc-31235): each leaves it and the Calendar, and the feed marks it cancelled. Nobody is told and no reminder fires. Flushing is the caller's. */
+    /** Its enquiry is being deleted (sc-31235): each leaves it and the Calendar, and the feed marks it cancelled. Nobody is told, no reminder fires, and the bells keep nothing about them (sc-152344). Flushing is the caller's. */
     public function deleteWith(Enquiry $enquiry): void
     {
         $now = $this->clock->now();
+        $consultations = $this->consultationRepository->findOn($enquiry);
 
-        foreach ($this->consultationRepository->findOn($enquiry) as $consultation) {
+        foreach ($consultations as $consultation) {
             $consultation->leaveDeleted($now);
             $this->consultationNotices->remind($consultation);
         }
+
+        $this->consultationNotices->takeFromBells($consultations);
     }
 
     /** Whoever leaves the organisation leads nothing: Nobody leading, and no reminder until someone is given it. Flushing is the caller's. */
