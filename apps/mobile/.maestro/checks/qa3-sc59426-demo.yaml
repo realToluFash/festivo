@@ -13,14 +13,14 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { id: 'ask\.choose\..*' }, timeout: 5000 }
 - takeScreenshot: ask-${L}-askOpen-demo
 - openLink: ${METRO_URL}/--/demo/ask-at-table?state=askAnswered
-- extendedWaitUntil: { visible: { id: 'ask\.(card|seat)\..*' }, timeout: 30000 }
+- extendedWaitUntil: { visible: { id: 'ask\.(choose|no)\..*' }, timeout: 30000 }
 - waitForAnimationToEnd: { timeout: 8000 }
-- extendedWaitUntil: { visible: { id: 'ask\.(card|seat)\..*' }, timeout: 5000 }
+- extendedWaitUntil: { visible: { id: 'ask\.(choose|no)\..*' }, timeout: 5000 }
 - takeScreenshot: ask-${L}-askAnswered-demo
 - openLink: ${METRO_URL}/--/demo/ask-at-table?state=askFlagged
-- extendedWaitUntil: { visible: { id: 'ask\.(card|seat)\..*' }, timeout: 30000 }
+- extendedWaitUntil: { visible: { id: 'ask\.(choose|no)\..*' }, timeout: 30000 }
 - waitForAnimationToEnd: { timeout: 8000 }
-- extendedWaitUntil: { visible: { id: 'ask\.(card|seat)\..*' }, timeout: 5000 }
+- extendedWaitUntil: { visible: { id: 'ask\.(choose|no)\..*' }, timeout: 5000 }
 - takeScreenshot: ask-${L}-askFlagged-demo
 - openLink: ${METRO_URL}/--/demo/ask-at-table?state=askFloor
 - extendedWaitUntil: { visible: { id: 'ask\.seat\..*' }, timeout: 30000 }
@@ -28,7 +28,7 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { id: 'ask\.seat\..*' }, timeout: 5000 }
 - takeScreenshot: ask-${L}-askFloor-demo
 - openLink: ${METRO_URL}/--/demo/ask-at-table?state=askChange
-- extendedWaitUntil: { visible: { id: 'ask\.cancel\..*' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'ask\.cancel\..*' }, timeout: 30000, centerElement: true }
 - waitForAnimationToEnd: { timeout: 8000 }
 - extendedWaitUntil: { visible: { id: 'ask\.cancel\..*' }, timeout: 5000 }
 - takeScreenshot: ask-${L}-askChange-demo
@@ -43,7 +43,7 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { id: 'ask\.(card|seat)\..*' }, timeout: 5000 }
 - takeScreenshot: ask-${L}-askLeadChose-demo
 - openLink: ${METRO_URL}/--/demo/ask-at-table?state=askHeld
-- extendedWaitUntil: { visible: { id: 'ask\.held\..*' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'ask\.held\..*' }, timeout: 30000, centerElement: true }
 - waitForAnimationToEnd: { timeout: 8000 }
 - extendedWaitUntil: { visible: { id: 'ask\.held\..*' }, timeout: 5000 }
 - takeScreenshot: ask-${L}-askHeld-demo
@@ -53,9 +53,9 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { id: 'ask\.available' }, timeout: 5000 }
 - takeScreenshot: ask-${L}-askAvailable-demo
 - openLink: ${METRO_URL}/--/demo/ask-at-table?state=askOffline
-- extendedWaitUntil: { visible: { id: 'ask\.(card|seat)\..*' }, timeout: 30000 }
+- extendedWaitUntil: { visible: { id: 'ask\.(choose|no)\..*' }, timeout: 30000 }
 - waitForAnimationToEnd: { timeout: 8000 }
-- extendedWaitUntil: { visible: { id: 'ask\.(card|seat)\..*' }, timeout: 5000 }
+- extendedWaitUntil: { visible: { id: 'ask\.(choose|no)\..*' }, timeout: 5000 }
 - takeScreenshot: ask-${L}-askOffline-demo
 - openLink: ${METRO_URL}/--/demo/ask-at-table?state=askNone
 - extendedWaitUntil: { visible: { id: 'ask\.none' }, timeout: 30000 }
@@ -68,37 +68,37 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { id: 'runOut\.confirm' }, timeout: 5000 }
 - takeScreenshot: panel-${L}-runOutAskConfirm-demo
 - openLink: ${METRO_URL}/--/demo/how-its-going?state=runOutAskOne
-- extendedWaitUntil: { visible: { id: 'runOut\..*' }, timeout: 30000 }
+- extendedWaitUntil: { visible: { id: 'runOut\.count' }, timeout: 30000 }
 - waitForAnimationToEnd: { timeout: 8000 }
-- extendedWaitUntil: { visible: { id: 'runOut\..*' }, timeout: 5000 }
+- extendedWaitUntil: { visible: { id: 'runOut\.count' }, timeout: 5000 }
 - takeScreenshot: panel-${L}-runOutAskOne-demo
 - openLink: ${METRO_URL}/--/demo/how-its-going?state=runOutAsking
-- extendedWaitUntil: { visible: { id: 'runOut\..*' }, timeout: 30000 }
+- extendedWaitUntil: { visible: { id: 'runOut\.count' }, timeout: 30000 }
 - waitForAnimationToEnd: { timeout: 8000 }
-- extendedWaitUntil: { visible: { id: 'runOut\..*' }, timeout: 5000 }
+- extendedWaitUntil: { visible: { id: 'runOut\.count' }, timeout: 5000 }
 - takeScreenshot: panel-${L}-runOutAsking-demo
 - openLink: ${METRO_URL}/--/demo/how-its-going?state=runOutAskAnswered
-- extendedWaitUntil: { visible: { id: 'runOut\..*' }, timeout: 30000 }
+- extendedWaitUntil: { visible: { id: 'runOut\.count' }, timeout: 30000 }
 - waitForAnimationToEnd: { timeout: 8000 }
-- extendedWaitUntil: { visible: { id: 'runOut\..*' }, timeout: 5000 }
+- extendedWaitUntil: { visible: { id: 'runOut\.count' }, timeout: 5000 }
 - takeScreenshot: panel-${L}-runOutAskAnswered-demo
 - openLink: ${METRO_URL}/--/demo/how-its-going?state=runOutAskLeadChose
-- extendedWaitUntil: { visible: { id: 'runOut\..*' }, timeout: 30000 }
+- extendedWaitUntil: { visible: { id: 'runOut\.count' }, timeout: 30000 }
 - waitForAnimationToEnd: { timeout: 8000 }
-- extendedWaitUntil: { visible: { id: 'runOut\..*' }, timeout: 5000 }
+- extendedWaitUntil: { visible: { id: 'runOut\.count' }, timeout: 5000 }
 - takeScreenshot: panel-${L}-runOutAskLeadChose-demo
 - openLink: ${METRO_URL}/--/demo/how-its-going?state=runOutAskLater
-- extendedWaitUntil: { visible: { id: 'runOut\..*' }, timeout: 30000 }
+- extendedWaitUntil: { visible: { id: 'runOut\.confirm' }, timeout: 30000 }
 - waitForAnimationToEnd: { timeout: 8000 }
-- extendedWaitUntil: { visible: { id: 'runOut\..*' }, timeout: 5000 }
+- extendedWaitUntil: { visible: { id: 'runOut\.confirm' }, timeout: 5000 }
 - takeScreenshot: panel-${L}-runOutAskLater-demo
 - openLink: ${METRO_URL}/--/demo/how-its-going?state=runOutServeWhileAsked
-- extendedWaitUntil: { visible: { id: 'runOut\..*' }, timeout: 30000 }
+- extendedWaitUntil: { visible: { id: 'runOut\.confirm' }, timeout: 30000 }
 - waitForAnimationToEnd: { timeout: 8000 }
-- extendedWaitUntil: { visible: { id: 'runOut\..*' }, timeout: 5000 }
+- extendedWaitUntil: { visible: { id: 'runOut\.confirm' }, timeout: 5000 }
 - takeScreenshot: panel-${L}-runOutServeWhileAsked-demo
 - openLink: ${METRO_URL}/--/demo/how-its-going?state=runOutAskOffline
-- extendedWaitUntil: { visible: { id: 'runOut\..*' }, timeout: 30000 }
+- extendedWaitUntil: { visible: { id: 'runOut\.refused' }, timeout: 30000 }
 - waitForAnimationToEnd: { timeout: 8000 }
-- extendedWaitUntil: { visible: { id: 'runOut\..*' }, timeout: 5000 }
+- extendedWaitUntil: { visible: { id: 'runOut\.refused' }, timeout: 5000 }
 - takeScreenshot: panel-${L}-runOutAskOffline-demo
