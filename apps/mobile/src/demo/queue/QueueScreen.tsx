@@ -523,7 +523,7 @@ const styles = StyleSheet.create({
     gap: tokens.spaceSm,
   },
   titled: { gap: tokens.spaceSm, paddingBottom: tokens.spaceLg },
-  titledSheet: { padding: tokens.spaceXxl },
+  titledSheet: { padding: tokens.spaceXxl, paddingBottom: tokens.spaceXxl },
   queue: { gap: tokens.spaceSm, marginTop: tokens.spaceMd },
   queueHead: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   grow: { flex: 1 },
