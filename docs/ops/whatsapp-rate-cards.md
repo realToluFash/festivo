@@ -20,9 +20,13 @@ Meta's date, such as `2027-01-01.json`, and put in Meta's own figures, never a t
 }
 ```
 
-- `utility` and `marketing` are USD per message, as Meta prints them. Leave `authentication`
-  out: Soirely sends none.
-- `countries` are ISO 3166-1 alpha-2 codes. A country is in one market only.
+- `utility` and `marketing` are USD per message, as Meta prints them. An `authentication` price
+  may stay in if you paste the whole row: the load ignores it, because Soirely sends none.
+- `countries` are ISO 3166-1 alpha-2 codes, where Meta prints names. A country is in one market
+  only. The load refuses a code no country has, and a country in two markets, and names them.
+- Keep the markets in Meta's order and each market's codes in alphabetical order, then run
+  `npx prettier --write` on the file. Long lists wrap to one code a line, so comparing two cards
+  shows only what Meta changed.
 - **Other** has no `countries`. It prices every country no other market names.
 
 The file merges in a pull request the lead passes before it is loaded.

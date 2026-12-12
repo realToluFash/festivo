@@ -31,6 +31,15 @@ final class RateCardParserTest extends TestCase
     }
 
     #[Test]
+    public function aPastedAuthenticationPriceIsIgnored(): void
+    {
+        self::assertSame(
+            RateCardParser::markets(['markets' => [self::GERMANY, self::OTHER]]),
+            RateCardParser::markets(['markets' => [['authentication' => 0.07] + self::GERMANY, ['authentication' => null] + self::OTHER]]),
+        );
+    }
+
+    #[Test]
     #[TestWith([0.0063, 6_300])]
     #[TestWith([0.0113, 11_300])]
     #[TestWith([1, 1_000_000])]
