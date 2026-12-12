@@ -84,4 +84,32 @@ describe('Messages while Soirely has stopped the organisation’s messages (sc-1
     expect(check()).toBeNull();
     expect(refusal()?.textContent).toBe(`${LEAD} Your guests stay not yet invited.`);
   });
+
+  it('counts the texts it cancelled as not reached, in their own group', SLOW, async () => {
+    await messages('stoppedCaught');
+
+    expect(await screen.findByText(/Reached 129 of 142/u, {}, WAIT)).toBeDefined();
+    expect(screen.getAllByText(/Not sent: messages stopped/u).length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText(
+        /Text waited until 09:00, their time, and was cancelled when messages were stopped\.$/u,
+      ),
+    ).toHaveLength(2);
+  });
+
+  it('says why a scheduled message it caught whole will not go', SLOW, async () => {
+    await messages('stoppedWhole');
+
+    expect(
+      await screen.findByText(
+        'Cancelled by Soirely at 09:20 on Tue, Nov 3, when messages from Ire Events were stopped. It will not go later.',
+        { exact: false },
+        WAIT,
+      ),
+    ).toBeDefined();
+    expect(
+      screen.getByText('The credits set aside for it are back in your balance.'),
+    ).toBeDefined();
+    expect(screen.getAllByText('Not sent · Messages stopped').length).toBeGreaterThan(0);
+  });
 });

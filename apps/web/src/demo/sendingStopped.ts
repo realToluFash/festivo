@@ -35,6 +35,9 @@ export const STOPPED_REACHED_STATES = [
   { key: 'stoppedWhole', name: 'A scheduled message the stop cancelled, opened' },
 ] as const;
 
+/** When the stop caught a message, as a line read days later carries it: the clock and its day. */
+export const CAUGHT_AT = '09:20 on Tue, Nov 3';
+
 export const STOPPED_STATES = [...STOPPED_SEND_STATES, ...STOPPED_REACHED_STATES] as const;
 
 export type StoppedState = (typeof STOPPED_STATES)[number]['key'];
