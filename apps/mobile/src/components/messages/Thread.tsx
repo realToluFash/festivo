@@ -6,6 +6,7 @@ import type {
 import {
   byGuest,
   dayLineWords,
+  eventFormat,
   heldCountsOf,
   initials,
   messageDayAt,
@@ -47,7 +48,7 @@ const CANT_SHOWN = 2;
 
 /** A sent message's day and time in the event's zone, as the day line above it is (sc-125897). */
 export function whenWords(at: string, timeZone: string): string {
-  return new Intl.DateTimeFormat(currentLocale(), {
+  return eventFormat(currentLocale(), {
     day: 'numeric',
     month: 'short',
     hour: '2-digit',
