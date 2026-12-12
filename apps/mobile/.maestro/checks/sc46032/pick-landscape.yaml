@@ -9,9 +9,15 @@ appId: host.exp.Exponent
     env:
       ASK: /membership?change=join&org=Beta
 - evalScript: ${output.joined = output.helper.id}
+# The switcher lists what the app loaded before the join, so the bundle is reloaded; openLink does not remount.
+- runScript:
+    file: ../../batch/helper.js
+    env:
+      ASK: /reload
 - openLink: ${METRO_URL}/--/
+- runFlow: ../../developer-menu-close.yaml
 - waitForAnimationToEnd:
-    timeout: 5000
+    timeout: 8000
 - tapOn:
     id: '${TAB}'
 - waitForAnimationToEnd:
