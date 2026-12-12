@@ -1,4 +1,4 @@
-# sc-36034: a waiter's Next on ${EVENT_ID} while the lead moves them: on Section A, then Section C as well, a tray started, then Instead onto Section C. WAITER is w1 for the first waiter on Floor's own Next, w2 with NEXT_TAB=yes for the second waiter on the Next tab; the run needs C and the places of side.mjs's state.json (checks/sc36034/side.mjs, run on the stack; SIDE is its address, http://127.0.0.1:28098 plus the stack's offset). Shots are team-${L}-<state>-product; LAND=1 turns the tablet first.
+# sc-36034: a waiter's Next on ${EVENT_ID} while the lead moves them: on Section A, then Section C as well, a tray started, then Instead onto Section C. WAITER is w1 for the first waiter on Floor's own Next, w2 with NEXT_TAB=yes for the second waiter on the Next tab; the run needs C and the places of side.mjs's state.json (checks/sc36034/side.mjs, run on the stack; SIDE is its address, the stack's loopback host on side.mjs's port plus the stack's offset). Shots are team-${L}-<state>-product; LAND=1 turns the tablet first.
 appId: host.exp.Exponent
 ---
 - evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
