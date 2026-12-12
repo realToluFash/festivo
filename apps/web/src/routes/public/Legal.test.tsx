@@ -87,6 +87,20 @@ describe('Terms and Privacy before their documents are published (sc-150305)', (
     await screen.findByRole('heading', { level: 1, name: 'Privacy' });
     expect(i18next.resolvedLanguage).toBe('fr');
   });
+
+  it('drops the lang from the footer’s links once the reader chooses another language', async () => {
+    __setSessionState({ status: 'signedOut', ended: false });
+    open('/terms?lang=fr');
+    await waitFor(() => expect(i18next.resolvedLanguage).toBe('fr'));
+
+    fireEvent.click(within(footer()).getByRole('button', { name: /Français/u }));
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: /Español/u }));
+    await waitFor(() => expect(i18next.resolvedLanguage).toBe('es'));
+
+    expect(within(footer()).getByRole('link', { name: 'Privacy' }).getAttribute('href')).toBe(
+      '/privacy',
+    );
+  });
 });
 
 describe('The signed-out footer (sc-150305)', () => {

@@ -10,7 +10,7 @@ import { Brand } from './Brand.tsx';
 import { LanguageMenu } from './LanguageMenu.tsx';
 import { HaveAccount } from './Onboarding.tsx';
 
-/** Every signed-out page's frame; `bare` drops the card, as sign-in does, and `wide` widens its column to a page's, as Pricing's; `end` replaces the header's right end; `lang` is kept on the footer's Terms and Privacy. */
+/** Every signed-out page's frame; `bare` drops the card, as sign-in does, and `wide` widens its column to a page's, as Pricing's; `end` replaces the header's right end; `lang` is kept on the footer's Terms and Privacy while the page still shows it. */
 export function AuthPage({
   bare = false,
   wide = false,
@@ -28,7 +28,7 @@ export function AuthPage({
   const { pathname } = useLocation();
   const status = useSessionState().status;
   const signedIn = status === 'signedIn';
-  const kept = lang === undefined ? '' : `?lang=${lang}`;
+  const kept = lang === undefined || currentLocale() !== lang ? '' : `?lang=${lang}`;
 
   return (
     <div className={bare ? 'auth auth-bare' : 'auth'}>
