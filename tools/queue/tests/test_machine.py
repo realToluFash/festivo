@@ -352,3 +352,9 @@ class WorkerTools(unittest.TestCase):
         maestro = pathlib.Path(self.folder.name) / ".maestro" / "bin"
         maestro.mkdir(parents=True)
         self.assertEqual(machine.tool_folders(), [node, str(maestro)])
+
+    def test_dockers_own_folder_is_added_only_when_it_is_there(self):
+        self.assertEqual(machine.tool_folders(), [])
+        docker = pathlib.Path(self.folder.name) / ".docker" / "bin"
+        docker.mkdir(parents=True)
+        self.assertEqual(machine.tool_folders(), [str(docker)])
