@@ -45,6 +45,7 @@ import { DuplicateDialog, DuplicateEvent } from './DuplicateEvent.tsx';
 import { guestsCopied, wasDuplicated } from './duplicated.ts';
 import { EndButton } from './EndEvent.tsx';
 import { EventCoverImage } from './EventCoverImage.tsx';
+import { FromEnquiryRow } from './FromEnquiry.tsx';
 import {
   type Part,
   type PartProps,
@@ -578,6 +579,7 @@ function Details({
             `${event.currency} · ${currencyLabel(event.currency, currentLocale())}`,
             t('eventForm.currency'),
           )}
+          <FromEnquiryRow eventId={event.id} />
         </ul>
       </section>
       {needsYou}

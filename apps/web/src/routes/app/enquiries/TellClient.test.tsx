@@ -64,7 +64,17 @@ const ANA: Enquiry = {
   createdAt: '2026-11-18T08:15:00+00:00',
   closedAt: null,
   notes: [],
-  may: { edit: true, assign: true, delete: true, book: true, chooseLeader: true },
+  may: {
+    edit: true,
+    assign: true,
+    delete: true,
+    book: true,
+    chooseLeader: true,
+    createEvent: false,
+  },
+  event: null,
+  eventDeleted: false,
+  proposedLead: null,
   consultations: [HELD, VIDEO],
   readsAsLeader: false,
 };

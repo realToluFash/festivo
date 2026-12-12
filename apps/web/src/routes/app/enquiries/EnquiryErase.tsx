@@ -2,7 +2,7 @@ import { ApiError, type Enquiry } from '@soirely/api-client';
 import { neverReached } from '@soirely/domain';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { ConfirmDialog } from '../../../components/ConfirmDialog.tsx';
@@ -52,14 +52,24 @@ export function WarningNote({ children }: { children: ReactNode }) {
   );
 }
 
-/** Where Delete would be on a Won enquiry; the link to its event waits for sc-31232, which makes the event. */
-export function WonNote() {
+type MadeEvent = Enquiry['event'];
+
+/** Where Delete would be on a Won enquiry, with the way to the event it became. */
+export function WonNote({ event }: { event: MadeEvent }) {
   const { t } = useTranslation();
 
   return (
     <div className="enq-won-note" role="note">
       <Glyph name="info" size={17} weight={2.3} />
-      <p>{t('enquiries.erase.deleteEventFirst')}</p>
+      <p>
+        {t('enquiries.erase.deleteEventFirst')}
+        {event != null && (
+          <>
+            {' '}
+            <Link to={`/app/events/${encodeURIComponent(event.id)}`}>{event.name}</Link>
+          </>
+        )}
+      </p>
     </div>
   );
 }
@@ -77,7 +87,8 @@ export function DeleteFoot({
   const { t } = useTranslation();
 
   if (!manages) return null;
-  if (!enquiry.may.delete) return enquiry.status === 'won' ? <WonNote /> : null;
+  if (!enquiry.may.delete)
+    return enquiry.status === 'won' ? <WonNote event={enquiry.event} /> : null;
 
   return (
     <div className="enq-delete">
@@ -108,7 +119,7 @@ function Refusal({ words }: { words: string }) {
   );
 }
 
-function RaceDialog({ onClose }: { onClose: () => void }) {
+function RaceDialog({ event, onClose }: { event: MadeEvent; onClose: () => void }) {
   const { t } = useTranslation();
   const dialog = useRef<HTMLDivElement>(null);
   const close = useRef<HTMLButtonElement>(null);
@@ -130,7 +141,7 @@ function RaceDialog({ onClose }: { onClose: () => void }) {
         <div className="dialog-heading">
           <h2 id="enq-race-title">{t('enquiries.erase.deleteTitle')}</h2>
           <div id="enq-race-body" className="dialog-body">
-            <WonNote />
+            <WonNote event={event} />
           </div>
         </div>
         <div className="dialog-actions">
@@ -160,6 +171,7 @@ export function useDelete({
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [asking, setAsking] = useState<Asking>('none');
+  const [made, setMade] = useState<MadeEvent>(null);
 
   async function go(): Promise<void> {
     if (!navigator.onLine) {
@@ -171,8 +183,15 @@ export function useDelete({
     try {
       await api.deleteEnquiry(organisationId, enquiry.id);
     } catch (error) {
-      if (error instanceof ApiError && error.is('enquiry_has_event')) setAsking('race');
-      else setAsking(neverReached(error) && !navigator.onLine ? 'offline' : 'failed');
+      if (error instanceof ApiError && error.is('enquiry_has_event')) {
+        setMade(
+          await api.enquiry(organisationId, enquiry.id).then(
+            (now) => now.event,
+            () => null,
+          ),
+        );
+        setAsking('race');
+      } else setAsking(neverReached(error) && !navigator.onLine ? 'offline' : 'failed');
       return;
     }
 
@@ -182,6 +201,7 @@ export function useDelete({
   const dialog =
     asking === 'none' ? null : asking === 'race' ? (
       <RaceDialog
+        event={made}
         onClose={() => {
           setAsking('none');
           onWon();

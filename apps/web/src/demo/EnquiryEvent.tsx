@@ -16,6 +16,7 @@ import {
 } from './enquiryToEvent.ts';
 import { CURRENCY_CHOICES } from './events.ts';
 import { ORG_DEFAULTS } from './newEvent.ts';
+import '../routes/app/enquiries/enquiryEvent.css';
 import './enquiryEvent.css';
 
 type Status = 'open' | 'won' | 'lost';
