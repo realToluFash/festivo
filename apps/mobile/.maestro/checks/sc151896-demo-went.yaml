@@ -1,0 +1,11 @@
+# sc-151896: the app's Messages demo in the notCancelledWent state (sc-134174), for the side-by-side with a follow-up whose Cancel went unanswered past 0. Needs ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=notCancelledWent
+- extendedWaitUntil:
+    visible: 'Not cancelled. It went before your Cancel reached Soirely.'
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 8000
+- assertVisible: 'Not cancelled. It went before your Cancel reached Soirely.'
+- takeScreenshot: demo-went
