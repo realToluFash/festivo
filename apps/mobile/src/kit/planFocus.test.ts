@@ -7,6 +7,7 @@ import {
   TAB_BAR,
   focusChain,
   intoPlan,
+  lower,
   planStops,
   roomViews,
   strayed,
@@ -97,6 +98,7 @@ function walk(
   back = false,
   sendOn = true,
   top: readonly string[] = [],
+  heard: readonly string[] = [...ORDER, ...GO],
 ): string[] {
   const outside = screen.outside ?? [];
   const tags = new Map([...screen.page, ...outside].map((stop, at) => [stop, at + 1]));
@@ -110,7 +112,9 @@ function walk(
   for (let at = 0; at < presses; at += 1) {
     const was = seen.at(-1)!;
     const landed = press(screen.page, outside, next, was, back);
-    seen.push(sendOn && strayed(stops, was, landed) ? stops.at(-1)! : landed);
+    const listens = heard.includes(was) && heard.includes(landed);
+    const down = screen.page.indexOf(landed) > screen.page.indexOf(was);
+    seen.push(sendOn && listens && strayed(stops, was, landed, down) ? stops.at(-1)! : landed);
   }
 
   return seen;
@@ -159,6 +163,22 @@ const ON_ITS_SIDE = {
     'Table 7',
     'Table 12',
   ],
+  outside: [TAB_BAR],
+};
+
+/** On its side with one alert, its Go to table above the plan's last table and nothing between them on screen. */
+const ONE_ALERT_ABOVE_LAST = {
+  page: [
+    ...ON_ITS_SIDE.page.filter((stop) => !GO.includes(stop) && stop !== 'Table 12'),
+    'go.1',
+    'Table 12',
+  ],
+  outside: [TAB_BAR],
+};
+
+/** On its side with one alert, its Go to table under the plan's last table. */
+const ONE_ALERT_UNDER_LAST = {
+  page: [...ON_ITS_SIDE.page.filter((stop) => !GO.includes(stop)), 'go.1'],
   outside: [TAB_BAR],
 };
 
@@ -354,6 +374,48 @@ describe('Tab on Plan with a hardware keyboard (sc-146603)', () => {
     },
   );
 
+  it('without Alerts’ buttons heard, Tab from the last Go to table on its side runs back into the plan, as the review found', () => {
+    expect(walk(ON_ITS_SIDE, PLAN, 'go.3', 2, false, true, [], ORDER)).toEqual([
+      'go.3',
+      'Row A',
+      'Table 6',
+    ]);
+  });
+
+  it.each([
+    ['above', ONE_ALERT_ABOVE_LAST],
+    ['under', ONE_ALERT_UNDER_LAST],
+  ])(
+    'with one alert, its Go to table %s the last table, Tab goes from it to the tab bar and Shift-Tab back from the tab bar to it',
+    (_, screen) => {
+      const one = planStops(roomViews(true), ORDER, ['go.1'], TAB_BAR);
+
+      expect(walk(screen, one, 'Table 12', 2, false, true, [], [...ORDER, 'go.1'])).toEqual([
+        'Table 12',
+        'go.1',
+        TAB_BAR,
+      ]);
+      expect(walk(screen, one, TAB_BAR, 1, true, true, [], [...ORDER, 'go.1'])).toEqual([
+        TAB_BAR,
+        'go.1',
+      ]);
+    },
+  );
+
+  it('with one alert, Shift-Tab goes from its Go to table back to the last table when that table is above it, and on to the tab bar when it is lower down, where Tab’s stray lands', () => {
+    const one = planStops(roomViews(true), ORDER, ['go.1'], TAB_BAR);
+    const heard = [...ORDER, 'go.1'];
+
+    expect(walk(ONE_ALERT_UNDER_LAST, one, 'go.1', 1, true, true, [], heard)).toEqual([
+      'go.1',
+      'Table 12',
+    ]);
+    expect(walk(ONE_ALERT_ABOVE_LAST, one, 'go.1', 1, true, true, [], heard)).toEqual([
+      'go.1',
+      TAB_BAR,
+    ]);
+  });
+
   it('runs the stops above the plan into it only when both are drawn', () => {
     expect(intoPlan(['a', 'b'], ['c', 'd'])).toEqual(['a', 'b', 'c']);
     expect(intoPlan([], ['c'])).toEqual([]);
@@ -394,5 +456,19 @@ describe('Tab on Plan with a hardware keyboard (sc-146603)', () => {
     expect(strayed(stops, 'c', 'exit')).toBe(false);
     expect(strayed(stops, 'b', 'a')).toBe(false);
     expect(strayed(stops, null, 'a')).toBe(false);
+  });
+
+  it('counts a focus on the stop one back as strayed only when it lies lower down, where the ScrollView sends Tab', () => {
+    const stops = ['a', 'b', 'c', 'exit'];
+
+    expect(strayed(stops, 'c', 'b', true)).toBe(true);
+    expect(strayed(stops, 'c', 'b', false)).toBe(false);
+    expect(strayed(stops, 'c', 'exit', true)).toBe(false);
+  });
+
+  it('takes a stop as lower down only when it starts and ends below the one focus left', () => {
+    expect(lower({ top: 0, bottom: 40 }, { top: 60, bottom: 100 })).toBe(true);
+    expect(lower({ top: 60, bottom: 100 }, { top: 0, bottom: 40 })).toBe(false);
+    expect(lower({ top: 0, bottom: 40 }, { top: 0, bottom: 40 })).toBe(false);
   });
 });

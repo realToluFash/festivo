@@ -48,15 +48,30 @@ export function focusChain(
   return next;
 }
 
-/** Focus that came straight from the stop before the exit to any other stop but the one before it was sent back into the plan by the ScrollView. */
-export function strayed(stops: readonly string[], from: string | null, to: string): boolean {
+export interface Span {
+  top: number;
+  bottom: number;
+}
+
+/** Where Android's FocusFinder looks when Tab leaves a ScrollView: lower down the page. */
+export function lower(from: Span, to: Span): boolean {
+  return to.top > from.top && to.bottom > from.bottom;
+}
+
+/** Focus that came straight from the stop before the exit to any other stop but the exit was sent back into the plan by the ScrollView. Shift-Tab reaches the stop one back, so landing there counts only when it lies lower down, where the ScrollView looks: neither key can be told from the other there, and Tab has to leave. */
+export function strayed(
+  stops: readonly string[],
+  from: string | null,
+  to: string,
+  down = false,
+): boolean {
   const exit = stops.length - 1;
 
   return (
     exit >= 1 &&
     from === stops[exit - 1] &&
     to !== from &&
-    to !== stops[exit - 2] &&
+    (to !== stops[exit - 2] || down) &&
     to !== stops[exit]
   );
 }

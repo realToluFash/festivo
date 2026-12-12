@@ -72,7 +72,21 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
     expect(tab).toMatch(/ref=\{laterRef\}/u);
     expect(tab).toMatch(/ref=\{goRef\}/u);
     expect(source).toMatch(
-      /if \(strayed\(drawn, from, key\)\) moveKeysBack\(stopNode\(drawn\.at\(-1\)!\)\);/u,
+      /lower\(was\.getBoundingClientRect\(\), now\.getBoundingClientRect\(\)\);\s*if \(strayed\(drawn, from, key, down\)\) moveKeysBack\(stopNode\(drawn\.at\(-1\)!\)\);/u,
+    );
+    for (const stop of ['give', 'team', 'go'])
+      expect(alerts).toMatch(
+        new RegExp(
+          `ref=\\{tileRef\\(\`${stop}\\.\\$\\{alert\\.id\\}\`\\)\\}\\s*\\{\\.\\.\\.heard\\(\`${stop}\\.\\$\\{alert\\.id\\}\`\\)\\}`,
+          'u',
+        ),
+      );
+    expect(alerts).toMatch(/heard=\{heard\(`choose\.\$\{alert\.id\}`\)\}/u);
+    expect(alerts).toMatch(
+      /const heard = \(key: string\) => \(\{ onFocus: \(\) => onFocus\(key\), onBlur: \(\) => onBlur\(key\) \}\);/u,
+    );
+    expect(source).toMatch(
+      /tileRef=\{tileRef\}\s*onFocus=\{tileFocused\}\s*onBlur=\{tileBlurred\}\s*onGo=/u,
     );
     expect(source).toMatch(
       /onFocus=\{\(\) => onFocus\(table\.key\)\}\s*onBlur=\{\(\) => onBlur\(table\.key\)\}/u,

@@ -36,6 +36,8 @@ export function PrimaryButton({
   accessibilityLabel,
   accessibilityHint,
   ref,
+  onFocus,
+  onBlur,
   testID,
 }: {
   label: string;
@@ -49,6 +51,8 @@ export function PrimaryButton({
   accessibilityLabel?: string;
   accessibilityHint?: string | undefined;
   ref?: Ref<ViewInstance> | undefined;
+  onFocus?: (() => void) | undefined;
+  onBlur?: (() => void) | undefined;
   testID: string;
 }) {
   const inactive = busy || off;
@@ -78,7 +82,11 @@ export function PrimaryButton({
       accessibilityHint={accessibilityHint}
       accessibilityRole="button"
       accessibilityState={{ disabled: inactive, busy }}
-      onFocus={controlTaken}
+      onFocus={() => {
+        controlTaken();
+        onFocus?.();
+      }}
+      onBlur={onBlur}
       testID={testID}
     >
       <Text
@@ -104,6 +112,8 @@ export function SecondaryButton({
   room,
   accessibilityLabel,
   ref,
+  onFocus,
+  onBlur,
   testID,
 }: {
   label: string;
@@ -124,6 +134,8 @@ export function SecondaryButton({
   /** When the visible label leans on its row, as "Unlink" does beside "Google". */
   accessibilityLabel?: string;
   ref?: Ref<ViewInstance> | undefined;
+  onFocus?: (() => void) | undefined;
+  onBlur?: (() => void) | undefined;
   testID: string;
 }) {
   const fade = usePressFade();
@@ -148,7 +160,11 @@ export function SecondaryButton({
       accessibilityLabel={accessibilityLabel}
       accessibilityRole={link ? 'link' : 'button'}
       accessibilityState={{ disabled: off }}
-      onFocus={controlTaken}
+      onFocus={() => {
+        controlTaken();
+        onFocus?.();
+      }}
+      onBlur={onBlur}
       testID={testID}
     >
       {room == null ? (

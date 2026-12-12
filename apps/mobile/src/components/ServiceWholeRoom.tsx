@@ -57,6 +57,7 @@ import {
   TAB_BAR,
   focusChain,
   intoPlan,
+  lower,
   planStops,
   roomViews,
   strayed,
@@ -522,7 +523,11 @@ function Room({
       left.current != null && Date.now() - left.current.at < STRAY_MS ? left.current.stop : null;
     left.current = null;
     const drawn = stops.filter((stop) => stopNode(stop)?.isConnected === true);
-    if (strayed(drawn, from, key)) moveKeysBack(stopNode(drawn.at(-1)!));
+    const was = from == null ? null : stopNode(from);
+    const now = stopNode(key);
+    const down =
+      was != null && now != null && lower(was.getBoundingClientRect(), now.getBoundingClientRect());
+    if (strayed(drawn, from, key, down)) moveKeysBack(stopNode(drawn.at(-1)!));
   }
 
   const offlineAt = offlineLines(
@@ -627,6 +632,8 @@ function Room({
       tables={tables}
       read={read}
       tileRef={tileRef}
+      onFocus={tileFocused}
+      onBlur={tileBlurred}
       onGo={(alert) =>
         openPanel(alert.table, alert.kind === 'request' ? alert.request : null, `go.${alert.id}`)
       }
@@ -1184,6 +1191,8 @@ function Alerts({
   tables,
   read,
   tileRef,
+  onFocus,
+  onBlur,
   onGo,
   onGive,
   onTeam,
@@ -1194,12 +1203,16 @@ function Alerts({
   tables: readonly FloorTable[];
   read: FloorRead;
   tileRef: (key: string) => (node: ViewInstance | null) => void;
+  /** Heard from every button, so a focus the ScrollView sends back into the plan from the last one is caught (sc-146603). */
+  onFocus: (key: string) => void;
+  onBlur: (key: string) => void;
   onGo: (alert: RoomAlertRead & { table: string }) => void;
   onGive: (alert: RoomAlertRead) => void;
   onTeam?: ((place: string) => void) | undefined;
   onChoose: (alert: RunOutAlert, from: ViewInstance | null) => void;
 }) {
   const { t } = useTranslation();
+  const heard = (key: string) => ({ onFocus: () => onFocus(key), onBlur: () => onBlur(key) });
   const nameOf = (key: string) => {
     const table = tables.find((one) => one.key === key);
 
@@ -1265,6 +1278,7 @@ function Alerts({
                   <View style={styles.start}>
                     <PrimaryButton
                       ref={tileRef(`give.${alert.id}`)}
+                      {...heard(`give.${alert.id}`)}
                       label={t('service.room.alerts.giveTo')}
                       onPress={() => onGive(alert)}
                       testID={`room.give.${alert.id}`}
@@ -1275,6 +1289,7 @@ function Alerts({
                     <ChooseButton
                       alert={alert}
                       stopRef={tileRef(`choose.${alert.id}`)}
+                      heard={heard(`choose.${alert.id}`)}
                       onChoose={onChoose}
                     />
                   </View>
@@ -1284,6 +1299,7 @@ function Alerts({
                   <View style={styles.start}>
                     <SecondaryButton
                       ref={tileRef(`team.${alert.id}`)}
+                      {...heard(`team.${alert.id}`)}
                       label={t('service.team.title')}
                       onPress={() => onTeam(alertTeamPlace(alert, '') ?? '')}
                       testID={`room.team.${alert.id}`}
@@ -1295,6 +1311,7 @@ function Alerts({
                     <View style={styles.start}>
                       <SecondaryButton
                         ref={tileRef(`go.${alert.id}`)}
+                        {...heard(`go.${alert.id}`)}
                         label={t('service.room.alerts.go')}
                         onPress={() => onGo(alert)}
                         testID={`room.go.${alert.id}`}
@@ -1753,10 +1770,12 @@ const styles = StyleSheet.create({
 function ChooseButton({
   alert,
   stopRef,
+  heard,
   onChoose,
 }: {
   alert: RunOutAlert;
   stopRef: (node: ViewInstance | null) => void;
+  heard: { onFocus: () => void; onBlur: () => void };
   onChoose: (alert: RunOutAlert, from: ViewInstance | null) => void;
 }) {
   const { t } = useTranslation();
@@ -1773,6 +1792,7 @@ function ChooseButton({
         item: itemName(t, alert.item.name),
       })}
       onPress={() => onChoose(alert, ref.current)}
+      {...heard}
       testID={`room.choose.${alert.id}`}
     />
   );
