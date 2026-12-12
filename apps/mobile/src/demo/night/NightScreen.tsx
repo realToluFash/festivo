@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -9,7 +9,7 @@ import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
-import { Text } from '../../components/Text.tsx';
+import { Text, type TextHandle } from '../../components/Text.tsx';
 import { Toast } from '../../components/Toast.tsx';
 import { useLayout } from '../../layout/useLayout.ts';
 import { useModalOpen } from '../../updateRequired.ts';
@@ -57,6 +57,7 @@ import {
   afterChange,
   cakeLonger,
   danceStarted,
+  goneLandsOn,
   goneOn,
   withoutItem,
   dismiss,
@@ -170,7 +171,9 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
   const sheetWanted = kind !== 'tabletLandscape' && (chosenRow != null || gone != null);
   const sheetShown = useModalOpen(sheetWanted);
   const rows = useRef(new Map<string, ViewInstance>());
-  const [back, setBack] = useState<{ id: string } | null>(null);
+  const laterHeading = useRef<TextHandle | null>(null);
+  /** Lands on Later's heading when `id` is null or has no row there. */
+  const [back, setBack] = useState<{ id: string | null } | null>(null);
   const [held, setHeld] = useState<HeldCards>(() => heldAtStart(first.night));
   const [pushOn, setPushOn] = useState(true);
   const [more, setMore] = useState(false);
@@ -178,7 +181,10 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
   useEffect(() => {
     if (back == null) return;
     const later = setTimeout(
-      () => moveScreenReaderFocus(rows.current.get(back.id) ?? null),
+      () =>
+        moveScreenReaderFocus(
+          (back.id == null ? undefined : rows.current.get(back.id)) ?? laterHeading.current,
+        ),
       SETTLED_MS,
     );
     return () => clearTimeout(later);
@@ -194,7 +200,7 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
   };
   const close = () => {
     if (moving?.gone != null) {
-      if (moving.gone.back != null) setBack({ id: moving.gone.back });
+      setBack({ id: goneLandsOn(view?.later ?? [], moving.gone.back) });
       setChosen(null);
       setMoving(null);
       return;
@@ -438,6 +444,7 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
             locale={locale}
             chosen={chosen}
             acts={acts}
+            heading={laterHeading}
           />
           <DemoOnly title={NW.demoOnly}>
             <Text size={14} style={styles.secondary}>
@@ -697,6 +704,7 @@ function Cards({
   locale,
   chosen,
   acts,
+  heading,
 }: {
   first: NightStart;
   night: Night;
@@ -705,6 +713,7 @@ function Cards({
   locale: string;
   chosen: string | null;
   acts: Acts;
+  heading: RefObject<TextHandle | null>;
 }) {
   if (first.loading) return <Skeleton layout={layout} />;
   if (view == null)
@@ -755,7 +764,9 @@ function Cards({
 
   const now = <NowCard view={view} locale={locale} manage={night.manage} acts={acts} />;
   const next = <NextCard view={view} manage={night.manage} acts={acts} />;
-  const later = <LaterCard view={view} manage={night.manage} chosen={chosen} acts={acts} />;
+  const later = (
+    <LaterCard view={view} manage={night.manage} chosen={chosen} acts={acts} heading={heading} />
+  );
 
   if (layout === 'tabletLandscape')
     return (
@@ -958,16 +969,24 @@ function LaterCard({
   manage,
   chosen,
   acts,
+  heading,
 }: {
   view: TrackView;
   manage: boolean;
   chosen: string | null;
   acts: Acts;
+  heading: RefObject<TextHandle | null>;
 }) {
   return (
     <View style={styles.card}>
       <View>
-        <Text size={13} weight="semibold" style={styles.secondary} accessibilityRole="header">
+        <Text
+          size={13}
+          weight="semibold"
+          style={styles.secondary}
+          accessibilityRole="header"
+          ref={heading}
+        >
           {NW.later.toUpperCase()}
         </Text>
         <Text size={13} style={styles.secondary}>

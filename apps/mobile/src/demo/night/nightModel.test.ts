@@ -23,6 +23,7 @@ import {
   expectedStarts,
   fitsDay,
   afterChange,
+  goneLandsOn,
   goneOn,
   danceStarted,
   nightAt,
@@ -443,6 +444,17 @@ describe('Move on the night (sc-3894)', () => {
     expect(nightAt('move_deleted_next').deletedNext).toBe(true);
     const last = track('move_places');
     expect(goneOn(last, 'lastSong').back).toBe('dancing');
+  });
+
+  it('leaves a deleted item’s Move on Later’s heading when no Later row is left to land on', () => {
+    const view = hall('move_deleted');
+    const later = view.later.map((row) => row.item.id);
+    expect(goneLandsOn(view.later, 'set')).toBe('set');
+    expect(later).toContain('set');
+    expect(view.next).not.toBeNull();
+    expect(goneLandsOn(view.later, view.next?.item.id ?? '')).toBeNull();
+    expect(goneLandsOn(view.later, null)).toBeNull();
+    expect(goneLandsOn([], 'set')).toBeNull();
   });
 
   it('shows the offline line on the list, and moves nothing', () => {

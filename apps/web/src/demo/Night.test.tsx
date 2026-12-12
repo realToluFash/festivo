@@ -204,6 +204,16 @@ describe('Move on the night at a desk (sc-3894)', () => {
     expect(screen.queryByRole('button', { name: 'To the end' })).toBeNull();
   });
 
+  it('closes the deleted item’s Move when the host switches track', SLOW, async () => {
+    await open('move_deleted');
+    fireEvent.click(screen.getByRole('button', { name: /^Track: / }));
+    fireEvent.click(screen.getByRole('button', { name: 'Foyer' }));
+    expect(screen.getByRole('button', { name: 'Track: Foyer' })).toBeDefined();
+    expect(screen.queryByRole('heading', { level: 2, name: 'Move: Cake cutting' })).toBeNull();
+    expect(screen.queryByText(/was deleted after Move/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Leave it' })).toBeNull();
+  });
+
   it('keeps the list when Move never reaches the API', SLOW, async () => {
     await open('move_offline_next');
     fireEvent.click(screen.getByRole('button', { name: 'Move' }));

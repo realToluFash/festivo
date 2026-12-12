@@ -88,6 +88,7 @@ import {
   moveWindow,
   placeHelp,
   placeHeadingId,
+  SCHEDULE_TITLE,
   placeOf,
   placesOn,
   readerOf,
@@ -717,7 +718,9 @@ function ScheduleView({
         <ScheduleCrumbs event={event} tell={tell} />
         <header className="gs-top ro-chrome ro-top">
           <div className="mn-head">
-            <h1 className="gs-title">{`${RW.title} · ${dayWord}`}</h1>
+            <h1 id={SCHEDULE_TITLE} className="gs-title" tabIndex={-1}>
+              {`${RW.title} · ${dayWord}`}
+            </h1>
             {line != null && <p className="mn-sub">{line}</p>}
           </div>
           {items.length > 0 && (

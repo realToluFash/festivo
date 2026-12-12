@@ -394,6 +394,7 @@ function NightBody({
                       setTrackId(one.id);
                       setMenuOpen(false);
                       setChosen(null);
+                      setMoving(null);
                     }}
                   >
                     <span>{trackView(night, one, locale).label}</span>

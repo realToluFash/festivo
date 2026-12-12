@@ -1017,6 +1017,11 @@ export function goneOn(track: NightTrack, id: string): { title: string; back: st
   };
 }
 
+/** Where the way out of a deleted item's Move lands on the night: `back`'s row in Later, else Later's heading (null), since Now and Next have no row to land on (sc-3894). */
+export function goneLandsOn(later: readonly LaterRow[], back: string | null): string | null {
+  return back != null && later.some((row) => row.item.id === back) ? back : null;
+}
+
 export function withoutItem(tracks: readonly NightTrack[], id: string): NightTrack[] {
   return tracks.map((track) => ({
     ...track,

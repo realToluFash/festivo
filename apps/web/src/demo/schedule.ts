@@ -380,7 +380,10 @@ export function placeOf(one: Item): string {
 export const placeHeadingId = (place: string): string =>
   `ro-place-${place.replace(/\W+/g, '-').toLowerCase()}`;
 
-/** sc-3894, #154583: the moved item deleted under an open Move. Move keeps its title, and its way out lands on the item that followed it on its track, else the one before it, else the track's heading. */
+/** The page title, which a Move's way out lands on when no item is left beside the deleted one (sc-3894). */
+export const SCHEDULE_TITLE = 'ro-page-title';
+
+/** sc-3894, #154583: the moved item deleted under an open Move. Move keeps its title, and its way out lands on the item that followed it on its track, else the one before it, else the page title: the place's table goes with its last item. */
 export function goneOf(
   items: readonly Item[],
   one: Item,
@@ -392,7 +395,7 @@ export function goneOf(
 
   return {
     title: one.title,
-    back: near == null ? placeHeadingId(placeOf(one)) : `ro-open-${near.id}`,
+    back: near == null ? SCHEDULE_TITLE : `ro-open-${near.id}`,
   };
 }
 
