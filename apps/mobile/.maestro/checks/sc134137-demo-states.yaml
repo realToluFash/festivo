@@ -1,4 +1,4 @@
-# sc-134137: the app demo's countdown, cancelHeld and cancelled states for the side-by-side pairs, named <state>-${LAYOUT}-demo. cancelHeld is held for ANSWER_SECONDS (2) from when it opens, so it is shot at once through the harness (`/shot`), which a run outside a batch does not have.
+# sc-134137: the app demo's countdown, cancelHeld and cancelled states for the side-by-side pairs, named <state>-${LAYOUT}-demo. cancelHeld is held for ANSWER_SECONDS (2) from when it opens, so it is shot at once through the harness (`/shot`), which a run outside a batch does not have. It runs last, after cancelled has shown no Cancel, so the next Cancel it sees is the held one.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=countdown
@@ -6,17 +6,7 @@ appId: host.exp.Exponent
     visible:
       id: messages.countdown.cancel
     timeout: 15000
-- waitForAnimationToEnd
 - takeScreenshot: countdown-${LAYOUT}-demo
-- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=cancelHeld
-- extendedWaitUntil:
-    visible:
-      id: messages.countdown.cancel
-    timeout: 15000
-- runScript:
-    file: ../batch/helper.js
-    env:
-      ASK: /shot?name=cancelHeld-${LAYOUT}-demo
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=cancelled
 - extendedWaitUntil:
     visible:
@@ -28,3 +18,12 @@ appId: host.exp.Exponent
     timeout: 15000
 - waitForAnimationToEnd
 - takeScreenshot: cancelled-${LAYOUT}-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=cancelHeld
+- extendedWaitUntil:
+    visible:
+      id: messages.countdown.cancel
+    timeout: 15000
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=cancelHeld-${LAYOUT}-demo
