@@ -55,10 +55,14 @@ int main(int argc, const char *argv[]) {
     }
     dispatch_queue_t queue = dispatch_queue_create("sim-hid-keys", DISPATCH_QUEUE_SERIAL);
     SEL sendSel = NSSelectorFromString(@"sendWithMessage:freeWhenDone:completionQueue:completion:");
+    __block BOOL sendFailed = NO;
     void (^send)(uint32_t, uint32_t) = ^(uint32_t usage, uint32_t direction) {
       dispatch_semaphore_t done = dispatch_semaphore_create(0);
       ((void (*)(id, SEL, void *, BOOL, dispatch_queue_t, void (^)(NSError *)))objc_msgSend)(client, sendSel, indigoKey(usage, direction), YES, queue, ^(NSError *sendError) {
-        if (sendError) fprintf(stderr, "send: %s\n", sendError.localizedDescription.UTF8String);
+        if (sendError) {
+          sendFailed = YES;
+          fprintf(stderr, "send: %s\n", sendError.localizedDescription.UTF8String);
+        }
         dispatch_semaphore_signal(done);
       });
       dispatch_semaphore_wait(done, DISPATCH_TIME_FOREVER);
@@ -86,6 +90,7 @@ int main(int argc, const char *argv[]) {
       send(key.unsignedIntValue, 2);
       for (NSNumber *m in held.reverseObjectEnumerator) send(m.unsignedIntValue, 2);
     }
+    if (sendFailed) return 1;
   }
   return 0;
 }
