@@ -406,12 +406,23 @@ describe('/demo/how-its-going with Queue on the page (sc-156471)', () => {
     expect(button('Show Section A in Queue')).toBeNull();
   });
 
+  it('keeps the course counts two by two up to 1056 px, and five in a row from 1057', () => {
+    const sheet = stylesheet(import.meta.dirname, 'howItsGoing.css');
+    const counts = mediaBlock('(40rem < width <= 66rem)', sheet);
+    expect(cssRule('.hig-counts', counts)).toContain('flex-direction: column');
+    expect(cssRule('.hig-count-list', counts)).toContain('repeat(2, minmax(0, 1fr))');
+    expect(cssRule('.hig-count:last-child:nth-child(odd)', counts)).toContain(
+      'grid-column: 1 / -1',
+    );
+    expect(cssRule('.hig-not-here', counts)).toContain('min-width: 0');
+    expect(cssRule('.hig-count-list', mediaBlock('(40rem < width <= 60rem)', sheet))).toBe('');
+  });
+
   it('lays the page out in one column from 641 to 960 px, and wraps a row by its column', () => {
     const sheet = stylesheet(import.meta.dirname, 'howItsGoing.css');
     const narrow = mediaBlock('(40rem < width <= 60rem)', sheet);
     expect(cssRule('.hig-grid', narrow)).toContain('flex-direction: column');
     expect(cssRule('.hig-grid', narrow)).toContain('align-items: stretch');
-    expect(cssRule('.hig-count-list', narrow)).toContain('repeat(2, minmax(0, 1fr))');
     const wide = mediaBlock('(width > 40rem)', sheet);
     expect(cssRule('.hig-scroll .queue-row', wide)).toContain('flex-wrap: wrap');
     expect(cssRule('.hig-scroll .queue-row > .queue-what', wide)).toContain(
