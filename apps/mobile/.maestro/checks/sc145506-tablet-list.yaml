@@ -1,0 +1,41 @@
+# sc-145506 (qa3, from qa6's flow): tablet at ${ORIENT}, Seating > List, GUEST picked on Seat, TABLE's row open on All;
+# a colleague (OTHER_EMAIL, through the API) makes ACTS, then ACT on chair SEAT is refused: the message says EXPECT.
+# Needs the stack's mercure stopped for the run (no harness hold for the hub).
+# Vars: EV, ORIENT, GUEST, TABLE, SEAT, ACT (seatHere or swap), CONFIRM (swap only, else ''), ACTS, EXPECT, API, ORIGIN, OTHER_EMAIL, OTHER_PASSWORD.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.view\.list' }, timeout: 40000 }
+- tapOn: { id: 'seating\.view\.list' }
+- extendedWaitUntil: { visible: { id: 'seating\.tab\.all' }, timeout: 10000 }
+- tapOn: { id: 'seating\.tab\.seat' }
+- extendedWaitUntil: { visible: { id: 'seating\.party\.${GUEST}' }, timeout: 10000 }
+- tapOn: { id: 'seating\.party\.${GUEST}' }
+- tapOn: { id: 'seating\.tab\.all' }
+- tapOn: { id: 'seating\.row\.${TABLE}' }
+- extendedWaitUntil: { visible: { id: 'seating\.list\.${ACT}\.${SEAT}' }, timeout: 10000 }
+- scrollUntilVisible:
+    { element: { id: 'seating\.list\.${ACT}\.${SEAT}' }, direction: DOWN, centerElement: true }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.list\.${ACT}\.${SEAT}' }
+- takeScreenshot: open
+- runFlow:
+    when: { true: "${ACT == 'swap'}" }
+    commands:
+      - tapOn: { id: 'seating\.list\.${ACT}\.${SEAT}' }
+      - extendedWaitUntil: { visible: '${CONFIRM}', timeout: 15000 }
+- runScript: { file: ../scripts/sc145506-live.js, env: { ACTS: '${ACTS}' } }
+- runFlow:
+    when: { true: "${ACT == 'swap'}" }
+    commands:
+      - tapOn: '${CONFIRM}'
+- runFlow:
+    when: { true: "${ACT != 'swap'}" }
+    commands:
+      - tapOn: { id: 'seating\.list\.${ACT}\.${SEAT}' }
+- extendedWaitUntil: { visible: '${EXPECT}', timeout: 20000 }
+- takeScreenshot: refused
+- waitForAnimationToEnd: { timeout: 5000 }
+- assertVisible: '${EXPECT}'
+- takeScreenshot: refused-after

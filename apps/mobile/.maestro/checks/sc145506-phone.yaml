@@ -1,0 +1,42 @@
+# sc-145506 (qa3, from qa6's flow): phone Seating, GUEST picked from Without a seat, TABLE's Seats sheet open;
+# a colleague (OTHER_EMAIL through the API) makes ACTS, then ACT on chair SEAT is refused and the bar says EXPECT.
+# Needs the stack's mercure stopped for the run (no harness hold for the hub), so the sheet keeps the stale plan.
+# Vars: EV, GUEST, TABLE, SEAT, ACT (seatHere or swap), CONFIRM (swap's confirm, else any), ACTS, EXPECT, API, ORIGIN, OTHER_EMAIL, OTHER_PASSWORD.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.summary' }, timeout: 40000 }
+- scrollUntilVisible: { element: { id: 'seating\.without' }, direction: DOWN, centerElement: true }
+- tapOn: { id: 'seating\.without' }
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    { element: { id: 'seating\.party\.${GUEST}' }, direction: DOWN, centerElement: true }
+- tapOn: { id: 'seating\.party\.${GUEST}' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.bar' }
+- scrollUntilVisible:
+    { element: { id: 'seating\.act\.${TABLE}\.seats' }, direction: DOWN, centerElement: true }
+- tapOn: { id: 'seating\.act\.${TABLE}\.seats' }
+- extendedWaitUntil: { visible: { id: 'seating\.sheet\.${ACT}\.${SEAT}' }, timeout: 15000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.sheet\.${ACT}\.${SEAT}' }
+- takeScreenshot: sheet
+- runFlow:
+    when: { true: "${ACT == 'swap'}" }
+    commands:
+      - tapOn: { id: 'seating\.sheet\.${ACT}\.${SEAT}' }
+      - extendedWaitUntil: { visible: '${CONFIRM}', timeout: 15000 }
+- runScript: { file: ../scripts/sc145506-live.js, env: { ACTS: '${ACTS}' } }
+- runFlow:
+    when: { true: "${ACT == 'swap'}" }
+    commands:
+      - tapOn: '${CONFIRM}'
+- runFlow:
+    when: { true: "${ACT != 'swap'}" }
+    commands:
+      - tapOn: { id: 'seating\.sheet\.${ACT}\.${SEAT}' }
+- extendedWaitUntil: { visible: '${EXPECT}', timeout: 20000 }
+- takeScreenshot: refused
+- waitForAnimationToEnd: { timeout: 4000 }
+- assertVisible: '${EXPECT}'
+- takeScreenshot: refused-after
