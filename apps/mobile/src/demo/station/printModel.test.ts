@@ -151,7 +151,7 @@ describe('Print and Print tickets', () => {
 
   it('prints one ticket per tray in the order As you face it lists them', () => {
     const w = pickWhich(seedWorld('printTickets', 'ios'), 'all');
-    expect(printChosen(w).print.dialogue).toEqual(['t4', 'rb', 't12', 't2']);
+    expect(printChosen(w).print.dialogue).toEqual(['t4', 'rb', 't2', 't12']);
     expect(printChosen(w).print.panel).toBeNull();
   });
 
@@ -178,7 +178,7 @@ describe('Print and Print tickets', () => {
   it('prints from the trays on screen with no connection', () => {
     const w = seedWorld('passOfflinePrint', 'ios');
     expect(w.s.online).toBe(false);
-    expect(choices(w).chosen.map((t) => t.id)).toEqual(['t4', 't12', 't2']);
+    expect(choices(w).chosen.map((t) => t.id)).toEqual(['t4', 't2', 't12']);
   });
 });
 
