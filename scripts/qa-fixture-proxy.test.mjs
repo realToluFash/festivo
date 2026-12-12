@@ -7,9 +7,17 @@ import {
   matches,
   nextState,
   parseEndpoint,
+  queryChange,
   startProxy,
   UsageError,
 } from './qa-fixture-proxy.mjs';
+
+describe('queryChange', () => {
+  it('drops reset=false and keeps a bare reset', () => {
+    expect(queryChange('?reset=false&status=503')).toEqual({ status: 503 });
+    expect(queryChange('?reset')).toEqual({ reset: true });
+  });
+});
 
 describe('which requests are answered from the fixture', () => {
   const endpoints = [parseEndpoint('GET ^/api/events/[^/]+/trays$'), parseEndpoint('^/api/ping$')];

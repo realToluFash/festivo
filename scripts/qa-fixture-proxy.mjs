@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-import { request as httpRequest, createServer } from 'node:http';
+import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
-import { request as httpsRequest } from 'node:https';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import { forwarder } from './qa-forward.mjs';
 
 export class UsageError extends Error {}
 
@@ -94,8 +94,9 @@ export function queryChange(search) {
   const change = {};
   for (const [key, value] of params) {
     if (key === 'fixture') change.fixture = value;
-    else if (key === 'reset') change.reset = value !== 'false';
-    else if (key === 'status' || key === 'delay')
+    else if (key === 'reset') {
+      if (value !== 'false') change.reset = true;
+    } else if (key === 'status' || key === 'delay')
       change[key] = /^\d+$/.test(value) ? Number(value) : value;
     else if (key === 'drop')
       change.drop = value === 'true' ? true : value === 'false' ? false : value;
@@ -111,8 +112,7 @@ export function queryChange(search) {
 }
 
 export function startProxy({ target, fixtures, endpoints, active, port = 0, host = '127.0.0.1' }) {
-  const upstream = new URL(target);
-  const send = upstream.protocol === 'https:' ? httpsRequest : httpRequest;
+  const forward = forwarder(target, 'qa-fixture-proxy');
   const first = active ?? Object.keys(fixtures)[0];
   if (!Object.hasOwn(fixtures, first)) {
     throw new UsageError(`qa-fixture-proxy: --active ${first} is not in the fixture file`);
@@ -174,25 +174,7 @@ export function startProxy({ target, fixtures, endpoints, active, port = 0, host
       return;
     }
 
-    const out = send(
-      {
-        protocol: upstream.protocol,
-        hostname: upstream.hostname,
-        port: upstream.port,
-        method: req.method,
-        path: req.url,
-        headers: { ...req.headers, host: upstream.host },
-      },
-      (answer) => {
-        res.writeHead(answer.statusCode ?? 502, answer.headers);
-        answer.pipe(res);
-      },
-    );
-    out.on('error', (error) => {
-      if (!res.headersSent) res.writeHead(502, { 'content-type': 'text/plain' });
-      res.end(`qa-fixture-proxy: ${error.message}\n`);
-    });
-    req.pipe(out);
+    forward(req, res);
   });
 
   return new Promise((resolve) => {
