@@ -2105,40 +2105,48 @@ function withSoftwareKeyboard(udids) {
 // Xcode 27 replaced Simulator.app with DeviceHub, which reads neither preference above. Its
 // keyboard switch is CoreSimulator's own, per device, and reaches a headless simulator too.
 // CoreSimulator ignores a connect while it already counts the keyboard connected, even after iOS
-// has shown the on-screen keys again, so keys off disconnects first and connects after.
-export const HARDWARE_KEYBOARD_SCRIPT = `function run([udid, states, developer]) {
+// has shown the on-screen keys again, so keys off disconnects first and connects after. Sent in
+// one call, back to back, iOS misses the disconnect and the keys stay (qa7, sc-100501 #145973).
+export const KEYBOARD_SETTLE_MS = 1000;
+
+export const HARDWARE_KEYBOARD_SCRIPT = `function run([udid, state, developer]) {
   ObjC.import('Foundation');
   $.NSBundle.bundleWithPath('/Library/Developer/PrivateFrameworks/CoreSimulator.framework').load;
   const context = $.NSClassFromString('SimServiceContext').sharedServiceContextForDeveloperDirError(developer, null);
   const device = context.defaultDeviceSetWithError(null).devicesByUDID.objectForKey($.NSUUID.alloc.initWithUUIDString(udid));
   if (device.isNil()) throw new Error('no simulator ' + udid);
-  for (const state of states.split(','))
-    if (!device.setHardwareKeyboardEnabledKeyboardTypeError(state === 'on', 0, null)) throw new Error('the keyboard did not switch on ' + udid);
+  if (!device.setHardwareKeyboardEnabledKeyboardTypeError(state === 'on', 0, null)) throw new Error('the keyboard did not switch on ' + udid);
   return 'ok';
 }`;
 
-export const hardwareKeyboardCommand = (udid, connected, developer) => [
+export const hardwareKeyboardCommand = (udid, state, developer) => [
   'osascript',
-  [
-    '-l',
-    'JavaScript',
-    '-e',
-    HARDWARE_KEYBOARD_SCRIPT,
-    udid,
-    connected ? 'off,on' : 'off',
-    developer,
-  ],
+  ['-l', 'JavaScript', '-e', HARDWARE_KEYBOARD_SCRIPT, udid, state, developer],
 ];
+
+export const hardwareKeyboardCalls = (udid, connected, developer) =>
+  (connected ? ['off', 'on'] : ['off']).map((state) =>
+    hardwareKeyboardCommand(udid, state, developer),
+  );
 
 export const usesDeviceHub = (xcodeVersion) =>
   Number(/Xcode (\d+)/.exec(xcodeVersion ?? '')?.[1]) >= 27;
 
 const xcodeVersion = () => capture('xcodebuild', ['-version']);
 
-function connectHardwareKeyboard(udid, connected) {
-  const developer = capture('xcode-select', ['-p']);
-  const [command, args] = hardwareKeyboardCommand(udid, connected, developer);
-  return capture(command, args) === 'ok';
+export function connectHardwareKeyboard(
+  udid,
+  connected,
+  {
+    run = capture,
+    sleep = (ms) => sleepSync(ms),
+    developer = capture('xcode-select', ['-p']),
+  } = {},
+) {
+  return hardwareKeyboardCalls(udid, connected, developer).every((command, i) => {
+    if (i > 0) sleep(KEYBOARD_SETTLE_MS);
+    return run(...command) === 'ok';
+  });
 }
 
 export function onScreenKeysSteps(xcodeVersion, own, developer) {
@@ -2146,7 +2154,7 @@ export function onScreenKeysSteps(xcodeVersion, own, developer) {
     return [{ simulatorPreferences: own.map((device) => device.udid) }];
   return own
     .filter((device) => device.state === 'Booted')
-    .map((device) => ({ device, command: hardwareKeyboardCommand(device.udid, false, developer) }));
+    .map((device) => ({ device, command: hardwareKeyboardCommand(device.udid, 'off', developer) }));
 }
 
 function withOnScreenKeys() {
