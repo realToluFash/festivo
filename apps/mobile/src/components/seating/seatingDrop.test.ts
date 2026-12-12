@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import {
+  ApiError,
   type OrganisationEvent,
   SECTION_COLOURS,
   type Seating,
   type SeatingPlan,
 } from '@soirely/api-client';
-import type { WaitingParty } from '@soirely/domain';
 import { type ComponentType, type ReactNode, act, createElement, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -20,6 +20,10 @@ const seen = vi.hoisted(() => ({
   addTable: vi.fn(() => new Promise(() => undefined)),
   addSection: vi.fn(() => new Promise(() => undefined)),
   changeRoom: vi.fn(() => new Promise(() => undefined)),
+  changeSection: vi.fn(() => new Promise(() => undefined)),
+  arrange: vi.fn(() => new Promise(() => undefined)),
+  seatGuest: vi.fn(),
+  view: 'plan',
   stale: null as { at: Date } | null,
   kind: 'phone',
   seating: null as unknown,
@@ -74,6 +78,9 @@ vi.mock('../../api.ts', () => ({
     addSeatingTable: seen.addTable,
     addSeatingSection: seen.addSection,
     changeSeatingRoom: seen.changeRoom,
+    changeSeatingSection: seen.changeSection,
+    arrangeSeating: seen.arrange,
+    seatGuest: seen.seatGuest,
   },
 }));
 vi.mock('../../offline.ts', () => {
@@ -99,7 +106,7 @@ vi.mock('../../kit/seatingKept.ts', () => ({
 }));
 vi.mock('../../kit/seatingViewKept.ts', () => ({
   keepView: () => undefined,
-  keptView: () => Promise.resolve('plan'),
+  keptView: () => Promise.resolve(seen.view),
 }));
 vi.mock('../../signedIn.ts', () => ({ useSignedIn: () => ({ organisation: null }) }));
 vi.mock('../../layout/useLayout.ts', () => ({
@@ -181,7 +188,6 @@ vi.mock('./usePlanPresence.ts', () => ({
 }));
 
 const { EventSeating } = await import('./EventSeating.tsx');
-const { ChoiceSheet, MoveSheet, PlaceSheet } = await import('./SeatingSheets.tsx');
 
 const NEEDS = 'seating.changesNeedConnection';
 const event = {
@@ -244,6 +250,8 @@ const seatingOf = (one: SeatingPlan | null) =>
 let box: HTMLElement;
 let root: ReturnType<typeof createRoot>;
 
+let opens: { guestId: string; seated: boolean } | null = null;
+
 const render = async () => {
   drawn.clear();
   await act(async () => {
@@ -251,7 +259,7 @@ const render = async () => {
       createElement(EventSeating as ComponentType<Record<string, unknown>>, {
         event,
         titleRef: { current: null },
-        opens: null,
+        opens,
         onOpened: () => undefined,
       }),
     );
@@ -293,6 +301,8 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.clearAllMocks();
   seen.stale = null;
+  seen.view = 'plan';
+  opens = null;
   box = document.createElement('div');
   root = createRoot(box);
 });
@@ -395,6 +405,20 @@ describe('a form open on a tablet as the connection drops (#154690)', () => {
     expect(shown('seating.ask.confirm')).toBeNull();
   });
 
+  it('a section’s typed name is not sent on leaving it offline, and is once back', async () => {
+    await open('tabletLandscape', plan);
+    await call('seating.section.s1', 'onPress');
+    await call('seating.field.section', 'onChangeText', 'Window side');
+
+    await drop();
+    await call('seating.field.section', 'onBlur');
+    expect(seen.changeSection).not.toHaveBeenCalled();
+
+    await back();
+    await call('seating.field.section', 'onBlur');
+    expect(seen.changeSection).toHaveBeenCalledWith('e1', 's1', { name: 'Window side' }, 1);
+  });
+
   it('Delete the plan’s question keeps only Keep', async () => {
     await open('tabletLandscape', plan);
     await call('seating.roomSettings', 'onPress');
@@ -463,59 +487,151 @@ describe('a table chosen as the connection drops (qa7’s #156120)', () => {
   });
 });
 
+describe('a drag on the floor as the connection drops', () => {
+  type Touch = Record<'onMoved' | 'onResized' | 'onTurned', (row: unknown, to: unknown) => void>;
+  const finish = async (name: keyof Touch, to: unknown) => {
+    const { rows, touch } = drawn.get('room') as unknown as {
+      rows: { id: string }[];
+      touch: Touch;
+    };
+    await act(async () =>
+      touch[name](
+        rows.find((row) => row.id === 't1'),
+        to,
+      ),
+    );
+  };
+
+  it.each([
+    ['onMoved', [600, 600]],
+    ['onResized', { widthCm: 200, lengthCm: 200 }],
+    ['onTurned', 45],
+  ] as const)('%s sends online, and nothing once offline', async (name, to) => {
+    await open('tabletLandscape', plan);
+    await drop();
+    await finish(name, to);
+    expect(seen.arrange).not.toHaveBeenCalled();
+
+    await back();
+    await finish(name, to);
+    expect(seen.arrange).toHaveBeenCalledOnce();
+  });
+});
+
 describe('a seating question open as the connection drops', () => {
-  const draw = (element: ReactNode) => act(() => root.render(element));
-  const ask = { title: 't1', line: 'line', go: 'Go', onGo: vi.fn(), onCancel: vi.fn() };
+  const guest = (id: string, fullName: string, seat: SeatingPlan['guests'][number]['seat']) => ({
+    id,
+    fullName,
+    leadId: null,
+    position: 0,
+    reply: 'coming' as const,
+    groupId: null,
+    groupName: null,
+    seat,
+  });
+  const peopled: SeatingPlan = {
+    ...plan,
+    guests: [
+      guest('g1', 'Kwame', null),
+      guest('g2', 'Amaka', { kind: 'table', id: 't2', seat: 1 }),
+    ],
+  };
+  const openPicking = async (kind: 'phone' | 'tabletLandscape') => {
+    opens = { guestId: 'g1', seated: false };
+    await open(kind, peopled);
+  };
+  const onFloor = async (name: 'onTapItem' | 'onTapChair', id: string, seat?: number) => {
+    const { rows, touch } = drawn.get('room') as unknown as {
+      rows: { id: string }[];
+      touch: Record<typeof name, (row: unknown, seat?: number) => void>;
+    };
+    await act(async () =>
+      touch[name](
+        rows.find((row) => row.id === id),
+        seat,
+      ),
+    );
+  };
 
-  it('Seat just… stays, off, beside a live Cancel', () => {
-    draw(createElement(ChoiceSheet, { ...ask, offline: 'off' }));
-    expect(drawn.get('seating.choice.go')?.kind).toBe('off');
-    expect(drawn.get('seating.choice.cancel')?.kind).toBe('secondary');
+  beforeEach(() => {
+    seen.seatGuest.mockRejectedValue(
+      new ApiError({
+        type: 'seating_table_short',
+        title: '',
+        status: 409,
+        free: 1,
+        party: 2,
+      } as never),
+    );
   });
 
-  it('Swap with… goes, with the reason in its place', () => {
-    draw(createElement(ChoiceSheet, { ...ask, offline: 'gone' }));
-    expect(shown('seating.choice.go')).toBeNull();
-    expect(box.textContent).toContain(NEEDS);
-    expect(shown('seating.choice.cancel')).not.toBeNull();
-  });
+  it.each(['phone', 'tabletLandscape'] as const)(
+    'Seat just… on a %s stays, off, beside a live Cancel',
+    async (kind) => {
+      await openPicking(kind);
+      if (kind === 'phone') await call('seating.act.t1', 'onPress');
+      else await onFloor('onTapItem', 't1');
+      expect(drawn.get('seating.choice.go')?.kind).toBe('primary');
+
+      await drop();
+      expect(drawn.get('seating.choice.go')?.kind).toBe('off');
+      expect(drawn.get('seating.choice.cancel')?.kind).toBe('secondary');
+    },
+  );
+
+  it.each(['phone', 'tabletLandscape'] as const)(
+    'Swap with… on a %s goes, with the reason in its place',
+    async (kind) => {
+      await openPicking(kind);
+      if (kind === 'phone') {
+        await call('seating.act.t2.seats', 'onPress');
+        await call('seating.sheet.swap.1', 'onPress');
+      } else await onFloor('onTapChair', 't2', 1);
+      expect(drawn.get('seating.choice.go')?.kind).toBe('primary');
+
+      await drop();
+      expect(shown('seating.choice.go')).toBeNull();
+      expect(shown('seating.sheet')?.textContent).toContain(NEEDS);
+      expect(shown('seating.choice.cancel')).not.toBeNull();
+    },
+  );
 
   it('Move’s tables go off under the reason', async () => {
-    const { listRows } = await import('../../kit/seatingList.ts');
-    draw(
-      createElement(MoveSheet, {
-        plan,
-        rows: listRows(plan),
-        from: 't1',
-        who: 'Kwame',
-        offline: true,
-        onMove: vi.fn(),
-        onClose: vi.fn(),
-      }),
-    );
-    expect(box.textContent).toContain(NEEDS);
-    expect(drawn.get('seating.move.t2')).toMatchObject({ off: true, opens: false });
+    await open('phone', peopled);
+    await call('seating.act.t2', 'onPress');
+    await call('seating.chair.1', 'onPress');
+    await call('seating.sheet.moveTo', 'onPress');
+    expect(drawn.get('seating.move.t1')).toMatchObject({ off: false, opens: true });
+
+    await drop();
+    expect(shown('seating.sheet')?.textContent).toContain(NEEDS);
+    expect(drawn.get('seating.move.t1')).toMatchObject({ off: true, opens: false });
   });
 
-  it('a table’s Seat here stays in place, off, while a guest is picked', async () => {
-    const { listRows } = await import('../../kit/seatingList.ts');
-    const lead = { id: 'g9', fullName: 'Kwame' } as unknown as WaitingParty['lead'];
-    const sheet = (readOnly: boolean) =>
-      createElement(PlaceSheet, {
-        plan,
-        row: listRows(plan)[0]!,
-        rings: [],
-        party: { lead, companions: [] },
-        chair: null,
-        refused: null,
-        readOnly,
-        onChair: vi.fn(),
-        onAct: vi.fn(),
-        onClose: vi.fn(),
-      });
-    draw(sheet(false));
-    expect(drawn.get('seating.sheet.seatHere.1')?.kind).toBe('primary');
-    draw(sheet(true));
-    expect(drawn.get('seating.sheet.seatHere.1')?.kind).toBe('off');
+  it('a table’s Seat here and Swap stay in place, off, while a guest is picked', async () => {
+    await openPicking('phone');
+    await call('seating.act.t2.seats', 'onPress');
+    expect(drawn.get('seating.sheet.seatHere.2')?.kind).toBe('primary');
+    expect(drawn.get('seating.sheet.swap.1')?.kind).toBe('secondary');
+
+    await drop();
+    expect(drawn.get('seating.sheet.seatHere.2')?.kind).toBe('off');
+    expect(drawn.get('seating.sheet.swap.1')?.kind).toBe('off');
+  });
+
+  it('the iPad List’s Seat here, Swap and Seat just… stay in place, off', async () => {
+    seen.view = 'list';
+    await openPicking('tabletLandscape');
+    await call('seating.row.t2', 'onPress');
+    await call('seating.act.t1', 'onPress');
+    const kinds = () =>
+      ['act.t1', 'list.seatHere.2', 'list.swap.1', 'list.short.just'].map(
+        (id) => drawn.get(`seating.${id}`)?.kind,
+      );
+    expect(kinds()).toEqual(['primary', 'primary', 'secondary', 'primary']);
+
+    await drop();
+    expect(kinds()).toEqual(['off', 'off', 'off', 'off']);
+    expect(drawn.get('seating.list.short.cancel')?.kind).toBe('secondary');
   });
 });

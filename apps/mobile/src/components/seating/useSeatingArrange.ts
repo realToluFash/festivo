@@ -49,7 +49,7 @@ export function useSeatingArrange({
   event: OrganisationEvent;
   seating: Seating | null;
   rows: readonly ListRow[];
-  /** Nothing is sent and placing stops, whatever the drop interrupted (sc-5034). */
+  /** Placing stops, and a drag the drop interrupted sends nothing when it ends (sc-5034). */
   offline: boolean;
   adopt: (seating: Seating) => void;
   reload: () => void;
@@ -112,9 +112,6 @@ export function useSeatingArrange({
   );
   useEffect(() => writer.seen(seating), [writer, seating]);
 
-  const write: typeof writer.write = (send, options) =>
-    offline ? Promise.resolve() : writer.write(send, options);
-
   const step = (item: FloorItem, change: Parameters<typeof arranged>[2], field?: string) => {
     if (plan == null || offline) return;
     const placement: SeatingArrangement | null = arranged(plan, item, change);
@@ -125,7 +122,7 @@ export function useSeatingArrange({
       else tell({ tone: 'amber', words });
       return;
     }
-    void write(
+    void writer.write(
       (latest) => {
         const newest = newestOf(latest, item);
         const now = latest?.plan == null ? null : arranged(latest.plan, newest, change);
@@ -142,7 +139,6 @@ export function useSeatingArrange({
     item.kind === 'row' ? t('seating.rowName', { label: item.one.label }) : item.one.name;
 
   const add = (kind: 'row' | 'seat' | { shape: TableShape }, at: [number, number] | null) => {
-    if (offline) return;
     const made = async (): Promise<{ seating: Seating; id: string }> => {
       if (kind === 'row') {
         const one = await api.addSeatingRow(event.id);
@@ -217,7 +213,7 @@ export function useSeatingArrange({
     refuse,
     clearRefusal,
     overlaps,
-    write,
+    write: writer.write,
     move: (row: ListRow, at: [number, number]) => {
       setChoice((now) => (now.chosen === row.id ? now : itemChosen(row.id)));
       step(row.item, { xCm: at[0], yCm: at[1] });
