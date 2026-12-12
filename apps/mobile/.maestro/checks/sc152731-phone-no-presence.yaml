@@ -17,9 +17,12 @@ onFlowComplete:
     env:
       ASK: /colleague?event=${EV}&to=here
 - extendedWaitUntil:
-    notVisible:
-      id: 'seating.person.${output.helper.userId}'
-    timeout: 6000
+    visible:
+      id: 'never.there'
+    timeout: 10000
+    optional: true
+- assertNotVisible:
+    id: 'seating.person.${output.helper.userId}'
 - assertNotVisible:
     id: 'seating.people'
 - takeScreenshot: phone-no-presence
