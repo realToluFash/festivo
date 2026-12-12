@@ -140,6 +140,6 @@ describe('the room holds the panel in one place (sc-157591)', () => {
     expect(list).toMatch(/onFocus=\{\(\) => onFocus\(table\.key\)\}/u);
     expect(room).not.toMatch(/onFocus=\{keysAt\}/u);
     expect(room.match(/onFocus=\{tileFocused\}/gu)).toHaveLength(3);
-    expect(room).toMatch(/setFocusedStop\(key\);\s*keysAt\(key\);/u);
+    expect(room).toMatch(/gate\(PLAN_END, planEndOpen\(drawnStops\(\), key\)\);\s*keysAt\(key\);/u);
   });
 });
