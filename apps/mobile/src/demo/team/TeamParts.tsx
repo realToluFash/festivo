@@ -5,7 +5,7 @@ import { Initials } from '../../components/Initials.tsx';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Glyph } from '../queue/QueueParts.tsx';
-import type { Mode } from './TeamModel.ts';
+import { NEED_LINE, type Mode } from './TeamModel.ts';
 
 export const OFFLINE_GLYPH = [
   'M2 2l20 20',
@@ -26,7 +26,7 @@ export function Disc({ name, you = false }: { name: string; you?: boolean }) {
   );
 }
 
-/** Offline it stays in its place, dashed, and a press says why it does nothing. */
+/** Offline it stays pressable, not disabled: Android drops a disabled button's presses, and the press is what says why. */
 export function MoveButton({
   place,
   offline,
@@ -48,7 +48,7 @@ export function MoveButton({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={`Move someone to ${place}`}
-      accessibilityState={{ disabled: offline }}
+      accessibilityHint={offline ? NEED_LINE : undefined}
       style={({ pressed }) => [
         styles.move,
         { minHeight: side },
