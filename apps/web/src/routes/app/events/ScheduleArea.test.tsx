@@ -2105,6 +2105,33 @@ describe('Move on the Schedule (sc-3894)', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('lets a delete’s toast replace the move’s, which does not come back', async () => {
+    await toTheEnd({
+      [MOVES]: movedAnswer,
+      'DELETE /api/events/ev_1/schedule/items/it_welcome': () =>
+        json({ schedule: schedule(MOVED.slice(1)) }),
+      'POST /api/events/ev_1/schedule/items': () =>
+        json({ schedule: schedule([WELCOME, ...MOVED.slice(1)]), itemId: 'it_welcome' }, 201),
+    });
+    await act(async () => {
+      fireEvent.click(within(dialog()).getByRole('button', { name: 'Move' }));
+    });
+    expect(await screen.findByText('2 items moved.')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Welcome drinks' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete item…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete item' }));
+
+    expect(await screen.findByText('Welcome drinks deleted.')).toBeDefined();
+    expect(screen.queryByText('2 items moved.')).toBeNull();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    });
+
+    expect(screen.queryByText('Welcome drinks deleted.')).toBeNull();
+    expect(screen.queryByText('2 items moved.')).toBeNull();
+  });
+
   it('keeps the list when Move never reaches the API, and Move tries again', async () => {
     let tries = 0;
     await toTheEnd({

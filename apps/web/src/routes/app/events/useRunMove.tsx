@@ -35,12 +35,15 @@ export function useRunMove({
   schedule,
   onSchedule,
   onSaid,
+  onMoved,
   landAfter,
 }: {
   eventId: string;
   schedule: Schedule;
   onSchedule: (schedule: Schedule) => void;
   onSaid: (words: string) => void;
+  /** A move applied: its toast replaces any other the screen shows. */
+  onMoved?: () => void;
   landAfter: (id: string, refused: boolean) => HTMLElement | null;
 }) {
   const { t } = useTranslation();
@@ -102,6 +105,7 @@ export function useRunMove({
         ]),
       });
       onSaid('');
+      onMoved?.();
       const still = openNow.current === was;
       settle(null);
       return still;
@@ -193,5 +197,6 @@ export function useRunMove({
     cancel,
     apply,
     clearNotUndone: () => setNotUndone(null),
+    dismissMoved: () => setMoved(null),
   };
 }

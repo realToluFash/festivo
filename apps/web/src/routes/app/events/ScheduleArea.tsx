@@ -286,6 +286,7 @@ function ScheduleView({
     schedule,
     onSchedule,
     onSaid: setSaid,
+    onMoved: () => setDeleted(null),
     landAfter: (id, refused) =>
       refused ? byId('ro-not-undone') : (byId(`ro-grip-${id}`) ?? byId(`ro-open-${id}`)),
   });
@@ -513,6 +514,7 @@ function ScheduleView({
       const amongTies = placeAmongTies(items, leaving.id);
       onSchedule(await api.deleteScheduleItem(event.id, leaving.id));
       setDeleted({ ...leaving, amongTies });
+      move.dismissMoved();
       setSaid('');
       setUnrestored(null);
       close('ro-add');
@@ -915,7 +917,7 @@ function ScheduleView({
           />
         </MoveDialog>
       )}
-      {deleted == null && move.toast}
+      {move.toast}
       {deleted != null && (
         <Toast
           key={deleted.id}
