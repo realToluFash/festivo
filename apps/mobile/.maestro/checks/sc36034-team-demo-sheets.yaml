@@ -6,47 +6,47 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { id: next.line }, timeout: 15000 }
 - openLink: ${METRO_URL}/--/demo/team?state=sheetSection
 - extendedWaitUntil: { visible: { id: never.there }, timeout: 4000, optional: true }
-- extendedWaitUntil: { visible: { text: 'Cancel' }, timeout: 15000 }
+- extendedWaitUntil: { visible: { text: 'In Here, and can work it' }, timeout: 15000 }
 - waitForAnimationToEnd: { timeout: 3000 }
-- extendedWaitUntil: { visible: { text: 'Cancel' }, timeout: 5000 }
+- extendedWaitUntil: { visible: { text: 'In Here, and can work it' }, timeout: 5000 }
 - takeScreenshot: team-${L}-sheetSection-demo
 - openLink: ${METRO_URL}/--/demo/team-moved?state=movedAsWell
 - extendedWaitUntil: { visible: { id: next.line }, timeout: 15000 }
 - openLink: ${METRO_URL}/--/demo/team?state=sheetChosen
 - extendedWaitUntil: { visible: { id: never.there }, timeout: 4000, optional: true }
-- extendedWaitUntil: { visible: { text: 'Cancel' }, timeout: 15000 }
+- extendedWaitUntil: { visible: { text: 'In Here, and can work it' }, timeout: 15000 }
 - waitForAnimationToEnd: { timeout: 3000 }
-- extendedWaitUntil: { visible: { text: 'Cancel' }, timeout: 5000 }
+- extendedWaitUntil: { visible: { text: 'In Here, and can work it' }, timeout: 5000 }
 - takeScreenshot: team-${L}-sheetChosen-demo
 - openLink: ${METRO_URL}/--/demo/team-moved?state=movedAsWell
 - extendedWaitUntil: { visible: { id: next.line }, timeout: 15000 }
 - openLink: ${METRO_URL}/--/demo/team?state=sheetInstead
 - extendedWaitUntil: { visible: { id: never.there }, timeout: 4000, optional: true }
-- extendedWaitUntil: { visible: { text: 'Cancel' }, timeout: 15000 }
+- extendedWaitUntil: { visible: { text: 'In Here, and can work it' }, timeout: 15000 }
 - waitForAnimationToEnd: { timeout: 3000 }
-- extendedWaitUntil: { visible: { text: 'Cancel' }, timeout: 5000 }
+- extendedWaitUntil: { visible: { text: 'In Here, and can work it' }, timeout: 5000 }
 - takeScreenshot: team-${L}-sheetInstead-demo
 - openLink: ${METRO_URL}/--/demo/team-moved?state=movedAsWell
 - extendedWaitUntil: { visible: { id: next.line }, timeout: 15000 }
 - openLink: ${METRO_URL}/--/demo/team?state=sheetKitchen
 - extendedWaitUntil: { visible: { id: never.there }, timeout: 4000, optional: true }
-- extendedWaitUntil: { visible: { text: 'Cancel' }, timeout: 15000 }
+- extendedWaitUntil: { visible: { text: 'In Here, and can work it' }, timeout: 15000 }
 - waitForAnimationToEnd: { timeout: 3000 }
-- extendedWaitUntil: { visible: { text: 'Cancel' }, timeout: 5000 }
+- extendedWaitUntil: { visible: { text: 'In Here, and can work it' }, timeout: 5000 }
 - takeScreenshot: team-${L}-sheetKitchen-demo
 - openLink: ${METRO_URL}/--/demo/team-moved?state=movedAsWell
 - extendedWaitUntil: { visible: { id: next.line }, timeout: 15000 }
 - openLink: ${METRO_URL}/--/demo/team?state=sheetTwo
 - extendedWaitUntil: { visible: { id: never.there }, timeout: 4000, optional: true }
-- extendedWaitUntil: { visible: { text: 'Cancel' }, timeout: 15000 }
+- extendedWaitUntil: { visible: { text: 'In Here, and can work it' }, timeout: 15000 }
 - waitForAnimationToEnd: { timeout: 3000 }
-- extendedWaitUntil: { visible: { text: 'Cancel' }, timeout: 5000 }
+- extendedWaitUntil: { visible: { text: 'In Here, and can work it' }, timeout: 5000 }
 - takeScreenshot: team-${L}-sheetTwo-demo
 - openLink: ${METRO_URL}/--/demo/team-moved?state=movedAsWell
 - extendedWaitUntil: { visible: { id: next.line }, timeout: 15000 }
 - openLink: ${METRO_URL}/--/demo/team?state=sheetBlank
 - extendedWaitUntil: { visible: { id: never.there }, timeout: 4000, optional: true }
-- extendedWaitUntil: { visible: { text: 'Cancel' }, timeout: 15000 }
+- extendedWaitUntil: { visible: { text: 'In Here, and can work it' }, timeout: 15000 }
 - waitForAnimationToEnd: { timeout: 3000 }
-- extendedWaitUntil: { visible: { text: 'Cancel' }, timeout: 5000 }
+- extendedWaitUntil: { visible: { text: 'In Here, and can work it' }, timeout: 5000 }
 - takeScreenshot: team-${L}-sheetBlank-demo

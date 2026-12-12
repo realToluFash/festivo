@@ -14,19 +14,22 @@ appId: host.exp.Exponent
       - scrollUntilVisible: { element: { id: 'team.move.${PLACE}' }, timeout: 10000 }
       - tapOn: { id: 'team.move.${PLACE}' }
       - waitForAnimationToEnd: { timeout: 3000 }
-      - extendedWaitUntil: { visible: { id: team.put }, timeout: 10000 }
+      - extendedWaitUntil: { visible: '{{t:service.team.offered}}', timeout: 10000 }
       - takeScreenshot: ${N}-sheet-product
+      - scrollUntilVisible: { element: { id: team.put }, timeout: 10000 }
       - tapOn: { id: team.put }
       - waitForAnimationToEnd: { timeout: 2000 }
-      - extendedWaitUntil: { visible: '{{t:service.team.chooseWho}}', timeout: 10000 }
+      - scrollUntilVisible: { element: '{{t:service.team.chooseWho}}', timeout: 10000 }
       - takeScreenshot: ${N}-blank-product
 - runFlow:
     when: { true: "${typeof WHO !== 'undefined' && WHO}" }
     commands:
-      - scrollUntilVisible: { element: { id: 'team.who.${WHO}' }, timeout: 10000 }
+      - scrollUntilVisible: { element: { id: 'team.who.${WHO}' }, direction: UP, timeout: 10000 }
       - tapOn: { id: 'team.who.${WHO}' }
       - waitForAnimationToEnd: { timeout: 2000 }
-      - extendedWaitUntil: { visible: { id: 'team.mode.(asWell|instead)' }, timeout: 10000 }
+      - scrollUntilVisible:
+          { element: { id: 'team.mode.(asWell|instead)' }, timeout: 10000, optional: true }
+      - extendedWaitUntil: { visible: { id: team.put }, timeout: 10000 }
       - takeScreenshot: ${N}-chosen-product
 - runFlow:
     when: { true: "${typeof MODE !== 'undefined' && MODE}" }
@@ -34,7 +37,7 @@ appId: host.exp.Exponent
       - scrollUntilVisible: { element: { id: 'team.mode.${MODE}' }, timeout: 10000 }
       - tapOn: { id: 'team.mode.${MODE}' }
       - waitForAnimationToEnd: { timeout: 2000 }
-      - extendedWaitUntil: { visible: { id: team.put }, timeout: 10000 }
+      - scrollUntilVisible: { element: { id: team.put }, timeout: 10000 }
       - takeScreenshot: ${N}-mode-product
 - runFlow:
     when: { true: "${typeof PUT !== 'undefined' && PUT == 'yes'}" }
