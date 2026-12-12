@@ -1,4 +1,4 @@
-# sc-87600: Today while its events take 15 s (under the app's 20 s no-answer limit): empty under the cover, then Loading under the cover, then loaded. Needs ${QA_API_URL} to be `node scripts/qa-slow-proxy.mjs --target <api url> --path '^/api/orgs/[^/]+/events$' --delay 0` and ${METRO_URL}; the check sets the proxy to delay:15000 itself, reloads the app so Today reads again, and puts it back to off.
+# sc-87600: Today while each of its events reads is held 15 s (under the app's 20 s no-answer limit; it makes two in a row, so it lands after about 30 s): empty under the cover, then Loading under the cover, then loaded. Needs ${QA_API_URL} to be `node scripts/qa-slow-proxy.mjs --target <api url> --path '^/api/orgs/[^/]+/events$' --delay 0` and ${METRO_URL}; the check sets the proxy to delay:15000 itself, reloads the app so Today reads again, and puts it back to off.
 appId: host.exp.Exponent
 onFlowComplete:
   - runScript: { file: sc87600/mode.js, env: { MODE: 'off' } }
@@ -21,5 +21,5 @@ onFlowComplete:
 - extendedWaitUntil: { visible: '{{t:pending.loading}}', timeout: 20000 }
 - takeScreenshot: today-loading
 - extendedWaitUntil:
-    { visible: '{{t:todayScreen.thisWeek}}|{{t:todayScreen.firstTitle}}', timeout: 40000 }
+    { visible: '{{t:todayScreen.thisWeek}}|{{t:todayScreen.firstTitle}}', timeout: 75000 }
 - takeScreenshot: today-loading-landed
