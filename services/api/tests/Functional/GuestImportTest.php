@@ -629,15 +629,15 @@ final class GuestImportTest extends ApiTestCase
     {
         $records = new TestHandler();
         self::serviceById('logger', Logger::class)->pushHandler($records);
-        $this->seedNigerian(1, 100);
+        $this->seedNigerian(1, 150);
 
-        $this->import($this->nigerianRows(101, 49));
+        $this->import($this->nigerianRows(151, 49));
         self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
         self::assertSame([], $this->nigeriaAlerts($records));
 
-        $this->import($this->nigerianRows(150, 50));
+        $this->import($this->nigerianRows(200, 50));
         self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
-        self::assertSame(['People in Nigeria on guest lists are at 199; at 200 Soirely Ltd is of major importance to the NDPC (sc-127912).'], $this->nigeriaAlerts($records));
+        self::assertSame(['People in Nigeria on guest lists are at 249; at 200 Soirely Ltd is of major importance to the NDPC (sc-127912).'], $this->nigeriaAlerts($records));
     }
 
     #[Test]

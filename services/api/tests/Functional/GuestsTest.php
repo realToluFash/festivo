@@ -255,17 +255,17 @@ final class GuestsTest extends ApiTestCase
         self::serviceById('logger', Logger::class)->pushHandler($records);
         self::service(Connection::class)
             ->executeStatement(
-                "INSERT INTO guests (id, event_id, full_name, name_key, mobile, position, created_at, updated_at, link_token, check_in_code) SELECT gen_random_uuid(), :event, 'Seeded ' || n, 'seeded ' || n, '+234803' || LPAD(n::text, 7, '0'), 0, NOW(), NOW(), LEFT(MD5(RANDOM()::TEXT) || MD5(RANDOM()::TEXT), 43), LEFT(MD5(RANDOM()::TEXT) || MD5(RANDOM()::TEXT), 43) FROM generate_series(1, 100) AS n",
+                "INSERT INTO guests (id, event_id, full_name, name_key, mobile, position, created_at, updated_at, link_token, check_in_code) SELECT gen_random_uuid(), :event, 'Seeded ' || n, 'seeded ' || n, '+234803' || LPAD(n::text, 7, '0'), 0, NOW(), NOW(), LEFT(MD5(RANDOM()::TEXT) || MD5(RANDOM()::TEXT), 43), LEFT(MD5(RANDOM()::TEXT) || MD5(RANDOM()::TEXT), 43) FROM generate_series(1, 150) AS n",
                 ['event' => $this->eventId],
             );
 
-        $this->as($this->owner, 'POST', $this->guests() . '/from-contacts', ['guests' => $this->nigerianContacts(101, 49)]);
+        $this->as($this->owner, 'POST', $this->guests() . '/from-contacts', ['guests' => $this->nigerianContacts(151, 49)]);
         self::assertSame(201, $this->statusCode());
         self::assertSame([], $this->nigeriaAlerts($records));
 
-        $this->as($this->owner, 'POST', $this->guests() . '/from-contacts', ['guests' => $this->nigerianContacts(150, 50)]);
+        $this->as($this->owner, 'POST', $this->guests() . '/from-contacts', ['guests' => $this->nigerianContacts(200, 50)]);
         self::assertSame(201, $this->statusCode());
-        self::assertSame(['People in Nigeria on guest lists are at 199; at 200 Soirely Ltd is of major importance to the NDPC (sc-127912).'], $this->nigeriaAlerts($records));
+        self::assertSame(['People in Nigeria on guest lists are at 249; at 200 Soirely Ltd is of major importance to the NDPC (sc-127912).'], $this->nigeriaAlerts($records));
     }
 
     #[Test]
