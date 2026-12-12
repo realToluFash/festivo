@@ -255,6 +255,7 @@ import {
   lastBundleRun,
   reloadUntilRun,
   openUntilShown,
+  linkedBundlerAnswers,
 } from './qa-env.mjs';
 
 // A port left at its development default is two stacks fighting over it, and a
@@ -2118,6 +2119,16 @@ describe('a flow on Android', () => {
     );
     expect(never.sent).toEqual([0, 2500, 5000]);
     expect(never.at()).toBe(7500);
+  });
+
+  it('asks the bundler a link names whether it answers', async () => {
+    const asked = [];
+    const down = async (port) => {
+      asked.push(port);
+      return false;
+    };
+    expect(await linkedBundlerAnswers('exp://127.0.0.1:13681/--/sign-in', down)).toBe(false);
+    expect(asked).toEqual(['13681']);
   });
 
   it('answers by its deadline when each adb call is slow', async () => {
