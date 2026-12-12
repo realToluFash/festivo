@@ -41,7 +41,7 @@ final class ProposingTool
     {
         ++self::$runs;
 
-        return new Proposal(...Type\vec(Type\mixed())->coerce(Json\decode($renames)));
+        return new Proposal(Type\vec(Type\mixed())->coerce(Json\decode($renames)));
     }
 
     #[AssistantTool(
@@ -58,6 +58,6 @@ final class ProposingTool
         $event->setName($name);
         $this->entityManager->flush();
 
-        return new Proposal(['eventId' => $eventId->toRfc4122(), 'name' => $name]);
+        return new Proposal([['eventId' => $eventId->toRfc4122(), 'name' => $name]]);
     }
 }

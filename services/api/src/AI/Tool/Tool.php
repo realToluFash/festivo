@@ -46,7 +46,7 @@ final readonly class Tool
         return $this->declaration->name;
     }
 
-    /** @return array{type: 'object', properties: array<string, array<string, string>>, required: list<string>} */
+    /** @return array{type: 'object', properties: array<string, array<string, mixed>>, required: list<string>} */
     public function inputSchema(): array
     {
         $arguments = $this->arguments();
@@ -95,11 +95,12 @@ final readonly class Tool
             'string' => \is_string($value) ? $value : throw self::invalid($name),
             'int' => \is_int($value) ? $value : throw self::invalid($name),
             'bool' => \is_bool($value) ? $value : throw self::invalid($name),
+            'array' => \is_array($value) && \array_is_list($value) && [] !== self::itemsOf($parameter) ? $value : throw self::invalid($name),
             default => throw $this->unsupported($parameter),
         };
     }
 
-    /** @return array<string, string> */
+    /** @return array<string, mixed> */
     private function schemaOf(ReflectionParameter $parameter): array
     {
         $schema = match (self::typeOf($parameter)) {
@@ -107,12 +108,19 @@ final readonly class Tool
             'string' => ['type' => 'string'],
             'int' => ['type' => 'integer'],
             'bool' => ['type' => 'boolean'],
+            'array' => [] === self::itemsOf($parameter) ? throw $this->unsupported($parameter) : ['type' => 'array', 'items' => self::itemsOf($parameter)],
             default => throw $this->unsupported($parameter),
         };
 
         $described = $parameter->getAttributes(ToolArgument::class)[0] ?? null;
 
         return null === $described ? $schema : [...$schema, 'description' => $described->newInstance()->description];
+    }
+
+    /** @return array<string, mixed> an `array` parameter's items, as its `ToolArgument` declares them */
+    private static function itemsOf(ReflectionParameter $parameter): array
+    {
+        return ($parameter->getAttributes(ToolArgument::class)[0] ?? null)?->newInstance()->schema ?? [];
     }
 
     private static function typeOf(ReflectionParameter $parameter): string

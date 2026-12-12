@@ -29,12 +29,12 @@ final readonly class ProposalChecker
     /**
      * @param ToolScope $scope running the tool's permission
      *
-     * @return array{parts: list<array<string, mixed>>, leftOut: list<array{part: mixed, reason: string}>}
+     * @return array{parts: list<array<string, mixed>>, leftOut: list<array{part: mixed, reason: string}>, about?: array<string, mixed>}
      */
     public function check(ToolScope $scope, AssistantTool $declaration, Proposal $proposal, string $locale): array
     {
         $kept = [];
-        $leftOut = [];
+        $leftOut = Vec\map($proposal->leftOut, fn (array $out): array => ['part' => $out['part'], 'reason' => $this->translator->trans($out['reason'], [], null, $locale)]);
 
         foreach ($proposal->parts as $part) {
             $refusal = $this->refusalOf($scope, $declaration->proposes, $part);
@@ -46,7 +46,7 @@ final readonly class ProposalChecker
             }
         }
 
-        return ['parts' => $kept, 'leftOut' => $leftOut];
+        return [] === $proposal->about ? ['parts' => $kept, 'leftOut' => $leftOut] : ['parts' => $kept, 'leftOut' => $leftOut, 'about' => $proposal->about];
     }
 
     /** @param array<string, ProposalField> $shape */
