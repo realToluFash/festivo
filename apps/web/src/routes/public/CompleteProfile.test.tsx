@@ -1,11 +1,13 @@
+import { join } from 'node:path';
+
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { rememberedFor } from '@soirely/domain';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
 import { __setSessionState, type Session } from '../../session.ts';
-import { forgetTermsInForce } from '../../termsInForce.ts';
 import { membership } from '../../test-memberships.ts';
+import { cssRule, stylesheet } from '../../test-styles.ts';
 import { breaksAnywhere } from '../../test-wrapping.ts';
 import { routes } from '../index.tsx';
 
@@ -77,7 +79,6 @@ function json(body: unknown, status = 200): Response {
 
 afterEach(() => {
   vi.restoreAllMocks();
-  forgetTermsInForce();
 });
 
 describe('a few details', () => {
@@ -1077,6 +1078,21 @@ describe('the Terms at founding (sc-150522)', () => {
     await waitFor(() => expect(sent.some((request) => request.path === '/api/terms')).toBe(true));
 
     expect(screen.queryByText(/you accept Soirely’s/)).toBeNull();
+  });
+
+  it('keeps Save and continue full width with no line, in the column that stretches it', async () => {
+    const sent = saving(null);
+    at('/complete-profile');
+    await waitFor(() => expect(sent.some((request) => request.path === '/api/terms')).toBe(true));
+
+    const save = screen.getByRole('button', { name: 'Save and continue' });
+    expect(save.parentElement?.className).toBe('tf-close');
+    expect(
+      cssRule(
+        '.tf-close',
+        stylesheet(join(import.meta.dirname, '../../components'), 'termsLine.css'),
+      ),
+    ).toMatch(/flex-direction: column;/u);
   });
 
   it('shows no line for an account that founds nothing', async () => {

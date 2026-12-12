@@ -14,12 +14,17 @@ export function TermsLine({ id, organisation }: { id: string; organisation?: str
       ) : (
         <Trans
           i18nKey="termsAtFounding.named"
-          values={{ organisation }}
-          components={{ name: <span className="tf-name" />, terms }}
+          values={{ organisation: '·' }}
+          components={{ name: <Name organisation={organisation} />, terms }}
         />
       )}
     </p>
   );
+}
+
+/** Trans parses the sentence as markup after filling its slots, so the name is rendered here, as typed, and the slot's filler is dropped. */
+function Name({ organisation }: { organisation: string; children?: ReactNode }) {
+  return <span className="tf-name">{organisation}</span>;
 }
 
 function TermsLink({ children }: { children?: ReactNode }) {

@@ -651,7 +651,7 @@ function Details({
       </div>
 
       {!showOffers && (
-        <div className={termsShown ? 'tf-close' : undefined}>
+        <div className="tf-close">
           {termsShown && <TermsLine id="terms-line" />}
           <button
             className="button button-primary"
