@@ -503,6 +503,29 @@ describe('the plan’s presence, whatever line carries it (sc-133063)', () => {
       expect(plan.state().spoken).toBe('leftPlan Kemi Adeyemi');
     });
 
+    it('holds one who left before the hub was asked, though its answer leaves their tab out, then says once that they left', async () => {
+      const plan = wired();
+      plan.controller.start();
+      await plan.open([
+        subscription('u_kemi', 'Kemi Adeyemi'),
+        subscription('u_priya', 'Priya Shah'),
+      ]);
+      const spoken = plan.state().spoken;
+
+      plan.controller.heard(subscription('u_kemi', 'Kemi Adeyemi', false));
+      await plan.open([subscription('u_priya', 'Priya Shah')]);
+      plan.time.advance(LEAVING_HOLD_MS - 1);
+      expect(plan.people()).toEqual(['Kemi Adeyemi', 'Priya Shah']);
+      expect(plan.state().spoken).toBe(spoken);
+
+      plan.time.advance(1);
+      expect(plan.people()).toEqual(['Priya Shah']);
+      expect(plan.state().spoken).toBe('leftPlan Kemi Adeyemi');
+
+      plan.controller.heard(subscription('u_kemi', 'Kemi Adeyemi', true, 'urn:kemi-2'));
+      expect(plan.state().spoken).toBe('joinedPlan Kemi Adeyemi');
+    });
+
     it('keeps one gone once it returns though their hold ran out before it did', async () => {
       const plan = wired();
       plan.controller.start();
@@ -543,6 +566,23 @@ describe('the plan’s presence, whatever line carries it (sc-133063)', () => {
       ]);
       expect(plan.state().spoken).toBe(spoken);
       expect(plan.line.lists).toBe(2);
+    });
+
+    it('tells your choice again after a listing your line opened with, not after one a beat asked for', async () => {
+      const plan = wired();
+      plan.controller.start();
+      plan.controller.tell(TABLE);
+      await plan.open();
+      expect(plan.sent).toEqual([TABLE, TABLE]);
+
+      for (let waited = 0; waited < 30_000; waited += BEAT_MS) {
+        plan.time.advance(BEAT_MS);
+        plan.controller.heard({ here: true, userId: 'u_kemi' });
+        await settle();
+      }
+
+      expect(plan.line.lists).toBe(7);
+      expect(plan.sent).toEqual([TABLE, TABLE]);
     });
 
     it('asks the hub again at most once a beat for one it cannot find', async () => {

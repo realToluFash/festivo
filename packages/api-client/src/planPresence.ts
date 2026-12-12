@@ -63,7 +63,7 @@ function present(tabs: Record<string, PlanSubscriber>, quiet: string[], userId: 
   return hereNow(tabs, userId) != null && !quiet.includes(userId);
 }
 
-/** Everyone the hub lists, each given {@link QUIET_MS} to be heard from again unless they had already gone quiet. The hub answered before anything heard `meanwhile`, while its answer was on its way, so each of those arrivals and departures stands over it, and a tab held as leaving stays held for {@link departed} (sc-157931). A choice is kept for whoever the answer leaves out, so a colleague shown again brings it back. */
+/** Everyone the hub lists. The hub answered before anything heard `meanwhile`, so those arrivals and departures stand over its answer (sc-157931). */
 export function listed(
   state: PresenceState,
   list: PlanSubscriber[],

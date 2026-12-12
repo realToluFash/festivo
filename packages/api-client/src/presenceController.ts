@@ -147,7 +147,7 @@ export function presenceController(wiring: PresenceWiring): PresenceController {
   const markLost = (): void =>
     update((was) => (was.connection === 'lost' ? was : { ...was, connection: 'lost' }));
 
-  const list = (): void => {
+  const list = (retell: boolean): void => {
     stopListing();
     const on = line;
     const at = opening;
@@ -160,13 +160,13 @@ export function presenceController(wiring: PresenceWiring): PresenceController {
         if (!running || at !== opening) return;
         meanwhile = null;
         update((was) => listed(was, asPlanSubscribers(body, topic), now(), heardMeanwhile));
-        tellAgain();
+        if (retell) tellAgain();
       },
       () => {
         if (!running || at !== opening) return;
         meanwhile = null;
         markLost();
-        stopListing = timers.after(LIST_RETRY_MS, list);
+        stopListing = timers.after(LIST_RETRY_MS, () => list(retell));
       },
     );
   };
@@ -229,7 +229,7 @@ export function presenceController(wiring: PresenceWiring): PresenceController {
       reconnect = opened.reconnect;
       heardAt = now();
       sayHere();
-      list();
+      list(true);
     },
     lost: () => {
       if (!running) return;
@@ -260,7 +260,8 @@ export function presenceController(wiring: PresenceWiring): PresenceController {
       const here = asPlanBeat(raw);
       if (here != null) {
         if (here !== me) update((was) => beat(was, here, now(), say));
-        if (meanwhile == null && now() - listedAt >= BEAT_MS && unlisted(state, here, me)) list();
+        if (meanwhile == null && now() - listedAt >= BEAT_MS && unlisted(state, here, me))
+          list(false);
         return true;
       }
       const choice = asColleagueChoice(raw);
