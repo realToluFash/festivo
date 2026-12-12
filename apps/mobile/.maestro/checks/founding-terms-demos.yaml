@@ -1,4 +1,4 @@
-# sc-150522: each state on a fresh launch, since a demo route keeps the state it opened with; the demo's states of founding accepting the Terms, for the pairs beside the product. Needs ${METRO_URL}, SHOT. Needs a signed-in account with a finished profile, or the app leaves the demo for Your organisation.
+# sc-150522: the demo's states of founding with the Terms line, for the pairs beside the product. Each state starts from a fresh launch, because a demo route keeps the state it opened with. Needs ${METRO_URL}, SHOT, and a signed-in account with a finished profile, or the app leaves the demo for Your organisation.
 appId: host.exp.Exponent
 ---
 - launchApp:

@@ -1,4 +1,4 @@
-# sc-150522: a request to join withdrawn, then Your organisation founds under Save and continue, the line over it. Needs an account waiting on a request to join, NAME, SHOT; FOUND=true founds it.
+# sc-150522: a request to join withdrawn, then Your organisation founds under Save and continue, the line over it. Needs an account waiting on a request to join. Inputs: METRO_URL, EMAIL, PASSWORD, NAME, SHOT, and FOUND=true to found it. Pass all six with -e: an input left out is typed as an empty string.
 appId: host.exp.Exponent
 ---
 - launchApp:
@@ -7,7 +7,7 @@ appId: host.exp.Exponent
 - openLink: ${METRO_URL}/--/sign-in
 - extendedWaitUntil:
     visible:
-      id: 'signIn.email|completeProfile.startOwnInstead|completeProfile.organisation|frame.home'
+      id: 'welcome.email|signIn.email|completeProfile.startOwnInstead|completeProfile.organisation|frame.home'
     timeout: 90000
 # Another account left on Your organisation, or on Home, is signed out first.
 - runFlow:
@@ -31,6 +31,18 @@ appId: host.exp.Exponent
       - openLink: ${METRO_URL}/--/sign-in
 - extendedWaitUntil:
     visible:
+      id: 'welcome.email|signIn.email|completeProfile.startOwnInstead'
+    timeout: 60000
+# The app can open on welcome first. sc-29076.
+- runFlow:
+    when:
+      visible:
+        id: 'welcome.email'
+    commands:
+      - tapOn:
+          id: 'welcome.email'
+- extendedWaitUntil:
+    visible:
       id: 'signIn.email|completeProfile.startOwnInstead'
     timeout: 60000
 - runFlow:
@@ -40,11 +52,11 @@ appId: host.exp.Exponent
     commands:
       - tapOn:
           id: 'signIn.email'
-      - eraseText: 60
+      - eraseText: 120
       - inputText: ${EMAIL}
       - tapOn:
           id: 'signIn.password'
-      - eraseText: 60
+      - eraseText: 120
       - inputText: ${PASSWORD}
       - tapOn:
           id: 'signIn.submit'
