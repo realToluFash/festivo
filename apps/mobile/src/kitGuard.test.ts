@@ -2300,6 +2300,12 @@ describe('a notice answering a send comes into view (sc-24496)', () => {
     expect(budget).not.toContain('useUnderTabs');
   });
 
+  it('floats the budget Send bar over the tab bar’s fade, as the demo’s overlay (sc-1300)', () => {
+    const budget = readFileSync(join('src', 'components', 'budget', 'EventBudget.tsx'), 'utf8');
+
+    expect(budget).toMatch(/<OverTabs>\s*<View\s*style=\{\[styles\.sendBar/u);
+  });
+
   it('notices a notice left where it shows', () => {
     expect(answersInView('<ReadOut words={failed} interrupts>', 'words={failed}')).toBe(false);
     expect(

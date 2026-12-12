@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-import { request as httpRequest, createServer } from 'node:http';
+import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
-import { request as httpsRequest } from 'node:https';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import { forwarder } from './qa-forward.mjs';
 
 export function holds(method, url, pattern, held = 'GET', query) {
   if (held !== '*' && method !== held) return false;
@@ -38,32 +38,11 @@ export function startProxy({
   port = 0,
   host = '127.0.0.1',
 }) {
-  const upstream = new URL(target);
+  const forwardRequest = forwarder(target, 'qa-slow-proxy');
   let mode;
-  const send = upstream.protocol === 'https:' ? httpsRequest : httpRequest;
 
   const server = createServer((req, res) => {
-    const forward = () => {
-      const out = send(
-        {
-          protocol: upstream.protocol,
-          hostname: upstream.hostname,
-          port: upstream.port,
-          method: req.method,
-          path: req.url,
-          headers: { ...req.headers, host: upstream.host },
-        },
-        (answer) => {
-          res.writeHead(answer.statusCode ?? 502, answer.headers);
-          answer.pipe(res);
-        },
-      );
-      out.on('error', (error) => {
-        if (!res.headersSent) res.writeHead(502, { 'content-type': 'text/plain' });
-        res.end(`qa-slow-proxy: ${error.message}\n`);
-      });
-      req.pipe(out);
-    };
+    const forward = () => forwardRequest(req, res);
 
     const answer = (code, text) => {
       req.resume();

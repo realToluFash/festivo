@@ -222,7 +222,7 @@
     "emailBlank": "Introduza o seu endereço de e-mail.",
     "emailShape": "Isso não parece um endereço de e-mail. Confirme que tem um @ e um domínio.",
     "countryBlank": "Escolha um país.",
-    "countryNotReleased": "Soirely isn’t available in this country.",
+    "countryNotReleased": "A Soirely não está disponível neste país.",
     "invalid": "Dados inválidos"
   },
   "oauth": {
@@ -4084,6 +4084,14 @@
         "ready": "{{item}} está agora «Pronto».",
         "preparing": "{{item}} está agora «Em preparação».",
         "runOut": "{{item}} está agora «Esgotado»."
+      },
+      "replaced": {
+        "notOn": "Não posto {{item}}, {{who}}: o chefe de sala serviu {{instead}} em vez disso, por isso não foi enviado.",
+        "bringAfter": "Levar depois {{item}}, {{who}}: o chefe de sala serviu {{instead}} em vez disso, por isso não foi enviado."
+      },
+      "replacedWithout": {
+        "notOn": "Não posto {{item}}, {{who}}: o chefe de sala serviu sem {{item}}, por isso não foi enviado.",
+        "bringAfter": "Levar depois {{item}}, {{who}}: o chefe de sala serviu sem {{item}}, por isso não foi enviado."
       },
       "trayNotYours": "Este tabuleiro é agora de {{name}}.",
       "undoExpired_one": "Já não é possível anular: passou {{count, number}} minuto.",

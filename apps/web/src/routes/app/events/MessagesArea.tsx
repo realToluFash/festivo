@@ -52,6 +52,7 @@ import {
   closedOf,
   conversationsOf,
   dayLineWords,
+  rowWhen,
   followUpBusy,
   listFormat,
   messageDayAt,
@@ -176,6 +177,7 @@ import { WaysPast } from './MessagesWaysPast.tsx';
 import { LaterDialog } from './MessagesLater.tsx';
 import { type Editing, type Held, EditBox, NotSentLine, Unsent } from './MessagesScheduled.tsx';
 import { InvitationCard, InviteCard, InviteInset, NoteBox } from './MessagesInvite.tsx';
+import { WholeWords } from './WholeWords.tsx';
 import { INVITE_CHANNELS, type InviteStep, unreachableOf } from './messagesInvite.ts';
 import './messages.css';
 
@@ -557,7 +559,7 @@ export function MessagesArea({
                 })
               : audienceWords({ audience: draftTo.kind, conditions: null }, t)
           } · ${t('eventMessages.notSentYet')}`,
-          when: whenWords(now.toISOString(), event.timeZone),
+          when: rowWhen(now.toISOString(), now, currentLocale(), event.timeZone),
         }
       : null;
 
@@ -1014,6 +1016,7 @@ function Rows({
   onSent: (row: AutomaticSendRow) => void;
 }) {
   const { t } = useTranslation();
+  const now = useServerNow();
   const latest = (one: Conversation) => one.messages[one.messages.length - 1] ?? one.messages[0];
   const sectionOf = (one: Conversation) => listSection(latest(one));
   useNow(conversations.some((one) => latest(one)?.state === 'countdown'));
@@ -1056,7 +1059,7 @@ function Rows({
               total: message.deliveries,
             }),
       ].join(' · ');
-    const when = ended?.when ?? whenWords(message.sentAt, timeZone);
+    const when = ended?.when ?? rowWhen(message.sentAt, now, currentLocale(), timeZone);
     const tag = ended?.tag ?? null;
 
     return (
@@ -1095,7 +1098,7 @@ function Rows({
         ? t('eventMessages.sending')
         : t('eventMessages.reached', { count: send.reached, total: send.deliveries }),
     ].join(' · ');
-    const when = whenWords(send.sentAt, timeZone);
+    const when = rowWhen(send.sentAt, now, currentLocale(), timeZone);
 
     return (
       <li key={key}>
@@ -1905,7 +1908,9 @@ function ComposePane({
                 {t('eventMessages.preview')}
               </button>
             )}
-            <span className="mg-goes-page">{t('eventMessages.goesOnTheirPage')}</span>
+            <span className="mg-goes-page">
+              <WholeWords text={t('eventMessages.goesOnTheirPage')} />
+            </span>
             <button
               type="submit"
               className="mg-send"

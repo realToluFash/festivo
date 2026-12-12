@@ -94,8 +94,13 @@ final readonly class RunOuts
     public function markRunOut(MenuCourse $course, string $itemKey, DateTimeImmutable $now, User $by): void
     {
         $item = $this->serviceItemRepository->findOneOf($course, $itemKey);
-        $before = null === $item ? ServiceUndo::nothing() : ServiceUndo::before(items: [$item]);
+        $servedAs = Vec\filter($this->serviceItemRepository->findOfCourse($course), static fn (ServiceItem $one): bool => $itemKey === ($one->getStanding()['with'] ?? null));
+        $before = null === $item && [] === $servedAs ? ServiceUndo::nothing() : ServiceUndo::before(items: [...(null === $item ? [] : [$item]), ...$servedAs]);
         $made = ServiceUndo::none();
+
+        foreach ($servedAs as $one) {
+            $one->endStanding();
+        }
 
         if (null === $item) {
             $item = new ServiceItem($course, $itemKey);
@@ -267,6 +272,8 @@ final readonly class RunOuts
                         $open[$id] = $this->askGuest($item, $theirs[0]->getGuest(), $asks[$id] ?? null, new DateTimeImmutable($record['at']), $now, $by);
                     }
                 }
+            } elseif (null !== $standing && null !== $standing['with'] && ItemState::RunOut === $this->serviceItemRepository->findOneOf($item->getCourse(), $standing['with'])?->getState()) {
+                $item->endStanding();
             } elseif (null !== $standing && null !== $by && [] !== $waiting) {
                 $with = $this->with($item->getCourse(), $item->getItemKey(), $standing['with']);
                 $needs = $this->needsOf($waiting);
