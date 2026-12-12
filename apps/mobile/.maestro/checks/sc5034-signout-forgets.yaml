@@ -1,0 +1,31 @@
+# sc-5034 qa3: Seating read on ${ORIENT}, then sign out and back in; the API stops and Seating opens: no plan from before the sign-out shows ("Could not load the seating plan."). Holds the API offline through batch/helper.js and brings it back up when it ends. Vars: METRO_URL, EV, ORIENT, EMAIL, PASSWORD.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.print\.open' }, timeout: 40000 }
+- takeScreenshot: read-online
+- repeat:
+    times: 3
+    while: { notVisible: { id: 'home\.openSettings' } }
+    commands:
+      - tapOn: { point: '18%,10%' }
+      - waitForAnimationToEnd
+- runFlow: ../sign-out.yaml
+- runFlow: ../sign-in.yaml
+- openLink: ${METRO_URL}/--/events/${EV}
+- extendedWaitUntil: { visible: 'QA Seating Gala', timeout: 40000 }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=offline
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: '{{t:seating.failed}}', timeout: 90000, optional: true }
+- waitForAnimationToEnd
+- takeScreenshot: after-signout-offline
+- assertVisible: '{{t:seating.failed}}'
