@@ -1,0 +1,31 @@
+# sc-125896: an iOS edge swipe on an opened message, released part way, springs back to the conversation with no error. ${EV} event, ${MID} the message.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.${MID}'
+    timeout: 30000
+- tapOn:
+    id: 'messages.row.${MID}'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.conversation.back'
+    timeout: 15000
+- waitForAnimationToEnd
+- swipe:
+    start: 1%, 50%
+    end: 30%, 50%
+    duration: 1500
+- waitForAnimationToEnd
+- assertNotVisible: 'Uncaught Error.*'
+- assertVisible:
+    id: 'messages.conversation.back'
+- takeScreenshot: partial-settled
+- tapOn:
+    id: 'messages.conversation.back'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.${MID}'
+    timeout: 15000
+- takeScreenshot: back-after-partial

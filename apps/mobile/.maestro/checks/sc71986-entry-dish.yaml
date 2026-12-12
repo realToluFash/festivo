@@ -1,0 +1,30 @@
+# sc-71986: an entry's own screen on a phone: Added Jollof rice to the organisation.s dishes.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/data-and-control/audit-log
+- extendedWaitUntil:
+    visible:
+      id: 'audit.filter.type'
+    timeout: 30000
+- tapOn:
+    id: 'audit.filter.type'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'audit.menu.type.menu'
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element: '.*Added Jollof rice to .*.s dishes.*'
+    direction: DOWN
+    timeout: 60000
+- tapOn: '.*Added Jollof rice to .*.s dishes.*'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'audit.detail.on'
+    timeout: 15000
+- tapOn:
+    id: 'audit.detail.on'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'audit.detail.on'
+- takeScreenshot: entry

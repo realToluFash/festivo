@@ -1,0 +1,47 @@
+# Who's here's Cover sheet still closes by Back (Android only, iOS has no Back), its scrim and its Close (sc-102662).
+# Needs ${METRO_URL}, ${EVENT} and ${STAFF}.
+appId: host.exp.Exponent
+---
+- runFlow: sc102662-open-cover.yaml
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - back
+      - extendedWaitUntil:
+          notVisible:
+            id: whosHere.sheet.close
+          timeout: 10000
+      - assertVisible:
+          id: whosHere.notHere
+      - takeScreenshot: closed-by-back
+      - tapOn:
+          id: 'whosHere.cover.${STAFF}'
+      - extendedWaitUntil:
+          visible:
+            id: whosHere.sheet.close
+          timeout: 15000
+      - waitForAnimationToEnd
+- tapOn:
+    point: '50%,15%'
+- extendedWaitUntil:
+    notVisible:
+      id: whosHere.sheet.close
+    timeout: 10000
+- takeScreenshot: closed-by-scrim
+- tapOn:
+    id: 'whosHere.cover.${STAFF}'
+- extendedWaitUntil:
+    visible:
+      id: whosHere.sheet.close
+    timeout: 15000
+- waitForAnimationToEnd
+- tapOn:
+    id: whosHere.sheet.close
+- extendedWaitUntil:
+    notVisible:
+      id: whosHere.sheet.close
+    timeout: 10000
+- assertVisible:
+    id: whosHere.notHere
+- takeScreenshot: closed-by-close

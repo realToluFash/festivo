@@ -1,0 +1,36 @@
+# sc-147569: Settings > Security > Sign out everywhere else…, its Ask confirmed and ${PASSWORD} typed, leaving Continue on screen for a TalkBack pass.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/security
+- extendedWaitUntil:
+    visible:
+      id: 'security.password'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'security.everywhere'
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- tapOn:
+    id: 'security.everywhere'
+- runFlow:
+    when:
+      visible:
+        id: 'security.everywhere.confirm'
+    commands:
+      - tapOn:
+          id: 'security.everywhere.confirm'
+- extendedWaitUntil:
+    visible:
+      id: 'security.confirm.password'
+    timeout: 15000
+- tapOn:
+    id: 'security.confirm.password'
+- inputText: ${PASSWORD}
+- hideKeyboard
+- extendedWaitUntil:
+    visible:
+      id: 'security.confirm.continue'
+    timeout: 10000
+- takeScreenshot: ready

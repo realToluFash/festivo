@@ -1,0 +1,53 @@
+# sc-137720 on Android: as sc137720-requests, without the bare scroll that starts on Add request and opens its form. Vars: ORIENT, METRO_URL, EV, TABLE.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: 'service.tab.floor' }, timeout: 40000 }
+- tapOn: { id: 'service.tab.floor' }
+- extendedWaitUntil: { visible: { id: 'floor.list' }, timeout: 20000 }
+- scrollUntilVisible:
+    {
+      element: { id: 'floor.row.${TABLE}' },
+      direction: DOWN,
+      timeout: 20000,
+      centerElement: true,
+      visibilityPercentage: 100,
+    }
+- tapOn: { id: 'floor.row.${TABLE}' }
+- extendedWaitUntil: { visible: { id: 'floor.table' }, timeout: 20000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'floor.table' }
+- takeScreenshot: a-table
+- scrollUntilVisible:
+    {
+      element: { id: 'floor.requests.add' },
+      direction: DOWN,
+      timeout: 20000,
+      visibilityPercentage: 100,
+    }
+- scrollUntilVisible:
+    { element: { id: 'floor.requests' }, direction: UP, timeout: 10000, visibilityPercentage: 30 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'floor.requests' }
+- takeScreenshot: b-requests
+- scrollUntilVisible:
+    {
+      element: { id: 'floor.requests.add' },
+      direction: DOWN,
+      timeout: 20000,
+      visibilityPercentage: 100,
+    }
+- assertVisible: { id: 'floor.requests.add' }
+- takeScreenshot: c-add
+- scrollUntilVisible:
+    {
+      element: { id: 'floor.requests.add' },
+      direction: UP,
+      timeout: 20000,
+      visibilityPercentage: 100,
+    }
+- tapOn: { id: 'floor.requests.add' }
+- extendedWaitUntil: { visible: { id: 'floor.requests.form' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: e-form

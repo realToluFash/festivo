@@ -1,0 +1,41 @@
+# sc-108272, iPad upright: the bell over Settings, a notification for an event: ‹ Settings, back to Settings. Needs ${NO_B}.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/settings
+- extendedWaitUntil:
+    visible:
+      id: frame.bell
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: settings
+- tapOn:
+    id: frame.bell
+- extendedWaitUntil:
+    visible:
+      id: notifications.popover
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn:
+    id: ${NO_B}
+- extendedWaitUntil:
+    visible:
+      id: frame.back
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: over-settings
+- assertVisible:
+    id: frame.back
+    text: '.*{{t:settings.title}}.*'
+- tapOn:
+    id: frame.back
+- extendedWaitUntil:
+    notVisible:
+      id: frame.back
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      text: '{{t:settings.title}}'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: back-tapped

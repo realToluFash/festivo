@@ -1,0 +1,29 @@
+# sc-122966: in Portuguese, Organisation General's time zone picker finds Moscovo and Teerão and Amesterdão by their pt_PT city, and not Moscow by pt's "Moscou".
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/organisation
+- extendedWaitUntil: { visible: { id: 'organisation.edit' }, timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: app-org-general
+- tapOn: { id: 'organisation.edit' }
+- extendedWaitUntil: { visible: { id: 'organisation.timezone' }, timeout: 15000 }
+- takeScreenshot: app-org-edit
+- tapOn: { id: 'organisation.timezone' }
+- extendedWaitUntil: { visible: { id: 'organisation.timezone.search' }, timeout: 15000 }
+- tapOn: { id: 'organisation.timezone.search' }
+- inputText: 'Moscovo'
+- extendedWaitUntil: { visible: { id: 'organisation.timezone.Europe/Moscow' }, timeout: 15000 }
+- takeScreenshot: app-org-moscovo
+- eraseText: 60
+- inputText: 'Moscou'
+- waitForAnimationToEnd
+- assertNotVisible: { id: 'organisation.timezone.Europe/Moscow' }
+- takeScreenshot: app-org-moscou
+- eraseText: 60
+- inputText: 'Teerão'
+- extendedWaitUntil: { visible: { id: 'organisation.timezone.Asia/Tehran' }, timeout: 15000 }
+- takeScreenshot: app-org-teerao
+- eraseText: 60
+- inputText: 'Amesterdão'
+- extendedWaitUntil: { visible: { id: 'organisation.timezone.Europe/Amsterdam' }, timeout: 15000 }
+- takeScreenshot: app-org-amesterdao

@@ -1,0 +1,50 @@
+# sc-119118: the Key beside the Plan on a tablet in landscape, in the account's language, scrolled into view; then a Behind, flagged tile's panel. Needs ${METRO_URL}, ${EVENT}, ${TABLE_KEY}.
+appId: host.exp.Exponent
+---
+- evalScript: "${http.get(HELPER_URL + '/landscape').body}"
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/events/${EVENT}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'service.tab.service'
+    timeout: 30000
+- tapOn:
+    id: 'service.tab.service'
+- extendedWaitUntil:
+    visible:
+      id: 'room.view.plan'
+    timeout: 30000
+- tapOn:
+    id: 'room.view.plan'
+- extendedWaitUntil:
+    visible:
+      id: 'room.plan'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: room-plan-top
+- scroll
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'room'
+    timeout: 5000
+- takeScreenshot: room-plan-key
+- scroll
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'room'
+    timeout: 5000
+- takeScreenshot: room-plan-key-more
+- scrollUntilVisible:
+    element:
+      id: 'room.tile.${TABLE_KEY}'
+    direction: UP
+- tapOn:
+    id: 'room.tile.${TABLE_KEY}'
+- extendedWaitUntil:
+    visible:
+      id: 'room.panel.${TABLE_KEY}'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: room-panel

@@ -1,0 +1,64 @@
+# sc-138190 needs EVENT (an event whose house rules run past 1,800 characters) and ORIENT (PORTRAIT, or LANDSCAPE_LEFT for the side run). With the keys up in Edit the rules on an iPhone SE, the q key (either case), the count and Save changes are all there, and a tap on Save changes saves. Run `keys on --se` first.
+appId: host.exp.Exponent
+onFlowComplete:
+  - setOrientation: PORTRAIT
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=staff
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.card'
+    timeout: 30000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'briefing\.rules'
+    direction: DOWN
+    centerElement: true
+    timeout: 10000
+- tapOn:
+    id: 'briefing\.rules'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.rules\.box|briefing\.rules\.edit|briefing\.rules\.view'
+    timeout: 15000
+- runFlow:
+    when:
+      notVisible:
+        id: 'briefing\.rules\.box'
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: 'briefing\.rules\.edit'
+          direction: DOWN
+          timeout: 10000
+      - tapOn:
+          id: 'briefing\.rules\.edit'
+      - waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.rules\.editing'
+    timeout: 5000
+- takeScreenshot: se-rules-keys-down
+- tapOn:
+    id: 'briefing\.rules\.box'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.rules\.editing'
+    timeout: 5000
+- takeScreenshot: se-rules-keys-up
+- assertVisible:
+    text: '[qQ]'
+- assertVisible:
+    id: 'briefing\.rules\.count'
+- assertVisible:
+    id: 'briefing\.rules\.save'
+- takeScreenshot: se-rules-keys-up-reach
+- tapOn:
+    id: 'briefing\.rules\.save'
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.rules\.saved'
+    timeout: 10000

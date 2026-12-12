@@ -1,0 +1,36 @@
+# sc-80918: ${EVENT_ID}'s Venue on its side, "Signature" typed, keyboard up, scrolled to the credit: the address suggestions and their credit as they stand (one).
+appId: host.exp.Exponent
+---
+- evalScript: "${http.get(HELPER_URL + '/landscape').body}"
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}
+- extendedWaitUntil:
+    visible:
+      id: 'events.page'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'events.details.venue'
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: 'events.details.venue'
+- extendedWaitUntil:
+    visible:
+      id: 'event.edit.venue.address'
+    timeout: 20000
+- tapOn:
+    id: 'event.edit.venue.address'
+- inputText: 'Signature'
+- extendedWaitUntil:
+    visible: '.*suggestion.*below the address.*'
+    timeout: 10000
+- takeScreenshot: product-keyboard
+- scrollUntilVisible:
+    element:
+      id: 'event.edit.venue.credit'
+    direction: DOWN
+    centerElement: true
+- assertVisible:
+    id: 'event.edit.venue.credit'
+- takeScreenshot: product-credit

@@ -1,0 +1,50 @@
+# sc-3950: Save fails for a reason other than the 409 (stop the API once notsaved-ready is shot; Save waits until it has stopped answering, up to 120 s): "Not saved. Nothing was changed. Try again.", the record stays open with By phone kept.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=guests
+- extendedWaitUntil:
+    visible:
+      id: 'guests.search'
+    timeout: 40000
+- tapOn:
+    id: 'guests.search'
+- inputText: ${SEARCH}
+- hideKeyboard
+- extendedWaitUntil:
+    visible:
+      id: 'guests.row.${GUEST_ID}'
+    timeout: 20000
+- tapOn:
+    id: 'guests.row.${GUEST_ID}'
+- extendedWaitUntil:
+    visible:
+      id: 'guest.${GUEST_ID}'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'guest.whatsApp.agree'
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: 'guest.whatsApp.agree'
+- extendedWaitUntil:
+    visible:
+      id: 'guest.whatsApp.save'
+    timeout: 10000
+- tapOn:
+    id: 'guest.whatsApp.how.byPhone'
+- takeScreenshot: notsaved-ready
+- runScript:
+    file: ../scripts/sc3950-api-down.js
+- assertTrue: ${output.apiDown}
+- tapOn:
+    id: 'guest.whatsApp.save'
+- extendedWaitUntil:
+    visible:
+      text: '{{t:guestList.notSaved}}'
+    timeout: 60000
+- assertVisible:
+    id: 'guest.whatsApp.save'
+- waitForAnimationToEnd
+- takeScreenshot: whatsAppNotSaved-product
