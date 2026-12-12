@@ -18,22 +18,32 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { id: 'seating\.tab\.arrange' }, timeout: 40000 }
 - waitForAnimationToEnd: { timeout: 8000 }
 - takeScreenshot: demo-drag
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4
+- extendedWaitUntil: { notVisible: { id: 'seating\.tab\.arrange' }, timeout: 40000 }
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=dragRight
 - extendedWaitUntil: { visible: { id: 'seating\.tab\.arrange' }, timeout: 40000 }
 - waitForAnimationToEnd: { timeout: 8000 }
 - takeScreenshot: demo-dragRight
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4
+- extendedWaitUntil: { notVisible: { id: 'seating\.tab\.arrange' }, timeout: 40000 }
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=dragBottom
 - extendedWaitUntil: { visible: { id: 'seating\.tab\.arrange' }, timeout: 40000 }
 - waitForAnimationToEnd: { timeout: 8000 }
 - takeScreenshot: demo-dragBottom
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4
+- extendedWaitUntil: { notVisible: { id: 'seating\.tab\.arrange' }, timeout: 40000 }
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=dragCorner
 - extendedWaitUntil: { visible: { id: 'seating\.tab\.arrange' }, timeout: 40000 }
 - waitForAnimationToEnd: { timeout: 8000 }
 - takeScreenshot: demo-dragCorner
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4
+- extendedWaitUntil: { notVisible: { id: 'seating\.tab\.arrange' }, timeout: 40000 }
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=resize
 - extendedWaitUntil: { visible: { id: 'seating\.tab\.arrange' }, timeout: 40000 }
 - waitForAnimationToEnd: { timeout: 8000 }
 - takeScreenshot: demo-resize
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4
+- extendedWaitUntil: { notVisible: { id: 'seating\.tab\.arrange' }, timeout: 40000 }
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=resizeRight
 - extendedWaitUntil: { visible: { id: 'seating\.tab\.arrange' }, timeout: 40000 }
 - waitForAnimationToEnd: { timeout: 8000 }
