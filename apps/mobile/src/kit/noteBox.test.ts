@@ -8,6 +8,7 @@ import {
   NOTE_TALLEST,
   noteBoxTallest,
   sheetRoomAboveKeys,
+  sidewaysRulesBox,
 } from './noteBox.ts';
 
 describe('noteBoxTallest (sc-138190)', () => {
@@ -44,7 +45,7 @@ describe('keysUpScroll (sc-138190)', () => {
     expect(keysUpScroll({ frame: 392, boxFoot: 315, actionsFoot: 497 })).toBe(105);
   });
 
-  it("keeps the box's last line in view on its side, where the buttons cannot fit with it", () => {
+  it("keeps the box's last line in view where the buttons cannot fit with it", () => {
     expect(keysUpScroll({ frame: 120, boxFoot: 300, actionsFoot: 480 })).toBe(
       300 - NOTE_LINE - tokens.spaceSm,
     );
@@ -52,5 +53,19 @@ describe('keysUpScroll (sc-138190)', () => {
 
   it('stays at the top when everything already fits', () => {
     expect(keysUpScroll({ frame: 700, boxFoot: 315, actionsFoot: 497 })).toBe(0);
+  });
+});
+
+describe('the rules box on a phone on its side with the keys up (sc-138190)', () => {
+  it('takes the room above the keys less the strip, the padding and the measured label', () => {
+    expect(sidewaysRulesBox(176, 21, 8, 28)).toBe(111);
+  });
+
+  it("gives a larger text size's taller label its room from the box", () => {
+    expect(sidewaysRulesBox(176, 21, 8, 44)).toBe(95);
+  });
+
+  it('never goes below nothing', () => {
+    expect(sidewaysRulesBox(40, 21, 8, 28)).toBe(0);
   });
 });

@@ -50,7 +50,7 @@ describe("the phone's Staff area (sc-138190)", () => {
     );
     expect(phoneBranch).toContain('<SheetScrollView');
     expect(phoneBranch).toContain('holdsHeading');
-    expect(phoneBranch.indexOf('{top}')).toBeLessThan(phoneBranch.indexOf('{body}'));
+    expect(phoneBranch).toMatch(/\{!sideways && top\}\s*\{body\}/);
   });
 
   it('stacks Save changes over Cancel in Edit the rules, the box scrolling inside itself past ten lines', () => {
@@ -60,7 +60,19 @@ describe("the phone's Staff area (sc-138190)", () => {
 
   it('keeps the rules box to half the sheet the keys leave, so the count and Save changes scroll up under it with the keys up', () => {
     expect(panel).toContain('const room = sheetRoomAboveKeys(useKeyboardTopAhead(), insets.top);');
-    expect(panel).toContain('tallest={noteBoxTallest(room)}');
+    expect(panel).toMatch(/\? sidewaysRulesBox\([^)]*\)\s*: noteBoxTallest\(room\)/);
+  });
+
+  it('sets the count and the buttons beside the box on its side with the keys up, the box staying mounted as they rise', () => {
+    expect(panel).toMatch(
+      /const sideways =\s*phone && width > height && side\.kind === 'rules' && side\.editing && room != null;/,
+    );
+    expect(panel.match(/\{box\}/g)).toHaveLength(1);
+    expect(panel).toContain('style={[styles.list, sideways && styles.sideways]}');
+    expect(panel).toContain("sideways: { flexDirection: 'row'");
+    const beside = panel.slice(panel.indexOf('sideways && styles.sidewaysActs'));
+    expect(beside).toContain('testID="briefing.rules.count"');
+    expect(beside).toContain('<SheetActions>');
   });
 
   it('stacks the check before sending, confirm on top, its whole content scrolling', () => {

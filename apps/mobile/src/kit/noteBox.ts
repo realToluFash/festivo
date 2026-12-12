@@ -15,6 +15,11 @@ export function sheetRoomAboveKeys(keysTop: number | null, safeTop: number): num
   return keysTop == null ? null : keysTop - safeTop;
 }
 
+/** The rules box's tallest on a phone on its side with the keys up: the room above the keys less the grabber's strip, the panel's padding and the box's top in its Field, measured so a larger text size's label still leaves Save changes above the keys (sc-138190). */
+export function sidewaysRulesBox(room: number, strip: number, pad: number, boxTop: number): number {
+  return Math.max(0, room - strip - pad * 2 - boxTop);
+}
+
 /** Where a phone sheet scrolls to as the keys come up: the box's foot, count and buttons above the keys, or, where they cannot all fit, the box's last line still in view with the rest a scroll below (sc-138190). Measured from the sheet's content top. */
 export function keysUpScroll({
   frame,
