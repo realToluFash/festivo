@@ -60,17 +60,17 @@ export function BarMenu({
   );
 }
 
-function MenuSheet({
+export function MenuSheet({
   id,
   person,
-  settingsOn,
+  settingsOn = false,
   tell,
   onClose,
   children,
 }: {
   id: string;
   person: DeskPerson;
-  settingsOn: boolean;
+  settingsOn?: boolean;
   tell: Tell;
   onClose: () => void;
   children: ReactNode;

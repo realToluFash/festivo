@@ -41,6 +41,7 @@ export function EventsShell({
   renderSide,
   told: first = null,
   fit = false,
+  ownNav = false,
   renderAside,
   children,
 }: {
@@ -50,6 +51,8 @@ export function EventsShell({
   told?: string | Told | null;
   /** Fits a phone's window at 40rem and under (sc-57468): Events and Calendar. */
   fit?: boolean;
+  /** At 40rem and under the page shows its sidebar behind its own Navigation button, so it takes no bar: the event's Menu (sc-160238). */
+  ownNav?: boolean;
   children: (tell: Tell, show: (told: Told) => void) => ReactNode;
 }) {
   const [told, setTold] = useState<Told | null>(() =>
@@ -66,7 +69,7 @@ export function EventsShell({
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const layers = useMemo(() => ({ stack, push, pop, host }), [stack, push, pop, host]);
   const covered = stack.length > 0;
-  const bar = usePhoneShell(fit);
+  const bar = usePhoneShell(fit || ownNav);
 
   return (
     <LayersContext value={layers}>

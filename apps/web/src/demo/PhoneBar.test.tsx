@@ -6,6 +6,7 @@ import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { atPhoneWidth, atWideWidth } from '../test-widths.ts';
 import { areaPath, HW } from './handoff.ts';
+import { CW, coursesAt } from './menuCourses.ts';
 
 const tested = config();
 const SLOW = { timeout: 20000 };
@@ -21,6 +22,7 @@ const EVENT_PAGES = [
   '/demo/people',
 ];
 const OUTSIDE = ['/demo/menu-library', '/demo/settings/plan-and-billing'];
+const MENU_PAGES = [coursesAt('menu'), coursesAt('menuOutside')];
 
 async function open(path: string): Promise<HTMLElement> {
   render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />);
@@ -161,8 +163,25 @@ describe('every desk page at a phone’s width is headed by the product’s bar 
   });
 });
 
+describe('the event’s Menu keeps its own Navigation at a phone’s width (sc-160238)', () => {
+  beforeEach(() => atPhoneWidth());
+
+  it.each(MENU_PAGES)('draws no bar on %s, and Navigation opens the areas', SLOW, async (path) => {
+    const shell = await open(path);
+
+    expect(shell.classList.contains('dp-bar')).toBe(false);
+    expect(shell.querySelector('.dp-menu')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: CW.navigation }));
+    const nav = shell.querySelector<HTMLElement>('.mc-nav.is-open > .today-side');
+    if (nav == null) throw new Error('no sidebar behind Navigation');
+
+    expect(nav.querySelector('[aria-current="page"]')?.textContent).toContain('Menu');
+  });
+});
+
 describe('from 641 px the sidebar stays beside the page (sc-160238)', () => {
-  it.each([...EVENT_PAGES, ...OUTSIDE])('draws no bar on %s', SLOW, async (path) => {
+  it.each([...EVENT_PAGES, ...OUTSIDE, ...MENU_PAGES])('draws no bar on %s', SLOW, async (path) => {
     atWideWidth();
     const shell = await open(path);
 
