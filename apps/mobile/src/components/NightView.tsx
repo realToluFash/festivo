@@ -369,7 +369,9 @@ function Shown({
   const [trackKey, setTrackKey] = useState<string | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
   const [moving, setMoving] = useState<NightMoving | null>(null);
-  const [moveBusy, setMoveBusy] = useState(false);
+  /** The hub can bring the host's own move before its answer, so the step pressed stays as it was until then. */
+  const [movePressedOn, setMovePressedOn] = useState<Schedule | null>(null);
+  const moveBusy = movePressedOn != null;
   const [moved, setMoved] = useState<NightMoved | null>(null);
   const [notUndone, setNotUndone] = useState<NotUndone | null>(null);
   /** The toast closes itself after Undo; an Undo that never reached the API shows it again. */
@@ -456,11 +458,12 @@ function Shown({
   };
   useOpenSheet(sheetOpen, close);
   const say = (words: string) => setSaid((was) => ({ words, count: (was?.count ?? 0) + 1 }));
+  const moveShown = movePressedOn ?? shown;
   const moveStep =
-    shown == null || moving == null || moving.itemId !== chosen
+    moveShown == null || moving == null || moving.itemId !== chosen
       ? null
-      : nightMoveStep(shown, moving);
-  const seen = shown == null || moving == null ? '' : moveSeen(shown.items, moving.itemId);
+      : nightMoveStep(moveShown, moving);
+  const seen = moveShown == null || moving == null ? '' : moveSeen(moveShown.items, moving.itemId);
 
   if (moving != null && moveStep != null && moving.seen !== seen)
     setMoving({ ...moving, seen, stale: true, offline: false });
@@ -470,10 +473,10 @@ function Shown({
     const was = moving;
     const request = moveRequest(shown.items, was.itemId, moving.place);
 
-    setMoveBusy(true);
+    setMovePressedOn(shown);
     void api.moveScheduleItem(eventId, was.itemId, request.place, request.seen).then(
       (result) => {
-        setMoveBusy(false);
+        setMovePressedOn(null);
         night.took(result.schedule);
         setNotUndone(null);
         setMoved({
@@ -488,7 +491,7 @@ function Shown({
         setMoving(null);
       },
       (error: unknown) => {
-        setMoveBusy(false);
+        setMovePressedOn(null);
         const refusal = moveRefusalOf(error, shown);
 
         const stale = (now: Schedule) => {

@@ -1953,6 +1953,55 @@ describe('Move on the Schedule (sc-3894)', () => {
     await waitFor(() => expect(document.activeElement).toBe(alert));
   });
 
+  describe('while the hub moves the items', () => {
+    const before = config();
+
+    beforeEach(() => {
+      __setConfig({ ...before, mercureUrl: 'http://hub.test/.well-known/mercure' });
+      StubSource.made = [];
+      vi.stubGlobal('EventSource', StubSource);
+    });
+
+    afterEach(() => {
+      __setConfig(before);
+      vi.unstubAllGlobals();
+    });
+
+    const hub = () =>
+      json({ token: 'tok', expiresAt: new Date(Date.now() + 3_600_000).toISOString() });
+    const scheduled = () => StubSource.made.filter((one) => one.url.includes('schedule'));
+
+    it('keeps the step pressed when the hub brings the host’s own move before its answer', async () => {
+      let answer: (response: Response) => void = () => undefined;
+      const sent = await toTheEnd({
+        'POST /api/events/ev_1/schedule/subscriptions': hub,
+        [MOVES]: () => new Promise<Response>((done) => (answer = done)),
+      });
+      await waitFor(() => expect(scheduled()).toHaveLength(1));
+      fireEvent.click(within(dialog()).getByRole('button', { name: 'Move' }));
+      await waitFor(() => expect(sent.some(({ line }) => line === MOVES)).toBe(true));
+      scheduled()[0]!.publish(schedule(MOVED));
+
+      expect(within(dialog()).queryByRole('alert')).toBeNull();
+      expect(within(dialog()).getByText('Moves 2 items:')).toBeDefined();
+
+      await act(async () => answer(await movedAnswer()));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    });
+
+    it('shows the amber line when the hub changes the track while the list is open', async () => {
+      await toTheEnd({ 'POST /api/events/ev_1/schedule/subscriptions': hub });
+      await waitFor(() => expect(scheduled()).toHaveLength(1));
+      scheduled()[0]!.publish(
+        schedule([WELCOME, DINNER, DANCE, { ...SPEECHES, lengthMinutes: 60, version: 2 }]),
+      );
+
+      expect(within(dialog()).getByRole('alert').textContent).toBe(
+        'Someone changed the schedule after this list was shown. Nothing was moved. This is what moves now.',
+      );
+    });
+  });
+
   it('on a 412, says nothing was moved and lists what moves now', async () => {
     const longer = { ...SPEECHES, lengthMinutes: 60, version: 2 };
     await toTheEnd({

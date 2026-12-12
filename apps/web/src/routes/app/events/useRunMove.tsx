@@ -38,14 +38,17 @@ export function useRunMove({
 }) {
   const { t } = useTranslation();
   const [moving, setMoving] = useState<Moving | null>(null);
-  const [busy, setBusy] = useState(false);
+  /** The hub can bring the host's own move before its answer, so the step pressed stays as it was until then. */
+  const [pressedOn, setPressedOn] = useState<Schedule | null>(null);
+  const busy = pressedOn != null;
   const [moved, setMoved] = useState<Moved | null>(null);
   const [notUndone, setNotUndone] = useState<string | null>(null);
   const presses = useRef(0);
   const undoing = useRef(false);
   const handOver = useHandOver();
-  const step = moving == null ? null : moveStepOf(schedule, moving);
-  const seen = moving == null ? '' : moveSeen(schedule.items, moving.id);
+  const shown = pressedOn ?? schedule;
+  const step = moving == null ? null : moveStepOf(shown, moving);
+  const seen = moving == null ? '' : moveSeen(shown.items, moving.id);
 
   if (moving != null && step == null) setMoving(null);
   else if (moving != null && moving.seen !== seen)
@@ -67,7 +70,7 @@ export function useRunMove({
   async function apply(): Promise<boolean> {
     if (moving == null || step?.kind !== 'changes' || busy) return false;
     const { place, seen } = moveRequest(schedule.items, moving.id, step.place);
-    setBusy(true);
+    setPressedOn(schedule);
     try {
       const answer = await api.moveScheduleItem(eventId, moving.id, place, seen);
       onSchedule(answer.schedule);
@@ -106,7 +109,7 @@ export function useRunMove({
       setMoving({ ...moving, stale: true, offline: false, seen: moveSeen(again.items, moving.id) });
       return false;
     } finally {
-      setBusy(false);
+      setPressedOn(null);
     }
   }
 

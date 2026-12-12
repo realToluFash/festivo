@@ -48,6 +48,14 @@ describe('Move on the night (sc-3894)', () => {
     );
   });
 
+  it('keeps the step pressed, from the schedule it was pressed on, until Move’s answer, so the host’s own move is not marked stale', () => {
+    expect(view).toMatch(/const moveShown = movePressedOn \?\? shown;/u);
+    expect(view).toMatch(/nightMoveStep\(moveShown, moving\)/u);
+    expect(view).toMatch(/moveSeen\(moveShown\.items, moving\.itemId\)/u);
+    expect(view).toMatch(/setMovePressedOn\(shown\);\s*void api\.moveScheduleItem/u);
+    expect(view.match(/setMovePressedOn\(null\);/gu)).toHaveLength(2);
+  });
+
   it('keeps the list when Move never reached the API, and says so', () => {
     expect(view).toMatch(/else setMoving\(\{ \.\.\.was, offline: true \}\)/u);
     expect(sheet).toMatch(/\{step\.offline && \([\s\S]*t\('night\.moveOffline'\)/u);
