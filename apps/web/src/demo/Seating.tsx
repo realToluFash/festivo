@@ -124,6 +124,8 @@ import { seatSeedOf } from './seatAssistSeed.ts';
 import { Ask, CardStep, Mark, OnCard, Says } from '../components/SettingsParts.tsx';
 import { useSwitcherStart } from './switcher.ts';
 import type { Tell } from '../components/SettingsParts.tsx';
+import { LayoutAsk, LayoutPreview } from './SeatingLayouts.tsx';
+import { LW } from './seatingLayouts.ts';
 import './seating.css';
 
 const SAVE_MS = 700;
@@ -2215,7 +2217,7 @@ function Seating({
         </div>
       </div>
     );
-  else if (room == null && ui.panel?.kind !== 'start')
+  else if (room == null && ui.panel?.kind !== 'start' && ui.panel?.kind !== 'fromLayout')
     main = (
       <div className="st-main is-none">
         <div className="st-no-plan">
@@ -2236,6 +2238,19 @@ function Seating({
                       ...now,
                       panel: { kind: 'start' },
                       start: { name: 'Main hall', width: '', length: '', errors: {} },
+                    }))
+                  }
+                />
+              )}
+              {!ui.readOnly && (
+                <CardStep
+                  label={LW.startFrom}
+                  onClick={() =>
+                    set((now) => ({
+                      ...now,
+                      panel: { kind: 'fromLayout' },
+                      tab: 'arrange',
+                      lay: { ...now.lay, chosen: null, chooseError: false, conflict: false },
                     }))
                   }
                 />
@@ -2293,7 +2308,11 @@ function Seating({
           )}
           {ui.view === 'plan' ? (
             room == null ? (
-              <StartPreview w={size.w} h={size.h} />
+              ui.panel?.kind === 'fromLayout' ? (
+                <LayoutPreview />
+              ) : (
+                <StartPreview w={size.w} h={size.h} />
+              )
             ) : (
               <RoomDrawing
                 width={size.w}
@@ -3083,6 +3102,7 @@ function Asking() {
   if (asking == null) return null;
   const keep = () => set((now) => ({ ...now, asking: null }));
 
+  if (asking.kind === 'deleteLayout') return <LayoutAsk id={asking.id} />;
   if (asking.kind === 'deletePlan')
     return (
       <Ask
