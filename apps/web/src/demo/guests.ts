@@ -1671,7 +1671,12 @@ export interface GuestsStart {
   removing: Removing | null;
   /** sc-3774: a guest just removed, Undo open. */
   undo: Removed | null;
+  /** sc-3981: false for a member without messages.manage, whose guest details offer no Send reminder. */
+  messages?: boolean;
 }
+
+/** sc-3981: Can view holds guests.read and not messages.manage, so a guest's details offer no Send reminder. */
+const CAN_VIEW: Pick<GuestsStart, 'role' | 'messages'> = { role: 'viewer', messages: false };
 
 export const THEIRS = { email: 'kwame.mensha@outlook.com', number: '7700 900518' } as const;
 
@@ -1808,6 +1813,14 @@ export const GUESTS_STATES = [
   { key: 'secondDay', name: 'The event’s second day' },
   { key: 'guest', name: 'Dr Emeka Nwosu, no reply' },
   { key: 'guestComing', name: 'Kwame Mensah, Coming' },
+  {
+    key: 'guestNoMessages',
+    name: 'Dr Emeka Nwosu, no reply, without messages.manage: no Send reminder',
+  },
+  {
+    key: 'guestMessagesOnly',
+    name: 'Dr Emeka Nwosu, no reply, messages.manage without guests.manage: Send reminder',
+  },
   { key: 'recorded', name: 'A reply recorded by phone' },
   { key: 'notYetInvited', name: 'Bisi Adewale, not yet invited' },
   { key: 'guestViewer', name: 'Can view: a guest' },
@@ -2149,7 +2162,7 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
       return start;
     case 'draftPastReader':
     case 'pausedReader':
-      return { ...start, role: 'viewer' };
+      return { ...start, ...CAN_VIEW };
     case 'draftEmpty':
     case 'draftEmptyPast':
     case 'pausedEmpty':
@@ -2157,7 +2170,7 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
     case 'draftEmptyHost':
       return { ...start, list: [], role: 'host' };
     case 'draftEmptyViewer':
-      return { ...start, list: [], role: 'viewer' };
+      return { ...start, list: [], ...CAN_VIEW };
     case 'draftEmptyEvents':
       return { ...start, list: [], role: 'planner' };
     case 'draftOneLeft':
@@ -2173,6 +2186,10 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
     case 'guest':
     case 'inviteGuestInvited':
       return column(guestPane('emeka'));
+    case 'guestNoMessages':
+      return column(guestPane('emeka'), { messages: false });
+    case 'guestMessagesOnly':
+      return column(guestPane('emeka'), { role: 'member' });
     case 'inviteNoneLeft':
       return {
         ...start,
@@ -2229,9 +2246,9 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
     case 'failed':
       return { ...start, status: 'failed' };
     case 'viewer':
-      return { ...start, role: 'viewer', pane: guestPane('kwame') };
+      return { ...start, ...CAN_VIEW, pane: guestPane('kwame') };
     case 'staffBefore':
-      return { ...start, role: 'staff' };
+      return { ...start, role: 'staff', messages: false };
     case 'onTheDay':
       return { ...start, clock: CLOCK_DAY1, card: 'day1', list: [...start.list, WALK_IN] };
     case 'secondDay':
@@ -2245,7 +2262,7 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
     case 'notYetInvited':
       return column(guestPane('bisi'));
     case 'guestViewer':
-      return column(guestPane('kwame'), { role: 'viewer' });
+      return column(guestPane('kwame'), { ...CAN_VIEW });
     case 'guestLoading':
       return column({ kind: 'loading', id: 'emeka' });
     case 'notFound':
@@ -2253,7 +2270,7 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
     case 'repliesClosed':
       return column(guestPane('emeka'), closed);
     case 'repliesClosedViewer':
-      return column(guestPane('emeka'), { ...closed, role: 'viewer' });
+      return column(guestPane('emeka'), { ...closed, ...CAN_VIEW });
     case 'reopened':
       return column(guestPane('emeka'), {
         ...closed,
@@ -2377,7 +2394,7 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
         list: flagLink(start.list, 'emeka'),
       });
     case 'flaggedViewer':
-      return column(guestPane('emeka'), { list: flagLink(start.list, 'emeka'), role: 'viewer' });
+      return column(guestPane('emeka'), { list: flagLink(start.list, 'emeka'), ...CAN_VIEW });
     case 'draftGuest':
       return { ...start, pane: guestPane('leila') };
     case 'markAsInvited':
@@ -2490,7 +2507,7 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
         told: GW.saved,
       });
     case 'greetAsViewer':
-      return column(guestPane('bisi'), { choice: 'notYet', role: 'viewer' });
+      return column(guestPane('bisi'), { choice: 'notYet', ...CAN_VIEW });
     case 'greetAsAdd':
       return add({ values: { name: 'Olabisi Martins', greetAs: 'Auntie Bisi' }, at: 'greet-as' });
     case 'places':
@@ -2526,7 +2543,7 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
     case 'needsChip':
       return { ...start, dietary: true, pane: guestPane('emeka') };
     case 'needsViewer':
-      return column(guestPane('emeka'), { role: 'viewer' });
+      return column(guestPane('emeka'), { ...CAN_VIEW });
     case 'needsAdd':
       return add({ values: { name: 'Olu Bankole' } });
     case 'needsAddOpen':
@@ -2596,7 +2613,7 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
     case 'whatsAppNoMobile':
       return column(guestPane('ines'), { choice: 'coming' });
     case 'whatsAppViewer':
-      return column(guestPane('kwame'), { choice: 'coming', role: 'viewer' });
+      return column(guestPane('kwame'), { choice: 'coming', ...CAN_VIEW });
     case 'optOutEmail':
       return optOut('kwame', { email: '2026-10-22' });
     case 'optOutTexts':
@@ -2608,7 +2625,7 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
     case 'optOutNoMobile':
       return optOut('ines', { email: '2026-10-25' });
     case 'optOutViewer':
-      return { ...optOut('kwame', { email: '2026-10-22' }), role: 'viewer' };
+      return { ...optOut('kwame', { email: '2026-10-22' }), ...CAN_VIEW };
     case 'export':
       return { ...start, exporting: {} };
     case 'exportNarrowed':
@@ -2635,7 +2652,7 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
         ),
       };
     case 'exportGrantView':
-      return { ...start, role: 'viewer' };
+      return { ...start, ...CAN_VIEW };
     case 'groups':
       return grouped;
     case 'groupsChip':
@@ -2649,7 +2666,7 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
     case 'groupsGuestNone':
       return { ...grouped, pane: guestPane('bisi') };
     case 'groupsViewerList':
-      return { ...grouped, role: 'viewer' };
+      return { ...grouped, ...CAN_VIEW };
     case 'groupsLong':
       return { ...grouped, groups: longNamedGroups() };
     case 'groupsLongChip':
@@ -2710,9 +2727,9 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
     case 'groupsDeleteEmpty':
       return groupsPane({ deleting: 'g-cousins' }, { groups: [...WEDDING_GROUPS, cousins] });
     case 'groupsViewer':
-      return groupsPane({}, { role: 'viewer' });
+      return groupsPane({}, { ...CAN_VIEW });
     case 'groupsViewerFirst':
-      return groupsPane({}, { role: 'viewer', groups: [], list: start.list });
+      return groupsPane({}, { ...CAN_VIEW, groups: [], list: start.list });
     case 'removeOffered':
       return column(guestPane('emeka'));
     case 'removeAsk':
@@ -2788,7 +2805,7 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
         removing: { id: 'tomas', ends: 'gone', refused: 'gone' },
       });
     case 'removeViewer':
-      return column(guestPane('kwame'), { choice: 'coming', role: 'viewer' });
+      return column(guestPane('kwame'), { choice: 'coming', ...CAN_VIEW });
   }
 }
 
@@ -2885,6 +2902,8 @@ export const GUESTS_PAGES: readonly { name: string; states: readonly DemoLink[] 
   group('A guest, beside the list', [
     'guest',
     'guestComing',
+    'guestNoMessages',
+    'guestMessagesOnly',
     'recorded',
     'notYetInvited',
     'guestViewer',
