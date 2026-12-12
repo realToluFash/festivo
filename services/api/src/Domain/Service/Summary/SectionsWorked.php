@@ -118,10 +118,24 @@ final readonly class SectionsWorked
             $worked[$section][$accountOf($person)?->getId()->toRfc4122() ?? $person->getId()->toRfc4122()] ??= [];
         }
 
+        $served = [];
+
         foreach ($plates as $plate) {
+            if ($plate->isOrder && $plate->isServed()) {
+                $served[$at($plate->table) ?? 'gone'][$plate->guest] = true;
+            }
+        }
+
+        foreach ($plates as $plate) {
+            $section = $at($plate->table) ?? 'gone';
+
             foreach ($plate->ticks() as $tick) {
-                $worked[$at($plate->table) ?? 'gone'][$tick['by']]['tables'][$plate->table] = true;
-                $worked[$at($plate->table) ?? 'gone'][$tick['by']]['guests'][$plate->guest] = true;
+                $worked[$section][$tick['by']] ??= [];
+
+                if (isset($served[$section][$plate->guest])) {
+                    $worked[$section][$tick['by']]['tables'][$plate->table] = true;
+                    $worked[$section][$tick['by']]['guests'][$plate->guest] = true;
+                }
             }
         }
 

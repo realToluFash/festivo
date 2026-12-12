@@ -256,6 +256,20 @@ final class HowServiceWentTest extends ServiceTestCase
         self::assertSame([['kind' => 'allergen', 'code' => 'peanuts', 'guests' => 2, 'served' => 0, 'ruledOut' => 1]], $this->rows('flags'), 'Bola’s tick was undone, so nothing reached them');
         self::assertSame(0, $this->rows('courses')[0]['served']);
         self::assertSame(0, $this->section('Section A')['served']);
+        self::assertSame([
+            ['name' => 'Ifeoma Nduka', 'tables' => 0, 'served' => 0, 'trays' => 1, 'done' => 0, 'declined' => 0],
+        ], $this->section('Section A')['people'], 'who ticked Adaeze Served worked the section, and served nobody who kept their plate');
+
+        $this->caller = $this->waiter('bisi@ire.events', 'Bisi Waiter', $this->section);
+        $again = $this->startTray();
+        $this->toTheTable($again);
+        $this->tick($again, 'Adaeze Obi');
+        $this->caller = $this->owner;
+        self::assertSame(1, $this->section('Section A')['served']);
+        self::assertSame([
+            ['name' => 'Bisi Waiter', 'tables' => 1, 'served' => 1, 'trays' => 1, 'done' => 0, 'declined' => 0],
+            ['name' => 'Ifeoma Nduka', 'tables' => 1, 'served' => 1, 'trays' => 1, 'done' => 0, 'declined' => 0],
+        ], $this->section('Section A')['people'], 'both ticked a guest who is served now');
     }
 
     #[Test]
