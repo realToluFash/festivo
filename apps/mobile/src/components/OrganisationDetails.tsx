@@ -2,6 +2,7 @@ import {
   ORGANISATION_FIELDS,
   type OrganisationDetails,
   type OrganisationField,
+  isNotReleased,
   organisationChanges,
   organisationProblem,
 } from '@soirely/domain';
@@ -10,7 +11,7 @@ import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'rea
 import { useTranslation } from 'react-i18next';
 
 import { checkAll, type FieldErrors } from '../kit/formChecks.ts';
-import { notReleased, refusedMove } from '../kit/notReleased.ts';
+import { refusedMove } from '../kit/notReleased.ts';
 import { type CardSaid, cardWords, type SaveOutcome, savedWords } from '../kit/organisationSave.ts';
 import { tokens } from '../theme/tokens.ts';
 import { focusPicker } from './CountryPicker.tsx';
@@ -452,7 +453,7 @@ export function DetailsScreen({
     const { label, testID } = pickers[field];
     const chosen = choiceName(choices, field, picked[field], t('orgGeneral.currencyPlaceholder'));
     const error = errors[field];
-    const notAvailable = field === 'countryCode' && error != null && notReleased(picked[field]);
+    const notAvailable = field === 'countryCode' && error != null && isNotReleased(picked[field]);
 
     return (
       <View>

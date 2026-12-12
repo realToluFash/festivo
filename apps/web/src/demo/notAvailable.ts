@@ -1,8 +1,6 @@
-import { countryChoices, deviceCountry } from '@soirely/domain';
+import { countryChoices, deviceCountry, isNotReleased as isNotAvailable } from '@soirely/domain';
 
-import { isNotAvailable } from '../notAvailable.ts';
-
-export { isNotAvailable } from '../notAvailable.ts';
+export { isNotReleased as isNotAvailable } from '@soirely/domain';
 
 export const NIGERIAN_BROWSER = ['en-NG'] as const;
 export const LAGOS = 'Africa/Lagos';

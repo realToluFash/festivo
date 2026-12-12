@@ -1,4 +1,4 @@
-import { deviceRegion, newOrganisationEntered } from '@soirely/domain';
+import { deviceRegion, isNotReleased, newOrganisationEntered } from '@soirely/domain';
 import { getCalendars, getLocales } from 'expo-localization';
 import { useIsFocused } from 'expo-router';
 import { setStatusBarStyle } from 'expo-status-bar';
@@ -64,7 +64,7 @@ import {
   scrollsToPick,
 } from '../kit/createWalk.ts';
 import { Bars, NavAction, Progress, Refusal, WalkButton } from './CreateWalkParts.tsx';
-import { notReleased, notReleasedLine } from '../kit/notReleased.ts';
+import { notReleasedLine } from '../kit/notReleased.ts';
 import { TermsLine } from './TermsLine.tsx';
 import {
   Brings,
@@ -386,7 +386,7 @@ export function CreateWalkWindow<Made>({
       const next = answered(walk, answer);
       goTo(next);
       // An app from before sc-150613 sends Nigeria: back on step 2, the line is said as it returns.
-      if (next.step === 2 && notReleased(next.country)) setLinePicked(true);
+      if (next.step === 2 && isNotReleased(next.country)) setLinePicked(true);
     });
 
     return () => {
@@ -431,7 +431,7 @@ export function CreateWalkWindow<Made>({
     setWalk(() => next);
     setAnswer({});
     if (walk.step === 1) focusChecked(field);
-    else if (notReleased(walk.country)) search.current?.focus();
+    else if (isNotReleased(walk.country)) search.current?.focus();
     else focusRefused(search);
   };
 

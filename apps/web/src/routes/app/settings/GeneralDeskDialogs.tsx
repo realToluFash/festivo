@@ -8,6 +8,7 @@ import {
   languageChoices,
   normaliseDomain,
   organisationChanges,
+  refusedMove,
 } from '@soirely/domain';
 import { type RefObject, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -81,11 +82,9 @@ export function DetailsDialog({
   const contactRef = useRef<HTMLInputElement>(null);
   const alertRef = useRef<HTMLParagraphElement>(null);
   const changes = Object.keys(organisationChanges(saved, values)).length;
-  // Refused as a change only: an organisation already there keeps its country and saves (sc-150613).
-  const notAvailable =
-    values.countryCode === saved.countryCode
-      ? null
-      : notAvailableLine(values.countryCode, locale, t);
+  const notAvailable = refusedMove(saved.countryCode, values.countryCode)
+    ? notAvailableLine(values.countryCode, locale, t)
+    : null;
 
   const zoneTitle = useZoneTitle(values.timezone);
   const choices = useMemo<Record<Listed, readonly PickerChoice[]>>(
