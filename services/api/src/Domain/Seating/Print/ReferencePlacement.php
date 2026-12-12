@@ -73,7 +73,7 @@ final readonly class ReferencePlacement
     public function place(Frame $fit, array $chips, int $misses): array
     {
         $px = $this->refSize($fit);
-        $inside = $this->onTops($fit, $px);
+        $inside = $this->onTops($fit, $px, $this->within);
         $parts = $this->partsOf($fit);
         $lines = new ReferenceLines($parts);
         /** @var Grid<Box> $taken */
@@ -142,7 +142,7 @@ final readonly class ReferencePlacement
     /** @return list<Box> on the paper, what a feature's name keeps off on a keyed sheet: every reference on its top, and round every dot a line will end on */
     public function keptClear(Frame $fit): array
     {
-        $inside = $this->onTops($fit, $this->refSize($fit));
+        $inside = $this->onTops($fit, $this->refSize($fit), null);
         $on = Vec\map($inside, static fn (Ref $ref): string => $ref->id);
 
         return [
@@ -273,15 +273,17 @@ final readonly class ReferencePlacement
         return $parts;
     }
 
-    /** @return list<Ref> */
-    private function onTops(Frame $fit, float $px): array
+    /** @return list<Ref> on a part's page (sc-149337), only those wholly inside $within: a table on a cut is labelled beside it instead */
+    private function onTops(Frame $fit, float $px, ?Box $within): array
     {
         $others = $this->partGrid($fit);
         $out = [];
         foreach ($this->mine() as $item) {
             $text = $this->refs[$item->id] ?? '';
-            if ($item->isTable() && $this->holdsClear($item, $fit, $px, $others)) {
-                $out[] = new Ref($item->id, $text, $px, self::refBox($fit->at($item->x, $item->y), $text, $px), true, true, null);
+            $box = self::refBox($fit->at($item->x, $item->y), $text, $px);
+            $kept = null === $within || ($box->x0 >= $within->x0 && $box->x1 <= $within->x1 && $box->y0 >= $within->y0 && $box->y1 <= $within->y1);
+            if ($kept && $item->isTable() && $this->holdsClear($item, $fit, $px, $others)) {
+                $out[] = new Ref($item->id, $text, $px, $box, true, true, null);
             }
         }
 
