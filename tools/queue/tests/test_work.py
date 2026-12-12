@@ -127,6 +127,20 @@ class Review(unittest.TestCase):
     def test_checks_still_running_are_not_ready(self):
         self.assertEqual(work.review_items([story()], [pr(checks="pending")]), [])
 
+    def test_red_checks_in_review_wake_the_developer_and_not_the_lead(self):
+        red = pr(checks="red")
+        self.assertEqual(work.review_items([story()], [red]), [])
+        self.assertEqual([(i["kind"], i["roles"]) for i in work.developer_items([story()], [red])],
+                         [("checks-red", ["dev"])])
+        self.assertEqual(len(work.review_items([story()], [pr()])), 1)
+
+    def test_a_green_head_that_conflicts_with_main_wakes_the_developer_and_not_the_lead(self):
+        conflicting = dict(pr(), mergeable="conflicting")
+        self.assertEqual(work.review_items([story()], [conflicting]), [])
+        self.assertEqual([(i["kind"], i["roles"])
+                          for i in work.developer_items([story()], [conflicting])],
+                         [("conflict", ["dev"])])
+
     def test_in_review_with_no_pull_request_is_flagged_unless_one_merged(self):
         self.assertEqual(len(work.review_items([story()], [])), 1)
         self.assertEqual(work.review_items([story()], [pr(state="merged")]), [])

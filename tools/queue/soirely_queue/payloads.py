@@ -115,8 +115,6 @@ def review(p, db, row, story, pr, cache):
             p.add(*[f"  {sha} {message}" for sha, message in own[-10:]])
         except github.GitHubError as error:
             p.add("", f"(no delta since {verdict['sha'][:7]}: {error})")
-    if pr["checks"] == "red":
-        p.add("", f"Checks are red: `{SQ} lead checks {pr['number']}` names them.")
     n = pr["number"]
     next_lines(p, f"{SQ} lead diff {n} <path> [<path>…]   (one file's diff; --all for every file)",
                f"{SQ} lead story sc-{story['id']} --section <name>",

@@ -51,7 +51,8 @@ asked. Resolve those, then pick the work below.
 open one for that story. With no argument:
 
 1. **`In Review`**, longest waiting first: `sq lead next`. The developer moves a story there
-   when its pull request is open and green. That is your queue. A story in `Passed Code
+   as soon as its pull request is open, and sq hands it to you once its checks are green.
+   That is your queue. A story in `Passed Code
 Review` whose head moved past your pass comes back too: `sq` moves it to `In Review` by
    itself.
 2. **A design pull request**, on a `ux/` branch: the designer's working demo of a board, in
@@ -72,9 +73,11 @@ Review` whose head moved past your pass comes back too: `sq` moves it to `In Rev
 3. Failing that, say nothing is waiting for review and stop. That is a complete answer.
 
 **Check the claim first.** In Review means somebody thinks it is ready. If the pull request
-is missing or its checks are red on the head commit, that is the whole review: one `[dev]`
+is missing, that is the whole review: one `[dev]`
 comment (`sq lead comment sc-56 --to dev`; sq routes it to the developer whose label the story carries, or ops on an `ops`-labelled story), and
-`sq lead move sc-56 "In Progress"`. `sq lead checks <n>` names the failing checks.
+`sq lead move sc-56 "In Progress"`. Red or running checks never reach you: sq wakes the
+builder for the red ones and hands you the pull request when they are green. If you
+review one by hand and its checks are not green, stop and say so; do not move the story.
 
 ## 3. Read before you judge
 

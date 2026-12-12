@@ -285,14 +285,13 @@ because QA tests what is on the remote and never your working tree; and never `c
 a QA worktree or another developer's checkout, or run `docker compose -p` against any
 project but your own.
 
-Then **CI, on the real head**, and green before the handover: `sq dev checks <n>` reads the
-checks live, says how many failed and how many are still pending, and prints each failed
-log's last lines. Nothing pending and nothing failed is green. To wait for CI, run
-`sq dev checks <n> --wait --head <sha>` as a background command, `<sha>` the commit you
-pushed: it returns once nothing is pending on that head, exits non-zero unless every check
-passed, after a few minutes with no checks at all (a head that conflicts with `main`), or
-after `--timeout` minutes (20), and never needs a polling loop.
-Never write one: a loop that does not end holds the run until its time limit.
+Then **CI, on the real head, and do not wait for it.** Hand the story over (section 7) as
+soon as the pull request is open, and take your next work. The lead is handed a pull
+request only once its checks are green, and sq wakes you with the failing checks if they
+go red, so a run that sits watching CI holds a story nobody else could have used.
+`sq dev checks <n>` reads the checks live when a red item brings you back: how many failed,
+how many are still pending, and each failed log's last lines. Never write a loop that
+polls them: one that does not end holds the run until its time limit.
 
 ## 7. Hand it over
 
@@ -304,8 +303,9 @@ Never write one: a loop that does not end holds the run until its time limit.
    and the commit, or why you did not: `sq dev pr-reply <n> <comment id>` on the pull
    request, `sq dev comment sc-N --reply-to <comment id>` on the story. **Do not resolve
    the lead's threads.** The lead resolves each one after checking the fix (section 9).
-4. **Move the story to `In Review`** (`sq dev move sc-N "In Review"`) once the pull
-   request is open and its checks are green. That is the handover to `/soirely-tech-lead`, who
+4. **Move the story to `In Review`** (`sq dev move sc-N "In Review"`) as soon as the pull
+   request is open, without waiting for its checks. That is the handover to `/soirely-tech-lead`, who
+   is handed it once the checks are green and
    either passes it, moving it to `Passed Code Review` for you to merge and move on
    (section 9), or moves it to `Failed Code Review` with `[dev]` findings on the pull
    request. See **create-pr**. A pull request on a story labelled **translation** goes to
