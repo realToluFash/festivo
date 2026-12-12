@@ -8,6 +8,7 @@ use App\Audit\Auditor;
 use App\Doctrine\Interfaces\SoftDeletableInterface;
 use App\Enum\Actor;
 use App\Enum\DeletedKind;
+use App\Enum\RecordedDeletionKind;
 use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
 use Psl\Str;
@@ -21,6 +22,7 @@ final readonly class Restorer
     public function __construct(
         private EntityManagerInterface $entityManager,
         private Auditor $auditor,
+        private DeletionRecorder $deletionRecorder,
         private ClockInterface $clock,
     ) {
     }
@@ -47,6 +49,7 @@ final readonly class Restorer
         $this->auditor->record($kind->restored(), $kind->subjectType(), $deleted->getId(), Actor::Agent, null, Str\trim($agent), [
             'deletedAt' => [$deletedAt->format(\DATE_ATOM), null],
         ]);
+        $this->deletionRecorder->putBack(RecordedDeletionKind::from($kind->value), [$deleted->getId()], $this->clock->now());
         $this->entityManager->flush();
 
         return $deleted;

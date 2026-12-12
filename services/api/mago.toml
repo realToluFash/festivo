@@ -223,10 +223,11 @@ namespace = "App\\Audit\\"
 permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:audit"]
 
 # One deletion model for whatever support can restore (sc-68, sc-3592): the window,
-# the typed name, the restore and the purge. Each scope keeps its own deleter.
+# the typed name, the restore and the purge. Each scope keeps its own deleter. The record of
+# deletions a restore from a backup replays is kept in the object store (sc-156088).
 [[guard.perimeter.rules]]
 namespace = "App\\Deletion\\"
-permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:deletion", "@layer:audit", "@layer:doctrine"]
+permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:deletion", "@layer:audit", "@layer:doctrine", "@layer:storage"]
 
 [[guard.perimeter.rules]]
 namespace = "App\\Doctrine\\"
@@ -359,6 +360,7 @@ permit = [
     "@layer:domain_user",
     "@layer:repository",
     "@layer:audit",
+    "@layer:deletion",
     "@layer:locale",
 ]
 
@@ -472,6 +474,7 @@ permit = [
     "@layer:domain_user",
     "@layer:repository",
     "@layer:audit",
+    "@layer:deletion",
     "@layer:realtime",
     "@layer:locale",
     "@layer:doctrine",

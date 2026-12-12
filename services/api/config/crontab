@@ -8,12 +8,14 @@
 25 3 * * * php /app/bin/console app:prune-phone-sign-ins --no-interaction
 28 3 * * * php /app/bin/console app:prune-sso-sign-ins --no-interaction
 30 3 * * * php /app/bin/console app:prune-deleted --no-interaction
+35 3 * * * php /app/bin/console app:prune-deletion-records --no-interaction
 40 3 * * * php /app/bin/console app:prune-notification-items --no-interaction
 50 3 * * * php /app/bin/console app:erase-staff-contacts --no-interaction
 52 3 * * * php /app/bin/console app:erase-assistant-text --no-interaction
 54 3 * * * php /app/bin/console app:erase-lapsed-enquiries --no-interaction
 */5 * * * * php /app/bin/console app:erase-removed-guests --no-interaction
 */5 * * * * php /app/bin/console app:erase-requested-guests --no-interaction
+*/5 * * * * php /app/bin/console app:deletions:send-unsent --no-interaction
 */5 * * * * php /app/bin/console app:erase-removed-budget-lines --no-interaction
 */5 * * * * php /app/bin/console app:sign-in-rules:record-two-factor-holds --no-interaction
 */5 * * * * php /app/bin/console app:outside-access:end --no-interaction

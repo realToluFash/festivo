@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Event\Command;
 
+use App\Deletion\DeletionRecorder;
 use App\Deletion\Restorer;
 use App\Domain\Messaging\EventChanges\EventChangeRecorder;
 use App\Entity\Event;
@@ -28,6 +29,7 @@ final readonly class RestoreEventCommand
         private Restorer $restorer,
         private EntityManagerInterface $entityManager,
         private EventChangeRecorder $eventChangeRecorder,
+        private DeletionRecorder $deletionRecorder,
     ) {
     }
 
@@ -60,6 +62,7 @@ final readonly class RestoreEventCommand
             return Command::FAILURE;
         }
 
+        $this->deletionRecorder->sendUnsent();
         $io->success(Str\format('Restored %s.', $restored instanceof Event ? $restored->getName() : $event));
 
         return Command::SUCCESS;
