@@ -3,7 +3,9 @@ model: it costs nothing, and it never throws away work."""
 
 import json
 import pathlib
+import os
 import re
+import signal
 import subprocess
 import time
 
@@ -101,6 +103,22 @@ def stack_build(path):
         return None
 
 INSTALL_TIMEOUT = 600
+STOP_GRACE = 10
+
+
+def stop_group(child):
+    """Ends the install and everything under it. SIGTERM first: `docker run` hands it to the
+    composer container, which a SIGKILL of the client would leave running."""
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        try:
+            os.killpg(child.pid, sig)
+            child.communicate(timeout=STOP_GRACE)
+            return
+        except subprocess.TimeoutExpired:
+            continue
+        except ProcessLookupError:
+            break
+    child.communicate()
 
 
 def install_packages(path, role):
@@ -113,14 +131,18 @@ def install_packages(path, role):
     failed = ("The PHP packages could not be installed after the checkout moved, so the stack's "
               "API may be crash-looping. `node scripts/php-packages.mjs` {}")
     try:
-        done = subprocess.run(["node", "scripts/php-packages.mjs"], cwd=path,
-                              capture_output=True, text=True, timeout=INSTALL_TIMEOUT)
-    except subprocess.TimeoutExpired:
-        return failed.format(f"did not finish in {INSTALL_TIMEOUT} seconds.")
+        with subprocess.Popen(["node", "scripts/php-packages.mjs"], cwd=path, text=True,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              start_new_session=True) as child:
+            try:
+                out, err = child.communicate(timeout=INSTALL_TIMEOUT)
+            except subprocess.TimeoutExpired:
+                stop_group(child)
+                return failed.format(f"did not finish in {INSTALL_TIMEOUT} seconds.")
     except OSError as error:
         return failed.format(f"could not run: {error}")
-    if done.returncode:
-        return failed.format(f"said: {(done.stderr or done.stdout).strip()[-400:]}")
+    if child.returncode:
+        return failed.format(f"said: {(err or out).strip()[-400:]}")
     return None
 
 

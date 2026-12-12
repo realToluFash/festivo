@@ -155,20 +155,35 @@ class Prepare(unittest.TestCase):
         script = self.role / "scripts"
         script.mkdir()
         (script / "php-packages.mjs").write_text("")
-        with mock.patch.object(checkout.subprocess, "run") as run:
+        with mock.patch.object(checkout.subprocess, "Popen") as popen:
             self.assertIsNone(checkout.install_packages(self.role, "pm"))
-            run.assert_not_called()
-            run.return_value = subprocess.CompletedProcess([], 0, "", "")
+            popen.assert_not_called()
+            child = popen.return_value.__enter__.return_value
+            child.communicate.return_value = ("", "")
+            child.returncode = 0
             self.assertIsNone(checkout.install_packages(self.role, "lead"))
-        run.assert_called_once()
+        popen.assert_called_once()
 
     def test_an_install_that_cannot_run_or_hangs_is_a_note_not_a_crash(self):
         script = self.role / "scripts"
         script.mkdir()
         (script / "php-packages.mjs").write_text("")
-        for error in (FileNotFoundError("node"), subprocess.TimeoutExpired("node", 1)):
-            with mock.patch.object(checkout.subprocess, "run", side_effect=error):
-                self.assertIn("could not be installed", checkout.install_packages(self.role, "lead"))
+        with mock.patch.object(checkout.subprocess, "Popen", side_effect=FileNotFoundError("node")):
+            self.assertIn("could not be installed", checkout.install_packages(self.role, "lead"))
+
+    def test_a_hung_install_is_killed_with_everything_it_started(self):
+        script = self.role / "scripts"
+        script.mkdir()
+        (script / "php-packages.mjs").write_text("")
+        child = mock.MagicMock(pid=4242)
+        child.__enter__.return_value = child
+        child.communicate.side_effect = [subprocess.TimeoutExpired("node", 1), ("", "")]
+        with mock.patch.object(checkout.subprocess, "Popen", return_value=child) as popen, \
+                mock.patch.object(checkout.os, "killpg") as killpg:
+            note = checkout.install_packages(self.role, "lead")
+        self.assertTrue(popen.call_args.kwargs["start_new_session"])
+        killpg.assert_called_once_with(4242, checkout.signal.SIGTERM)
+        self.assertIn("did not finish", note)
 
     def test_a_further_worker_gets_a_worktree_of_the_role_s_checkout_once(self):
         second = self.role.with_name("role-2")
