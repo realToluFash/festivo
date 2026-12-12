@@ -43,10 +43,12 @@ import {
   accountProof,
   accountStart,
   accountStateOf,
+  ADD_SENDING_MS,
   addRefusal,
   type Channel,
   CHANNEL_LINE,
   COUNTDOWN_SECONDS,
+  PART_CODE,
   sampleContinue,
   type Verifying,
   WRONG_CODE,
@@ -371,15 +373,19 @@ function AccountPage({ start }: { start: AccountStart }) {
             const [rows, setRows] = rowsOf(kind);
             const shown = kind === 'email' ? typed : phoneShown(country, typed);
             const refused = addRefusal(kind, shown, rows, t);
-            if (refused == null) {
-              setRows([
-                ...rows,
-                { id: `${kind}-${shown}`, shown, verified: false, primary: false },
-              ]);
-              done(t('contacts.added'));
-            }
 
-            return Promise.resolve(refused);
+            return new Promise((resolve) =>
+              setTimeout(() => {
+                if (refused == null) {
+                  setRows([
+                    ...rows,
+                    { id: `${kind}-${shown}`, shown, verified: false, primary: false },
+                  ]);
+                  done(t('contacts.added'));
+                }
+                resolve(refused);
+              }, ADD_SENDING_MS),
+            );
           }}
         />
       ))}
@@ -438,8 +444,11 @@ function SampleVerify({
   const [channel, setChannel] = useState<Channel>(
     verifying.kind === 'email' ? 'email' : 'whatsApp',
   );
+  const refused = start === 'refused';
   const [expired, setExpired] = useState(start === 'expired');
-  const countdown = useCountdown(COUNTDOWN_SECONDS, start !== 'expired');
+  const countdown = useCountdown(COUNTDOWN_SECONDS, start !== 'expired' && !refused);
+  const [note, setNote] = useState<{ words: string; asked: number } | null>(null);
+  const answer = (words: string) => setNote((now) => ({ words, asked: (now?.asked ?? 0) + 1 }));
   const words = verifyWords(CHANNEL_LINE[channel], row?.shown ?? '', t);
 
   return (
@@ -452,9 +461,9 @@ function SampleVerify({
       errors={codeErrors(words, t)}
       spent={expired ? words.expired : null}
       wait={countdown.left}
-      prefill={start === 'wrong' ? WRONG_CODE : ''}
+      prefill={start === 'wrong' ? WRONG_CODE : refused ? PART_CODE : ''}
       startError={start === 'wrong' ? 'wrong' : null}
-      autoFocus={start === 'entering'}
+      autoFocus={start === 'entering' || refused}
       opener={opener}
       onClose={onClose}
       onVerify={(typed) => {
@@ -466,6 +475,11 @@ function SampleVerify({
         return Promise.resolve({ error: problem, checked: problem !== 'wrong' });
       }}
       onResend={() => {
+        if (refused) {
+          answer(t('verifyEmail.failedBody'));
+          return Promise.resolve(false);
+        }
+        setNote(null);
         setExpired(false);
         countdown.restart();
 
@@ -474,11 +488,17 @@ function SampleVerify({
       onTextInstead={
         channel === 'whatsApp'
           ? () => {
+              if (refused) {
+                answer(t('verifyPhone.textInsteadFailed'));
+                return Promise.resolve();
+              }
               setChannel('text');
               return Promise.resolve();
             }
           : null
       }
+      note={note?.words ?? null}
+      noteAsked={note?.asked ?? 0}
     />
   );
 }

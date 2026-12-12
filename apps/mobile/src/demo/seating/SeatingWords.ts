@@ -225,6 +225,7 @@ export const say = {
     `${name} just moved ${table}. Your change was not saved.`,
   where: (across: string, down: string) => `${across} across · ${down} down`,
   widthTip: (size: string) => `Width ${size}`,
+  diameterTip: (size: string) => `Diameter ${size}`,
   moreOnPlan: (n: number) => `${n} more on this plan`,
   onPlan: (first: string, others: number) =>
     others === 0 ? `${first} is on this plan` : `${first} and ${plural(others, 'other', 'others')}`,

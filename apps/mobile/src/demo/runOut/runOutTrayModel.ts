@@ -397,9 +397,15 @@ export interface HeldRow {
   result: string;
 }
 
+/** What's ready, now releases the guest once it is sent (sc-59384): the card stays only while that choice is Waiting to send. */
+function isHeld(s: RunOutState, o: Order): boolean {
+  if (o.where !== 'toServe' || !isWaiting(o)) return false;
+  return o.choice !== 'now' || isKept(s, o.guest, ['held']);
+}
+
 export function heldRows(s: RunOutState): readonly HeldRow[] {
   return s.orders
-    .filter((o) => o.where === 'toServe' && isWaiting(o))
+    .filter((o) => isHeld(s, o))
     .map((o) => ({ o, g: guestOf(o.guest) }))
     .sort((a, b) => bySeat(a.g, b.g))
     .map(({ o, g }) => {

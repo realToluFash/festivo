@@ -17,7 +17,9 @@ import { api } from '../api.ts';
 import {
   type BulkRow,
   type ChangedGuest,
+  askCountLine,
   bulkRows,
+  confirmNote,
   confirmTitle,
   guestFlags,
   guestOptions,
@@ -202,7 +204,7 @@ export function RunOutPanel({
     onSaid(line);
   }
 
-  function offline(kind: 'replace' | 'markAvailable', item: string): boolean {
+  function offline(kind: 'replace' | 'markAvailable' | 'ask', item: string): boolean {
     const now = tapNow(kind, freshness);
     if (now === 'send') return false;
     setStep(null);
@@ -213,6 +215,42 @@ export function RunOutPanel({
     );
 
     return true;
+  }
+
+  async function ask(read: RunOutPanelRead, guest: RunOutGuest | null): Promise<void> {
+    if (panel == null || busy) return;
+    const item = runOutItem(t, read);
+    if (offline('ask', item)) return;
+    setBusy(true);
+    try {
+      await api.askRunOut(
+        eventId,
+        panel.courseId,
+        { item: panel.item, guest: guest?.guestId ?? null },
+        randomUUID(),
+      );
+      setStep(null);
+      setRefused('');
+      onSaid(
+        guest == null
+          ? t('service.going.runOut.stands')
+          : t('service.going.runOut.saidAsking', { name: guest.name }),
+      );
+    } catch (error) {
+      setStep(null);
+      const said = refusalOf(t, error, { item, guest: guest?.name ?? null });
+      if (said.gone) {
+        close();
+        onSaid(said.line);
+        onChanged();
+        return;
+      }
+      refuse(said.line);
+    } finally {
+      setBusy(false);
+    }
+    onChanged();
+    await reread();
   }
 
   async function replace(
@@ -387,7 +425,7 @@ export function RunOutPanel({
                   busy={busy}
                   onBulk={(row, ref) => {
                     remember(ref);
-                    if (offline('replace', runOutItem(t, read))) return;
+                    if (offline(row.ask ? 'ask' : 'replace', runOutItem(t, read))) return;
                     setRefused('');
                     setStep({ kind: 'confirm', row });
                   }}
@@ -396,6 +434,10 @@ export function RunOutPanel({
                     if (offline('replace', runOutItem(t, read))) return;
                     setRefused('');
                     setStep({ kind: 'choose', guest });
+                  }}
+                  onAsk={(guest, ref) => {
+                    remember(ref);
+                    void ask(read, guest);
                   }}
                   onAvailable={() => void markAvailable(read)}
                 />
@@ -411,7 +453,9 @@ export function RunOutPanel({
             busy={busy}
             backTo={backTo}
             onCancel={() => setStep(null)}
-            onConfirm={(row) => void replace(read, { with: row.with, guest: null })}
+            onConfirm={(row) =>
+              void (row.ask ? ask(read, null) : replace(read, { with: row.with, guest: null }))
+            }
             onPick={(guest, choice) => void replace(read, { with: choice, guest })}
           />
         )}
@@ -426,6 +470,7 @@ function Body({
   busy,
   onBulk,
   onChoose,
+  onAsk,
   onAvailable,
 }: {
   read: RunOutPanelRead;
@@ -433,12 +478,25 @@ function Body({
   busy: boolean;
   onBulk: (row: BulkRow, ref: ViewInstance | null) => void;
   onChoose: (guest: string, ref: ViewInstance | null) => void;
+  onAsk: (guest: RunOutGuest, ref: ViewInstance | null) => void;
   onAvailable: () => void;
 }) {
   const { t } = useTranslation();
+  const count = askCountLine(t, read.asking);
+  const hit = phone ? tokens.sizeHitPhonePrimary : tokens.sizeHit;
 
   return (
     <>
+      {count !== '' && (
+        <View style={styles.count} accessible testID="runOut.count">
+          <View {...hidden}>
+            <Glyph name="request" ink={tokens.colorInk} size={18} />
+          </View>
+          <Text size={15} weight="semibold" style={styles.grow}>
+            {count}
+          </Text>
+        </View>
+      )}
       <View style={styles.part}>
         <Text size={17} weight="bold" accessibilityRole="header">
           {t('service.going.runOut.everyone')}
@@ -449,7 +507,7 @@ function Body({
               key={row.label}
               style={styles.stands}
               accessible
-              testID={`runOut.stands.${row.with ?? 'without'}`}
+              testID={`runOut.stands.${row.ask ? 'ask' : (row.with ?? 'without')}`}
             >
               <View {...hidden}>
                 <Glyph name="arrow" ink={tokens.colorInk} size={18} />
@@ -470,7 +528,7 @@ function Body({
               phone={phone}
               disabled={busy}
               onPress={(ref) => onBulk(row, ref)}
-              testID={`runOut.bulk.${row.with ?? 'without'}`}
+              testID={`runOut.bulk.${row.ask ? 'ask' : (row.with ?? 'without')}`}
             />
           ),
         )}
@@ -486,7 +544,25 @@ function Body({
         )}
         {read.waiting.map((guest) => (
           <GuestRow key={guest.guestId} guest={guest}>
-            <ChooseFor guest={guest} phone={phone} onPress={onChoose} />
+            <View style={phone ? styles.actionsPhone : styles.rowActions}>
+              <ChooseFor guest={guest} phone={phone} onPress={onChoose} />
+              {guest.askedAt != null ? (
+                <View
+                  style={[styles.asking, { minHeight: hit }]}
+                  accessible
+                  testID={`runOut.asking.${guest.guestId}`}
+                >
+                  <View {...hidden}>
+                    <Glyph name="request" ink={tokens.colorInk} size={16} />
+                  </View>
+                  <Text size={15} weight="semibold">
+                    {t('service.going.runOut.asking')}
+                  </Text>
+                </View>
+              ) : (
+                <AskOne guest={guest} phone={phone} disabled={busy} onPress={onAsk} />
+              )}
+            </View>
           </GuestRow>
         ))}
       </View>
@@ -544,6 +620,32 @@ function ChooseFor({
       stacked={phone}
       onPress={() => onPress(guest.guestId, ref.current)}
       testID={`runOut.choose.${guest.guestId}`}
+    />
+  );
+}
+
+function AskOne({
+  guest,
+  phone,
+  disabled,
+  onPress,
+}: {
+  guest: RunOutGuest;
+  phone: boolean;
+  disabled: boolean;
+  onPress: (guest: RunOutGuest, ref: ViewInstance | null) => void;
+}) {
+  const { t } = useTranslation();
+  const ref = useRef<ViewInstance | null>(null);
+
+  return (
+    <SecondaryButton
+      ref={ref}
+      label={t('service.going.runOut.askOne', { name: guest.name })}
+      stacked={phone}
+      off={disabled}
+      onPress={() => onPress(guest, ref.current)}
+      testID={`runOut.ask.${guest.guestId}`}
     />
   );
 }
@@ -705,6 +807,7 @@ function Overlay({
           <Confirm
             title={title}
             words={confirmTitle(t, read, step.row)}
+            note={confirmNote(t, read, step.row)}
             go={step.row.label}
             phone={phone}
             busy={busy}
@@ -774,6 +877,7 @@ function Overlay({
 function Confirm({
   title,
   words,
+  note,
   go,
   phone,
   busy,
@@ -782,6 +886,7 @@ function Confirm({
 }: {
   title: RefObject<TextHandle | null>;
   words: string;
+  note: string;
   go: string;
   phone: boolean;
   busy: boolean;
@@ -813,6 +918,11 @@ function Confirm({
       <Text ref={title} size={20} weight="bold" accessibilityRole="header">
         {words}
       </Text>
+      {note !== '' && (
+        <Text size={15} testID="runOut.confirm.note">
+          {note}
+        </Text>
+      )}
       {phone ? (
         <View style={styles.actionsPhone}>
           {confirm}
@@ -903,6 +1013,23 @@ const styles = StyleSheet.create({
   chooseBody: { gap: tokens.spaceMd },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: tokens.spaceSm },
   actionsPhone: { gap: tokens.spaceSm },
+  rowActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceSm },
+  asking: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceXs,
+    paddingHorizontal: tokens.spaceLg,
+  },
+  count: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: tokens.spaceMd,
+    padding: tokens.spaceLg,
+    borderRadius: tokens.radiusInset,
+    backgroundColor: tokens.colorCard,
+    borderWidth: 1,
+    borderColor: tokens.colorBorder,
+  },
   refusedRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',

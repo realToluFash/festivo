@@ -24,6 +24,7 @@ import { dropHeldScreen, dropUncheckedScreen } from './heldScreen.ts';
 import { currentLocale } from './i18n/index.ts';
 import { forgetAllFigures, pruneFigures } from './kit/budgetStore.ts';
 import { forgetDoor } from './kit/doorStore.ts';
+import { forgetKeptPlans } from './kit/seatingKept.ts';
 import { leaveThen, leaveWithoutAsking } from './leaveHeld.ts';
 import { takeDownRunOfShowCards } from './runOfShowCards.ts';
 import { tokens } from './tokens.ts';
@@ -156,6 +157,7 @@ export async function rereadOrganisations(): Promise<void> {
     const pausedIn = choosePaused(read.paused, lost, read.organisations.length);
 
     forgetEventsTab();
+    forgetKeptPlans();
     set({ ...state, organisations: read.organisations, organisation, pausedIn });
     void rememberWorkingIn(account.id, organisation, pausedIn, lost);
     if (pausedIn != null) return;
@@ -243,6 +245,7 @@ export function switchOrganisation(id: string, landed?: () => void): boolean {
 
   const go = (): void => {
     forgetEventsTab();
+    forgetKeptPlans();
     set({ ...state, organisation, pausedIn: null });
     void rememberOrganisation(account, id);
     landed?.();
@@ -322,6 +325,7 @@ function forget(): void {
   void takeDownRunOfShowCards().catch(() => undefined);
   void forgetDoor();
   void forgetAllFigures();
+  forgetKeptPlans();
   ended = true;
   loading = null;
   set(SIGNED_OUT);

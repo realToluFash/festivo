@@ -101,6 +101,9 @@ final readonly class SeatingPaper
         .face { position: absolute; left: 0; right: 0; height: 50%%; box-sizing: border-box; padding: 0 10mm; text-align: center; display: flex; align-items: center; justify-content: center; }
         .face h1 { font-size: 99pt; margin: 0; overflow-wrap: anywhere; line-height: 1.1; }
         .face h1.long { font-size: 72pt; }
+        .face h1.pt64 { font-size: 64pt; }
+        .face h1.pt56 { font-size: 56pt; }
+        .face h1.pt48 { font-size: 48pt; }
         .face.top { top: 0; transform: rotate(180deg); }
         .face.bottom { bottom: 0; }
         .fold { position: absolute; left: 0; right: 0; top: 50%%; border-top: 1px dashed #808080; }
@@ -131,6 +134,20 @@ final readonly class SeatingPaper
     private const int SIDES_PT = 72;
 
     private const int GAP_PT = 12;
+
+    /** A table card's name prints at 99 pt up to 14 characters and 72 pt past them; one that cannot print whole on its half there takes the largest of the smaller sizes it fits, and 48 pt fits every name a table may have (sc-134110). */
+    private const array CARD_NAME_PT = [99 => '', 72 => 'long', 64 => 'pt64', 56 => 'pt56', 48 => 'pt48'];
+
+    private const float CARD_SIDE_PT = 10 / self::PT_MM;
+
+    private const float CARD_LINE_EM = 1.1;
+
+    /** A line holding an East Asian letter is set taller than 1.1, as its Noto Sans CJK face asks: 423 pt for five lines at 72 pt, measured in the render service on 7 Dec 2026. */
+    private const float CARD_EAST_ASIAN_LINE_EM = 423 / 5 / 72;
+
+    private const float CARD_MADE_BOTTOM_PT = 16.0;
+
+    private const float CARD_FOLD_WORD_PT = 18.0;
 
     public function __construct(
         private SeatingPlanRepository $planRepository,
@@ -188,7 +205,7 @@ final readonly class SeatingPaper
             $tables = Vec\values(Vec\filter($places, static fn (array $place): bool => 'table' === $place['kind']));
 
             if ([] !== $tables) {
-                return $this->document($event, $title, $locale, Str\format(self::CARDS_STYLE, $paper->pageSize(), $paper->cardHeight()), $this->cards($tables, $file . ' · ' . $made, $locale));
+                return $this->document($event, $title, $locale, Str\format(self::CARDS_STYLE, $paper->pageSize(), $paper->cardHeight()), $this->cards($tables, $file . ' · ' . $made, $paper, $locale));
             }
         }
 
@@ -389,16 +406,18 @@ final readonly class SeatingPaper
     }
 
     /** @param list<Place> $tables */
-    private function cards(array $tables, string $foot, string $locale): string
+    private function cards(array $tables, string $foot, Paper $paper, string $locale): string
     {
         $pages = Iter\count($tables);
+        $room = self::cardNameRoom($paper, $foot, $this->word('page', $locale, ['n' => $pages, 'm' => $pages]));
 
-        return Str\join(Vec\map_with_key($tables, fn (int $index, array $table): string => $this->card($table['name'], $foot, $this->word('page', $locale, ['n' => $index + 1, 'm' => $pages]), $locale)), '');
+        return Str\join(Vec\map_with_key($tables, fn (int $index, array $table): string => $this->card($table['name'], self::cardNamePt($table['name'], $paper, $room), $foot, $this->word('page', $locale, ['n' => $index + 1, 'm' => $pages]), $locale)), '');
     }
 
-    private function card(string $table, string $foot, string $page, string $locale): string
+    private function card(string $table, int $size, string $foot, string $page, string $locale): string
     {
-        $name = '<h1' . (Str\length($table) > 14 ? ' class="long"' : '') . '>' . InstrumentSans::html($table) . '</h1>';
+        $class = self::CARD_NAME_PT[$size] ?? '';
+        $name = '<h1' . ('' === $class ? '' : ' class="' . $class . '"') . '>' . InstrumentSans::html($table) . '</h1>';
 
         return '<section class="card"><div class="face top">' . $name . '</div><div class="fold"><span class="fold-word">' . InstrumentSans::html($this->word('fold', $locale)) . '</span></div><div class="face bottom">' . $name . '</div><p class="made"><span class="file">' . InstrumentSans::html($foot) . '</span><span class="number">' . InstrumentSans::html($page) . '</span></p></section>';
     }
@@ -484,6 +503,35 @@ final readonly class SeatingPaper
         $day = IntlDateFormatter::create($dates, IntlDateFormatter::NONE, IntlDateFormatter::NONE, $zone, null, new IntlDatePatternGenerator($dates)->getBestPattern('EEEEMMMMd') ?: 'EEEE d MMMM');
 
         return static fn (DateTimeImmutable $at): string => $day?->format($at) ?: $at->setTimezone($zone)->format('l j F');
+    }
+
+    /** The height each half of the paper leaves a card's name, centred in it, as the design measures it rather than the card a millimetre shorter: clear of the made line, in as many 12 pt lines as it takes beside "Page n of m", at the foot of the bottom half, and so by as much at the fold, which also clears **Fold**. */
+    private static function cardNameRoom(Paper $paper, string $foot, string $page): float
+    {
+        $width = static fn (string $run): float => InstrumentSans::regular($run, 12);
+        $lines = LineBreaks::count($foot, self::across($paper) - $width($page) - self::GAP_PT, $width);
+        $end = Math\maxva(self::CARD_FOLD_WORD_PT, self::CARD_MADE_BOTTOM_PT + self::FOOT_LINE_PT * $lines);
+
+        return $paper->millimetres()[1] / self::PT_MM / 2 - 2 * $end;
+    }
+
+    /** The first of the name's sizes at which its letters, from the top of the first line to the foot of the last, fit the room. */
+    private static function cardNamePt(string $name, Paper $paper, float $room): int
+    {
+        $across = $paper->millimetres()[0] / self::PT_MM - 2 * self::CARD_SIDE_PT;
+        $line = LineBreaks::eastAsian($name) ? self::CARD_EAST_ASIAN_LINE_EM : self::CARD_LINE_EM;
+        $sizes = Vec\keys(self::CARD_NAME_PT);
+        $sizes = Str\length($name) > 14 ? Vec\drop($sizes, 1) : $sizes;
+
+        foreach ($sizes as $size) {
+            $lines = LineBreaks::count($name, $across, static fn (string $run): float => InstrumentSans::width($run, $size) * PlanKey::BOLD);
+
+            if ((($lines - 1) * $line + 1) * $size <= $room) {
+                return $size;
+            }
+        }
+
+        return Iter\last_key(self::CARD_NAME_PT);
     }
 
     private static function across(Paper $paper): float

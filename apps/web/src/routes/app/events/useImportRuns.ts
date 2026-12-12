@@ -20,11 +20,13 @@ export interface ImportRuns {
   failed: boolean;
   refused: RunsRefusal | null;
   undo: RunsUndo | null;
+  told: string | null;
   onAsk: (id: string) => void;
   onKeep: () => void;
   onReverse: () => void;
   onUndo: () => void;
   onGone: () => void;
+  onTold: () => void;
 }
 
 const REFUSALS: Record<string, RunsRefusal> = {
@@ -33,11 +35,7 @@ const REFUSALS: Record<string, RunsRefusal> = {
 };
 
 /** Imports so far (sc-3783): read again whenever the first step shows, so a run just made is on it. A reverse still inside its Undo is erased when the page goes, as running out would. */
-export function useImportRuns(
-  eventId: string,
-  showing: boolean,
-  tell: (words: string) => void,
-): ImportRuns {
+export function useImportRuns(eventId: string, showing: boolean): ImportRuns {
   const { t } = useTranslation();
   const [runs, setRuns] = useState<readonly ImportRun[]>([]);
   const [asking, setAsking] = useState<string | null>(null);
@@ -45,6 +43,7 @@ export function useImportRuns(
   const [failed, setFailed] = useState(false);
   const [refused, setRefused] = useState<RunsRefusal | null>(null);
   const [undo, setUndo] = useState<RunsUndo | null>(null);
+  const [told, setTold] = useState<string | null>(null);
   const leaving = useRef<{ eventId: string; removal: string | null }>({ eventId, removal: null });
   const backTo = useRef<string | null>(null);
 
@@ -109,6 +108,7 @@ export function useImportRuns(
         erasePending();
         put(done.run);
         setAsking(null);
+        setTold(null);
         setUndo({ run: id, removal: done.removal, removed: done.removed, kept: done.kept });
         setReversing(false);
       },
@@ -134,10 +134,10 @@ export function useImportRuns(
       (back) => {
         if (back.run != null) put(back.run);
         backTo.current = was.run;
-        tell(t('guestImport.runs.undone', { count: back.restored }));
+        setTold(t('guestImport.runs.undone', { count: back.restored }));
       },
       () => {
-        tell(t('guestImport.runs.undoFailed'));
+        setTold(t('guestImport.runs.undoFailed'));
         load();
       },
     );
@@ -150,6 +150,7 @@ export function useImportRuns(
     failed,
     refused,
     undo,
+    told,
     onAsk: (id) => {
       setRefused(null);
       setFailed(false);
@@ -163,5 +164,6 @@ export function useImportRuns(
     onReverse: reverse,
     onUndo: undoReverse,
     onGone: erasePending,
+    onTold: () => setTold(null),
   };
 }

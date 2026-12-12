@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { contexts, keyPath, refusal } from './assistant-eval.mjs';
+import { contexts, keyPath, refusal, settingFlags } from './assistant-eval.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const read = (path) => readFileSync(join(root, path), 'utf8');
@@ -72,5 +72,17 @@ describe('the assistant doc', () => {
 describe('the pull request template', () => {
   it('asks for the evaluation report when a prompt or a model changes', () => {
     expect(read('.github/pull_request_template.md')).toMatch(/evaluation report/);
+  });
+});
+
+describe('the setting a run is for', () => {
+  it('hands the caller’s model and effort to the command, and nothing else', () => {
+    expect(
+      settingFlags({ ASSISTANT_MODEL: 'claude-haiku-5-5', ASSISTANT_EFFORT: 'medium', OTHER: 'x' }),
+    ).toEqual(['-e', 'ASSISTANT_MODEL=claude-haiku-5-5', '-e', 'ASSISTANT_EFFORT=medium']);
+  });
+
+  it('leaves the stack’s own setting when the caller sets none', () => {
+    expect(settingFlags({ ASSISTANT_MODEL: '' })).toEqual([]);
   });
 });

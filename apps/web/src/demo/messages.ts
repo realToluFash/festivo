@@ -1924,6 +1924,7 @@ export const SMS_FAILED: readonly Unreached[] = [
   smsFailed('mateo', 'Mateo García', failedWhy('30007')),
   smsFailed('lea', 'Léa Martin', failedWhy('other', '30008')),
   smsFailed('joao', 'João Santos', failedWhy('none')),
+  smsFailed('ngozi', 'Ngozi Eze', failedWhy('country')),
 ];
 
 /** Who a message just sent reached so far (sentReached): two in progress drawn, the rest counted. */

@@ -213,6 +213,7 @@ final class OrganisationExportTest extends ApiTestCase
         'refresh_tokens' => "sign-in credentials (sc-611's rule)",
         'shift_absences' => "the night's service as it ran: its working state, cleared on clock-in (sc-112434)",
         'schedule_presses' => "change history: the run of show's presses",
+        'service_asks' => "the night's service as it ran: its working state, like the run of show's presses",
         'service_cues' => "the night's service as it ran: its working state, like the run of show's presses",
         'service_firings' => "the night's service as it ran: its working state, like the run of show's presses",
         'service_items' => "the night's service as it ran: its working state, like the run of show's presses",
@@ -975,7 +976,7 @@ final class OrganisationExportTest extends ApiTestCase
         $this->download($this->owner, $this->latest()->getId()->toRfc4122());
 
         $actions = Vec\map(
-            self::em()->getRepository(AuditEntry::class)->findBy(['subjectType' => 'Organisation', 'subjectId' => $this->organisation->getId()], ['occurredAt' => 'ASC']),
+            self::em()->getRepository(AuditEntry::class)->findBy(['subjectType' => 'Organisation', 'subjectId' => $this->organisation->getId()], ['occurredAt' => 'ASC', 'id' => 'ASC']),
             static fn (AuditEntry $entry): string => $entry->getAction(),
         );
 

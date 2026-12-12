@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { schemes, tokens, withScheme } from '../theme/tokens.ts';
 import {
   codeProps,
+  drawnAgain,
   drawnHolding,
   fieldDefaults,
   fieldName,
@@ -616,23 +617,40 @@ describe('a field held through a submit', () => {
 
 describe('a field drawn from its children, held through a submit', () => {
   const typedOn = () => undefined;
+  const stray = () => undefined;
 
-  it('is handed no text while held, and takes no typing', () => {
-    expect(drawnHolding({ value: 'Raffle at ten.', onChangeText: undefined }, true, true)).toEqual({
-      onChangeText: undefined,
-    });
+  it('is handed no text while held, and a key landing then is undone, not taken', () => {
+    expect(
+      drawnHolding({ value: 'Raffle at ten.', onChangeText: undefined }, true, true, stray),
+    ).toEqual({ onChangeText: stray });
   });
 
   it('is handed no text once released, and takes typing again', () => {
     expect(
-      drawnHolding({ defaultValue: 'Raffle at ten.', onChangeText: typedOn }, true, false),
+      drawnHolding({ defaultValue: 'Raffle at ten.', onChangeText: typedOn }, true, false, stray),
     ).toEqual({ onChangeText: typedOn });
   });
 
   it('leaves a field drawn from its value as it was', () => {
     const holding = { value: 'Raffle at ten.', onChangeText: undefined };
 
-    expect(drawnHolding(holding, false, true)).toBe(holding);
+    expect(drawnHolding(holding, false, true, stray)).toBe(holding);
+  });
+
+  it('is drawn anew for every key undone, however many land at once, and as it was before any', () => {
+    expect(drawnAgain(0)).toBeUndefined();
+
+    const drawn = Array.from({ length: 300 }, (_, at) => drawnAgain(at + 1)?.textDecorationColor);
+
+    expect(new Set(drawn).size).toBe(300);
+    for (const colour of drawn) expect(colour).toMatch(/^#[0-9a-f]{6}$/);
+  });
+
+  it('is wired so in the field the message is typed in (qa7’s #153709)', () => {
+    const field = readFileSync(join('src', 'components', 'Field.tsx'), 'utf8');
+
+    expect(field).toContain('() => setStrays((count) => count + 1),');
+    expect(field).toContain('drawnAgain(strays),');
   });
 });
 

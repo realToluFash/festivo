@@ -188,7 +188,8 @@ final readonly class FloorPlanPaper
     private const string KEY_STYLE = <<<'CSS'
         .ref { position: absolute; text-align: center; white-space: nowrap; font-weight: 600; }
         .ref.off { background: #fff; }
-        .item-key { position: absolute; border-collapse: collapse; border-spacing: 0; table-layout: fixed; }
+        .key-at { position: absolute; }
+        .item-key { width: 100%; border-collapse: collapse; border-spacing: 0; table-layout: fixed; }
         .item-key caption { caption-side: top; text-align: left; white-space: nowrap; line-height: 0; font-size: 9pt; font-weight: 700; }
         .item-key th, .item-key td { padding: 0; line-height: 0; white-space: nowrap; vertical-align: top; text-align: left; font-weight: 500; }
         .item-key thead th { color: #333; font-size: 7pt; }
@@ -381,6 +382,7 @@ final readonly class FloorPlanPaper
             if (null === $one) {
                 $acrossOf = static fn (float $w): float => $w * self::PT_MM - 2 * self::SIDE_PT * self::PT_MM;
                 $heads = $widest();
+                $partNameIn = fn (string $language): Closure => fn (string $letter): string => $this->word('part_name', $language, ['letter' => $letter]);
                 $wordings = [];
                 $topsAt = [];
                 $undersAt = [];
@@ -393,7 +395,7 @@ final readonly class FloorPlanPaper
                     $itemsThere = $language === $locale ? $inOrder : $inOrderIn($language);
                     $wordRefs = $language === $locale ? $refs : ItemReferences::of($itemsThere, $language);
                     $namedThere = $namedIn($language);
-                    $wordings[] = new Wording($itemsThere, $wordRefs, $language === $locale ? $keyAt : $keyIn($wordRefs, $language), $marksOf($namedThere)(1.0));
+                    $wordings[] = new Wording($itemsThere, $wordRefs, $language === $locale ? $keyAt : $keyIn($wordRefs, $language), $partNameIn($language), $marksOf($namedThere)(1.0));
                     $scaleWides[] = 6 + InstrumentSans::width($this->word('scale', $language), self::LEGEND_TYPE_PT) * PlanKey::BOLD;
                     $partHeads = Vec\map(Vec\range(0, 8), fn (int $at): string => $this->word('part_head', $language, ['document' => $head->title, 'part' => $this->word('part_name', $language, ['letter' => PartedSheet::letter($at)])]));
                     $topsAt[] = static fn (float $w): float => Math\maxva(0.0, ...Vec\map($partHeads, static fn (string $heading): float => self::headTop($heading, $head->line, $head->made, $acrossOf($w))));
@@ -414,7 +416,6 @@ final readonly class FloorPlanPaper
                     $plan->getLengthCm(),
                     self::most(...$topsAt),
                     self::most(...$undersAt),
-                    fn (string $letter): string => $this->word('part_name', $locale, ['letter' => $letter]),
                     Dict\from_entries(Vec\map($tables, static fn (SeatingTable $table): array => [$table->getId()->toRfc4122(), self::spacesOf($table)])),
                     static fn (float $s): float => self::SCALE_CM * $s + Math\maxva(0.0, ...$scaleWides),
                     $deadline,
@@ -570,8 +571,11 @@ final readonly class FloorPlanPaper
         $fadedMarks = [] === $faded ? '' : self::featureMarks($faded, $roomW * $fit->s, $roomL * $fit->s);
         $walled = '<div class="room" style="left: ' . self::mm(($fit->ox - $edge->x0) / self::PT - self::WALL_PT * self::PT_MM) . 'mm; top: ' . self::mm(($fit->oy - $edge->y0) / self::PT - self::WALL_PT * self::PT_MM) . 'mm; ' . $size . '">' . $marks . '<div class="grey">' . $fadedMarks . $grey . '</div></div>';
         $clip = '<div class="clip" style="left: ' . self::pt($edge->x0 - self::SIDE_PT) . 'pt; top: ' . self::pt($edge->y0 - self::HEAD_PT) . 'pt; width: ' . self::pt($edge->x1 - $edge->x0) . 'pt; height: ' . self::pt($edge->y1 - $edge->y0) . 'pt;">' . $walled . '</div>';
-        $own = Str\join(Vec\map($page->own, static fn (PlanItem $item): string => $drawOf[$item->id]($mm, false)), '');
-        $bare = '<div class="room bare" style="left: ' . self::mm(($fit->ox - self::SIDE_PT) / self::PT) . 'mm; top: ' . self::mm(($fit->oy - self::HEAD_PT) / self::PT) . 'mm; ' . $size . '">' . $own . self::refLines($page->refs, $fit) . self::refs($page->refs, $fit) . '</div>';
+        $reach = $page->reach;
+        $own = '<div class="clip" style="left: ' . self::pt($reach->x0 - self::SIDE_PT) . 'pt; top: ' . self::pt($reach->y0 - self::HEAD_PT) . 'pt; width: ' . self::pt($reach->x1 - $reach->x0) . 'pt; height: ' . self::pt($reach->y1 - $reach->y0) . 'pt;">'
+            . '<div class="room bare" style="left: ' . self::mm(($fit->ox - $reach->x0) / self::PT) . 'mm; top: ' . self::mm(($fit->oy - $reach->y0) / self::PT) . 'mm; ' . $size . '">'
+            . Str\join(Vec\map($page->own, static fn (PlanItem $item): string => $drawOf[$item->id]($mm, false)), '') . '</div></div>';
+        $bare = '<div class="room bare" style="left: ' . self::mm(($fit->ox - self::SIDE_PT) / self::PT) . 'mm; top: ' . self::mm(($fit->oy - self::HEAD_PT) / self::PT) . 'mm; ' . $size . '">' . self::refLines($page->refs, $fit) . self::refs($page->refs, $fit) . '</div>';
 
         $shapes = '';
         foreach ($page->matches as $match) {
@@ -596,7 +600,7 @@ final readonly class FloorPlanPaper
             . self::drawnChips($page->chips);
         $bar = '<p class="scale" style="left: ' . self::mm(($page->frame->x0 - self::SIDE_PT) / self::PT) . 'mm; top: ' . self::mm(($page->frame->y1 - self::HEAD_PT) / self::PT + 14 * self::PT_MM) . 'mm;"><i style="width: ' . self::mm(self::SCALE_CM * $mm) . 'mm"></i>' . self::text($this->word('scale', $locale)) . '</p>';
 
-        return $clip . $bare . self::pageLayer($page->w, $page->h - 20, $shapes) . $bar;
+        return $clip . $own . $bare . self::pageLayer($page->w, $page->h - 20, $shapes) . $bar;
     }
 
     /**
@@ -955,16 +959,16 @@ final readonly class FloorPlanPaper
             if ($row->isSection()) {
                 return '<tr style="' . $move . '"><th scope="row" colspan="3">' . self::text($row->lines[0] ?? '') . '</th></tr>';
             }
-            $lines = Str\join(Vec\map_with_key($row->lines, static fn (int $i, string $line): string => '<span' . (0 === $i ? '' : ' style="transform: translateY(' . self::pt($i * $key->lead) . 'pt);"') . '>' . self::text($line) . '</span>'), '');
+            $lines = 1 === Iter\count($row->lines) ? self::text($row->lines[0]) : Str\join(Vec\map_with_key($row->lines, static fn (int $i, string $line): string => '<span' . (0 === $i ? '' : ' style="transform: translateY(' . self::pt($i * $key->lead) . 'pt);"') . '>' . self::text($line) . '</span>'), '');
 
             return '<tr style="' . $move . '"><td class="r">' . self::text($row->ref ?? '') . '</td><td class="n">' . $lines . '</td><td class="c">' . self::text($row->count) . '</td></tr>';
         }), '');
 
         return self::pageLayer($paperW, $ruleY + 2, $marks)
-            . '<table class="item-key" style="left: ' . self::pt($key->x0 - self::SIDE_PT) . 'pt; top: ' . self::pt($key->y0 - self::HEAD_PT) . 'pt; width: ' . self::pt($key->colW) . 'pt; font-size: ' . self::pt($key->px) . 'pt;">'
+            . '<div class="key-at" style="left: ' . self::pt($key->x0 - self::SIDE_PT) . 'pt; top: ' . self::pt($key->y0 - self::HEAD_PT) . 'pt; width: ' . self::pt($key->colW) . 'pt;"><table class="item-key" style="font-size: ' . self::pt($key->px) . 'pt;">'
             . '<caption style="transform: translateY(' . self::pt($headY / 2) . 'pt);">' . self::text($this->word('key_heading', $locale)) . '</caption>'
             . '<colgroup><col style="width: ' . self::pt($key->refW) . 'pt;"><col style="width: ' . self::pt(PlanKey::CELL_GAP + $key->nameW) . 'pt;"><col style="width: ' . self::pt(PlanKey::CELL_GAP + $key->countW) . 'pt;"></colgroup>'
-            . '<thead><tr>' . $heads . '</tr></thead><tbody>' . $body . '</tbody></table>';
+            . '<thead><tr>' . $heads . '</tr></thead><tbody>' . $body . '</tbody></table></div>';
     }
 
     /** Over the page from the paper's top-left, in points, as a background: drawn, so never read. */

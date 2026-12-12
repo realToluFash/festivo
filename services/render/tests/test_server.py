@@ -200,5 +200,19 @@ class Margins(unittest.TestCase):
         self.assertEqual(len(re.findall(rb"/S\s*/P\b", pdf)), 61)
 
 
+class DrawsOnce(unittest.TestCase):
+    def test_an_svg_placed_many_times_is_drawn_once_and_each_place_is_still_a_figure(self):
+        svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><circle cx="2" cy="2" r="1.5" fill="#fff" stroke="#000" stroke-width="0.3"/></svg>'
+        url = "data:image/svg+xml," + urllib.parse.quote(svg)
+        pages = "".join('<div class="p">' + "".join(f'<img alt="Table {p}-{n}" src="{url}" style="width: 8mm">' for n in range(30)) + "</div>" for p in range(2))
+        pdf = server.render("<style>@page { size: A6 } .p { break-after: page }</style>" + pages, "t", "en")
+        streams = [zlib.decompress(body) for body in re.findall(rb"stream\r?\n(.*?)\r?\nendstream", pdf, re.S)]
+        readable = b"\n".join([pdf, *streams])
+        self.assertEqual(len(re.findall(rb"/Type\s*/Page\b", readable)), 2)
+        self.assertEqual(sum(1 for stream in streams if re.search(rb" c\s", stream)), 1)
+        self.assertEqual(sum(stream.count(b" Do") for stream in streams), 60)
+        self.assertEqual(len(re.findall(rb"/S\s*/Figure\b", readable)), 60)
+
+
 if __name__ == "__main__":
     unittest.main()

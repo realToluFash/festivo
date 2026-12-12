@@ -14,6 +14,7 @@ import {
   type Payment,
   categoriesOf,
   costLine,
+  figureLine,
   lineState,
   owed,
   rateWords,
@@ -559,6 +560,7 @@ export interface PlanningCategory {
 
 export function planningOf(sample: PlanSample = sampleOf('planning')): {
   range: string;
+  line: string;
   notPriced: number;
   pairs: Pair[];
   categories: PlanningCategory[];
@@ -568,6 +570,7 @@ export function planningOf(sample: PlanSample = sampleOf('planning')): {
 
   return {
     range: wholeRange(sum.settled, sum.ifAll),
+    line: figureLine(sum.settled, sum.ifAll),
     notPriced: sum.notPriced,
     pairs: [
       heads.coming === 0

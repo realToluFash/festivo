@@ -15,6 +15,10 @@ npm run ios --workspace @soirely/mobile   # the bundler, in Expo Go on the simul
 just qa-mobile sign-in                    # a flow, by file name
 ```
 
+Maestro must be 2.11.0 or later: 2.8.0's iOS driver never starts under Xcode 26.6 and
+iOS 26.5. `node scripts/qa-env.mjs setup` stops on a missing or older one and prints the
+install line; the minimum lives in `MAESTRO_MINIMUM` there.
+
 Maestro needs a Java runtime. `java -version` failing means
 `brew install --cask temurin@21` first.
 
@@ -253,6 +257,9 @@ A picture at a held moment, which `takeScreenshot` would take only once the scre
 `ASK: /shot?name=<name>`: the harness screenshots the device at once and saves it with the
 batch's screenshots under the same check-and-language prefix, so `held-1` in an English batch
 lands in `.qa/<batch>/<check>.en-held-1.png`. sc27096-ipad-side-refreshing is the example.
+On Xcode 27 Expo Go's launch brings an iPhone's on-screen keys back after `qa-env keys off`, so a
+check that types with the keys away asks `ASK: /keys?to=off` once the app is open, right before it
+types (`to=on` brings them back); a check that asks `to=off` asks `to=on` in its `onFlowComplete`, so the checks after it keep the keys. On Android it answers `keys: null` and changes nothing.
 `ASK: /totp?secret=<key>` answers the six-digit code for a setup key the screen shows (a check that
 turns two-factor on copies the key from `security.setup.key`). That check turns it off again in its
 `onFlowComplete` with `ASK: /two-factor-off`: the harness signs in with the key `/totp` last
