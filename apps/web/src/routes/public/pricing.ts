@@ -28,7 +28,7 @@ export const TAX_ADDED_IN: Readonly<Record<string, TaxName>> = { US: 'sales_tax'
 
 /** The founding offer as the API's FoundingOffer has it, so a loading plan draws its inset where the response will. */
 export const FOUNDING_OFFER = {
-  countries: ['GB', 'NG'] as readonly string[],
+  countries: ['GB'] as readonly string[],
   discountBasisPoints: 4000,
   months: 12,
   lastStart: '2027-03-31',

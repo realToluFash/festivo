@@ -1,5 +1,5 @@
-import { Glyph } from '../components/Glyph.tsx';
-import '../components/SettingsParts.css';
+import { Glyph } from './Glyph.tsx';
+import './SettingsParts.css';
 
 /** sc-150613's line: announced when the planner chose the country, plain when the page opened on it from the browser. */
 export function NotAvailableLine({

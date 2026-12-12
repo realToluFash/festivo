@@ -25,6 +25,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../src/api.ts';
 import { PrimaryButton, QuietButton, SecondaryButton } from '../src/components/Buttons.tsx';
 import { CountryPicker, focusPicker } from '../src/components/CountryPicker.tsx';
+import { Refusal } from '../src/components/CreateWalkParts.tsx';
 import { Field, focusChecked, keysStayDown, TextField } from '../src/components/Field.tsx';
 import { InvitationRows } from '../src/components/InvitationRows.tsx';
 import { LinkedNotice } from '../src/components/LinkedNotice.tsx';
@@ -49,6 +50,7 @@ import { rememberOrganisation, signOutHere } from '../src/signedIn.ts';
 import { InsideField } from '../src/steps/InsideField.tsx';
 import { Heading, Plain, Says } from '../src/steps/Lines.tsx';
 import { NavBar, StepScreen } from '../src/steps/StepScreen.tsx';
+import { notReleasedLine } from '../src/kit/notReleased.ts';
 import { useTermsInForce } from '../src/termsInForce.ts';
 import { tokens } from '../src/theme/tokens.ts';
 
@@ -228,6 +230,33 @@ function Waiting({
   );
 }
 
+/** sc-150613's line under Country: said when Nigeria is picked or saved, plain text when the screen opened on it from the device. */
+function useNotReleased(countryCode: string): {
+  line: string | null;
+  say: () => void;
+  shown: ReactNode;
+} {
+  const { t } = useTranslation();
+  const [said, setSaid] = useState<object | null>(null);
+  const line = notReleasedLine(countryCode, t);
+
+  return {
+    line,
+    say: () => setSaid({}),
+    shown: line != null && (
+      <View style={styles.notReleased}>
+        <Refusal
+          words={line}
+          size={13.5}
+          answer={said}
+          announce={said != null}
+          testID="completeProfile.country.notAvailable"
+        />
+      </View>
+    ),
+  };
+}
+
 /** After withdrawing: the organisation the details screen would have founded, through POST /api/orgs. */
 function FoundOrganisation() {
   const { t } = useTranslation();
@@ -245,6 +274,7 @@ function FoundOrganisation() {
   const nameInput = useRef<TextInputInstance>(null);
   const countryPicker = useRef<ViewInstance>(null);
   const terms = useTermsInForce();
+  const refused = useNotReleased(countryCode);
 
   async function found(): Promise<void> {
     if (saving) return;
@@ -252,9 +282,11 @@ function FoundOrganisation() {
     const checked: Errors = {};
     if (name.trim() === '') checked.organisationName = t('completeProfile.organisationBlank');
     if (countryCode === '') checked.countryCode = t('forms.countryBlank');
+    if (refused.line != null) checked.countryCode = refused.line;
 
     if (Object.keys(checked).length > 0) {
       setErrors(checked);
+      refused.say();
       if (checked.organisationName != null) focusChecked(nameInput);
       else focusPicker(countryPicker);
       return;
@@ -323,12 +355,17 @@ function FoundOrganisation() {
             testID="completeProfile.organisation"
           />
         </Field>
-        <Field label={t('completeProfile.country')} error={errors.countryCode ?? errors.timezone}>
+        <Field
+          label={t('completeProfile.country')}
+          error={refused.line ?? errors.countryCode ?? errors.timezone}
+          errorAside={refused.line != null}
+        >
           <CountryPicker
             label={t('completeProfile.country')}
             value={countryCode}
             onChange={(code) => {
               setCountryCode(code);
+              refused.say();
               setErrors((previous) => ({
                 ...previous,
                 countryCode: undefined,
@@ -336,10 +373,11 @@ function FoundOrganisation() {
               }));
             }}
             disabled={saving}
-            wrong={(errors.countryCode ?? errors.timezone) != null}
+            wrong={(refused.line ?? errors.countryCode ?? errors.timezone) != null}
             pickerRef={countryPicker}
             testID="completeProfile.country"
           />
+          {refused.shown}
         </Field>
       </View>
       <View style={styles.foot}>
@@ -385,6 +423,7 @@ function Details({
   const [failed, setFailed] = useState<object | null>(null);
   const organisationInput = useRef<TextInputInstance>(null);
   const countryPicker = useRef<ViewInstance>(null);
+  const refused = useNotReleased(countryCode);
 
   // Read once, when the screen opens asking for an organisation; the rows stay until the person leaves (sc-3353).
   const loaded = useInvitationsOnOpen(account.needsOrganisation);
@@ -497,9 +536,11 @@ function Details({
     }
     // Nothing named a country, so the field started blank: the person chooses rather than us guessing.
     if (founds && countryCode === '') checked.countryCode = t('forms.countryBlank');
+    if (founds && refused.line != null) checked.countryCode = refused.line;
 
     if (Object.keys(checked).length > 0) {
       setErrors(checked);
+      if (founds) refused.say();
 
       if (checked.name == null && checked.organisationName == null && checked.countryCode != null) {
         focusPicker(countryPicker);
@@ -783,13 +824,15 @@ function Details({
 
             <Field
               label={t('completeProfile.country')}
-              error={errors.countryCode ?? errors.timezone}
+              error={refused.line ?? errors.countryCode ?? errors.timezone}
+              errorAside={refused.line != null}
             >
               <CountryPicker
                 label={t('completeProfile.country')}
                 value={countryCode}
                 onChange={(code) => {
                   setCountryCode(code);
+                  refused.say();
                   setErrors((previous) => ({
                     ...previous,
                     countryCode: undefined,
@@ -797,10 +840,11 @@ function Details({
                   }));
                 }}
                 disabled={saving}
-                wrong={(errors.countryCode ?? errors.timezone) != null}
+                wrong={(refused.line ?? errors.countryCode ?? errors.timezone) != null}
                 pickerRef={countryPicker}
                 testID="completeProfile.country"
               />
+              {refused.shown}
             </Field>
           </View>
         )}
@@ -888,6 +932,7 @@ function SingleInvitation({
 }
 
 const styles = StyleSheet.create({
+  notReleased: { paddingTop: tokens.spaceSm },
   form: { gap: tokens.space3xl },
   foot: { gap: tokens.spaceXs },
   details: { marginTop: tokens.space3xl },

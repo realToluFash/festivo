@@ -30,7 +30,7 @@ import { currentLocale } from '../i18n/index.ts';
 import { LayersContext, useLayer } from '../layers.ts';
 import { SAMPLE_CURRENCIES } from './createOrg.ts';
 import { notAvailableLine } from './notAvailable.ts';
-import { NotAvailableLine } from './NotAvailableLine.tsx';
+import { NotAvailableLine } from '../components/NotAvailableLine.tsx';
 import '../components/createWalk.css';
 
 /** How step 2 opens on Nigeria: picked from the list, typed into the search, from an English (Nigeria) browser, Continue pressed, sent back by an older app's 422, or Back from step 3. */
