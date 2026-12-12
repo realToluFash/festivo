@@ -6,4 +6,5 @@ appId: host.exp.Exponent
     commands:
       - tapOn: { point: '913,740' }
       - waitForAnimationToEnd: { timeout: 2000 }
+- extendedWaitUntil: { visible: { id: 'seating\.tab\.arrange' }, timeout: 10000 }
 - takeScreenshot: zoomed
