@@ -1,0 +1,3 @@
+{$INBOX_HOST} {
+	reverse_proxy mailpit:8025
+}

@@ -1,0 +1,15 @@
+# sc-1301: open event ${E}'s scanner straight from its link and wait for the code in view to give a result. Needs ${E}.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${E}/scan
+- extendedWaitUntil:
+    visible:
+      id: 'scan.screen'
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: 'scan.result.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: result

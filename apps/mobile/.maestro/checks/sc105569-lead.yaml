@@ -1,0 +1,23 @@
+# sc-105569: as the floor lead with service.work (LEAD) on a fresh table ${NAME} for ${EV}: the buttons per card, a moment marked Done. L names the layout.
+appId: host.exp.Exponent
+---
+- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
+- runScript: { file: ../scripts/sc105569-prep.js }
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- scrollUntilVisible:
+    { element: { id: 'floor.row.${output.tbl}' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'floor.row.${output.tbl}' }
+- extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: lead-${L}-top
+- scrollUntilVisible: { element: { text: 'Ice please' }, timeout: 15000 }
+- extendedWaitUntil: { visible: { text: 'Ice please' }, timeout: 15000 }
+- takeScreenshot: lead-${L}-cards
+- scrollUntilVisible: { element: { id: 'floor\.request\.done\..*' }, direction: UP, timeout: 15000 }
+- tapOn: { id: 'floor\.request\.done\..*', index: 0 }
+- extendedWaitUntil: { visible: { text: '.*Dayo Okafor.*' }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- scrollUntilVisible: { element: { id: floor.requests.closed }, timeout: 15000 }
+- extendedWaitUntil: { visible: { id: floor.requests.closed }, timeout: 15000 }
+- takeScreenshot: lead-${L}-momentClosed

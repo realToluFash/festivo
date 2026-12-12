@@ -1,0 +1,9 @@
+# sc-120407: Members, then the member ${MEMBER}, with ${OPENER} in view; taps nothing.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/members
+- scrollUntilVisible: { element: { id: 'members.row.${MEMBER}' }, timeout: 20000 }
+- tapOn: { id: 'members.row.${MEMBER}' }
+- scrollUntilVisible: { element: { id: '${OPENER}' }, timeout: 20000 }
+- scroll
+- waitForAnimationToEnd: { timeout: 4000 }

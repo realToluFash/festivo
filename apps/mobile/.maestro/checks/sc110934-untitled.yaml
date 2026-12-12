@@ -1,0 +1,29 @@
+# sc-110934: event ${B} opened by a link over /layouts, a screen with no reported title; ‹ reads Back and goes back to it.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/layouts
+- extendedWaitUntil:
+    visible:
+      text: '← Soirely'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: untitled-under
+- openLink: ${METRO_URL}/--/events/${B}
+- extendedWaitUntil:
+    visible:
+      id: frame.back
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: untitled-over
+- assertVisible:
+    id: frame.back
+    text: '.*(Back|Volver)'
+- tapOn:
+    id: frame.back
+- extendedWaitUntil:
+    visible:
+      text: '← Soirely'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: untitled-back

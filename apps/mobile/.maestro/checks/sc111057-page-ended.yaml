@@ -1,0 +1,10 @@
+# sc-111057: the event's page card for Ended Draft.
+# Needs ${METRO_URL}, ${ENDED}, signed in as a Can view Member of an organisation holding "Ended Draft", "Paused Gala" and a guest "Funke Bello" (README, sc-111057).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${ENDED}
+- extendedWaitUntil: { visible: { id: 'events.card' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- assertVisible: '{{t:eventLive.endPassedReader}}'
+- assertNotVisible: { id: 'events.card.step' }
+- takeScreenshot: page-ended

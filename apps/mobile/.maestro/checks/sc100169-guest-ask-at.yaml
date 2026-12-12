@@ -1,0 +1,6 @@
+# sc-100169: sc100169-guest-ask at ${ORIENT}, since that check sets no orientation and a batch starts each check at the device's own. Needs what sc100169-guest-ask needs, and ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- runFlow: sc100169-guest-ask.yaml

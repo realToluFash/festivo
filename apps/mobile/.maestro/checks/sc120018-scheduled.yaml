@@ -1,0 +1,18 @@
+# sc-120018: a Scheduled message's conversation in the app names the event's city in the reader's language. ${EV} is a live event, ${MSG} one of its scheduled messages.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: list
+- tapOn:
+    id: messages.row.${MSG}
+- extendedWaitUntil:
+    visible:
+      id: messages.scheduled
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: scheduled

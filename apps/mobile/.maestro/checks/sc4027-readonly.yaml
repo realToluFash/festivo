@@ -1,0 +1,54 @@
+# sc-4027 retest: a Can view member reads ${EV}'s Seating but picks nobody, and ${SEATED}'s details show the seat with no Change.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: 'seating\.without'
+    timeout: 40000
+- waitForAnimationToEnd
+- takeScreenshot: seating
+- tapOn:
+    id: 'seating.without'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'seating\.without'
+- takeScreenshot: tray
+- scrollUntilVisible:
+    element:
+      id: 'seating\.party\.${UNSEATED}'
+    direction: DOWN
+- tapOn:
+    id: 'seating\.party\.${UNSEATED}'
+- waitForAnimationToEnd
+- assertNotVisible: 'Now pick a table.*'
+- takeScreenshot: tapped-guest
+- swipe:
+    start: 50%, 80%
+    end: 50%, 25%
+- waitForAnimationToEnd
+- tapOn:
+    text: 'Seats, Table 1'
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: 'seating\.chair\.1'
+    timeout: 10000
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: 'seating\.sheet\.unseat'
+- takeScreenshot: sheet
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil:
+    visible:
+      id: 'guests\.row\.${SEATED}'
+    timeout: 40000
+- tapOn:
+    id: 'guests\.row\.${SEATED}'
+- extendedWaitUntil:
+    visible:
+      id: 'guest\.seat'
+    timeout: 20000
+- assertNotVisible:
+    id: 'guest\.seat\.change'
+- takeScreenshot: guest-details

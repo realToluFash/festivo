@@ -1,0 +1,9 @@
+# sc-145506 (qa3): the app's Design demo, Seating state ${STATE}, for the side-by-side pair. Vars: STATE, ORIENT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=${STATE}
+- extendedWaitUntil: { visible: { id: 'seating\.bar' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- assertVisible: { id: 'seating\.bar' }
+- takeScreenshot: demo

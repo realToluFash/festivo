@@ -1,0 +1,28 @@
+# sc-31228 (qa7): the cancel confirm for consultation CID on ENQ, kept booked afterwards, beside the demo's cancelConfirm.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/enquiries/${ENQ}
+- extendedWaitUntil:
+    visible:
+      id: 'enquiry\..*'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: consultations.cancel.${CID}
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: consultations.cancel.${CID}
+- extendedWaitUntil:
+    visible:
+      id: consultations.cancelAsk
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible:
+    id: consultations.cancelAsk
+- takeScreenshot: cancel-confirm
+- tapOn:
+    id: consultations.keep
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: consultations.cancelAsk
