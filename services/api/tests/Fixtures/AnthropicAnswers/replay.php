@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Psl\Async;
+use Psl\DateTime\Duration;
 use Psl\File;
 use Psl\IO;
 use Psl\Regex;
@@ -17,10 +19,22 @@ if (null === $match) {
     return;
 }
 
-File\write(\sys_get_temp_dir() . '/anthropic-request-' . $_SERVER['SERVER_PORT'] . '.json', (string) \file_get_contents('php://input'), File\WriteMode::Truncate);
+$request = (string) \file_get_contents('php://input');
+File\write(\sys_get_temp_dir() . '/anthropic-request-' . $_SERVER['SERVER_PORT'] . '.json', $request, File\WriteMode::Truncate);
+File\write(\sys_get_temp_dir() . '/anthropic-requests-' . $_SERVER['SERVER_PORT'] . '.jsonl', $request . "\n", File\WriteMode::Append);
 
-/** @var array{status: int, headers?: array<string, string>, body: mixed} $answer */
-$answer = \json_decode((string) \file_get_contents(__DIR__ . '/' . $match[1] . '.json'), true, flags: \JSON_THROW_ON_ERROR)['anthropic'];
+/** @var array{byModel?: array<string, string>, anthropic: mixed} $fixture */
+$fixture = \json_decode((string) \file_get_contents(__DIR__ . '/' . $match[1] . '.json'), true, flags: \JSON_THROW_ON_ERROR);
+
+if (isset($fixture['byModel'])) {
+    /** @var array{model: string} $sent */
+    $sent = \json_decode($request, true, flags: \JSON_THROW_ON_ERROR);
+    $fixture = \json_decode((string) \file_get_contents(__DIR__ . '/' . $fixture['byModel'][$sent['model']] . '.json'), true, flags: \JSON_THROW_ON_ERROR);
+}
+
+/** @var array{status: int, sleep?: non-negative-int, headers?: array<string, string>, body: mixed} $answer */
+$answer = $fixture['anthropic'];
+Async\sleep(Duration::seconds($answer['sleep'] ?? 0));
 
 \http_response_code($answer['status']);
 \header('content-type: application/json');

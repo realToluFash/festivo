@@ -437,6 +437,7 @@
     "limits.join_requests": "Demasiadas solicitudes por ahora. Inténtelo de nuevo a partir del {when}.",
     "limits.organisation_export": "La próxima exportación podrá empezar el {when}. No se ha iniciado nada.",
     "access.permission_required": "Esto requiere el permiso {permission}.",
+    "assistant.model_forbidden": "The server chooses the model for each context, and a client cannot name one. Remove \"model\".",
     "assistant.system_prompt_forbidden": "El servidor resuelve el system prompt y un cliente no puede fijarlo. Quite \"{field}\" y envíe un \"context\" en su lugar.",
     "assistant.context_unknown": "Contexto del asistente desconocido: \"{context}\". Contextos conocidos: {known}.",
     "assistant.role_unknown": "Rol de mensaje desconocido: \"{role}\". Roles conocidos: user, assistant, tool_call, tool_result.",

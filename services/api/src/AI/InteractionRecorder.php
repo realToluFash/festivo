@@ -7,6 +7,7 @@ namespace App\AI;
 use App\AI\Interfaces\AssistantInterface;
 use App\AI\Model\Answer;
 use App\AI\Model\Ask;
+use App\AI\Model\Attempted;
 use App\AI\Model\Tokens;
 use App\AI\Model\ToolDefinition;
 use App\Entity\AssistantInteraction;
@@ -46,6 +47,7 @@ final readonly class InteractionRecorder
         Ask $ask,
         User $askedBy,
         AssistantInterface $assistant,
+        Attempted $attempted,
         array $prompt,
         string $outcome,
         ?Answer $answer = null,
@@ -62,7 +64,7 @@ final readonly class InteractionRecorder
             context: $ask->context->value,
             usageFeature: $ask->context->usageFeature(),
             provider: $assistant->provider(),
-            model: $assistant->model(),
+            model: $attempted->setting->model,
             locale: $ask->locale,
             outcome: $outcome,
             systemPrompt: Str\join([...$prompt['cacheable'], ...$prompt['perRequest']], "\n\n"),
@@ -78,6 +80,7 @@ final readonly class InteractionRecorder
             cacheReadInputTokens: $tokens->cacheReadInput,
             resources: $ask->resources,
             promptVersion: $ask->context->promptVersion(),
+            fellBack: $attempted->fellBack,
         );
 
         $this->entityManager->persist($interaction);
