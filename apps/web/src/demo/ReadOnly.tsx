@@ -280,7 +280,7 @@ function Running({ leaving }: { leaving: boolean }) {
 const ROWS = [
   {
     name: 'Ama & Kofi’s wedding',
-    line: 'Saturday, Dec 12 · Eko Hotel, Lagos',
+    line: 'Saturday, Dec 12 · The Savoy, London',
     phase: 'live',
     kind: 'yes',
     word: 'Live',
@@ -288,7 +288,7 @@ const ROWS = [
   },
   {
     name: 'Adébáyọ̀’s 60th birthday',
-    line: 'Today · 18:00 to 23:00 · Ikoyi Club, Lagos',
+    line: 'Today · 18:00 to 23:00 · Shoreditch Town Hall, London',
     phase: 'happeningNow',
     kind: 'now',
     word: 'Happening now',
@@ -296,7 +296,7 @@ const ROWS = [
   },
   {
     name: 'Q4 partner summit',
-    line: 'Friday, Dec 4 · Lagos',
+    line: 'Friday, Dec 4 · London',
     phase: 'draft',
     kind: 'waiting',
     word: 'Draft',
@@ -362,7 +362,7 @@ function PageBody({
         <p className="desk-line">
           {page === 'guests'
             ? 'Ama & Kofi’s wedding · Saturday, Dec 12'
-            : 'Saturday, Dec 12 · Eko Hotel, Lagos'}
+            : 'Saturday, Dec 12 · The Savoy, London'}
         </p>
         <div className="ro-actions">
           {(page === 'guests' ? ['Add guest', 'Import'] : ['Send a message']).map((verb) => (

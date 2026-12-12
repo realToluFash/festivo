@@ -23,8 +23,8 @@ async function open(state?: string): Promise<void> {
 
 const mail = () => screen.getByRole('region', { name: 'The email in a desktop mail client' });
 const LONG =
-  'Chief Olusegun Adebayo-Williams and Dr. Funmilayo Adebayo-Williams: Golden Wedding Thanksgiving is on November 14, 2026, 17:00 at The Grand Ballroom, Eko Hotel.';
-const SHORT = 'Ada and Tunde: Our wedding is on November 14, 2026, 17:00 at Eko Hotel.';
+  'Chief Olusegun Adebayo-Williams and Dr. Funmilayo Adebayo-Williams: Golden Wedding Thanksgiving is on November 14, 2026, 17:00 at The Lancaster Ballroom, The Savoy.';
+const SHORT = 'Ada and Tunde: Our wedding is on November 14, 2026, 17:00 at The Savoy.';
 const LINK = ' Your details and check-in code: https://soirely.com/g/k3Vq9TzX2mLp8RwY4nB7cA';
 const TAP = ' Tap My page for your details and check-in code.';
 
@@ -74,10 +74,10 @@ describe('/demo/before-you-come (sc-4329)', () => {
     expect(within(mail()).getByRole('heading', { name: 'Your check-in code' })).toBeTruthy();
   });
 
-  it('counts the SMS at long names: GSM-7, 237 characters, 2 parts, with each language’s parts', async () => {
+  it('counts the SMS at long names: GSM-7, 241 characters, 2 parts, with each language’s parts', async () => {
     await open('smsLong');
     expect(screen.getByText(`${LONG}${LINK}`)).toBeTruthy();
-    expect(screen.getByText('SMS · 2 parts · GSM-7 · 237 characters')).toBeTruthy();
+    expect(screen.getByText('SMS · 2 parts · GSM-7 · 241 characters')).toBeTruthy();
     const parts = screen.getByRole('table');
     const row = (language: string) =>
       within(parts).getByRole('rowheader', { name: language }).parentElement?.textContent;
