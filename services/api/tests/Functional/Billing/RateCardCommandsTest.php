@@ -11,7 +11,6 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\DriverException;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
-use Psl\File;
 use Psl\Iter;
 use Psl\Json;
 use Psl\Str;
@@ -83,8 +82,7 @@ final class RateCardCommandsTest extends FunctionalTestCase
     #[TestWith(['{"markets": [{"name": "Other", "utility": 0.01, "marketing": 0.02},]}'])]
     public function aFileThatIsNotJsonIsRefusedByNameAndItsDryRunSaysTheSame(string $written): void
     {
-        $file = Type\non_empty_string()->coerce(\tempnam(\sys_get_temp_dir(), 'rate-card-'));
-        File\write($file, $written, File\WriteMode::Truncate);
+        $file = self::rawCardFile($written);
 
         [$exit, $printed] = self::load($file, '2027-01-01');
         $dry = self::ran('app:whatsapp-rates:load', ['file' => $file, 'effective-date' => '2027-01-01', '--dry-run' => true]);
@@ -103,6 +101,16 @@ final class RateCardCommandsTest extends FunctionalTestCase
 
         self::assertStringContainsString('The file has no list of markets.', $printed);
         self::assertSame([1, 0], [$exit, self::cards()]);
+    }
+
+    #[Test]
+    public function aPathWithNoFileIsRefusedAsBefore(): void
+    {
+        [$exit, $printed] = self::load('/nonexistent/rate-card.json', '2027-01-01');
+
+        self::assertStringContainsString('/nonexistent/rate-card.json', $printed);
+        self::assertSame([false, false], [Str\contains($printed, 'Usage'), Str\contains($printed, 'File.php')]);
+        self::assertSame([1, 0, null], [$exit, self::cards(), self::audited()]);
     }
 
     #[Test]
