@@ -38,6 +38,10 @@ import {
   waitForBoot,
   bootTries,
   maestroDriverEnv,
+  REMOTE_DRIVER_STARTUP_MS,
+  maestroBudgetMs,
+  IOS_DRIVER_STARTUP_MS,
+  driverStartupMs,
   apiControl,
   withoutReverse,
   apiMoves,
@@ -76,6 +80,7 @@ import {
   driverPids,
   leftDriverSay,
   clearForBatch,
+  clearDriver,
   bundlerArgs,
   bundlerGroups,
   stopGroups,
@@ -4121,6 +4126,17 @@ describe('one Maestro run of a batch', () => {
     return { options, stops, unstarted };
   };
 
+  it('starts the stall clock once the driver has had its time to come up', async () => {
+    const { options } = runOf({ checks: ['home'], stalls: false });
+    const before = Date.now();
+    await runHeld(held, { ...options, driverMs: IOS_DRIVER_STARTUP_MS });
+    expect(options.heard.at).toBeGreaterThanOrEqual(before + IOS_DRIVER_STARTUP_MS);
+
+    const android = runOf({ checks: ['home'], stalls: false });
+    await runHeld(held, { ...android.options, onAndroid: true });
+    expect(android.options.heard.at).toBeLessThan(Date.now() + 1_000);
+  });
+
   it('stops the driver of a run the watchdog stopped, once and on its device, before resuming', async () => {
     const { options, stops } = runOf({ checks: ['home'], stalls: true });
     expect(await runHeld(held, options)).toEqual({ crashed: 'home', rest: held.slice(1) });
@@ -5534,16 +5550,61 @@ describe('the owner a batch makes organisations as', () => {
   });
 });
 
+describe('driverStartupMs', () => {
+  const host = { ssh: 'me@laptop' };
+
+  it('gives the iOS driver five minutes on a loaded Mac', () => {
+    expect(IOS_DRIVER_STARTUP_MS).toBe(5 * 60_000);
+    expect(driverStartupMs(false, null, {})).toBe(IOS_DRIVER_STARTUP_MS);
+  });
+
+  it("gives an emulator on another computer two minutes, and a local one Maestro's own", () => {
+    expect(REMOTE_DRIVER_STARTUP_MS).toBe(2 * 60_000);
+    expect(driverStartupMs(true, host, {})).toBe(REMOTE_DRIVER_STARTUP_MS);
+    expect(driverStartupMs(true, null, {})).toBe(0);
+  });
+
+  it('keeps what the tester set, on either platform', () => {
+    const env = { MAESTRO_DRIVER_STARTUP_TIMEOUT: '600000' };
+    expect(driverStartupMs(false, null, env)).toBe(600_000);
+    expect(driverStartupMs(true, host, env)).toBe(600_000);
+  });
+});
+
+describe('maestroBudgetMs', () => {
+  it("adds the driver's start to the run's budget", () => {
+    expect(maestroBudgetMs(1, IOS_DRIVER_STARTUP_MS)).toBe(runBudgetMs(1) + IOS_DRIVER_STARTUP_MS);
+    expect(maestroBudgetMs(3, 0)).toBe(runBudgetMs(3));
+  });
+});
+
+describe('clearDriver', () => {
+  it('stops what an earlier run left on the iPhone before a run alone', async () => {
+    const calls = [];
+    await clearDriver(false, 'SIM-1', { stop: (...call) => calls.push(call) });
+    expect(calls).toEqual([['SIM-1', false, { leftOver: true }]]);
+  });
+
+  it('leaves Android alone', async () => {
+    const calls = [];
+    await clearDriver(true, 'emulator-5554', { stop: (...call) => calls.push(call) });
+    expect(calls).toEqual([]);
+  });
+});
+
 describe('maestroDriverEnv', () => {
   const host = { ssh: 'me@laptop' };
 
-  it('gives the driver two minutes to start on another computer', () => {
-    expect(maestroDriverEnv(host, {})).toEqual({ MAESTRO_DRIVER_STARTUP_TIMEOUT: '120000' });
+  it('tells Maestro the time driverStartupMs gives', () => {
+    expect(maestroDriverEnv(false, null, {})).toEqual({ MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000' });
+    expect(maestroDriverEnv(true, host, {})).toEqual({ MAESTRO_DRIVER_STARTUP_TIMEOUT: '120000' });
   });
 
   it('keeps what the caller set, and leaves a local emulator to Maestro', () => {
-    expect(maestroDriverEnv(host, { MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000' })).toEqual({});
-    expect(maestroDriverEnv(null, {})).toEqual({});
+    const env = { MAESTRO_DRIVER_STARTUP_TIMEOUT: '600000' };
+    expect(maestroDriverEnv(false, null, env)).toEqual({});
+    expect(maestroDriverEnv(true, host, env)).toEqual({});
+    expect(maestroDriverEnv(true, null, {})).toEqual({});
   });
 });
 
