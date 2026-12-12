@@ -190,8 +190,8 @@ describe('asking each guest at the table, on the panel (sc-59426)', () => {
   });
 
   it('counts the answers while anyone is asked', () => {
-    expect(askCountLine(t, { chosen: 1, asked: 9 })).toBe('1 of 9 guests have chosen at the table');
-    expect(askCountLine(t, { chosen: 0, asked: 1 })).toBe('0 of 1 guest has chosen at the table');
+    expect(askCountLine(t, { chosen: 1, asked: 9 })).toBe('Choices at the table: 1 of 9');
+    expect(askCountLine(t, { chosen: 0, asked: 1 })).toBe('Choices at the table: 0 of 1');
     expect(askCountLine(t, null)).toBe('');
   });
 });

@@ -150,7 +150,7 @@ describe('a bulk choice stands until the item is available again', () => {
     expect(changed(again)).toEqual([]);
     expect(nowLine(again, guest('tb'))).toBe('Now Beef');
     expect(chooseFor(again, 'ya', 'Grilled fish', LEAD)).toBe(again);
-    expect(countLine(askOne(again, 'fa', LEAD))).toBe('0 of 1 guest has chosen at the table');
+    expect(countLine(askOne(again, 'fa', LEAD))).toBe('Choices at the table: 0 of 1');
   });
 });
 
@@ -334,7 +334,7 @@ describe('asked at the table (sc-59426)', () => {
         .filter((r) => r.stands)
         .map((r) => r.label),
     ).toEqual(['Ask each guest']);
-    expect(countLine(ro)).toBe('0 of 9 guests have chosen at the table');
+    expect(countLine(ro)).toBe('Choices at the table: 0 of 9');
     expect(countLine(runOutSample())).toBe('');
   });
 
@@ -342,7 +342,7 @@ describe('asked at the table (sc-59426)', () => {
     const ro = answer(settle(ask), 'tb', 'Beef', LEAD);
     expect(nowLine(ro, guest('tb'))).toBe('Now Beef');
     expect(names(changed(ro))).toContain('Tunde Bakare');
-    expect(countLine(ro)).toBe('1 of 9 guests have chosen at the table');
+    expect(countLine(ro)).toBe('Choices at the table: 1 of 9');
     expect(answer(ro, 'tb', 'Grilled fish', LEAD)).toBe(ro);
     expect(answer(settle(ask), 'fa', 'Beef', LEAD).fate['fa']?.status).toBe('waiting');
   });
@@ -358,7 +358,7 @@ describe('asked at the table (sc-59426)', () => {
     expect(names(askedNow(ro))).toEqual(['Tunde Bakare']);
     expect(ro.stands).toBeNull();
     expect(ro.confirm).toBeNull();
-    expect(countLine(ro)).toBe('0 of 1 guest has chosen at the table');
+    expect(countLine(ro)).toBe('Choices at the table: 0 of 1');
   });
 
   it('leaves asked guests out of a Serve choice, and says they stay asked', () => {
@@ -386,7 +386,7 @@ describe('asked at the table (sc-59426)', () => {
     const ro = lateArrival(settle(ask));
     expect(names(askedNow(ro))).toContain(LATE.name);
     expect(ro.say).toBe('Bola Ige arrived late: asking at the table.');
-    expect(countLine(ro)).toBe('0 of 10 guests have chosen at the table');
+    expect(countLine(ro)).toBe('Choices at the table: 0 of 10');
   });
 
   it('ends every ask on Mark available again; answers are kept', () => {

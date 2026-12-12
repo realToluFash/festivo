@@ -610,7 +610,7 @@ export const SERVICE_STATE_WHAT: Record<ServiceStateName, string> = {
   runOutAskConfirm:
     'Asked at the table (sc-59426): Ask each guest pressed, “Ask 9 guests at their tables?”',
   runOutAsking:
-    'Asked at the table: 9 rows read Asking at the table, “0 of 9 guests have chosen at the table”',
+    'Asked at the table: 9 rows read Asking at the table, “Choices at the table: 0 of 9”',
   runOutAskAnswered:
     'Asked at the table: Tunde Bakare answered Beef, 1 of 9 chosen, he is in Already changed',
   runOutAskStands:
