@@ -4371,8 +4371,8 @@
     "sendInvitations": "Enviar invitaciones",
     "sendInvitation": "Enviar invitación",
     "sendInvitationLine": "Soirely envía la invitación por correo electrónico o SMS.",
-    "sendReminder": "Send reminder",
-    "sendReminderLine": "Opens New message with them chosen."
+    "sendReminder": "Enviar recordatorio",
+    "sendReminderLine": "Abre Nuevo mensaje con el invitado ya elegido."
   },
   "guestNumbers": {
     "title": "Invitados",
@@ -4647,14 +4647,14 @@
     "hasArrived": "{{name}} ya ha llegado",
     "companionHasArrived": "ya ha llegado una persona que acompaña a {{name}}",
     "notChanged_many": "{{count, number}} de invitados sin cambios: {{reasons}}.",
-    "sendReminder": "Send reminder",
-    "nobodyToRemind": "Nobody to remind.",
-    "selectedReplied_one": "{{count, number}} selected guest has replied.",
-    "selectedReplied_other": "{{count, number}} selected guests have replied.",
-    "selectedReplied_many": "{{count, number}} selected guests have replied.",
-    "selectedNotInvited_one": "{{count, number}} selected guest was never sent an invitation.",
-    "selectedNotInvited_other": "{{count, number}} selected guests were never sent an invitation.",
-    "selectedNotInvited_many": "{{count, number}} selected guests were never sent an invitation."
+    "sendReminder": "Enviar recordatorio",
+    "nobodyToRemind": "Nadie a quien enviar un recordatorio.",
+    "selectedReplied_one": "{{count, number}} invitado seleccionado ya ha respondido.",
+    "selectedReplied_other": "{{count, number}} invitados seleccionados ya han respondido.",
+    "selectedReplied_many": "{{count, number}} de invitados seleccionados ya han respondido.",
+    "selectedNotInvited_one": "{{count, number}} invitado seleccionado nunca ha recibido una invitación.",
+    "selectedNotInvited_other": "{{count, number}} invitados seleccionados nunca han recibido una invitación.",
+    "selectedNotInvited_many": "{{count, number}} de invitados seleccionados nunca han recibido una invitación."
   },
   "guestSeating": {
     "column": "Mesa",
@@ -8452,13 +8452,13 @@
       "emailsSent_many": "Los correos ya se han enviado.",
       "emailsSent_other": "Los correos ya se han enviado."
     },
-    "leftOutReplied_one": "{{count, number}} guest who has replied was left out.",
-    "leftOutReplied_other": "{{count, number}} guests who have replied were left out.",
-    "leftOutReplied_many": "{{count, number}} guests who have replied were left out.",
-    "leftOutNotInvited_one": "{{count, number}} guest who was never sent an invitation was left out.",
-    "leftOutNotInvited_other": "{{count, number}} guests who were never sent an invitation were left out.",
-    "leftOutNotInvited_many": "{{count, number}} guests who were never sent an invitation were left out.",
-    "leftOutChange": "Change"
+    "leftOutReplied_one": "Se ha dejado fuera a {{count, number}} invitado que ya ha respondido.",
+    "leftOutReplied_other": "Se ha dejado fuera a {{count, number}} invitados que ya han respondido.",
+    "leftOutReplied_many": "Se ha dejado fuera a {{count, number}} de invitados que ya han respondido.",
+    "leftOutNotInvited_one": "Se ha dejado fuera a {{count, number}} invitado que nunca ha recibido una invitación.",
+    "leftOutNotInvited_other": "Se ha dejado fuera a {{count, number}} invitados que nunca han recibido una invitación.",
+    "leftOutNotInvited_many": "Se ha dejado fuera a {{count, number}} de invitados que nunca han recibido una invitación.",
+    "leftOutChange": "Cambiar"
   },
   "service": {
     "stage": {
