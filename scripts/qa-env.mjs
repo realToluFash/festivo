@@ -4455,12 +4455,7 @@ export function colleagueOnPlan({ member, colleague, hub, open, every }) {
       const { email, session } = await colleague();
       const { members } = await member(`/api/orgs/${org}/members`, { method: 'GET' });
       if (!members.some((m) => m.user.email === email)) {
-        const { roles } = await member(`/api/orgs/${org}/roles`, { method: 'GET' });
-        const roleId = roles.find((r) => r.seededAs === 'administrator').id;
-        const { invitation } = await member(`/api/orgs/${org}/members/invite`, {
-          body: { email, roleId },
-        });
-        await session(`/api/invitations/${invitation.id}/accept`, {});
+        await inviteAndAccept({ inviter: member, org, seededAs: 'administrator', email, session });
       }
       const { token } = await session(`/api/events/${event}/seating-plan/subscriptions`, {});
       const close = open(`${hub}?topic=${encodeURIComponent(`events/${event}/seating`)}`, token);
@@ -4540,13 +4535,14 @@ export function membershipChanges({ email, member, ownerOf, sql, alone }) {
       owner,
       organisation: { id },
     } = await create(name);
-    const { roles } = await owner(`/api/orgs/${id}/roles`, { method: 'GET' });
     // A seeded member reads no events, so it would have no Events or Calendar to move to.
-    const roleId = roles.find((r) => r.seededAs === 'administrator').id;
-    const { invitation } = await owner(`/api/orgs/${id}/members/invite`, {
-      body: { email: as, roleId },
+    await inviteAndAccept({
+      inviter: owner,
+      org: id,
+      seededAs: 'administrator',
+      email: as,
+      session,
     });
-    await session(`/api/invitations/${invitation.id}/accept`, {});
     joined.set(name, { id, owner, as });
     return { id };
   };
@@ -5633,22 +5629,52 @@ export function rerunHints(name, failures, { args, email, secret, rest = {} }) {
 
 // --ready finishes Complete your profile and founds one organisation; --two-factor also turns it on.
 // --no-organisation founds one too, since the profile is only completed by founding, then deletes it.
+// --second-owner makes a second account an Owner of that organisation, and implies --ready.
 export function accountKind(args) {
   const asked = (flag) => args.includes(flag);
-  const clash = ['--ready', '--two-factor'].filter(asked);
+  const clash = ['--ready', '--two-factor', '--second-owner'].filter(asked);
   if (asked('--no-organisation') && clash.length > 0) {
     throw new Error(`--no-organisation cannot go with ${clash.join(' or ')}: pick one`);
   }
-  const passed = args.filter((a) => !['--ready', '--two-factor', '--no-organisation'].includes(a));
-  if (asked('--no-organisation')) return { kind: 'no-organisation', passed };
-  if (asked('--two-factor')) return { kind: 'two-factor', passed };
-  return { kind: asked('--ready') ? 'ready' : 'plain', passed };
+  const passed = args.filter(
+    (a) => !['--ready', '--two-factor', '--no-organisation', '--second-owner'].includes(a),
+  );
+  const secondOwner = asked('--second-owner');
+  if (asked('--no-organisation')) return { kind: 'no-organisation', passed, secondOwner };
+  if (asked('--two-factor')) return { kind: 'two-factor', passed, secondOwner };
+  return { kind: asked('--ready') || secondOwner ? 'ready' : 'plain', passed, secondOwner };
+}
+
+export async function inviteAndAccept({ inviter, org, seededAs, email, session, proof }) {
+  const { roles } = await inviter(`/api/orgs/${org}/roles`, { method: 'GET' });
+  const roleId = roles.find((r) => r.seededAs === seededAs).id;
+  const body = proof === undefined ? { email, roleId } : { email, roleId, proof };
+  const { invitation } = await inviter(`/api/orgs/${org}/members/invite`, { body });
+  await session(`/api/invitations/${invitation.id}/accept`, {});
+}
+
+// Before two-factor goes on, so the password alone is the proof an Owner invitation asks for.
+export async function secondOwner({ owner, password, second }) {
+  const { organisations } = await owner('/api/orgs', { method: 'GET' });
+  const { id } = organisations.find((o) => o.name === ACCOUNT_ORGANISATION) ?? {};
+  if (!id) throw new Error(`the account owns no ${ACCOUNT_ORGANISATION} to add an owner to`);
+  const { proof } = await owner('/api/auth/proof', { body: { password } });
+  const made = await second();
+  await inviteAndAccept({
+    inviter: owner,
+    org: id,
+    seededAs: 'owner',
+    email: made.email,
+    session: made.session,
+    proof,
+  });
+  return { email: made.email, password: made.password };
 }
 
 async function account(args) {
   const root = qaWorktree();
   const env = { SOIRELY_API_URL: CONFIG.urls.api, MAILPIT_URL: CONFIG.urls.mailpit };
-  const { kind, passed } = accountKind(args);
+  const { kind, passed, secondOwner: withSecond } = accountKind(args);
   if (kind === 'plain') {
     run('node', ['scripts/qa-account.mjs', ...args], { cwd: root, env });
     return;
@@ -5659,6 +5685,16 @@ async function account(args) {
     accessToken: token,
     sessionId,
   } = await founder(root, ACCOUNT_ORGANISATION, passed);
+  const second = withSecond
+    ? await secondOwner({
+        owner: (path, options) => api(path, { ...options, token }),
+        password,
+        second: async () => {
+          const made = await founder(root, 'QA Second Owner');
+          return { ...made, session: (path, o) => api(path, { ...o, token: made.accessToken }) };
+        },
+      })
+    : null;
   let secret = null;
   if (kind === 'two-factor') {
     ({ secret } = await api('/api/auth/two-factor/enrol', { token }));
@@ -5668,7 +5704,7 @@ async function account(args) {
   const organisation = kind !== 'no-organisation';
   if (!organisation) await leaveNoOrganisation(token);
   console.log(
-    readyReport({ email, password, secret, accessToken: token, sessionId, organisation }),
+    readyReport({ email, password, secret, accessToken: token, sessionId, organisation, second }),
   );
 }
 
@@ -5779,6 +5815,7 @@ export function readyReport({
   accessToken,
   sessionId,
   organisation = true,
+  second = null,
 }) {
   const lines = [
     `  email        ${email}`,
@@ -5786,10 +5823,11 @@ export function readyReport({
     ...(secret ? [`  TOTP_SECRET  ${secret}`] : []),
     `  accessToken  ${accessToken}`,
     `  sessionId    ${sessionId}`,
+    ...(second ? [`  2nd owner    ${second.email} / ${second.password}`] : []),
   ];
   return (
     `\n▸ registered, profile complete, ${organisation ? 'owning QA Organisation' : 'in no organisation'}` +
-    `${secret ? ', two-factor on' : ''}` +
+    `${second ? ' with a second owner' : ''}${secret ? ', two-factor on' : ''}` +
     `\n\n${lines.join('\n')}\n\nbatch <name> <check>… EMAIL=${email} PASSWORD=${password}` +
     `${secret ? ` TOTP_SECRET=${secret}` : ''}\n`
   );

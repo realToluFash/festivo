@@ -103,6 +103,7 @@ import {
   checkOrientation,
   readyReport,
   accountKind,
+  secondOwner,
   REBUILD,
   rerunHints,
   runId,
@@ -5253,6 +5254,7 @@ describe('the account flags', () => {
     expect(accountKind(['--no-organisation', '--lang', 'fr'])).toEqual({
       kind: 'no-organisation',
       passed: ['--lang', 'fr'],
+      secondOwner: false,
     });
   });
 
@@ -5268,7 +5270,94 @@ describe('the account flags', () => {
     expect(accountKind([]).kind).toBe('plain');
     expect(accountKind(['--ready']).kind).toBe('ready');
     expect(accountKind(['--two-factor']).kind).toBe('two-factor');
-    expect(accountKind(['--ready', '--two-factor'])).toEqual({ kind: 'two-factor', passed: [] });
+    expect(accountKind(['--ready', '--two-factor'])).toEqual({
+      kind: 'two-factor',
+      passed: [],
+      secondOwner: false,
+    });
+  });
+
+  it('takes --second-owner as --ready, or beside --two-factor', () => {
+    expect(accountKind(['--second-owner'])).toEqual({
+      kind: 'ready',
+      passed: [],
+      secondOwner: true,
+    });
+    expect(accountKind(['--two-factor', '--second-owner']).kind).toBe('two-factor');
+    expect(() => accountKind(['--no-organisation', '--second-owner'])).toThrow(
+      '--no-organisation cannot go with --second-owner',
+    );
+  });
+});
+
+describe('account --second-owner', () => {
+  const ownerApi =
+    (calls) =>
+    async (path, options = {}) => {
+      calls.push({ path, ...options });
+      if (path === '/api/orgs')
+        return { organisations: [{ id: 'org-1', name: 'QA Organisation' }] };
+      if (path.endsWith('/roles'))
+        return {
+          roles: [
+            { id: 'role-admin', seededAs: 'administrator' },
+            { id: 'role-owner', seededAs: 'owner' },
+          ],
+        };
+      if (path === '/api/auth/proof') return { proof: 'PROOF' };
+      if (path.endsWith('/members/invite')) return { invitation: { id: 'inv-1' } };
+      throw new Error(`unexpected ${path}`);
+    };
+
+  it('invites the second account as an Owner with the password proof, and it accepts', async () => {
+    const calls = [];
+    const accepted = [];
+    const made = await secondOwner({
+      owner: ownerApi(calls),
+      password: 'pw',
+      second: async () => ({
+        email: 'b@qa.test',
+        password: 'pw2',
+        session: async (path) => accepted.push(path),
+      }),
+    });
+
+    expect(calls.find((c) => c.path === '/api/auth/proof').body).toEqual({ password: 'pw' });
+    expect(calls.find((c) => c.path === '/api/orgs/org-1/members/invite').body).toEqual({
+      email: 'b@qa.test',
+      roleId: 'role-owner',
+      proof: 'PROOF',
+    });
+    expect(accepted).toEqual(['/api/invitations/inv-1/accept']);
+    expect(made).toEqual({ email: 'b@qa.test', password: 'pw2' });
+  });
+
+  it('refuses before registering anyone when the account owns no QA Organisation', async () => {
+    let registered = false;
+    await expect(
+      secondOwner({
+        owner: async () => ({ organisations: [] }),
+        password: 'pw',
+        second: async () => {
+          registered = true;
+        },
+      }),
+    ).rejects.toThrow('owns no QA Organisation');
+    expect(registered).toBe(false);
+  });
+
+  it('names the second owner in the report', () => {
+    const report = readyReport({
+      email: 'a@qa.test',
+      password: 'pw',
+      accessToken: 'tok',
+      sessionId: 'sess',
+      secret: null,
+      second: { email: 'b@qa.test', password: 'pw2' },
+    });
+
+    expect(report).toContain('owning QA Organisation with a second owner');
+    expect(report).toContain('2nd owner    b@qa.test / pw2');
   });
 });
 
