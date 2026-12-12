@@ -29,8 +29,13 @@ appId: host.exp.Exponent
 - assertVisible:
     id: calendarFeed.sheet
 - takeScreenshot: feed-top
-- scroll
+- scrollUntilVisible:
+    element: '{{t:calendarFeed.inConsultations}}'
+    direction: DOWN
+- assertVisible: '{{t:calendarFeed.inConsultations}}'
+- scrollUntilVisible:
+    element: '{{t:calendarFeed.outClients}}'
+    direction: DOWN
+- assertVisible: '{{t:calendarFeed.outClients}}'
 - waitForAnimationToEnd
-- assertVisible:
-    id: calendarFeed.sheet
 - takeScreenshot: feed-foot

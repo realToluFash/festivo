@@ -24,7 +24,7 @@ appId: host.exp.Exponent
 - tapOn:
     id: consultations.form.date
 - waitForAnimationToEnd
-- tapOn: '.*${DAY}.*'
+- tapOn: '.*\b${DAY}\b.*'
 - tapOn:
     id: events.pick.done
 - tapOn:

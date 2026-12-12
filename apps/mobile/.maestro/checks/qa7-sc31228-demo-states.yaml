@@ -4,48 +4,58 @@ appId: host.exp.Exponent
 - openLink: ${METRO_URL}/--/demo/consultations?state=ownerBooking
 - waitForAnimationToEnd
 - extendedWaitUntil:
-    visible: '.*{{t:any:calendar.consultation}}.*'
+    visible:
+      id: consultations.form.go
     timeout: 30000
 - waitForAnimationToEnd
-- assertVisible: '.*{{t:any:calendar.consultation}}.*'
+- assertVisible:
+    id: consultations.form.go
 - takeScreenshot: demo-ownerBooking
 - openLink: ${METRO_URL}/--/demo/consultations?state=cancelConfirm
 - waitForAnimationToEnd
 - extendedWaitUntil:
-    visible: '.*{{t:any:calendar.consultation}}.*'
+    visible:
+      id: consultations.cancelAsk
     timeout: 30000
 - waitForAnimationToEnd
-- assertVisible: '.*{{t:any:calendar.consultation}}.*'
+- assertVisible:
+    id: consultations.cancelAsk
 - takeScreenshot: demo-cancelConfirm
 - openLink: ${METRO_URL}/--/demo/consultations?state=closeLostCount
 - waitForAnimationToEnd
 - extendedWaitUntil:
-    visible: '.*{{t:any:calendar.consultation}}.*'
+    visible:
+      id: consultations.lostAsk
     timeout: 30000
 - waitForAnimationToEnd
-- assertVisible: '.*{{t:any:calendar.consultation}}.*'
+- assertVisible:
+    id: consultations.lostAsk
 - takeScreenshot: demo-closeLostCount
 - openLink: ${METRO_URL}/--/demo/consultations?state=calendarEventsAndMilestones
 - waitForAnimationToEnd
 - extendedWaitUntil:
-    visible: '.*{{t:any:calendar.consultation}}.*'
+    visible:
+      id: consultations.calendar.view
     timeout: 30000
 - waitForAnimationToEnd
-- assertVisible: '.*{{t:any:calendar.consultation}}.*'
+- assertVisible:
+    id: consultations.calendar.view
 - takeScreenshot: demo-calendarEventsAndMilestones
 - openLink: ${METRO_URL}/--/demo/consultations?state=notifications
 - waitForAnimationToEnd
 - extendedWaitUntil:
-    visible: '.*{{t:any:calendar.consultation}}.*'
+    visible:
+      id: consultations.push
     timeout: 30000
 - waitForAnimationToEnd
-- assertVisible: '.*{{t:any:calendar.consultation}}.*'
+- assertVisible:
+    id: consultations.push
 - takeScreenshot: demo-notifications
 - openLink: ${METRO_URL}/--/demo/consultations?state=feed
 - waitForAnimationToEnd
 - extendedWaitUntil:
-    visible: '.*{{t:any:calendar.consultation}}.*'
+    visible: '{{t:any:calendarFeed.outClients}}'
     timeout: 30000
 - waitForAnimationToEnd
-- assertVisible: '.*{{t:any:calendar.consultation}}.*'
+- assertVisible: '{{t:any:calendarFeed.outClients}}'
 - takeScreenshot: demo-feed
