@@ -1,0 +1,47 @@
+# sc-36034: ${EVENT_ID}'s Team tab (waiting on ${FIRST}'s Move), then the Move panel on ${PLACE}: blank, ${WHO} chosen, then ${MODE}; PUT=yes puts them. N names the shots; LAND=1 turns the tablet first.
+appId: host.exp.Exponent
+---
+- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor
+- extendedWaitUntil: { visible: { id: service.tab.team }, timeout: 30000 }
+- tapOn: { id: service.tab.team }
+- extendedWaitUntil: { visible: { id: 'team.move.${FIRST}' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: ${N}-populated-product
+- runFlow:
+    when: { true: "${typeof PLACE !== 'undefined' && PLACE}" }
+    commands:
+      - scrollUntilVisible: { element: { id: 'team.move.${PLACE}' }, timeout: 10000 }
+      - tapOn: { id: 'team.move.${PLACE}' }
+      - waitForAnimationToEnd: { timeout: 3000 }
+      - extendedWaitUntil: { visible: { id: team.put }, timeout: 10000 }
+      - takeScreenshot: ${N}-sheet-product
+      - tapOn: { id: team.put }
+      - waitForAnimationToEnd: { timeout: 2000 }
+      - extendedWaitUntil: { visible: '{{t:service.team.chooseWho}}', timeout: 10000 }
+      - takeScreenshot: ${N}-blank-product
+- runFlow:
+    when: { true: "${typeof WHO !== 'undefined' && WHO}" }
+    commands:
+      - scrollUntilVisible: { element: { id: 'team.who.${WHO}' }, timeout: 10000 }
+      - tapOn: { id: 'team.who.${WHO}' }
+      - waitForAnimationToEnd: { timeout: 2000 }
+      - extendedWaitUntil: { visible: { id: 'team.mode.(asWell|instead)' }, timeout: 10000 }
+      - takeScreenshot: ${N}-chosen-product
+- runFlow:
+    when: { true: "${typeof MODE !== 'undefined' && MODE}" }
+    commands:
+      - scrollUntilVisible: { element: { id: 'team.mode.${MODE}' }, timeout: 10000 }
+      - tapOn: { id: 'team.mode.${MODE}' }
+      - waitForAnimationToEnd: { timeout: 2000 }
+      - extendedWaitUntil: { visible: { id: team.put }, timeout: 10000 }
+      - takeScreenshot: ${N}-mode-product
+- runFlow:
+    when: { true: "${typeof PUT !== 'undefined' && PUT == 'yes'}" }
+    commands:
+      - scrollUntilVisible: { element: { id: team.put }, timeout: 10000 }
+      - tapOn: { id: team.put }
+      - waitForAnimationToEnd: { timeout: 3000 }
+      - extendedWaitUntil: { notVisible: { id: team.put }, timeout: 10000 }
+      - extendedWaitUntil: { visible: { id: service.tab.team }, timeout: 10000 }
+      - takeScreenshot: ${N}-put-product

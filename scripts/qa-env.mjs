@@ -1543,6 +1543,9 @@ function setup() {
     return;
   }
 
+  step('Maestro');
+  checkMaestro();
+
   step('The simulators');
   if (capture('xcrun', ['--version']) === null) {
     console.log('  no Xcode here');
@@ -3000,6 +3003,44 @@ async function ensureAndroidExpoGo(tools, root) {
   const file = await cachedExpoGo(expoGoApk(versions, expo));
   run(tools.adb, ['-s', emulatorSerial(), 'install', '-r', file], { env: tools.env });
   return true;
+}
+
+// 2.8.0's iOS driver never started under Xcode 26.6 and iOS 26.5, where 2.11.0's does (sc-30091).
+export const MAESTRO_MINIMUM = '2.11.0';
+const MAESTRO_INSTALL = 'curl -fsSL "https://get.maestro.mobile.dev" | bash';
+
+export function maestroVersion(output) {
+  const found = [...String(output ?? '').matchAll(/\b(\d+)\.(\d+)\.(\d+)\b/g)].at(-1);
+  return found ? found.slice(1, 4).map(Number) : null;
+}
+
+export function maestroTooOld(output, minimum = MAESTRO_MINIMUM) {
+  const have = maestroVersion(output);
+  const need = maestroVersion(minimum);
+  if (!have) return true;
+  const differ = have.findIndex((part, i) => part !== need[i]);
+  return differ !== -1 && have[differ] < need[differ];
+}
+
+function checkMaestro() {
+  const binary = maestroBin();
+  if (binary === null) {
+    throw new Error(
+      `Maestro is not installed, and ${MAESTRO_MINIMUM} or later is needed. Install with: ${MAESTRO_INSTALL}`,
+    );
+  }
+  const output = capture(binary, ['--version']);
+  if (maestroVersion(output) === null) {
+    throw new Error(
+      `Maestro printed no version, so it did not run. It needs Java; check \`java -version\`. ${MAESTRO_MINIMUM} or later is needed. Upgrade with: ${MAESTRO_INSTALL}`,
+    );
+  }
+  if (maestroTooOld(output)) {
+    throw new Error(
+      `Maestro ${output.trim()} is older than ${MAESTRO_MINIMUM}. Upgrade with: ${MAESTRO_INSTALL}`,
+    );
+  }
+  console.log(`  ${output.trim()}`);
 }
 
 function maestroBin() {
