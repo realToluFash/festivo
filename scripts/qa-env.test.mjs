@@ -97,6 +97,7 @@ import {
   checkId,
   codeStep,
   databaseCommands,
+  databaseStepName,
   dependencySteps,
   vendorHasLockedPackages,
   composeBatch,
@@ -5196,6 +5197,7 @@ describe('the database, from a checkout', () => {
 
   it('keeps the data, and still recreates the worker after migrating', () => {
     expect(verbs(databaseCommands(console_, ['notification-worker'], true))).toEqual([
+      'console doctrine:database:create',
       'console doctrine:migrations:migrate',
       'compose up',
       ...testDatabase,
@@ -5206,6 +5208,30 @@ describe('the database, from a checkout', () => {
     const commands = databaseCommands(console_, [], false);
     expect(commands.filter(([first]) => first === 'compose')).toEqual([]);
     expect(commands).toHaveLength(6);
+  });
+
+  it('recovers a checkout stopped after the drop: a rerun creates, migrates and restarts the workers', () => {
+    for (const keepData of [false, true]) {
+      const rerun = databaseCommands(console_, ['notification-worker'], keepData);
+      const at = (verb) => rerun.findIndex((args) => args.includes(verb));
+      expect(at('doctrine:database:create')).toBeGreaterThan(-1);
+      expect(at('doctrine:database:create')).toBeLessThan(at('doctrine:migrations:migrate'));
+      expect(rerun.findIndex((args) => args[1] === 'up')).toBeGreaterThan(
+        at('doctrine:migrations:migrate'),
+      );
+    }
+    const keeping = databaseCommands(console_, [], true)[0];
+    expect(keeping).toContain('--if-not-exists');
+  });
+
+  it('names a step that overruns its bound', () => {
+    expect(databaseStepName([...console_, 'doctrine:database:drop', '--force'])).toBe(
+      'doctrine:database:drop',
+    );
+    expect(databaseStepName([...console_, 'doctrine:database:create', '--env=test'])).toBe(
+      'doctrine:database:create (test)',
+    );
+    expect(databaseStepName(['compose', 'stop', 'w'])).toBe('docker compose stop');
   });
 
   it('empties Redis with the database it drops, and never when keeping the data', () => {
