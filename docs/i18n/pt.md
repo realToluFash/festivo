@@ -1080,3 +1080,5 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - **9 dez. 2026. Eliminação de um pedido** (sc-31235). Erase the client's details, «Apagou os dados do cliente»; Delete enquiry, «Eliminou o pedido».
 - **10 dez. 2026. A etiqueta ao arrastar ou redimensionar uma mesa** (sc-147242 para sc-5033, `mobile:seating.dragWhere|dragWidth`). Nome e valor, com as palavras dos campos: «Horizontal {{across}} · Vertical {{down}}», «Largura {{size}}», sem dois pontos. É uma etiqueta junto ao dedo, por isso não usa a forma de frase («na horizontal»), mais comprida.
 - **12 dez. 2026. A contagem da fila à espera de escolha** (sc-153688 para sc-148469, `web:service.queue.line.choice*`, `mobile:service.queue.choice*`). Como em sc-147767: **{{count}} à espera de escolha**, nas três categorias, sem «de» porque não há nome.
+
+- **12 dez. 2026. A contagem de escolhas à mesa** (sc-152733, qa3, `web|mobile:service.going.runOut.askCount_*`). É uma etiqueta com dois pontos que não concorda com o número: «Escolhas à mesa: 1 de 7»; as três formas são iguais.
