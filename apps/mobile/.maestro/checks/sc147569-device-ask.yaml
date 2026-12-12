@@ -1,0 +1,30 @@
+# sc-147569: Settings > Security, opens another device's row (${DEVICE}, a regex of its name) and its Sign out, leaving the Ask's Sign it out on screen for a TalkBack pass.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/security
+- extendedWaitUntil:
+    visible:
+      id: 'security.password'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      text: '${DEVICE}'
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- tapOn:
+    text: '${DEVICE}'
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'security\.device\.[0-9a-f-]+\.signOut'
+    direction: DOWN
+    timeout: 15000
+    centerElement: true
+- tapOn:
+    id: 'security\.device\.[0-9a-f-]+\.signOut'
+- extendedWaitUntil:
+    visible:
+      id: 'security\..*\.confirm'
+    timeout: 10000
+- takeScreenshot: ask

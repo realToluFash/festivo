@@ -1,0 +1,52 @@
+# sc-102956: the bell's rows at the device's text size (set outside the flow), the phone's Notifications screen, scrolled a step at a time. Vars: METRO_URL.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/notifications
+- extendedWaitUntil: { visible: { id: 'notifications.markAllRead' }, timeout: 30000 }
+- runFlow: ../developer-menu-close.yaml
+- runFlow:
+    when: { visible: { id: 'notifications.pushAsk.notNow' } }
+    commands:
+      - scrollUntilVisible: { element: { id: 'notifications.pushAsk.notNow' }, timeout: 15000 }
+      - tapOn: { id: 'notifications.pushAsk.notNow' }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2500, optional: true }
+- takeScreenshot: s00
+- swipe: { start: '50%, 82%', end: '50%, 32%', duration: 1500 }
+- extendedWaitUntil: { visible: { id: 'notifications\.item\..*' }, timeout: 5000 }
+- takeScreenshot: s01
+- swipe: { start: '50%, 82%', end: '50%, 32%', duration: 1500 }
+- extendedWaitUntil: { visible: { id: 'notifications\.item\..*' }, timeout: 5000 }
+- takeScreenshot: s02
+- swipe: { start: '50%, 82%', end: '50%, 32%', duration: 1500 }
+- extendedWaitUntil: { visible: { id: 'notifications\.item\..*' }, timeout: 5000 }
+- takeScreenshot: s03
+- swipe: { start: '50%, 82%', end: '50%, 32%', duration: 1500 }
+- extendedWaitUntil: { visible: { id: 'notifications\.item\..*' }, timeout: 5000 }
+- takeScreenshot: s04
+- swipe: { start: '50%, 82%', end: '50%, 32%', duration: 1500 }
+- extendedWaitUntil: { visible: { id: 'notifications\.item\..*' }, timeout: 5000 }
+- takeScreenshot: s05
+- swipe: { start: '50%, 82%', end: '50%, 32%', duration: 1500 }
+- extendedWaitUntil: { visible: { id: 'notifications\.item\..*' }, timeout: 5000 }
+- takeScreenshot: s06
+- swipe: { start: '50%, 82%', end: '50%, 32%', duration: 1500 }
+- extendedWaitUntil: { visible: { id: 'notifications\.item\..*' }, timeout: 5000 }
+- takeScreenshot: s07
+- swipe: { start: '50%, 82%', end: '50%, 32%', duration: 1500 }
+- extendedWaitUntil: { visible: { id: 'notifications\.item\..*' }, timeout: 5000 }
+- takeScreenshot: s08
+- swipe: { start: '50%, 82%', end: '50%, 32%', duration: 1500 }
+- extendedWaitUntil: { visible: { id: 'notifications\.item\..*' }, timeout: 5000 }
+- takeScreenshot: s09
+- swipe: { start: '50%, 82%', end: '50%, 32%', duration: 1500 }
+- extendedWaitUntil: { visible: { id: 'notifications\.item\..*' }, timeout: 5000 }
+- takeScreenshot: s10
+- swipe: { start: '50%, 82%', end: '50%, 32%', duration: 1500 }
+- extendedWaitUntil: { visible: { id: 'notifications\.item\..*' }, timeout: 5000 }
+- takeScreenshot: s11
+- swipe: { start: '50%, 82%', end: '50%, 32%', duration: 1500 }
+- extendedWaitUntil: { visible: { id: 'notifications\.item\..*' }, timeout: 5000 }
+- takeScreenshot: s12
+- swipe: { start: '50%, 82%', end: '50%, 32%', duration: 1500 }
+- extendedWaitUntil: { visible: { id: 'notifications\.item\..*' }, timeout: 5000 }
+- takeScreenshot: s13

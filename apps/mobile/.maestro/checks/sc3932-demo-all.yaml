@@ -1,0 +1,70 @@
+# sc-3932: every Waiting for credits state of the app demo not yet paired, in ${ORIENT}.
+# Neighbours wait on different ids, so a state that fails to open never passes on the one before.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow:
+    file: sc3932-demo.yaml
+    env:
+      STATE: heldNone
+      WAIT: 'messages.new'
+- runFlow:
+    file: sc3932-demo.yaml
+    env:
+      STATE: heldSent
+      WAIT: 'messages.held.sentLine'
+- runFlow:
+    file: sc3932-demo.yaml
+    env:
+      STATE: heldAsk
+      WAIT: 'messages.held.askOwner'
+- runFlow:
+    file: sc3932-demo.yaml
+    env:
+      STATE: heldSentOne
+      WAIT: 'messages.held.sentLine'
+- runFlow:
+    file: sc3932-demo.yaml
+    env:
+      STATE: heldAskSent
+      WAIT: 'messages.held.askSent'
+- runFlow:
+    file: sc3932-demo.yaml
+    env:
+      STATE: heldSentSms
+      WAIT: 'messages.held.sentLine'
+- runFlow:
+    file: sc3932-demo.yaml
+    env:
+      STATE: heldAskSending
+      WAIT: 'messages.held.askOwner'
+- runFlow:
+    file: sc3932-demo.yaml
+    env:
+      STATE: heldSentSmsOne
+      WAIT: 'messages.held.sentLine'
+- runFlow:
+    file: sc3932-demo.yaml
+    env:
+      STATE: heldAskSentOne
+      WAIT: 'messages.held.askSent'
+- runFlow:
+    file: sc3932-demo.yaml
+    env:
+      STATE: heldSentBoth
+      WAIT: 'messages.held.sentLine'
+- runFlow:
+    file: sc3932-demo.yaml
+    env:
+      STATE: heldAskFailed
+      WAIT: 'messages.held.askFailed'
+- runFlow:
+    file: sc3932-demo.yaml
+    env:
+      STATE: heldSentBothSame
+      WAIT: 'messages.held.sentLine'
+- runFlow:
+    file: sc3932-demo.yaml
+    env:
+      STATE: heldArrived
+      WAIT: 'messages.held.notInApp'

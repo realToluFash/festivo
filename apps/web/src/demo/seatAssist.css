@@ -1,0 +1,288 @@
+/* sc-3993: the seating chips, the cost line under them, and the seating proposal card in sc-3982's panel beside Seating. Colours are tokens, so a scheme recolours it. */
+
+.sa-chips {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+  margin-bottom: var(--spaceMd);
+}
+
+.sa-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spaceXs);
+}
+
+.sa-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  min-height: 32px;
+  padding: var(--spaceXxs) var(--spaceMd);
+  border-radius: var(--radiusPill);
+  background: var(--colorCard);
+  box-shadow: inset 0 0 0 1.5px var(--colorControlBorder);
+  color: var(--colorInk);
+  font: var(--typeSmallStrong);
+  text-align: start;
+}
+
+.sa-chip:hover {
+  background: var(--colorInset);
+}
+
+.sa-chip > svg {
+  flex: none;
+  color: var(--colorAccent);
+}
+
+.sa-cost {
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: var(--typeSmall);
+}
+
+.sa-instead {
+  display: flex;
+  gap: var(--spaceSm);
+  margin: 0;
+  padding: var(--spaceMd);
+  border: 1px solid var(--colorInsetBorder);
+  border-radius: var(--radiusInset);
+  background: var(--colorInset);
+  font: var(--typeSmallStrong);
+}
+
+.sa-instead > svg,
+.sa-said > svg,
+.sa-stale > svg,
+.sa-line > svg,
+.sa-reason > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.sa-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceMd);
+  padding: var(--spaceLg);
+  border: var(--borderCard);
+  border-radius: var(--radiusInset);
+  background: var(--colorCard);
+}
+
+.sa-card.is-ended {
+  border-color: var(--colorInsetBorder);
+  background: var(--colorInset);
+}
+
+.sa-top {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXxs);
+}
+
+.sa-first,
+.sa-line {
+  margin: 0;
+  font: var(--typeBodyStrong);
+}
+
+.sa-line {
+  display: flex;
+  gap: var(--spaceSm);
+}
+
+.sa-rest {
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: var(--typeSmall);
+}
+
+.sa-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sa-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXs);
+  padding: var(--spaceMd);
+  border-radius: var(--radiusInset);
+  overflow-wrap: break-word;
+}
+
+/* sc-4019's Proposed look on the card too: a dashed amber edge, with the word Proposed under the names. */
+.sa-row.is-pending {
+  border: 1.6px dashed var(--colorAttention);
+}
+
+.sa-row.is-accepted {
+  border: 1px solid var(--colorInsetBorder);
+  background: var(--colorInset);
+}
+
+.sa-row.is-stale {
+  border: 1px solid var(--colorAttentionBorder);
+  background: var(--colorAttentionTint);
+}
+
+.sa-row.is-gone {
+  padding: var(--spaceSm) var(--spaceMd);
+  background: var(--colorInset);
+}
+
+.sa-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--spaceXxs) var(--spaceSm);
+}
+
+.sa-table {
+  margin: 0;
+  font: var(--typeBodyStrong);
+}
+
+.sa-count {
+  color: var(--colorInkSecondary);
+  font: var(--typeSmall);
+  font-variant-numeric: tabular-nums;
+}
+
+.sa-seated {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXxs);
+  color: var(--colorAccentText);
+  font: var(--typeSmallStrong);
+  font-variant-numeric: tabular-nums;
+}
+
+.sa-names {
+  margin: 0;
+  font: var(--typeSmallStrong);
+}
+
+.sa-proposed {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--spaceXs);
+  color: var(--colorAttentionText);
+  font: var(--typeSmallStrong);
+}
+
+.sa-dash {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 1.6px dashed var(--colorAttention);
+  border-radius: 50%;
+}
+
+.sa-why {
+  margin: 0;
+  color: var(--colorInk);
+  font: var(--typeSmall);
+}
+
+.sa-label {
+  font-weight: 600;
+}
+
+.sa-stale,
+.sa-said {
+  display: flex;
+  gap: var(--spaceSm);
+  margin: 0;
+  font: var(--typeSmallStrong);
+}
+
+.sa-stale > svg {
+  color: var(--colorAttention);
+}
+
+.sa-said {
+  color: var(--colorInk);
+  font: var(--typeSmall);
+}
+
+.sa-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--spaceLg);
+}
+
+.sa-acts > button {
+  margin-inline: 0;
+}
+
+.sa-sub {
+  margin: 0 0 var(--spaceXs);
+  font: var(--typeSmallStrong);
+}
+
+.sa-out > ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sa-out li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-wrap: break-word;
+}
+
+.sa-who {
+  font: var(--typeSmallStrong);
+}
+
+.sa-reason {
+  display: flex;
+  gap: var(--spaceXs);
+  color: var(--colorInk);
+  font: var(--typeSmall);
+}
+
+.sa-reason > svg {
+  color: var(--colorAttention);
+}
+
+.sa-card-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceSm);
+}
+
+.sa-demo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--spaceLg);
+}
+
+.sa-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceSm);
+  margin: 0 0 var(--spaceMd);
+  padding: var(--spaceSm) var(--spaceMd);
+  border: 1px solid var(--colorAttentionBorder);
+  border-radius: var(--radiusInset);
+  background: var(--colorAttentionTint);
+  color: var(--colorInk);
+  font: var(--typeSmallStrong);
+}

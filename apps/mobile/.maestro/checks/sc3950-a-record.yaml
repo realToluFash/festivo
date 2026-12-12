@@ -1,0 +1,7 @@
+# sc-3950: Guests A, the host records an agreement.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow:
+    file: sc3950-host-record.yaml
+    env: { GUEST_ID: '${G_REC}', SEARCH: '${S_REC}' }
