@@ -710,6 +710,7 @@
     "service.ask_guest_invalid": "Ese invitado no está esperando una elección sobre ese elemento, o ya se le ha preguntado.",
     "service.answer_guest_invalid": "Ese invitado no tiene ninguna pregunta abierta sobre ese elemento ni una respuesta propia que cambiar.",
     "service.replacement_guest_invalid": "Este invitado nunca tuvo ese elemento.",
+    "service.replacement_final": "This guest was changed when the item ran out before, and that replacement is final.",
     "staff.cant_make_it_started": "Este turno ya ha empezado, así que no se ha cambiado nada.",
     "staff.cant_make_it_over": "Este evento ya ha terminado, así que no se ha cambiado nada.",
     "validation.plan_ask_limit": "Indique uno de los límites del plan.",
