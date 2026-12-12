@@ -524,7 +524,7 @@
 }
 
 .hig-waiter-line {
-  flex: 1 1 12rem;
+  flex: 1 1 min(12rem, 100% - var(--sizeAvatar) - var(--spaceMd));
   min-width: 0;
   font: var(--typeSmall);
 }
@@ -756,7 +756,7 @@
   padding: 0;
 }
 
-/* From 641 px a Queue row wraps by its column, never inside its own words: in a card under 444 px the moves go under the words, every row at once, and keep to the right edge (sc-156471). */
+/* From 641 px a Queue row wraps by its column, never inside its own words: in a card under 444 px the moves go under the words, every row at once, and keep to the right edge. Build the queue's Save goes under Cancel when the two do not fit (sc-156471). */
 @media (width > 40rem) {
   .hig-scroll .queue-row {
     flex-wrap: wrap;
@@ -779,6 +779,10 @@
 
   .hig-scroll .queue-tag > svg {
     flex: none;
+  }
+
+  .hig-scroll .queue-build-foot {
+    flex-wrap: wrap;
   }
 }
 
@@ -803,11 +807,12 @@
   }
 }
 
-/* 641 to 960 px (sc-60699, sc-156471): one column in the grid's own order, and the course's counts two by two. */
+/* 641 to 960 px (sc-60699, sc-156471): one column in the grid's own order, in every state, each card the page's full width, and the course's counts two by two. */
 @media (40rem < width <= 60rem) {
   .hig-grid {
     display: flex;
     flex-direction: column;
+    align-items: stretch;
   }
 
   .hig-counts {

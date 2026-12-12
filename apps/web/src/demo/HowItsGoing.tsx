@@ -36,7 +36,7 @@ import {
 } from './howItsGoing.ts';
 import './howItsGoing.css';
 import { QueueBody } from './Queue.tsx';
-import { type QueueState, select as selectQueue } from './queue.ts';
+import { goOnline, type QueueState, select as selectQueue } from './queue.ts';
 import { AskCount, RunOutPanel } from './RunOutPanel.tsx';
 import { RunOutRoom } from './RunOutRoom.tsx';
 import {
@@ -260,6 +260,9 @@ function HowItsGoing({ name }: { name: ServiceStateName }) {
       <div className="visually-hidden" aria-live="polite">
         {ro?.say ?? ''}
       </div>
+      <div className="visually-hidden" aria-live="polite">
+        {queue?.say ?? ''}
+      </div>
       <section className="hig-demo" aria-labelledby="hig-demo-heading">
         <h2 id="hig-demo-heading" className="hig-label">
           Try it · the board’s own switches, not in the product
@@ -279,15 +282,16 @@ function HowItsGoing({ name }: { name: ServiceStateName }) {
           <button
             className="button demo-dense"
             type="button"
-            onClick={() =>
+            onClick={() => {
               act({
                 ...state,
                 online: !state.online,
                 refused: '',
                 say: '',
                 runOut: ro == null ? null : { ...ro, refused: '' },
-              })
-            }
+              });
+              if (queue != null) setQueue(goOnline(queue, !state.online));
+            }}
           >
             {state.online ? 'Go offline' : 'Back online'}
           </button>

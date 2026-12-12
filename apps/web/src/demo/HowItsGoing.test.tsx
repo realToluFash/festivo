@@ -386,6 +386,17 @@ describe('/demo/how-its-going with Queue on the page (sc-156471)', () => {
     fireEvent.click(within(first()).getByRole('button', { name: /down$/u }));
     expect(within(first()).getByRole('strong').textContent).not.toBe(name);
     expect(button(`Move ${name} up`)).toBeTruthy();
+    expect(screen.getByText(new RegExp(`^${name ?? ''} moved to 2 of \\d+$`, 'u'))).toBeTruthy();
+  });
+
+  it('refuses a move offline, as /demo/queue does', async () => {
+    await open('queue');
+    fireEvent.click(button('Go offline') as HTMLElement);
+    const first = () => within(queueCard()).getAllByRole('listitem')[0] as HTMLElement;
+    const name = within(first()).getByRole('strong').textContent;
+    fireEvent.click(within(first()).getByRole('button', { name: /down$/u }));
+    expect(within(first()).getByRole('strong').textContent).toBe(name);
+    expect(within(queueCard()).getByText('Changing the queue needs a connection.')).toBeTruthy();
   });
 
   it('stands Queue and its own section list under Start service before service starts', async () => {
@@ -399,10 +410,15 @@ describe('/demo/how-its-going with Queue on the page (sc-156471)', () => {
     const sheet = stylesheet(import.meta.dirname, 'howItsGoing.css');
     const narrow = mediaBlock('(40rem < width <= 60rem)', sheet);
     expect(cssRule('.hig-grid', narrow)).toContain('flex-direction: column');
+    expect(cssRule('.hig-grid', narrow)).toContain('align-items: stretch');
     expect(cssRule('.hig-count-list', narrow)).toContain('repeat(2, minmax(0, 1fr))');
     const wide = mediaBlock('(width > 40rem)', sheet);
     expect(cssRule('.hig-scroll .queue-row', wide)).toContain('flex-wrap: wrap');
     expect(cssRule('.hig-scroll .queue-row > .queue-what', wide)).toContain('flex: 1 1 15rem');
     expect(cssRule('.hig-scroll .queue-controls', wide)).toContain('margin-left: auto');
+    expect(cssRule('.hig-scroll .queue-build-foot', wide)).toContain('flex-wrap: wrap');
+    expect(cssRule('.hig-waiter-line', sheet)).toContain(
+      'flex: 1 1 min(12rem, 100% - var(--sizeAvatar) - var(--spaceMd))',
+    );
   });
 });
