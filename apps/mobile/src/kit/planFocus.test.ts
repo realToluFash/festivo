@@ -179,17 +179,14 @@ function walk(
   return seen;
 }
 
-/** `PLAN_END` is closed unless the plan's last stop holds focus, as the room has it. */
 function closedFrom(shown: readonly string[], focused: string): Set<string> {
   return planEndOpen(shown, focused) ? new Set() : new Set([PLAN_END]);
 }
 
-/** A landing on `PLAN_END` is handed on at once, as the room does, by the last stop heard leaving. */
 function handedOn(shown: readonly string[], was: string, landed: string): string {
   return landed === PLAN_END ? pastPlanEnd(shown, HEARD.includes(was) ? was : null)! : landed;
 }
 
-/** FocusFinder's search for Down or Up, a model and not the platform: the ScrollView searches the page first, and the tab bar, under the page and at its left, is found when nothing in the page is. A candidate in the beam beats one out of it, then the nearer by FocusFinder's weighted distance. */
 function arrow(
   screen: { page: readonly string[]; at: ReadonlyMap<string, Rect> },
   stops: readonly string[],
