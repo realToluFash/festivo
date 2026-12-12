@@ -11383,5 +11383,28 @@
       "other": "Autre",
       "plate": "Changer une assiette"
     }
+  },
+  "assistant": {
+    "title": "Assistant",
+    "knows": "Knows: {{event}} › {{area}}",
+    "close": "Close the assistant",
+    "aiLine": "This is AI and can be wrong. It suggests changes; you decide.",
+    "explainsOnly": "I can answer questions here, but I do not draft or change anything.",
+    "input": "Ask about this event",
+    "ask": "Ask",
+    "you": "You asked",
+    "answered": "The assistant answered",
+    "lookedAt": "Looked at:",
+    "lookedAtNothing": "nothing from this event",
+    "unseen": "a guest you can’t see",
+    "working": "Working… {{duration}}",
+    "busy": "The assistant is busy right now. Your question has been kept.",
+    "refused": "The assistant cannot answer that.",
+    "failed": "The assistant could not answer. Your question has been kept.",
+    "tryAgain": "Try again",
+    "unavailable": "The assistant is not available right now.",
+    "offline": "You are offline. Your question has been kept.",
+    "full": "This conversation is full. Start again to ask more.",
+    "startAgain": "Start again"
   }
 }
