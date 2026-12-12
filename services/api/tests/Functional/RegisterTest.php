@@ -52,6 +52,8 @@ final class RegisterTest extends ApiTestCase
      */
     private const string GOOD_PASSWORD = 'a decent passphrase';
 
+    private const int TIMINGS_PER_PATH = 7;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -78,24 +80,39 @@ final class RegisterTest extends ApiTestCase
         self::assertNull(self::service(UserRepository::class)->findOneByPrimaryEmailAddress('new.person@example.com'), 'no account until the code');
     }
 
-    /** Both hash the password and queue one email with the same writes, so both cost the same; the first start warms the path. */
+    /** Both hash the password and queue one email with the same writes, so both cost the same once each path has run untimed. */
     #[Test]
     public function aTakenAddressAnswersInTheTimeANewOneDoes(): void
     {
         $this->owner('taken@example.com');
         $registrations = self::service(PendingRegistrations::class);
-        $time = static function (callable $attempt): float {
+        $time = static function (string $address) use ($registrations): float {
             $start = \hrtime(true);
-            $attempt();
+            $registrations->start($address, 'Somebody', self::GOOD_PASSWORD, 'en');
 
             return (\hrtime(true) - $start) / 1e6;
         };
 
-        $registrations->start('warm@example.com', 'Warm', self::GOOD_PASSWORD, 'en');
-        $new = $time(static fn () => $registrations->start('fresh@example.com', 'Fresh', self::GOOD_PASSWORD, 'en'));
-        $taken = $time(static fn () => $registrations->start('taken@example.com', 'Taken', self::GOOD_PASSWORD, 'en'));
+        $time('warm@example.com');
+        $time('taken@example.com');
 
-        self::assertLessThan(2.0, Math\maxva($new, $taken) / Math\maxva(1.0, Math\minva($new, $taken)), Str\format('new %.1fms, taken %.1fms', $new, $taken));
+        $new = [];
+        $taken = [];
+
+        foreach (Vec\range(1, self::TIMINGS_PER_PATH) as $round) {
+            $new[] = $time(Str\format('fresh%d@example.com', $round));
+            $taken[] = $time('taken@example.com');
+        }
+
+        $newMedian = Math\median($new);
+        $takenMedian = Math\median($taken);
+        $listed = static fn (array $timings): string => Str\join(Vec\map($timings, static fn (float $ms): string => Str\format('%.1f', $ms)), ', ');
+
+        self::assertLessThan(
+            2.0,
+            Math\maxva($newMedian, $takenMedian) / Math\maxva(1.0, Math\minva($newMedian, $takenMedian)),
+            Str\format('new %s ms, median %.1fms; taken %s ms, median %.1fms', $listed($new), $newMedian, $listed($taken), $takenMedian),
+        );
     }
 
     #[Test]
