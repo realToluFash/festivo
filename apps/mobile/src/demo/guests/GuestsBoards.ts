@@ -84,7 +84,10 @@ const GUESTS: Record<GuestsState, Board> = {
   guestViewer: ['a guest, Can view', 'Names and replies, nothing else: no Send reminder'],
   guestLoading: ['a guest loading', 'The card and rows in Sunk'],
   notFound: ['a guest no longer there', 'This guest is not on this list'],
-  repliesClosed: ['replies closed', 'Let them change their reply is the step'],
+  repliesClosed: [
+    'replies closed',
+    'Let them change their reply is the step; Send reminder stays and reopens nothing (sc-155983)',
+  ],
   repliesClosedViewer: ['replies closed, Can view', 'Replies closed on Wed, Nov 4, and no step'],
   reopened: ['one reply reopened', 'They can answer until the event starts'],
   saved: ['saved', 'Back on the guest, Saved'],

@@ -12,7 +12,15 @@ import {
 import { PICKABLE } from '../messages/ToSample.ts';
 import { shownEvent } from '../events/EventsModel.ts';
 import { sampleEvent } from '../events/EventsSample.ts';
-import { type GuestsState, clockOf, eventOf, guestOf, guestsAt, roleOf } from './GuestsModel.ts';
+import {
+  type GuestsState,
+  areaStart,
+  clockOf,
+  eventOf,
+  guestOf,
+  guestsAt,
+  roleOf,
+} from './GuestsModel.ts';
 import { remindOffered } from './SendReminder.ts';
 
 const ENDS = '2026-11-07T15:00:00Z';
@@ -81,6 +89,20 @@ describe('Send reminder on a guest’s details (sc-155983)', () => {
     expect(draftChip(m.draft ?? blankDraft())).toBe('Choose guests · 1');
   });
 
+  it('is offered after the Reply by date, and sending it leaves their reply closed', () => {
+    const sent = run(
+      startOf(null, false),
+      { type: 'remind', name: 'Dr Emeka Nwosu' },
+      { type: 'subject', text: 'Saturday' },
+      { type: 'body', text: 'Hoping you can make it' },
+      { type: 'send' },
+    );
+
+    expect(guestOf('repliesClosed')).toBe('emeka');
+    expect(sent.draft?.step).toBe('check');
+    expect(areaStart('repliesClosed').replies).toBe('closed');
+  });
+
   it('shows on the demo’s states as the boards caption them', () => {
     const offered = (state: GuestsState) => {
       const now = clockOf(state);
@@ -95,7 +117,7 @@ describe('Send reminder on a guest’s details (sc-155983)', () => {
       );
     };
 
-    for (const state of ['guest', 'remindPaused', 'remindFinished'] as const)
+    for (const state of ['guest', 'repliesClosed', 'remindPaused', 'remindFinished'] as const)
       expect(offered(state), state).toBe(true);
     for (const state of [
       'guestComing',
