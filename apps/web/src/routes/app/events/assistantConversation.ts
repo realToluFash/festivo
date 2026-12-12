@@ -1,4 +1,5 @@
 import type { AssistantMessage } from '@soirely/api-client';
+import { unitFormat } from '@soirely/domain';
 
 const PREFIX = 'soirely:assistant:';
 
@@ -97,8 +98,7 @@ export function retryAfterMs(header: string | null | undefined, now = Date.now()
 
 /** Whole seconds in the locale's own short unit and spacing (CLDR via Intl), never a hard-coded "s". */
 export function durationWords(seconds: number, locale: string): string {
-  return new Intl.NumberFormat(locale, {
-    style: 'unit',
+  return unitFormat(locale, {
     unit: 'second',
     unitDisplay: 'short',
     maximumFractionDigits: 0,
