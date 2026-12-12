@@ -12,7 +12,14 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 import en from '../i18n/locales/en.json';
 
-import { answerRefusal, askNews, askOptions, askTitle, seatShowsChoices } from './askWords.ts';
+import {
+  answerRefusal,
+  askNews,
+  askOptions,
+  askTitle,
+  openAskNow,
+  seatShowsChoices,
+} from './askWords.ts';
 
 beforeAll(() =>
   init({
@@ -218,5 +225,22 @@ describe('what Next says of its asks (sc-59426)', () => {
     const { said } = askNews(askNews(null, [ask('14|chicken', 2)]).said, []);
 
     expect(askNews(said, [ask('14|chicken', 1)]).line).toBe('14|chicken: ask 1');
+  });
+});
+
+describe('the ask open on Next once it ends (sc-59426)', () => {
+  it('stays open while it is listed, and nothing opens by itself', () => {
+    expect(openAskNow('14|chicken', ['14|chicken', '14|fish'], true)).toBe('14|chicken');
+    expect(openAskNow(null, ['14|fish'], true)).toBeNull();
+  });
+
+  it('closes back to the list while other asks are open', () => {
+    expect(openAskNow('14|chicken', ['14|fish'], true)).toBeNull();
+    expect(openAskNow('14|chicken', ['14|fish'], false)).toBeNull();
+  });
+
+  it('stays on a phone’s page to say no asks are open once there are none, and closes on a tablet', () => {
+    expect(openAskNow('14|chicken', [], true)).toBe('14|chicken');
+    expect(openAskNow('14|chicken', [], false)).toBeNull();
   });
 });

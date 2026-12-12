@@ -132,6 +132,17 @@ export function askNews(
   };
 }
 
+/** The ask still open once Next's asks are `asks`: one that has ended closes, but on a phone the last one's page stays to say no asks are open. */
+export function openAskNow(
+  open: string | null,
+  asks: readonly string[],
+  phone: boolean,
+): string | null {
+  if (open == null || asks.includes(open)) return open;
+
+  return phone && asks.length === 0 ? open : null;
+}
+
 /** What a refused answer says: the plate started from Dishing on, the item back, or a try again. */
 export function answerRefusal(
   t: TFunction,

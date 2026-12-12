@@ -31,7 +31,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
-import { type AskNews, askNews, askTitle } from '../kit/askWords.ts';
+import { type AskNews, askNews, askTitle, openAskNow } from '../kit/askWords.ts';
 import { blockName } from '../kit/blockName.ts';
 import { itemName } from '../kit/goingWords.ts';
 import { heldRunOutLine, heldRunOutResult, landedLine, runOutChoices } from '../kit/runOutWords.ts';
@@ -519,6 +519,8 @@ export function NextScreen({
   const portrait = kind === 'tabletPortrait';
   const side = phone ? tokens.sizeHitPhonePrimary : tokens.sizeHit;
   const opened = view.asks.find((one) => askKey(one) === openAsk) ?? null;
+  const stillOpen = openAskNow(openAsk, view.asks.map(askKey), phone);
+  if (stillOpen !== openAsk) setOpenAsk(stillOpen);
   const openCourse =
     opened == null ? null : (read.courses.find((one) => one.course.id === opened.courseId) ?? null);
   const askPane =
@@ -593,7 +595,7 @@ export function NextScreen({
     );
   }
 
-  if (phone && openAsk != null) {
+  if (phone && stillOpen != null) {
     return (
       <View style={[styles.page, { paddingTop: insets.top }]}>
         <ScrollView contentContainerStyle={[styles.body, styles.bodyPhone]} testID="next.askPage">
