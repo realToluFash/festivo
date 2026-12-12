@@ -45,4 +45,13 @@ describe('an ask’s card on Next (sc-59426)', () => {
     expect(block(ask, 'AskKicker')).toContain('<View style={styles.kicker}>');
     expect(ask).toMatch(/\n {2}kicker: \{[^}]*backgroundColor: tokens\.colorAttentionTint/u);
   });
+
+  it('marks the open one Open beside the pane, and holds the ask inside it when opened in place', () => {
+    const card = block(ask, 'AskCard');
+    const next = read('./NextScreen.tsx');
+
+    expect(card).toContain('{current && !inPlace && <OpenMark />}');
+    expect(card).toContain('<View style={styles.inPlace}>{children}</View>');
+    expect(next).toContain("{layout === 'portrait' && open ? askPane : null}");
+  });
 });
