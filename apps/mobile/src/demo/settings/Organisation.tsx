@@ -32,7 +32,6 @@ import {
   organisationStateOf,
   SAMPLE_DETAILS,
   SEND_MS,
-  UK_DETAILS,
 } from './OrganisationModel.ts';
 import { DETAILS_WORDS, OWNERSHIP_WORDS } from './OrganisationWords.ts';
 import { managesOrganisation, memberLooking, VIEWER_ORGANISATION } from './sample.ts';
@@ -83,7 +82,7 @@ function OrganisationPage({ start, manages }: { start: OrganisationStart; manage
   const locale = formattingLocale('en', getLocales()[0]?.languageTag);
   const calls = useMemo(() => sampleCalls(start, locale), [start, locale]);
   const [details, setDetails] = useState<OrganisationDetails>({
-    ...(start.country == null ? SAMPLE_DETAILS : UK_DETAILS),
+    ...SAMPLE_DETAILS,
     ...(start.currencyBlank && { currency: '' }),
     ...(start.timezone != null && { timezone: start.timezone }),
   });
@@ -310,7 +309,6 @@ function OrganisationPage({ start, manages }: { start: OrganisationStart; manage
           open={editing}
           opening={opening}
           zone={editVisit === 0 ? start.zone : null}
-          pickedCountry={editVisit === 0 ? (start.country?.picked ?? null) : null}
           opener={cardStep}
           onSave={(values) =>
             new Promise((resolve) => {

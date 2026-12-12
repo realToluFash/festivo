@@ -46,9 +46,9 @@ export function TermsReady({
   ask?: TermsAsk | null;
   onClose: () => void;
   onCreated: () => void;
-  /** Where Back goes; sc-150522's demo closes the walk, sc-150613's goes back to its own step 2. */
+  /** Where Back goes; by default it closes the walk. */
   onBack?: () => void;
-  /** Cancel asks "Discard" first, as the product's walk does; sc-150613's step 3 is one walk with its steps 1 and 2. */
+  /** Cancel asks "Discard" first, as the product's walk does. */
   asksDiscard?: boolean;
 }) {
   const { host } = useContext(LayersContext);

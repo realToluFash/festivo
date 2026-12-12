@@ -26,13 +26,6 @@ import { useLayout } from '../layout/useLayout.ts';
 import { CreateWalkWindow, type WalkOpening, deviceNow } from '../components/CreateWalkWindow.tsx';
 import { TermsReadyWindow } from './termsAtFounding/TermsReadyWindow.tsx';
 import type { TermsMode } from './termsAtFounding/terms.ts';
-import { NotAvailableWindow } from './countryNotAvailable/NotAvailableWindow.tsx';
-import {
-  type NotAvailableOpening,
-  type NotAvailableState,
-  backFromReady,
-  openingOf,
-} from './countryNotAvailable/rules.ts';
 import { inModal } from '../kit/anchoredMenu.ts';
 import { type Walk, type WalkAnswer, freshWalk } from '../kit/createWalk.ts';
 import {
@@ -132,7 +125,6 @@ export function OrgSwitcherProvider({
   state,
   create = null,
   terms = null,
-  notAvailable = null,
   none = false,
   invited = false,
   place = null,
@@ -147,8 +139,6 @@ export function OrgSwitcherProvider({
   create?: CreateState | null;
   /** ?terms=: step 3 is sc-150522's, with the Terms line or with none while the Terms are unpublished, `name` its name. */
   terms?: { mode: TermsMode; name: string } | null;
-  /** ?create=country-not-available…: step 2 with Nigeria chosen, sc-150613's, drawn alone. */
-  notAvailable?: NotAvailableState | null;
   /** ?orgs=none: Folake in no organisation. */
   none?: boolean;
   /** With none, ?state=invitations: her two invitations waiting. */
@@ -317,15 +307,6 @@ export function OrgSwitcherProvider({
     };
   }, []);
   const onCancelWalk = useCallback(() => setWalkOpen(false), []);
-  const [refusing, setRefusing] = useState<NotAvailableOpening | null>(null);
-  const [readying, setReadying] = useState<Walk | null>(null);
-
-  useEffect(() => {
-    if (notAvailable == null) return undefined;
-    const wait = setTimeout(() => setRefusing(openingOf(notAvailable)), OPEN_AFTER_MS);
-
-    return () => clearTimeout(wait);
-  }, [notAvailable]);
   const onCreated = useCallback(
     (walk: Walk) => {
       const place = foundedPlace(walk);
@@ -384,7 +365,6 @@ export function OrgSwitcherProvider({
     [t],
   );
   const termsUp = terms != null && walking?.walk.step === 3 && walkOpen;
-  const nigeriaUp = refusing != null || readying != null;
   const switcher = useMemo<Switcher>(
     () => ({
       register,
@@ -402,12 +382,12 @@ export function OrgSwitcherProvider({
   return (
     <SwitcherContext.Provider value={switcher}>
       <SwitchedProvider slot={slot} switched={switched}>
-        {terms == null && notAvailable == null ? (
+        {terms == null ? (
           children
         ) : (
           <View
             style={styles.fill}
-            importantForAccessibility={termsUp || nigeriaUp ? 'no-hide-descendants' : 'auto'}
+            importantForAccessibility={termsUp ? 'no-hide-descendants' : 'auto'}
           >
             {children}
           </View>
@@ -437,39 +417,6 @@ export function OrgSwitcherProvider({
           onAnswer={(invite, yes) => answerInvite(invite.id, yes)}
           onAsk={() => setSession(ask(store.session))}
           onNotNow={() => setSession(notNow(store.session))}
-        />
-      )}
-      {refusing != null && (
-        <NotAvailableWindow
-          opening={refusing}
-          email={VIEWER.email}
-          currencies={SAMPLE_CURRENCIES}
-          statusBar={statusBar}
-          onOnward={(walk) => {
-            setRefusing(null);
-            setReadying({ ...walk, step: 3, refusal: null });
-          }}
-          onClose={() => setRefusing(null)}
-        />
-      )}
-      {readying != null && (
-        <TermsReadyWindow
-          walk={readying}
-          terms="unpublished"
-          asksDiscard
-          email={VIEWER.email}
-          currencies={SAMPLE_CURRENCIES}
-          statusBar={statusBar}
-          create={sendWalk}
-          onBack={() => {
-            setReadying(null);
-            setRefusing(backFromReady(readying));
-          }}
-          onClose={() => setReadying(null)}
-          onCreated={(made) => {
-            setReadying(null);
-            onCreated(made);
-          }}
         />
       )}
       {walking != null &&

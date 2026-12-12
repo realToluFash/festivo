@@ -21,7 +21,6 @@ export function SelectRow({
   labelled = false,
   wrong = false,
   pickerRef,
-  line = null,
   testID,
 }: {
   label: string;
@@ -38,8 +37,6 @@ export function SelectRow({
   wrong?: boolean;
   /** Where a refusal naming it sends the screen reader. */
   pickerRef?: RefObject<ViewInstance | null>;
-  /** The line under it, which a screen reader reads with it when the line itself is hidden. */
-  line?: string | null;
   testID: string;
 }) {
   const own = useRef<ViewInstance>(null);
@@ -62,7 +59,6 @@ export function SelectRow({
               ? `${label}, ${country.name}, ${country.dial}`
               : `${label}, ${named(country, withCallingCode)}`
         }
-        accessibilityHint={line ?? undefined}
         aria-invalid={wrong}
         testID={testID}
       >

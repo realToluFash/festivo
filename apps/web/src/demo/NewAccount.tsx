@@ -7,8 +7,6 @@ import { offField } from '../offField.ts';
 import { BoardPage, HaveAccount, OrLine, Providers, SignedInAs } from './BoardPage.tsx';
 import { NEW_ORG } from './createOrg.ts';
 import { ManagedBanner } from './managed.tsx';
-import { NIGERIAN_BROWSER, notAvailableLine, startingCountry } from './notAvailable.ts';
-import { NotAvailableLine } from '../components/NotAvailableLine.tsx';
 import { TermsLine } from './TermsLine.tsx';
 import { Notice as Refusal } from '../components/Notice.tsx';
 import {
@@ -488,15 +486,6 @@ const TERMS_STATES: Record<string, { organisation: string; terms: TermsMode; ask
   'terms-refused': { organisation: NEW_ORG.name, terms: 'line', ask: 'refused' },
 };
 
-/** sc-150613's states: opened in an English (Nigeria) browser, Save and continue pressed there, and pressed with a blank organisation name and a short number too (three lines at once, frame 19). */
-const NOT_AVAILABLE_STATES: Record<string, { saved: boolean; three?: boolean }> = {
-  'country-not-available': { saved: false },
-  'country-not-available-saved': { saved: true },
-  'country-not-available-three': { saved: true, three: true },
-};
-
-const SHORT_NUMBER = '7400 12';
-
 const DOMAIN = SAMPLE.email.split('@')[1] ?? '';
 
 /** sc-68's "You are not in an organisation", where a managed sign-up with nothing to join ends. */
@@ -524,46 +513,32 @@ export function Details({
   const [offer, setOffer] = useState<Offer | 'declined' | null>(offered ?? null);
   const [pressed, setPressed] = useState<Answer | null>(null);
   const opening = TERMS_STATES[state];
-  const nigerian = NOT_AVAILABLE_STATES[state];
-  const three = nigerian?.three === true;
   const [name, setName] = useState(flow.name);
-  const [organisation, setOrganisation] = useState(
-    opening?.organisation ?? (nigerian?.saved === true && !three ? SAMPLE.organisation : ''),
-  );
+  const [organisation, setOrganisation] = useState(opening?.organisation ?? '');
   const termsAsk = opening?.ask ?? null;
   const [lined, setLined] = useState(linedAtOpening(termsAsk));
   const [refused, setRefused] = useState(termsAsk === 'refused');
   const refuses = useRef(refusesFirst(termsAsk));
   const terms = opening?.terms ?? 'line';
-  const [startedOn] = useState(() =>
-    startingCountry(nigerian == null ? navigator.languages : NIGERIAN_BROWSER, SAMPLE.country),
+  const [country, setCountry] = useState<string>(SAMPLE.country);
+  const [phone, setPhone] = useState(() =>
+    followCountry({ code: '', picked: false }, SAMPLE.country),
   );
-  const [country, setCountry] = useState<string>(startedOn);
-  const [chosen, setChosen] = useState(false);
-  const [phone, setPhone] = useState(() => followCountry({ code: '', picked: false }, startedOn));
-  const [number, setNumber] = useState(refusedAtOpening || three ? SHORT_NUMBER : '');
+  const [number, setNumber] = useState(refusedAtOpening ? '7400 12' : '');
   const [lines, setLines] = useState(() =>
-    refusedAtOpening
-      ? detailsLines(name, '', SHORT_NUMBER, SAMPLE.country)
-      : three
-        ? detailsLines(flow.name, '', SHORT_NUMBER, startedOn)
-        : {},
+    refusedAtOpening ? detailsLines(name, '', '7400 12', SAMPLE.country) : {},
   );
   const [busy, after] = useBusy();
   const founds = !managed && !accepted && offer !== 'company';
   const termsShown = founds && terms === 'line' && lined;
   const nameField = useRef<HTMLInputElement>(null);
   const organisationField = useRef<HTMLInputElement>(null);
-  const countryField = useRef<HTMLSelectElement>(null);
   const numberField = useRef<HTMLInputElement>(null);
-  const countryLine = founds ? notAvailableLine(country) : null;
 
   useEffect(() => {
     if (refusedAtOpening) organisationField.current?.focus();
-    if (three) organisationField.current?.focus();
-    else if (nigerian?.saved === true) countryField.current?.focus();
     if (arrival != null && nameField.current?.value === '') nameField.current.focus();
-  }, [refusedAtOpening, arrival, nigerian, three]);
+  }, [refusedAtOpening, arrival]);
 
   function ask(): void {
     if (busy) return;
@@ -603,11 +578,9 @@ export function Details({
         ? nameField
         : found.organisation != null
           ? organisationField
-          : countryLine != null
-            ? countryField
-            : found.number != null
-              ? numberField
-              : null;
+          : found.number != null
+            ? numberField
+            : null;
     if (first != null) {
       first.current?.focus();
       return;
@@ -718,18 +691,14 @@ export function Details({
                     )}
                   </div>
 
-                  <div className={fieldClass(countryLine != null)}>
+                  <div className="demo-field">
                     <label htmlFor="country">Country</label>
                     <select
-                      ref={countryField}
                       className="demo-input demo-select"
                       id="country"
                       value={country}
-                      aria-invalid={countryLine != null}
-                      aria-describedby={countryLine == null ? undefined : 'country-line'}
                       onChange={(event) => {
                         setCountry(event.target.value);
-                        setChosen(true);
                         setPhone((was) => followCountry(was, event.target.value));
                       }}
                     >
@@ -739,9 +708,6 @@ export function Details({
                         </option>
                       ))}
                     </select>
-                    {countryLine != null && (
-                      <NotAvailableLine id="country-line" line={countryLine} announce={chosen} />
-                    )}
                   </div>
                 </>
               )}

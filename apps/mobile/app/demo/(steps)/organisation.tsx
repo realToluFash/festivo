@@ -19,13 +19,6 @@ import { COUNTRY_BLANK, startCountry } from '../../../src/demo/signUpChecks.ts';
 import { tokens } from '../../../src/theme/tokens.ts';
 import { TermsLine } from '../../../src/demo/termsAtFounding/TermsLine.tsx';
 import { TermsRefused } from '../../../src/demo/termsAtFounding/TermsRefused.tsx';
-import { COUNTRIES, type Country } from '../../../src/demo/countries.ts';
-import { NotAvailableLine } from '../../../src/demo/countryNotAvailable/NotAvailableLine.tsx';
-import {
-  detailsFocus,
-  detailsStart,
-  notAvailableLine,
-} from '../../../src/demo/countryNotAvailable/rules.ts';
 import {
   FOUNDED_LANDING,
   type TermsAsk,
@@ -109,19 +102,12 @@ function WaitingToJoin({ onWithdrawn }: { onWithdrawn: () => void }) {
 
 /** After withdrawing, laid out as the product's `FoundOrganisation`: labels over the fields, and Save and continue in the content under Country with sc-150522's line over it, naming no organisation (pm, #153042), unless ?terms=unpublished; a save refused for the Terms (sc-158263) keeps every field, its words over the line. */
 function FoundOrganisation() {
-  const params = useLocalSearchParams<{ region?: string; terms?: string; country?: string }>();
-  const { region, terms } = params;
+  const { region, terms } = useLocalSearchParams<{ region?: string; terms?: string }>();
   const [ask, setAsk] = useState(() => termsAskOf(termsModeOf(terms)));
   const [told, setTold] = useState<object | undefined>(undefined);
-  const opening = detailsStart(region, params.country);
   // sc-158263's states are about a press that reached the API, so they open with a name to press with.
-  const [name, setName] = useState(() =>
-    ask.refuses || ask.told ? termsNameOf(terms) : opening.announce ? SAMPLE.organisation : '',
-  );
-  const [country, setCountry] = useState(() => opening.code ?? startCountry(region)?.code ?? '');
-  const [announce, setAnnounce] = useState(opening.announce);
-  const [answer, setAnswer] = useState<object | undefined>(undefined);
-  const refused = notAvailableLine(country);
+  const [name, setName] = useState(() => (ask.refuses || ask.told ? termsNameOf(terms) : ''));
+  const [country, setCountry] = useState(() => startCountry(region)?.code ?? '');
   const [blank, setBlank] = useState(false);
   const [noCountry, setNoCountry] = useState(false);
   const [press, setPress] = useState<{ refusal: TermsAsk | null } | null>(null);
@@ -147,15 +133,10 @@ function FoundOrganisation() {
   function found(): void {
     setAsk(termsPressed(ask));
     const nameBlank = name.trim() === '';
-    const first = detailsFocus({ nameBlank, country: country === '' ? null : country });
     setBlank(nameBlank);
     setNoCountry(country === '');
-    if (refused != null) {
-      setAnnounce(true);
-      setAnswer({});
-    }
-    if (first === 'name') focusChecked(field);
-    else if (first === 'country') focusPicker(picker);
+    if (nameBlank) focusChecked(field);
+    else if (country === '') focusPicker(picker);
     else setPress({ refusal: termsRefusal(ask) });
   }
 
@@ -190,24 +171,13 @@ function FoundOrganisation() {
             onChange={(code) => {
               setCountry(code);
               setNoCountry(false);
-              setAnnounce(true);
-              setAnswer({});
             }}
             disabled={saving}
-            wrong={noCountry || refused != null}
+            wrong={noCountry}
             pickerRef={picker}
-            line={refused}
             testID="demo.country"
           />
         </Field>
-        {refused != null && (
-          <NotAvailableLine
-            words={refused}
-            announce={announce}
-            answer={answer}
-            testID="demo.country.notAvailable"
-          />
-        )}
       </View>
       <View style={styles.foot}>
         {ask.told && <TermsRefused answer={told} gap="xs" />}
@@ -225,29 +195,17 @@ function FoundOrganisation() {
 
 /** The organisation on its own step: its name, and its country set from the phone's region; Continue founds it, so sc-150522's Terms line sits over it, naming no organisation (pm, #153042), unless ?terms=unpublished; a Continue refused for the Terms (sc-158263) stays on the step, its words over the line. */
 function OwnOrganisation() {
-  const params = useLocalSearchParams<{
+  const { via, region, terms } = useLocalSearchParams<{
     via?: string;
     region?: string;
     terms?: string;
-    country?: string;
   }>();
-  const { via, region, terms } = params;
   const short = via === 'google';
-  const opening = detailsStart(region, params.country);
-  const [name, setName] = useState(() =>
-    terms != null ? termsNameOf(terms) : opening.announce ? SAMPLE.organisation : '',
-  );
+  const [name, setName] = useState(() => (terms == null ? '' : termsNameOf(terms)));
   const [ask, setAsk] = useState(() => termsAskOf(termsModeOf(terms)));
   const [told, setTold] = useState<object | undefined>(undefined);
   const [refusing, setRefusing] = useState<TermsAsk | null>(null);
-  const [country, setCountry] = useState<Country | null>(() =>
-    opening.code == null
-      ? startCountry(region)
-      : (COUNTRIES.find((one) => one.code === opening.code) ?? null),
-  );
-  const [announce, setAnnounce] = useState(opening.announce);
-  const [answer, setAnswer] = useState<object | undefined>(undefined);
-  const refused = notAvailableLine(country?.code);
+  const [country, setCountry] = useState(() => startCountry(region));
   const [blank, setBlank] = useState(false);
   const [noCountry, setNoCountry] = useState(false);
   const field = useRef<TextInputInstance>(null);
@@ -267,18 +225,13 @@ function OwnOrganisation() {
   function next(): void {
     setAsk(termsPressed(ask));
     const nameBlank = name.trim() === '';
-    const first = detailsFocus({ nameBlank, country: country?.code ?? null });
     setBlank(nameBlank);
     setNoCountry(country == null);
-    if (refused != null) {
-      setAnnounce(true);
-      setAnswer({});
-    }
-    if (first === 'name') {
+    if (nameBlank) {
       field.current?.focus();
       return;
     }
-    if (first === 'country') {
+    if (country == null) {
       focusPicker(picker);
       return;
     }
@@ -339,25 +292,12 @@ function OwnOrganisation() {
           onChange={(chosen) => {
             setCountry(chosen);
             setNoCountry(false);
-            setAnnounce(true);
-            setAnswer({});
           }}
-          wrong={noCountry || refused != null}
+          wrong={noCountry}
           pickerRef={picker}
-          line={refused}
           testID="demo.country"
         />
         {noCountry && <Says words={COUNTRY_BLANK} />}
-        {refused != null && (
-          <View style={styles.line}>
-            <NotAvailableLine
-              words={refused}
-              announce={announce}
-              answer={answer}
-              testID="demo.country.notAvailable"
-            />
-          </View>
-        )}
       </View>
     </DemoScreen>
   );
@@ -413,7 +353,6 @@ const styles = StyleSheet.create({
   foot: { gap: tokens.spaceXs },
   first: { marginTop: tokens.space3xl },
   next: { marginTop: tokens.spaceXxl },
-  line: { marginTop: tokens.spaceSm },
   form: { gap: tokens.space3xl },
   fields: { gap: tokens.spaceXl },
   managed: { marginTop: tokens.space3xl, gap: tokens.spaceXl },

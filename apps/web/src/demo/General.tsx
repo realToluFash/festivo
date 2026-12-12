@@ -75,11 +75,9 @@ export function General({ viewer, state, tell }: { viewer: Viewer; state: string
   const navigate = useNavigate();
   const locale = useMemo(() => formattingLocale('en', navigator.language), []);
   const [start] = useState(() => generalStart(state, viewer));
-  const [details, setDetails] = useState({
-    ...SAMPLE_DETAILS,
-    ...(start.timezone == null ? {} : { timezone: start.timezone }),
-    ...(start.savedCountry == null ? {} : { countryCode: start.savedCountry }),
-  });
+  const [details, setDetails] = useState(
+    start.timezone == null ? SAMPLE_DETAILS : { ...SAMPLE_DETAILS, timezone: start.timezone },
+  );
   const [said, setSaid] = useState(start.said);
   const [role, setRole] = useState(start.role);
   const [editing, setEditing] = useState(start.dialog === 'details');
