@@ -17,7 +17,7 @@ onFlowComplete:
       - tapOn: { point: '18%,10%' }
       - waitForAnimationToEnd
 - runFlow: ../sign-out.yaml
-- runFlow: ../sign-in.yaml
+- runFlow: ../batch/sign-in-form.yaml
 - openLink: ${METRO_URL}/--/events/${EV}
 - extendedWaitUntil: { visible: 'QA Seating Gala', timeout: 40000 }
 - runScript:

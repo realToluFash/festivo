@@ -30,10 +30,10 @@ onFlowComplete:
 - extendedWaitUntil: { notVisible: { id: 'seating\.print\.open' }, timeout: 20000 }
 - openLink: ${METRO_URL}/--/events/${EV}?area=seating
 - extendedWaitUntil: { visible: { id: 'seating\.print\.open' }, timeout: 90000 }
-- extendedWaitUntil: { visible: 'qa3-never-there', timeout: 3000, optional: true }
+- extendedWaitUntil: { visible: { id: 'seating\.offline' }, timeout: 30000 }
 - takeScreenshot: offline
 - tapOn: { id: 'seating\.print\.open' }
-- extendedWaitUntil: { visible: { id: 'seating\.paper\.usual' }, timeout: 10000 }
+- extendedWaitUntil: { visible: { id: 'seating\.print\.offline' }, timeout: 10000 }
 - waitForAnimationToEnd
 - takeScreenshot: printOffline
 - tapOn: { id: 'seating\.sheet\.close' }
