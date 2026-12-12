@@ -4490,7 +4490,25 @@
       "no_pork": "sem porco",
       "no_beef": "sem carne de vaca",
       "no_alcohol": "sem álcool"
-    }
+    },
+    "allergyName": {
+      "gluten": "Alergia ao glúten",
+      "crustaceans": "Alergia a crustáceos",
+      "eggs": "Alergia ao ovo",
+      "fish": "Alergia ao peixe",
+      "peanuts": "Alergia ao amendoim",
+      "soybeans": "Alergia à soja",
+      "milk": "Alergia ao leite",
+      "tree_nuts": "Alergia a frutos de casca rija",
+      "celery": "Alergia ao aipo",
+      "mustard": "Alergia à mostarda",
+      "sesame": "Alergia ao sésamo",
+      "sulphites": "Alergia a sulfitos",
+      "lupin": "Alergia ao tremoço",
+      "molluscs": "Alergia a moluscos",
+      "other": "Outra alergia"
+    },
+    "otherAllergyOf": "Outra alergia · {{what}}"
   },
   "guestGroups": {
     "groups": "Grupos",
@@ -9107,6 +9125,21 @@
       "moveFailed": "Não foi possível passar. Tente novamente.",
       "tryAgain": "Tentar novamente",
       "modes": "Também ou Em vez disso"
+    },
+    "runOut": {
+      "held": "{{item}}: esgotado · à espera do chefe de sala",
+      "heldAsking": "{{item}}: esgotado · a perguntar à mesa",
+      "now": "Agora: {{item}}",
+      "without": "Sem {{item}}"
+    },
+    "ask": {
+      "now": "Agora",
+      "dishing": "O prato de {{name}} já está a ser empratado, por isso não pode mudar. Nada mudou.",
+      "said": "{{name}}: {{choice}}",
+      "change": "Alterar",
+      "changeSaid": "Alterar a resposta de {{name}}",
+      "cancel": "Cancelar",
+      "cancelSaid": "Cancelar e manter a resposta de {{name}}"
     }
   },
   "checkIn": {

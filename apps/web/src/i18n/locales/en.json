@@ -4279,7 +4279,25 @@
       "no_pork": "pork-free",
       "no_beef": "beef-free",
       "no_alcohol": "alcohol-free"
-    }
+    },
+    "allergyName": {
+      "gluten": "Gluten allergy",
+      "crustaceans": "Crustacean allergy",
+      "eggs": "Egg allergy",
+      "fish": "Fish allergy",
+      "peanuts": "Peanut allergy",
+      "soybeans": "Soya allergy",
+      "milk": "Milk allergy",
+      "tree_nuts": "Tree nut allergy",
+      "celery": "Celery allergy",
+      "mustard": "Mustard allergy",
+      "sesame": "Sesame allergy",
+      "sulphites": "Sulphite allergy",
+      "lupin": "Lupin allergy",
+      "molluscs": "Mollusc allergy",
+      "other": "Other allergy"
+    },
+    "otherAllergyOf": "Other allergy · {{what}}"
   },
   "guestGroups": {
     "groups": "Groups",
@@ -8610,6 +8628,21 @@
       "moveFailed": "That move didn’t go through. Try again.",
       "tryAgain": "Try again",
       "modes": "As well or Instead"
+    },
+    "runOut": {
+      "held": "{{item}} has run out · waiting for the floor lead",
+      "heldAsking": "{{item}} has run out · asking at the table",
+      "now": "Now {{item}}",
+      "without": "Without {{item}}"
+    },
+    "ask": {
+      "now": "Now",
+      "dishing": "{{name}}’s plate is Dishing now, so it can’t change. Nothing changed.",
+      "said": "{{name}}: {{choice}}",
+      "change": "Change",
+      "changeSaid": "Change {{name}}’s answer",
+      "cancel": "Cancel",
+      "cancelSaid": "Cancel, keep {{name}}’s answer"
     }
   },
   "checkIn": {
