@@ -122,7 +122,7 @@ export function useRunMove({
       const again =
         error instanceof ApiError && error.status === 412 && now != null
           ? now
-          : error instanceof ApiError && error.status === 409
+          : error instanceof ApiError && (error.status === 409 || error.status === 404)
             ? await api.schedule(eventId).catch(() => null)
             : null;
       if (again == null) {

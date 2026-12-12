@@ -2088,6 +2088,25 @@ describe('Move on the Schedule (sc-3894)', () => {
     ).toEqual(['Cancel · Esc']);
   });
 
+  it('on a 404, reads the schedule again and says the item was deleted', async () => {
+    let gone = false;
+    await toTheEnd({
+      'GET /api/events/ev_1/schedule': () =>
+        json({ schedule: schedule(gone ? [WELCOME, DANCE, SPEECHES] : TRACK) }),
+      [MOVES]: () => {
+        gone = true;
+        return problem('not_found', 404);
+      },
+    });
+    await act(async () => {
+      fireEvent.click(within(dialog()).getByRole('button', { name: 'Move' }));
+    });
+
+    expect((await within(dialog()).findByRole('alert')).textContent).toBe(
+      'Dinner was deleted after Move was opened. Nothing was moved.',
+    );
+  });
+
   it('on a 412, says nothing was moved and lists what moves now', async () => {
     const longer = { ...SPEECHES, lengthMinutes: 60, version: 2 };
     await toTheEnd({

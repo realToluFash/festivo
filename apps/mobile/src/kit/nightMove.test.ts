@@ -363,6 +363,7 @@ describe('what a refused move shows', () => {
   it('reads the schedule again on a 409, and keeps the list when the request never reached the API', () => {
     expect(moveRefusalOf(problem(409, 'item_started'), night())).toEqual({ kind: 'gone' });
     expect(moveRefusalOf(problem(409, 'place_not_offered'), night())).toEqual({ kind: 'gone' });
+    expect(moveRefusalOf(problem(404, 'not_found'), night())).toEqual({ kind: 'gone' });
     expect(moveRefusalOf(new Error('offline'), night())).toEqual({ kind: 'offline' });
     expect(
       moveStepOf(night(), {

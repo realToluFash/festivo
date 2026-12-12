@@ -94,7 +94,7 @@ export function moveRefusalOf(error: unknown, schedule: Schedule): MoveRefusal {
 
     return now == null ? { kind: 'gone' } : { kind: 'stale', schedule: now };
   }
-  if (error.status === 409) return { kind: 'gone' };
+  if (error.status === 409 || error.status === 404) return { kind: 'gone' };
   if (error.is('move_outside'))
     return {
       kind: 'outside',

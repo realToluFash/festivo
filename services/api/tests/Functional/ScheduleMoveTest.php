@@ -256,6 +256,21 @@ final class ScheduleMoveTest extends ApiTestCase
     }
 
     #[Test]
+    public function aMovedItemDeletedFirstIs404(): void
+    {
+        $this->evening();
+        $seen = $this->seen();
+        $cake = $this->idOf('Cake');
+        $this->as($this->owner, 'DELETE', $this->items($cake));
+        $before = $this->starts();
+
+        $refused = $this->as($this->owner, 'POST', $this->items($cake) . '/moves', ['to' => 'after', 'after' => $this->idOf('Dinner'), 'seen' => $seen]);
+
+        self::assertSame(404, $this->statusCode(), Json\encode($refused));
+        self::assertSame($before, $this->starts());
+    }
+
+    #[Test]
     public function withoutManageThereIsNoMove(): void
     {
         $this->evening();

@@ -779,6 +779,32 @@ describe('Move on the night (sc-3894)', () => {
     );
   });
 
+  it('says the item was deleted when the API answers its Move with a 404', async () => {
+    let gone = false;
+    await cakeAfterSpeeches({
+      [MOVES]: () => {
+        gone = true;
+        return new Response(
+          JSON.stringify({
+            type: 'https://soirely.com/errors/not_found',
+            title: 'not_found',
+            status: 404,
+          }),
+          { status: 404, headers: { 'Content-Type': 'application/problem+json' } },
+        );
+      },
+      'GET /api/events/ev_1/schedule': () =>
+        json({ schedule: schedule(gone ? [ARRIVE, DINNER, SPOKEN, DANCE] : GAP) }),
+    });
+    await act(async () => {
+      fireEvent.click(within(panel()).getByRole('button', { name: 'Move' }));
+    });
+
+    expect((await within(panel()).findByRole('alert')).textContent).toBe(
+      'Cake cutting was deleted after Move was opened. Nothing was moved.',
+    );
+  });
+
   it.each([
     [
       'the item before it starts, so it is Next',
