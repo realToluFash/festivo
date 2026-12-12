@@ -199,11 +199,11 @@
 
 /* From 641 px the Show switch goes onto a second line, or more, when its buttons do not fit, between buttons and in their order, and no button shrinks below its words (sc-159873). A label wider than the whole row breaks only at its spaces. */
 @media (width > 40rem) {
-  .queue-main > .rk-views {
+  .team-views {
     flex-wrap: wrap;
   }
 
-  .queue-main > .rk-views > .rk-view {
+  .team-views > .rk-view {
     flex: none;
     max-width: 100%;
     overflow-wrap: normal;
