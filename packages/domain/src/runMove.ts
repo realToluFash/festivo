@@ -160,7 +160,6 @@ export function withChanges(
   });
 }
 
-/** sc-1404's flag on the planned times the move leaves, read from the event's earliest start so the clock plays no part. */
 export function moveCollisions(
   schedule: Schedule,
   id: string,
@@ -212,17 +211,12 @@ function lastStarted(track: readonly ScheduleItem[]): number {
   return last;
 }
 
-/** An open Move: its item, the place chosen, and what came back from the API since. */
 export interface MoveOpen {
   id: string;
   place: MovePlace | null;
-  /** A 412, a 409 or a live update came back: what shows is the schedule as it now stands. */
   stale: boolean;
-  /** The API's 422: each item it would start outside the event's times. */
   refused: MoveChange[] | null;
-  /** Move was pressed and the request never reached the API. */
   offline: boolean;
-  /** The track's versions what shows was worked out from. */
   seen: string;
 }
 
@@ -246,7 +240,6 @@ export function moveOpened(
   return { id, place, stale: false, refused: null, offline: false, seen: moveSeen(items, id) };
 }
 
-/** The 422's list as changes, each from the start it had when Move was pressed. */
 export function refusedChanges(
   items: readonly ScheduleItem[],
   refused: readonly { id: string; title: string; startsAt: string }[],
