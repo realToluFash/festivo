@@ -21,7 +21,7 @@ import {
   guestsAt,
   roleOf,
 } from './GuestsModel.ts';
-import { remindOffered } from './SendReminder.ts';
+import { leavesTo, remindOffered, stillOpen, wayBackOf } from './SendReminder.ts';
 
 const ENDS = '2026-11-07T15:00:00Z';
 const event = (phase: string) => ({ phase, concludedAt: null, endsAt: ENDS });
@@ -130,5 +130,82 @@ describe('Send reminder on a guest’s details (sc-155983)', () => {
       'remindLongFinished',
     ] as const)
       expect(offered(state), state).toBe(false);
+  });
+});
+
+describe('The way back from a reminder (sc-155983)', () => {
+  const reminded = () => {
+    const before = startOf(null, false);
+    const m = reduce(before, { type: 'remind', name: 'Dr Emeka Nwosu' });
+
+    return { m, way: wayBackOf('emeka', before, m) };
+  };
+
+  it('returns to the guest from their reminder, before and after it is sent', () => {
+    const { m, way } = reminded();
+    const sent = run(
+      m,
+      { type: 'subject', text: 'Saturday' },
+      { type: 'body', text: 'Hoping you can make it' },
+      { type: 'send' },
+    );
+
+    expect(leavesTo(way, m)).toBe('emeka');
+    expect(leavesTo(way, sent)).toBe('emeka');
+  });
+
+  it('gives a New message opened after it the usual way back to Messages', () => {
+    const { m, way } = reminded();
+    let sent = run(
+      m,
+      { type: 'subject', text: 'Saturday' },
+      { type: 'body', text: 'Hoping you can make it' },
+      { type: 'send' },
+      { type: 'confirm' },
+    );
+    for (let tick = 0; tick < 60 && sent.draft?.step !== 'sent'; tick += 1)
+      sent = reduce(sent, { type: 'tick' });
+
+    expect(sent.draft?.step).toBe('sent');
+    expect(leavesTo(way, run(sent, { type: 'newMessage' }))).toBeNull();
+  });
+
+  it('keeps it when New reopens the reminder still being written, as New reopens any half-written message', () => {
+    const { m, way } = reminded();
+
+    expect(leavesTo(way, run(m, { type: 'open', open: null }, { type: 'newMessage' }))).toBe(
+      'emeka',
+    );
+  });
+
+  it('is not given to the Messages list, nor to a reminder for a guest Choose guests doesn’t list', () => {
+    const { m, way } = reminded();
+    const before = startOf(null, false);
+
+    expect(leavesTo(way, run(m, { type: 'open', open: null }))).toBeNull();
+    expect(leavesTo(null, m)).toBeNull();
+    expect(wayBackOf('emeka', before, before)).toBeNull();
+  });
+
+  it('lasts while the guest’s details stay open, and ends once they close or another guest opens', () => {
+    const { way } = reminded();
+
+    expect(stillOpen(way, 'emeka')).toBe(way);
+    expect(stillOpen(way, null)).toBeNull();
+    expect(stillOpen(way, 'nadia')).toBeNull();
+    expect(stillOpen(null, 'emeka')).toBeNull();
+  });
+
+  it('chooses Yusuf Ibrahim, once marked as invited, and nobody for a name Choose guests doesn’t list', () => {
+    const yusuf = PICKABLE.find((guest) => guest.name === 'Yusuf Ibrahim');
+    const chosen = (name: string) => {
+      const audience = reduce(startOf(null, false), { type: 'remind', name }).draft?.audience;
+
+      return audience?.kind === 'who' ? audience.chosen : [];
+    };
+
+    expect(yusuf).toBeDefined();
+    expect(chosen('Yusuf Ibrahim')).toEqual([yusuf?.id]);
+    expect(chosen('Nobody On The List')).toEqual([]);
   });
 });

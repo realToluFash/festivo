@@ -1388,13 +1388,19 @@ export function reduce(m: Messages, action: Action): Messages {
 
       return { ...next, open: { kind: 'draft' }, picking: false };
     }
-    case 'remind':
-      return readsOnly(m)
-        ? m
-        : reduce(
-            { ...fresh(m, null, 'all'), open: { kind: 'draft' }, picking: false },
-            { type: 'audience', audience: chosenAudience([idOf(action.name)]) },
-          );
+    case 'remind': {
+      if (readsOnly(m)) return m;
+      const opened: Messages = {
+        ...fresh(m, null, 'all'),
+        open: { kind: 'draft' },
+        picking: false,
+      };
+      const id = idOf(action.name);
+
+      return id === ''
+        ? opened
+        : reduce(opened, { type: 'audience', audience: chosenAudience([id]) });
+    }
     case 'followUp':
       return readsOnly(m) ? m : followedUp(m, action.base);
     case 'openThread': {

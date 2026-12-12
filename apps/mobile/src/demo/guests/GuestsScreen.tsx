@@ -136,6 +136,7 @@ export function GuestsScreen({
   onRemind,
   onMakeLive,
   openOn = null,
+  onShown,
   seats,
 }: {
   state: GuestsState | null;
@@ -158,6 +159,8 @@ export function GuestsScreen({
   onMakeLive: () => void;
   /** sc-145124: the guest whose details open first, from Seating's guest states on a tablet. */
   openOn?: string | null;
+  /** sc-155983: the guest whose details are open, or null, each time that changes. */
+  onShown?: ((open: string | null) => void) | undefined;
   /** sc-145124: a guest's Seat card (sc-4027), drawn by Seating's demo. */
   seats?: Readonly<Record<string, ReactNode>>;
 }) {
@@ -194,6 +197,7 @@ export function GuestsScreen({
   const [phase, setPhase] = useState(start.phase);
   const [offline, setOffline] = useState(start.offline);
   const [open, setOpen] = useState<string | null>(openOn ?? start.open);
+  useEffect(() => onShown?.(open), [open, onShown]);
   const [guestPhase, setGuestPhase] = useState(start.guestPhase);
   const [overlay, setOverlay] = useState(start.overlay);
   const [round, setRound] = useState(0);
