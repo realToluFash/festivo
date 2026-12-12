@@ -23,6 +23,7 @@ DOCKER_EVERY_SECONDS = 30 * 60
 # About 8s on a healthy daemon; a hung one is asked again in half an hour, not waited on.
 DOCKER_SECONDS = 20
 BUILD_CACHE_GB = 20
+DOCKER_FULL_SHARE = 0.1
 SWEEP_SECONDS = 24 * 60 * 60
 STACK_SECONDS = 30
 SIZE = re.compile(r"([\d.]+)\s*([kMGT]?B)", re.I)
@@ -70,6 +71,66 @@ def build_cache_gb():
         if row.get("Type") == "Build Cache":
             return gigabytes(row.get("Size"))
     return None
+
+
+def docker_df():
+    """What takes the space in Docker, as `{"Images": ("114.3GB", "73.5GB"), ...}`, size then
+    reclaimable, or None when Docker does not answer."""
+    try:
+        out = subprocess.run(["docker", "system", "df", "--format", "{{json .}}"],
+                             capture_output=True, text=True, timeout=DOCKER_SECONDS).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    rows = {}
+    for line in out.splitlines():
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        rows[row.get("Type")] = (row.get("Size", "?"), (row.get("Reclaimable") or "?").split(" ")[0])
+    return rows or None
+
+
+def vm_disk_gb():
+    """`(free, total)` in GB of the disk the Docker daemon writes to, which on Docker Desktop is
+    its VM's disk and not the host's; None when it cannot be read (no daemon, no local alpine)."""
+    try:
+        out = subprocess.run(["docker", "run", "--rm", "--pull=never", "alpine", "df", "-Pk", "/"],
+                             capture_output=True, text=True, timeout=DOCKER_SECONDS).stdout
+        fields = out.strip().splitlines()[-1].split()
+        return int(fields[3]) / 1e6, int(fields[1]) / 1e6
+    except (OSError, subprocess.TimeoutExpired, IndexError, ValueError):
+        return None
+
+
+def prune_build_cache():
+    """Clears Docker's build cache and nothing else: no image, container or volume."""
+    try:
+        subprocess.run(["docker", "builder", "prune", "-af"], capture_output=True, text=True,
+                       timeout=600)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+
+def docker_disk_finding(name, floor, disk, usage, prune):
+    """The item for a nearly full Docker VM disk, after clearing the build cache; None while
+    it has room."""
+    measured = disk()
+    if not measured:
+        return None
+    free, total = measured
+    if free >= max(floor or 0, total * DOCKER_FULL_SHARE):
+        return None
+    before = usage() or {}
+    prune()
+    now_free = (disk() or (free, total))[0]
+    held = usage() or {}
+    taken = ", ".join(f"{kind.lower()} {size} ({back} reclaimable)"
+                      for kind, (size, back) in held.items()) or "not read"
+    cleared = f"the build cache was cleared ({before.get('Build Cache', ('?',))[0]} before)"
+    return (f"Docker Desktop's VM disk on {name} has {now_free:.0f} GB free of "
+            f"{total:.0f} GB (it had {free:.0f} GB); {cleared}. It holds: {taken}. "
+            "Images, containers and volumes are never removed without the owner")
 
 
 def stack_problem(role):
@@ -474,7 +535,8 @@ def disk_period(db, name, now, dry_run=False):
     return period
 
 
-def checks(db, config, now=None, cache=None, free=None, largest=None, dry_run=False):
+def checks(db, config, now=None, cache=None, free=None, largest=None, dry_run=False,
+           vm=None, usage=None, prune=None):
     """What needs this machine's ops now, kept for the work it becomes."""
     now = now or time.time()
     cache, free = cache or build_cache_gb, free or machine.free_gb
@@ -521,6 +583,19 @@ def checks(db, config, now=None, cache=None, free=None, largest=None, dry_run=Fa
         found.append({"key": "build-cache", "urgent": True, "period": int(now // SWEEP_SECONDS),
                       "reason": f"Docker's build cache is {seen['gb']:.0f} GB on {name}: "
                                 "`just prune-build-cache`"})
+    vm_seen = store.get_meta(db, "docker_vm") or {}
+    if not dry_run and now - vm_seen.get("at", 0) >= DOCKER_EVERY_SECONDS:
+        text = docker_disk_finding(name, floor, vm or vm_disk_gb, usage or docker_df,
+                                   prune or prune_build_cache)
+        period = int(now // SWEEP_SECONDS)
+        if text:
+            vm_seen = {"at": now, "period": period, "text": text}
+        else:
+            vm_seen = {"at": now}
+        store.set_meta(db, "docker_vm", vm_seen)
+    if vm_seen.get("text"):
+        found.append({"key": "docker-disk", "urgent": True, "period": vm_seen["period"],
+                      "reason": vm_seen["text"]})
     wedged = desktop.finding(db)
     if wedged:
         found.append({"key": wedged["key"], "urgent": True, "period": wedged["period"],

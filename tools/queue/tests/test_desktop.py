@@ -65,7 +65,7 @@ class Watched(unittest.TestCase):
 
     def items(self, now):
         found = local.checks(self.db, {"machine": "tolu-linux", "minFreeGb": 0}, now,
-                             cache=lambda: 1.0, free=lambda _: 100.0)
+                             cache=lambda: 1.0, free=lambda _: 100.0, vm=lambda: None)
         return [item for item in work.machine_items({"machine": "tolu-linux", "found": found})
                 if ":docker-desktop:" in item["fingerprint"]]
 
