@@ -1,17 +1,18 @@
-import { countryChoices, deviceCountry, isNotReleased as isNotAvailable } from '@soirely/domain';
+import { deviceCountry } from '@soirely/domain';
 
-export { isNotReleased as isNotAvailable } from '@soirely/domain';
+import { rowOf } from './countryRows.ts';
 
-export const NIGERIAN_BROWSER = ['en-NG'] as const;
-export const LAGOS = 'Africa/Lagos';
+export const NOT_AVAILABLE_LINE = 'Soirely isn’t available in this country.';
 
-const NAMES = new Map(countryChoices('en').map(({ code, name }) => [code, name]));
+export const CUBAN_BROWSER = ['es-CU'] as const;
+export const HAVANA = 'America/Havana';
+
+export function isNotAvailable(code: string | null | undefined): boolean {
+  return !rowOf((code ?? '').trim().toUpperCase()).sold;
+}
 
 export function notAvailableLine(code: string | null): string | null {
-  if (code == null || !isNotAvailable(code)) return null;
-  const upper = code.trim().toUpperCase();
-
-  return `Soirely isn’t available in ${NAMES.get(upper) ?? upper}.`;
+  return isNotAvailable(code) ? NOT_AVAILABLE_LINE : null;
 }
 
 /** General refuses a change to such a country; one the organisation already has stays and saves. */

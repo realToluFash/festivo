@@ -147,7 +147,7 @@ export function OrgSwitcherProvider({
   create?: CreateState | null;
   /** ?terms=: step 3 is sc-150522's, with the Terms line or with none while the Terms are unpublished, `name` its name. */
   terms?: { mode: TermsMode; name: string } | null;
-  /** ?create=country-not-available…: step 2 with Nigeria chosen, sc-150613's, drawn alone. */
+  /** ?create=country-not-available…: step 2 with Cuba chosen (sc-150613, sc-158854), drawn alone. */
   notAvailable?: NotAvailableState | null;
   /** ?orgs=none: Folake in no organisation. */
   none?: boolean;
