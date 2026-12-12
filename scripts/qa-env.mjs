@@ -4933,7 +4933,7 @@ function hostLoad() {
 
 export function loadWarning(load = loadavg()[0], count = cpus().length) {
   if (!(load > 0) || !(count > 0) || load <= count) return null;
-  return `Host ${load.toFixed(1)} on ${count} CPUs: a timeout in this batch may be the host, not the product.`;
+  return `Host ${loadLine(load, count)}: a timeout in this batch may be the host, not the product.`;
 }
 
 // A check holds Event View's reads by pausing the API once the list has loaded. Each move waits

@@ -4760,10 +4760,10 @@ describe('the clocks a wait on the API stops', () => {
 describe('the host load warning', () => {
   it('speaks above the CPU count, and not at it', () => {
     expect(loadWarning(17, 16)).toBe(
-      'Host 17.0 on 16 CPUs: a timeout in this batch may be the host, not the product.',
+      'Host load 17.0 on 16 CPUs: a timeout in this batch may be the host, not the product.',
     );
     expect(loadWarning(38.2, 16)).toBe(
-      'Host 38.2 on 16 CPUs: a timeout in this batch may be the host, not the product.',
+      'Host load 38.2 on 16 CPUs: a timeout in this batch may be the host, not the product.',
     );
     expect(loadWarning(16, 16)).toBeNull();
     expect(loadWarning(3, 16)).toBeNull();
