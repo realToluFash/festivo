@@ -11,14 +11,16 @@ use App\Domain\Billing\Meter\Model\MeteredUse;
 use App\Enum\PriceGap;
 use App\Enum\UsageKind;
 use App\Enum\WhatsAppCategory;
+use DateTimeImmutable;
 use Psl\Vec;
 
-/** Credits per unit of a use in a unit-cost version (sc-3928): the version's own figure, or for a text to a country it leaves out, the formula on Twilio's list price (sc-148721). */
+/** Credits per unit of a use in a unit-cost version (sc-3928): the version's own figure, or for a country it leaves out, the formula on Twilio's list price of a text (sc-148721) or Meta's rate card for WhatsApp (sc-149052). */
 final readonly class UnitPricer
 {
     public function __construct(
         private Catalogue $catalogue,
         private SmsPriceBook $smsPriceBook,
+        private WhatsAppPriceBook $whatsAppPriceBook,
     ) {
     }
 
@@ -69,11 +71,11 @@ final readonly class UnitPricer
     }
 
     /**
-     * A message settling as a kind it was not reserved as: the reservation's version prices it, or the first later one that does (sc-3929, 26 Oct).
+     * A message settling as a kind it was not reserved as: the reservation's version prices it, or the first later one that does (sc-3929, 26 Oct), or else the WhatsApp rate card in force at the reserve (sc-149052).
      *
      * @return array{UnitCosts, int} the version that priced it, and the price
      */
-    public function fromVersion(UnitCosts $version, MeteredUse $use): array
+    public function fromVersion(UnitCosts $version, MeteredUse $use, DateTimeImmutable $reservedAt): array
     {
         foreach ($this->catalogue->unitCostsFrom($version->versionId) as $candidate) {
             $listed = self::listed($candidate, $use);
@@ -83,7 +85,7 @@ final readonly class UnitPricer
             }
         }
 
-        return [$version, $this->byFormula($version, $use)];
+        return [$version, $this->byFormula($version, $use, $reservedAt)];
     }
 
     private static function listed(UnitCosts $version, MeteredUse $use): ?int
@@ -97,12 +99,12 @@ final readonly class UnitPricer
         };
     }
 
-    private function byFormula(UnitCosts $version, MeteredUse $use): int
+    private function byFormula(UnitCosts $version, MeteredUse $use, ?DateTimeImmutable $at = null): int
     {
-        if (UsageKind::Sms !== $use->kind) {
-            throw new Unpriced('Unit costs ' . $version->name . ' do not price ' . $use->kind->value . ' to ' . (string) $use->country . '.');
-        }
-
-        return $version->creditsForProviderCost($this->smsPriceBook->microDollarsPerSegment((string) $use->country));
+        return $version->creditsForProviderCost(match ($use->kind) {
+            UsageKind::Sms => $this->smsPriceBook->microDollarsPerSegment((string) $use->country),
+            UsageKind::WhatsApp => $this->whatsAppPriceBook->microDollarsPerMessage($use->whatsAppCategory ?? WhatsAppCategory::Utility, (string) $use->country, $at),
+            default => throw new Unpriced('Unit costs ' . $version->name . ' do not price ' . $use->kind->value . '.'),
+        });
     }
 }

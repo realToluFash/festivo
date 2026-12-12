@@ -29,7 +29,7 @@ final readonly class PlannedDelivery
         return new self($this->recipientId, $this->name, $this->address, $this->notSent, $this->notBefore, NotificationHold::Credits);
     }
 
-    /** A text with no price to send it at (sc-148721): never queued, so nothing is held for it. */
+    /** A text or WhatsApp message with no price to send it at (sc-148721, sc-149052): never queued, so nothing is held for it. */
     public function withoutPrice(PriceGap $gap): self
     {
         return new self($this->recipientId, $this->name, $this->address, $gap->notSent());

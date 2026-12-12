@@ -28,6 +28,7 @@ use App\Repository\CatalogueVersionRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\AnsweringTextMessageSender;
 use App\Tests\Double\Billing\ScriptedSmsPriceList;
+use App\Tests\Traits\LoadsRateCards;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\ReadsSentPhoneCodes;
 use DateTimeImmutable;
@@ -50,6 +51,7 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 final class CueTextsTest extends ApiTestCase
 {
     use ClockSensitiveTrait;
+    use LoadsRateCards;
     use OnboardsAccounts;
     use ReadsSentPhoneCodes;
 
@@ -390,6 +392,18 @@ final class CueTextsTest extends ApiTestCase
 
         self::assertCount(1, Vec\filter(self::service(RecordingTextMessageSender::class)->sent, static fn (array $sent): bool => Str\contains($sent['body'], 'Welcome')));
         self::assertSame(10, self::service(Connection::class)->fetchOne('SELECT credits_per_unit FROM usage_records WHERE reservation_id = ?', [$hold]));
+    }
+
+    /** sc-149052 */
+    #[Test]
+    public function withARateCardInForceAnAustralianNumberGetsItsCodeAndItsTextsByWhatsApp(): void
+    {
+        self::putStandIn();
+        $token = $this->tokenFor('Tunde');
+        $this->turnOn($token, '+61412345678', 'AU');
+
+        self::assertSame('whatsapp', Type\dict(Type\string(), Type\mixed())->coerce($this->texts($token)['on'])['channel']);
+        self::assertSame([['whatsapp', 2]], Vec\unique(self::service(Connection::class)->fetchAllNumeric("SELECT kind, credits_per_unit FROM usage_reservations WHERE country = 'AU'")));
     }
 
     #[Test]
