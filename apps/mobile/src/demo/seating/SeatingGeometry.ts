@@ -247,7 +247,7 @@ export function lettersBox(x: number, y: number, words: string, size: number, st
 export const TIP_RIGHT = 26;
 export const TIP_DOWN = 30;
 
-/** The drag label's top left: right of and below its point, on the other side where that would cut it, against the edge where neither side fits (sc-150266). */
+/** The drag label's top left: right of and below its point, on the other side where that would cut it, against the edge where neither side fits or the point is past it (sc-150266). */
 export function tipPlace(at: Point, w: number, h: number, area: Box): Point {
   return {
     x: tipSide(at.x, w, TIP_RIGHT, area.x, area.x + area.w),
@@ -257,7 +257,7 @@ export function tipPlace(at: Point, w: number, h: number, area: Box): Point {
 
 function tipSide(at: number, size: number, gap: number, start: number, end: number): number {
   if (at + gap + size <= end) return Math.max(start, at + gap);
-  if (at - gap - size >= start) return at - gap - size;
+  if (at - gap - size >= start) return Math.min(at - gap - size, end - size);
   return Math.max(start, end - size);
 }
 

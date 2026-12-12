@@ -2489,6 +2489,19 @@ describe('the drag label flips rather than be cut off (sc-150266)', () => {
     expect(tipPlace({ x: 400, y: 50 }, 280, 30, { x: 0, y: 60, w: 1000, h: 540 }).y).toBe(80);
   });
 
+  it('sits whole against the edge where its point is past it', () => {
+    expect(tipPlace({ x: 1085, y: 200 }, 280, 30, area).x).toBe(720);
+    expect(tipPlace({ x: 400, y: 640 }, 280, 30, area).y).toBe(570);
+  });
+
+  it('flips above at the top of the controls at the foot, not at the bottom wall', () => {
+    const overFoot = { x: 0, y: 0, w: 1000, h: 528 };
+
+    expect(tipPlace({ x: 400, y: 460 }, 280, 30, overFoot).y).toBe(490);
+    expect(tipPlace({ x: 400, y: 470 }, 280, 30, overFoot).y).toBe(410);
+    expect(tipPlace({ x: 400, y: 470 }, 280, 30, area).y).toBe(500);
+  });
+
   const TABLETS = [
     ['landscape', 880, 700],
     ['landscape', 1066, 900],
@@ -2503,6 +2516,7 @@ describe('the drag label flips rather than be cut off (sc-150266)', () => {
     ['dragCorner', 'left', 'above', FRENCH_FEET],
     ['resizeRight', 'left', 'below', 'Largeur 13 pi 1 po'],
   ] as const;
+  const FOOT = tokens.spaceXl + 48 + 2 * tokens.spaceXxs;
   const tipSize = (words: string) => ({ w: words.length * 13 * 0.6 + 2 * tokens.spaceMd, h: 30 });
 
   it.each(FLIPS)(
@@ -2514,13 +2528,13 @@ describe('the drag label flips rather than be cut off (sc-150266)', () => {
         const point = { x: v.ox + m.tip!.at.x * v.s, y: v.oy + m.tip!.at.y * v.s };
         for (const words of [m.tip!.words, french]) {
           const size = tipSize(words);
-          const p = tipPlace(point, size.w, size.h, { x: 0, y: 0, w, h });
+          const p = tipPlace(point, size.w, size.h, { x: 0, y: 0, w, h: h - FOOT });
           expect(p.x < point.x ? 'left' : 'right', `${state} ${w}×${h} ${words}`).toBe(across);
           expect(p.y < point.y ? 'above' : 'below', `${state} ${w}×${h} ${words}`).toBe(down);
           expect(p.x).toBeGreaterThanOrEqual(0);
           expect(p.x + size.w).toBeLessThanOrEqual(w);
           expect(p.y).toBeGreaterThanOrEqual(0);
-          expect(p.y + size.h).toBeLessThanOrEqual(h);
+          expect(p.y + size.h).toBeLessThanOrEqual(h - FOOT);
         }
       }
     },

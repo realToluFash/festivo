@@ -1090,6 +1090,7 @@ export function RoomSurface({
   viewsEnd = 0,
   printStart = 0,
   bar = null,
+  foot = null,
   caption: drawCaption = true,
 }: {
   m: Seating;
@@ -1099,6 +1100,8 @@ export function RoomSurface({
   viewsEnd?: number;
   printStart?: number;
   bar?: BarBox | null;
+  /** The top of the controls at the room's foot, the label's lowest edge (sc-150266). */
+  foot?: number | null;
   caption?: boolean;
 }) {
   const box = useRef<ViewInstance>(null);
@@ -1219,7 +1222,7 @@ export function RoomSurface({
               x: 0,
               y: bar == null ? 0 : bar.bottom,
               w: width,
-              h: height - (bar?.bottom ?? 0),
+              h: Math.max(0, Math.min(height, foot ?? height) - (bar?.bottom ?? 0)),
             }}
           />
         )}
