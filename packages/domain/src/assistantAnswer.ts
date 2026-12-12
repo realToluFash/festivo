@@ -1,17 +1,16 @@
-import { NAV_AREAS, type NavArea } from '../../../components/eventSideAreas.ts';
-
-export type Part =
+export type AnswerPart<Area extends string = string> =
   | { kind: 'text'; text: string }
   | { kind: 'guest'; ref: string }
-  | { kind: 'area'; area: NavArea; text: string };
+  | { kind: 'area'; area: Area; text: string };
 
-export type Block =
-  { kind: 'para'; parts: readonly Part[] } | { kind: 'list'; items: readonly (readonly Part[])[] };
+export type AnswerBlock<Area extends string = string> =
+  | { kind: 'para'; parts: readonly AnswerPart<Area>[] }
+  | { kind: 'list'; items: readonly (readonly AnswerPart<Area>[])[] };
 
-/** Where an answer's links may go: an area of this event that the person's navigation shows. */
-export interface LinkScope {
+/** Where an assistant answer's links may go: an area of this event that the person's navigation shows. */
+export interface AnswerLinkScope<Area extends string = string> {
   eventId: string;
-  areas: readonly NavArea[];
+  areas: readonly Area[];
   origin: string;
 }
 
@@ -20,8 +19,11 @@ const INLINE = /!\[([^\]\n]*)\]\(([^)\s]*)[^)\n]*\)|\[([^\]\n]+)\]\(([^)\s]*)[^)
 const GUEST = /(?<![\p{L}\p{N}_])g\d+(?![\p{L}\p{N}_])/gu;
 
 /** An answer as plain text with paragraphs and lists, and nothing else formatted (OWASP LLM05): a link is a link only into this event's shown areas, an image is its alt text and is never fetched, and anything else shows as written. */
-export function answerBlocks(text: string, scope: LinkScope): Block[] {
-  const blocks: Block[] = [];
+export function answerBlocks<Area extends string>(
+  text: string,
+  scope: AnswerLinkScope<Area>,
+): AnswerBlock<Area>[] {
+  const blocks: AnswerBlock<Area>[] = [];
 
   for (const chunk of text.replace(/\r\n?/g, '\n').split(/\n\s*\n/)) {
     let para: string[] = [];
@@ -55,8 +57,11 @@ export function answerBlocks(text: string, scope: LinkScope): Block[] {
   return blocks;
 }
 
-function inline(text: string, scope: LinkScope): Part[] {
-  const parts: Part[] = [];
+function inline<Area extends string>(
+  text: string,
+  scope: AnswerLinkScope<Area>,
+): AnswerPart<Area>[] {
+  const parts: AnswerPart<Area>[] = [];
   let at = 0;
 
   for (const match of text.matchAll(INLINE)) {
@@ -65,7 +70,7 @@ function inline(text: string, scope: LinkScope): Part[] {
     if (alt != null) {
       parts.push(...guests(alt));
     } else {
-      const area = areaOf(target ?? '', scope);
+      const area = answerLinkArea(target ?? '', scope);
       parts.push(
         ...(area == null
           ? guests(words ?? '')
@@ -79,8 +84,8 @@ function inline(text: string, scope: LinkScope): Part[] {
   return merged(parts);
 }
 
-function guests(text: string): Part[] {
-  const parts: Part[] = [];
+function guests(text: string): AnswerPart<never>[] {
+  const parts: AnswerPart<never>[] = [];
   let at = 0;
 
   for (const match of text.matchAll(GUEST)) {
@@ -93,8 +98,8 @@ function guests(text: string): Part[] {
   return parts;
 }
 
-function merged(parts: Part[]): Part[] {
-  const out: Part[] = [];
+function merged<Area extends string>(parts: AnswerPart<Area>[]): AnswerPart<Area>[] {
+  const out: AnswerPart<Area>[] = [];
   for (const part of parts) {
     const last = out.at(-1);
     if (part.kind === 'text' && last?.kind === 'text')
@@ -106,7 +111,10 @@ function merged(parts: Part[]): Part[] {
 }
 
 /** The area a link opens, when it is this event's page or one of its areas the navigation shows; anything else, here or elsewhere, is null. */
-export function areaOf(target: string, scope: LinkScope): NavArea | null {
+export function answerLinkArea<Area extends string>(
+  target: string,
+  scope: AnswerLinkScope<Area>,
+): Area | null {
   let url: URL;
   try {
     url = new URL(target, scope.origin);
@@ -118,17 +126,16 @@ export function areaOf(target: string, scope: LinkScope): NavArea | null {
 
   const path = url.pathname.replace(/\/+$/, '');
   const page = `/app/events/${encodeURIComponent(scope.eventId)}`;
-  if (path === page) return scope.areas.includes('overview') ? 'overview' : null;
+  if (path === page) return scope.areas.find((one) => one === 'overview') ?? null;
   if (!path.startsWith(`${page}/`)) return null;
 
   const rest = path.slice(page.length + 1);
-  const area = NAV_AREAS.find((one) => one === rest);
 
-  return area != null && scope.areas.includes(area) ? area : null;
+  return scope.areas.find((one) => one !== 'overview' && one === rest) ?? null;
 }
 
 /** A guest reference reads as the guest's name, or as a guest the person cannot see when it does not resolve. */
-export function guestName(
+export function answerGuestName(
   ref: string,
   names: Readonly<Record<string, string>>,
   unseen: string,
@@ -137,13 +144,13 @@ export function guestName(
 }
 
 /** The answer's words as one line for the live region, links and guests as they read. */
-export function spokenText(
-  blocks: readonly Block[],
+export function answerSpokenText(
+  blocks: readonly AnswerBlock[],
   names: Readonly<Record<string, string>>,
   unseen: string,
 ): string {
-  const words = (part: Part) =>
-    part.kind === 'guest' ? guestName(part.ref, names, unseen) : part.text;
+  const words = (part: AnswerPart) =>
+    part.kind === 'guest' ? answerGuestName(part.ref, names, unseen) : part.text;
 
   return blocks
     .flatMap((block) =>

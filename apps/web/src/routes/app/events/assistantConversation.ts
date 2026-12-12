@@ -86,16 +86,6 @@ export function isFull(turns: readonly AssistantTurn[]): boolean {
   return turns.length * 2 >= MAX_MESSAGES;
 }
 
-/** Retry-After in whole seconds (RFC 9110 §10.2.3), a date as much as a delay; none or unreadable is no wait. */
-export function retryAfterMs(header: string | null | undefined, now = Date.now()): number {
-  if (header == null || header.trim() === '') return 0;
-  const seconds = Number(header);
-  if (Number.isFinite(seconds)) return Math.max(0, seconds * 1000);
-  const at = Date.parse(header);
-
-  return Number.isNaN(at) ? 0 : Math.max(0, at - now);
-}
-
 /** Whole seconds in the locale's own short unit and spacing (CLDR via Intl), never a hard-coded "s". */
 export function durationWords(seconds: number, locale: string): string {
   return unitFormat(locale, {

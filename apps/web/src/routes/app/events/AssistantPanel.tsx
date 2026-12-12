@@ -1,5 +1,13 @@
 import { ApiError } from '@soirely/api-client';
 import {
+  type AnswerBlock,
+  type AnswerLinkScope,
+  type AnswerPart,
+  answerBlocks,
+  answerGuestName,
+  answerSpokenText,
+} from '@soirely/domain';
+import {
   type ReactNode,
   createContext,
   useCallback,
@@ -17,18 +25,11 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { api } from '../../../api.ts';
+import { retryAfterMs } from '../../../codeCheck.ts';
 import { AssistantMark } from '../../../components/AssistantMark.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
 import type { NavArea } from '../../../components/eventSideAreas.ts';
 import { canOn, useSession } from '../../../session.ts';
-import {
-  type Block,
-  type LinkScope,
-  type Part,
-  answerBlocks,
-  guestName,
-  spokenText,
-} from './assistantAnswer.ts';
 import {
   type AssistantTurn,
   type Conversation,
@@ -39,7 +40,6 @@ import {
   keepConversation,
   keptConversation,
   messagesOf,
-  retryAfterMs,
 } from './assistantConversation.ts';
 import { eventAreaPath, shownAreas, useShownEvent } from './EventNav.tsx';
 import './assistantPanel.css';
@@ -264,7 +264,7 @@ function Panel({
   userId: string;
   eventName: string;
   area: NavArea;
-  scope: LinkScope;
+  scope: AnswerLinkScope<NavArea>;
   resources: readonly string[];
 }) {
   const { t, i18n } = useTranslation();
@@ -354,7 +354,7 @@ function Panel({
     setTyped(question);
     if (error instanceof ApiError && error.status === 429) {
       setNotice('busy429');
-      setHeldFor(retryAfterMs(error.response?.headers.get('Retry-After')));
+      setHeldFor(retryAfterMs(error));
     } else if (error instanceof ApiError && error.is('assistant_busy')) {
       setNotice('busy');
     } else if (error instanceof ApiError && error.is('assistant_refused')) {
@@ -428,7 +428,7 @@ function Panel({
   };
 
   function spokenTurn(turn: AssistantTurn): string {
-    const words = spokenText(answerBlocks(turn.answer, scope), turn.names, unseen);
+    const words = answerSpokenText(answerBlocks(turn.answer, scope), turn.names, unseen);
     const looked = turn.lookedAt.length === 0 ? [t('assistant.lookedAtNothing')] : turn.lookedAt;
 
     return `${words} ${t('assistant.lookedAt')} ${looked.join(' · ')}`;
@@ -588,7 +588,7 @@ function TurnView({
   unseen,
 }: {
   turn: AssistantTurn;
-  scope: LinkScope;
+  scope: AnswerLinkScope<NavArea>;
   unseen: string;
 }) {
   const { t } = useTranslation();
@@ -619,12 +619,12 @@ function TurnView({
 }
 
 interface Words {
-  scope: LinkScope;
+  scope: AnswerLinkScope<NavArea>;
   names: Readonly<Record<string, string>>;
   unseen: string;
 }
 
-function BlockView({ block, ...words }: { block: Block } & Words) {
+function BlockView({ block, ...words }: { block: AnswerBlock<NavArea> } & Words) {
   if (block.kind === 'para')
     return (
       <p>
@@ -647,10 +647,10 @@ function BlockView({ block, ...words }: { block: Block } & Words) {
   );
 }
 
-function PartView({ part, scope, names, unseen }: { part: Part } & Words) {
+function PartView({ part, scope, names, unseen }: { part: AnswerPart<NavArea> } & Words) {
   if (part.kind === 'text') return part.text;
   if (part.kind === 'guest') {
-    const name = guestName(part.ref, names, unseen);
+    const name = answerGuestName(part.ref, names, unseen);
 
     return <span className={name === unseen ? 'ap-unseen' : 'ap-guest'}>{name}</span>;
   }

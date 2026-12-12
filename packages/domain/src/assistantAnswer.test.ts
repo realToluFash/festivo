@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { NAV_AREAS } from '../../../components/eventSideAreas.ts';
-import { answerBlocks, areaOf, spokenText } from './assistantAnswer.ts';
-import { durationWords, retryAfterMs } from './assistantConversation.ts';
+import { EVENT_AREAS } from './eventAreas.ts';
+import { answerBlocks, answerLinkArea, answerSpokenText } from './assistantAnswer.ts';
 
 const SCOPE = {
   eventId: 'e1',
-  areas: NAV_AREAS.filter((area) => area !== 'budget'),
+  areas: EVENT_AREAS.filter((area) => area !== 'budget'),
   origin: 'https://app.soirely.test',
 };
 
@@ -35,11 +34,11 @@ describe("the assistant's answers (sc-3982)", () => {
         ],
       },
     ]);
-    expect(areaOf('https://app.soirely.test/app/events/e1', SCOPE)).toBe('overview');
-    expect(areaOf('/app/events/e1/budget', SCOPE)).toBeNull();
-    expect(areaOf('/app/events/e2/seating', SCOPE)).toBeNull();
-    expect(areaOf('https://example.com/app/events/e1/seating', SCOPE)).toBeNull();
-    expect(areaOf('javascript:alert(1)', SCOPE)).toBeNull();
+    expect(answerLinkArea('https://app.soirely.test/app/events/e1', SCOPE)).toBe('overview');
+    expect(answerLinkArea('/app/events/e1/budget', SCOPE)).toBeNull();
+    expect(answerLinkArea('/app/events/e2/seating', SCOPE)).toBeNull();
+    expect(answerLinkArea('https://example.com/app/events/e1/seating', SCOPE)).toBeNull();
+    expect(answerLinkArea('javascript:alert(1)', SCOPE)).toBeNull();
   });
 
   it('shows a link elsewhere as its words, an image as its alt text, and HTML as written', () => {
@@ -66,20 +65,8 @@ describe("the assistant's answers (sc-3982)", () => {
         { kind: 'text', text: ' have a nut allergy; egg7 is not a guest.' },
       ],
     });
-    expect(spokenText(blocks, { g7: 'Lucas Moreau' }, 'a guest you can’t see')).toBe(
+    expect(answerSpokenText(blocks, { g7: 'Lucas Moreau' }, 'a guest you can’t see')).toBe(
       'Lucas Moreau and a guest you can’t see have a nut allergy; egg7 is not a guest.',
     );
-  });
-
-  it('writes Working’s duration in the locale’s own short unit', () => {
-    expect(durationWords(4, 'en-GB')).toBe('4 secs');
-    expect(durationWords(4.9, 'fr')).toMatch(/^4\s?s$/u);
-    expect(durationWords(4, 'en-GB')).not.toBe('4s');
-  });
-
-  it('reads Retry-After as seconds or as a date', () => {
-    expect(retryAfterMs('6')).toBe(6000);
-    expect(retryAfterMs(null)).toBe(0);
-    expect(retryAfterMs(new Date(10_000).toUTCString(), 4000)).toBe(6000);
   });
 });
