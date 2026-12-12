@@ -7,6 +7,8 @@ import { offField } from '../offField.ts';
 import { BoardPage, HaveAccount, OrLine, Providers, SignedInAs } from './BoardPage.tsx';
 import { NEW_ORG } from './createOrg.ts';
 import { ManagedBanner } from './managed.tsx';
+import { NIGERIAN_BROWSER, notAvailableLine, startingCountry } from './notAvailable.ts';
+import { NotAvailableLine } from './NotAvailableLine.tsx';
 import { TermsLine } from './TermsLine.tsx';
 import type { TermsMode } from './termsAtFounding.ts';
 import {
@@ -476,6 +478,12 @@ const TERMS_STATES: Record<string, { organisation: string; terms: TermsMode }> =
   'terms-unpublished': { organisation: NEW_ORG.name, terms: 'unpublished' },
 };
 
+/** sc-150613's states: opened in an English (Nigeria) browser, and Save and continue pressed there. */
+const NOT_AVAILABLE_STATES: Record<string, { saved: boolean }> = {
+  'country-not-available': { saved: false },
+  'country-not-available-saved': { saved: true },
+};
+
 const DOMAIN = SAMPLE.email.split('@')[1] ?? '';
 
 /** sc-68's "You are not in an organisation", where a managed sign-up with nothing to join ends. */
@@ -504,12 +512,17 @@ export function Details({
   const [pressed, setPressed] = useState<Answer | null>(null);
   const [name, setName] = useState(flow.name);
   const opening = TERMS_STATES[state];
-  const [organisation, setOrganisation] = useState(opening?.organisation ?? '');
-  const terms = opening?.terms ?? 'line';
-  const [country, setCountry] = useState<string>(SAMPLE.country);
-  const [phone, setPhone] = useState(() =>
-    followCountry({ code: '', picked: false }, SAMPLE.country),
+  const nigerian = NOT_AVAILABLE_STATES[state];
+  const [organisation, setOrganisation] = useState(
+    opening?.organisation ?? (nigerian?.saved === true ? SAMPLE.organisation : ''),
   );
+  const terms = opening?.terms ?? 'line';
+  const [startedOn] = useState(() =>
+    startingCountry(nigerian == null ? navigator.languages : NIGERIAN_BROWSER, SAMPLE.country),
+  );
+  const [country, setCountry] = useState<string>(startedOn);
+  const [chosen, setChosen] = useState(false);
+  const [phone, setPhone] = useState(() => followCountry({ code: '', picked: false }, startedOn));
   const [number, setNumber] = useState(refusedAtOpening ? '7400 12' : '');
   const [lines, setLines] = useState(() =>
     refusedAtOpening ? detailsLines(name, '', '7400 12', SAMPLE.country) : {},
@@ -518,12 +531,15 @@ export function Details({
   const founds = !managed && !accepted && offer !== 'company';
   const nameField = useRef<HTMLInputElement>(null);
   const organisationField = useRef<HTMLInputElement>(null);
+  const countryField = useRef<HTMLSelectElement>(null);
   const numberField = useRef<HTMLInputElement>(null);
+  const countryLine = founds ? notAvailableLine(country) : null;
 
   useEffect(() => {
     if (refusedAtOpening) organisationField.current?.focus();
+    if (nigerian?.saved === true) countryField.current?.focus();
     if (arrival != null && nameField.current?.value === '') nameField.current.focus();
-  }, [refusedAtOpening, arrival]);
+  }, [refusedAtOpening, arrival, nigerian]);
 
   function ask(): void {
     if (busy) return;
@@ -562,9 +578,11 @@ export function Details({
         ? nameField
         : found.organisation != null
           ? organisationField
-          : found.number != null
-            ? numberField
-            : null;
+          : countryLine != null
+            ? countryField
+            : found.number != null
+              ? numberField
+              : null;
     if (first != null) {
       first.current?.focus();
       return;
@@ -669,14 +687,18 @@ export function Details({
                     )}
                   </div>
 
-                  <div className="demo-field">
+                  <div className={fieldClass(countryLine != null)}>
                     <label htmlFor="country">Country</label>
                     <select
+                      ref={countryField}
                       className="demo-input demo-select"
                       id="country"
                       value={country}
+                      aria-invalid={countryLine != null}
+                      aria-describedby={countryLine == null ? undefined : 'country-line'}
                       onChange={(event) => {
                         setCountry(event.target.value);
+                        setChosen(true);
                         setPhone((was) => followCountry(was, event.target.value));
                       }}
                     >
@@ -686,6 +708,9 @@ export function Details({
                         </option>
                       ))}
                     </select>
+                    {countryLine != null && (
+                      <NotAvailableLine id="country-line" line={countryLine} announce={chosen} />
+                    )}
                   </div>
                 </>
               )}

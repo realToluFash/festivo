@@ -187,6 +187,14 @@ export const NEW_ACCOUNT_PAGES: { name: string; states: { name: string; to: stri
     states: [
       { name: 'A few details', to: at('details') },
       { name: 'Refused', to: at('details', 'refused') },
+      {
+        name: 'An English (Nigeria) browser: Nigeria, not available',
+        to: at('details', 'country-not-available'),
+      },
+      {
+        name: 'Nigeria, Save and continue pressed: nothing saved',
+        to: at('details', 'country-not-available-saved'),
+      },
     ],
   },
   {
