@@ -22,15 +22,10 @@ appId: host.exp.Exponent
     visible:
       id: 'switcher.heading'
     timeout: 20000
-- runFlow:
-    when:
-      notVisible:
-        id: switcher.tile.${output.joined}
-    commands:
-      - scrollUntilVisible:
-          element:
-            id: switcher.tile.${output.joined}
-          timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: switcher.tile.${output.joined}
+    timeout: 15000
 - tapOn:
     id: switcher.tile.${output.joined}
 - extendedWaitUntil:
