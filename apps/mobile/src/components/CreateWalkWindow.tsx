@@ -162,7 +162,7 @@ export function CreateWalkWindow<Made>({
   const [answer, setAnswer] = useState<object | undefined>(undefined);
   const [scrolled, setScrolled] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
-  // Nigeria chosen by a tap since the step opened: its line is said; opened on it from the device, it is not.
+  // A country not sold chosen by a tap since the step opened: its line is said; opened on it from the device, it is not.
   const [linePicked, setLinePicked] = useState(false);
   const [landed, setLanded] = useState(false);
   const [present, setPresent] = useState(open);
@@ -388,7 +388,7 @@ export function CreateWalkWindow<Made>({
       if (answer.kind === 'termsRefused') setTermsTold({});
       const next = answered(walk, answer);
       goTo(next);
-      // An app from before sc-150613 sends Nigeria: back on step 2, the line is said as it returns.
+      // An app whose list is older than the API's sends a country not sold: back on step 2, the line is said as it returns.
       if (next.step === 2 && isNotSold(next.country)) setLinePicked(true);
     });
 

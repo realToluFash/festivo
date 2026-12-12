@@ -397,7 +397,9 @@ describe('Pricing (sc-131639)', () => {
 
     for (const language of ['en-IQ', 'en-CU']) {
       const loading = open([language]);
-      expect(document.querySelectorAll('.pr-plan-loading')[1]?.querySelector('.pr-offer')).toBeNull();
+      expect(
+        document.querySelectorAll('.pr-plan-loading')[1]?.querySelector('.pr-offer'),
+      ).toBeNull();
       loading.unmount();
     }
   });

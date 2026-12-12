@@ -226,20 +226,20 @@ describe('the walk turning between steps (qa3, #39178)', () => {
   });
 
   it('brings a picked country into view when Continue reaches the country step again (sc-100878)', () => {
-    const zimbabwe: Walk = { ...name, country: 'ZW' };
+    const zambia: Walk = { ...name, country: 'ZM' };
 
-    expect(forward(zimbabwe, t).toPick).toBe(true);
+    expect(forward(zambia, t).toPick).toBe(true);
     expect(forward(name, t).toPick).toBe(true);
     expect(forward({ ...name, country: null, step: 1 }, t).refusal).toBeNull();
-    expect(forward({ ...country, country: 'ZW' }, t).toPick).toBe(false);
+    expect(forward({ ...country, country: 'ZM' }, t).toPick).toBe(false);
   });
 
-  it('stays on the country step with Nigeria, and moves on once another country is picked (sc-150613)', () => {
-    const nigeria: Walk = { ...country, country: 'NG' };
+  it('stays on the country step with a country not sold, and moves on once a sold one is picked (sc-158854)', () => {
+    const cuba: Walk = { ...country, country: 'CU' };
 
-    expect(forward(nigeria, t)).toBe(nigeria);
-    expect(forward({ ...nigeria, country: 'GB' }, t).step).toBe(3);
-    expect(forward({ ...name, country: 'NG' }, t).step).toBe(2);
+    expect(forward(cuba, t)).toBe(cuba);
+    expect(forward({ ...cuba, country: 'NG' }, t).step).toBe(3);
+    expect(forward({ ...name, country: 'CU' }, t).step).toBe(2);
   });
 
   it('never scrolls to the pick on the phone with a screen reader on (sc-100878)', () => {
