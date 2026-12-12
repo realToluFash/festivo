@@ -6167,6 +6167,8 @@
       "same": "le total ne change donc pas",
       "up": "le montant confirmé augmente donc de {{amount}}",
       "down": "le montant confirmé baisse donc de {{amount}}",
+      "upperUp": "le montant confirmé ne change donc pas et le second montant augmente de {{amount}}",
+      "upperDown": "le montant confirmé ne change donc pas et le second montant baisse de {{amount}}",
       "added": "Coût {{name}} ajouté : {{change}}.",
       "addedNoPrice": "Coût {{name}} ajouté sans prix : {{change}}.",
       "putBack": "Coût {{name}} remis : {{change}}.",

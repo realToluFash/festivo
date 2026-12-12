@@ -48,6 +48,7 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **12 dez. 2026. O painel do assistente na web** (sc-153068 para sc-3982, `web:assistant.*`). O assistente é **o assistente**; só `explainsOnly` fala na primeira pessoa. Uma pergunta que fica guardada diz «A sua pergunta foi guardada.»; sem ligação, «Está sem ligação à Internet.». `lookedAt` é «Consultou:» e `unseen` «um convidado que não pode ver».
 - **12 dez. 2026. O assistente na app** (sc-3983, `mobile:assistant.*`). As mesmas frases do painel da web (sc-153068), chave a chave.
 - **12 dez. 2026. Guardar uma sala como disposição** (sc-159808 para sc-4718, `web:seating.layouts.*`, `messages:seating.layout_*|validation.seating_layout_*`). _Layout_ é «disposição» (feminino), o plano é «o plano» e a sala «a sala». Nada concorda com `{{name}}`: «Disposição eliminada: {{name}}.», nunca «{{name}} eliminada». «O que não é guardado» responde a «O que é guardado». «Ainda ninguém está sentado» é impessoal. A página é «Mesas», como na navegação.
 - **12 Dez 2026. Um país onde a Soirely não é vendida** (sc-158854, `web:createOrganisation.notAvailable`, `mobile:forms.countryNotReleased`, `validation.country_not_released` da API). Uma só frase, sem nome de país: «A Soirely não está disponível neste país.» Sem artigo de país para concordar, e igual em todo o lado.

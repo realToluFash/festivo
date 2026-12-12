@@ -96,6 +96,7 @@ const toolArgs =
 const dockerArgs = [
   'run',
   '--rm',
+  '--init',
   '--volume',
   `${ROOT}:/work`,
   '--workdir',

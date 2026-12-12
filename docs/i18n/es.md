@@ -50,6 +50,7 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **12 dic. 2026. El panel del asistente en la web** (sc-153068 para sc-3982, `web:assistant.*`). Asistente es **el asistente**; se habla de usted y el asistente, en primera persona, solo en `explainsOnly`. Una pregunta que se conserva es «Se ha conservado su pregunta.»; sin conexión, «No tiene conexión.». `lookedAt` es «Ha consultado:» y `unseen` «un invitado que usted no puede ver».
 - **12 dic. 2026. El asistente en la app** (sc-3983, `mobile:assistant.*`). Las mismas frases que el panel de la web (sc-153068), clave por clave.
 - **12 dic. 2026. Guardar una sala como distribución** (sc-159808 para sc-4718, `web:seating.layouts.*`, `messages:seating.layout_*|validation.seating_layout_*`). _Layout_ es «distribución» (femenino; «disposición» queda para otra cosa), el plano es «el plano» y la sala «la sala». Ninguna cadena concuerda con `{{name}}`: «Distribución eliminada: {{name}}.», nunca «{{name}} eliminada». «Qué no se guarda» lleva la pregunta en la cabecera («Qué se guarda» / «Qué no se guarda»). «Todavía no se sienta a nadie» es impersonal, sin sujeto. La página es «Mesas», como en la navegación.
 - **12 dic. 2026. Un país donde Soirely no se vende** (sc-158854, `web:createOrganisation.notAvailable`, `mobile:forms.countryNotReleased`, `validation.country_not_released` de la API). Una sola frase sin nombre de país, «Soirely no está disponible en este país.», porque ya no es solo Nigeria y así nada depende del artículo.
