@@ -6283,7 +6283,29 @@
     "seatChosenBy": "{{name}}, seat {{seat, number}} chosen by {{by}}",
     "joinedPlan": "{{name}} joined the plan.",
     "leftPlan": "{{name}} left the plan.",
-    "changesNeedConnection": "Seating changes need a connection."
+    "changesNeedConnection": "Seating changes need a connection.",
+    "layouts": {
+      "startFrom": "Start from a layout",
+      "line": "The plan copies the layout’s room. Nobody is seated yet.",
+      "legend": "Your organisation’s layouts",
+      "use": "Use this layout",
+      "choose": "Choose a layout.",
+      "none": "No layout is saved yet.",
+      "noneLine": "A layout is saved from an event’s Seating on a computer.",
+      "deleted": "That layout was deleted. Choose another.",
+      "failed": "Couldn’t load your organisation’s layouts.",
+      "notStarted": "The plan was not started. Try again.",
+      "conflict": "This event has a plan now, so a layout can only start an empty one. To start again, delete the plan in Room settings.",
+      "chooseToSee": "Choose a layout to see its room.",
+      "used": "The plan is ready, copied from {{name}}. Nobody is seated yet.",
+      "size": "{{width}} × {{roomLength}}",
+      "tables_one": "1 table",
+      "tables_other": "{{count, number}} tables",
+      "seats_one": "1 seat",
+      "seats_other": "{{count, number}} seats",
+      "counts": "{{tables}} · {{seats}}",
+      "label": "{{name}}, {{width}} by {{roomLength}}, {{tables}}, {{seats}}"
+    }
   },
   "seatingPrint": {
     "print": "Print",

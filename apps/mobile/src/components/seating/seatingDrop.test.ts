@@ -23,6 +23,8 @@ const seen = vi.hoisted(() => ({
   changeSection: vi.fn(() => new Promise(() => undefined)),
   arrange: vi.fn(() => new Promise(() => undefined)),
   seatGuest: vi.fn(),
+  layouts: vi.fn(),
+  fromLayout: vi.fn(),
   view: 'plan',
   stale: null as { at: Date } | null,
   kind: 'phone',
@@ -81,6 +83,8 @@ vi.mock('../../api.ts', () => ({
     changeSeatingSection: seen.changeSection,
     arrangeSeating: seen.arrange,
     seatGuest: seen.seatGuest,
+    seatingLayouts: seen.layouts,
+    startSeatingPlanFromLayout: seen.fromLayout,
   },
 }));
 vi.mock('../../offline.ts', () => {
@@ -131,6 +135,21 @@ vi.mock('../Skeleton.tsx', () => ({ Skeleton: nothing }));
 vi.mock('../TodayCover.tsx', () => ({ phoneTabBarClearance: () => 0 }));
 vi.mock('../BellButton.tsx', () => ({ PaneBell: nothing }));
 vi.mock('../Glyph.tsx', () => ({ Glyph: nothing }));
+vi.mock('../Summary.tsx', () => ({
+  SummaryCard: host(),
+  CardSays: host((props) => props.text),
+  OnCard: host((props) => props.text),
+  StepButton: labelled,
+  GlassStep: labelled,
+}));
+vi.mock('../EventCard.tsx', () => ({ CardBackdrop: nothing }));
+vi.mock('../RadioMark.tsx', () => ({ RadioMark: nothing }));
+vi.mock('react-native-svg', () => ({
+  default: nothing,
+  Circle: nothing,
+  Ellipse: nothing,
+  Rect: nothing,
+}));
 vi.mock('../StatusMark.tsx', () => ({ ShapeMark: nothing }));
 vi.mock('../AlertLine.tsx', () => ({ AlertLine: nothing }));
 vi.mock('../OnOffSwitch.tsx', () => ({ OnOffSwitch: nothing }));
@@ -633,5 +652,152 @@ describe('a seating question open as the connection drops', () => {
     await drop();
     expect(kinds()).toEqual(['off', 'off', 'off', 'off']);
     expect(drawn.get('seating.list.short.cancel')?.kind).toBe('secondary');
+  });
+});
+
+describe('Start from a layout on a tablet (sc-158852)', () => {
+  const layout = (id: string, name: string, tables: number, seats: number) => ({
+    id,
+    name,
+    tables,
+    seats,
+    room: {
+      roomName: 'Garden room',
+      widthCm: 1800,
+      lengthCm: 2400,
+      sections: [],
+      tables: [],
+      rows: [],
+      singleSeats: [],
+      features: [],
+    },
+  });
+  const garden = layout('lay-garden', 'Garden room, Hotel Lumière', 12, 104);
+  const lawn = layout('lay-lawn', 'Ceremony lawn, Ashby Manor', 0, 96);
+  const listed = (...layouts: unknown[]) => seen.layouts.mockResolvedValue({ layouts, limit: 50 });
+  const openList = async (kind: 'tabletLandscape' | 'tabletPortrait' = 'tabletLandscape') => {
+    await open(kind, null);
+    await call('seating.startFromLayout', 'onPress');
+  };
+  const refusal = (status: number, code: string) =>
+    new ApiError({ type: code, title: code, status } as never);
+
+  it.each(['tabletLandscape', 'tabletPortrait'] as const)(
+    'a %s offers both starts on the card, and neither offline',
+    async (kind) => {
+      await open(kind, null);
+      expect(shown('seating.startPlan')).not.toBeNull();
+      expect(shown('seating.startFromLayout')).not.toBeNull();
+
+      await drop();
+      expect(shown('seating.startFromLayout')).toBeNull();
+      expect(shown('seating.noPlan')?.textContent).toContain(NEEDS);
+    },
+  );
+
+  it('a phone offers neither', async () => {
+    await open('phone', null);
+    expect(shown('seating.startFromLayout')).toBeNull();
+    expect(shown('seating.noPlan')?.textContent).toContain('seating.noPlanPhone');
+  });
+
+  it('lists the layouts by name, each read as its name, size and both counts', async () => {
+    listed(garden, lawn);
+    await openList();
+    const cards = [
+      ...(shown('seating.layouts.cards')?.querySelectorAll('[data-testid^="seating.layout."]') ??
+        []),
+    ];
+    expect(cards.map((one) => one.getAttribute('data-testid'))).toEqual([
+      'seating.layout.lay-lawn',
+      'seating.layout.lay-garden',
+    ]);
+    expect(drawn.get('seating.layout.lay-lawn')?.accessibilityRole).toBe('radio');
+    expect(drawn.get('seating.layout.lay-lawn')?.accessibilityLabel).toBe(
+      'seating.layouts.label Ceremony lawn, Ashby Manor',
+    );
+  });
+
+  it('Use this layout with nothing chosen sends nothing and says Choose a layout.', async () => {
+    listed(garden);
+    await openList();
+    await call('seating.layouts.use', 'onPress');
+    expect(seen.fromLayout).not.toHaveBeenCalled();
+    expect(shown('seating.layouts')?.textContent).toContain('seating.layouts.choose');
+  });
+
+  it('a chosen layout starts the plan and says it was copied', async () => {
+    listed(garden);
+    seen.fromLayout.mockResolvedValue(seatingOf(plan));
+    await openList();
+    await call('seating.layout.lay-garden', 'onPress');
+    expect(drawn.get('seating.layout.lay-garden')?.accessibilityState).toEqual({ checked: true });
+    await call('seating.layouts.use', 'onPress');
+    expect(seen.fromLayout).toHaveBeenCalledWith('e1', 'lay-garden');
+    expect(shown('seating.layouts')).toBeNull();
+    expect(shown('seating.bar')?.textContent).toBe(
+      'seating.layouts.used Garden room, Hotel Lumière',
+    );
+  });
+
+  it('a plan started meanwhile shows that plan with sc-4718’s words', async () => {
+    listed(garden);
+    seen.fromLayout.mockRejectedValue(refusal(409, 'seating_plan_exists'));
+    await openList();
+    await call('seating.layout.lay-garden', 'onPress');
+    seen.seating = seatingOf(plan);
+    await call('seating.layouts.use', 'onPress');
+    expect(shown('seating.layouts')).toBeNull();
+    expect(shown('seating.bar')?.textContent).toBe('seating.layouts.conflict');
+  });
+
+  it('a layout deleted meanwhile is read again without it, and asks for another', async () => {
+    listed(garden, lawn);
+    seen.fromLayout.mockRejectedValue(refusal(404, 'not_found'));
+    await openList();
+    await call('seating.layout.lay-garden', 'onPress');
+    listed(lawn);
+    await call('seating.layouts.use', 'onPress');
+    expect(seen.layouts).toHaveBeenCalledTimes(2);
+    expect(shown('seating.layout.lay-garden')).toBeNull();
+    expect(shown('seating.layouts')?.textContent).toContain('seating.layouts.deleted');
+    expect(drawn.get('seating.layout.lay-lawn')?.accessibilityState).toEqual({ checked: false });
+  });
+
+  it('any other failure keeps the choice and says to try again', async () => {
+    listed(garden);
+    seen.fromLayout.mockRejectedValue(new Error('down'));
+    await openList();
+    await call('seating.layout.lay-garden', 'onPress');
+    await call('seating.layouts.use', 'onPress');
+    expect(shown('seating.layouts')?.textContent).toContain('seating.layouts.notStarted');
+    expect(drawn.get('seating.layout.lay-garden')?.accessibilityState).toEqual({ checked: true });
+  });
+
+  it('none saved says where one is saved', async () => {
+    listed();
+    await openList();
+    expect(shown('seating.layouts')?.textContent).toContain('seating.layouts.none');
+    expect(shown('seating.layouts')?.textContent).toContain('seating.layouts.noneLine');
+    expect(shown('seating.layouts.use')).toBeNull();
+  });
+
+  it('a list that cannot load says so, with Try again', async () => {
+    seen.layouts.mockRejectedValue(new Error('down'));
+    await openList();
+    expect(shown('seating.layouts')?.textContent).toContain('seating.layouts.failed');
+    listed(garden);
+    await call('seating.layouts.retry', 'onPress');
+    expect(shown('seating.layout.lay-garden')).not.toBeNull();
+  });
+
+  it('the connection dropping keeps the list and the choice, with Use this layout off', async () => {
+    listed(garden);
+    await openList('tabletPortrait');
+    await call('seating.layout.lay-garden', 'onPress');
+    await drop();
+    expect(drawn.get('seating.layout.lay-garden')?.accessibilityState).toEqual({ checked: true });
+    expect(drawn.get('seating.layouts.use')?.kind).toBe('off');
+    expect(shown('seating.bar')?.textContent).toBe(NEEDS);
   });
 });
