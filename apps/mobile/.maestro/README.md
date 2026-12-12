@@ -471,6 +471,8 @@ link, which in Expo Go lands on Home (sc-22740): each starts from Home or from a
   `_sc4235q1-again` (`CODE`, `CAP`, `CAP2`, `TITLE`) then `_sc4235q1-holder` (`CODE`, `CAP`,
   `TITLE`) and `_sc4235q1-pw-code` (`CODE`, `EMAIL` of the password account) are checks.
   `sc4235/_q1-out` is the Sign out they share.
+- **`checks/sc4029-how-service-went` opens How service went from Overview's row.** `EVENT` is an
+  event whose service has ended: End service on it, or its close has passed while service was on.
 - **On iOS, set a large text size only after the batch has signed in.** With
   `xcrun simctl ui <device> content_size` at `accessibility-extra-extra-large` or larger
   before the batch, its sign-in types the password into the email field (`--cold`) or misses
