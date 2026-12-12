@@ -4,7 +4,7 @@ A driver that sends hardware key chords (`tab`, `shift+tab`, `space`, the arrows
 booted iOS simulator, and a UI test that turns Full Keyboard Access on.
 Pinned to **Xcode 27.2 (27B52)**. What is known (sc-144449):
 
-- The spike saw no Full Keyboard Access focus movement from either driver on a throwaway
+- The spike saw no Full Keyboard Access focus movement from the key sender on a throwaway
   simulator, Xcode 27.2, no Simulator.app (#146928).
 - One Shift+Tab through the same HID route, from a sender outside this repository, moved focus
   on Soirely QA6 iPhone, from Organisation name to Sign out (sc-41330, #146881).
