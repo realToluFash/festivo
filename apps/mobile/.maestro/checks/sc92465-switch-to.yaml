@@ -5,7 +5,7 @@ appId: host.exp.Exponent
 - openLink: ${METRO_URL}/--/
 - extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 5000, optional: true }
 - runFlow: ../developer-menu-close.yaml
-- tapOn: { text: 'Today', optional: true }
+- tapOn: { text: '{{t:todayScreen.tab.today}}', optional: true }
 - extendedWaitUntil: { visible: { id: 'home.switchOrganisation' }, timeout: 15000 }
 - runFlow: ../developer-menu-close.yaml
 - tapOn: { id: 'home.switchOrganisation' }

@@ -47,7 +47,7 @@ appId: host.exp.Exponent
       notVisible:
         id: 'search.field'
     commands:
-      - tapOn: 'Search|Buscar'
+      - tapOn: '{{t:todayScreen.search}}'
 - extendedWaitUntil:
     visible:
       id: 'search.field'

@@ -56,7 +56,6 @@ sc129384-diner-alldates-tap
 sc129384-diner-comingup
 sc133431-area-moved
 sc133431-open-offline
-sc133431-pick-a
 sc133431-pick-after-move
 sc133431-pick-after-move-back
 sc133431-try-again-by-id
@@ -156,7 +155,6 @@ sc39534-search-invited-app
 sc39534-search-offline
 sc39534-search-tablet-band
 sc39534-search-tablet-member-open
-sc39534-search-tablet-sidebar
 sc3960-greetAs
 sc3960-greetAs-ipad-side
 sc3963-followup-rows
@@ -238,8 +236,6 @@ sc610-sso-test-android
 sc614-leave
 sc614-remove-many
 sc614-suspended-one
-sc62023-ios-actions-LEFT
-sc62023-ios-actions-RIGHT
 sc6476-endnow-fail-wait
 sc6476-not-saved-wait
 sc65714-members-claim
@@ -264,8 +260,6 @@ sc71986-demo-filter_type
 sc73668-noorg
 sc73668-pill
 sc73668-pill-one
-sc74024-open
-sc74024-open-landscape
 sc75471-qa3-side-invite
 sc75471-qa3-up-invite
 sc75689-demo-replyby
@@ -281,10 +275,7 @@ sc80918-side-scrolled-demo-venueOne
 sc80918-side-scrolled-demo-venueSuggestions
 sc80918-side-scrolled-product-one
 sc80918-side-scrolled-product-three
-sc82858-active
-sc82858-overdue
 sc82858-paused
-sc82858-switch-back
 sc83008-audit-ipad
 sc83008-audit-phone
 sc83008-calendar
@@ -313,8 +304,6 @@ sc89877-security-link-note
 sc89879-demo-name-blank
 sc92312-cover-bell
 sc92312-cover-open
-sc92580-refreshing
-sc92580-today-and-foot
 sc92728-tap-pill
 sc92959-phone-bell-refreshing
 sc92959-phone-bell-side
@@ -325,7 +314,6 @@ sc93578-cover-scroll-open
 sc93683-demo
 sc93855-cover-open
 sc94683-row-tap
-sc94683-today-week
 sc95084-tap
 sc96279-demo
 sc9674-dom-twice
