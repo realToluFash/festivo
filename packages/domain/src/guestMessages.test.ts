@@ -14,6 +14,7 @@ import {
   opensDay,
   overLimits,
   receiptRowOf,
+  rowWhen,
   sendWithoutOf,
   shortTitle,
   smsFailed,
@@ -341,6 +342,62 @@ describe('formatReceiptMoment (sc-4328)', () => {
   it('is the day and the 24-hour time in the event’s zone', () => {
     expect(formatReceiptMoment('2026-11-03T08:36:00Z', 'Europe/Paris', 'en-US')).toBe(
       'Nov 3, 09:36',
+    );
+  });
+});
+
+describe('when a row went, short as the demo has it, so Not reached keeps its line (sc-32077, on qa3’s #112452)', () => {
+  const now = new Date(Date.UTC(2026, 10, 30, 15, 0));
+  const at = (day: number, hour: number) =>
+    new Date(Date.UTC(2026, 10, day, hour, 4)).toISOString();
+
+  it('is the time today', () => {
+    expect(rowWhen(at(30, 9), now, 'en-US', 'UTC')).toBe('09:04');
+  });
+
+  it('is the weekday within a week', () => {
+    expect(rowWhen(at(29, 22), now, 'en-US', 'UTC')).toBe('Sun');
+    expect(rowWhen(at(24, 8), now, 'en-US', 'UTC')).toBe('Tue');
+  });
+
+  it('is the day and month after that', () => {
+    expect(rowWhen(at(23, 8), now, 'en-US', 'UTC')).toBe('Nov 23');
+  });
+
+  it('names no year, also for a message from an earlier year (sc-144359)', () => {
+    expect(rowWhen('2025-10-12T08:00:00Z', now, 'en-US', 'UTC')).toBe('Oct 12');
+  });
+
+  it('is the time for a moment later today than the clock, as a draft row’s can be', () => {
+    expect(rowWhen(at(30, 15), now, 'en-US', 'UTC')).toBe('15:04');
+  });
+
+  it('writes each shape as CLDR does in Spanish, French and Portuguese', () => {
+    for (const locale of ['es', 'fr', 'pt']) {
+      expect(rowWhen(at(29, 22), now, locale, 'UTC')).toBe(
+        new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' }).format(
+          new Date(at(29, 22)),
+        ),
+      );
+      expect(rowWhen(at(23, 8), now, locale, 'UTC')).toBe(
+        new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(
+          new Date(at(23, 8)),
+        ),
+      );
+    }
+  });
+
+  it('counts its day and time in the event’s zone, whatever the device’s (sc-125897)', () => {
+    const lateInLisbon = '2026-11-05T23:30:00Z';
+
+    expect(rowWhen(lateInLisbon, new Date('2026-11-05T23:45:00Z'), 'en-US', 'Europe/Lisbon')).toBe(
+      '23:30',
+    );
+    expect(rowWhen(lateInLisbon, new Date('2026-11-06T10:00:00Z'), 'en-US', 'Europe/Lisbon')).toBe(
+      'Thu',
+    );
+    expect(rowWhen(lateInLisbon, new Date('2026-11-05T23:45:00Z'), 'en-US', 'Asia/Tokyo')).toBe(
+      '08:30',
     );
   });
 });

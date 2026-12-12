@@ -192,6 +192,11 @@ class ServiceItem
         $this->standing = ['with' => $with, 'ask' => $ask, 'at' => $at->format(\DATE_RFC3339_EXTENDED), 'by' => $by->getId()->toRfc4122()];
     }
 
+    public function endStanding(): void
+    {
+        $this->standing = null;
+    }
+
     /** @param list<string> $guests
      *  @param list<string> $quiet those of them asked at their tables, who raise no alert by starting to wait */
     public function waiting(array $guests, array $quiet, DateTimeImmutable $at): void

@@ -187,7 +187,7 @@ function Team({ name }: { name: TeamStateName }) {
               </p>
             )}
           </header>
-          <div className="rk-views" role="group" aria-label="Show">
+          <div className="rk-views team-views" role="group" aria-label="Show">
             {(state.manage ? ['How it’s going', 'Plan', 'List', 'Team'] : ['Plan', 'List']).map(
               (view) => (
                 <button

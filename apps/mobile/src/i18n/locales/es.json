@@ -222,7 +222,7 @@
     "emailBlank": "Introduzca su dirección de correo electrónico.",
     "emailShape": "Eso no parece una dirección de correo electrónico. Compruebe que tiene una @ y un dominio.",
     "countryBlank": "Elija un país.",
-    "countryNotReleased": "Soirely isn’t available in this country.",
+    "countryNotReleased": "Soirely no está disponible en este país.",
     "invalid": "Datos no válidos"
   },
   "oauth": {
@@ -4085,6 +4085,14 @@
         "ready": "{{item}} está ahora «Listo».",
         "preparing": "{{item}} está ahora «En preparación».",
         "runOut": "{{item}} está ahora «Agotado»."
+      },
+      "replaced": {
+        "notOn": "No puesto {{item}}, {{who}}: el responsable de sala sirvió {{instead}} en su lugar, así que no se envió.",
+        "bringAfter": "Llevar después {{item}}, {{who}}: el responsable de sala sirvió {{instead}} en su lugar, así que no se envió."
+      },
+      "replacedWithout": {
+        "notOn": "No puesto {{item}}, {{who}}: el responsable de sala lo sirvió sin {{item}}, así que no se envió.",
+        "bringAfter": "Llevar después {{item}}, {{who}}: el responsable de sala lo sirvió sin {{item}}, así que no se envió."
       },
       "trayNotYours": "Ahora esta bandeja es de {{name}}.",
       "undoExpired_one": "Ya no se puede deshacer: ha pasado {{count, number}} minuto.",

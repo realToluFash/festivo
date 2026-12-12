@@ -21,7 +21,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { homedir, hostname, networkInterfaces, tmpdir } from 'node:os';
+import { cpus, homedir, hostname, loadavg, networkInterfaces, tmpdir } from 'node:os';
 import { basename, dirname, extname, join, posix, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -4915,6 +4915,27 @@ export const apiStateOf = (apiState, mercureState = 'running') => {
   return api === 'stopped' && mercureState.trim() !== 'running' ? 'offline' : api;
 };
 
+export const API_BACK_MS = 10 * 60_000;
+
+const NOT_BACK = {
+  api: 'api did not answer /api/health',
+  mercure: 'mercure did not report healthy',
+};
+
+// `healthy` says true, or what is not back: false means the api, and a list names each service.
+const notBack = (answer) => (answer === true ? [] : Array.isArray(answer) ? answer : ['api']);
+
+export const loadLine = (load, count) => `load ${load.toFixed(1)} on ${count} CPUs`;
+
+function hostLoad() {
+  return loadLine(loadavg()[0], cpus().length);
+}
+
+export function loadWarning(load = loadavg()[0], count = cpus().length) {
+  if (!(load > 0) || !(count > 0) || load <= count) return null;
+  return `Host ${loadLine(load, count)}: a timeout in this batch may be the host, not the product.`;
+}
+
 // A check holds Event View's reads by pausing the API once the list has loaded. Each move waits
 // for the one before it. The state is read from Docker on the first move and after a failed one,
 // since a killed batch or a half-done move leaves the container in a state nobody recorded.
@@ -4926,6 +4947,7 @@ export function apiControl({
   run,
   read,
   healthy = async () => true,
+  load = hostLoad,
   unreached = (moves) => moves(),
   workers = () => [],
 }) {
@@ -4956,6 +4978,7 @@ export function apiControl({
   };
   const move = (to) =>
     queued(async () => {
+      const deadline = Date.now() + API_BACK_MS;
       const restore = to === 'up' && dbHeld;
       if (restore) await database('up');
       state ??= apiStateOf(...(await read()));
@@ -4963,7 +4986,8 @@ export function apiControl({
       const through = moves.length > 1 ? unreached : (only) => only();
       await through(async () => {
         for (const args of moves) {
-          if (!(await run(args))) {
+          // Under load `up --wait` gives up early: the readiness wait below decides.
+          if (!(await run(args, Math.max(0, deadline - Date.now()))) && args[0] !== 'up') {
             state = undefined;
             throw new Error(`docker compose ${args.join(' ')} failed`);
           }
@@ -4977,9 +5001,14 @@ export function apiControl({
                   : 'up';
         }
       });
-      if ((moves.length || restore) && state === 'up' && !(await healthy())) {
-        state = undefined;
-        throw new Error('the api came back but never answered /api/health');
+      if ((moves.length || restore) && state === 'up') {
+        const missing = notBack(await healthy(Math.max(0, deadline - Date.now())));
+        if (missing.length) {
+          state = undefined;
+          const line = `${missing.map((service) => NOT_BACK[service]).join(' and ')} within ${API_BACK_MS / 60_000} min (${load()})`;
+          console.error(`\n${line}`);
+          throw new Error(line);
+        }
       }
     });
   return { move, db: (to) => queued(() => database(to)), state: () => state };
@@ -5007,10 +5036,41 @@ export async function answers(url, { ms = 60_000, every = 500, get = fetch } = {
   }
 }
 
+async function mercureHealthy(root, ms) {
+  for (const deadline = Date.now() + ms; ; await pause(2000)) {
+    const health = capture('docker', ['compose', 'ps', 'mercure', '--format', '{{.Health}}'], {
+      cwd: root,
+    });
+    if (health?.trim() === 'healthy') return true;
+    if (Date.now() >= deadline) return false;
+  }
+}
+
+export async function bothBack(checks) {
+  const names = Object.keys(checks);
+  const back = await Promise.all(names.map((name) => checks[name]()));
+  return names.filter((_, index) => !back[index]);
+}
+
 const composeApi = (root, onAndroid) =>
   apiControl({
-    run: (args) => runAsync('docker', ['compose', ...args], { cwd: root }),
-    healthy: () => answers(`${CONFIG.urls.api}/api/health`),
+    // `up --wait` waits on a healthcheck for minutes: it gets what is left of the move's 10.
+    run: (args, leftMs) =>
+      runAsync(
+        'docker',
+        [
+          'compose',
+          ...(args[0] === 'up' && leftMs !== undefined
+            ? [...args, '--wait-timeout', String(Math.max(1, Math.ceil(leftMs / 1000)))]
+            : args),
+        ],
+        { cwd: root },
+      ),
+    healthy: (ms) =>
+      bothBack({
+        api: () => answers(`${CONFIG.urls.api}/api/health`, { ms }),
+        mercure: () => mercureHealthy(root, ms),
+      }),
     workers: () => servicesAfterMigrations(composeServices(root)),
     read: () =>
       ['api', 'mercure'].map(
@@ -5171,6 +5231,27 @@ export function startHelper({
 }) {
   // The key the last /totp was asked for: a check turns its two-factor off again from onFlowComplete.
   const setupKey = { held: null, disabling: null };
+  // One move per state, however many asks it takes to see it end; the ask after reads its outcome.
+  const moves = new Map();
+  const apiAsk = async (to) => {
+    if (!moves.has(to)) {
+      // A finished move nobody asked after must not answer for a later one.
+      moves.clear();
+      const entry = { error: null };
+      entry.done = holdClocks(heard, apiState.move(to)).then(
+        () => {},
+        (error) => {
+          entry.error = error;
+        },
+      );
+      moves.set(to, entry);
+    }
+    const entry = moves.get(to);
+    if (!(await within(waitMs, entry.done))) return false;
+    moves.delete(to);
+    if (entry.error) throw entry.error;
+    return true;
+  };
   const server = createServer(async (request, response) => {
     heard.at = Date.now();
     const url = new URL(request.url ?? '/', 'http://helper');
@@ -5204,7 +5285,7 @@ export function startHelper({
         // The disable takes 30 to 60 s, longer than one answer: the first ask starts it, later asks
         // wait on the same one, so nothing else starts while it is still turning two-factor off.
         setupKey.disabling ??= (async () => {
-          await apiState.move('up');
+          await holdClocks(heard, apiState.move('up'));
           await turnTwoFactorOff(setupKey.held);
         })();
         const disabling = setupKey.disabling;
@@ -5258,7 +5339,7 @@ export function startHelper({
       }
       if (url.pathname === '/language') {
         const locale = url.searchParams.get('to');
-        if (!(await within(8000, apiState.move('up')))) return reply(200, { wait: true });
+        if (!(await apiAsk('up'))) return reply(200, { wait: true, api: true });
         await setLocale(locale);
         return reply(200, { language: locale });
       }
@@ -5266,7 +5347,7 @@ export function startHelper({
         const to = url.searchParams.get('to');
         if (!API_STATES.includes(to))
           throw new Error(`no API state ${to}: ${API_STATES.join(', ')}`);
-        if (!(await within(8000, apiState.move(to)))) return reply(200, { wait: true });
+        if (!(await apiAsk(to))) return reply(200, { wait: true, api: true });
         return reply(200, { api: to });
       }
       if (url.pathname === '/db') {
@@ -5280,7 +5361,7 @@ export function startHelper({
         if (!changeMembership && url.searchParams.get('change') === 'clear')
           return reply(200, { membership: 'clear' });
         if (!changeMembership) throw new Error('this batch makes no membership change');
-        if (!(await within(8000, apiState.move('up')))) return reply(200, { wait: true });
+        if (!(await apiAsk('up'))) return reply(200, { wait: true, api: true });
         return reply(
           200,
           await changeMembership(url.searchParams.get('change'), url.searchParams.get('org')),
@@ -5291,7 +5372,7 @@ export function startHelper({
         const to = url.searchParams.get('to');
         if (to !== 'here' && to !== 'gone')
           throw new Error(`no colleague change ${to}: here, gone`);
-        if (!(await within(8000, apiState.move('up')))) return reply(200, { wait: true });
+        if (!(await apiAsk('up'))) return reply(200, { wait: true, api: true });
         return reply(
           200,
           to === 'here'
@@ -5307,11 +5388,8 @@ export function startHelper({
           table: url.searchParams.get('table') ?? '',
           guest: url.searchParams.get('guest') ?? '',
         });
-        if (
-          !SERVICE_CHANGES_HELD.includes(url.searchParams.get('change')) &&
-          !(await within(8000, apiState.move('up')))
-        )
-          return reply(200, { wait: true });
+        if (!SERVICE_CHANGES_HELD.includes(url.searchParams.get('change')) && !(await apiAsk('up')))
+          return reply(200, { wait: true, api: true });
         const failure = runSql(statement);
         if (failure)
           throw new Error(`service ${url.searchParams.get('change')} failed: ${failure}`);
@@ -5323,7 +5401,7 @@ export function startHelper({
           throw new Error(`whose schedule? /schedule?event=<id> gave ${event}`);
         const want = Number(url.searchParams.get('done') ?? '0');
         const place = url.searchParams.get('place');
-        if (!(await within(8000, apiState.move('up')))) return reply(200, { wait: true });
+        if (!(await apiAsk('up'))) return reply(200, { wait: true, api: true });
         for (const deadline = Date.now() + 8000; ; await pause(1000)) {
           const { items: all } = await readSchedule(event);
           const items = place === null ? all : all.filter((item) => item.place === place);
@@ -5334,7 +5412,7 @@ export function startHelper({
         }
       }
       if (url.pathname === '/started') {
-        if (!(await within(8000, apiState.move('up')))) return reply(200, { wait: true });
+        if (!(await apiAsk('up'))) return reply(200, { wait: true, api: true });
         begun.push(url.searchParams.get('check'));
         return reply(200, {});
       }
@@ -5368,6 +5446,23 @@ export const runBudgetMs = (runs) => (3 + 4 * runs) * 60_000;
 export const maestroBudgetMs = (runs, driverMs) => runBudgetMs(runs) + driverMs;
 export const STALL_MS = 5 * 60_000;
 
+// The run budget and the stall stop stand still while the harness waits on the API.
+export async function holdClocks(heard, work) {
+  if ((heard.holds = (heard.holds ?? 0) + 1) === 1) heard.holdSince = Date.now();
+  try {
+    return await work;
+  } finally {
+    if (--heard.holds === 0) {
+      heard.heldMs = (heard.heldMs ?? 0) + Date.now() - heard.holdSince;
+      heard.holdSince = null;
+      heard.at = Date.now();
+    }
+  }
+}
+
+export const heldFor = (heard, now = Date.now()) =>
+  (heard.heldMs ?? 0) + (heard.holdSince ? now - heard.holdSince : 0);
+
 export function runAsync(command, args, { cwd, env, timeoutMs, stall }) {
   return new Promise((done) => {
     const child = spawn(command, args, { cwd, stdio: 'inherit', env: { ...process.env, ...env } });
@@ -5375,13 +5470,23 @@ export function runAsync(command, args, { cwd, env, timeoutMs, stall }) {
       console.error(`\n${command} ${why}: stopped.`);
       child.kill('SIGKILL');
     };
+    const began = Date.now();
+    const heldAtStart = stall ? heldFor(stall.heard) : 0;
     const timer =
       timeoutMs &&
-      setTimeout(() => stop(`still running after ${timeoutMs / 60_000} minutes`), timeoutMs);
+      setInterval(
+        () => {
+          const held = stall ? heldFor(stall.heard) - heldAtStart : 0;
+          if (Date.now() - began - held < timeoutMs) return;
+          stop(`still running after ${timeoutMs / 60_000} minutes`);
+        },
+        Math.min(timeoutMs, 1_000),
+      );
     const watchdog =
       stall &&
       setInterval(
         () => {
+          if (stall.heard.holds > 0) return;
           if (Date.now() - stall.heard.at < stall.ms) return;
           stall.stalled = true;
           stop(`has not reached the harness for ${Math.round(stall.ms / 1000)} s`);
@@ -5389,7 +5494,7 @@ export function runAsync(command, args, { cwd, env, timeoutMs, stall }) {
         Math.min(stall.ms, 10_000),
       );
     const finish = (ok) => {
-      clearTimeout(timer);
+      clearInterval(timer);
       clearInterval(watchdog);
       done(ok);
     };
@@ -5451,6 +5556,8 @@ async function batch(args) {
     );
   }
 
+  const busy = loadWarning();
+  if (busy) console.log(busy);
   await clearForBatch(onAndroid, device);
   if (onAndroid) warnUnauthorized(androidTools());
 
