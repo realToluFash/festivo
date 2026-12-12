@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Guest\TheirData;
 
 use App\Deletion\DeletionRecords;
+use App\Deletion\Exception\EntriesUnreadable;
 use App\Entity\GuestErasure;
 use App\Storage\ObjectStore;
 use DateInterval;
@@ -42,18 +43,37 @@ final readonly class ErasureRecords
         );
     }
 
-    /** @return iterable<array{guests: list<string>, events: list<string>}> each entry a backup may still predate */
-    public function kept(): iterable
+    /**
+     * @return list<array{guests: list<string>, events: list<string>}> each entry a backup may still predate
+     *
+     * @throws EntriesUnreadable naming every entry it could not read, before any is returned
+     */
+    public function kept(): array
     {
         $expiredAt = $this->expiredAt();
+        $kept = [];
+        $unreadable = [];
 
         foreach ($this->objectStore->keptUnder(self::PREFIX) as $key) {
-            $record = $this->read($key);
+            try {
+                $record = $this->read($key);
+            } catch (Throwable $e) {
+                $this->logger->error(Str\format('The guest erasure entry %s could not be read; nothing in the record of guest erasures is replayed until it can be.', $key), ['exception' => $e]);
+                $unreadable[] = $key;
+
+                continue;
+            }
 
             if ($record['erasedAt'] > $expiredAt) {
-                yield ['guests' => $record['guests'], 'events' => $record['events']];
+                $kept[] = ['guests' => $record['guests'], 'events' => $record['events']];
             }
         }
+
+        if ([] !== $unreadable) {
+            throw new EntriesUnreadable($unreadable);
+        }
+
+        return $kept;
     }
 
     /** An entry that cannot be read cannot be dated, and may name an erasure a restore still has to replay, so it stays. */

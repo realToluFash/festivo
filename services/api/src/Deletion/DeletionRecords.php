@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Deletion;
 
+use App\Deletion\Exception\EntriesUnreadable;
 use App\Deletion\Model\RecordedDeletion;
 use App\Entity\UnsentDeletion;
 use App\Enum\RecordedDeletionKind;
@@ -11,12 +12,14 @@ use App\Storage\ObjectStore;
 use DateInterval;
 use DateTimeImmutable;
 use DateTimeZone;
-use Psl\Iter;
 use Psl\Json;
+use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\Uid\Uuid;
+use Throwable;
 
 /** The record of deletions (sc-156088), ids and times only, kept outside the database so a restore of an older backup can replay it. */
 final readonly class DeletionRecords
@@ -29,6 +32,7 @@ final readonly class DeletionRecords
     public function __construct(
         private ObjectStore $objectStore,
         private ClockInterface $clock,
+        private LoggerInterface $logger,
     ) {
     }
 
@@ -48,16 +52,18 @@ final readonly class DeletionRecords
         );
     }
 
-    /** @return list<RecordedDeletion> how each thing named stands: every entry still kept, with only the things no later entry names */
+    /**
+     * @return list<RecordedDeletion> how each thing named stands: every entry still kept, with only the things no later entry names
+     *
+     * @throws EntriesUnreadable naming every entry it could not read, before any is returned: without one, the latest entry for a thing may be the wrong one
+     */
     public function latest(): array
     {
         $before = $this->expiredBefore();
         $named = [];
         $latest = [];
 
-        foreach (Vec\reverse(Vec\sort($this->objectStore->keptUnder(self::PREFIX))) as $key) {
-            $entry = $this->read($key);
-
+        foreach ($this->readAll() as $entry) {
             if ($entry->happenedAt < $before) {
                 continue;
             }
@@ -78,16 +84,52 @@ final readonly class DeletionRecords
         return $latest;
     }
 
+    /** An entry that cannot be read cannot be dated, and may name a deletion a restore still has to replay, so it stays. */
     public function discardExpired(): int
     {
         $before = $this->expiredBefore();
-        $expired = Vec\filter($this->objectStore->keptUnder(self::PREFIX), fn (string $key): bool => $this->read($key)->happenedAt < $before);
+        $discarded = 0;
 
-        foreach ($expired as $key) {
-            $this->objectStore->discardKept($key);
+        foreach ($this->objectStore->keptUnder(self::PREFIX) as $key) {
+            try {
+                if ($this->read($key)->happenedAt >= $before) {
+                    continue;
+                }
+
+                $this->objectStore->discardKept($key);
+                ++$discarded;
+            } catch (Throwable $e) {
+                $this->logger->error(Str\format('The deletion entry %s could not be read or discarded; it is left where it is.', $key), ['exception' => $e]);
+            }
         }
 
-        return Iter\count($expired);
+        return $discarded;
+    }
+
+    /**
+     * @return list<RecordedDeletion> every entry, the latest first
+     *
+     * @throws EntriesUnreadable
+     */
+    private function readAll(): array
+    {
+        $entries = [];
+        $unreadable = [];
+
+        foreach (Vec\reverse(Vec\sort($this->objectStore->keptUnder(self::PREFIX))) as $key) {
+            try {
+                $entries[] = $this->read($key);
+            } catch (Throwable $e) {
+                $this->logger->error(Str\format('The deletion entry %s could not be read; nothing in the record of deletions is replayed until it can be.', $key), ['exception' => $e]);
+                $unreadable[] = $key;
+            }
+        }
+
+        if ([] !== $unreadable) {
+            throw new EntriesUnreadable($unreadable);
+        }
+
+        return $entries;
     }
 
     private function expiredBefore(): DateTimeImmutable
