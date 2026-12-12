@@ -45,12 +45,14 @@ import {
   useScreenScrollView,
   useWindowOrigin,
 } from '../components/Screen.tsx';
+import { watchTurn } from '../components/turnWatch.ts';
 import { dockInline, stepAvoidsKeys, stepFoot } from '../kit/keyboard.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { glide } from '../motion.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
 import { tokens } from '../theme/tokens.ts';
 import { stepFill } from '../kit/stepFill.ts';
+import { backAfterDip } from '../kit/turn.ts';
 
 /** Inside the iPad's sheet, which UIKit lifts away from the keys itself and which has no safe area of its own. */
 export const InSheet = createContext(false);
@@ -310,34 +312,22 @@ export function StepScreen({
 
   // In that dip the scroll view grows over the keys' room, and a screen too short to fill it is pulled back by as much: the keys return with Paste under the docked foot (sc-99215).
   useEffect(() => {
-    let before: number | null = null;
-    let forget: ReturnType<typeof setTimeout> | undefined;
-    let back: ReturnType<typeof setTimeout> | undefined;
-    const hidden = Keyboard.addListener(ANDROID ? 'keyboardDidHide' : 'keyboardWillHide', () => {
-      before = screenScroll.offset.current;
-      clearTimeout(forget);
-      clearTimeout(back);
-      forget = setTimeout(() => {
-        before = null;
-      }, SETTLED_MS);
-    });
-    const shown = Keyboard.addListener(ANDROID ? 'keyboardDidShow' : 'keyboardWillShow', () => {
-      const was = before;
-      before = null;
-      clearTimeout(forget);
-      if (was == null) return;
-      clearTimeout(back);
-      back = setTimeout(() => {
-        if (screenScroll.offset.current < was)
-          screenScroll.ref.current?.scrollTo({ y: was, animated: false });
-      }, SETTLED_MS);
-    });
+    const dip = backAfterDip(
+      () => screenScroll.offset.current,
+      (y) => screenScroll.ref.current?.scrollTo({ y, animated: false }),
+    );
+    const hidden = Keyboard.addListener(
+      ANDROID ? 'keyboardDidHide' : 'keyboardWillHide',
+      dip.hidden,
+    );
+    const shown = Keyboard.addListener(ANDROID ? 'keyboardDidShow' : 'keyboardWillShow', dip.shown);
+    const unwatchTurn = watchTurn(dip.turned);
 
     return () => {
-      clearTimeout(forget);
-      clearTimeout(back);
+      dip.cancel();
       hidden.remove();
       shown.remove();
+      unwatchTurn();
     };
   }, [screenScroll]);
 
