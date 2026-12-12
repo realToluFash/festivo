@@ -7,6 +7,7 @@ namespace App\Repository;
 use App\Entity\CueText;
 use App\Entity\CueTextNumber;
 use App\Entity\Event;
+use App\Enum\CueCorrection;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 use Psl\Type;
@@ -26,7 +27,7 @@ final class CueTextRepository extends ServiceEntityRepository
     }
 
     /**
-     * Sent texts on the event's items with no correction yet (sc-14700).
+     * Sent texts on the event's items whose correction has not gone or been dropped (sc-14700).
      *
      * @return list<CueText>
      */
@@ -36,8 +37,9 @@ final class CueTextRepository extends ServiceEntityRepository
             ->join('t.item', 'i')
             ->where('i.event = :event')
             ->andWhere('t.sent = true')
-            ->andWhere('t.correction IS NULL')
+            ->andWhere('t.correction IS NULL OR t.correction IN (:waiting)')
             ->setParameter('event', $event)
+            ->setParameter('waiting', [CueCorrection::Due, CueCorrection::Queued])
             ->getQuery()
             ->getResult());
     }

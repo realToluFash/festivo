@@ -202,7 +202,7 @@ final readonly class CueTextRun
     }
 
     /**
-     * A correction due (sc-14700) goes once none of the owner's cues is running, and is dropped once its own cue has started, been skipped or left the name. One queued and still held for credits goes no later than its cue's expected start.
+     * A correction due (sc-14700) goes once none of the owner's cues is running, and is dropped once its own cue has started, been skipped or left the name. One queued and still held for credits goes no later than its cue's expected start; one the outbox cancelled as no longer due is the cue's to fall due again.
      *
      * @param array<string, array{item: ScheduleItem, startsAt: DateTimeImmutable, running: bool}> $byItem
      */
@@ -216,6 +216,12 @@ final readonly class CueTextRun
 
         $item = $text->getItem();
         $cue = null === $item ? null : $byItem[$item->getId()->toRfc4122()] ?? null;
+
+        if (CueCorrection::Queued === $correction && $this->cueTextQueue->correctionCancelled($text)) {
+            $text->reopenCorrection(CueCorrections::LATER_MINUTES * 60);
+
+            return true;
+        }
 
         if (CueCorrection::Queued === $correction) {
             $this->cueTextQueue->sendBy($text, null === $cue || $cue['running'] ? $now->modify('-1 second') : $cue['startsAt']);

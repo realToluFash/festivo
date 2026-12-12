@@ -1297,6 +1297,79 @@ final class CueTextsTest extends ApiTestCase
     }
 
     #[Test]
+    public function aCorrectionUndoneWhileTheOwnersOtherCueRunsSendsNoneAndASecondMoveSendsOne(): void
+    {
+        $this->turnOn($this->tokenFor('Tunde'), self::NIGERIAN, 'NG');
+        $this->runAt('2027-03-06T12:50:00Z');
+        self::mockTime(new DateTimeImmutable('2027-03-06T12:51:00Z'));
+        $this->pressed('Toasts', 'start');
+
+        $moved = $this->moveToEnd('Welcome');
+        $this->runAt('2027-03-06T12:52:00Z');
+        self::assertSame([], $this->corrections(), 'Toasts is running');
+        $this->as('POST', '/api/events/' . $this->eventId . '/schedule/moves/undo', ['undo' => $moved['undo'] ?? null]);
+        self::assertSame(200, $this->statusCode(), $this->raw());
+        self::mockTime(new DateTimeImmutable('2027-03-06T12:53:00Z'));
+        $this->pressed('Toasts', 'done');
+        $this->runAt('2027-03-06T12:54:00Z');
+
+        self::assertSame([], $this->corrections(), '+30 for the Move, -30 for its Undo');
+        self::assertNull($this->correctionOf('Welcome'), 'not recorded too late: the cue keeps its one correction');
+
+        $this->moveToEnd('Welcome');
+        $this->runAt('2027-03-06T12:55:00Z');
+
+        self::assertSame([['Welcome', '14:30']], Vec\map($this->corrections(), static fn (array $sent): array => [$sent[2][2], $sent[2][3]]));
+    }
+
+    #[Test]
+    public function aCorrectionHeldForCreditsThenUndoneSendsNoneAndTheCueKeepsItsCorrection(): void
+    {
+        $this->turnOn($this->tokenFor('Tunde'), self::NIGERIAN, 'NG');
+        $this->runAt('2027-03-06T12:50:00Z');
+        $this->setCredits(0);
+        $this->spendIncluded();
+        $this->edit('Welcome', ['startsAt' => '2027-03-06T14:20']);
+        $this->runAt('2027-03-06T12:51:00Z');
+        self::assertSame(['pending', 'credits'], $this->correctionDelivery());
+
+        $this->edit('Welcome', ['startsAt' => '2027-03-06T14:00']);
+        $this->setCredits(100000);
+        $this->runAt('2027-03-06T12:52:00Z');
+        $this->runAt('2027-03-06T12:53:00Z');
+
+        self::assertSame([], $this->corrections());
+        self::assertSame('cancelled', $this->correctionDelivery()[0], 'not too late');
+        self::assertNull($this->correctionOf('Welcome'));
+
+        $this->edit('Welcome', ['startsAt' => '2027-03-06T14:15']);
+        $this->runAt('2027-03-06T12:54:00Z');
+
+        self::assertSame([['Welcome', '14:15']], Vec\map($this->corrections(), static fn (array $sent): array => [$sent[2][2], $sent[2][3]]));
+    }
+
+    #[Test]
+    public function aCorrectionHeldForCreditsGivesTheExpectedStartWhenItGoesOverrunIncluded(): void
+    {
+        $this->ownedBy('Welcome', 'Bisi');
+        $this->ownedBy('Ceremony', 'Tunde');
+        $this->turnOn($this->tokenFor('Tunde'), self::NIGERIAN, 'NG');
+        self::mockTime(new DateTimeImmutable('2027-03-06T13:00:00Z'));
+        $this->pressed('Welcome', 'start');
+        $this->runAt('2027-03-06T13:20:00Z');
+        $this->setCredits(0);
+        $this->spendIncluded();
+        $this->edit('Welcome', ['lengthMinutes' => 45]);
+        $this->runAt('2027-03-06T13:21:00Z');
+        self::assertSame(['pending', 'credits'], $this->correctionDelivery(), 'due at 14:45');
+
+        $this->setCredits(100000);
+        $this->runAt('2027-03-06T13:50:00Z');
+
+        self::assertSame([['Ceremony', '14:50']], Vec\map($this->corrections(), static fn (array $sent): array => [$sent[2][2], $sent[2][3]]), 'Welcome has run 5 minutes over its 45');
+    }
+
+    #[Test]
     #[TestWith(['stop'])]
     #[TestWith(['replace'])]
     #[TestWith(['finished'])]

@@ -78,6 +78,15 @@ final readonly class CueTextQueue
         });
     }
 
+    /** Whether the correction's last delivery was cancelled, as the outbox does with one no longer due when it would go. */
+    public function correctionCancelled(CueText $text): bool
+    {
+        return NotificationDeliveryStatus::Cancelled->value === $this->connection->fetchOne(
+            'SELECT status FROM notification_deliveries WHERE type = :type AND source_id = :text ORDER BY created_at DESC, id DESC LIMIT 1',
+            ['type' => CueCorrectionNotice::NAME, 'text' => $text->getId()->toRfc4122()],
+        );
+    }
+
     /** A queued correction still waiting for credits goes no later than its cue's expected start as it now stands. */
     public function sendBy(CueText $text, DateTimeImmutable $by): void
     {
@@ -107,6 +116,7 @@ final readonly class CueTextQueue
             'send_by' => $sendBy,
             'audience' => Json\encode(Audience::person($number->getId(), '', $number->getLocale())->toArray()),
             'payload' => Json\encode([
+                'textId' => $sourceId,
                 'itemId' => $item->getId()->toRfc4122(),
                 'linkId' => $number->getLink()->getId()->toRfc4122(),
                 'name' => $name,

@@ -14,6 +14,7 @@ use App\Domain\Messaging\Sms\PlainPunctuation;
 use App\Domain\Messaging\Sms\SmsNoticeText;
 use App\Domain\Messaging\Sms\SmsSenders;
 use App\Domain\Messaging\WhatsApp\Model\WhatsAppTemplateMessage;
+use App\Domain\RunOfShow\Cue\OwnerCues;
 use App\Domain\RunOfShow\EventLinks;
 use App\Domain\RunOfShow\ExpectedStarts;
 use App\Entity\EventLink;
@@ -24,19 +25,22 @@ use App\Enum\NotificationChannel;
 use App\Enum\NotificationEventRule;
 use App\Enum\NotificationPriority;
 use App\Enum\UsageLine;
+use App\Repository\CueTextRepository;
 use App\Repository\EventLinkRepository;
 use App\Repository\ScheduleItemRepository;
 use DateTimeImmutable;
 use DateTimeZone;
 use LogicException;
+use Psl\Iter;
 use Psl\Str;
 use Psl\Type;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
- * The one correction after a cue's text (sc-14700): "{title} is now about {time}", the host first, on the text's channel and in its language, with the cue link. Not set aside: the outbox takes its credits when it goes, holds it while they do not cover it, and records it too late once its cue's expected start has passed. Never held for quiet hours (Messaging §6, G10).
+ * The one correction after a cue's text (sc-14700): "{title} is now about {time}", the host first, on the text's channel and in its language, with the cue link. Not set aside: the outbox takes its credits when it goes, holds it while they do not cover it, and records it too late once its cue's expected start has passed. It goes only if the changes since the text still add up to 10 minutes later, and gives the expected start as it stands when it goes. Never held for quiet hours (Messaging §6, G10).
  */
 final readonly class CueCorrectionNotice implements NotificationTypeInterface, PaidTextInterface, UsageLineInterface
 {
@@ -45,6 +49,9 @@ final readonly class CueCorrectionNotice implements NotificationTypeInterface, P
     public function __construct(
         private ScheduleItemRepository $scheduleItemRepository,
         private EventLinkRepository $eventLinkRepository,
+        private CueTextRepository $cueTextRepository,
+        private OwnerCues $ownerCues,
+        private ClockInterface $clock,
         private EventLinks $eventLinks,
         private TranslatorInterface $translator,
         private SmsNoticeText $smsNoticeText,
@@ -121,9 +128,13 @@ final readonly class CueCorrectionNotice implements NotificationTypeInterface, P
         return null;
     }
 
+    /** Weighed again when it would go: the changes since the text must still add up to 10 minutes later. */
     public function isStillDue(array $payload, ?Uuid $recipient = null): bool
     {
-        return null !== $this->item($payload) && null !== $this->link($payload);
+        $id = $payload['textId'] ?? null;
+        $text = \is_string($id) ? $this->cueTextRepository->find($id) : null;
+
+        return null !== $text && $text->getLaterBySeconds() >= CueCorrections::LATER_MINUTES * 60 && null !== $this->item($payload) && null !== $this->link($payload);
     }
 
     public function thread(array $payload): ?string
@@ -156,7 +167,7 @@ final readonly class CueCorrectionNotice implements NotificationTypeInterface, P
         $host = $event->getOrganisation()->getName();
         $name = Type\string()->coerce($payload['name']);
         $zone = new DateTimeZone($event->getTimeZone());
-        $time = CueTextNotice::time(ExpectedStarts::roundedDown(new DateTimeImmutable(Type\string()->coerce($payload['startsAt'])), $zone), $zone, $locale);
+        $time = CueTextNotice::time(ExpectedStarts::roundedDown($this->startsAt($link, $item, $payload), $zone), $zone, $locale);
         $url = Str\trim_right($this->webOrigin, '/') . '/c/' . $this->eventLinks->tokenOf($link);
 
         if (NotificationChannel::WhatsApp === $channel) {
@@ -185,6 +196,19 @@ final readonly class CueCorrectionNotice implements NotificationTypeInterface, P
     private function words(string $host, string $name, string $title, string $time, string $url, string $locale): string
     {
         return $this->translator->trans('cue_texts.later', ['host' => $host, 'name' => $name, 'title' => $title, 'time' => $time, 'link' => $url], 'messages', $locale);
+    }
+
+    /**
+     * The cue's expected start as the run view shows it when the correction goes, overrun included; failing that, as it stood when queued.
+     *
+     * @param array<string, mixed> $payload
+     */
+    private function startsAt(EventLink $link, ScheduleItem $item, array $payload): DateTimeImmutable
+    {
+        $id = $item->getId()->toRfc4122();
+        $cue = Iter\search($this->ownerCues->of($link, $this->clock->now()), static fn (array $cue): bool => $id === $cue['item']->getId()->toRfc4122());
+
+        return null === $cue ? new DateTimeImmutable(Type\string()->coerce($payload['startsAt'])) : $cue['startsAt'];
     }
 
     /** @param array<string, mixed> $payload */

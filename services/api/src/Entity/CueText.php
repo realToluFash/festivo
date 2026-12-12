@@ -131,14 +131,22 @@ class CueText
         $this->borrowed = false;
     }
 
-    /** Adds one change's shift to the total, and makes the correction due once the total is the given amount later or more. */
+    /** Adds one change's shift to the total: the correction falls due once the total is the given amount later or more, and a due one waiting to go is no longer due once it falls back under. */
     public function shifted(int $seconds, int $dueAtSeconds): void
     {
         $this->laterBySeconds += $seconds;
 
         if (null === $this->correction && $this->laterBySeconds >= $dueAtSeconds) {
             $this->correction = CueCorrection::Due;
+        } elseif (CueCorrection::Due === $this->correction && $this->laterBySeconds < $dueAtSeconds) {
+            $this->correction = null;
         }
+    }
+
+    /** A queued correction the outbox found no longer due when it would have gone: the cue keeps its one correction. */
+    public function reopenCorrection(int $dueAtSeconds): void
+    {
+        $this->correction = $this->laterBySeconds >= $dueAtSeconds ? CueCorrection::Due : null;
     }
 
     public function getLaterBySeconds(): int
