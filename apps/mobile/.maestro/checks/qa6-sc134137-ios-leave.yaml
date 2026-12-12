@@ -1,4 +1,4 @@
-# sc-134137 on iOS (qa6): a follow-up's Send to {{count}} people with every request held 2 s, then Home while the countdown shows, and the app left 25 s. The AC bound is read in guest_messages: went_at no more than 20 s after the press. EV is an event with a sent message FIRST; TAG is the follow-up's words.
+# sc-134137 on iOS (qa6): a follow-up's Send to {{count}} people with every request held 2 s, then Home while the countdown shows, and the app left 25 s. The AC bound is read in guest_messages: went_at within 18 s of the countdown first showing. EV is an event with a sent message FIRST; TAG is the follow-up's words.
 appId: host.exp.Exponent
 onFlowComplete:
   - runScript:
