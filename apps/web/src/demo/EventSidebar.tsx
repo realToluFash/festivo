@@ -3,14 +3,18 @@ import { Link } from 'react-router';
 import { Brand } from '../components/Brand.tsx';
 import { AREAS, type Area, type Card, type SampleEvent, cardOf } from './events.ts';
 import { EventSideCard } from '../components/EventSideCard.tsx';
-import { Glyph } from '../components/Glyph.tsx';
+import { Glyph, type GlyphName } from '../components/Glyph.tsx';
 import { type NavArea, SIDE_AREA_GLYPHS } from '../components/eventSideAreas.ts';
 import { AREA_NAMES } from './assistantPanel.ts';
 import { areaPath } from './handoff.ts';
+import { DemoBell } from './DemoBell.tsx';
 import { OrgSwitcher } from './OrgSwitcher.tsx';
+import { BarMenu } from './PhoneBar.tsx';
+import { usePhoneBar } from './phoneBar.ts';
 import { SAMPLE } from './rules.ts';
 import type { Tell } from '../components/SettingsParts.tsx';
 import { SearchRow } from './Search.tsx';
+import '../components/eventSide.css';
 import './narrowDesk.css';
 import './wideDesk.css';
 import './deskReflow.css';
@@ -53,12 +57,57 @@ export function EventSidebar({
   /** sc-3982's demo: every area the product's sidebar can show, Service included, each kept on one page so the assistant stays open. */
   places?: { areas: readonly NavArea[]; on: NavArea; pathOf: (area: NavArea) => string } | null;
 }) {
+  const bar = usePhoneBar();
+  const listed: readonly { area: NavArea; name: string; to: string; glyph: GlyphName }[] =
+    places != null
+      ? places.areas.map((one) => ({
+          area: one,
+          name: AREA_NAMES[one],
+          to: places.pathOf(one),
+          glyph: one === 'service' ? 'flame' : SIDE_AREA_GLYPHS[one],
+        }))
+      : AREAS.filter((one) => !without.includes(one.area)).map((one) => ({
+          area: one.area,
+          name: one.name,
+          to: areaPath(event.id, one.area),
+          glyph: SIDE_AREA_GLYPHS[one.area],
+        }));
+  const on = places?.on ?? area;
+
   return (
     <nav className="today-side ev-side" aria-label={event.name} inert={inert}>
       <div className="today-logo">
         <Brand lockup />
       </div>
       <OrgSwitcher tell={tell} toast />
+      {bar && (
+        <BarMenu person={reader} tell={tell}>
+          {(close) => (
+            <nav className="ev-side-nav" aria-label={event.name}>
+              <Link className="today-place ev-side-back" to="/demo/events" onClick={close}>
+                <Glyph name="back" size={17} weight={2.4} />
+                Events
+              </Link>
+              <ul className="today-places">
+                {listed.map((one) => (
+                  <li key={one.area}>
+                    <Link
+                      className={one.area === on ? 'today-place is-on' : 'today-place'}
+                      to={one.to}
+                      aria-current={one.area === on ? 'page' : undefined}
+                      onClick={close}
+                    >
+                      <Glyph name={one.glyph} />
+                      {one.name}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          )}
+        </BarMenu>
+      )}
+      {bar && <DemoBell tell={tell} />}
       <SearchRow />
       <div className="ev-side-event">
         <Link className="today-place ev-side-back" to="/demo/events">

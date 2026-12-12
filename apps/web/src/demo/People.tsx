@@ -60,6 +60,8 @@ import '../components/eventsDesk.css';
 import '../routes/app/events/people.css';
 import './people.css';
 import { DeskSearch, SearchRow } from './Search.tsx';
+import { BarMenu } from './PhoneBar.tsx';
+import { PhoneBarContext, usePhoneBar, usePhoneShell } from './phoneBar.ts';
 
 const RETRY_MS = 1200;
 
@@ -99,6 +101,7 @@ type Opened = { id: string; visit: number } | null;
 
 function PeopleScreen({ start, door }: { start: PeopleStart; door: DoorStart | null }) {
   const { layers, covered, setHost } = useDeskLayers();
+  const bar = usePhoneShell(false);
   const [told, setTold] = useState<string | null>(door?.toast ?? null);
   const tell = useCallback<Tell>((words) => setTold(words), []);
   const [load, setLoad] = useState<PeopleStart['load'] | 'retrying'>(start.load);
@@ -220,103 +223,105 @@ function PeopleScreen({ start, door }: { start: PeopleStart; door: DoorStart | n
 
   return (
     <LayersContext value={layers}>
-      <div className="today desk">
-        <DeskSearch tell={tell}>
-          <EventSidebar viewer={viewer} place={place} tell={tell} inert={covered} />
-          <main id="content" className="desk-main" inert={covered}>
-            <div className="desk-page">
-              <div className="event-page is-people">
-                <div className="ev-crumb-row">
-                  <nav className="ev-crumb" aria-label="Breadcrumb">
-                    <ol>
-                      <li className="ev-crumb-part">
-                        <Link to="/demo/events">Events</Link>
-                      </li>
-                      <li className="ev-crumb-part">
-                        <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
-                        <Link className="ev-crumb-name" to={`/demo/events/${place.eventId}`}>
-                          {place.event}
-                        </Link>
-                      </li>
-                      <li className="ev-crumb-part" aria-current="page">
-                        <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
-                        <span className="ev-crumb-name">People</span>
-                      </li>
-                    </ol>
-                  </nav>
-                  <DemoBell tell={tell} />
-                </div>
-                <div className="desk-column">
-                  <header className="desk-top">
-                    <h1 className="desk-title" tabIndex={-1}>
-                      People
-                    </h1>
-                  </header>
-                  {page}
+      <PhoneBarContext value={bar}>
+        <div className={bar ? 'today desk dp-bar' : 'today desk'}>
+          <DeskSearch tell={tell}>
+            <EventSidebar viewer={viewer} place={place} tell={tell} inert={covered} />
+            <main id="content" className="desk-main" inert={covered}>
+              <div className="desk-page">
+                <div className="event-page is-people">
+                  <div className="ev-crumb-row">
+                    <nav className="ev-crumb" aria-label="Breadcrumb">
+                      <ol>
+                        <li className="ev-crumb-part">
+                          <Link to="/demo/events">Events</Link>
+                        </li>
+                        <li className="ev-crumb-part">
+                          <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
+                          <Link className="ev-crumb-name" to={`/demo/events/${place.eventId}`}>
+                            {place.event}
+                          </Link>
+                        </li>
+                        <li className="ev-crumb-part" aria-current="page">
+                          <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
+                          <span className="ev-crumb-name">People</span>
+                        </li>
+                      </ol>
+                    </nav>
+                    <DemoBell tell={tell} />
+                  </div>
+                  <div className="desk-column">
+                    <header className="desk-top">
+                      <h1 className="desk-title" tabIndex={-1}>
+                        People
+                      </h1>
+                    </header>
+                    {page}
+                  </div>
                 </div>
               </div>
-            </div>
-          </main>
-          <div ref={setHost} className="desk-layers" />
-        </DeskSearch>
-        {person != null && opened != null && (
-          <RoleDialog
-            key={opened.visit}
-            person={person}
-            roleFails={start.roleFails}
-            organisation={place.organisation}
-            asking={opened.visit === 0 && start.open?.asking === true}
-            french={start.french === true}
-            removing={
-              door == null
-                ? undefined
-                : {
-                    words: DOOR_WORDS.removing,
-                    ms: BUSY_MS,
-                    start: opened.visit === 0 ? door.remove : null,
-                    heldMs: HOLD_MS,
-                  }
-            }
-            onSaved={(role) => setOnEvent((was) => withRole(was, person.id, role))}
-            onLost={setTold}
-            onClose={closeRole}
-            onRemove={() => {
-              setOnEvent((was) => without(was, person.id));
-              setOpened(null);
-              setLit(null);
-              setTold(removedToast(person));
-              setRefocus((n) => n + 1);
-            }}
-          />
-        )}
-        {adding && (
-          <AddDialog
-            members={members}
-            onEvent={onEvent}
-            viewer={viewer}
-            organisation={place.organisation}
-            country={place.country}
-            start={start.adding}
-            onClose={() => setAdding(false)}
-            onAdd={(added, finished) => {
-              setOnEvent((was) => {
-                const next = isServiceLevel(added.role)
-                  ? was
-                  : withAdded(was, added.role, added.members);
-                return added.outside == null
-                  ? next
-                  : withOutside(next, added.role, added.outside.address, added.outside.job);
-              });
-              if (!finished) return;
-              setAdding(false);
-              const names = added.members.map((one) => one.name);
-              if (added.outside != null) names.push(added.outside.address.shown);
-              setTold(addedToast(names, added.role));
-            }}
-          />
-        )}
-        {told != null && <Toast key={told} words={told} onClose={() => setTold(null)} />}
-      </div>
+            </main>
+            <div ref={setHost} className="desk-layers" />
+          </DeskSearch>
+          {person != null && opened != null && (
+            <RoleDialog
+              key={opened.visit}
+              person={person}
+              roleFails={start.roleFails}
+              organisation={place.organisation}
+              asking={opened.visit === 0 && start.open?.asking === true}
+              french={start.french === true}
+              removing={
+                door == null
+                  ? undefined
+                  : {
+                      words: DOOR_WORDS.removing,
+                      ms: BUSY_MS,
+                      start: opened.visit === 0 ? door.remove : null,
+                      heldMs: HOLD_MS,
+                    }
+              }
+              onSaved={(role) => setOnEvent((was) => withRole(was, person.id, role))}
+              onLost={setTold}
+              onClose={closeRole}
+              onRemove={() => {
+                setOnEvent((was) => without(was, person.id));
+                setOpened(null);
+                setLit(null);
+                setTold(removedToast(person));
+                setRefocus((n) => n + 1);
+              }}
+            />
+          )}
+          {adding && (
+            <AddDialog
+              members={members}
+              onEvent={onEvent}
+              viewer={viewer}
+              organisation={place.organisation}
+              country={place.country}
+              start={start.adding}
+              onClose={() => setAdding(false)}
+              onAdd={(added, finished) => {
+                setOnEvent((was) => {
+                  const next = isServiceLevel(added.role)
+                    ? was
+                    : withAdded(was, added.role, added.members);
+                  return added.outside == null
+                    ? next
+                    : withOutside(next, added.role, added.outside.address, added.outside.job);
+                });
+                if (!finished) return;
+                setAdding(false);
+                const names = added.members.map((one) => one.name);
+                if (added.outside != null) names.push(added.outside.address.shown);
+                setTold(addedToast(names, added.role));
+              }}
+            />
+          )}
+          {told != null && <Toast key={told} words={told} onClose={() => setTold(null)} />}
+        </div>
+      </PhoneBarContext>
     </LayersContext>
   );
 }
@@ -424,6 +429,8 @@ function EventSidebar({
   tell: Tell;
   inert: boolean;
 }) {
+  const bar = usePhoneBar();
+
   return (
     <nav className="today-side people-side" aria-label={place.event} inert={inert}>
       <div className="today-logo">
@@ -441,6 +448,37 @@ function EventSidebar({
         <span className="today-grow">{place.organisation}</span>
         <Glyph name="updown" size={15} />
       </button>
+      {bar && (
+        <BarMenu person={viewer} tell={tell}>
+          {(close) => (
+            <nav className="ev-side-nav" aria-label={place.event}>
+              <Link className="today-place ev-side-back" to="/demo/today" onClick={close}>
+                <Glyph name="back" size={17} weight={2.4} />
+                Events
+              </Link>
+              <ul className="today-places">
+                {AREAS.map(([label, glyph]) => (
+                  <li key={label}>
+                    <button
+                      type="button"
+                      className={label === 'People' ? 'today-place is-on' : 'today-place'}
+                      aria-current={label === 'People' ? 'page' : undefined}
+                      onClick={() => {
+                        close();
+                        if (label !== 'People') tell(`${label} has its own design.`);
+                      }}
+                    >
+                      <Glyph name={glyph} />
+                      {label}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          )}
+        </BarMenu>
+      )}
+      {bar && <DemoBell tell={tell} />}
       <SearchRow />
       <div className="people-event">
         <Link className="today-place people-back" to="/demo/today">

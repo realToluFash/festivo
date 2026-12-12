@@ -25,6 +25,7 @@ import { type CardMilestone, KW } from './kitchen.ts';
 import { stepless } from './liveOneDay.ts';
 import './liveOneDay.css';
 import { LayersContext } from '../layers.ts';
+import { PhoneBarContext, usePhoneShell } from './phoneBar.ts';
 import { DeskSearch } from './Search.tsx';
 import { Chevron, RowWords, Tag } from '../components/SettingsParts.tsx';
 import type { Tell } from '../components/SettingsParts.tsx';
@@ -65,26 +66,33 @@ export function EventsShell({
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const layers = useMemo(() => ({ stack, push, pop, host }), [stack, push, pop, host]);
   const covered = stack.length > 0;
+  const bar = usePhoneShell(fit);
 
   return (
     <LayersContext value={layers}>
-      <div className={fit ? 'today desk ev dp-fit fits-phone' : 'today desk ev'}>
-        <DeskSearch tell={tell}>
-          {renderSide(tell, covered)}
-          <main id="content" className="desk-main" inert={covered}>
-            {children(tell, show)}
-          </main>
-          {renderAside?.(tell, covered)}
-          <div ref={setHost} className="desk-layers" />
-        </DeskSearch>
-        {told?.action != null ? (
-          <ActionToast key={told.words} told={told} onClose={() => setTold(null)} />
-        ) : (
-          told != null && (
-            <Toast key={told.words} words={told.words} onClose={() => setTold(null)} />
-          )
-        )}
-      </div>
+      <PhoneBarContext value={bar}>
+        <div
+          className={
+            fit ? 'today desk ev dp-fit fits-phone' : bar ? 'today desk ev dp-bar' : 'today desk ev'
+          }
+        >
+          <DeskSearch tell={tell}>
+            {renderSide(tell, covered)}
+            <main id="content" className="desk-main" inert={covered}>
+              {children(tell, show)}
+            </main>
+            {renderAside?.(tell, covered)}
+            <div ref={setHost} className="desk-layers" />
+          </DeskSearch>
+          {told?.action != null ? (
+            <ActionToast key={told.words} told={told} onClose={() => setTold(null)} />
+          ) : (
+            told != null && (
+              <Toast key={told.words} words={told.words} onClose={() => setTold(null)} />
+            )
+          )}
+        </div>
+      </PhoneBarContext>
     </LayersContext>
   );
 }
