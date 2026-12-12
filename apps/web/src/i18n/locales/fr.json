@@ -4182,6 +4182,7 @@
     "letThemChange": "Autoriser une nouvelle réponse",
     "reopened": "Réponse rouverte par {{name}} le {{date}}. Cette personne peut répondre jusqu’au début de l’événement.",
     "replyHeading": "Réponse",
+    "replyReceived": "Reply received",
     "recordReply": "Saisir la réponse",
     "recordFor": "Pour {{name}}. Cette réponse compte comme la sienne et apparaît comme saisie par vous.",
     "howTold": "Comment vous a-t-on répondu ?",

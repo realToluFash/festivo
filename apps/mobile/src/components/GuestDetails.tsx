@@ -29,6 +29,7 @@ import { Glyph } from './Glyph.tsx';
 import { ChoseNote } from './GuestLanguage.tsx';
 import { GuestCover } from './GuestsCard.tsx';
 import { NeedsRows } from './GuestNeeds.tsx';
+import { receiptItems } from './GuestReceipts.tsx';
 import {
   type InvitationOffer,
   InvitationBlock,
@@ -422,25 +423,38 @@ export function GuestDetails({
       {guest.repliedAt != null && (
         <View>
           <BlockHead title={t('guestList.replyHeading')} />
-          <Row
-            title={word}
-            line={
-              recordedBy != null
-                ? t('guestList.recordedOn', {
-                    name: recordedBy.by,
-                    how: t(`guestList.toldInLine.${recordedBy.how}`),
-                    date: replyDate(guest.repliedAt, timeZone, locale),
-                  })
-                : (after.asked ??
-                  t(
-                    guest.fromEmailLink === true
-                      ? 'guestList.repliedOnFromEmailLink'
-                      : 'guestList.repliedOn',
-                    { date: replyDate(guest.repliedAt, timeZone, locale) },
-                  ))
-            }
-            lead={<MarkSlot kind={markOf(shown)} />}
-            testID="guest.reply"
+          <RowList
+            items={[
+              {
+                key: 'reply',
+                inset: 40,
+                row: (
+                  <Row
+                    title={word}
+                    line={
+                      recordedBy != null
+                        ? t('guestList.recordedOn', {
+                            name: recordedBy.by,
+                            how: t(`guestList.toldInLine.${recordedBy.how}`),
+                            date: replyDate(guest.repliedAt, timeZone, locale),
+                          })
+                        : (after.asked ??
+                          t(
+                            guest.fromEmailLink === true
+                              ? 'guestList.repliedOnFromEmailLink'
+                              : 'guestList.repliedOn',
+                            { date: replyDate(guest.repliedAt, timeZone, locale) },
+                          ))
+                    }
+                    lead={<MarkSlot kind={markOf(shown)} />}
+                    testID="guest.reply"
+                  />
+                ),
+              },
+              ...(manages && guest.replyReceipts != null
+                ? receiptItems(guest.replyReceipts, timeZone, locale, t)
+                : []),
+            ]}
           />
           {records && (
             <TextAction

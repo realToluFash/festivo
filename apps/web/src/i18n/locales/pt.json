@@ -4182,6 +4182,7 @@
     "letThemChange": "Permitir alterar a resposta",
     "reopened": "Resposta reaberta por {{name}} no dia {{date}}. Esta pessoa pode responder até ao início do evento.",
     "replyHeading": "Resposta",
+    "replyReceived": "Reply received",
     "recordReply": "Registar resposta",
     "recordFor": "Para {{name}}. Conta como resposta desta pessoa e fica indicado que foi registada por si.",
     "howTold": "Como recebeu a resposta?",
