@@ -50,6 +50,7 @@ import {
 import { useLeaveAsk } from '../../components/useLeaveAsk.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { ZoneSearchList } from '../zoneRow/ZoneLists.tsx';
+import { refusedChange } from '../countryNotAvailable/rules.ts';
 import type { ZoneLanguage } from '../zoneRow/zoneRows.ts';
 
 type Typed = 'name' | 'contactAddress';
@@ -66,6 +67,7 @@ export function ZoneDetailsScreen({
   open,
   opening = FRESH_DETAILS,
   zone = null,
+  pickedCountry = null,
   opener,
   onSave,
   onClose,
@@ -76,6 +78,7 @@ export function ZoneDetailsScreen({
   open: boolean;
   opening?: DetailsOpening;
   zone?: ZoneOpening | null;
+  pickedCountry?: string | null;
   opener: RefObject<ScreenReaderTarget | null>;
   onSave: (values: OrganisationDetails) => Promise<DetailsOutcome>;
   onClose: () => void;
@@ -89,7 +92,7 @@ export function ZoneDetailsScreen({
   }));
   const typed = useRef({ ...given });
   const [picked, setPicked] = useState<Record<Picked, string>>({
-    countryCode: saved.countryCode,
+    countryCode: pickedCountry ?? saved.countryCode,
     currency: saved.currency,
     timezone: saved.timezone,
     locale: saved.locale,
@@ -98,11 +101,16 @@ export function ZoneDetailsScreen({
     zone == null ? opening.picking : 'timezone',
   );
   const [zoneTyped, setZoneTyped] = useState(zone?.typed ?? '');
+  const countryRefused =
+    pickedCountry == null ? null : refusedChange(saved.countryCode, pickedCountry);
   const [errors, setErrors] = useState<FieldErrors<OrganisationField>>(() => ({
     ...(opening.contactWrong != null && { contactAddress: t('orgGeneral.contactInvalid') }),
     ...(opening.currencyBlank && { currency: t('orgGeneral.currencyBlank') }),
+    ...(countryRefused != null && { countryCode: countryRefused }),
   }));
-  const [pressed, setPressed] = useState(opening.contactWrong != null || opening.currencyBlank);
+  const [pressed, setPressed] = useState(
+    opening.contactWrong != null || opening.currencyBlank || countryRefused != null,
+  );
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const [discarding, setDiscarding] = useState(false);
@@ -148,6 +156,7 @@ export function ZoneDetailsScreen({
   }, [refused]);
 
   function problem(field: OrganisationField, value: string): string | null {
+    if (field === 'countryCode') return refusedChange(saved.countryCode, value);
     const found = organisationProblem(field, value);
 
     return found == null ? null : t(`orgGeneral.${found}`);
@@ -181,7 +190,7 @@ export function ZoneDetailsScreen({
     const next = { ...picked, [field]: code };
     setPicked(next);
     setChanges(changeCount(saved, next, typed.current));
-    setError(field, null);
+    setError(field, field === 'countryCode' ? problem(field, code) : null);
   }
 
   async function save(): Promise<void> {
@@ -192,6 +201,8 @@ export function ZoneDetailsScreen({
     setErrors(found.errors);
     if (found.first === 'name') focusChecked(nameRef);
     if (found.first === 'contactAddress') focusChecked(contactRef);
+    if (found.first === 'countryCode')
+      focusPicker({ current: rowRefs.current.countryCode ?? null });
     if (found.first === 'currency') focusPicker({ current: rowRefs.current.currency ?? null });
     if (found.first != null) return;
 
