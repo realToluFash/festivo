@@ -268,7 +268,7 @@ describe('Message rates: the picker and the words', () => {
   });
 
   it('opens on the organisation’s country, and each state on its own', () => {
-    expect(ratesStartOf('rates')?.country).toBe('NG');
+    expect(ratesStartOf('rates')?.country).toBe('GB');
     expect(ratesStartOf('rates-uk')?.country).toBe('GB');
     expect(ratesStartOf('rates-search')?.typed).toBe('aus');
     expect(ratesStartOf('a-wa-rise')).toBeNull();

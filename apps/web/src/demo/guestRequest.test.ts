@@ -89,10 +89,10 @@ describe('A guest’s request and Their data (sc-30193)', () => {
 
   it('says how long their export lasts, and when they were erased', () => {
     expect(readyLine(LOCALE, LONDON)).toBe(
-      'Their export is ready. It downloads once, until Tuesday, Oct 20 at 10:20 GMT+1, and only for you.',
+      'Their export is ready. It downloads once, until Tuesday, Oct 20 at 10:20 BST, and only for you.',
     );
     expect(erasedLine(LOCALE, LONDON)).toBe(
-      'Erased on Monday, Oct 19 at 10:12 GMT+1. Their reply, seat and place in the counts stay.',
+      'Erased on Monday, Oct 19 at 10:12 BST. Their reply, seat and place in the counts stay.',
     );
   });
 

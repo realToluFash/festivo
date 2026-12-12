@@ -60,14 +60,14 @@ describe('Message rates in the web demo (sc-149077)', { timeout: 60_000 }, () =>
     await billing('?state=rates');
     const picker = within(view()).getByRole('combobox', { name: 'Country' });
 
-    expect((picker as HTMLInputElement).value).toBe('Nigeria');
-    fireEvent.change(picker, { target: { value: 'united k' } });
-    fireEvent.keyDown(picker, { key: 'Enter' });
     expect((picker as HTMLInputElement).value).toBe('United Kingdom');
+    fireEvent.change(picker, { target: { value: 'nigeria' } });
+    fireEvent.keyDown(picker, { key: 'Enter' });
+    expect((picker as HTMLInputElement).value).toBe('Nigeria');
     expect(rows()).toEqual([
-      'SMS, United Kingdom, per part9 credits',
-      'WhatsApp, United Kingdom, per message5 credits',
-      'WhatsApp, United Kingdom, per marketing message12 credits',
+      'SMS, Nigeria, per part62 credits',
+      'WhatsApp, Nigeria, per message2 credits',
+      'WhatsApp, Nigeria, per marketing message10 credits',
     ]);
   });
 
@@ -75,12 +75,12 @@ describe('Message rates in the web demo (sc-149077)', { timeout: 60_000 }, () =>
     await billing('?state=rates');
     const picker = within(view()).getByRole<HTMLInputElement>('combobox', { name: 'Country' });
 
-    fireEvent.change(picker, { target: { value: 'united k' } });
+    fireEvent.change(picker, { target: { value: 'nigeria' } });
     fireEvent.keyDown(picker, { key: 'Enter' });
     fireEvent.keyDown(picker, { key: 'Enter' });
-    expect(picker.value).toBe('United Kingdom');
+    expect(picker.value).toBe('Nigeria');
     expect(picker.getAttribute('aria-activedescendant')).toBeNull();
-    expect(rows()[0]).toBe('SMS, United Kingdom, per part9 credits');
+    expect(rows()[0]).toBe('SMS, Nigeria, per part62 credits');
   });
 
   it('keeps the country when Escape closes the list, and Enter then picks nothing', async () => {
@@ -94,7 +94,7 @@ describe('Message rates in the web demo (sc-149077)', { timeout: 60_000 }, () =>
     expect(picker.getAttribute('aria-expanded')).toBe('false');
     expect(picker.getAttribute('aria-activedescendant')).toBeNull();
     fireEvent.keyDown(picker, { key: 'Enter' });
-    expect(picker.value).toBe('Nigeria');
+    expect(picker.value).toBe('United Kingdom');
     expect(view()).toBeDefined();
   });
 
@@ -154,7 +154,7 @@ describe('Message rates in the web demo (sc-149077)', { timeout: 60_000 }, () =>
     fireEvent.click(within(credits()).getByRole('button', { name: 'Message rates' }));
     expect(
       (within(view()).getByRole('combobox', { name: 'Country' }) as HTMLInputElement).value,
-    ).toBe('Nigeria');
+    ).toBe('United Kingdom');
   });
 
   it('warns of a WhatsApp rise beside sc-3934’s note, and not of a fall', async () => {

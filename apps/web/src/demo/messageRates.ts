@@ -193,9 +193,9 @@ export function whatsAppRiseDay(world: World): string | null {
   return days.sort()[0] ?? null;
 }
 
-export const ORG_COUNTRY = 'NG';
+export const ORG_COUNTRY = 'GB';
 
-export const ORG_ZONE = 'Africa/Lagos';
+export const ORG_ZONE = 'Europe/London';
 
 export function longDay(at: string, locale: string, timeZone = ORG_ZONE): string {
   return new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone }).format(new Date(at));
@@ -396,7 +396,7 @@ export const RATES_PAGES: readonly { name: string; states: readonly DemoLink[] }
   {
     name: 'The Message rates view',
     states: [
-      at('rates', 'Opened from the Credits card: Nigeria, the organisation’s country'),
+      at('rates', 'Opened from the Credits card: the United Kingdom, the organisation’s country'),
       at('rates-uk', 'United Kingdom: every rate from the unit-cost version (9, 5, 12)'),
       at('rates-de', 'Germany: WhatsApp 9 from the version, marketing 22 from the card'),
       at('rates-au', 'Australia: SMS by the rule, WhatsApp 2 and marketing 14 from the card'),

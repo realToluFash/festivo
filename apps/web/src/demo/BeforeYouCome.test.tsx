@@ -74,10 +74,10 @@ describe('/demo/before-you-come (sc-4329)', () => {
     expect(within(mail()).getByRole('heading', { name: 'Your check-in code' })).toBeTruthy();
   });
 
-  it('counts the SMS at long names: GSM-7, 237 characters, 2 parts, with each language’s parts', async () => {
+  it('counts the SMS at long names: GSM-7, 241 characters, 2 parts, with each language’s parts', async () => {
     await open('smsLong');
     expect(screen.getByText(`${LONG}${LINK}`)).toBeTruthy();
-    expect(screen.getByText('SMS · 2 parts · GSM-7 · 237 characters')).toBeTruthy();
+    expect(screen.getByText('SMS · 2 parts · GSM-7 · 241 characters')).toBeTruthy();
     const parts = screen.getByRole('table');
     const row = (language: string) =>
       within(parts).getByRole('rowheader', { name: language }).parentElement?.textContent;

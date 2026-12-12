@@ -68,7 +68,7 @@ describe('Audit log (sc-611)', () => {
 
   it('says the assistant proposed an accepted change under Who, and names the person as by hand (sc-142905)', () => {
     expect(facts('created')).toEqual({
-      When: 'Friday, Oct 16, 2026 at 10:40:12 GMT+1',
+      When: 'Friday, Oct 16, 2026 at 10:40:12 BST',
       Who: ['Priya Shah · priya@ire.events', 'Proposed by the assistant'],
       What: 'Created Tola & Seun’s wedding',
       On: 'Tola & Seun’s wedding',
@@ -116,7 +116,7 @@ describe('Audit log (sc-611)', () => {
 
   it('shows an entry with what it records, and only that', () => {
     expect(facts('live')).toEqual({
-      When: 'Saturday, Oct 17, 2026 at 09:12:44 GMT+1',
+      When: 'Saturday, Oct 17, 2026 at 09:12:44 BST',
       Who: 'Folake Adeyemi · folake@ire.events',
       What: 'Made Ireti at 40 live',
       On: 'Ireti at 40',
