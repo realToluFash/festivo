@@ -14,15 +14,13 @@ import {
   type PlateStage,
   type QueueMoved,
   type SentBackReason,
-  type ServiceAskRead,
-  type ServiceCourseRead,
+  type SeatAsk,
   type ServiceGuestRead,
   type ServiceOrderRead,
   type ServicePlateRead,
   type TapRefusal,
   HELD_CHOICES,
   SENT_BACK_REASONS,
-  askedAbout,
   UNDO_MINUTES,
   floorGroups,
   floorTables,
@@ -32,6 +30,7 @@ import {
   owesSentBack,
   refusalKey,
   roomCourse,
+  seatAsks,
   movedTo,
   sectionsMoved,
   stageLeftBy,
@@ -66,7 +65,7 @@ import {
 } from '../kit/floorRequestWords.ts';
 import { scrollInsets } from '../kit/keyboard.ts';
 import { type QuickWords } from '../kit/quickWords.ts';
-import { ownAnswer, seatShowsChoices } from '../kit/askWords.ts';
+import { seatShowsChoices } from '../kit/askWords.ts';
 import { itemName } from '../kit/goingWords.ts';
 import { heldRunOutLine } from '../kit/runOutWords.ts';
 import { floorTitle } from '../kit/serviceTabs.ts';
@@ -1319,7 +1318,7 @@ function TableView({
               table={table}
               phone={phone}
               keptOn={keptOn}
-              course={course}
+              asks={seatAsks(read, table, guest.id)}
               onAnswer={onAnswer}
               courseOf={courseOf}
               ready={(key) => course?.items.find((item) => item.key === key)}
@@ -1435,7 +1434,7 @@ function Seat({
   table,
   phone,
   keptOn,
-  course,
+  asks,
   onAnswer,
   courseOf,
   ready,
@@ -1446,7 +1445,7 @@ function Seat({
   table: FloorTable;
   phone: boolean;
   keptOn: Set<string | undefined>;
-  course: ServiceCourseRead | undefined;
+  asks: SeatAsk[];
   onAnswer: (press: AnswerPress) => void;
   courseOf: (id: string) => string;
   ready: (key: string) => { readyIn: number | null; name: string | null } | undefined;
@@ -1460,9 +1459,10 @@ function Seat({
   const held = order?.held === true ? order : null;
   const anyReady = order != null && order.items.some((item) => item.state === 'ready');
   const readyIn = held?.holding.map((key) => ready(key)?.readyIn).find((n) => n != null) ?? null;
-  const asked = askedOn(course, guest);
+  const open = asks.filter((one) => one.answer == null);
+  const askedHere = open.filter((one) => one.course.course.id === table.courseId);
   const runOut = (held?.waitingForChoice ?? []).filter(
-    (key) => !asked.some((one) => one.key === key),
+    (key) => !askedHere.some((one) => one.item.key === key),
   );
   const sendable = (plate: ServicePlateRead) => table.mayWrite && plate.stage === 'served';
   const owedBack = owesSentBack(guest);
@@ -1492,14 +1492,14 @@ function Seat({
           waits={orderWaits(guest, keptOn)}
           heads={seatShowsChoices(
             table.mayWrite,
-            asked.length,
-            answeredOn(course, guest).some((one) => one.item.key === changing) ? changing : null,
+            open.length,
+            asks.some((one) => one.answer != null && seatAskKey(one) === changing)
+              ? changing
+              : null,
           )}
         />
         <AskedAt
-          guest={guest}
-          course={course}
-          asked={asked}
+          asks={asks}
           mayWrite={table.mayWrite}
           side={phone ? tokens.sizeHitPhonePrimary : tokens.sizeHit}
           changing={changing}
@@ -1515,7 +1515,7 @@ function Seat({
                   runOut.map((key) => heldItem(t, ready(key), key)),
                 )}
               </Text>
-            ) : asked.length > 0 ? null : (
+            ) : askedHere.length > 0 ? null : (
               <Text size={14} weight="medium" style={styles.secondary}>
                 {[
                   held.holding.map((key) => heldItem(t, ready(key), key)).join(', '),
@@ -1608,100 +1608,74 @@ function Seat({
   );
 }
 
-type Asked = { key: string; name: string; ask: ServiceAskRead }[];
-
-function askedOn(course: ServiceCourseRead | undefined, guest: ServiceGuestRead): Asked {
-  if (course == null) return [];
-
-  return (guest.order?.waitingForChoice ?? []).flatMap((key) => {
-    const ask = askedAbout(course, guest, key);
-    const name = course.items.find((one) => one.key === key)?.name ?? null;
-
-    return ask == null ? [] : [{ key, name: name ?? key, ask }];
-  });
+function seatAskKey({ course, item }: SeatAsk): string {
+  return `${course.course.id}|${item.key}`;
 }
 
-function answeredOn(course: ServiceCourseRead | undefined, guest: ServiceGuestRead) {
-  return (course?.items ?? []).flatMap((item) => {
-    const own = item.state === 'runOut' ? ownAnswer(guest.order, item.key) : null;
-    const ask = item.asks?.find((one) => one.guestId === guest.id && one.ended === 'answered');
-
-    return own == null || ask == null ? [] : [{ item, own, ask }];
-  });
-}
-
-/** An asked guest's choices at their seat, and an answer that stands with Change while it is theirs and the plate is at To serve (sc-59426). */
+/** An asked guest's choices at their seat, and an answer that stands with Change while it is theirs and every plate it changed is at To serve (sc-59426). */
 function AskedAt({
-  guest,
-  course,
-  asked,
+  asks,
   mayWrite,
   side,
   changing,
   setChanging,
   onAnswer,
 }: {
-  guest: ServiceGuestRead;
-  course: ServiceCourseRead | undefined;
-  asked: Asked;
+  asks: SeatAsk[];
   mayWrite: boolean;
   side: number;
   changing: string | null;
-  setChanging: (item: string | null) => void;
+  setChanging: (key: string | null) => void;
   onAnswer: (press: AnswerPress) => void;
 }) {
   const { t } = useTranslation();
-  if (course == null) return null;
-  const order = guest.order;
-  const who = guest.name ?? t('service.floor.seat', { seat: guest.seat });
-  const answered = answeredOn(course, guest);
-  const changeable = mayWrite && order != null && order.stage === 'toServe' && order.trayId == null;
+  const open = asks.filter((one) => one.answer == null);
   const press = (one: AnswerPress) => {
     setChanging(null);
     onAnswer(one);
   };
+  const choices = (one: SeatAsk) => (
+    <AskChoices
+      key={seatAskKey(one)}
+      course={one.course}
+      guest={one.guest}
+      item={one.item.key}
+      ask={one.ask}
+      side={side}
+      onAnswer={press}
+    />
+  );
 
   return (
     <>
-      {asked.length > 0 && <AskingLine items={asked.map((one) => itemName(t, one.name))} />}
-      {mayWrite &&
-        asked.map((one) => (
-          <AskChoices
-            key={one.key}
-            course={course}
-            guest={guest}
-            item={one.key}
-            ask={one.ask}
-            side={side}
-            onAnswer={press}
-          />
-        ))}
-      {answered.map(({ item, own, ask }) => {
+      {open.length > 0 && <AskingLine items={open.map((one) => itemName(t, one.item.name))} />}
+      {mayWrite && open.map(choices)}
+      {asks.map((one) => {
+        const { answer, course, guest, item } = one;
+        if (answer == null) return null;
+        const key = seatAskKey(one);
+        const who = guest.name ?? t('service.floor.seat', { seat: guest.seat });
         const now =
-          own.with == null
+          answer.with == null
             ? t('service.runOut.without', { item: itemName(t, item.name) })
             : t('service.runOut.now', {
-                item: itemName(t, course.items.find((one) => one.key === own.with)?.name ?? null),
+                item: itemName(
+                  t,
+                  course.items.find((other) => other.key === answer.with)?.name ?? null,
+                ),
               });
 
         return (
-          <View key={item.key} style={styles.held}>
+          <View key={key} style={styles.held}>
             <View style={styles.nowChip}>
               <Glyph name="tick" size={16} ink={tokens.colorAccentText} />
               <Text size={14} weight="bold" style={styles.accent}>
                 {now}
               </Text>
             </View>
-            {changing === item.key ? (
+            {changing === key ? (
               <>
-                <AskChoices
-                  course={course}
-                  guest={guest}
-                  item={item.key}
-                  ask={ask}
-                  side={side}
-                  onAnswer={press}
-                />
+                {choices(one)}
                 <SecondaryButton
                   label={t('service.ask.cancel')}
                   onPress={() => setChanging(null)}
@@ -1710,10 +1684,11 @@ function AskedAt({
                 />
               </>
             ) : (
-              changeable && (
+              mayWrite &&
+              answer.changeable && (
                 <SecondaryButton
                   label={t('service.ask.change')}
-                  onPress={() => setChanging(item.key)}
+                  onPress={() => setChanging(key)}
                   accessibilityLabel={t('service.ask.changeSaid', { name: who })}
                   testID={`floor.ask.change.${guest.id}.${item.key}`}
                 />

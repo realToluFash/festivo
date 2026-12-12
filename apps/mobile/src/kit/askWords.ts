@@ -1,10 +1,10 @@
 import { ApiError } from '@soirely/api-client';
-import type {
-  NextAsk,
-  ServiceAskRead,
-  ServiceCourseRead,
-  ServiceGuestRead,
-  ServiceOrderRead,
+import {
+  type NextAsk,
+  type ServiceAskRead,
+  type ServiceCourseRead,
+  type ServiceGuestRead,
+  ownAnswer,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
@@ -25,16 +25,6 @@ type Item = ServiceCourseRead['items'][number];
 
 function nameOf(t: TFunction, course: ServiceCourseRead, key: string): string {
   return itemName(t, course.items.find((one) => one.key === key)?.name ?? null);
-}
-
-/** The guest's own answer on the item that stands now, if the last choice for them was theirs. */
-export function ownAnswer(
-  order: ServiceOrderRead | null,
-  item: string,
-): { with: string | null } | null {
-  const last = order?.replacements?.find((one) => one.item === item) ?? null;
-
-  return last?.byGuest === true ? { with: last.with } : null;
 }
 
 function refusedWords(

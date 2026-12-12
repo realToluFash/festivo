@@ -44,6 +44,8 @@ export interface ServiceOrderRead extends ServicePlateRead {
     by: string | null;
     /** The guest's own answer at their table (sc-59426). */
     byGuest?: boolean;
+    /** The plates the choice changed: it can change while every one is at To serve. */
+    plates?: string[];
   }[];
 }
 

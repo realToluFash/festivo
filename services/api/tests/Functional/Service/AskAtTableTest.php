@@ -194,6 +194,13 @@ final class AskAtTableTest extends ServiceTestCase
         $this->answer('chicken', 'Bola Ade', 'beef');
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
         self::assertSame([['toFollow', ['beef']]], Vec\map(Type\vec(Type\mixed_dict())->coerce($this->orderOf('Bola Ade')['owed']), static fn (array $one): array => [$one['owedReason'], self::itemKeys($one)]));
+
+        $order = $this->orderOf('Bola Ade');
+        $owed = Type\mixed_dict()->coerce(Type\vec(Type\mixed_dict())->coerce($order['owed'])[0]);
+        self::assertSame([[$owed['id']]], Vec\map(Type\vec(Type\mixed_dict())->coerce($order['replacements']), static fn (array $one): mixed => $one['plates']), 'the answer changed the owed plate alone');
+        $this->answer('chicken', 'Bola Ade', 'grilled fish');
+        self::assertSame(200, $this->statusCode(), 'changed at To serve though the order is served ' . Json\encode($this->last()));
+        self::assertSame([['grilled fish']], Vec\map(Type\vec(Type\mixed_dict())->coerce($this->orderOf('Bola Ade')['owed']), self::itemKeys(...)));
     }
 
     #[Test]

@@ -376,7 +376,7 @@ final readonly class RunOuts
         ];
     }
 
-    /** @return array<string, list<array{item: string, with: ?string, withName: ?string, at: string, by: ?string, byGuest: bool}>> by guest id */
+    /** @return array<string, list<array{item: string, with: ?string, withName: ?string, at: string, by: ?string, byGuest: bool, plates: list<string>}>> by guest id */
     public function replacementsOf(MenuCourse $course): array
     {
         return Dict\map(
@@ -388,6 +388,7 @@ final readonly class RunOuts
                 'at' => $one->getAt()->format(\DATE_RFC3339_EXTENDED),
                 'by' => $one->getBy()?->getId()->toRfc4122(),
                 'byGuest' => $one->isByGuest(),
+                'plates' => $one->getPlates(),
             ]),
         );
     }

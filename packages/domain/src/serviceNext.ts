@@ -332,6 +332,66 @@ export function askedAbout(
   return ask != null && waitsOn(guest, item) ? ask : null;
 }
 
+/** The guest's own answer on the item that stands now, if the last choice for them was theirs. */
+export function ownAnswer(
+  order: ServiceOrderRead | null,
+  item: string,
+): { with: string | null; plates: string[] } | null {
+  const last = order?.replacements?.find((one) => one.item === item) ?? null;
+
+  return last?.byGuest === true ? { with: last.with, plates: last.plates ?? [] } : null;
+}
+
+/** As the API rules it: every plate the answer changed is still there, at To serve and on no tray. */
+function canChange(order: ServiceOrderRead | null, changed: readonly string[]): boolean {
+  const theirs = order == null ? [] : [order, ...order.owed];
+
+  return (
+    changed.length > 0 &&
+    changed.every((id) =>
+      theirs.some((one) => one.id === id && one.stage === 'toServe' && one.trayId == null),
+    )
+  );
+}
+
+export interface SeatAsk {
+  /** The course it is about, which may not be the one Floor shows, and the guest as that course reads them. */
+  course: ServiceCourseRead;
+  guest: ServiceGuestRead;
+  item: { key: string; name: string | null };
+  ask: ServiceAskRead;
+  /** Null while the guest is still to answer. */
+  answer: { with: string | null; changeable: boolean } | null;
+}
+
+/** What a guest is asked and what they answered, in every course: an owed item is asked about after a later course is fired. An answer in a course Floor doesn't show is listed only while it can change. */
+export function seatAsks(
+  read: FloorRead,
+  table: { key: string; courseId: string | null },
+  guestId: string,
+): SeatAsk[] {
+  return read.courses.flatMap((course) => {
+    const guest = course.tables
+      .find((one) => one.key === table.key)
+      ?.guests.find((one) => one.id === guestId);
+    if (guest == null) return [];
+
+    return course.items.flatMap((item): SeatAsk[] => {
+      const about = { course, guest, item: { key: item.key, name: item.name } };
+      const open = askedAbout(course, guest, item.key);
+      if (open != null) return [{ ...about, ask: open, answer: null }];
+
+      const own = item.state === 'runOut' ? ownAnswer(guest.order, item.key) : null;
+      const ask = item.asks?.find((one) => one.guestId === guestId && one.ended === 'answered');
+      if (own == null || ask == null) return [];
+      const changeable = canChange(guest.order, own.plates);
+      if (course.course.id !== table.courseId && !changeable) return [];
+
+      return [{ ...about, ask, answer: { with: own.with, changeable } }];
+    });
+  });
+}
+
 /** The asks the person owns (sc-59426): one per table and run-out item, with its guests still to answer, oldest first. */
 export function nextAsks(read: FloorRead): NextAsk[] {
   return read.courses

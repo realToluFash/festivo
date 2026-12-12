@@ -4,6 +4,7 @@ import {
   type ServiceAskRead,
   type ServiceCourseRead,
   type ServiceGuestRead,
+  ownAnswer,
   tapNow,
 } from '@soirely/domain';
 import { init, t } from 'i18next';
@@ -11,7 +12,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 import en from '../i18n/locales/en.json';
 
-import { answerRefusal, askOptions, askTitle, ownAnswer, seatShowsChoices } from './askWords.ts';
+import { answerRefusal, askOptions, askTitle, seatShowsChoices } from './askWords.ts';
 
 beforeAll(() =>
   init({
@@ -150,7 +151,7 @@ describe('what an asked guest may have (sc-59426)', () => {
       ['beef', true],
       [null, false],
     ]);
-    expect(ownAnswer(changed.order, 'chicken')).toEqual({ with: 'beef' });
+    expect(ownAnswer(changed.order, 'chicken')).toMatchObject({ with: 'beef' });
     expect(ownAnswer(guest([{ with: 'beef', byGuest: false }]).order, 'chicken')).toBeNull();
   });
 

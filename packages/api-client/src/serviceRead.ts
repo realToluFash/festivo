@@ -57,6 +57,8 @@ export interface ServiceReplacement {
   by: string | null;
   /** The guest's own answer, asked at their table (sc-59426), rather than a person's choice for them. */
   byGuest: boolean;
+  /** The plates the choice changed. */
+  plates: string[];
 }
 
 /** A guest asked at their table about an item run out (sc-59426): open while `ended` is null. */
@@ -265,6 +267,7 @@ function asGuest(raw: Raw): ServiceGuest | null {
                   at,
                   by: text(one.by),
                   byGuest: one.byGuest === true,
+                  plates: texts(one.plates),
                 },
               ];
         },
