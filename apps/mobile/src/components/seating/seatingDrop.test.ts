@@ -764,6 +764,19 @@ describe('Start from a layout on a tablet (sc-158852)', () => {
     expect(drawn.get('seating.layout.lay-lawn')?.accessibilityState).toEqual({ checked: false });
   });
 
+  it('a deleted layout still says so when the list cannot be read again', async () => {
+    listed(garden, lawn);
+    seen.fromLayout.mockRejectedValue(refusal(404, 'not_found'));
+    await openList();
+    await call('seating.layout.lay-garden', 'onPress');
+    seen.layouts.mockRejectedValue(new Error('down'));
+    await call('seating.layouts.use', 'onPress');
+    expect(shown('seating.layout.lay-garden')).toBeNull();
+    expect(shown('seating.layout.lay-lawn')).not.toBeNull();
+    expect(shown('seating.layouts')?.textContent).toContain('seating.layouts.deleted');
+    expect(shown('seating.layouts')?.textContent).not.toContain('seating.layouts.failed');
+  });
+
   it('any other failure keeps the choice and says to try again', async () => {
     listed(garden);
     seen.fromLayout.mockRejectedValue(new Error('down'));

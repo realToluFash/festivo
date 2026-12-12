@@ -70,12 +70,15 @@ export function useLayoutsPick({
   const alive = useRef(true);
   const organisationId = event.organisationId;
 
-  const read = useCallback(() => {
-    api.seatingLayouts(organisationId).then(
-      ({ layouts }) => alive.current && setListed({ kind: 'ready', layouts }),
-      () => alive.current && setListed({ kind: 'failed' }),
-    );
-  }, [organisationId]);
+  const read = useCallback(
+    ({ keepOnFailure = false }: { keepOnFailure?: boolean } = {}) => {
+      api.seatingLayouts(organisationId).then(
+        ({ layouts }) => alive.current && setListed({ kind: 'ready', layouts }),
+        () => alive.current && !keepOnFailure && setListed({ kind: 'failed' }),
+      );
+    },
+    [organisationId],
+  );
 
   useEffect(() => {
     alive.current = true;
@@ -128,7 +131,7 @@ export function useLayoutsPick({
               setListed({ kind: 'ready', layouts: layouts.filter((one) => one !== chosen) });
               setChosenId(null);
               setRefusal('deleted');
-              read();
+              read({ keepOnFailure: true });
               return;
             }
             setRefusal('notStarted');
