@@ -77,7 +77,7 @@ export function providerRate(country: string, providerSays = true): number | nul
   return providerSays ? (PROVIDER_RATES[country] ?? null) : null;
 }
 
-/** countries.yaml as of 6 Dec 2026, copied as sample data: the product reads it from the API. */
+/** countries.yaml as of 12 Dec 2026 (sc-158854), copied as sample data: the product reads it from the API. */
 const ROWS: Readonly<Record<string, CountryRow>> = {
   AT: row('EUR', 'vat'),
   BE: row('EUR', 'vat'),
@@ -114,6 +114,25 @@ const ROWS: Readonly<Record<string, CountryRow>> = {
   CA: row('USD', 'gst', false),
   NG: row('USD', 'vat'),
   US: row('USD', 'sales_tax', false),
+  AF: row('USD', 'vat', true, false),
+  AQ: row('USD', 'vat', true, false),
+  MM: row('USD', 'vat', true, false),
+  CF: row('USD', 'vat', true, false),
+  CD: row('USD', 'vat', true, false),
+  HT: row('USD', 'vat', true, false),
+  IQ: row('USD', 'vat', true, false),
+  LY: row('USD', 'vat', true, false),
+  ML: row('USD', 'vat', true, false),
+  NI: row('USD', 'vat', true, false),
+  SO: row('USD', 'vat', true, false),
+  SS: row('USD', 'vat', true, false),
+  SD: row('USD', 'vat', true, false),
+  VE: row('USD', 'vat', true, false),
+  YE: row('USD', 'vat', true, false),
+  ZW: row('USD', 'vat', true, false),
+  CW: row('USD', 'vat', true, false),
+  SX: row('USD', 'vat', true, false),
+  BQ: row('USD', 'vat', true, false),
   BY: row('USD', 'vat', true, false),
   CU: row('USD', 'sales_tax', true, false),
   IR: row('USD', 'vat', true, false),
@@ -384,11 +403,11 @@ export const PRICING_STATES: readonly PricingState[] = [
   },
   {
     key: 'us',
-    name: 'en, no region: United States, $249 plus sales tax, no tax line, no offer',
+    name: 'en, no region: United States, $249 plus sales tax, no tax line, the founding offer',
     browser: 'en',
   },
   { key: 'es-419', name: 'es-419: United States in Spanish', browser: 'es-419' },
-  { key: 'fr', name: 'fr-FR: France in French, € with TVA, no offer', browser: 'fr-FR' },
+  { key: 'fr', name: 'fr-FR: France in French, € with TVA, the founding offer', browser: 'fr-FR' },
   { key: 'es', name: 'es-ES: Spain in Spanish, € with IVA', browser: 'es-ES' },
   {
     key: 'pt',
@@ -396,6 +415,11 @@ export const PRICING_STATES: readonly PricingState[] = [
     browser: 'pt-BR',
   },
   { key: 'not-sold', name: 'ru-RU: Russia, not sold', browser: 'ru-RU' },
+  {
+    key: 'not-sold-iq',
+    name: 'en-IQ: Iraq, not sold on Paddle’s list (sc-158854)',
+    browser: 'en-IQ',
+  },
   {
     key: 'after-offer',
     name: 'en-GB on 1 Apr 2027: no offer, nothing in its place',
